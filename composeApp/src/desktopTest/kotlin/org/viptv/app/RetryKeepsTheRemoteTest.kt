@@ -14,6 +14,7 @@ import org.viptv.app.state.openSettingsSection
 import org.viptv.app.state.search
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @TestTimeout(300)
@@ -38,7 +39,7 @@ class RetryKeepsTheRemoteTest {
         Page("Search", "GET /api/search?", "Harbor Lights 1", "All") { controller.navigate(Screen.Search); controller.search("harbor") },
         Page("My List", "GET /api/profiles/1/library?", "Harbor Lights 1", "My List") { controller.navigate(Screen.Library) },
         Page("Continue Watching", "GET /api/profiles/1/continue?", "Harbor Lights 1", "My List") { controller.navigate(Screen.ContinueWatching) },
-        Page("History", "GET /api/profiles/1/history?", "Harbor Lights 1", "Clear history") { controller.navigate(Screen.History) },
+        Page("History", "GET /api/profiles/1/history?", "Harbor Lights 1", "My List") { controller.navigate(Screen.History) },
         details("movie"), details("series"),
         Page("Sources", "POST /api/streams?", "Harbor release", "Quality: All", move = { key(Key.DirectionUp); frames(10); on("Quality: All", "after moving") }) {
             controller.chooseSource(server.card("movie", 0))
@@ -156,6 +157,22 @@ class RetryKeepsTheRemoteTest {
         frames(4)
         answered()
         on(page.lands, "after the answer")
+    }
+
+    @Test fun aButtonThatIsOffCannotTakeItWhileHistoryLoads() = RetryApp(Surfaces.tv, images, density = 1f).use { app ->
+        with(app) {
+            fail("GET /api/profiles/1/history?") { controller.navigate(Screen.History) }
+            reachRetry()
+            held {
+                press()
+                frames(4)
+                key(Key.DirectionUp)
+                frames(10)
+                assertEquals(1, focused().size, "after Up the remote is on nothing")
+                val clear = nodes().single { label(it) == "Clear history" }
+                assertFalse(clear.config.contains(SemanticsActions.RequestFocus), "Clear history takes the remote while it is off")
+            }
+        }
     }
 
     @Test fun aSearchGroupThatFailedIsWhereItLands() = RetryApp(Surfaces.tv, images, density = 1f).use { app ->

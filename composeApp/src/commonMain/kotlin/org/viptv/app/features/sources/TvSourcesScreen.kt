@@ -216,7 +216,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                         if (finding) items(3) { index ->
                             val row = Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)
                             val remote = standIn.placeholder.takeIf { index == 0 }
-                            if (remote != null) TvStandInTile(remote.then(row), scale, 14.dp * scale, "Loading source")
+                            if (remote != null) TvStandInTile(remote.then(row).focusProperties { up = filterFocus }, scale, 14.dp * scale, "Loading source")
                             else Box(row.semantics { contentDescription = "Loading source" })
                         }
                         if (!busy && !loadingMore && visible.isEmpty() && error == null && sources.isNotEmpty() && notice == null) item {

@@ -25,7 +25,8 @@ internal class TvStandIn(private val record: TvStandInRecord, private val state:
     private val hadRemote = record.remoteOn != null
     val held get() = wasShown && hadRemote
     val movedAway get() = wasShown && !hadRemote
-    val waiting get() = held && state == ListPageState.Loading
+    val retrying get() = wasShown && state == ListPageState.Loading
+    val waiting get() = retrying && hadRemote
     val placeholder: Modifier? get() = if (waiting) watch().focusRequester(placeholderFocus) else null
 
     fun watch(spot: Any = record): Modifier = Modifier.onFocusChanged {

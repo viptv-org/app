@@ -5,11 +5,10 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.scene.ComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -195,7 +194,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     val state get() = controller.state.value
     private var frame = 0L
     private var pageBack: (() -> Unit)? = null
-    private var focusManager: FocusManager? = null
+    private val composeScene = ImageComposeScene::class.java.getDeclaredField("scene").apply { isAccessible = true }
     val scene: ImageComposeScene
 
     init {
@@ -207,7 +206,6 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         controller.accept(boot)
         clock.settle()
         scene = uiScene((surface.widthDp * density).toInt(), (surface.heightDp * density).toInt(), Density(density, surface.fontScale)) {
-            focusManager = LocalFocusManager.current
             CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 App(television = surface.television, browser = surface.browser, desktopChrome = surface.desktop,
                     providedController = controller, manageControllerLifecycle = false, entryBackChanged = { pageBack = it })
@@ -219,7 +217,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).distinct().joinToString(" ")
     fun labels() = nodes().map(::label).filter(String::isNotBlank)
-    // Each window keeps a focus of its own, and a disabled control never looks focused.
+    // Each window keeps a focus of its own.
     fun focused() = scene.semanticsOwners.map { it.getAllSemanticsNodes(true) }.last { window -> window.any { it.config.contains(SemanticsActions.RequestFocus) } }
         .filter { it.config.getOrNull(SemanticsProperties.Focused) == true && !it.config.contains(SemanticsProperties.Disabled) }.map(::label)
     fun shows(text: String) = labels().any { it.contains(text) }
@@ -289,7 +287,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
             Key.DirectionLeft -> FocusDirection.Left; Key.DirectionRight -> FocusDirection.Right
             else -> null
         }
-        if (!consumed && direction != null) requireNotNull(focusManager).moveFocus(direction)
+        if (!consumed && direction != null) (composeScene.get(scene) as ComposeScene).focusManager.takeFocus(direction)
     }
 
     fun scrollToEnd() {
