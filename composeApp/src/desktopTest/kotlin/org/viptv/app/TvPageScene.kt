@@ -46,6 +46,7 @@ internal class PlacedControl(val what: String, val box: Rect)
 
 internal class TvPageScene(images: DeterministicImageLoaderRule, private val surface: TestSurface, private val page: TvPage) : AutoCloseable {
     val name get() = page.name
+    val screen get() = Rect(0f, 0f, surface.width.toFloat(), height * surface.density)
     private var frame = 0L
     private var height by mutableStateOf(surface.heightDp)
     private val scene: ImageComposeScene = uiScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {

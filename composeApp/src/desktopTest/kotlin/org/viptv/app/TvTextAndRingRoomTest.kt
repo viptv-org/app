@@ -174,7 +174,9 @@ class TvTextAndRingRoomTest {
         fun focusOutOfSight(scene: TvPageScene): List<String> {
             if (scene.controls().isEmpty()) return emptyList()
             val focused = scene.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: return listOf("nothing has focus")
-            return if (focused.boundsInRoot == focused.box()) emptyList() else listOf("'${focused.label()}' has focus and is cut off")
+            val ring = focused.box().inflate(RING)
+            return if (focused.boundsInRoot == focused.box() && ring.intersect(scene.screen) == ring) emptyList()
+            else listOf("'${focused.label()}' at ${focused.box()} has focus and is cut off")
         }
 
         fun labelsOutOfSight(scene: TvPageScene, focused: () -> Unit = {}): List<String> =
@@ -182,7 +184,7 @@ class TvTextAndRingRoomTest {
                 scene.nodes().firstOrNull { it.id == id }?.takeIf(scene::focus) ?: return@mapNotNull null
                 focused()
                 val title = scene.nodes().firstOrNull { it.isText() && it.label() == label } ?: return@mapNotNull null
-                if (title.isShown() && title.boundsInRoot.height >= title.size.height - 1f) null else "the label '$label' is out of sight"
+                if (title.isShown() && title.boundsInRoot.intersect(scene.screen).height >= title.size.height - 1f) null else "the label '$label' is out of sight"
             }
 
         fun scrollRoom(scene: TvPageScene): List<String> =
