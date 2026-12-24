@@ -155,6 +155,13 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 else -> returnHero()
             }
         }
+        val activeRowLeft = shown && !busy && when (activeRow) {
+            TvDetailRow.Hero -> false
+            TvDetailRow.Failure -> error == null
+            TvDetailRow.Episodes -> error != null || detail.episodes.isEmpty()
+            TvDetailRow.Recommendations -> error != null || extras.recommendations.isEmpty()
+        }
+        LaunchedEffect(activeRowLeft) { if (activeRowLeft) returnHero() }
         key(card?.identity) {
             TvDetailBackdrop(card, scale) { offset(scroll.firstVisibleItemIndex) + scroll.firstVisibleItemScrollOffset }
         }

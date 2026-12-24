@@ -29,6 +29,7 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
         updateState { next -> next.copy(liveGuideLoading = false, liveGuideChannel = null, liveGuides = emptyMap(), livePageError = null) }
     }
     val context = liveContext()
+    val rules = mutable.value.listingRules
     var wanted = query
     var channels = if (append) mutable.value.livePage?.channels.orEmpty() else emptyList()
     val initiallyVisibleFavorites = channels.count { mutable.value.isLiveFavorite(it.id) }
@@ -55,7 +56,8 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
             throw LocalFailure("The server returned channels from a different TV source. Refresh Live TV.")
         wanted = wanted.copy(connection_id = selected)
         channels = (channels + page.channels).distinctBy { it.id }
-        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null, liveAwaiting = false) }
+        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null, liveAwaiting = false)
+            .let { if (append) it else it.listed(Screen.Live, rules) } }
         if (!favoritesLoaded) { loadLiveFavorites(context); favoritesLoaded = true }
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
         val state = mutable.value
