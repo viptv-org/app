@@ -38,6 +38,7 @@ import org.viptv.app.features.entry.loadAvatarCatalog
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.UpdateFeeds
 import org.viptv.engine.wire.Card
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -90,7 +91,7 @@ class TvFocusUnderCardTest {
 
     private inner class Stage(private val page: Page) : AutoCloseable {
         private val updater = AppUpdater(FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }, updates) {
-            "https://viptv.example/update.json"
+            UpdateFeeds("https://viptv.example/update.json")
         }
         private var allowed by mutableStateOf(false)
         private var pageFocus: FocusManager? = null
