@@ -86,7 +86,8 @@ internal class DocumentExportDelegate(private val onEnd: () -> Unit) : NSObject(
     override fun presentationControllerDidDismiss(presentationController: UIPresentationController) = onEnd()
 }
 
-private fun presentDocument(host: UIViewController, url: NSURL, onEnd: () -> Unit): Any {
+private fun presentDocument(host: UIViewController, url: NSURL, onEnd: () -> Unit): Any? {
+    if (host.presentedViewController != null) return null
     val picker = UIDocumentPickerViewController(forExportingURLs = listOf(url), asCopy = true)
     val delegate = DocumentExportDelegate(onEnd)
     picker.delegate = delegate
