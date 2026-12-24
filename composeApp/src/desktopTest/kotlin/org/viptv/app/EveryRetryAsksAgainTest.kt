@@ -51,6 +51,7 @@ class EveryRetryAsksAgainTest {
                 if (asked.isEmpty()) add("sends nothing")
                 if (asked != asked.distinct()) add("two presses sent $asked")
                 frames(20)
+                capture("${page.name} 3 loading")
                 if (surface.television && focused().isEmpty()) add("the remote is on nothing while it loads")
             }
             until("Try again after another failure") { retry() != null && !state.busy }
