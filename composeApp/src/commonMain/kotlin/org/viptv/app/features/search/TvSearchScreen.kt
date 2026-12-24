@@ -139,7 +139,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
             }
             if (term.isNotBlank()) {
                 Spacer(Modifier.height(20.dp * scale))
-                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
                     items(searchFilterOptions, key = { it }) { tab ->
                         val active = if (tab == "All") filters.isEmpty() else tab in filters
                         TvAction(Modifier.heightIn(min = 56.dp * scale), scale, selected = active, ring = false,
@@ -187,7 +187,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                             else Text(message, fontSize = (22 * scale).sp, color = Palette.secondary)
                         }
 
-                        LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                        LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale), tvScale = scale) {
                             itemsIndexed(group.cards, key = { _, card -> searchCardKey(card) }) { index, card ->
                                 val key = searchFocusKey(group, card)
                                 val own = remember { FocusRequester() }
@@ -209,7 +209,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                         Text("Channels", Modifier.heightIn(min = 36.dp * scale), fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp,
                             letterSpacing = (-.3f * scale).sp, fontWeight = FontWeight.SemiBold)
 
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp * scale), tvScale = scale) {
                                 itemsIndexed(channels, key = { _, it -> it.provider_id + ":" + it.identity.id }) { index, channel ->
                                     TvSearchChannel(channel, scale, open,
                                         onFocus = { sectionScroll.focus(groups.size + if (error != null) 1 else 0) },
