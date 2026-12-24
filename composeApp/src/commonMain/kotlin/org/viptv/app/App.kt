@@ -32,11 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.*
 import org.viptv.app.state.*
-import org.viptv.app.updates.AppUpdateRequiredNotice
-import org.viptv.app.updates.LocalAppUpdater
-import org.viptv.app.updates.appUpdateAction
-import org.viptv.app.updates.dismissUpdateRequired
-import org.viptv.app.updates.updateRequiredNoticeAllowed
+import org.viptv.app.updates.ServerUpdateRequired
 import org.viptv.app.connection.browserOrigin
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.entry.*
@@ -272,6 +268,7 @@ fun App(
                 DisposableEffect(controller, browser) { entryBackChanged(leave.takeIf { browser }); onDispose { entryBackChanged(null) } }
                 if (television) TvSplash(leave, reason, retry)
                 else StartupScreen(leave, reason, retry, label = if (browser) "Change connection" else CHANGE_SERVER)
+                ServerUpdateRequired(controller, television)
                 return@ScreenRoot
             }
             val compact = maxWidth < 640.dp && !television
@@ -608,11 +605,7 @@ fun App(
             if (state.pendingCrashReport != null && showsCrashNotice(state.screen)) {
                 CrashReportNotice(television, controller::submitCrashReport, controller::discardCrashReport)
             }
-            if (state.updateRequired && controller.updateRequiredNoticeAllowed()) {
-                val update = appUpdateAction(LocalAppUpdater.current)
-                AppUpdateRequiredNotice(television, update?.let { act -> { controller.dismissUpdateRequired(); act() } },
-                    controller::dismissUpdateRequired)
-            }
+            ServerUpdateRequired(controller, television)
             state.householdPinTitle?.let { title ->
                 if (television) BoxWithConstraints(Modifier.fillMaxSize()) {
                     TvHouseholdPinDialog(title, state.busy, state.error, controller::cancelHouseholdPin,

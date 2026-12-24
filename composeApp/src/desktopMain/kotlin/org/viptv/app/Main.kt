@@ -34,7 +34,7 @@ import org.viptv.app.updates.desktopUpdates
 import org.viptv.app.updates.showUpdatingScreen
 import org.viptv.app.updates.windowClose
 import org.viptv.app.updates.updatePromptAllowed
-import org.viptv.app.updates.updateServerOrigin
+import org.viptv.app.updates.updateFeeds
 
 fun main() {
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
@@ -68,7 +68,7 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
     val playerKeys = remember { DesktopPlayerKeyHost() }
     val updates = remember {
         desktopUpdates(scope, File(desktopDataDirectory(), "viptv-experiment"), DesktopExitHost(controller, ::exitApplication),
-            serverOrigin = controller::updateServerOrigin)?.also { found ->
+            feeds = controller::updateFeeds)?.also { found ->
             found.updater.currentRoute = controller::reopenRoute
             found.updater.takeReopenRoute()?.let(controller::reopenAfterUpdate)
         }
@@ -90,7 +90,8 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
             onDispose { clearMacDesktopHandlers(desktopHandlers) }
         }
     }
-    val updateStatus = updates?.updater?.state?.collectAsState()?.value?.status
+    val updateState = updates?.updater?.state?.collectAsState()?.value
+    val updateStatus = updateState?.status
     val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
     val fullscreenShortcut = remember { DesktopFullscreenShortcut() }
     DesktopAppWindow(requestClose, "VIPTV", windowState, framed = !mac, visible = visible,
@@ -142,7 +143,7 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
         }
         CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
             org.viptv.app.player.mpv.MpvWindow(window) {
-                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { controller.updatePromptAllowed() },
+                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { controller.updatePromptAllowed(updateState?.asked == true) },
                     updatingChrome = {
                         DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { DesktopWindowOnlyTitleBar(mac, controls) }
                     }) {

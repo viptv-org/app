@@ -15,6 +15,7 @@ FILES = (
     'gradle.properties',
     'gradlew',
     'scripts/ci/gradle-retry.sh',
+    'scripts/ci/install-java-macos.sh',
     'scripts/ci/ios-run-needed.py',
     'scripts/ci/ios-shell-changed.sh',
     'scripts/ci/ios-simulator-screenshot.sh',

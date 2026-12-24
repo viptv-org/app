@@ -51,6 +51,7 @@ internal fun StartupScreen(changeServer: (() -> Unit)? = null, reason: String? =
                 Spacer(Modifier.height(if (retry != null) 12.dp else if (phone) 30.dp else 38.dp))
                 OutlinedButton(onClick = changeServer) { ButtonLabel(label, fontSize = if (phone) 15.sp else 16.sp, fontWeight = null) }
             }
+            if (reason != null) EntryUpdate(Modifier.padding(top = 12.dp))
         } }
     }
 }

@@ -47,12 +47,12 @@ android {
         }
         buildConfigField("String", "DEFAULT_SERVER", "\"$defaultServer\"")
         buildConfigField("String", "BUILD_COMMIT", "\"${commitSha ?: "unknown"}\"")
-        // Updates come from <signed-in server>/updates/android/update.json. -Pviptv.updateFeed=<url>
-        // replaces that address (a future GitHub Releases feed, or a loopback test feed).
-        val updateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEmpty()
-        require(updateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(updateFeed)) {
-            "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
-        buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
+        for ((property, field) in listOf("viptv.updateFeed" to "UPDATE_FEED", "viptv.updateFallback" to "UPDATE_FALLBACK")) {
+            val address = providers.gradleProperty(property).orNull.orEmpty()
+            require(address.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(address)) {
+                "$property must be an https URL (plain http only on 127.0.0.1 or localhost)" }
+            buildConfigField("String", field, "\"$address\"")
+        }
         buildConfigField("boolean", "APP_UPDATES", "true")
         val serverHost = serverUri?.host?.lowercase()
         manifestPlaceholders["viptvLinkHost"] = serverHost ?: "viptv-links.invalid"

@@ -29,7 +29,7 @@ class AppUpdateUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val platform = FakeUpdatePlatform(feedJson(1301)).apply { verified += 1301 }
-    private val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/android/update.json" }
+    private val updater = AppUpdater(platform, scope) { UpdateFeeds("https://viptv.example/updates/android/update.json") }
 
     @AfterTest fun close() { scope.cancel() }
 
@@ -363,7 +363,7 @@ class AppUpdateUiTest {
                     installGate = CompletableDeferred()
                 }
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-                val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/desktop/linux-x64/update.json" }
+                val updater = AppUpdater(platform, scope) { UpdateFeeds("https://viptv.example/updates/desktop/linux-x64/update.json") }
                 updater.foreground(playing = false)
                 Scene(width, height) { DesktopUpdates(updater) }.use { scene ->
                     scene.render()

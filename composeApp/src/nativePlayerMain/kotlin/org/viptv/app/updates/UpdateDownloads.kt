@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import org.viptv.app.connection.VIPTV_CLIENT_HEADER
 import org.viptv.app.connection.ViptvClientIdentity
 
@@ -18,6 +19,17 @@ class UpdateDownloads(val directory: File, private val extension: (UpdateFeed) -
 
     fun file(feed: UpdateFeed) = File(directory, "viptv-${feed.versionCode}-${feed.sha256.take(12)}${extension(feed)}")
     private fun partialFile(feed: UpdateFeed) = File(directory, file(feed).name + ".part")
+
+    private val record = File(directory, "download.json")
+    var saved: SavedDownload?
+        get() = try { Json.decodeFromString(SavedDownload.serializer(), record.readText()) }
+            catch (_: IOException) { null }
+            catch (_: IllegalArgumentException) { null }
+        set(value) {
+            if (value == null) { record.delete(); return }
+            try { directory.mkdirs(); record.writeText(Json.encodeToString(SavedDownload.serializer(), value)) }
+            catch (_: IOException) { record.delete() }
+        }
 
     suspend fun fetchFeed(url: String): String = withContext(Dispatchers.IO) {
         val connection = openFollowingRedirects(url) { it.setRequestProperty("Cache-Control", "no-cache") }
@@ -88,7 +100,7 @@ class UpdateDownloads(val directory: File, private val extension: (UpdateFeed) -
     }
 
     fun deleteDownloads(keep: UpdateFeed?) {
-        val kept = keep?.let { setOf(file(it).name, partialFile(it).name) }.orEmpty()
+        val kept = keep?.let { setOf(file(it).name, partialFile(it).name, record.name) }.orEmpty()
         directory.listFiles()?.filter { it.name !in kept }?.forEach { it.deleteRecursively() }
     }
 

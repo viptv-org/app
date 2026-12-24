@@ -1,6 +1,5 @@
 package org.viptv.app.components
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,14 +45,13 @@ internal fun SearchTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     autocomplete: String = "off",
     onEscape: (() -> Unit)? = null,
-    interactionSource: MutableInteractionSource? = null,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit,
 ) {
     if (systemSearch == null || LocalDomTextHost.current != null) {
         AppBasicTextField(value, onValueChange, modifier, label = label, enabled = enabled, textStyle = textStyle,
             cursorBrush = cursorBrush, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             visualTransformation = visualTransformation, autocomplete = autocomplete, onEscape = onEscape,
-            interactionSource = interactionSource, decorationBox = decorationBox)
+            decorationBox = decorationBox)
         return
     }
     var text by remember { mutableStateOf(SearchText(TextFieldValue(value), value)) }
@@ -63,6 +61,6 @@ internal fun SearchTextField(
         text = text.typed(next)
         if (edited) onValueChange(next.text)
     }, modifier.fieldAutofill(fieldAutofill(autocomplete)).fieldGetsFocusBack(), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-        singleLine = true, visualTransformation = visualTransformation, interactionSource = interactionSource,
-        cursorBrush = cursorBrush, decorationBox = decorationBox)
+        singleLine = true, visualTransformation = visualTransformation,
+        cursorBrush = cursorBrush.asCaret(), decorationBox = decorationBox)
 }

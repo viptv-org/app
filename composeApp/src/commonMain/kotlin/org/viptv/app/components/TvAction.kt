@@ -56,7 +56,7 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
             left?.let { this.left = it }
             column.constrain(this)
         }
-        .onFocusChanged { if (focused != it.isFocused) { focused = it.isFocused; onFocusedChanged?.invoke(it.isFocused) } }
+        .onFocusLook { if (focused != it) { focused = it; onFocusedChanged?.invoke(it) } }
         // Ring before the clip/layer: inside them the part outside the button bounds is clipped away.
         .then(if (ring) Modifier.tvFocusOutline(light, cornerRadius, scale) else Modifier)
         .graphicsLayer { alpha = if (enabled) 1f else .38f; this.shape = shape; shadowElevation = if (light) 24.dp.toPx() * scale else 0f }

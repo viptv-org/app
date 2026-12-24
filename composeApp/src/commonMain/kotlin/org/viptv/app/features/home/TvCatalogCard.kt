@@ -35,6 +35,7 @@ import org.viptv.app.components.CardPicture
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LogoOrName
 import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberCardLogo
 import org.viptv.app.components.rememberPictureChoice
 import androidx.compose.foundation.Image
@@ -78,6 +79,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     onUp: (() -> Unit)? = null, artworkWidth: androidx.compose.ui.unit.Dp? = null,
     info: (Card) -> Unit = open, logoAlpha: () -> Float = { 1f }) {
     val focus = remember { mutableStateOf(false) }
+    val look = remember { mutableStateOf(false) }
     val actions = LocalCardActions.current
     val pending = card.isPlayPending()
     val removal = LocalListRemoval.current
@@ -100,6 +102,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             if (onUp != null && event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
                 event.key == androidx.compose.ui.input.key.Key.DirectionUp) { onUp(); true } else false
         }
+        .onFocusLook { look.value = it }
         .onFocusChanged { if (focus.value != it.isFocused) { focus.value = it.isFocused; if (it.isFocused) focused(card) } }
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open(card) }
         .clearAndSetSemantics {
@@ -112,7 +115,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         }) {
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9)
-            .focusLift(focus.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
+            .focusLift(look.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
             val logoPlace = Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
             CardPicture(card, card.title, frame = pictureFrame, choice = picture) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1C), shape)) {
@@ -137,15 +140,15 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             }
             if (!picture.missing) logo.painter?.let { Image(it, card.title, logoPlace.graphicsLayer { alpha = logoAlpha() },
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
-            CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
-            if (!portrait && !pending) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))
+            CardFocusRing(look, showFocus, scale, Modifier.matchParentSize())
+            if (!portrait && !pending) CardPlayBadge(look, showFocus, scale, Modifier.align(Alignment.Center))
             if (pending) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     PendingActionSpinner(Modifier.size(64.dp * scale), size = 64.dp * scale, strokeWidth = 5.dp * scale)
                 }
             }
         }
-        CardCaptions(card, states, focus, scale)
+        CardCaptions(card, states, look, scale)
         MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
             InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {
@@ -259,13 +262,16 @@ private fun CardPlayBadge(focus: State<Boolean>, showFocus: Boolean, scale: Floa
 private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, scale: Float) {
     val hasMeta = states.metaText != null || states.metaLabel != null || states.certification != null
     TvCardName(card.title, focus, scale, meta = if (!hasMeta) null else ({
-        states.metaText?.let {
-            Text(it, Modifier.readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        states.metaLabel?.let {
-            Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                color = Palette.secondary, maxLines = 1)
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+            states.metaText?.let {
+                Text(it, Modifier.weight(1f, fill = false).readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                    color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            states.metaLabel?.let {
+                Text(it, Modifier.readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                    color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         states.certification?.let { TvMediaBadge(it, scale) }
     }))
