@@ -240,7 +240,6 @@ class SceneDispatcherScanTest {
             "MergedCalendarAppUiTest",
             "MissingArtTileUiTest",
             "MobileWebPlayerControlsUiTest",
-            "MonthlyCalendarTest",
             "MyListActionBoundsTest",
             "MyListFailureSurfacesUiTest",
             "MyListSeeAllTest",

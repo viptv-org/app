@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -22,10 +21,6 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -57,6 +52,7 @@ import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.state.calendarMonth
+import org.viptv.app.state.disconnect
 import org.viptv.app.state.navigate
 import org.viptv.app.state.openCalendarEntry
 import org.viptv.app.theme.Palette
@@ -76,6 +72,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
 class MonthlyCalendarTest {
@@ -342,7 +340,7 @@ class MonthlyCalendarTest {
         for ((name, dims) in surfaces) {
             val (width, height, tv) = dims
             var navigated: Screen? = null
-            val scene = ImageComposeScene(width, height, Density(1f)) {
+            val scene = uiScene(width, height) {
                 ViptvTheme(tv) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) {
                         when (name) {
@@ -356,7 +354,7 @@ class MonthlyCalendarTest {
                 }
             }
             try {
-                repeat(15) { scene.render((it + 1) * 16_666_667L).close() }
+                repeat(15) { scene.renderFrame((it + 1) * FRAME_NANOS) }
                 val node = nodes(scene).firstOrNull { text(it).contains("Calendar") && it.config.contains(SemanticsActions.OnClick) }
                 assertNotNull(node, "$name must expose a clickable Calendar entry")
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "$name Calendar click works")
@@ -367,7 +365,7 @@ class MonthlyCalendarTest {
         }
     }
 
-    @Test fun monthlyUiSwitchesMonthsHighlightsTodaySurfacesWatchedAndRendersCleanly() = runBlocking {
+    @Test fun monthlyUiSwitchesMonthsHighlightsTodaySurfacesWatchedAndRendersCleanly() {
         val octPage = pageJson(listOf(
             addonEntry("oct-1", "tt1111111", "series", "Slow Horses", "2026-10-14T15:00:00Z", 5, 3, "London Rules", watched = true, poster = art("poster3.jpg")),
             addonEntry("oct-2", "kitsu:999", "anime", "Frieren", "2026-10-14T22:00:00Z", null, 12, "A Real Hero", watched = false, poster = art("poster4.jpg")),
@@ -386,23 +384,23 @@ class MonthlyCalendarTest {
             Quad("tv-1920", 1920, 1080, true),
         )
         for ((name, width, height, tv) in layouts) {
-            val client = HttpClient(MockEngine { request ->
+            val clock = ControllerClock()
+            val client = clock.server { request ->
                 val body = when (request.url.parameters["month"]) {
                     "2026-11" -> novPage
                     else -> octPage
                 }
                 respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-            }) { configureTransport() }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            }
             val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-            val controller = ApplicationController(scope, store).also {
+            val controller = ApplicationController(clock.scope, store).also {
                 it.connection = remote
                 it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = PreviewData.profile.id,
                     profiles = PreviewData.profiles, home = PreviewData.home, preferences = PreferencesSnapshot())
             }
             var previousLoader: ImageLoader? = null
             var appLoader: ImageLoader? = null
-            val scene = ImageComposeScene(width, height, Density(1f)) {
+            val scene = uiScene(width, height) {
                 val context = LocalPlatformContext.current
                 remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
                 App(television = tv, desktopChrome = !tv && width >= 1200, providedController = controller, manageControllerLifecycle = false)
@@ -410,15 +408,22 @@ class MonthlyCalendarTest {
             }
             try {
                 var frame = 0L
-                fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+                fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
+                fun capture(dir: File, file: String) {
+                    scene.render(frame++ * FRAME_NANOS).use { image -> image.encodeToData()!!.use { File(dir, file).writeBytes(it.bytes) } }
+                    pumpSceneEvents()
+                }
                 fun until(what: String, cond: () -> Boolean) {
-                    val deadline = System.nanoTime() + 10_000_000_000L
-                    while (!cond()) {
-                        check(System.nanoTime() < deadline) { "$name: timed out waiting for $what; texts=" + nodes(scene).map(::text).filter(String::isNotBlank) }
+                    val deadline = TimeSource.Monotonic.markNow() + WAIT_TIMEOUT
+                    while (true) {
+                        clock.settle()
                         frames(2)
+                        if (cond()) return
+                        check(!deadline.hasPassedNow()) { "$name: timed out waiting for $what; texts=" + nodes(scene).map(::text).filter(String::isNotBlank) }
+                        clock.pass(16.milliseconds)
                     }
                 }
-                controller.navigate(Screen.Calendar)
+                clock.act { controller.navigate(Screen.Calendar) }
                 until("October calendar loaded") { controller.state.value.calendarEntries.size == 4 && !controller.state.value.busy }
                 frames(25)
 
@@ -430,9 +435,7 @@ class MonthlyCalendarTest {
 
                 captureDir?.let { dir ->
                     dir.mkdirs()
-                    scene.render(frame++ * 16_666_667L).use { image ->
-                        image.encodeToData()!!.use { File(dir, "calendar-$name-october.png").writeBytes(it.bytes) }
-                    }
+                    capture(dir, "calendar-$name-october.png")
                 }
 
                 if (!tv && width >= 1200) {
@@ -440,11 +443,7 @@ class MonthlyCalendarTest {
                     assertTrue(allMonthTab.config[SemanticsActions.OnClick].action!!.invoke())
                     frames(20)
                     assertTrue(nodes(scene).any { text(it).contains("The Pitt") }, "$name: All month agenda shows Oct 18 release")
-                    captureDir?.let { dir ->
-                        scene.render(frame++ * 16_666_667L).use { image ->
-                            image.encodeToData()!!.use { File(dir, "calendar-$name-all-month.png").writeBytes(it.bytes) }
-                        }
-                    }
+                    captureDir?.let { dir -> capture(dir, "calendar-$name-all-month.png") }
                 }
 
                 val nextChip = nodes(scene).single { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Next month") == true && it.config.contains(SemanticsActions.OnClick) }
@@ -460,7 +459,7 @@ class MonthlyCalendarTest {
                 frames(20)
                 assertTrue(nodes(scene).any { text(it).contains("October 2026") }, "$name: Today resets back to October 2026")
             } finally {
-                scene.close(); scope.cancel(); remote.close()
+                scene.close(); controller.disconnect(); clock.close(); remote.close()
                 appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
             }
         }

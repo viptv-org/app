@@ -81,7 +81,6 @@ internal val notOnTheControllerClock = setOf(
     "MemberHouseholdPinTest",
     "MergedCalendarAppUiTest",
     "MergedDiscoverCursorTest",
-    "MonthlyCalendarTest",
     "MyListSeeAllTest",
     "MyListSegmentsUiTest",
     "NavigationSkeletonUiTest",
