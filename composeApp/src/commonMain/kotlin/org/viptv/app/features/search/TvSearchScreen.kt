@@ -243,7 +243,7 @@ private fun ColumnScope.TvSearchIdle(recentSearches: List<String>, trendingSearc
     clearRecents: () -> Unit, field: FocusRequester) {
     val scope = rememberCoroutineScope()
     val trendingOffset = recentSearches.size
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = gutter), whenEmptied = field,
+    LazyColumn(Modifier.weight(1f), tvScale = scale, contentPadding = PaddingValues(bottom = gutter), whenEmptied = field,
         verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         if (recentSearches.isNotEmpty()) {
             item(key = "recent") {

@@ -163,13 +163,15 @@ internal fun FocusLazyColumn(
     sections: TvSectionScroll? = null,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
     whenEmptied: FocusRequester? = null,
+    tvScale: Float = LocalTvScale.current,
     content: LazyListScope.() -> Unit,
 ) {
-    val paddedContent = contentPadding.withPageBottomClearance()
+    val room = if (sections != null) 0.dp else ringRoom(tvScale)
+    val paddedContent = contentPadding.withPageBottomClearance().grownBy(top = room, bottom = room)
     val phoneScroll = pagePhoneScroll()
     observePhoneScroll(phoneScroll, state)
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout, sectionControlled = sections != null) {
-        val anchored = modifier.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false, sections) {
+        val anchored = modifier.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false, sections) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }.pageEdgeFades(state, topEdgeFade, false)
         CompositionLocalProvider(LocalVerticalPage provides true, LocalTvListFocus provides rememberTvListFocus(whenEmptied)) {

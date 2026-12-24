@@ -29,8 +29,6 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
-import org.viptv.app.components.tvRingReach
-import org.viptv.app.components.tvRingRoom
 import org.viptv.app.state.VodMatchForm
 import org.viptv.app.state.VodMatchRow
 import org.viptv.app.state.VodMatchesState
@@ -76,8 +74,8 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {
-                LazyColumn(Modifier.weight(1f).fillMaxHeight().tvRingRoom(tvRingReach(scale), horizontal = false),
-                    contentPadding = PaddingValues(top = tvRingReach(scale), bottom = 72.dp * scale),
+                LazyColumn(Modifier.weight(1f).fillMaxHeight(), tvScale = scale,
+                    contentPadding = PaddingValues(bottom = 72.dp * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     state.error?.let { message ->
@@ -213,12 +211,12 @@ private fun TvVodMatchForm(form: VodMatchForm, saving: Boolean, error: String?, 
             label = "Metadata ID", placeholder = "tt0111161", enabled = !saving && canManage, requester = field, focusOnEnter = true)
         Spacer(Modifier.height(6.dp * scale))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
-            TvAction(Modifier.width(300.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true,
+            TvAction(Modifier.widthIn(min = 300.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true,
                 enabled = form.metadataId.isNotBlank() && !saving && canManage, activate = save) { tint ->
                 Text(if (saving) "Saving…" else "Save match", color = tint, fontSize = (26 * scale).sp,
                     lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
-            TvAction(Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale), scale, enabled = !saving, activate = cancel) { tint ->
+            TvAction(Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale), scale, enabled = !saving, activate = cancel) { tint ->
                 Text("Cancel", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }

@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.viptv.app.components.LocalTvFocusAnchoring
 import org.viptv.app.components.rememberFallbackImage
 import org.viptv.app.components.tileGlyphSize
 import org.viptv.app.connection.Profile
@@ -54,7 +55,7 @@ internal fun ProfileAvatar(profile: Profile?, size: Dp, radius: Dp) {
                 Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else -> {
                 if (loaded.failed) Text(profile?.name?.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString().orEmpty(),
-                    fontSize = tileGlyphSize(if (size <= 40.dp) 0.57f else 0.45f, size), fontWeight = FontWeight.Bold)
+                    fontSize = tileGlyphSize(if (size <= 40.dp && !LocalTvFocusAnchoring.current) 0.57f else 0.45f, size), fontWeight = FontWeight.Bold)
                 loaded.painter?.let { androidx.compose.foundation.Image(it, profile?.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
         }

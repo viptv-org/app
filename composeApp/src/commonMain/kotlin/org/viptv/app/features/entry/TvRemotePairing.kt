@@ -3,6 +3,7 @@ package org.viptv.app.features.entry
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,7 +22,7 @@ internal fun TvRemotePairing(server: String, display: DevicePairingDisplay?, bus
     DevicePairingRequest(server, serverChanged, start, cancel, back, television = true, scale = scale) { refresh, changeServer ->
       Box(Modifier.fillMaxSize()) {
         TvPairingSignIn(scale, session, refresh = refresh, busy = busy, error = error)
-        TvAction(Modifier.offset(1404.dp * scale, 96.dp * scale).size(420.dp * scale, 72.dp * scale), scale,
+        TvAction(Modifier.align(Alignment.TopEnd).padding(top = 96.dp * scale, end = 96.dp * scale).widthIn(min = 420.dp * scale).heightIn(min = 72.dp * scale), scale,
             activate = changeServer) {
             Icon(Lucide.Server, null, Modifier.size(26.dp * scale), it)
             Spacer(Modifier.width(12.dp * scale))

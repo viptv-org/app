@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -63,8 +64,10 @@ internal fun TvTextField(
     placeholder: String = "",
     enabled: Boolean = true,
     invalid: Boolean = false,
+    problem: String? = null,
     secret: Boolean = false,
     numeric: Boolean = false,
+    autocomplete: String = if (secret) "current-password" else "off",
     imeAction: ImeAction = ImeAction.Done,
     submit: (() -> Unit)? = null,
     keepFocus: Boolean = false,
@@ -115,6 +118,7 @@ internal fun TvTextField(
                 .semantics {
                     (label ?: placeholder).takeIf { it.isNotEmpty() }?.let { contentDescription = it }
                     if (!enabled) disabled()
+                    problem?.let { error(it) }
                 },
             label = label ?: placeholder,
             enabled = enabled || keepFocus,
@@ -133,7 +137,7 @@ internal fun TvTextField(
                 onDone = { submit?.invoke() }, onGo = { submit?.invoke() }, onNext = { submit?.invoke() },
                 onSearch = { submit?.invoke() }, onSend = { submit?.invoke() }),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            autocomplete = if (secret) "current-password" else "off",
+            autocomplete = autocomplete,
             onEscape = onEscape,
             decorationBox = { input ->
                 Row(Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp)
@@ -143,7 +147,7 @@ internal fun TvTextField(
                     .background(Color.White.copy(alpha = .07f), shape)
                     .border((if (focused || invalid) 2 else 1).dp * scale,
                         when { invalid -> Palette.danger; focused -> Palette.text; else -> Color.White.copy(alpha = .14f) }, shape)
-                    .padding(horizontal = (28 * scale).dp),
+                    .padding(horizontal = (28 * scale).dp, vertical = (10 * scale).dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((16 * scale).dp)) {
                     Box(Modifier.weight(1f)) {
