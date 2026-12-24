@@ -41,7 +41,10 @@ data class Profile(val id: String, val name: String, val avatar: String?, val lo
     val avatarStyle: String? = null, val avatarChoice: Int? = null, val avatarUrl: String? = null, val kids: Boolean? = null)
 data class Bootstrap(val profiles: List<Profile>, val selected: String?, val home: HomeSnapshot?, val addons: List<org.viptv.engine.wire.IntegrationConnection> = emptyList(), val enabledAddonIds: Set<String> = emptySet(), val profileManagement: ProfileManagement? = null, val plugins: List<org.viptv.engine.wire.PluginDescriptor> = emptyList(), val library: List<Card>? = null, val preferences: PreferencesSnapshot? = null, val libraryMembership: org.viptv.engine.wire.LibraryMembershipSnapshot? = null, val libraryImport: org.viptv.engine.wire.LibraryImportStatus? = null,
     val continuation: org.viptv.engine.wire.ContinuationPage? = null,
-    val revisions: org.viptv.app.state.Revisions? = null, val profileSetup: ProfileSetupNeed? = null)
+    val revisions: org.viptv.app.state.Revisions? = null, val profileSetup: ProfileSetupNeed? = null,
+    val rowsBelow: Int? = null) {
+    val homeWhole: Boolean get() = rowsBelow == null
+}
 data class ProfileSetupNeed(val name: String, val profileId: String? = null)
 class RemoteFailure(val status: Int, message: String, val code: String? = null, val body: String? = null,
     val sessionExpired: Boolean = false, val detail: String? = null) : Exception(message)
@@ -314,7 +317,6 @@ open class RemoteConnection(
     private var v4Capability: Boolean? = null
     internal var v4DiscoverySummary: V4DiscoverySummary? = null
     internal var v4ContinueHasMore: Boolean? = null
-    internal var v4NextRowOffset: Int? = null
     internal val v4ControlsCache = mutableMapOf<String, Pair<String, DiscoveryControls>>()
 
     internal suspend fun <T> runWorker(block: suspend () -> T): T = withWorker(block)
@@ -396,9 +398,8 @@ open class RemoteConnection(
             val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
             val resolvedProfiles = management?.cards() ?: profiles
             val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            val hydratedHomePair = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
-            val home = hydratedHomePair?.first
-            v4NextRowOffset = hydratedHomePair?.second
+            val shell = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
+            val home = shell?.home
             v4DiscoverySummary = parseV4DiscoverySummary(value["discovery_summary"])
             v4ContinueHasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
             val savedIdentities = parseSavedIdsToIdentities(value["saved_ids"])
@@ -424,6 +425,7 @@ open class RemoteConnection(
                 continuation = null,
                 revisions = parseRevisions(value["revisions"]),
                 profileSetup = profileSetupNeed(identity, resolvedProfiles, management),
+                rowsBelow = shell?.rowsBelow,
             )
         }
     }
@@ -433,7 +435,6 @@ open class RemoteConnection(
         v4Supported = false
         v4DiscoverySummary = null
         v4ContinueHasMore = null
-        v4NextRowOffset = null
         val accessEpoch = accountAccessEpoch
         val value = call("/api/bootstrap").jsonObject
         return withWorker {

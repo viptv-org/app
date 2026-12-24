@@ -6,12 +6,16 @@ import org.viptv.app.state.updateState
 
 fun ApplicationController.updateServerOrigin(): String? {
     val current = state.value
-    return if (current.starting || current.localMode) null else connection?.origin
+    return if (current.starting || current.localMode) null else updateServer
 }
 
-fun ApplicationController.updatePromptAllowed(): Boolean {
+fun ApplicationController.updateFeeds(build: BuildFeeds): UpdateFeeds? =
+    if (state.value.starting) null else build.withServer(updateServerOrigin())
+
+// The sign-in and startup screens stay quiet until the viewer asks for the update there.
+fun ApplicationController.updatePromptAllowed(asked: Boolean): Boolean {
     val current = state.value
-    return !current.starting && current.screen != Screen.Player && current.screen != Screen.Connect &&
+    return !current.starting && current.screen != Screen.Player && (asked || current.screen != Screen.Connect) &&
         current.screen != Screen.RecoveryCodes
 }
 

@@ -37,6 +37,7 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.UpdateFeeds
 import org.viptv.engine.wire.HomeSnapshot
 import java.io.Closeable
 import java.io.File
@@ -66,7 +67,7 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
     }
 
     private fun newUpdater() = AppUpdater(FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }, updates) {
-        "https://viptv.example/update.json"
+        UpdateFeeds("https://viptv.example/update.json")
     }
 
     fun frames(count: Int = 1) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }

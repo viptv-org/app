@@ -126,7 +126,7 @@ class LimitsDropLoadedTitlesTest {
                 }.toString())
                 else -> json(buildJsonObject {
                     put("revisions", revisionsJson()); put("origins", JsonArray(emptyList()))
-                    put("home_shell", Json.encodeToJsonElement(home))
+                    put("home_shell", JsonObject(Json.encodeToJsonElement(home).jsonObject + ("next_row_offset" to JsonNull)))
                 }.toString())
             }
         }
