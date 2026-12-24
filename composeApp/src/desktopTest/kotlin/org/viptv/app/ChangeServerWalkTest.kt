@@ -50,7 +50,7 @@ class ChangeServerWalkTest {
         val route = mutableListOf<String>()
         val problems = mutableListOf<String>()
         val pictures = System.getenv("VIPTV_WALK_CAPTURE_DIR")?.takeIf { outage == Outage.Unreachable }?.let(::File)
-        val app = ServerOutageApp(layout, downloaded = from == From.ColdStartWithDownloads, density = if (pictures != null && !layout.desktop) 2f else 1f)
+        val app = ServerOutageApp(layout, deterministicImages, downloaded = from == From.ColdStartWithDownloads, density = if (pictures != null && !layout.desktop) 2f else 1f)
         attempt(problems) { app.use {
             val picture: (String) -> Unit = { step -> pictures?.let { app.capture(File(it, "${layout.name}-$from-$step.png".lowercase())) } }
             fun focus(where: String) { if (layout.television && app.focused() == null) problems += "nothing has the focus $where" }

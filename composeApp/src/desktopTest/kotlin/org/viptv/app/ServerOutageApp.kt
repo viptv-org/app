@@ -199,7 +199,7 @@ internal class OutageServers {
 }
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-internal class ServerOutageApp(val layout: WalkLayout, downloaded: Boolean = false, density: Float = 1f) : AutoCloseable {
+internal class ServerOutageApp(val layout: WalkLayout, images: DeterministicImageLoaderRule, downloaded: Boolean = false, density: Float = 1f) : AutoCloseable {
     init { requireUiThread() }
 
     val clock = ControllerClock()

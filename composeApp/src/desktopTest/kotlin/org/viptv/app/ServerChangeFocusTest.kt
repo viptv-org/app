@@ -32,7 +32,7 @@ class ServerChangeFocusTest {
 
     private fun ServerOutageApp.focusedLabel() = focused()?.let(::label).orEmpty()
 
-    @Test fun focusIsBackOnThePageWhenTheServerAnswersWhileTheRemoteIsOnChangeServer() = ServerOutageApp(WalkLayout.Tv).use { app ->
+    @Test fun focusIsBackOnThePageWhenTheServerAnswersWhileTheRemoteIsOnChangeServer() = ServerOutageApp(WalkLayout.Tv, deterministicImages).use { app ->
         app.homeWithoutServer()
         val page = app.focusedLabel()
         assertTrue(page.isNotEmpty() && page != OFFLINE_RETRY && page != CHANGE_SERVER, "the banner does not take the focus: $page")
@@ -45,7 +45,7 @@ class ServerChangeFocusTest {
         assertEquals(Screen.Home, app.state.screen)
     }
 
-    @Test fun thePinHasTheFocusAgainWhenTheServerAnswersWhileTheRemoteIsOnChangeServer() = ServerOutageApp(WalkLayout.Tv).use { app ->
+    @Test fun thePinHasTheFocusAgainWhenTheServerAnswersWhileTheRemoteIsOnChangeServer() = ServerOutageApp(WalkLayout.Tv, deterministicImages).use { app ->
         app.servers.oldProfile = null
         app.controller.restore("/memory/local.sqlite"); app.frames()
         app.controller.connect(OLD_SERVER, "alex", "a long password")
@@ -65,7 +65,7 @@ class ServerChangeFocusTest {
     }
 
     @Test fun changeServerAndTheWayBackAnswerInTheFrameOfThePress() {
-        for (layout in WalkLayout.entries) ServerOutageApp(layout).use { app ->
+        for (layout in WalkLayout.entries) ServerOutageApp(layout, deterministicImages).use { app ->
             app.homeWithoutServer()
             if (!layout.touch) assertTrue(app.reaches(CHANGE_SERVER), "$layout")
             app.pressForOneFrame(CHANGE_SERVER)
@@ -82,7 +82,7 @@ class ServerChangeFocusTest {
     }
 
     @Test fun backOnTheSignInPageReturnsToThePageItWasOpenedFrom() {
-        for (layout in WalkLayout.entries) ServerOutageApp(layout).use { app ->
+        for (layout in WalkLayout.entries) ServerOutageApp(layout, deterministicImages).use { app ->
             app.homeWithoutServer()
             assertTrue(app.press(CHANGE_SERVER), "$layout")
             assertTrue(app.press("Use a password"), "$layout")
