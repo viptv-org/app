@@ -24,7 +24,7 @@ class EveryRetryAsksAgainTest {
     private inner class Page(val name: String, val fails: (String) -> Boolean = { true }, val on: List<TestSurface> = layouts,
         val open: RetryApp.() -> Unit)
 
-    private fun settings(section: String, on: List<TestSurface> = layouts) = Page("Settings $section", on = on) {
+    private fun settings(section: String, on: List<TestSurface> = layouts, name: String = section, fails: (String) -> Boolean = { true }) = Page("Settings $name", fails, on) {
         controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true)
         controller.openSettingsSection(section)
     }
@@ -88,5 +88,6 @@ class EveryRetryAsksAgainTest {
     @Test fun settingsPages() = check(
         settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
         settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"), settings("Gateways", on = layouts - Surfaces.tv),
-        settings("VOD matches"), settings("Account"))
+        settings("VOD matches"), settings("Account", fails = { it.startsWith("GET /api/auth/me?") }),
+        settings("Account", on = layouts - Surfaces.tv, name = "Two-factor", fails = { it.startsWith("GET /api/auth/totp?") }))
 }

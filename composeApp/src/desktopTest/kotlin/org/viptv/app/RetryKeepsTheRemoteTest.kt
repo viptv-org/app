@@ -41,7 +41,8 @@ class RetryKeepsTheRemoteTest {
         details("movie"), details("series"),
         settings("Profile", "GET /api/profiles?", "Name"),
         settings("Parental controls", "GET /api/profiles?", "parent PIN"),
-        settings("VOD matches", "GET /api/iptv/matches?", "Quiet Orbit"))
+        settings("VOD matches", "GET /api/iptv/matches?", "Quiet Orbit"),
+        settings("Account", "GET /api/auth/me?", "Devices & sessions"))
 
     private fun everyPage(check: RetryApp.(Page) -> Unit) {
         val problems = pages.mapNotNull { page ->

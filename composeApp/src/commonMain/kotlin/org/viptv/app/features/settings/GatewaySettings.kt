@@ -55,6 +55,7 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     var granting by remember { mutableStateOf<Gateway?>(null) }
     var unsharing by remember { mutableStateOf<Gateway?>(null) }
     val secretStorageConfigured = snapshot?.secret_storage_configured != false
+    val failure = loadError.takeUnless { busy }
     BoxWithConstraints {
         val compact = maxWidth < 640.dp
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -65,14 +66,14 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
             }
         Text("Gateways transcode and deliver streams this device cannot play directly. Gateways are shared across the account.", color = Palette.secondary)
         if (!secretStorageConfigured) Text("The server's encryption keyring is not configured, so no gateway can be registered until the operator configures it.", color = Palette.danger)
-        loadError?.let {
+        failure?.let {
             Text(it, color = Palette.danger)
-            TextButton(refresh, enabled = !busy) { Text("Retry") }
+            TextButton(refresh) { Text("Retry") }
         }
         val operationMessage = gatewayCodeMessage(errorCode) ?: error
         operationMessage?.let { Text(it, color = Palette.danger) }
-        if (snapshot == null && busy && loadError == null) ListRowSkeleton(rows = 2)
-        if (loadError == null) settingsGateMessage(canManage, readOnlyNote, null)?.let { Text(it.text, color = Palette.secondary) }
+        if (snapshot == null && busy) ListRowSkeleton(rows = 2)
+        if (failure == null) settingsGateMessage(canManage, readOnlyNote, null)?.let { Text(it.text, color = Palette.secondary) }
         if (canManage) Button({ registering = true }, enabled = secretStorageConfigured && !busy) { Text("Register gateway") }
         snapshot?.items.orEmpty().forEach { gateway ->
             GatewayCard(gateway, checks[gateway.id], busy,
@@ -80,7 +81,7 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
                 { replacing = gateway }, { deleting = gateway }, { granting = gateway },
                 share = if (canShare && gateway.can_manage) ({ on -> if (on) share(gateway.id, true) else unsharing = gateway }) else null)
         }
-        if (snapshot != null && snapshot.items.isEmpty() && loadError == null) Text("No gateways are configured for your account.", color = Palette.secondary)
+        if (snapshot != null && snapshot.items.isEmpty() && failure == null) Text("No gateways are configured for your account.", color = Palette.secondary)
         }
     }
     if (registering) {

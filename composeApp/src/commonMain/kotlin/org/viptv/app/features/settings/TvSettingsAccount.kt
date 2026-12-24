@@ -12,6 +12,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.connection.AccountSecurity
 import org.viptv.app.state.allowNewAccountsOffNote
 import org.viptv.app.state.allowNewAccountsOnNote
@@ -33,6 +36,7 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
     val devicesFirst = !local && info != null && openDevicesOrDashboard != null
     val retryFirst = !local && info == null && missing
     val signOutFirst = !devicesFirst && !retryFirst
+    val standIn = rememberTvStandIn(retryState(error != null, busy)) { initial.claim() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         TvSettingsHeading("Account", scale)
         if (local) {
@@ -65,8 +69,8 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
         }
         if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, color = Palette.danger)
-        if (!local && retry != null && (missing || error != null)) {
-            TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
+        if (!local && retry != null && (missing || error != null || standIn.waiting)) {
+            TvAction(standIn.watch().fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
                 requester = if (retryFirst) initial else null, enabled = !busy, keepFocus = true, activate = retry) {
                 Text(if (busy) "Loading account…" else "Retry account",
                     fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold, color = it)
