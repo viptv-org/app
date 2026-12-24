@@ -92,13 +92,13 @@ class SettingsNameLabelsUiTest {
     )
 
     private fun scene(width: Int, scale: Float, padding: Int = 16, height: Int = 5200, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f, scale)) {
+        uiScene(width, height, Density(1f, scale)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 Box(Modifier.fillMaxSize().padding(horizontal = padding.dp, vertical = 8.dp)) { Column { content() } }
             } }
         }
 
-    private fun render(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun render(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
