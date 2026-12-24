@@ -62,8 +62,8 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         val idleTerms = recentSearches + trendingSearches
         val idleRows = remember(idleTerms) { idleTerms.map { FocusRequester() } }
         val recentClear = remember { FocusRequester() }
-        // Empty recent and trending lists leave the page's normal results area rather than a dead blank.
-        val idle = term.isBlank() && !busy && error == null && idleTerms.isNotEmpty()
+        // A list that leaves with its last term cannot hand the focus on, so the empty one stays.
+        val idle = term.isBlank() && !busy && error == null
         val idleFirst = if (recentSearches.isNotEmpty()) recentClear else idleRows.firstOrNull()
         val firstResultFocus = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current

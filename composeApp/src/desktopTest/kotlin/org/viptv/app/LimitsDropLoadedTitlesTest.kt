@@ -140,7 +140,7 @@ class LimitsDropLoadedTitlesTest {
             respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
     }
 
-    private inner class Viewer(private val clock: ControllerClock, val server: Server, v4: Boolean = false, screen: Screen = Screen.Home) {
+    private inner class Viewer(val clock: ControllerClock, val server: Server, v4: Boolean = false, screen: Screen = Screen.Home) {
         private val time = TestTimeSource()
         val controller = ApplicationController(clock.scope, store, freshness = Freshness(time)).also {
             it.connection = RemoteConnection("https://watch.example", store, clock.server { request -> server.answer(this, request) }, browserMode = false)
@@ -293,6 +293,7 @@ class LimitsDropLoadedTitlesTest {
             assertTrue(list.titles(state).none { it in forbidden }, "${list.screen} is hidden and must let its titles go: ${list.titles(state)}")
             seen.clear()
             does { navigateBack() }
+            if (list.screen == Screen.Search) clock.pass(400.milliseconds)
             assertEquals(list.screen, state.screen)
             awaits("${list.screen} is read again") { list.titles(it) == listOf("kids") }
             assertTrue(seen.none { titles -> titles.any { it in forbidden } }, "${list.screen}: $seen")
