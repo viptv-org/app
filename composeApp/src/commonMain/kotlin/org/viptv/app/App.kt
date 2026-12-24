@@ -258,7 +258,8 @@ fun App(
             .onKeyEvent { event ->
                 if (!television || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) false
                 else if (corner?.besidePage == null && !tvBanner && notice?.action == null) false
-                else focusManager.moveFocus(FocusDirection.Up) || !tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader()
+                else focusManager.moveFocus(FocusDirection.Up) ||
+                    !bannerFocus.focused.value && (!tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader())
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
             .pointerInput(controller) { awaitPointerEventScope { observeViewerInput(controller::userActivity) } }
@@ -375,7 +376,9 @@ fun App(
                     },
                     pictureInPicture = browser && browserPictureInPicture,
                     togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else null)
-                else -> Box(Modifier.fillMaxSize()) {
+                else -> org.viptv.app.components.BelowTvBanner(tvBanner, offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top),
+                    enter = { !tvTabFocus.headerFocused && corner?.enter() == true },
+                    leave = { tvTabFocus.tab.requestPlacedFocus() || corner?.enter() == true || tvTabFocus.enterPage() }) {
                   val prefs = watchOnTvState.value
                   val remoteTvName = watchOnTvState.selected?.name
                   val remote: (@Composable () -> Unit)? =
@@ -532,7 +535,6 @@ fun App(
                       .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
                       PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
                   }
-                  if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top))
                   notice?.let { shown ->
                       NoticeToast(shown, television, bottomBar, undo = controller::undoRemoval,
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })

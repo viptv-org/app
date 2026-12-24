@@ -174,7 +174,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
             Spacer(Modifier.height(36.dp * scale))
             if (idle) TvSearchIdle(recentSearches, trendingSearches, idleRows, recentClear, scale, gutter, query, clearRecents, field)
             else LazyColumn(Modifier.weight(1f).bleedHorizontally(left = 0.dp, right = gutter)
-                .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sectionControlled = true, whenEmptied = field,
+                .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sections = sectionScroll, whenEmptied = field,
                 verticalArrangement = Arrangement.spacedBy(36.dp * scale), contentPadding = PaddingValues(bottom = gutter)) {
                 if (busy && !hasResults && groups.none { it.message != null }) item { TvSearchLoading(scale) }
                 error?.let { message -> item { TvLoadFailure(message, retry, scale) } }

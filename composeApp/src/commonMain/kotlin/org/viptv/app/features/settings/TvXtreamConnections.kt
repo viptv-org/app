@@ -5,9 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -34,6 +32,7 @@ import org.viptv.app.components.TvFocusScroll
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
+import org.viptv.app.components.tvVerticalScroll
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamScopes
 import org.viptv.app.theme.Palette
@@ -230,7 +229,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                 Spacer(Modifier.height(20.dp * scale))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     TvFocusScroll(horizontal = false) {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
+                        Column(Modifier.fillMaxSize().tvVerticalScroll(), verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
                         when (mode) {
                             TvXtreamMode.Actions -> TvXtreamActions(requireNotNull(connection), defaultLive, editable, manageable, scale, initial,
                                 sync = { sync(requireNotNull(connection).id) },
