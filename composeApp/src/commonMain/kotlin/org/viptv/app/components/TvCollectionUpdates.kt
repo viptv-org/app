@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusTargetModifierNode
 import androidx.compose.ui.focus.Focusability
 import androidx.compose.ui.focus.getFocusedRect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -51,6 +53,14 @@ private class CollectionFocusNode(private var bounds: CollectionBounds) : Delega
     override fun onRemeasured(size: IntSize) {
         viewport = size
         bounds.viewport = size
+    }
+
+    // Ring room can reach past the screen's edge, where the area doesn't clip but nothing is seen.
+    fun shows(top: Float, bottom: Float): Boolean {
+        val area = requireLayoutCoordinates()
+        val screen = area.findRootCoordinates()
+        val screenTop = area.localPositionOf(screen, Offset.Zero).y
+        return top >= maxOf(0f, screenTop) && bottom <= minOf(area.size.height.toFloat(), screenTop + screen.size.height)
     }
 }
 
@@ -97,7 +107,8 @@ internal fun Modifier.tvCollectionUpdates(
                     resized = false
                     val (start, size) = focused() ?: return@collectLatest
                     val container = node.requireLayoutCoordinates().size.let { if (horizontal) it.width else it.height }.toFloat()
-                    if (opened && start >= 0f && start + size <= container) return@collectLatest
+                    val ring = anchor?.inset ?: 0f
+                    if (opened && node.shows(start - ring, start + size + ring)) return@collectLatest
                     val delta = anchor?.logicalScrollDistance(start, size, container)
                         ?: minOf(start, start + size - container).coerceAtLeast(0f)
                     if (abs(delta) <= .5f || delta > 0 && !state.canScrollForward || delta < 0 && !state.canScrollBackward) return@collectLatest

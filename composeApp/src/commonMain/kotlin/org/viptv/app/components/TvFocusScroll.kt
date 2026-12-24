@@ -36,7 +36,7 @@ internal val LocalTvFocusAnchoring = staticCompositionLocalOf { false }
 
 internal val LocalTvScale = staticCompositionLocalOf { 1f }
 
-internal class LeadingFocusScroll(private val inset: Float, private val fromEnd: Boolean = false) : BringIntoViewSpec {
+internal class LeadingFocusScroll(val inset: Float, private val fromEnd: Boolean = false) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
         if (fromEnd) offset + size - (containerSize - inset) else offset - inset
 
