@@ -68,10 +68,11 @@ class KidsSignInTest {
     }
 
     private fun ServerOutageApp.refusesBoth(why: String) {
+        val message = state.error
         controller.useLocal(LOCAL); clock.settle()
         controller.registerAccount(NEW_SERVER, "robin", "Robin", "a long password"); clock.settle()
         assertEquals(Screen.Connect, state.screen, why)
-        assertNull(state.error, why)
+        assertEquals(message, state.error, why)
         assertTrue(servers.requests.snapshot().none { it.startsWith("new.example") }, why)
     }
 
