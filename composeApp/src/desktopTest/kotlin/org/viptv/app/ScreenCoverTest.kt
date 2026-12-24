@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Density
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
@@ -116,7 +117,7 @@ class ScreenCoverTest {
         var promptAllowed by mutableStateOf(false)
         lateinit var focus: FocusManager
         private var frame = 0L
-        private val scene = uiScene(layout.width, layout.height) {
+        private val scene = uiScene(layout.width / 2, layout.height / 2, Density(.5f)) {
             focus = LocalFocusManager.current
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 InterceptPlatformTextInput(keyboard) { content(this@Page) }
@@ -225,27 +226,25 @@ class ScreenCoverTest {
 
     private class Start(val name: String, val state: ApplicationState, val reach: Page.() -> Unit)
 
-    private fun starts() = listOf(
-        Start("Fixture Film 14", tvHome) {
-            until("Home") { "Row 1" in texts() }
-            walk(Key.DirectionDown, "Fixture Film 11")
-            repeat(3) { press(Key.DirectionRight) }
-        },
-        Start("Movies", tvHome) {
-            until("Home") { "Row 1" in texts() }
-            walk(Key.DirectionUp, "Home")
-            walk(Key.DirectionRight, "Movies")
-        },
-        Start("Privacy", live.copy(screen = Screen.Settings, settingsPage = SettingsPage("About"))) {
-            until("Settings") { "Privacy" in texts() && holdingFocus().isNotEmpty() }
-            walk(Key.DirectionRight, "Version")
-            walk(Key.DirectionDown, "Privacy")
-        },
-        Start("Fixture News 3", live) {
-            until("Live") { described("1, Fixture News 1") || holdingFocus().isNotEmpty() }
-            walk(Key.DirectionDown, "Fixture News 3")
-        },
-    )
+    private val homeCard = Start("Fixture Film 12", tvHome) {
+        until("Home") { "Row 1" in texts() }
+        walk(Key.DirectionDown, "Fixture Film 11")
+        press(Key.DirectionRight)
+    }
+    private val topBarTab = Start("Movies", tvHome) {
+        until("Home") { "Row 1" in texts() }
+        walk(Key.DirectionUp, "Home")
+        walk(Key.DirectionRight, "Movies")
+    }
+    private val settingsRow = Start("Privacy", live.copy(screen = Screen.Settings, settingsPage = SettingsPage("About"))) {
+        until("Settings") { "Privacy" in texts() && holdingFocus().isNotEmpty() }
+        walk(Key.DirectionRight, "Version")
+        walk(Key.DirectionDown, "Privacy")
+    }
+    private val guideChannel = Start("Fixture News 3", live) {
+        until("Live") { described("1, Fixture News 1") || holdingFocus().isNotEmpty() }
+        walk(Key.DirectionDown, "Fixture News 3")
+    }
 
     private enum class WayOut { Later, Skip, CancelledInstall }
 
@@ -355,19 +354,30 @@ class ScreenCoverTest {
         assertTrue(page.otherFieldFocused() && !page.focused, "the title bar's search keeps the focus: ${page.holdingFocus()}")
     }
 
-    @Test fun theRemoteIsBackOnItsControlAfterTheUpdatingScreen() {
-        val lost = mutableListOf<String>()
-        for (start in starts()) for (way in WayOut.entries) tvRemote(start) {
-            val screen = controller.state.value.screen
-            updateFromThePrompt(way)
-            val landed = holdingFocus()
-            if (landed.size != 1 || start.name !in landed.single()) lost += "${start.name} after $way: $landed"
-            assertEquals(screen, controller.state.value.screen, "$way on ${start.name} opens nothing behind the Updating screen")
+    private fun backOnItsControl(start: Start) {
+        val landed = WayOut.entries.associateWith { way ->
+            var focus = emptyList<String>()
+            tvRemote(start) {
+                val screen = controller.state.value.screen
+                updateFromThePrompt(way)
+                focus = holdingFocus()
+                assertEquals(screen, controller.state.value.screen, "$way on ${start.name} opens nothing behind the Updating screen")
+            }
+            focus
         }
-        assertEquals(emptyList(), lost, "the control the remote was on has the focus again, without a key press")
+        assertEquals(emptyMap(), landed.filterValues { it.size != 1 || start.name !in it.single() },
+            "${start.name} had the focus and has it again, without a key press")
     }
 
-    @Test fun theRemoteIsOnThePageWhenItsControlWentAwayBehindTheUpdatingScreen() = tvRemote(starts().first()) {
+    @Test fun theRemoteIsBackOnAHomeCardAfterTheUpdatingScreen() = backOnItsControl(homeCard)
+
+    @Test fun theRemoteIsBackOnATopBarTabAfterTheUpdatingScreen() = backOnItsControl(topBarTab)
+
+    @Test fun theRemoteIsBackOnASettingsRowAfterTheUpdatingScreen() = backOnItsControl(settingsRow)
+
+    @Test fun theRemoteIsBackOnAGuideChannelAfterTheUpdatingScreen() = backOnItsControl(guideChannel)
+
+    @Test fun theRemoteIsOnThePageWhenItsControlWentAwayBehindTheUpdatingScreen() = tvRemote(homeCard) {
         updates.installGate = CompletableDeferred()
         update()
         until("the Updating screen") { updatingShown }
