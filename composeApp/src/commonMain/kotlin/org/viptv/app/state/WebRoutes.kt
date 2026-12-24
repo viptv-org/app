@@ -120,10 +120,10 @@ object WebRoutes {
         text?.let { try { Json.decodeFromString<T>(it) } catch (_: IllegalArgumentException) { null } }
 
     private fun settingsSlug(section: String): String? =
-        SettingsRow.entries.firstOrNull { it.key == section && !it.dangerous }?.let { slug(it.key) }
+        SettingsRow.entries.firstOrNull { it.key == section && it.opensPage }?.let { slug(it.key) }
 
     private fun settingsSection(slug: String): String? =
-        SettingsRow.entries.firstOrNull { !it.dangerous && slug(it.key) == slug }?.key
+        SettingsRow.entries.firstOrNull { it.opensPage && slug(it.key) == slug }?.key
 
     private fun slug(text: String) = text.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
 

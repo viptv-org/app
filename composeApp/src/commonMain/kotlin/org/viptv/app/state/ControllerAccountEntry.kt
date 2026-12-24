@@ -3,6 +3,8 @@ package org.viptv.app.state
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.*
 
+internal const val SIGN_IN_AGAIN = "Save your recovery code, then sign in again."
+
 fun ApplicationController.registerAccount(origin: String, username: String, name: String, password: String) =
     accountEntry(origin, username, name, password, null)
 
@@ -10,7 +12,7 @@ fun ApplicationController.recoverAccount(origin: String, username: String, code:
     accountEntry(origin, username, null, password, code)
 
 private fun ApplicationController.accountEntry(origin: String, username: String, name: String?, password: String, code: String?) {
-    if (mutable.value.busy || mutable.value.recoveryKit != null) return
+    if (mutable.value.busy || mutable.value.recoveryKit != null || heldSession.value?.server?.restricted == true) return
     run {
         if (!validAccountUsername(username)) throw LocalFailure("Use a username with letters, numbers, dots, hyphens, underscores or @.")
         if (!validNewPassword(password)) throw LocalFailure("Choose a longer password, within the server’s password limit.")
@@ -19,7 +21,7 @@ private fun ApplicationController.accountEntry(origin: String, username: String,
         val browser = connection?.browserSession ?: (browserOrigin() != null)
         if (code != null && !browser) throw LocalFailure("Recover accounts through your server’s web sign-in page.")
         val created = connection == null
-        val remote = connection ?: (if (browser) RemoteConnection(origin, sessionStore = sessionStore) else remoteFactory(origin, sessionStore))
+        val remote = connection ?: (if (browser) RemoteConnection(origin, sessionStore = sessionStore) else remoteFactory(origin, signInStore()))
             .also { connection = it }
         if (browser && !remote.browserSession) throw LocalFailure("Create or recover accounts through your server’s web sign-in page.")
         val owner = generation
@@ -27,11 +29,13 @@ private fun ApplicationController.accountEntry(origin: String, username: String,
             val kit = if (code == null) remote.registerAccount(username, requireNotNull(name), password)
                 else remote.recoverAccount(username, code, password)
             if (!browser) passwordSaver.accepted(TypedPassword(username.trim(), password), formOpen = true)
+            releaseHeldSession()
             if (connection === remote && generation == owner) mutable.value = ApplicationState(
                 screen = Screen.RecoveryCodes, recoveryKit = kit, busy = true,
                 profileSetup = name?.let { ProfileSetup(ProfileSetupPurpose.FirstProfile, it.trim()) })
-        } catch (failure: RemoteFailure) {
+        } catch (failure: Exception) {
             if (created && !browser && connection === remote) { connection = null; remote.close() }
+            if (failure !is RemoteFailure) throw failure
             if (!browser && code == null && failure.status == 404) runCatching { openAccountAuthorization(origin) }
             throw LocalFailure(when {
                 failure.status == 409 -> USERNAME_TAKEN
@@ -50,7 +54,7 @@ fun ApplicationController.finishAccountEntry() {
         val remote = requireNotNull(connection)
         val owner = generation
         val result = try { remote.bootstrap() } catch (failure: RemoteFailure) {
-            throw LocalFailure(if (failure.status == 401) "Save your recovery code, then sign in again." else ServerMessages.human(failure.message, ServerMessages.GENERIC))
+            throw LocalFailure(if (failure.status == 401) SIGN_IN_AGAIN else ServerMessages.human(failure.message, ServerMessages.GENERIC))
         }
         if (connection === remote && generation == owner) {
             val name = mutable.value.profileSetup?.name.orEmpty()

@@ -53,10 +53,14 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var browserOpen: (String) -> Unit = ::openAccountAuthorization
     internal var local: LocalConnection? = null
     internal var localPersistenceWarning: String? = null
+    internal val heldSession = MutableStateFlow<HeldSession?>(null)
+    internal var savedServer: String? = null
+    internal var savedKids: Boolean? = null
     @Volatile internal var job: Job? = null
     internal val shownLists = ShownLists()
     @Volatile internal var generation = 0L
     internal var lastSearchedTerm: String? = null
+    internal var browseAsked: Pair<Screen, BrowseQuery>? = null
     internal val stillWatching = org.viptv.app.features.player.StillWatching()
     internal val playerIdle = org.viptv.app.features.player.PlayerIdle { clockMillis() }
     private val runGate = SynchronizedObject()

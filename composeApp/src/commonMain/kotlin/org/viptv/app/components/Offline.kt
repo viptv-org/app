@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -32,6 +33,7 @@ import org.viptv.app.features.downloads.DOWNLOADS_TITLE
 import org.viptv.app.features.downloads.PillButton
 import org.viptv.app.features.downloads.pillButtonWidth
 import org.viptv.app.features.downloads.pillLabelFor
+import org.viptv.app.state.CHANGE_SERVER
 import org.viptv.app.state.OFFLINE_CHECKING
 import org.viptv.app.state.OFFLINE_PAGE_MESSAGE
 import org.viptv.app.state.OFFLINE_RETRY
@@ -44,7 +46,7 @@ internal const val OFFLINE_BANNER_TAG = "offline-banner"
 
 @Immutable
 internal class OfflineStatus(val cause: OfflineCause, val retrying: Boolean = false, val retry: (() -> Unit)? = null,
-    val downloads: Boolean = true)
+    val downloads: Boolean = true, val changeServer: (() -> Unit)? = null)
 
 internal val OfflineStatus.icon: ImageVector get() = if (cause == OfflineCause.NoNetwork) Lucide.WifiOff else Lucide.CloudOff
 
@@ -56,7 +58,8 @@ internal val OfflineStatus.message: String get() = offlineMessage(cause, downloa
 internal fun OfflineBanner(status: OfflineStatus, openDownloads: (() -> Unit)?, modifier: Modifier = Modifier, short: Boolean = false) {
     Surface(modifier.widthIn(max = 520.dp).fillMaxWidth().testTag(OFFLINE_BANNER_TAG), RoundedCornerShape(20.dp), color = Palette.surface) {
         BoxWithConstraints(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
-            val labels = listOfNotNull(OFFLINE_CHECKING.takeIf { status.retry != null }, DOWNLOADS_TITLE.takeIf { openDownloads != null })
+            val labels = listOfNotNull(OFFLINE_CHECKING.takeIf { status.retry != null }, DOWNLOADS_TITLE.takeIf { openDownloads != null },
+                CHANGE_SERVER.takeIf { status.changeServer != null })
             val rowWidth = maxWidth
             val beside = labels.map { pillButtonWidth(it) + BannerPillGap }.fold(-BannerPillGap, Dp::plus) <= rowWidth - 48.dp
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -71,14 +74,16 @@ internal fun OfflineBanner(status: OfflineStatus, openDownloads: (() -> Unit)?, 
                         if (beside) Row(horizontalArrangement = Arrangement.spacedBy(BannerPillGap)) {
                             status.retry?.let { PillButton(status.retryLabel, it) }
                             if (openDownloads != null) PillButton(DOWNLOADS_TITLE, openDownloads)
+                            status.changeServer?.let { PillButton(CHANGE_SERVER, it) }
                         }
                     }
                 }
                 if (!beside) {
-                    val label = pillLabelFor(labels, rowWidth, BannerPillGap)
-                    Row(horizontalArrangement = Arrangement.spacedBy(BannerPillGap)) {
+                    val label = pillLabelFor(if (short) labels else labels.take(2), rowWidth, BannerPillGap)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(BannerPillGap), verticalArrangement = Arrangement.spacedBy(BannerPillGap)) {
                         status.retry?.let { PillButton(status.retryLabel, it, Modifier.widthIn(min = pillButtonWidth(OFFLINE_CHECKING, label)), labelStyle = label) }
                         if (openDownloads != null) PillButton(DOWNLOADS_TITLE, openDownloads, labelStyle = label)
+                        status.changeServer?.let { PillButton(CHANGE_SERVER, it, labelStyle = label) }
                     }
                 }
             }
@@ -103,11 +108,10 @@ internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?, modif
             }
             Text(status.message, color = Palette.text, fontSize = (44 * scale).sp, lineHeight = (52 * scale).sp, fontWeight = FontWeight.Bold)
             status.retry?.let { retry ->
-                Row(Modifier.padding(top = 10.dp * scale)) {
-                    TvAction(Modifier.heightIn(min = 72.dp * scale).onFocusChanged { focus?.focused?.value = it.isFocused }, scale,
-                        requester = focus?.requester, contentPadding = PaddingValues(horizontal = 34.dp * scale), activate = retry) {
-                        Text(status.retryLabel, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
-                    }
+                Row(Modifier.padding(top = 10.dp * scale).onFocusChanged { focus?.focused?.value = it.hasFocus },
+                    horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+                    TvBannerAction(status.retryLabel, scale, focus?.requester, retry)
+                    status.changeServer?.let { TvBannerAction(CHANGE_SERVER, scale, activate = it) }
                 }
             }
         }
@@ -115,21 +119,48 @@ internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?, modif
 }
 
 @Composable
-internal fun OfflineLine(status: OfflineStatus, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(status.icon, null, Modifier.size(16.dp), tint = Palette.body)
-            Text(status.message, color = Palette.body, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
-        }
-        status.retry?.let { PillButton(status.retryLabel, it) }
+private fun TvBannerAction(label: String, scale: Float, requester: FocusRequester? = null, activate: () -> Unit) {
+    TvAction(Modifier.heightIn(min = 72.dp * scale), scale, requester = requester,
+        contentPadding = PaddingValues(horizontal = 34.dp * scale), activate = activate) {
+        Text(label, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
     }
+}
+
+@Composable
+internal fun OfflineLine(status: OfflineStatus, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (status.changeServer == null || maxWidth >= 560.dp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OfflineLineMessage(status, Modifier.weight(1f))
+                OfflineLineActions(status)
+            }
+        else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OfflineLineMessage(status, Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(BannerPillGap)) { OfflineLineActions(status) }
+        }
+    }
+}
+
+@Composable
+private fun OfflineLineMessage(status: OfflineStatus, modifier: Modifier) {
+    Row(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(status.icon, null, Modifier.size(16.dp), tint = Palette.body)
+        Text(status.message, color = Palette.body, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun OfflineLineActions(status: OfflineStatus) {
+    status.retry?.let { PillButton(status.retryLabel, it) }
+    status.changeServer?.let { PillButton(CHANGE_SERVER, it) }
 }
 
 @Composable
 internal fun OfflinePage(status: OfflineStatus, layout: PageStateLayout, openDownloads: () -> Unit, scale: Float = 1f) {
     PageState(status.icon, offlinePageTitle(status.cause), OFFLINE_PAGE_MESSAGE,
         listOfNotNull(status.retry?.let { PageStateAction(status.retryLabel, primary = true, activate = it) },
-            PageStateAction(DOWNLOADS_TITLE, primary = status.retry == null, activate = openDownloads)),
+            PageStateAction(DOWNLOADS_TITLE, primary = status.retry == null, activate = openDownloads),
+            status.changeServer?.let { PageStateAction(CHANGE_SERVER, activate = it) }),
         layout = layout, scale = scale)
 }
