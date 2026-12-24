@@ -319,8 +319,8 @@ class DownloadsUiTest {
             try {
                 frames(scene)
                 val shown = texts(scene)
-                assertEquals(listOf("Arrival", "Mika", "Kite Club", "Lantern Road", ANOTHER_PROFILE, "Orchard Street"),
-                    shown.filter { it in setOf("Arrival", "Mika", "Kite Club", "Lantern Road", ANOTHER_PROFILE, "Orchard Street") }, "$width")
+                val order = listOf("Arrival", "Mika", "Kite Club", "Lantern Road", ANOTHER_PROFILE, "Orchard Street")
+                assertEquals(order, shown.mapNotNull { text -> order.firstOrNull(text::startsWith) }, "$width")
                 assertTrue("2 downloads · 4 GB" in shown, "$shown")
                 assertEquals(1, nodes(scene).count { description(it) == "Downloaded" }, "only the profile's own download has the control that plays it")
                 assertTrue(nodes(scene).none { text(it).contains("Kite Club") && it.config.contains(SemanticsActions.OnClick) }, "another profile's row opens nothing")

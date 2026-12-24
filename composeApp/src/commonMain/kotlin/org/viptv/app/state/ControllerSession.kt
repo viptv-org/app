@@ -175,8 +175,10 @@ fun ApplicationController.retryStartup() {
 internal fun ApplicationController.startOffline(viewer: Profile, pending: PendingRestore? = null) {
     offlineStart = true
     offlineLanding = true
+    updateState { it.copy(lastProfile = viewer) }
+    downloadEngine?.viewerChanged()
     updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false,
-        lastProfile = viewer) }
+        downloads = downloadEngine?.items?.value ?: it.downloads) }
     reconnectJob?.cancel()
     reconnectJob = scope.launch {
         var failures = 0
