@@ -27,13 +27,14 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
     householdPin: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null, deleteAccount: (() -> Unit)? = null,
     profilePage: (() -> Unit)? = null, gateways: (() -> Unit)? = null,
     vodMatches: (() -> Unit)? = null, downloads: (() -> Unit)? = null, watchOnTv: Boolean = false, watchOnTvValue: String = "Off", openWatchOnTv: (() -> Unit)? = null,
-    listState: LazyListState = rememberPageListState(), accountNote: String? = null, display: (() -> Unit)? = null) {
+    listState: LazyListState = rememberPageListState(), accountNote: String? = null, display: (() -> Unit)? = null,
+    changeServer: (() -> Unit)? = null) {
     val available = availableRows(parental != null, stremioImport != null, preferences != null, account != null,
         devices != null, addDevice != null, information = information != null,
         householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
         deleteAccount = deleteAccount != null,
         gateways = gateways != null, vodMatches = vodMatches != null,
-        watchOnTv = watchOnTv, downloads = downloads != null)
+        watchOnTv = watchOnTv, downloads = downloads != null, changeServer = changeServer != null)
     val accentName = accentChoice((LocalTvDisplayState.current ?: rememberTvDisplayState()).value).name
     val open: (SettingsRow) -> Unit = { row ->
         when (row) {
@@ -53,6 +54,7 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
             SettingsRow.WatchOnTv -> openWatchOnTv?.invoke()
             SettingsRow.Downloads -> downloads?.invoke()
             SettingsRow.Display -> display?.invoke()
+            SettingsRow.ChangeServer -> changeServer?.invoke()
             SettingsRow.SignOut -> leave()
             SettingsRow.DeleteAccount -> deleteAccount?.invoke()
             else -> Unit

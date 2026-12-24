@@ -8,6 +8,10 @@ import kotlin.time.TimeSource
 
 typealias Revisions = Map<String, String>
 
+private val MOVES_NO_TITLE = setOf("library", "preferences", "profiles")
+
+private fun Revisions.listingRules(): Revisions = this - MOVES_NO_TITLE
+
 class Freshness(internal val time: TimeSource = TimeSource.Monotonic, private val idleAfter: Duration = IDLE) {
     private var foreground = true
     private var supported = true
@@ -46,6 +50,8 @@ class Freshness(internal val time: TimeSource = TimeSource.Monotonic, private va
     fun libraryChanged(observed: Revisions): Boolean = moved(observed, "library")
     fun addonsChanged(observed: Revisions): Boolean = moved(observed, "addons")
     fun configurationChanged(observed: Revisions): Boolean = moved(observed, "configuration")
+    fun listingRules(): Revisions? = baseline?.listingRules()
+    fun titlesStay(observed: Revisions?): Boolean = baseline != null && observed?.listingRules() == listingRules()
     private fun moved(observed: Revisions, token: String) = baseline?.let { it[token] != observed[token] } ?: true
 
     fun homeStale(): Boolean = builtAt?.let { it.elapsedNow() >= HOME_MAX_AGE } ?: false

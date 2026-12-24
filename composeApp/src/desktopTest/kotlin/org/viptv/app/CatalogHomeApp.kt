@@ -101,6 +101,9 @@ internal class CatalogServer(private val lists: List<CatalogList>, private val c
         put("home", Json.encodeToJsonElement(home()))
         putJsonObject("library") { putJsonArray("cards") {}; put("complete", true) }
         putJsonObject("preferences") {}
+        putJsonObject("revisions") {
+            for (key in listOf("library", "configuration", "addons", "policy", "preferences", "profiles", "home")) put(key, "1")
+        }
     })
 
     suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData) = with(scope) {

@@ -70,7 +70,7 @@ class TvPageWalkTest {
         toTheEnd('U')
         sections.forEachIndexed { index, section ->
             if (index > 0) assertEquals(section, go("D"))
-            if (section == "Switch profile" || section == "Sign out") return@forEachIndexed
+            if (section in listOf("Switch profile", "Change server", "Sign out")) return@forEachIndexed
             go("ER")
             toTheEnd('D')
             toTheEnd('U')

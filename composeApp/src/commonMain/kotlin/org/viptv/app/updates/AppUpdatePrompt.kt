@@ -77,7 +77,7 @@ fun AppUpdater.settingsAction() {
 }
 
 @Composable
-fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
+internal fun PageUnderUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
     updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     DisplaySettings { AppWithUpdatesContent(updater, television, promptAllowed, updatingChrome, content) }
 }

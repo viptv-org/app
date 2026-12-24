@@ -370,7 +370,7 @@ class PlayerOfflineActionTest {
         val device = Device(fixture, rows)
         val server = Server()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val network = MutableStateFlow(DownloadNetwork.Unmetered)
+        val network = MutableStateFlow(DownloadNetwork.None)
         val files = MemoryFiles()
         val client = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })
         val engine = DownloadEngine(files, client, network, scope, clock = { FakeDownloads.NOW }, retryDelays = listOf(10), saveDelayMillis = 10)
@@ -387,6 +387,13 @@ class PlayerOfflineActionTest {
                 bestMatch = BestMatchSession(ranked = rows, tried = listOf("best"), playingId = "best", expanded = true),
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
             controller.backendOutcome(false)
+            network.value = DownloadNetwork.Unmetered
+            awaitState(what = "the download engine's network check reaches the server") {
+                val state = controller.state.value
+                server.health.get() == 1 && state.backendUnreachableSince == null && !state.offline
+            }
+            val checks = server.health.get()
+            controller.backendOutcome(false)
             assertNotNull(controller.state.value.backendUnreachableSince)
             controller.playNextSource()
             assertEquals(OFFLINE_ACTION_REASON, controller.state.value.playerNotice?.text)
@@ -395,7 +402,7 @@ class PlayerOfflineActionTest {
             awaitState(what = "the health probe clears the outage") {
                 controller.state.value.backendUnreachableSince == null && !controller.state.value.offlineRetrying
             }
-            assertTrue(server.health.get() >= 1, "the refused press asks the server")
+            assertEquals(checks + 1, server.health.get(), "the refused press asks the server once")
             controller.playNextSource()
             awaitState(what = "the second press plays") { controller.state.value.playback?.id == "open-other" }
             assertEquals(listOf("other"), device.opened.snapshot())

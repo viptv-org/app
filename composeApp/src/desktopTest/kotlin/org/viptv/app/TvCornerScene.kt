@@ -93,7 +93,9 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
         collect(node)
     }.joinToString(" ")
 
-    private fun rect(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+    val pageNodes: List<SemanticsNode> get() = nodesFor(0)
+
+    fun rect(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
 
     fun bounds(tag: String): Rect? {
         scene.semanticsOwners.toList().forEachIndexed { index, owner ->
@@ -105,7 +107,7 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
         return null
     }
 
-    private fun focusedIn(owner: Int): SemanticsNode? =
+    fun focusedIn(owner: Int): SemanticsNode? =
         if (scene.semanticsOwners.toList().size > owner) nodesFor(owner).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } else null
 
     fun focused(): SemanticsNode? = scene.semanticsOwners.toList().indices.reversed()
@@ -134,10 +136,14 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
     val screen: Screen get() = controller.state.value.screen
 
     fun open(screen: Screen = Screen.Home, home: HomeSnapshot = PreviewData.home) {
-        controller.mutable.value = ApplicationState(screen = screen, selectedProfile = PreviewData.profile.id,
-            profiles = PreviewData.profiles, home = home, detail = PreviewData.detail, preferences = PreferencesSnapshot())
-        if (screen == Screen.Home) until("the TV Home") { nodes.any { label(it).contains("Movies") } }
-        until("the $screen focus") { focused() != null }
+        open(ApplicationState(screen = screen, selectedProfile = PreviewData.profile.id,
+            profiles = PreviewData.profiles, home = home, detail = PreviewData.detail, preferences = PreferencesSnapshot()))
+    }
+
+    fun open(page: ApplicationState) {
+        controller.mutable.value = page
+        if (page.screen == Screen.Home) until("the TV Home") { nodes.any { label(it).contains("Movies") } }
+        until("the ${page.screen} focus") { focused() != null }
         frames(150)
     }
 

@@ -2,9 +2,7 @@ package org.viptv.app.features.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -24,6 +22,7 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.tvVerticalScroll
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.connection.XtreamConnection
@@ -58,7 +57,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     }
     val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
     org.viptv.app.components.TvFocusScroll(horizontal = false) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    Column(Modifier.fillMaxSize().tvVerticalScroll(),
         verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
         Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
         if (!serverMode) {
