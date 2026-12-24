@@ -171,10 +171,10 @@ class TvFocusRingRoomTest {
     }
 
     private fun grids() = listOf(
-        Case("browse", title(1), Art.Portrait, 96f, 1816f, 292f) { Browse(16) },
-        Case("my-list", title(1), Art.Portrait, 96f, 1816f, 372f) { Page(Screen.Library) { TvLibraryScreen(cards(16), true, {}, {}) } },
-        Case("my-list-one", title(1), Art.Portrait, 96f, 328f, 372f) { Page(Screen.Library) { TvLibraryScreen(cards(1), true, {}, {}) } },
-        Case("continue-page", title(1), Art.Wide, 96f, 1824f, 260f) {
+        Case("browse", title(1), Art.Portrait, 96f, 1816f, 260f) { Browse(16) },
+        Case("my-list", title(1), Art.Portrait, 96f, 1816f, 322f) { Page(Screen.Library) { TvLibraryScreen(cards(16), true, {}, {}) } },
+        Case("my-list-one", title(1), Art.Portrait, 96f, 328f, 322f) { Page(Screen.Library) { TvLibraryScreen(cards(1), true, {}, {}) } },
+        Case("continue-page", title(1), Art.Wide, 96f, 1824f, 228f) {
             Page(Screen.Library) {
                 TvLibraryScreen(emptyList(), true, {}, {}, segment = MyListSegment.Continue,
                     continueWatching = ContinueWatchingSection(ContinueWatchingPage(cards(12), loaded = true), {}, null, {}, null, {}))

@@ -10,7 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.engine.wire.Card
 
-private val PLAYBACK_FLOW_SCREENS = setOf(Screen.Details, Screen.Sources, Screen.Player)
+internal val PLAYBACK_FLOW_SCREENS = setOf(Screen.Details, Screen.Sources, Screen.Player)
 
 internal fun ApplicationState.flowOrigin(): Screen =
     screen.takeUnless { it in PLAYBACK_FLOW_SCREENS || inPlayerSettings() } ?: detailReturnScreen
