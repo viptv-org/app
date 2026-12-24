@@ -1,5 +1,6 @@
 package org.viptv.app.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -49,6 +50,7 @@ fun ViptvTheme(television: Boolean = false,
                     org.viptv.app.components.LocalCardOverflow provides (!pointer && !television)) {
                     org.viptv.app.components.KeyboardFocusVisibilityRoot(alwaysVisible = television) {
                         if (television) CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp,
+                            LocalIndication provides org.viptv.app.components.focusLookIndication(),
                             LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = 0.sp, lineHeight = TextUnit.Unspecified), content = content)
                         else content()
                     }

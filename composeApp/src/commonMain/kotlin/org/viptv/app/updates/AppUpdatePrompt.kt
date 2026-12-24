@@ -135,8 +135,9 @@ fun AppUpdatePrompt(updater: AppUpdater, television: Boolean, allowed: Boolean) 
 }
 
 @Composable
-fun AppUpdateRequiredNotice(television: Boolean, update: (() -> Unit)?, dismiss: () -> Unit) {
-    UpdateNotice("Update required", ServerMessages.UPDATE_APP, update?.let { "Update" }, "Not now",
+fun AppUpdateRequiredNotice(television: Boolean, update: (() -> Unit)?, dismiss: () -> Unit,
+    body: String = ServerMessages.UPDATE_APP, action: String = "Update") {
+    UpdateNotice("Update required", body, update?.let { action }, "Not now",
         { update?.invoke() }, dismiss, television)
 }
 

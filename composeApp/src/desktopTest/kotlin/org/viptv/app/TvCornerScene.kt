@@ -41,6 +41,7 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.UpdateFeeds
 import org.viptv.app.updates.UpdateStatus
 import org.viptv.engine.wire.HomeSnapshot
 import java.io.Closeable
@@ -53,7 +54,7 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
     private val controller = ApplicationController(clock.scope, NoSession)
     private val updates = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var platform = newPlatform()
-    private var updater by mutableStateOf(AppUpdater(platform, updates) { "https://viptv.example/update.json" })
+    private var updater by mutableStateOf(AppUpdater(platform, updates) { UpdateFeeds("https://viptv.example/update.json") })
     private val allowed = mutableStateOf(false)
     private var frame = 0L
     private var focusManager: FocusManager? = null
@@ -74,7 +75,7 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
 
     private fun newPlatform() = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
 
-    private fun newUpdater() = AppUpdater(platform, updates) { "https://viptv.example/update.json" }
+    private fun newUpdater() = AppUpdater(platform, updates) { UpdateFeeds("https://viptv.example/update.json") }
 
     fun frames(count: Int = 1) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 

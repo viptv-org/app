@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.ConnectivityManager
 import android.os.Looper
 import com.sun.net.httpserver.HttpServer
 import java.io.File
@@ -119,7 +120,7 @@ class AndroidAppUpdateTest {
 
     @Test fun theUpdaterDownloadsVerifiesAndHandsTheBuildToThePackageInstaller() {
         val platform = platform()
-        val updater = AppUpdater(platform, scope) { feedUrl }
+        val updater = AppUpdater(platform, scope) { UpdateFeeds(feedUrl) }
         updater.foreground(playing = false)
         val available = assertIs<UpdateStatus.Available>(awaitStatus(updater) { it is UpdateStatus.Available || it is UpdateStatus.Failed })
         assertEquals("http://127.0.0.1:${server.address.port}/updates/android/viptv-999999.apk", available.feed.url)
@@ -240,6 +241,23 @@ class AndroidAppUpdateTest {
         assertEquals(null, platform().leftInstall, "An unreadable record is no install")
         platform().leftInstall = null
         assertFalse(application.getSharedPreferences("viptv.updates", Context.MODE_PRIVATE).contains("left_install"))
+    }
+
+    @Test fun theAddressOfADownloadSurvivesTheProcessUntilTheDownloadGoes() {
+        val url = "https://releases.example/latest/update.json"
+        val feed = parseUpdateFeed("""{"version_code":1301,"version_name":"0.1.1301","url":"viptv-1301.apk","sha256":"${"ab".repeat(32)}","size":100}""", url)
+        assertNull(platform().savedDownload)
+        platform().savedDownload = SavedDownload(feed, url)
+        platform().deleteDownloads(keep = feed)
+        assertEquals(SavedDownload(feed, url), platform().savedDownload)
+        platform().deleteDownloads(keep = null)
+        assertNull(platform().savedDownload)
+    }
+
+    @Test fun withoutANetworkTheAppIsOffline() {
+        assertFalse(platform().offline)
+        shadowOf(application.getSystemService(ConnectivityManager::class.java)).setDefaultNetworkActive(false)
+        assertTrue(platform().offline)
     }
 
     @Test fun aPhoneNeverOffersTheReopenStep() {

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.content.res.Configuration
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -58,6 +59,8 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     override suspend fun hasVerifiedDownload(feed: UpdateFeed): Boolean = downloads.hasVerifiedDownload(feed)
 
     override fun deleteDownloads(keep: UpdateFeed?) = downloads.deleteDownloads(keep)
+    override var savedDownload by downloads::saved
+    override val offline get() = application.getSystemService(ConnectivityManager::class.java).activeNetwork == null
 
     // Android 10+ lets UpdateRelaunchReceiver reopen the app only while it holds the overlay permission.
     override val relaunchesAfterUpdate: Boolean

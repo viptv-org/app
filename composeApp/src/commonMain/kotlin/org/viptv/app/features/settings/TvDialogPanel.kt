@@ -38,6 +38,7 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.connection.RatingLabel
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.theme.Palette
@@ -212,7 +213,7 @@ internal fun TvDialogToggle(label: String, note: String?, checked: Boolean, scal
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape((14 * scale).dp)
     Row(Modifier.tvDialogStop(stop).fillMaxWidth().heightIn(min = (72 * scale).dp)
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusLook { focused = it }
         .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
         .pointerToggleable(checked, enabled = enabled, role = Role.Switch, shape = shape, onValueChange = { toggle() })
         .padding(horizontal = (24 * scale).dp), verticalAlignment = Alignment.CenterVertically,

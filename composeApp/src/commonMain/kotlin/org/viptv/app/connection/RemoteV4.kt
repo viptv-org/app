@@ -2,6 +2,7 @@ package org.viptv.app.connection
 
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 import org.viptv.app.state.Revisions
 import org.viptv.engine.wire.*
@@ -15,6 +16,8 @@ internal data class V4DiscoverySummary(
     val movieControlsEtag: String? = null,
 )
 
+internal data class V4Home(val home: HomeSnapshot, val rowsBelow: Int?)
+
 internal sealed interface V4SyncResult {
     data object Unchanged : V4SyncResult
     data class LibraryDelta(
@@ -23,10 +26,12 @@ internal sealed interface V4SyncResult {
         val continueHasMore: Boolean,
         val favoritesCards: List<Card>,
         val savedIds: List<MediaIdentity>,
+        val preferences: PreferencesSnapshot?,
+        val profileManagement: ProfileManagement?,
     ) : V4SyncResult
     data class FullDelta(
         val revisions: Revisions,
-        val home: HomeSnapshot?,
+        val home: V4Home?,
         val preferences: PreferencesSnapshot?,
         val profileManagement: ProfileManagement?,
         val discoverySummary: V4DiscoverySummary?,
@@ -182,7 +187,7 @@ internal fun hydrateV4Row(raw: JsonObject, origins: List<JsonObject>): HomeRow {
     return v4Json.decodeFromJsonElement(hydrated)
 }
 
-internal fun hydrateV4HomeShell(shell: JsonObject, origins: List<JsonObject>): Pair<HomeSnapshot, Int?> {
+internal fun hydrateV4HomeShell(shell: JsonObject, origins: List<JsonObject>): V4Home {
     val featured = (shell["featured"] as? JsonArray).orEmpty().mapNotNull { el ->
         (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
     }
@@ -192,15 +197,40 @@ internal fun hydrateV4HomeShell(shell: JsonObject, origins: List<JsonObject>): P
     val scope = v4Json.decodeFromJsonElement<Scope>(shell.getValue("scope"))
     val revision = shell["revision"]?.jsonPrimitive?.longOrNull ?: 0L
     val complete = shell["complete"]?.jsonPrimitive?.booleanOrNull ?: true
-    val nextOffset = shell["next_row_offset"]?.jsonPrimitive?.intOrNull
-    return HomeSnapshot(
+    // A server that names no next row may still have more of them.
+    val rowsBelow = if ("next_row_offset" in shell) shell["next_row_offset"]?.jsonPrimitive?.intOrNull else rows.size
+    return V4Home(HomeSnapshot(
         scope = scope,
         revision = revision,
         hero = featured.firstOrNull(),
         featured = featured,
         rows = rows,
         complete = complete,
-    ) to nextOffset
+    ), rowsBelow)
+}
+
+internal fun HomeSnapshot.withRows(below: V4HomeRowsResult): HomeSnapshot {
+    val shown = rows.mapTo(mutableSetOf()) { it.id }
+    return copy(rows = rows + below.rows.filterNot { it.id in shown }, complete = below.complete)
+}
+
+private suspend fun RemoteConnection.wholeHome(profile: String, first: V4Home): V4Home {
+    var read = first
+    while (true) {
+        val below = try { homeRowsV4(profile, read.rowsBelow ?: return read) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                if (error is RemoteFailure && (error.sessionExpired || error.status == 403)) throw error
+                return read
+            }
+        read = V4Home(read.home.withRows(below), below.nextOffset)
+    }
+}
+
+internal suspend fun RemoteConnection.bootstrapWholeHome(): Bootstrap {
+    val value = bootstrap()
+    val whole = wholeHome(value.selected ?: return value, V4Home(value.home ?: return value, value.rowsBelow))
+    return value.copy(home = whole.home, rowsBelow = whole.rowsBelow)
 }
 
 internal suspend fun RemoteConnection.homeRowsV4(profile: String, offset: Int): V4HomeRowsResult {
@@ -214,7 +244,7 @@ internal suspend fun RemoteConnection.homeRowsV4(profile: String, offset: Int): 
         }
         V4HomeRowsResult(
             rows = rows,
-            nextOffset = value["next_offset"]?.jsonPrimitive?.intOrNull,
+            nextOffset = value["next_offset"]?.jsonPrimitive?.intOrNull?.takeIf { it > offset },
             complete = value["complete"]?.jsonPrimitive?.booleanOrNull ?: true,
         )
     }
@@ -230,10 +260,12 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
     if (status !in 200..299) {
         throw RemoteFailure(status, if (status == 401) "Sign in to continue." else "The server could not complete this request.", sessionExpired = status == 401)
     }
-    return runWorker {
+    val answer = runWorker {
         val value = v4Json.parseToJsonElement(body).resolveRemoteImages(origin).decodeProviderText().jsonObject
         val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val revisions = parseRevisions(value["revisions"]) ?: emptyMap()
+        val prefs = value["preferences"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<PreferencesSnapshot>(it) }
+        val pm = value["profile_management"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
         if ("continue_cards" in value && "home_shell" !in value) {
             val cont = (value["continue_cards"] as? JsonArray).orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
@@ -249,11 +281,11 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
                 continueHasMore = hasMore,
                 favoritesCards = favs,
                 savedIds = parseSavedIdsToIdentities(value["saved_ids"]),
+                preferences = prefs,
+                profileManagement = pm,
             )
         } else {
-            val home = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins).first }
-            val prefs = value["preferences"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<PreferencesSnapshot>(it) }
-            val pm = value["profile_management"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
+            val home = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
             val ds = parseV4DiscoverySummary(value["discovery_summary"])
             if (ds != null) v4DiscoverySummary = ds
             val hasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
@@ -269,6 +301,7 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
             )
         }
     }
+    return if (answer is V4SyncResult.FullDelta) answer.copy(home = answer.home?.let { wholeHome(profile, it) }) else answer
 }
 
 internal suspend fun RemoteConnection.browseV4(profile: String, query: BrowseQuery): V4BrowseResult {
