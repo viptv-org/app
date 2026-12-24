@@ -81,8 +81,7 @@ class TvBannerPageWalkTest {
         "A series" to base.copy(screen = Screen.Details, detail = DetailSnapshot(item = card("series", 1), episodes = episodes)),
     )
 
-    private val settings = TvSettingsSection.entries.filterNot { it.leavesSettings }
-        .associate { "Settings, ${it.label}" to base.copy(screen = Screen.Settings, settingsEntrySection = it.label) }
+    private val sections = TvSettingsSection.entries.filterNot { it.leavesSettings }.map { it.label }
 
     private class Walk(private val scene: TvCornerScene, private val page: String) {
         val problems = linkedSetOf<String>()
@@ -91,11 +90,20 @@ class TvBannerPageWalkTest {
         private fun wrong(what: String) { problems += "$page after $steps: $what" }
         private fun name(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
 
-        private fun fullyVisible(item: SemanticsNode, moment: String) {
+        private fun cut(item: SemanticsNode): Boolean {
             val whole = scene.rect(item)
             val seen = item.boundsInRoot
-            val cut = listOf(whole.left - seen.left, whole.top - seen.top, whole.right - seen.right, whole.bottom - seen.bottom).any { abs(it) > 1f }
-            if (cut || whole.bottom > HEIGHT + 1f) wrong("${scene.focusedName()} is cut $moment, $seen of $whole")
+            return whole.bottom > HEIGHT + 1f ||
+                listOf(whole.left - seen.left, whole.top - seen.top, whole.right - seen.right, whole.bottom - seen.bottom).any { abs(it) > 1f }
+        }
+
+        private fun comesToRest() {
+            repeat(SETTLES) {
+                val before = scene.focused()?.let(scene::rect)
+                scene.frames(4)
+                val item = scene.focused() ?: return
+                if (scene.rect(item) == before && !cut(item)) return
+            }
         }
 
         fun check() {
@@ -113,10 +121,11 @@ class TvBannerPageWalkTest {
             val name = scene.focusedName()
             for (up in listOf(false, true)) {
                 scene.outage(up)
-                scene.frames(12)
+                comesToRest()
                 val moment = if (up) "when the banner comes" else "when the banner goes"
                 val now = scene.focused()
-                if (now?.id != item.id) wrong("the focus moves from $name to ${scene.focusedName()} $moment") else fullyVisible(now, moment)
+                if (now?.id != item.id) wrong("the focus moves from $name to ${scene.focusedName()} $moment")
+                else if (cut(now)) wrong("$name is cut $moment, ${now.boundsInRoot} of ${scene.rect(now)}")
             }
             check()
         }
@@ -151,6 +160,7 @@ class TvBannerPageWalkTest {
             const val BANNER = "offline-banner"
             const val HEIGHT = 540f
             const val MOST = 24
+            const val SETTLES = 20
             val NAMES = mapOf(Key.DirectionUp to "Up", Key.DirectionDown to "Down", Key.DirectionLeft to "Left", Key.DirectionRight to "Right")
         }
     }
@@ -165,21 +175,31 @@ class TvBannerPageWalkTest {
         reachesRetry()
     }
 
-    private fun walks(pages: Map<String, ApplicationState>, textScale: Float) {
-        val problems = pages.flatMap { (name, page) ->
+    private fun walks(pages: Collection<String>, textScale: Float, arrive: TvCornerScene.(String) -> Unit) {
+        val problems = pages.flatMap { page ->
             TvCornerScene(deterministicImages, textScale, density = 1f).use { scene ->
-                scene.open(page)
+                scene.arrive(page)
                 scene.outage(true)
-                Walk(scene, "$name at text $textScale").apply { check(); everyRow() }.problems
+                Walk(scene, "$page at text $textScale").apply { check(); everyRow() }.problems
             }
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "${problems.size} problems:\n"))
     }
 
-    @Test fun nothingLiesUnderTheBannerOnAnyPage() = walks(pages, 1f)
-    @Test fun nothingLiesUnderTheBannerOnAnyPageAtTextSize2() = walks(pages, 2f)
-    @Test fun nothingLiesUnderTheBannerInAnySettingsSection() = walks(settings, 1f)
-    @Test fun nothingLiesUnderTheBannerInAnySettingsSectionAtTextSize2() = walks(settings, 2f)
+    private fun walksEveryPage(textScale: Float) = walks(pages.keys, textScale) { open(pages.getValue(it)) }
+
+    private fun walksEverySettingsSection(textScale: Float) = walks(sections, textScale) { section ->
+        open(pages.getValue("Settings"))
+        focus(section)
+        go(Key.Enter)
+        frames(60)
+        if (focusedName() == section) go(Key.DirectionRight)
+    }
+
+    @Test fun nothingLiesUnderTheBannerOnAnyPage() = walksEveryPage(1f)
+    @Test fun nothingLiesUnderTheBannerOnAnyPageAtTextSize2() = walksEveryPage(2f)
+    @Test fun nothingLiesUnderTheBannerInAnySettingsSection() = walksEverySettingsSection(1f)
+    @Test fun nothingLiesUnderTheBannerInAnySettingsSectionAtTextSize2() = walksEverySettingsSection(2f)
 
     @Test fun everyTvPageWithABannerIsWalked() = assertEquals(
         Screen.entries.filter { org.viptv.app.components.backendBannerScreen(it) }.toSet() - setOf(Screen.Discover, Screen.Downloads, Screen.Sources),

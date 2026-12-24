@@ -300,7 +300,7 @@ class TvLeadingFocusTest {
     @Test fun nestedSectionsKeepHeadingWhileChildCardsAnchor() = ui {
         val first = FocusRequester()
         Fixture { val rows = rememberLazyListState(); val sections = rememberTvSectionScroll(rows)
-            FocusLazyColumn(state = rows, sectionControlled = true, contentPadding = PaddingValues(top = 24.dp)) {
+            FocusLazyColumn(state = rows, sections = sections, contentPadding = PaddingValues(top = 24.dp)) {
                 items(10) { row -> Column(Modifier.height(180.dp)) {
                     Spacer(Modifier.height(40.dp))
                     FocusLazyRow(Modifier.onFocusChanged { if (it.hasFocus) sections.focus(row) }.focusGroup(), contentPadding = PaddingValues(horizontal = 24.dp)) {
@@ -315,6 +315,50 @@ class TvLeadingFocusTest {
             assertEquals("3:3", f.tag())
         }
     }
+    private suspend fun staysWholeWhenThePageGetsShorter(items: Int, kind: String, page: @Composable (Modifier, @Composable (Int) -> Unit) -> Unit) {
+        val target = FocusRequester()
+        for (index in listOf(items - 1, items - 2, items / 2, 0)) {
+            var height by mutableStateOf(400.dp)
+            Fixture { Box(Modifier.height(height).fillMaxWidth()) {
+                page(Modifier.fillMaxSize()) { i ->
+                    Box(Modifier.width(200.dp).height(80.dp).testTag("$i").then(if (i == index) Modifier.focusRequester(target) else Modifier).focusable())
+                }
+            } }.use { f ->
+                f.settle(); target.requestFocus(); f.settle()
+                val before = f.focused().boundsInRoot.top
+                for (next in listOf(260.dp, 400.dp)) {
+                    height = next
+                    f.settle()
+                    val item = f.focused()
+                    assertEquals("$index", item.config.getOrNull(SemanticsProperties.TestTag), "$kind keeps the focus")
+                    val top = item.positionInRoot.y
+                    assertTrue(top >= -1f && top + 80f <= next.value + 1f, "$kind item $index lies at $top in a page of $next")
+                }
+                near(before, f.focused().boundsInRoot.top, "$kind item $index goes back to its place")
+            }
+        }
+    }
+
+    @Test fun theFocusedItemStaysWholeWhenThePageGetsShorter() = ui {
+        staysWholeWhenThePageGetsShorter(12, "list") { modifier, cell ->
+            FocusLazyColumn(modifier, contentPadding = PaddingValues(top = 32.dp, bottom = 24.dp)) { items(12) { cell(it) } }
+        }
+        staysWholeWhenThePageGetsShorter(30, "grid") { modifier, cell ->
+            FocusLazyVerticalGrid(GridCells.Fixed(3), modifier, contentPadding = PaddingValues(24.dp)) { items(30) { Box(Modifier.tvGridItem(it)) { cell(it) } } }
+        }
+        staysWholeWhenThePageGetsShorter(12, "column") { modifier, cell -> TvFocusColumn(modifier) { repeat(12) { cell(it) } } }
+        staysWholeWhenThePageGetsShorter(8, "sections") { modifier, cell ->
+            val rows = rememberLazyListState()
+            val sections = rememberTvSectionScroll(rows)
+            FocusLazyColumn(modifier, state = rows, sections = sections, contentPadding = PaddingValues(bottom = 48.dp)) {
+                items(8) { row -> Column(Modifier.onFocusChanged { if (it.hasFocus) sections.focus(row) }.focusGroup()) {
+                    Spacer(Modifier.height(40.dp))
+                    cell(row)
+                } }
+            }
+        }
+    }
+
     @Test fun oversizedCardsSettleAtTheLeadingEdge() = ui {
         val target = FocusRequester()
         var list: androidx.compose.foundation.lazy.LazyListState? = null
