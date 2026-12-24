@@ -1,8 +1,7 @@
 package org.viptv.app
 
 import java.awt.EventQueue
-import java.util.Collections
-import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -13,7 +12,7 @@ import org.junit.runners.model.Statement
 internal fun requireUiThread() = check(EventQueue.isDispatchThread()) { "render scenes from a test with UiThreadRule" }
 
 internal object RuleHandledCrashes {
-    private val handled = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Throwable, Boolean>()))
+    private val handled = ConcurrentHashMap.newKeySet<Throwable>()
 
     fun mark(throwable: Throwable) { handled += throwable }
     fun contains(throwable: Throwable) = throwable in handled
