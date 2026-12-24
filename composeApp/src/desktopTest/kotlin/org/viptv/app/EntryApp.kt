@@ -90,7 +90,7 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
     private fun MockRequestHandleScope.signedIn(request: HttpRequestData) = when (request.url.encodedPath) {
         "/api/auth/device/login", "/api/auth/device/refresh" ->
             respond("""{"access_token":"a1","refresh_token":"r1","session_id":"s1"}""", HttpStatusCode.OK, json)
-        "/api/bootstrap" -> respond("""{"identity":{"profiles":[{"id":"1","name":"Viewer"}],"profile_id":"1"},"home":null}""", HttpStatusCode.OK, json)
+        "/api/bootstrap" -> respond("""{"identity":{"profiles":[{"id":"1","name":"Viewer","kids":false}],"profile_id":"1"},"home":null}""", HttpStatusCode.OK, json)
         "/api/auth/device/code" -> respond("""{"device_code":"d1","user_code":"ABCD-0001","verification_uri":"$ENTRY_SERVER/device",""" +
             """"verification_uri_complete":"$ENTRY_SERVER/device?code=ABCD-0001","expires_in":600,"interval":5}""", HttpStatusCode.OK, json)
         "/api/auth/device/token" -> respond("""{"error":"authorization_pending"}""", HttpStatusCode.BadRequest, json)
