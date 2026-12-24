@@ -576,12 +576,13 @@ private fun ApplicationController.loadRowsBelow(value: Bootstrap) {
         try {
             while (offset != null) {
                 val below = remote.homeRowsV4(profile, offset)
-                if (!current()) return@launch
+                if (!current()) break
                 updateState { state -> state.copy(home = state.home?.withRows(below)) }
                 offset = below.nextOffset
             }
         } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { if (current()) freshness.homeRead(whole = false) }
+        catch (_: Exception) { }
+        freshness.homeRead(whole = offset == null)
     }
 }
 

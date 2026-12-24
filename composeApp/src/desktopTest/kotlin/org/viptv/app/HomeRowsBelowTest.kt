@@ -41,9 +41,11 @@ import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Freshness
 import org.viptv.app.state.Screen
 import org.viptv.app.state.accept
+import org.viptv.app.state.changeServer
 import org.viptv.app.state.clearHistory
 import org.viptv.app.state.freshen
 import org.viptv.app.state.refresh
+import org.viptv.app.state.returnToServer
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.HomeBrowseAction
 import org.viptv.engine.wire.HomeBrowseTarget
@@ -306,6 +308,18 @@ class HomeRowsBelowTest {
             assertEquals(rows(BOOT_ROWS), shown)
             server.rowsBelowFail = false
             checks()
+            assertEquals(rows(8), shown)
+        }
+    }
+
+    @Test fun rowsStillLoadingAtChangeServerAreThereOnTheWayBack() = ControllerClock().use { clock ->
+        with(Viewer(clock, Server(rows(8), SyncAnswer.NamesTheNextRow))) {
+            server.holdRowsBelow = CompletableDeferred()
+            starts()
+            assertEquals(rows(BOOT_ROWS), shown)
+            does { changeServer() }
+            server.holdRowsBelow!!.complete(Unit)
+            does { returnToServer() }
             assertEquals(rows(8), shown)
         }
     }
