@@ -86,6 +86,9 @@ def manifest_problems(manifest, sizes=None):
             problems.append(f"runtime is {total / (1 << 20):.1f} MiB, over the {SIZE_BUDGET / (1 << 20):.0f} MiB budget")
     if len(shipped) > DLL_BUDGET:
         problems.append(f"runtime ships {len(shipped)} DLLs, over the {DLL_BUDGET} budget")
+    for component in manifest.get("components", []):
+        if not component.get("license_files"):
+            problems.append(f"component {component.get('name')!r} ships no licence text")
     owned = {name for component in manifest.get("components", []) for name in component.get("files", [])}
     for name in shipped:
         if name not in owned:

@@ -391,7 +391,8 @@ def install_package(ctx, name):
         source = root / relative
         if not source.is_file():
             raise SystemExit(f"{name} {entry['package_version']} has no {relative}")
-        if relative.startswith("share/licenses/"):
+        licence = relative.startswith("share/licenses/") or source.name.lower().startswith(("copying", "licen", "notice"))
+        if licence:
             target = ctx["prefix"] / "licenses" / f"{name}-{source.name}"
         else:
             target = ctx["prefix"] / relative

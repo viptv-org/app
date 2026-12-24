@@ -14,7 +14,7 @@ def manifest_with(dlls, component=True, owned=None):
     manifest = {"library": "libmpv-2.dll", "abi_major": 2, "platform": "win32-x86-64", "files": files}
     if component:
         manifest["components"] = [{"name": "mpv", "label": "mpv", "version": "0.42.0", "licence": "GPL-2.0-or-later",
-                                   "source": "https://github.com/mpv-player/mpv", "license_files": [],
+                                   "source": "https://github.com/mpv-player/mpv", "license_files": ["mpv-LICENSE"],
                                    "files": list(dlls if owned is None else owned)}]
     return manifest
 
@@ -61,6 +61,13 @@ class WindowsMpvRuntimeTest(unittest.TestCase):
             problems = checker.inspect(runtime)["problems"]
             self.assertTrue(any("checksum mismatch" in problem for problem in problems), problems)
             self.assertTrue(any("licence text mpv-LICENSE is missing" in problem for problem in problems), problems)
+
+    def test_rejects_a_component_without_a_licence_text(self):
+        manifest = manifest_with(SHIPPED)
+        manifest["components"][0]["license_files"] = []
+        problems = checker.manifest_problems(manifest)
+        self.assertTrue(any("ships no licence text" in problem for problem in problems), problems)
+        self.assertEqual([], checker.manifest_problems(manifest_with(SHIPPED)))
 
     def test_rejects_a_dll_with_no_component(self):
         problems = checker.manifest_problems(manifest_with(SHIPPED + ["libstray-1.dll"], owned=SHIPPED))
