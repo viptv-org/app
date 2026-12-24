@@ -64,7 +64,7 @@ import kotlin.time.TestTimeSource
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class HomeRowsBelowTest {
     @get:Rule val uiThread = UiThreadRule()
-    @get:Rule val images = DeterministicImageLoaderRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private object NoSession : RemoteSessionStore {
         override suspend fun read(): SavedRemoteSession? = null
@@ -319,6 +319,7 @@ class HomeRowsBelowTest {
             assertEquals(rows(BOOT_ROWS), shown)
             does { changeServer() }
             server.holdRowsBelow!!.complete(Unit)
+            does { }
             does { returnToServer() }
             assertEquals(rows(8), shown)
         }
