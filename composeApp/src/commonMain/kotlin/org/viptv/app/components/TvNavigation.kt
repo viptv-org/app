@@ -201,7 +201,7 @@ private fun TvBarItem(label: String, scale: Float, modifier: Modifier, selected:
     }
     Box(modifier.then(if (selected) Modifier.width(IntrinsicSize.Max) else Modifier).heightIn(min = 56.dp * scale)
         .bringIntoViewRequester(inView).onSizeChanged { size = it }
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusLook { focused = it }
         .background(if (focused) Palette.raised else Color.Transparent, shape)
         .tvFocusOutline(focused, 8.dp * scale, scale, width = 3.dp)
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,

@@ -2,8 +2,6 @@ package org.viptv.app.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,8 +83,7 @@ internal fun TvTextField(
     val target = requester ?: own
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    var focused by remember { mutableStateOf(false) }
     val radius = (20 * scale).dp
     val shape = RoundedCornerShape(radius)
     if (focusOnEnter) LaunchedEffect(Unit) {
@@ -98,7 +97,7 @@ internal fun TvTextField(
             Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body)
         }
         SearchTextField(value, { if (enabled) onValueChange(it) }, systemSearch,
-            Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp).focusRequester(target)
+            Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp).focusRequester(target).onFocusLook { focused = it }
                 .focusProperties { down?.let { this.down = it } }
                 // The D-pad leaves the field: the device IME owns editing keys while it is open, and a closed one must not trap the remote.
                 .onPreviewKeyEvent { event ->
@@ -139,7 +138,6 @@ internal fun TvTextField(
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             autocomplete = autocomplete,
             onEscape = onEscape,
-            interactionSource = interaction,
             decorationBox = { input ->
                 Row(Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp)
                     .graphicsLayer { alpha = if (enabled) 1f else .38f }

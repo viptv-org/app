@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.retryAfterFailure
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
@@ -39,7 +40,7 @@ internal fun TvEpisodeCard(card: Card, scale: Float, play: (Card) -> Unit, onFoc
     var focused by remember { mutableStateOf(false) }
     var showUpcoming by remember { mutableStateOf(false) }
     Column(Modifier.width(448.dp * scale).then(if (requester != null) Modifier.focusRequester(requester) else Modifier).focusProperties { this.up = up }
-        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
+        .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) onFocus() }
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
             if (comingUp) showUpcoming = true else play(card)
         }) {
