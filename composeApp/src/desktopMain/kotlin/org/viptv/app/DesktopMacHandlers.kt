@@ -7,6 +7,7 @@ import java.awt.desktop.QuitHandler
 import java.awt.desktop.QuitResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.state.ApplicationController
