@@ -61,7 +61,6 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
     clear: () -> Unit, back: () -> Unit = {}, correct: (HistoryDisplay, HistoryCorrection) -> Unit = { _, _ -> },
     localMode: Boolean = false, retry: () -> Unit = {}) {
     var confirm by remember { mutableStateOf(false) }
-    var lastFocused by remember { mutableStateOf<HistoryDisplay?>(null) }
     var resuming by remember { mutableStateOf<HistoryDisplay?>(null) }
     val restore = rememberPageRestore("history")
     val pageState = listPageState(history.size, busy, error)
@@ -125,7 +124,6 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                             val key = cardLookupKey(line.display.entry.card)
                             TvHistoryRow(line.display, scale, localMode = localMode,
                                 modifier = Modifier.pageAnchor(restore, key, index, target = landing == index),
-                                onFocus = { lastFocused = it },
                                 open = { restore.mark(key, index); open(it) },
                                 correct = { correct(line.display, it) },
                                 resumeAt = { resuming = it })
@@ -141,7 +139,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 }
             }
             if (!localMode && history.isNotEmpty()) {
-                val target = lastFocused ?: lines.filterIsInstance<HistoryLine.Entry>().firstOrNull()?.display
+                val target = landing?.let { (lines[it] as HistoryLine.Entry).display }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp * scale, bottom = 96.dp * scale),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                     Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f).readsInFull(true), color = Palette.secondary,
@@ -184,7 +182,7 @@ private fun TvHistoryFailure(reason: String, retry: () -> Unit, scale: Float, re
 
 @Composable
 private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean, modifier: Modifier = Modifier,
-    onFocus: (HistoryDisplay) -> Unit, open: (Card) -> Unit, correct: (HistoryCorrection) -> Unit,
+    open: (Card) -> Unit, correct: (HistoryCorrection) -> Unit,
     resumeAt: (HistoryDisplay) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -210,7 +208,7 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         Row(modifier.fillMaxWidth().heightIn(min = 148.dp * scale)
             .focusRequester(rowFocus)
             .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
-            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(entry) }
+            .onFocusChanged { focused = it.isFocused }
             .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
             .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
             .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
