@@ -106,11 +106,10 @@ class FormsWaitForAnswerTest {
 
     private fun sources(surface: TestSurface): List<Form> {
         val content: @Composable (Answer) -> Unit = { answer ->
-            val create = { name: String, url: String, user: String, password: String, _: XtreamScopes, saved: (() -> Unit) ->
-                answer.send(name, url, user, password, done = saved)
-            }
-            val update = { _: Long, name: String, _: XtreamScopes, saved: (() -> Unit) -> answer.send(name, done = saved) }
-            val replace = { _: Long, password: String, saved: (() -> Unit) -> answer.send(password, done = saved) }
+            val create: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit =
+                { name, url, user, password, _, saved -> answer.send(name, url, user, password, done = saved) }
+            val update: (Long, String, XtreamScopes, () -> Unit) -> Unit = { _, name, _, saved -> answer.send(name, done = saved) }
+            val replace: (Long, String, () -> Unit) -> Unit = { _, password, saved -> answer.send(password, done = saved) }
             if (surface.television) TvSourceIntegrations(SourceIntegrationSnapshot(emptyList()), false, null, {}, { _, _, _ -> }, {},
                 surface.widthDp / 1920f, remember { FocusRequester() }, remember { FocusRequester() }, profileName = "Sam", canManage = true,
                 connections = listOf(xtream), defaultLive = null, notice = null, xtreamCanManage = true, manageNote = "",
