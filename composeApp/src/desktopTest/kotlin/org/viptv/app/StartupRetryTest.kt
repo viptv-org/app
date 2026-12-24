@@ -123,7 +123,7 @@ class StartupRetryTest {
             assertEquals(stalled.error, retrying.error, "the reason stays while it retries")
             assertTrue(startupUnreachable(retrying, browser = false))
             assertFalse(retrying.starting, "the retry does not flash the loading state")
-            assertTrue(retrying.startupRetryable, "Try again and Change connection stay available")
+            assertTrue(retrying.startupRetryable, "Try again and Change server stay available")
         } finally { fixture.controller.disconnect() }
     }
 

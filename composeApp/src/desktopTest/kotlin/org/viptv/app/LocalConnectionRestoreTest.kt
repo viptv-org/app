@@ -81,11 +81,32 @@ class LocalConnectionRestoreTest {
             second.selectProfile("default")
             assertEquals(Screen.ProfilePin, second.state.value.screen)
             assertNull(second.state.value.selectedProfile)
-            second.leaveLocal(); requireNotNull(second.job).join()
+            second.changeServer()
             assertEquals(Screen.Connect, second.state.value.screen)
-            assertEquals(SavedConnection.None, store.savedConnection())
-            assertTrue(Files.exists(dir.resolve("local.sqlite")), "Leaving a connection must not delete its data")
+            assertEquals(SavedConnection.Local, store.savedConnection())
+            second.returnToServer()
+            assertEquals(Screen.ProfilePin, second.state.value.screen, "The way back does not skip the PIN")
+            assertNull(second.state.value.selectedProfile)
         } finally { first.disconnect(); second?.disconnect(); dir.toFile().deleteRecursively() }
+    }
+
+    @Test fun anotherServerTakesOverFromThisDeviceOnceItSignedIn() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("viptv-local-change-"); val path = dir.resolve("local.sqlite").toString()
+        val vault = Vault(); val store = NativeRemoteSessionStore { vault }; val servers = OutageServers()
+        val controller = ApplicationController(this, store, localFactory = { device(it, vault) }, remoteFactory = { origin, storage ->
+            RemoteConnection(origin, storage, HttpClient(MockEngine { servers.answer(this, it) }) { configureTransport() }, browserMode = false) })
+        try {
+            controller.useLocal(path); requireNotNull(controller.job).join()
+            controller.changeServer()
+            controller.connect(TYPO_SERVER, "alex", "a long password"); requireNotNull(controller.job).join()
+            assertNotNull(controller.state.value.error)
+            assertEquals(SavedConnection.Local, store.savedConnection(), "A typo keeps this device")
+            controller.connect(NEW_SERVER, "alex", "a long password"); requireNotNull(controller.job).join()
+            assertEquals("n1", controller.state.value.selectedProfile)
+            assertFalse(controller.state.value.localMode)
+            assertEquals(NEW_SERVER, (store.savedConnection() as SavedConnection.Remote).session.origin)
+            assertTrue(Files.exists(dir.resolve("local.sqlite")), "Changing the server does not delete this device's data")
+        } finally { controller.job?.cancelAndJoin(); controller.disconnect(); dir.toFile().deleteRecursively() }
     }
 
     @Test fun canceledLocalBootstrapCannotRevealLateProfiles() = runBlocking<Unit> {

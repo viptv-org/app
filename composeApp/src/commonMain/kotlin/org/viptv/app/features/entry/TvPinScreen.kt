@@ -69,7 +69,7 @@ internal fun TvPinScreen(profile: Profile?, pin: String, busy: Boolean, error: S
             Spacer(Modifier.height(29.dp * scale))
             TvTextField(pin, change, scale, Modifier.width(480.dp * scale), label = "PIN", placeholder = "PIN",
                 enabled = !busy, secret = true, numeric = true, imeAction = ImeAction.Done,
-                submit = { if (canSubmit) submit() }, requester = field)
+                submit = { if (canSubmit) submit() }, keepFocus = true, requester = field)
             Spacer(Modifier.height(24.dp * scale))
             var forgotFocused by remember { mutableStateOf(false) }
             Text("Forgot PIN?", Modifier
