@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -174,6 +173,7 @@ fun App(
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeSpace = rememberNoticeSpace()
+    val screenCovers = rememberScreenCovers()
     val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
@@ -238,7 +238,8 @@ fun App(
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
         LocalPlayerSession provides playerSession,
         LocalDownloadsShown provides (downloadActions != null),
-        LocalNoticeSpace provides noticeSpace) {
+        LocalNoticeSpace provides noticeSpace,
+        LocalScreenCovers provides screenCovers) {
     org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
         ScreenRoot(television, surface == InputSurface.Touch, fullBleed = playerDrawsEdgeToEdge(contentScreen, television), modifier = Modifier.fillMaxSize()
@@ -252,8 +253,6 @@ fun App(
                 else focusManager.moveFocus(FocusDirection.Up) || !tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader()
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
-            // The crash card lies over the page: only a page that is its own group ends its search before finding the card.
-            .then(if (corner != null) Modifier.focusGroup() else Modifier)
             .pointerInput(controller) { awaitPointerEventScope { observeViewerInput(controller::userActivity) } }
             .background(if (browser && contentScreen == Screen.Player) androidx.compose.ui.graphics.Color.Transparent else Palette.background)) {
             val unreachable = startupUnreachable(state, browser)
@@ -302,6 +301,7 @@ fun App(
             val continueRowSize = state.home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards?.size
             LaunchedEffect(state.selectedProfile, state.home?.scope, state.home?.revision, continueRowSize) { controller.checkContinueWatching() }
             val navigationScreen = if (contentScreen == Screen.ContinueWatching) Screen.Library else contentScreen
+            BehindCovers(screenCovers, television) {
             when (contentScreen) {
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer, state.busy, state.error, localDatabase?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
@@ -524,6 +524,7 @@ fun App(
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
                   }
                 }
+            }
             }
             if (expandedCast != null) org.viptv.app.cast.CastExpandedController(expandedCast, controller.cast, controller::castChannel, castState.onTvChannel)
             var castSourceDrawerOpen by remember { mutableStateOf(false) }

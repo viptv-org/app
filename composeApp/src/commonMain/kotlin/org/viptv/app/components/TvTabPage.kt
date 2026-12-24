@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.viptv.app.state.Screen
 
@@ -52,6 +53,7 @@ internal class TvTabPage internal constructor(private val focus: TvTabFocus?, va
     internal val top: FocusRequester, private val scope: CoroutineScope) {
     private var topFocused = false
     private var pageFocused = false
+    private var claiming: Job? = null
     internal var toTop: suspend () -> Unit = {}
     private val back: () -> Unit = ::back
     internal val active get() = focus != null
@@ -60,8 +62,9 @@ internal class TvTabPage internal constructor(private val focus: TvTabFocus?, va
         if (focused == pageFocused) return
         pageFocused = focused
         focus?.backChanged?.invoke(if (focused) back else null)
+        claiming?.cancel()
         if (focused) return
-        scope.launch {
+        claiming = scope.launch {
             withFrameNanos { }
             if (!pageFocused && focus?.tabFocused == false) top.claim()
         }

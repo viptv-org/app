@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.Button
 import org.viptv.app.components.ClampedText
+import org.viptv.app.components.CoversScreen
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.closesOnBack
@@ -93,6 +94,7 @@ internal fun TvRemoteOverlay(
     var pickerOpen by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<VizioTv?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
+    CoversScreen()
     RemoteKeepScreenOn(true)
     RemoteHardwareVolume(controller.online, controller::volumeUp, controller::volumeDown)
     Box(Modifier.fillMaxSize().background(Palette.background).closesOnBack(close = onClose)

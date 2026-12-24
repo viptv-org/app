@@ -147,8 +147,8 @@ internal fun TvLiveOrganizeScreen(
 
             // Section Tabs
             LazyRow(
-                Modifier.fillMaxWidth().tvRingRoom(reach, vertical = false),
                 horizontalArrangement = Arrangement.spacedBy(14.dp * scale),
+                tvScale = scale,
             ) {
                 TvOrganizeSection.entries.forEachIndexed { index, item ->
                     item(key = item.name) {

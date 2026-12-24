@@ -132,6 +132,7 @@ class SecureWindowIosTest {
         h.guard.hold()
         h.capture(true)
         assertTrue(h.covers().isEmpty())
+        assertFalse(h.guard.hidesReadable)
         h.capture(false)
         h.guard.leave()
     }
@@ -140,10 +141,13 @@ class SecureWindowIosTest {
         val h = Harness()
         h.guard.hold(readable = true)
         assertTrue(h.covers().isEmpty())
+        assertFalse(h.guard.hidesReadable)
         h.capture(true)
         assertReadableCover(h.covers().single())
+        assertTrue(h.guard.hidesReadable, "the page gives up its keyboard with the text")
         h.capture(false)
         assertTrue(h.covers().isEmpty())
+        assertFalse(h.guard.hidesReadable)
         h.guard.leave(readable = true)
     }
 
@@ -154,6 +158,7 @@ class SecureWindowIosTest {
         assertEquals(1, h.covers().size)
         h.guard.leave(readable = true)
         assertTrue(h.covers().isEmpty())
+        assertFalse(h.guard.hidesReadable)
     }
 
     @Test fun anInactiveSceneShowsThePlainCoverForBothKindsOfHolder() {
@@ -169,6 +174,7 @@ class SecureWindowIosTest {
         readable.guard.hold(readable = true)
         readable.resign()
         assertPlainCover(readable.covers().single())
+        assertFalse(readable.guard.hidesReadable, "AutoFill makes the app inactive and then types into the focused field")
         readable.activate()
         assertTrue(readable.covers().isEmpty())
         readable.guard.leave(readable = true)
@@ -181,6 +187,7 @@ class SecureWindowIosTest {
         assertReadableCover(h.covers().single())
         h.resign()
         assertPlainCover(h.covers().single())
+        assertTrue(h.guard.hidesReadable, "the keyboard stays closed until the recording ends")
         h.activate()
         assertReadableCover(h.covers().single())
         h.capture(false)

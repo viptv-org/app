@@ -70,6 +70,7 @@ internal object BrowserDomTextHost : DomTextHost {
         val composeFocused by composeFocus.collectIsFocusedAsState()
         var inputElement by remember { mutableStateOf<HTMLInputElement?>(null) }
         val listeners = remember { DomListeners() }
+        val covers = LocalScreenCovers.current
         LaunchedEffect(composeFocused) {
             if (composeFocused) inputElement?.focus()
         }
@@ -105,6 +106,7 @@ internal object BrowserDomTextHost : DomTextHost {
                     }.also { inputElement = it }
                 }, modifier = inputModifier.nativeFormSlot(lineHeight), update = { input ->
                     input.show(spec, fontPx)
+                    input.standsBehind(covers)
                 }, onRelease = { input ->
                     listeners.clear()
                     if (inputElement == input) inputElement = null

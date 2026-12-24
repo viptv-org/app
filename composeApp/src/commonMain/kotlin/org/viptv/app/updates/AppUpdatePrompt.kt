@@ -13,8 +13,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.BehindCovers
 import org.viptv.app.components.DockEdge
 import org.viptv.app.components.LocalNoticeSpace
+import org.viptv.app.components.LocalScreenCovers
 import org.viptv.app.components.LocalTvCorner
 import org.viptv.app.components.NoticeGutter
 import org.viptv.app.components.NoticeLayer
@@ -30,6 +32,7 @@ import org.viptv.app.components.docks
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.noticePlace
 import org.viptv.app.components.rememberNoticeSpace
+import org.viptv.app.components.rememberScreenCovers
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 
@@ -75,16 +78,18 @@ fun AppUpdater.settingsAction() {
 @Composable
 fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
     updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+    val covers = rememberScreenCovers()
     val corner = remember { TvCorner() }
-    CompositionLocalProvider(LocalNoticeSpace provides rememberNoticeSpace(), LocalTvCorner provides corner.takeIf { television }) {
+    CompositionLocalProvider(LocalNoticeSpace provides rememberNoticeSpace(), LocalScreenCovers provides covers,
+        LocalTvCorner provides corner.takeIf { television }) {
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalAppUpdater provides updater) {
-                content()
-                if (updater != null) AppUpdatePrompt(updater, television, promptAllowed)
+            BehindCovers(covers, television) {
+                CompositionLocalProvider(LocalAppUpdater provides updater, content)
+                if (television) TvCornerHost(corner)
             }
-            if (television) TvCornerHost(corner)
             if (updater != null) {
                 CompositionLocalProvider(LocalAppUpdater provides updater) {
+                    AppUpdatePrompt(updater, television, promptAllowed)
                     AppUpdating(updater, television, updatingChrome)
                     AppUpdateNotice(updater, television)
                 }

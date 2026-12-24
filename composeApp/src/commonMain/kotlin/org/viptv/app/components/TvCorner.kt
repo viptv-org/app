@@ -111,6 +111,7 @@ internal fun TvCornerCard(place: TvCornerPlace, first: FocusRequester, back: () 
 
 @Composable
 internal fun TvCornerHost(corner: TvCorner) {
+    val covers = LocalScreenCovers.current
     ViptvTheme(television = true) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val scale = maxWidth / 1920.dp
@@ -124,6 +125,7 @@ internal fun TvCornerHost(corner: TvCorner) {
             LaunchedEffect(corner.lost, entries) {
                 if (corner.lost == null) return@LaunchedEffect
                 corner.lost = null
+                if (covers?.covered == true) return@LaunchedEffect
                 val next = entries.firstOrNull()
                 if (next != null) next.first.requestFocus() else corner.page?.resume?.invoke()
             }
