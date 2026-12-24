@@ -1,5 +1,6 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -22,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -53,8 +53,6 @@ import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.tvFocusOutline
-import org.viptv.app.components.tvRingReach
-import org.viptv.app.components.tvRingRoom
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.tvListItem
 import org.viptv.app.components.ListEndFooter
@@ -106,7 +104,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                     Text("Everything watched on this profile, newest first.", color = Palette.secondary,
                         fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
                 }
-                TvAction(Modifier.heightIn(min = 64.dp * scale).width(260.dp * scale), scale,
+                TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 260.dp * scale), scale,
                     requester = clearFocus, enabled = !busy && history.isNotEmpty(), keepFocus = busy, activate = { confirm = true }) { tint ->
                     Text("Clear history", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -121,7 +119,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 Column(Modifier.padding(top = 96.dp * scale), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                     Text("Nothing watched yet", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     Text("Titles you play show up here.", color = Palette.secondary, fontSize = (24 * scale).sp)
-                    TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale, primary = true,
+                    TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 280.dp * scale), scale, primary = true,
                         requester = if (!attached) first else null, activate = back,
                         contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text("Browse Home", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
@@ -130,8 +128,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
             }
             val list = rememberPageListState()
             PageRestore(list, restore, claimOnEntry = true, target = { landing })
-            LazyColumn(Modifier.weight(1f).tvRingRoom(tvRingReach(scale), horizontal = false), state = list,
-                contentPadding = PaddingValues(vertical = tvRingReach(scale)),
+            LazyColumn(Modifier.weight(1f), state = list, tvScale = scale,
                 verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                 itemsIndexed(entries, key = { _, entry -> cardLookupKey(entry.display.entry.card) }) { index, entry ->
                     val key = cardLookupKey(entry.display.entry.card)
@@ -155,14 +152,14 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                     Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f).readsInFull(true), color = Palette.secondary,
                         fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TvAction(Modifier.heightIn(min = 64.dp * scale).width(360.dp * scale), scale, requester = actionsFocus,
+                    TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 360.dp * scale), scale, requester = actionsFocus,
                         enabled = target != null, activate = {
                             target?.let { correct(it, if (it.watched) HistoryCorrection.Unwatched else HistoryCorrection.Watched) }
                         }, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text(if (target?.watched == true) "Mark unwatched" else "Mark watched", color = it,
                             fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                     }
-                    if ((target?.duration ?: 0.0) > 0.0) TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale,
+                    if ((target?.duration ?: 0.0) > 0.0) TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 280.dp * scale), scale,
                         activate = { target?.let { resuming = it } }, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text("Resume at…", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -217,7 +214,7 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         Box(modifier.fillMaxWidth()
             .focusRequester(rowFocus)
             .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusLook { focused = it }
             .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }
             .padding(top = headingSpace)) {

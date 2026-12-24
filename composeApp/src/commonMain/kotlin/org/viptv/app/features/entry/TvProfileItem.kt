@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -21,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 
@@ -28,7 +28,7 @@ import org.viptv.app.components.pointerClickable
 internal fun TvProfileItem(name: String, locked: Boolean, size: Dp, scale: Float,
     modifier: Modifier, enabled: Boolean, choose: () -> Unit, artwork: @Composable () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Column(modifier.width(size).onFocusChanged { focused = it.isFocused }
+    Column(modifier.width(size).onFocusLook { focused = it }
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, onClick = choose),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.tvProfileTileRing(focused, 28.dp, scale)) { artwork() }

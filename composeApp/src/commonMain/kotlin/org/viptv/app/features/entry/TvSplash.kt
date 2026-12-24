@@ -44,11 +44,11 @@ internal fun TvSplash(changeServer: (() -> Unit)? = null, reason: String? = null
             else Text(reason, Modifier.align(Alignment.TopCenter).padding(top = 664.dp * scale).padding(horizontal = 96.dp * scale),
                 color = Palette.danger, fontSize = (26 * scale).sp, lineHeight = (36 * scale).sp, textAlign = TextAlign.Center, maxLines = 3)
             TvEntryActions(scale, Modifier.align(Alignment.TopCenter).padding(top = (if (reason != null) 800 else 736).dp * scale), update = reason != null) {
-                if (retry != null) TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale).onGloballyPositioned { placed = true },
+                if (retry != null) TvAction(Modifier.widthIn(min = 360.dp * scale).heightIn(min = 72.dp * scale).onGloballyPositioned { placed = true },
                     scale, primary = true, requester = first, activate = retry) {
                     Text("Try again", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }
-                TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale).onGloballyPositioned { placed = true },
+                TvAction(Modifier.widthIn(min = 360.dp * scale).heightIn(min = 72.dp * scale).onGloballyPositioned { placed = true },
                     scale, requester = if (retry == null) first else null, activate = changeServer) {
                     Text(CHANGE_SERVER, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }

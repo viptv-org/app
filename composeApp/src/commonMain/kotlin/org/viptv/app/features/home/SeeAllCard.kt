@@ -31,6 +31,7 @@ import com.composables.icons.lucide.ArrowRight
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.FocusOutline
 import org.viptv.app.components.Motion
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHovered
 import org.viptv.app.components.pressScale
@@ -81,12 +82,14 @@ internal fun TvSeeAllCard(seeAll: RowSeeAll, scale: Float, open: () -> Unit, mod
     portrait: Boolean = false, focused: () -> Unit = {}, onUp: (() -> Unit)? = null,
     artworkWidth: Dp = (if (portrait) 255.2f else 422.4f).dp * scale) {
     val focus = remember { mutableStateOf(false) }
+    val look = remember { mutableStateOf(false) }
     val shape = remember(scale) { RoundedCornerShape(10.dp * scale) }
     val description = seeAllDescription(seeAll)
     Column(modifier.width(artworkWidth)
         .onPreviewKeyEvent { event ->
             if (onUp != null && event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) { onUp(); true } else false
         }
+        .onFocusLook { look.value = it }
         .onFocusChanged { if (focus.value != it.isFocused) { focus.value = it.isFocused; if (it.isFocused) focused() } }
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open() }
         .clearAndSetSemantics {
@@ -103,11 +106,11 @@ internal fun TvSeeAllCard(seeAll: RowSeeAll, scale: Float, open: () -> Unit, mod
                 }
                 Text("See all", fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
-            FocusOutline(focus.value, 10.dp * scale, 3.dp * scale, Modifier.matchParentSize())
+            FocusOutline(look.value, 10.dp * scale, 3.dp * scale, Modifier.matchParentSize())
         }
         Column(Modifier.fillMaxWidth().heightIn(min = 76.dp * scale).padding(top = 14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
             Text(seeAll.title, fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp,
-                color = if (focus.value) Palette.text else Palette.body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = if (look.value) Palette.text else Palette.body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(seeAll.caption, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, color = Palette.secondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

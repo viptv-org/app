@@ -1,14 +1,11 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,15 +26,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvRingRoomScroll
+import org.viptv.app.components.TvTextField
+import org.viptv.app.components.tvRingReach
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.connection.RatingLabel
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.theme.Palette
@@ -89,15 +87,17 @@ internal fun TvDialogPanel(scale: Float, title: String, stops: List<TvDialogStop
                         fontSize = (44 * scale).sp, lineHeight = (50 * scale).sp, letterSpacing = (-.88f * scale).sp,
                         fontWeight = FontWeight.Bold)
                     Box(Modifier.weight(1f, fill = false)) {
-                        Column(Modifier.fillMaxWidth().verticalScroll(scroll)
-                            .padding(start = (48 * scale).dp, top = (8 * scale).dp, end = (48 * scale).dp)) {
-                            body()
+                        TvRingRoomScroll((28 * scale).dp) {
+                            Column(Modifier.fillMaxWidth().verticalScroll(scroll)
+                                .padding(horizontal = (48 * scale).dp, vertical = tvRingReach(scale))) {
+                                body()
+                            }
                         }
                         // A scrolled row fades under the title instead of peeking out as a clipped sliver.
                         if (scroll.value > 0) Box(Modifier.fillMaxWidth().height((20 * scale).dp)
                             .background(Brush.verticalGradient(listOf(Palette.raised, Palette.raised.copy(alpha = 0f)))))
                     }
-                    FlowRow(Modifier.fillMaxWidth().padding(start = (48 * scale).dp, end = (48 * scale).dp, top = (36 * scale).dp,
+                    FlowRow(Modifier.fillMaxWidth().padding(start = (48 * scale).dp, end = (48 * scale).dp, top = (28 * scale).dp,
                         bottom = (48 * scale).dp), horizontalArrangement = Arrangement.spacedBy((16 * scale).dp, Alignment.Start),
                         verticalArrangement = Arrangement.spacedBy((16 * scale).dp), content = actions)
                 }
@@ -142,13 +142,9 @@ internal fun TvDialogAction(scale: Float, label: String, stop: TvDialogStop? = n
 @Composable
 internal fun TvDialogField(label: String, value: String, scale: Float, enabled: Boolean, stop: TvDialogStop? = null,
     secret: Boolean = false, invalid: Boolean = false, onEscape: (() -> Unit)? = null, change: (String) -> Unit) {
-    AppTextField(value, change, Modifier.tvDialogStop(stop).fillMaxWidth().heightIn(min = (80 * scale).dp), enabled = enabled,
-        label = label, isError = invalid,
-        textStyle = LocalTextStyle.current.copy(fontSize = (26 * scale).sp, lineHeight = (34 * scale).sp),
-        shape = RoundedCornerShape((20 * scale).dp),
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.NumberPassword) else KeyboardOptions.Default,
-        autocomplete = if (secret) "one-time-code" else "off", onEscape = onEscape)
+    TvTextField(value, change, scale, Modifier.fillMaxWidth(), label = label, enabled = enabled, invalid = invalid,
+        secret = secret, numeric = secret, autocomplete = if (secret) "one-time-code" else "off",
+        requester = stop?.requester, onEscape = onEscape, onFocusChanged = { stop?.focused = it })
 }
 
 internal fun pinDigits(text: String) = text.filter(Char::isDigit).take(8)
@@ -212,10 +208,10 @@ internal fun TvDialogToggle(label: String, note: String?, checked: Boolean, scal
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape((14 * scale).dp)
     Row(Modifier.tvDialogStop(stop).fillMaxWidth().heightIn(min = (72 * scale).dp)
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusLook { focused = it }
         .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
         .pointerToggleable(checked, enabled = enabled, role = Role.Switch, shape = shape, onValueChange = { toggle() })
-        .padding(horizontal = (24 * scale).dp), verticalAlignment = Alignment.CenterVertically,
+        .padding(horizontal = (24 * scale).dp, vertical = (10 * scale).dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy((20 * scale).dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((4 * scale).dp)) {
             Text(label, color = if (focused) Palette.background else Palette.text, fontSize = (26 * scale).sp,

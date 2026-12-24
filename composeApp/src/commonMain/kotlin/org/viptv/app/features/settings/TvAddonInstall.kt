@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
@@ -24,6 +23,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.connection.AddonInstallConsent
@@ -190,7 +190,7 @@ internal fun TvAddonInstallConfirm(
                 }
                 Row(Modifier.padding(top = 18.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(
-                        Modifier.width(260.dp * scale).heightIn(min = 72.dp * scale),
+                        Modifier.widthIn(min = 260.dp * scale).heightIn(min = 72.dp * scale),
                         scale,
                         primary = true,
                         requester = initial,
@@ -203,7 +203,7 @@ internal fun TvAddonInstallConfirm(
                         Text("Install", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     TvAction(
-                        Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale),
+                        Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale),
                         scale,
                         requester = cancelFocus,
                         enabled = !busy,
@@ -273,7 +273,7 @@ private fun TvTrackingCheckboxRow(
             .tvDialogStop(stop)
             .fillMaxWidth()
             .heightIn(min = (72 * scale).dp)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusLook { focused = it }
             .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
             .pointerToggleable(checked, enabled = enabled, role = Role.Checkbox, shape = shape, onValueChange = { toggle() })
             .semantics {

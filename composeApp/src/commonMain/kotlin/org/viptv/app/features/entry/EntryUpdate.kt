@@ -41,7 +41,7 @@ internal fun TvEntryActions(scale: Float, modifier: Modifier = Modifier, update:
     Column(modifier, horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start, verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             actions()
-            if (updater != null && state != null) TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale).testTag("entry-update"), scale,
+            if (updater != null && state != null) TvAction(Modifier.widthIn(min = 360.dp * scale).heightIn(min = 72.dp * scale).testTag("entry-update"), scale,
                 activate = updater::settingsAction) {
                 Text(updateActionLabel(state.status), color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }

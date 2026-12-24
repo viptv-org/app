@@ -15,19 +15,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.Palette
 
 internal val TvActionPadding = 28.dp
+private val TvActionLinePadding = 10.dp
 
 @Composable
 internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false, round: Boolean = false,
-    requester: FocusRequester? = null, activate: () -> Unit, contentPadding: PaddingValues = PaddingValues(0.dp),
+    requester: FocusRequester? = null, activate: () -> Unit, contentPadding: PaddingValues = PaddingValues(horizontal = if (round) 0.dp else TvActionPadding * scale),
     enabled: Boolean = true, background: Color = Palette.text.copy(alpha = 0.16f),
-    cornerRadius: androidx.compose.ui.unit.Dp = 12.dp * scale,
+    cornerRadius: Dp = 12.dp * scale,
     // The hero's actions focus by fill alone; the ring reads as clutter there.
     ring: Boolean = true,
     // Pins Left, e.g. to the settings sidebar so it reopens on the selected row.
@@ -56,12 +59,20 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
             left?.let { this.left = it }
             column.constrain(this)
         }
-        .onFocusChanged { if (focused != it.isFocused) { focused = it.isFocused; onFocusedChanged?.invoke(it.isFocused) } }
+        .onFocusLook { if (focused != it) { focused = it; onFocusedChanged?.invoke(it) } }
         // Ring before the clip/layer: inside them the part outside the button bounds is clipped away.
         .then(if (ring) Modifier.tvFocusOutline(light, cornerRadius, scale) else Modifier)
         .graphicsLayer { alpha = if (enabled) 1f else .38f; this.shape = shape; shadowElevation = if (light) 24.dp.toPx() * scale else 0f }
         .clip(shape).background(fill)
         .then(click)
-        .then(if (keepFocus && !enabled) Modifier.semantics { disabled() } else Modifier).padding(contentPadding),
+        .then(if (keepFocus && !enabled) Modifier.semantics { disabled() } else Modifier)
+        .padding(contentPadding.clearOfTheEdge(if (round) 0.dp else TvActionLinePadding * scale)),
         horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) { content(ink) }
+}
+
+@Composable
+private fun PaddingValues.clearOfTheEdge(line: Dp): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(calculateStartPadding(direction), maxOf(calculateTopPadding(), line),
+        calculateEndPadding(direction), maxOf(calculateBottomPadding(), line))
 }

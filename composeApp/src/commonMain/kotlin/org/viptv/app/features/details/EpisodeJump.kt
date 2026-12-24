@@ -9,32 +9,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.viptv.app.components.AppTextField
+import org.viptv.app.components.TvTextField
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.settings.TvDialogAction
 import org.viptv.app.features.settings.TvDialogPanel
 import org.viptv.app.features.settings.TvDialogStop
 import org.viptv.app.features.settings.rememberTvDialogStop
 import org.viptv.app.features.settings.tvDialogFocusWatch
-import org.viptv.app.features.settings.tvDialogStop
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.connection.seasonNumber
@@ -77,12 +71,10 @@ internal fun EpisodeJumpDialog(scale: Float, dismiss: () -> Unit, submit: (Strin
             TvDialogAction(scale, EPISODE_JUMP_CANCEL) { dismiss() }
             TvDialogAction(scale, EPISODE_JUMP_GO, stop = go) { run() }
         }) {
-        if (editing) AppTextField(text, { text = it.take(EPISODE_JUMP_INPUT_LIMIT); failed = false },
-            Modifier.tvDialogStop(editor).fillMaxWidth().semantics { if (failed) error(EPISODE_JUMP_ERROR) },
-            label = EPISODE_JUMP_FIELD_LABEL, isError = failed,
-            textStyle = LocalTextStyle.current.copy(fontSize = (26 * scale).sp, lineHeight = (34 * scale).sp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { run() }), onEscape = { editing = false })
+        if (editing) TvTextField(text, { text = it.take(EPISODE_JUMP_INPUT_LIMIT); failed = false }, scale, Modifier.fillMaxWidth(),
+            label = EPISODE_JUMP_FIELD_LABEL, invalid = failed, problem = EPISODE_JUMP_ERROR.takeIf { failed }, numeric = true,
+            imeAction = ImeAction.Go, submit = { run() }, requester = editor.requester, onEscape = { editing = false },
+            onFocusChanged = { editor.focused = it })
         else EpisodeJumpField(text, failed, scale, field, activate = { editing = true })
         if (failed) Text(EPISODE_JUMP_ERROR, Modifier.padding(top = (12 * scale).dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp)
@@ -101,7 +93,7 @@ private fun EpisodeJumpField(text: String, failed: Boolean, scale: Float, stop: 
     Column(verticalArrangement = Arrangement.spacedBy((8 * scale).dp)) {
         Text(EPISODE_JUMP_FIELD_LABEL, color = if (failed) Palette.danger else Palette.secondary, fontSize = (22 * scale).sp)
         Box(Modifier.fillMaxWidth().heightIn(min = (88 * scale).dp).tvDialogFocusWatch(stop)
-            .focusRequester(stop.requester).onFocusChanged { focused = it.isFocused }
+            .focusRequester(stop.requester).onFocusLook { focused = it }
             .semantics(mergeDescendants = true) { contentDescription = EPISODE_JUMP_FIELD_LABEL }
             .border(if (focused) (2 * scale).dp else (1 * scale).dp, borderColor, shape)
             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = activate)
