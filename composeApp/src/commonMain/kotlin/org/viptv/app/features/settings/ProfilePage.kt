@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.LocalPendingMutation
-import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pointerClickable
@@ -35,6 +35,7 @@ import org.viptv.app.features.entry.AvatarPickerLayout
 import org.viptv.app.features.entry.ProfileAvatar
 import org.viptv.app.features.entry.requiresLocalPin
 import org.viptv.app.state.PROFILE_DELETE
+import org.viptv.app.state.PROFILE_LIMITS
 import org.viptv.app.state.PROFILE_PIN
 import org.viptv.app.state.PROFILE_RENAME
 import org.viptv.app.state.profileMutationTarget
@@ -129,8 +130,9 @@ internal class ProfileDialogs {
     }
 
     fun chooseMaturity(selection: MaturitySelection, values: ProfilePageValues, actions: ProfilePageActions) {
-        maturity = false
-        householdPinIf(values.householdGated || values.householdPinRequired, "Change the maturity limit") {
+        val pinFirst = values.householdGated || values.householdPinRequired
+        maturity = !pinFirst
+        householdPinIf(pinFirst, "Change the maturity limit") {
             actions.maturity(selection.movie, selection.series, selection.unrated, it)
         }
     }
@@ -245,7 +247,8 @@ internal fun ProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePageV
         dismiss = { if (!busy) dialogs.lock = false }, save = { old, next -> actions.lock(old, next) },
         pending = mutations.isPending(profileMutationTarget(PROFILE_PIN)))
     if (dialogs.maturity) values.policy?.let { policy ->
-        MaturityLimitDialog(policy, busy, error, { if (!busy) dialogs.maturity = false }) { movie, series, unrated ->
+        MaturityLimitDialog(policy, busy, error, { if (!busy) dialogs.maturity = false },
+            pending = mutations.isPending(profileMutationTarget(PROFILE_LIMITS))) { movie, series, unrated ->
             dialogs.chooseMaturity(MaturitySelection(movie, series, unrated), values, actions) }
     }
     if (dialogs.delete) DeleteProfileDialog(values.profile.name, values.pinRequired, busy, error,
@@ -300,7 +303,7 @@ internal fun ProfileNameDialog(name: String, pinRequired: Boolean, busy: Boolean
             failure?.let { Text(it, color = Palette.danger) }
         } },
         confirmButton = { TextButton({ if (!blocked && valid) save(typed, pin) }, enabled = !blocked && valid) {
-            if (pending) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Saving…") } else Text("Save")
+            FormSaveLabel(pending, "Save")
         } },
         dismissButton = { TextButton(dismiss, enabled = !blocked) { Text("Cancel") } })
 }
@@ -321,8 +324,7 @@ internal fun ProfileLockDialog(locked: Boolean, pinRequired: Boolean, busy: Bool
             failure?.let { Text(it, color = Palette.danger) }
         } },
         confirmButton = { TextButton({ if (!blocked && valid) save(old, next) }, enabled = !blocked && valid) {
-            if (pending) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Saving…") }
-            else Text(if (locked && next.isEmpty()) "Remove PIN" else "Save PIN")
+            FormSaveLabel(pending, if (locked && next.isEmpty()) "Remove PIN" else "Save PIN")
         } },
         dismissButton = { TextButton(dismiss, enabled = !blocked) { Text("Cancel") } })
 }
@@ -349,15 +351,14 @@ internal fun DeleteProfileDialog(name: String, pinRequired: Boolean, busy: Boole
             failure?.let { Text(it, color = Palette.danger) }
         } },
         confirmButton = { TextButton({ if (!blocked && valid) delete(pin) }, enabled = !blocked && valid) {
-            if (pending) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Deleting…") }
-            else Text("Delete profile", color = Palette.danger)
+            FormSaveLabel(pending, "Delete profile", "Deleting…", Palette.danger)
         } },
         dismissButton = { TextButton(dismiss, enabled = !blocked) { Text("Cancel") } })
 }
 
 @Composable
 internal fun MaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: String?, dismiss: () -> Unit,
-    save: (String?, String?, Boolean) -> Unit) {
+    pending: Boolean = false, save: (String?, String?, Boolean) -> Unit) {
     var movie by remember(policy) { mutableStateOf(policy.movie_rating) }
     var series by remember(policy) { mutableStateOf(policy.series_rating) }
     var unrated by remember(policy) { mutableStateOf(policy.allow_unrated) }
@@ -378,7 +379,7 @@ internal fun MaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: Str
             }
             failure?.let { Text(it, color = Palette.danger) }
         } },
-        confirmButton = { TextButton({ if (!busy) save(movie, series, unrated) }, enabled = !busy) { Text("Save") } },
+        confirmButton = { TextButton({ if (!busy) save(movie, series, unrated) }, enabled = !busy) { FormSaveLabel(pending, "Save") } },
         dismissButton = { TextButton(dismiss, enabled = !busy) { Text("Cancel") } })
 }
 

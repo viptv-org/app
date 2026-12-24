@@ -291,7 +291,7 @@ class TvLongNamesUiTest {
                     connections = listOf(XtreamConnection(1, longRowTitle, XtreamScopes(true, true, true, true), true,
                         XtreamRefresh("succeeded", null, counts = XtreamRefreshCounts(1234567, 2345678, 3456789)))),
                     defaultLive = 1, notice = null, xtreamCanManage = true, manageNote = "",
-                    createXtream = { _, _, _, _, _ -> }, updateXtream = { _, _, _ -> }, replacePassword = { _, _ -> },
+                    createXtream = { _, _, _, _, _, _ -> }, updateXtream = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                     sync = {}, check = {}, setDefault = {}, removeXtream = {})
             }
         },
@@ -326,7 +326,7 @@ class TvLongNamesUiTest {
                         XtreamRefresh("succeeded", null, counts = XtreamRefreshCounts(1234567, 2345678, 3456789)))),
                     defaultLive = 1, busy = false, error = null, notice = null, canManage = true, manageNote = "", scale = S,
                     first = requester, sidebar = remember { FocusRequester() }, request = {},
-                    create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> },
+                    create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                     sync = {}, setDefault = {}, remove = {})
             }
         },
@@ -334,7 +334,7 @@ class TvLongNamesUiTest {
             TvXtreamPage(
                 connection = XtreamConnection(1, longRowTitle, XtreamScopes(true, true, true, true), true, XtreamRefresh("succeeded", null)),
                 creating = false, defaultLive = false, busy = false, error = null, canManage = true, manageNote = "", scale = S,
-                close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> },
+                close = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                 sync = {}, setDefault = {}, remove = {})
         },
         Case("history", focus = false, focusLabel = "The Extraordinarily Long") { _ ->

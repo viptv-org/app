@@ -21,32 +21,39 @@ private suspend fun ApplicationController.publishXtreamDefaultLive(remote: Remot
 
 fun ApplicationController.refreshXtreamConnections() = run { loadXtreamConnections() }
 
+internal fun xtreamFormTarget(id: Long?) = MutationTarget(MutationKind.Xtream, "form:${id ?: "new"}")
+
+// The form closes on the server's answer, not on the reloads after it: a second press would add the connection twice.
 fun ApplicationController.createXtreamConnection(name: String, url: String, username: String, password: String,
-    scopes: XtreamScopes) = run {
+    scopes: XtreamScopes, onSaved: () -> Unit = {}) = mutate(xtreamFormTarget(null), ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
     val created = remote.createXtreamConnection(name, url, username, password, scopes)
-    publishXtreamDefaultLive(remote, owner)
     if (connection === remote && generation == owner) updateState { next ->
         next.copy(xtreamConnections = (next.xtreamConnections.orEmpty().filterNot { it.id == created.id } + created).sortedBy { it.id },
             xtreamNotice = "Connection added.")
     }
+    onSaved()
+    publishXtreamDefaultLive(remote, owner)
     profileConfigurationChanged()
 }
 
-fun ApplicationController.updateXtreamConnection(id: Long, name: String, scopes: XtreamScopes) = run {
+fun ApplicationController.updateXtreamConnection(id: Long, name: String, scopes: XtreamScopes, onSaved: () -> Unit = {}) =
+    mutate(xtreamFormTarget(id), ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
     val updated = remote.updateXtreamConnection(id, name, scopes)
-    publishXtreamDefaultLive(remote, owner)
     if (connection === remote && generation == owner) updateState { next ->
         next.copy(xtreamConnections = next.xtreamConnections?.map { if (it.id == id) updated else it },
             xtreamNotice = "Connection saved.")
     }
+    onSaved()
+    publishXtreamDefaultLive(remote, owner)
     profileConfigurationChanged()
 }
 
-fun ApplicationController.replaceXtreamPassword(id: Long, password: String) = run {
+fun ApplicationController.replaceXtreamPassword(id: Long, password: String, onSaved: () -> Unit = {}) =
+    mutate(xtreamFormTarget(id), ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
     val updated = remote.replaceXtreamPassword(id, password)
@@ -54,6 +61,7 @@ fun ApplicationController.replaceXtreamPassword(id: Long, password: String) = ru
         next.copy(xtreamConnections = next.xtreamConnections?.map { if (it.id == id) updated else it },
             xtreamNotice = "Password replaced.")
     }
+    onSaved()
     profileConfigurationChanged()
 }
 

@@ -136,8 +136,8 @@ class PanelBackTest {
             }
         },
         phone("Live organizer, phone") {
-            if (open) LiveOrganizeScreen(LiveOrganizeState(loaded = true), dismiss, {}, {}, { _, _, _ -> }, { _, _ -> }, { _, _, _ -> },
-                { _, _, _ -> }, { _, _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> })
+            if (open) LiveOrganizeScreen(LiveOrganizeState(loaded = true), dismiss, {}, {}, { _, _, _ -> }, { _, _ -> }, { _, _, _, _ -> },
+                { _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {}, {}, { _, _ -> })
         },
         tv("Live organizer, TV") {
             if (open) TvLiveOrganizeScreen(LiveOrganizeState(loaded = true), dismiss, {}, {}, { _, _, _ -> }, { _, _ -> },

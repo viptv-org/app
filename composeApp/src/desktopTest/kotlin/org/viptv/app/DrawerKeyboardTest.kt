@@ -54,7 +54,7 @@ class DrawerKeyboardTest {
         },
         Case("Xtream connection sheet", "Add an Xtream connection", "Add an Xtream connection", "Cancel") {
             XtreamConnectionsSettings(emptyList(), null, false, null, null, canManage = true, manageNote = null, compact = true,
-                back = {}, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> },
+                back = {}, request = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                 sync = {}, setDefault = {}, remove = {})
         },
         Case("Searchable select sheet", "Audio language", null, "Language 40") {

@@ -217,14 +217,14 @@ internal object TvStatePages {
             Settings(TvSettingsSection.Sources) { first, sidebar, scale ->
                 TvSourceIntegrations(SourceIntegrationSnapshot(listOf(keyed)), false, null, {}, { _, _, _ -> }, {}, scale, first, sidebar,
                     profileName = "Sam", canManage = true, connections = listOf(xtream), defaultLive = 1, notice = null,
-                    xtreamCanManage = true, manageNote = "", createXtream = { _, _, _, _, _ -> }, updateXtream = { _, _, _ -> },
-                    replacePassword = { _, _ -> }, sync = {}, check = {}, setDefault = {}, removeXtream = {})
+                    xtreamCanManage = true, manageNote = "", createXtream = { _, _, _, _, _, _ -> }, updateXtream = { _, _, _, _ -> },
+                    replacePassword = { _, _, _ -> }, sync = {}, check = {}, setDefault = {}, removeXtream = {})
             }
         },
         TvStatePage("settings-xtream-page") {
             Settings(TvSettingsSection.Sources) { _, _, scale ->
                 TvXtreamPage(xtream, creating = false, defaultLive = false, busy = false, error = null, canManage = true, manageNote = "", scale = scale,
-                    close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                    close = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
             }
         },
         TvStatePage("settings-source-form") { scale -> TvSourceIntegrationPage(keyed, false, null, {}, {}, scale, "Sam") },
@@ -248,7 +248,7 @@ internal object TvStatePages {
         TvStatePage("settings-kids-policy") { scale -> TvKidsPolicyDialog(server, policy, true, false, null, {}, {}, scale = scale) },
         TvStatePage("settings-leave-pin") { scale -> TvLeavePinDialog("Sam", true, false, null, {}, { _, _ -> }, scale = scale) },
         TvStatePage("settings-profile-name") { scale -> TvProfileNameDialog("Sam", true, false, null, {}, { _, _ -> }, scale = scale) },
-        TvStatePage("settings-maturity") { scale -> TvMaturityLimitDialog(policy, false, null, {}, { _, _, _ -> }, scale) },
+        TvStatePage("settings-maturity") { scale -> TvMaturityLimitDialog(policy, false, null, {}, { _, _, _ -> }, scale = scale) },
         TvStatePage("settings-delete-profile") { scale -> TvDeleteProfileDialog("Sam", true, false, null, {}, {}, scale = scale) },
     )
 
@@ -259,7 +259,7 @@ internal object TvStatePages {
         TvStatePage("profile-rename") { scale ->
             TvProfileEditDialog(TvProfileEditAction.Name, profile, false, {}, { _, _ -> }, { _, _ -> }, {}, scale = scale)
         },
-        TvStatePage("profile-lock") { scale -> TvProfileLockDialog(profile, false, scale, {}, { _, _ -> }) },
+        TvStatePage("profile-lock") { scale -> TvProfileLockDialog(profile, false, null, scale, {}, { _, _ -> }) },
         TvStatePage("profile-add", listOf("Add a profile")) {
             ProfilesScreen(listOf(profile), busy = false, error = null, local = true, managing = false, compact = false, desktop = false,
                 select = {}, edit = {}, manage = {}, done = {}, create = {}, television = true)

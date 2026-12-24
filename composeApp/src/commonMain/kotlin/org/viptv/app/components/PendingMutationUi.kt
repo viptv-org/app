@@ -7,6 +7,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +34,25 @@ internal class PendingMutationUi(val pending: PendingMutations = PendingMutation
 }
 
 internal val LocalPendingMutation = compositionLocalOf { PendingMutationUi() }
+
+/** The save of one open form: running since the press, and a failure only after this form was [sent]. */
+internal class FormSave(val pending: Boolean, val failure: String?, val sent: () -> Unit)
+
+@Composable
+internal fun rememberFormSave(target: MutationTarget): FormSave {
+    val mutations = LocalPendingMutation.current
+    var sent by remember(target) { mutableStateOf(false) }
+    return FormSave(mutations.isPending(target), mutations.failure(target).takeIf { sent }) { sent = true }
+}
+
+@Composable
+internal fun FormSaveLabel(pending: Boolean, label: String, running: String = "Saving…", color: Color = Color.Unspecified) {
+    if (pending) {
+        MutationSpinner(16.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(running)
+    } else Text(label, color = color)
+}
 
 internal fun saveActionLabel(saved: Boolean) = if (saved) "Remove from My List" else "Add to My List"
 

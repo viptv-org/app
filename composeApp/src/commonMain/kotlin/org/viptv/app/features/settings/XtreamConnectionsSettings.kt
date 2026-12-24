@@ -25,6 +25,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.Checkbox
 import org.viptv.app.components.FocusLazyColumn
+import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LocalPointerHover
@@ -34,9 +35,11 @@ import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvFocusScroll
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamRefresh
 import org.viptv.app.connection.XtreamScopes
+import org.viptv.app.state.xtreamFormTarget
 import org.viptv.app.theme.Palette
 
 internal enum class XtreamFormMode { Create, Edit, Password }
@@ -67,15 +70,14 @@ internal fun xtreamDefaultLiveOptions(connections: List<XtreamConnection>): List
 @Composable
 internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, defaultLive: Long?, busy: Boolean,
     error: String?, notice: String?, canManage: Boolean, manageNote: String?, compact: Boolean, back: (() -> Unit)?,
-    request: () -> Unit, create: (String, String, String, String, XtreamScopes) -> Unit,
-    update: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit, sync: (Long) -> Unit,
+    request: () -> Unit, create: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit,
+    update: (Long, String, XtreamScopes, () -> Unit) -> Unit, replacePassword: (Long, String, () -> Unit) -> Unit, sync: (Long) -> Unit,
     setDefault: (Long) -> Unit, remove: (Long) -> Unit) {
     var mode by remember { mutableStateOf<XtreamFormMode?>(null) }
     var editing by remember { mutableStateOf<XtreamConnection?>(null) }
     var deleting by remember { mutableStateOf<XtreamConnection?>(null) }
     LaunchedEffect(Unit) { request() }
     val open: (XtreamFormMode, XtreamConnection?) -> Unit = { next, connection -> editing = connection; mode = next }
-    val closeForm = { if (!busy) { mode = null; editing = null } }
     val sheet = !LocalPointerHover.current && compact
     val pane = settingsPanePadding(compact)
     FocusLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pane.calculateStartPadding(LocalLayoutDirection.current),
@@ -143,34 +145,38 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
     }
     val form = mode
     if (form != null) {
-        val draft = rememberXtreamDraft(form, editing)
+        val target = editing
+        val draft = rememberXtreamDraft(form, target)
+        val saving = rememberFormSave(xtreamFormTarget(target?.id))
+        val blocked = busy || saving.pending
+        val close = { mode = null; editing = null }
+        val closeForm = { if (!blocked) close() }
         SecureWindow(secure = form != XtreamFormMode.Edit, dialog = !sheet)
         val save = {
-            if (draft.valid && !busy) {
-                val target = editing
+            if (draft.valid && !blocked) {
+                saving.sent()
                 when {
-                    target == null -> create(draft.name.trim(), draft.url.trim(), draft.username.trim(), draft.password, draft.scopes)
-                    form == XtreamFormMode.Password -> replacePassword(target.id, draft.password)
-                    else -> update(target.id, draft.name.trim(), draft.scopes)
+                    target == null -> create(draft.name.trim(), draft.url.trim(), draft.username.trim(), draft.password, draft.scopes, close)
+                    form == XtreamFormMode.Password -> replacePassword(target.id, draft.password, close)
+                    else -> update(target.id, draft.name.trim(), draft.scopes, close)
                 }
-                mode = null; editing = null
             }
         }
         if (sheet) PhoneSheet(visible = true, title = xtreamFormTitle(form), dismiss = closeForm, touch = true,
-            closeEnabled = !busy, closeLabel = "Close connection form", dragEnabled = !busy) {
+            closeEnabled = !blocked, closeLabel = "Close connection form", dragEnabled = !blocked) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                XtreamFormFields(form, draft, busy, error, onEscape = closeForm)
-                Button(save, Modifier.fillMaxWidth().heightIn(min = 44.dp), enabled = draft.valid && !busy,
-                    shape = RoundedCornerShape(12.dp)) { Text(xtreamFormAction(form), fontWeight = FontWeight.Bold) }
-                TextButton(closeForm, enabled = !busy) { Text("Cancel") }
+                XtreamFormFields(form, draft, blocked, saving.failure, onEscape = closeForm)
+                Button(save, Modifier.fillMaxWidth().heightIn(min = 44.dp), enabled = draft.valid && !blocked,
+                    shape = RoundedCornerShape(12.dp)) { FormSaveLabel(saving.pending, xtreamFormAction(form)) }
+                TextButton(closeForm, enabled = !blocked) { Text("Cancel") }
             }
         } else InputAlertDialog(onDismissRequest = closeForm, title = { Text(xtreamFormTitle(form)) },
             text = { TvFocusScroll(horizontal = false) {
                 Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    XtreamFormFields(form, draft, busy, error, onEscape = { if (!busy) closeForm() })
+                    XtreamFormFields(form, draft, blocked, saving.failure, onEscape = closeForm)
                 } } },
-            confirmButton = { TextButton(save, enabled = draft.valid && !busy) { Text(xtreamFormAction(form)) } },
-            dismissButton = { TextButton(closeForm, enabled = !busy) { Text("Cancel") } })
+            confirmButton = { TextButton(save, enabled = draft.valid && !blocked) { FormSaveLabel(saving.pending, xtreamFormAction(form)) } },
+            dismissButton = { TextButton(closeForm, enabled = !blocked) { Text("Cancel") } })
     }
     deleting?.let { connection ->
         InputAlertDialog(onDismissRequest = { if (!busy) deleting = null }, title = { Text("Remove ${connection.name}?") },

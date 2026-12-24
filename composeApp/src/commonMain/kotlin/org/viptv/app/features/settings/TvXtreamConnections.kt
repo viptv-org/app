@@ -22,11 +22,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.LocalTvColumnFocus
+import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.pointerClickable
@@ -34,6 +36,7 @@ import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamScopes
+import org.viptv.app.state.xtreamFormTarget
 import org.viptv.app.theme.Palette
 
 private enum class TvXtreamMode { Actions, Edit, Password, Delete }
@@ -48,8 +51,8 @@ private val TvXtreamListBottom = 72.dp
 @Composable
 internal fun TvXtreamConnections(connections: List<XtreamConnection>?, defaultLive: Long?, busy: Boolean, error: String?,
     notice: String?, canManage: Boolean, manageNote: String?, scale: Float, first: FocusRequester, sidebar: FocusRequester,
-    request: () -> Unit, create: (String, String, String, String, XtreamScopes) -> Unit,
-    update: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit, sync: (Long) -> Unit,
+    request: () -> Unit, create: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit,
+    update: (Long, String, XtreamScopes, () -> Unit) -> Unit, replacePassword: (Long, String, () -> Unit) -> Unit, sync: (Long) -> Unit,
     setDefault: (Long) -> Unit, remove: (Long) -> Unit) {
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -170,8 +173,8 @@ private fun TvXtreamRow(connection: XtreamConnection, defaultLive: Boolean, scal
 @Composable
 internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defaultLive: Boolean, busy: Boolean,
     error: String?, canManage: Boolean, manageNote: String, scale: Float, close: () -> Unit,
-    create: (String, String, String, String, XtreamScopes) -> Unit, update: (Long, String, XtreamScopes) -> Unit,
-    replacePassword: (Long, String) -> Unit, sync: (Long) -> Unit, setDefault: (Long) -> Unit, remove: (Long) -> Unit) {
+    create: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit, update: (Long, String, XtreamScopes, () -> Unit) -> Unit,
+    replacePassword: (Long, String, () -> Unit) -> Unit, sync: (Long) -> Unit, setDefault: (Long) -> Unit, remove: (Long) -> Unit) {
     var mode by remember(connection?.id, creating) { mutableStateOf(if (creating) TvXtreamMode.Edit else TvXtreamMode.Actions) }
     var name by remember(connection?.id) { mutableStateOf(connection?.name.orEmpty()) }
     var url by remember(connection?.id) { mutableStateOf("") }
@@ -179,8 +182,10 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
     var password by remember(connection?.id) { mutableStateOf("") }
     var scopes by remember(connection?.id) { mutableStateOf(connection?.scopes ?: XtreamScopes()) }
     val initial = remember { FocusRequester() }
+    val form = rememberFormSave(xtreamFormTarget(connection?.id))
+    val blocked = busy || form.pending
     val manageable = canManage && (connection == null || connection.credentialsEncrypted)
-    val editable = manageable && !busy
+    val editable = manageable && !blocked
     val valid = when {
         creating -> name.isNotBlank() && url.isNotBlank() && username.isNotBlank() && password.isNotBlank()
         mode == TvXtreamMode.Password -> password.isNotBlank()
@@ -225,7 +230,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                     Text("Operator migration required before this connection can be changed.", color = Palette.tertiary,
                         fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
                 if (!canManage) Text(manageNote, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-                error?.let { Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
+                (form.failure ?: error)?.let { Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
                 Spacer(Modifier.height(20.dp * scale))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     TvScrollColumn(scale, Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp * scale)) {
@@ -256,18 +261,19 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                                     TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 280.dp * scale), scale, primary = true,
-                                        enabled = valid && !busy, keepFocus = valid, activate = {
+                                        enabled = valid && !blocked, keepFocus = valid, activate = {
                                             val target = connection
+                                            form.sent()
                                             when {
-                                                target == null -> create(name.trim(), url.trim(), username.trim(), password, scopes)
-                                                mode == TvXtreamMode.Password -> replacePassword(target.id, password)
-                                                else -> update(target.id, name.trim(), scopes)
+                                                target == null -> create(name.trim(), url.trim(), username.trim(), password, scopes, close)
+                                                mode == TvXtreamMode.Password -> replacePassword(target.id, password, close)
+                                                else -> update(target.id, name.trim(), scopes, close)
                                             }
-                                            close()
                                         }) { tint ->
-                                        Text(if (creating) "Add connection" else "Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
+                                        if (form.pending) MutationSpinner(28.dp, color = tint, strokeWidth = 3.dp, scale = scale)
+                                        else Text(if (creating) "Add connection" else "Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
-                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, enabled = !busy, keepFocus = true,
+                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, enabled = !blocked, keepFocus = true,
                                         activate = { if (creating) close() else mode = TvXtreamMode.Actions }) { tint ->
                                         Text("Cancel", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
@@ -277,12 +283,12 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                                 Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.",
                                     color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 260.dp * scale), scale, requester = initial, enabled = !busy, keepFocus = true,
+                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 260.dp * scale), scale, requester = initial, enabled = !blocked, keepFocus = true,
                                         activate = { remove(requireNotNull(connection).id) }) {
                                         Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), Palette.danger); Spacer(Modifier.width(12.dp * scale))
                                         Text("Remove", color = Palette.danger, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
-                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, enabled = !busy, keepFocus = true,
+                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, enabled = !blocked, keepFocus = true,
                                         activate = { mode = TvXtreamMode.Actions }) { tint ->
                                         Text("Cancel", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }

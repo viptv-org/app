@@ -141,7 +141,7 @@ class TvBusyFocusTest {
         val first = FocusRequester()
         Tv {
             TvXtreamConnections(listOf(connection(1, "Living room")), null, busy, null, null, true, "managed", 1f, first, FocusRequester(),
-                {}, { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {})
+                {}, { _, _, _, _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, {}, {}, {})
         }.use { tv ->
             tv.settle()
             first.requestFocus(); tv.frames()
@@ -161,7 +161,7 @@ class TvBusyFocusTest {
         val first = FocusRequester()
         Tv {
             TvXtreamConnections(listOf(connection(1, "Living room")), null, busy, null, null, true, "managed", 1f, first, FocusRequester(),
-                {}, { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {})
+                {}, { _, _, _, _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, {}, {}, {})
         }.use { tv ->
             tv.settle()
             first.requestFocus(); tv.frames()
@@ -197,7 +197,7 @@ class TvBusyFocusTest {
         val first = FocusRequester()
         Tv {
             TvXtreamConnections(listOf(connection(1, "Living room")), null, busy, null, null, true, "managed", 1f, first, FocusRequester(),
-                {}, { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {})
+                {}, { _, _, _, _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, {}, {}, {})
         }.use { tv ->
             tv.settle()
             first.requestFocus(); tv.frames()

@@ -94,7 +94,7 @@ class TvTileLabelsUiTest {
                 TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _, _ -> }, {}, scale,
                     remember { FocusRequester() }, remember { FocusRequester() }, "Parent", canManage = true,
                     connections = connections, defaultLive = 1, notice = null, xtreamCanManage = true, manageNote = "",
-                    createXtream = { _, _, _, _, _ -> }, updateXtream = { _, _, _ -> }, replacePassword = { _, _ -> },
+                    createXtream = { _, _, _, _, _, _ -> }, updateXtream = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                     sync = {}, check = {}, setDefault = {}, removeXtream = {})
             }.use { scene ->
                 frames(scene)
@@ -108,7 +108,7 @@ class TvTileLabelsUiTest {
             sceneOf(surface) {
                 TvXtreamConnections(connections, 1, false, null, null, true, "", scale,
                     remember { FocusRequester() }, remember { FocusRequester() }, request = {},
-                    create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> },
+                    create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                     sync = {}, setDefault = {}, remove = {})
             }.use { scene ->
                 frames(scene)

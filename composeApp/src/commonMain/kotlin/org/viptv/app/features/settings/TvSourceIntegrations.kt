@@ -22,11 +22,13 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.components.tvVerticalScroll
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamScopes
+import org.viptv.app.state.sourceIntegrationConfigureTarget
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -34,11 +36,10 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit,
     scale: Float, first: FocusRequester, sidebar: FocusRequester, profileName: String?, canManage: Boolean,
     connections: List<XtreamConnection>?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
-    createXtream: (String, String, String, String, XtreamScopes) -> Unit,
-    updateXtream: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit,
+    createXtream: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit,
+    updateXtream: (Long, String, XtreamScopes, () -> Unit) -> Unit, replacePassword: (Long, String, () -> Unit) -> Unit,
     sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
-    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null,
-    configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
+    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null) {
     val serverMode = connections != null
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -129,13 +130,11 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     }
     }
     editingSource?.let { schema ->
-        val saving = configurePending(schema.plugin_id)
-        val failure = configureError(schema.plugin_id)
-        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
-        InputPopup(onDismissRequest = { if (!saving) editingSource = null }) {
+        val form = rememberFormSave(sourceIntegrationConfigureTarget(schema.plugin_id))
+        InputPopup(onDismissRequest = { if (!form.pending) editingSource = null }) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
-                TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editingSource = null }, { configuration ->
-                    attempted = true
+                TvSourceIntegrationPage(schema, form.pending, form.failure, { if (!form.pending) editingSource = null }, { configuration ->
+                    form.sent()
                     configure(schema.plugin_id, configuration) {
                         if (editingSource?.plugin_id == schema.plugin_id) editingSource = null
                     }

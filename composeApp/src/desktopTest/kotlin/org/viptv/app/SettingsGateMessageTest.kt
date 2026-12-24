@@ -33,13 +33,13 @@ class SettingsGateMessageTest {
     private val screens = listOf(
         Gated("phone Xtream", xtreamReadOnly, 390, 1200) { canManage, error ->
             XtreamConnectionsSettings(connections.takeIf { error == null }, null, false, error, null, canManage, xtreamReadOnly,
-                compact = true, back = {}, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                compact = true, back = {}, request = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> },
+                replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         },
         Gated("TV Xtream", xtreamReadOnly, 1920, 1080) { canManage, error ->
             TvXtreamConnections(connections.takeIf { error == null }, null, false, error, null, canManage, xtreamReadOnly, 1f,
-                FocusRequester(), FocusRequester(), request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                FocusRequester(), FocusRequester(), request = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> },
+                replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         },
         Gated("Add-ons", addonManagementUnavailable, 390, 1200) { canManage, error ->
             AddonSettings(false, emptyList(), emptySet(), false, error, null, {}, { _, _ -> }, {}, back = {},
