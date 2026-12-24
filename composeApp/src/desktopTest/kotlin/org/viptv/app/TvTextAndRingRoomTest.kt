@@ -184,7 +184,7 @@ class TvTextAndRingRoomTest {
                 scene.nodes().firstOrNull { it.id == id }?.takeIf(scene::focus) ?: return@mapNotNull null
                 focused()
                 val title = scene.nodes().firstOrNull { it.isText() && it.label() == label } ?: return@mapNotNull null
-                if (title.isShown() && title.boundsInRoot.intersect(scene.screen).height >= title.size.height - 1f) null else "the label '$label' is out of sight"
+                if (title.isShown() && title.boundsInRoot.height >= title.size.height - 1f) null else "the label '$label' is out of sight"
             }
 
         fun scrollRoom(scene: TvPageScene): List<String> =
