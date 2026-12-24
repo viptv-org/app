@@ -234,6 +234,21 @@ internal fun shareSummary(share: DownloadShare): String = "${downloadCount(share
 internal fun deleteAllBody(share: DownloadShare, everyone: Boolean): String =
     "This deletes ${downloadCount(share.count)}${if (everyone) " from all profiles" else ""} and frees ${sizeLabel(share.bytes)} on this device."
 
+internal fun deleteTitle(name: String): String = "Delete $name?"
+
+internal fun downloadName(item: DownloadItem): String =
+    listOfNotNull(item.seriesTitle.takeIf { item.card.identity.episode != null }, episodeLabel(item.card)).joinToString(" · ")
+
+internal fun deleteOthersDownloadBody(owner: ProfileDownloads, item: DownloadItem): String =
+    "This deletes it from ${ownedBy(owner)} downloads${freeing(item.bytesDone)}."
+
+internal fun deleteSeriesBody(owner: ProfileDownloads?, series: SeriesDownloads): String =
+    "This deletes ${owner?.let { "${series.items.size} of ${ownedBy(it)} downloads" } ?: downloadCount(series.items.size)}${freeing(series.items.sumOf { it.bytesDone })}."
+
+private fun ownedBy(owner: ProfileDownloads): String = owner.name?.let { "$it's" } ?: "another profile's"
+
+private fun freeing(bytes: Long): String = if (bytes > 0) " and frees ${sizeLabel(bytes)} on this device" else ""
+
 internal fun otherServersLine(share: DownloadShare): String = "${sizeLabel(share.bytes)} used by downloads from another server"
 
 internal fun deleteOtherServersBody(share: DownloadShare): String =
