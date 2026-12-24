@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.ContinueWatchingHost.Companion.card
 import org.viptv.app.connection.BrowseQuery
@@ -88,7 +86,7 @@ class BackKeepsTheListTest {
         Page("History", setOf("HistoryScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
             HistoryScreen(watched, busy = false, error = null, open = {}, clear = {})
         },
-        Page("TV History", setOf("TvHistoryScreen.kt"), Layout.Television) {
+        Page("TV History", setOf("TvHistoryScreen.kt"), Layout.Television, panel = true) {
             TvHistoryScreen(watched, busy = false, error = null, open = {}, clear = {})
         },
         Page("My List", setOf("LibraryScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
@@ -123,11 +121,12 @@ class BackKeepsTheListTest {
             CalendarScreen(week.map { it.copy(label = if (it.id == "d4") "Today" else it.label) }, releases.dropLast(27), television = false,
                 open = {}, manage = {}, monthLabel = "November", monthChanged = {})
         },
-        Page("TV Calendar", setOf("TvCalendarScreen.kt"), Layout.Television) {
+        Page("TV Calendar", setOf("TvCalendarScreen.kt"), Layout.Television, panel = true) {
             CalendarScreen(week, releases, television = true, open = {}, manage = {})
         },
         Page("Live guide", setOf("PhoneLiveScreen.kt"), Layout.Phone, panel = true) { LiveScreen(channels, false, 0, 30, {}) },
         Page("Live guide", setOf("LiveGuide.kt"), Layout.Tablet, Layout.Desktop, panel = true) { LiveScreen(channels, false, 0, 30, {}) },
+        Page("TV Live", setOf("TvLiveScreen.kt"), Layout.Television, panel = true) { LiveScreen(channels, true, 0, 30, {}) },
         Page("Live channels", setOf("LiveScreen.kt"), Layout.Tablet, Layout.Desktop, panel = true) { LiveScreen(channels, false, null, 30, {}) },
         Page("Search rows", setOf("SearchScreen.kt column", "SearchScreen.kt row"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
             SearchScreen("show", emptyList(), emptyList(), busy = false, error = null, desktop = false,
@@ -142,9 +141,12 @@ class BackKeepsTheListTest {
     @Test fun everyPageWithPageRestoreIsCovered() {
         val root = File("src/commonMain/kotlin/org/viptv/app")
         assertTrue(root.isDirectory, "run from the composeApp module")
-        val call = Regex("""(?<!fun )\bPageRestore\(""")
-        val calls = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
-            .associate { it.name to call.findAll(it.readText()).count() }.filterValues { it > 0 }
+        val places = Regex("""(?<!fun )\bPageRestore\(""")
+        val remembers = Regex("""(?<!fun )\brememberPageRestore\(""")
+        val calls = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.associate { file ->
+            val text = file.readText()
+            file.name to maxOf(places.findAll(text).count(), if (remembers.containsMatchIn(text)) 1 else 0)
+        }.filterValues { it > 0 }
         val covered = pages.flatMap { it.covers }.toSet().groupingBy { it.substringBefore(' ') }.eachCount()
         assertEquals(calls.toSortedMap(), covered.toSortedMap(), "add the page to `pages`")
     }
@@ -188,11 +190,19 @@ class BackKeepsTheListTest {
     private fun comesBackToTheRemote(stage: Stage) {
         repeat(6) { if (stage.focused() == null) stage.key(Key.DirectionDown, FocusDirection.Down) }
         stage.expect(stage.focused() != null) { "the remote reached no row" }
-        for (steps in listOf(1, 5)) {
-            repeat(steps) { stage.key(Key.DirectionDown, FocusDirection.Down) }
+        stage.expect(stage.panel().isNotEmpty() == stage.page.panel) { "the panel shows ${stage.panel()}" }
+        for ((where, move) in listOf<Pair<String, () -> Unit>>(
+            "a row down" to { stage.walk(1) },
+            "five rows further" to { stage.walk(5) },
+            "far down" to { stage.walk(20) },
+            "a few rows back up" to { stage.walk(-3) },
+            "on the last row" to { stage.walk(60) },
+            "just above the last row" to { stage.walk(-2) },
+        )) {
+            move()
             val reached = stage.focused()
-            stage.leaveAndReturn("$steps rows down")
-            stage.expect(reached != null && stage.focused() == reached) { "the remote was on $reached, Back focused ${stage.focused()}" }
+            stage.leaveAndReturn(where)
+            stage.expect(reached != null && stage.focused() == reached) { "$where: the remote was on $reached, Back focused ${stage.focused()}" }
         }
     }
 
@@ -224,7 +234,7 @@ class BackKeepsTheListTest {
         private var visiting by mutableStateOf(true)
         private var focusManager: FocusManager? = null
         private var frame = 0L
-        private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        private val scene = uiScene(layout.width, layout.height) {
             ViptvTheme(layout.television, pointer = layout.mouse) {
                 focusManager = LocalFocusManager.current
                 val routes = rememberSaveableStateHolder()
@@ -247,7 +257,7 @@ class BackKeepsTheListTest {
         private fun within(node: SemanticsNode): List<SemanticsNode> = node.children.filter { it.layoutInfo.isPlaced }.flatMap { listOf(it) + within(it) }
 
         private fun scrollers(axis: SemanticsPropertyKey<ScrollAxisRange>) = nodes()
-            .filter { it.config.contains(SemanticsActions.ScrollBy) && (it.config.getOrNull(axis)?.maxValue?.invoke() ?: 0f) > 0f }
+            .filter { (layout.television || it.config.contains(SemanticsActions.ScrollBy)) && (it.config.getOrNull(axis)?.maxValue?.invoke() ?: 0f) > 0f }
 
         fun list() = scrollers(SemanticsProperties.VerticalScrollAxisRange).maxBy { it.boundsInRoot.width * it.boundsInRoot.height }
 
@@ -256,7 +266,7 @@ class BackKeepsTheListTest {
 
         fun rowsOnScreen(): List<String> = rows().mapNotNull(::title).distinct()
 
-        fun picture(): List<String> = (if (layout.television) emptyList() else panel()) + within(list()).filter { title(it) != null && !it.boundsInRoot.isEmpty }
+        fun picture(): List<String> = panel() + within(list()).filter { title(it) != null && !it.boundsInRoot.isEmpty }
             .map { "${title(it)} @${it.positionInRoot.x.roundToInt()},${it.positionInRoot.y.roundToInt()}" }.distinct().sorted()
 
         fun panel(): List<String> {
@@ -283,11 +293,22 @@ class BackKeepsTheListTest {
             frames()
         }
 
-        fun key(key: Key, direction: FocusDirection?) {
+        fun key(key: Key, direction: FocusDirection?, frames: Int = 30) {
             val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             if (!consumed && direction != null) requireNotNull(focusManager).moveFocus(direction)
-            frames(30)
+            frames(frames)
+        }
+
+        fun walk(rows: Int) {
+            fun step(down: Boolean) = if (down) key(Key.DirectionDown, FocusDirection.Down, frames = 4) else key(Key.DirectionUp, FocusDirection.Up, frames = 4)
+            for (row in 1..abs(rows)) {
+                val before = focused()
+                step(down = rows > 0)
+                if (focused() == null) step(down = rows < 0)
+                if (focused() == before) break
+            }
+            frames(40)
         }
 
         private fun pointer(type: PointerEventType, at: Offset) = scene.sendPointerEvent(type, at,
@@ -324,7 +345,7 @@ class BackKeepsTheListTest {
 
         fun comeBack(): List<String> {
             visiting = true
-            scene.render(frame++ * FRAME_NANOS).close()
+            scene.renderFrame(frame++ * FRAME_NANOS)
             val first = picture()
             frames(60)
             return first

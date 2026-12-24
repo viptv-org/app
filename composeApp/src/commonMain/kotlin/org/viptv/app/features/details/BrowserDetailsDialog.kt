@@ -57,7 +57,7 @@ import org.viptv.app.connection.lastReleasedOrder
 
 @Composable
 internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = play, loadPage: (Long) -> Unit = {},
-    continuing: List<Card> = emptyList(), paging: Boolean = true, closeFocusOnOpen: Boolean = true, focus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
+    continuing: List<Card> = emptyList(), paging: Boolean = true, closeFocusOnOpen: Boolean = true, focus: DetailFocus? = null, retry: (() -> Unit)? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
     manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play,
     sourcePreview: DetailSourcePreview? = null, page: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
     var dismissing by remember(detail?.item?.let { it.provider_id to it.identity }) { mutableStateOf(false) }
@@ -95,7 +95,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
             heroItem?.let { card ->
                 item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart, chooseSource, sourcePreview, busy = busy) }
                 when {
-                    !busy && error != null -> item(key = "failure") { DetailInlineFailure(error, null, Modifier.padding(gutter)) }
+                    !busy && error != null -> item(key = "failure") { DetailInlineFailure(error, retry, Modifier.padding(gutter)) }
                     busy -> item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
                     else -> {
                         if (hasInfo) item(key = "information") { Column(Modifier.padding(horizontal = gutter, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

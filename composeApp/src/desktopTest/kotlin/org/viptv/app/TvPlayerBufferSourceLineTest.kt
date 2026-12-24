@@ -30,7 +30,7 @@ class TvPlayerBufferSourceLineTest {
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
 
     @Test fun theStartingPlaybackSourceLineNamesTheAddOnAndQualityOnce() {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080, Density(1f)) {
             ViptvTheme(television = true) {
                 Box(Modifier.fillMaxSize()) {
                     TvPlayerBuffer(title, TvPlaybackExtras(sourceLabel = "Torrentio", sourceQuality = "1080p"), scale = 1f)

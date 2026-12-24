@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,7 +23,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.ContinueWatchingHost.Companion.card
 import org.viptv.app.features.live.LiveChannel
@@ -110,7 +108,7 @@ class LiveGuideClickUiTest {
         val watched = mutableListOf<String>()
         private var visiting by mutableStateOf(true)
         private var frame = 0L
-        private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        private val scene = uiScene(layout.width, layout.height) {
             ViptvTheme(false, pointer = layout.mouse) {
                 val routes = rememberSaveableStateHolder()
                 Box(Modifier.fillMaxSize().background(Palette.background)) {

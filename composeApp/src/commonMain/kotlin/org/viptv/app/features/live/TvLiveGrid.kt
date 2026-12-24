@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -57,11 +59,32 @@ internal class TvLiveGridState {
     var top by mutableStateOf(0)
     var visible by mutableStateOf(1)
     var focused by mutableStateOf(false)
+    var fullGuide by mutableStateOf(false)
 
     fun row(rows: List<LiveChannel>) = rows.indexOfFirst { it.key() == key }.takeIf { it >= 0 }
         ?: rows.indexOfFirst { it.key() == preferred }.takeIf { it >= 0 } ?: 0
-    fun firstRow(rows: List<LiveChannel>) = liveGridTop(top.coerceIn(0, maxOf(0, rows.size - visible)), row(rows), visible)
+    fun firstRow(rows: List<LiveChannel>, visible: Int = this.visible) = liveGridTop(top.coerceIn(0, maxOf(0, rows.size - visible)), row(rows), visible)
 }
+
+@Composable
+internal fun rememberTvLiveGrid(startOver: Boolean): TvLiveGridState {
+    val origin = LocalLiveClock.current?.originMillis ?: 0L
+    return rememberSaveable(saver = tvLiveGridSaver(origin, startOver)) { TvLiveGridState() }
+}
+
+// Guide minutes count from the clock's origin, which moves every half hour, also while the page is away.
+private fun tvLiveGridSaver(origin: Long, startOver: Boolean) = listSaver<TvLiveGridState, Any>(
+    save = { listOf(it.top, it.focus.minute, it.focus.window, it.focus.channel, it.fullGuide, origin) },
+    restore = { saved ->
+        val passed = ((origin - saved[5] as Long) / 60_000).toInt()
+        if (startOver) null else TvLiveGridState().apply {
+            top = saved[0] as Int
+            focus = LiveGridFocus(minute = (saved[1] as Int - passed).coerceAtLeast(0), window = (saved[2] as Int - passed).coerceAtLeast(0),
+                channel = saved[3] as Boolean)
+            fullGuide = saved[4] as Boolean
+        }
+    },
+)
 
 internal data class TvLiveGridTarget(val channel: LiveChannel, val block: LiveGridBlock?)
 
@@ -176,6 +199,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { LocalLiveGuideType.current.rulerLine.toDp() })
         val fits = ((maxHeight - header + LiveGuideRowGap) / (LiveGuideRowHeight + LiveGuideRowGap)).toInt().coerceAtLeast(1)
         SideEffect { state.visible = fits }
+        val first = state.firstRow(rows, fits)
         val window = state.focus.window
         val focusedTarget = state.target(rows, limit)
         val numberWidth = tvGuideNumberWidth(rows)
@@ -191,8 +215,8 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
             LiveGuideHeader(window, unit, channelWidth, Modifier.height(header))
             Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) {
                 Column(verticalArrangement = Arrangement.spacedBy(LiveGuideRowGap)) {
-                    rows.subList(top, minOf(rows.size, top + fits + 1)).forEachIndexed { offset, channel ->
-                        val index = top + offset
+                    rows.subList(first, minOf(rows.size, first + fits + 1)).forEachIndexed { offset, channel ->
+                        val index = first + offset
                         key(channel.key()) {
                             val focusedRow = index == row
                             val onChannel = focusedRow && state.focus.channel
@@ -221,7 +245,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                             }
                         }
                     }
-                    if (top + fits >= rows.size) {
+                    if (first + fits >= rows.size) {
                         val footer = Modifier.fillMaxWidth()
                         when {
                             busy -> ListEndFooter(loading = true, noun = "channels", modifier = footer, television = true, scale = LocalTvScale.current)

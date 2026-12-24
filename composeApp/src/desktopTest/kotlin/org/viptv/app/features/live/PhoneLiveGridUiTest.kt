@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -516,8 +517,10 @@ class PhoneLiveGridUiTest {
 
     @Test fun recentGroupListsRecentChannelsNewestFirst() {
         var recentAsked = 0
+        var visiting by mutableStateOf(true)
         val scene = phoneScene {
-            LiveScreen(
+            val routes = rememberSaveableStateHolder()
+            if (visiting) routes.SaveableStateProvider("live") { LiveScreen(
                 channels = acceptanceChannels,
                 television = false,
                 start = 0,
@@ -528,7 +531,7 @@ class PhoneLiveGridUiTest {
                 recent = listOf("far", "nesn"),
                 recentChannels = listOf(channel("far", "9001", "Far Away TV", "Elsewhere")),
                 recentWanted = { recentAsked++ },
-            )
+            ) }
         }
         try {
             scene.renderUntil(what = "the phone grid") { texts(scene).contains("Channel") }
@@ -540,8 +543,13 @@ class PhoneLiveGridUiTest {
             }
             dropdown(scene, "Group: Recent")
             assertEquals(1, recentAsked)
+            scene.renderUntil(what = "the closed group sheet") { nodes(scene).none { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton } }
             val shown = texts(scene)
             assertTrue(shown.indexOf("Far Away TV") < shown.lastIndexOf("NESN"), "newest first: $shown")
+            visiting = false; frames(scene)
+            visiting = true; frames(scene, 1)
+            dropdown(scene, "Group: Recent")
+            assertEquals(shown, texts(scene), "Back keeps the Recent group")
         } finally { scene.close() }
     }
 

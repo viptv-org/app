@@ -20,7 +20,7 @@ class DeterministicImageLoaderGuardTest {
 
     private fun sources() = root.walkTopDown().filter { it.extension == "kt" }
 
-    private fun sceneTests() = sources().filter { file -> ("ImageComposeScene" + "(") in file.readText() }
+    private fun sceneTests() = sources().filter { file -> file.name != SceneHelperFile && buildsScene(file.readText()) }
 
     private fun servesImagesOverARealSocket(file: File) = "HttpServer" in file.readText()
 
