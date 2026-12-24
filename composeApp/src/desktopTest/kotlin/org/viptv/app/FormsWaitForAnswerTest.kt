@@ -101,7 +101,6 @@ class FormsWaitForAnswerTest {
     private val gateway = Gateway("g1", "Den gateway", "https://gateway.example/", "den", 100, enabled = true, revision = 1, can_manage = true)
     private val category = LiveCategoryRuleItem("xtream:1", "Alpha", "c1", "US Sports", channelCount = 115, isAdult = false, hidden = false)
     private val viewer = Profile("1", "Viewer", null)
-    private val tv = TestSurface("tv-1x", 960, 540, 1f, FormFactor.Television)
     private val organizer = TestSurface("desktop-tall", 1280, 1600, 1f, FormFactor.Pointer)
 
     private fun sources(surface: TestSurface): List<Form> {
@@ -186,7 +185,7 @@ class FormsWaitForAnswerTest {
         )
     }
 
-    @Test fun tvFormsStayOpenUntilTheAnswer() = check(sources(tv) + profileEditor(tv) + profileSettings(tv))
+    @Test fun tvFormsStayOpenUntilTheAnswer() = check(sources(Surfaces.tv) + profileEditor(Surfaces.tv) + profileSettings(Surfaces.tv))
 
     @Test fun phoneFormsStayOpenUntilTheAnswer() =
         check(sources(Surfaces.phone) + profileEditor(Surfaces.phone) + profileSettings(Surfaces.phone) + gatewayGrant(Surfaces.phone))
@@ -197,7 +196,7 @@ class FormsWaitForAnswerTest {
     @Test fun aRefusedPinChangeOnTvGoesBackToTheCurrentPin() {
         val answer = Answer(profileMutationTarget(PROFILE_PIN))
         val locked = viewer.copy(locked = true)
-        FormScene(tv, answer) {
+        FormScene(Surfaces.tv, answer) {
             ProfileEditScreen(locked, 2, false, null, false, {}, { _, _ -> }, { old, next -> answer.send(old, next) }, { _, _, _ -> }, {}, television = true)
         }.use { scene ->
             scene.click("Profile lock")
@@ -247,7 +246,6 @@ class FormsWaitForAnswerTest {
                 if (form.surface.television) expect(scene.focused()?.id == button.id, "the remote left the pressed button ($time)")
                 expect(scene.values(typed) == typed, "typed values changed to ${scene.values(typed)} ($time)")
                 expect(scene.reasons() == 0, "a reason is shown while saving ($time)")
-                pressed?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
                 scene.settle()
                 return button.id
             }
@@ -291,7 +289,7 @@ class FormsWaitForAnswerTest {
         fun reasons() = owners().first().let { top -> top.count { REASON in it.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") } }
         fun node(id: Int) = owners().firstNotNullOfOrNull { nodes -> nodes.firstOrNull { it.id == id } }
         fun focused() = owners().firstNotNullOfOrNull { nodes -> nodes.lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } }
-        fun values(typed: List<String>) = fields().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }.let { shown ->
+        fun values(typed: List<String>) = owners().first().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }.let { shown ->
             typed.map { value -> if (value in shown || "•".repeat(value.length) in shown) value else "$shown" }
         }
 

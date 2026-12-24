@@ -68,9 +68,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
             Text("IPTV & Xtream accounts", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
             Text("Live TV, movies and series from your provider logins.", color = Palette.secondary, fontSize = (22 * scale).sp)
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp) }
-            settingsGateMessage(xtreamCanManage, manageNote, error)?.let { (text, failure) ->
-                Text(text, color = if (failure) Palette.danger else Palette.tertiary, fontSize = (22 * scale).sp)
-            }
+            settingsGateMessage(xtreamCanManage, manageNote, null)?.let { Text(it.text, color = Palette.tertiary, fontSize = (22 * scale).sp) }
             run {
                 val list = connections.orEmpty()
                 list.forEachIndexed { index, connection ->

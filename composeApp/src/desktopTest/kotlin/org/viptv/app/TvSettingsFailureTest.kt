@@ -8,14 +8,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import org.junit.Rule
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.ParentTitlesState
@@ -23,7 +17,6 @@ import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
-import org.viptv.app.connection.configureTransport
 import org.viptv.app.features.settings.SettingsRoute
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.guardrails.TestTimeout
@@ -62,11 +55,11 @@ class TvSettingsFailureTest {
         error = ACTION, preferencesError = PREFERENCES, sourceIntegrationError = SOURCES, gatewaysError = GATEWAYS)
 
     private fun shown(state: ApplicationState, open: String? = null): List<String> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
         val remote = RemoteConnection("https://watch.example", NoFailureSession,
-            HttpClient(MockEngine { respond("{}", HttpStatusCode.InternalServerError) }) { configureTransport() }, browserMode = false)
-        val controller = ApplicationController(scope, NoFailureSession).also { it.connection = remote }
-        val scene = uiScene(960, 540, Density(1f)) {
+            clock.server { respond("{}", HttpStatusCode.InternalServerError) }, browserMode = false)
+        val controller = ApplicationController(clock.scope, NoFailureSession).also { it.connection = remote }
+        val scene = uiScene(Surfaces.tv.width, Surfaces.tv.height, Density(Surfaces.tv.density)) {
             ViptvTheme(true) { SettingsRoute(state, controller, browser = false, television = true) }
         }
         try {
@@ -79,7 +72,7 @@ class TvSettingsFailureTest {
                 repeat(20) { scene.renderFrame(frame++ * 16_666_667L) }
             }
             return scene.nodes(merged = false).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-        } finally { scene.close(); scope.cancel(); remote.close() }
+        } finally { scene.close(); clock.close(); remote.close() }
     }
 
     private fun ImageComposeScene.nodes(merged: Boolean) = semanticsOwners.flatMap { it.getAllSemanticsNodes(merged) }

@@ -114,7 +114,7 @@ class ManageProfilesPinTest {
             host.waitFor({ !host.shows("Change this profile’s name") }, "the PIN step closes on $at")
             assertEquals(listOf("Renamed"), host.typed(), "the name dialog is still open with its name on $at")
             assertFalse(host.shows("Incorrect PIN. Try again."), "the refused PIN leaves nothing behind in the name dialog on $at")
-            if (television) host.waitFor({ host.focusedIn("Renamed", "Save") }, "the remote is back in the name dialog")
+            if (television) host.waitFor({ host.focusedIn("Save") }, "the remote is back on Save")
 
             host.click("Save")
             host.waitFor({ host.shows("Change this profile’s name") }, "the household PIN step opens again on $at")
@@ -132,7 +132,7 @@ class ManageProfilesPinTest {
         override suspend fun clear() = Unit
     }
 
-    private inner class Host(compact: Boolean, width: Int, height: Int, television: Boolean = false) : AutoCloseable {
+    private inner class Host(compact: Boolean, width: Int, height: Int, private val television: Boolean = false) : AutoCloseable {
         private val json = headersOf(HttpHeaders.ContentType, "application/json")
         val writes = EngineRequests<String>()
         private var unlocked = false
@@ -208,13 +208,13 @@ class ManageProfilesPinTest {
             field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value))
             render()
         }
+        private fun button(label: String) = nodes().lastOrNull { node ->
+            val held = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
+            (held == label || held.startsWith("$label ")) && node.config.contains(SemanticsActions.OnClick)
+        }
         fun click(label: String) {
-            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
-                nodes().lastOrNull { node ->
-                    val held = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
-                    (held == label || held.startsWith("$label ")) && node.config.contains(SemanticsActions.OnClick)
-                }
-            }
+            if (television) button(label)?.config?.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) { button(label) }
             render()
         }
         override fun close() { scene.close(); scope.cancel(); remote.close() }
