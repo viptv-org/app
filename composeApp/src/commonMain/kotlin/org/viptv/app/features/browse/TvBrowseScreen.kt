@@ -77,7 +77,12 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     LaunchedEffect(pageState) {
         if (!retrying) return@LaunchedEffect
         retrying = pageState == ListPageState.Loading
-        if (retrying || selected.isNotEmpty()) gridFocus.claim()
+        if (retrying) gridFocus.claim()
+        else if (selected.isNotEmpty()) {
+            restore.forget()
+            grid.scrollToItem(0)
+            restore.focus.claim()
+        }
     }
     AutomaticPage(selected.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
