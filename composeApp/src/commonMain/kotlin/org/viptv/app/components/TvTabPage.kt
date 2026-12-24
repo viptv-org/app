@@ -6,6 +6,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -22,15 +23,29 @@ import org.viptv.app.state.Screen
 internal class TvTabFocus(internal var backChanged: ((() -> Unit)?) -> Unit = {}) {
     val tab = FocusRequester()
     internal var tabFocused = false
+    internal var headerFocused = false
+    internal var page: (() -> Boolean)? = null
     private var chosen: Screen? = null
     internal var restoring: CompletableDeferred<Boolean>? = null
 
     fun chose(screen: Screen) { chosen = screen }
     fun settle() { chosen = null }
     fun take(screen: Screen): Boolean = (chosen == screen).also { if (it) chosen = null }
+    fun enterPage(): Boolean = page?.invoke() == true
 }
 
 internal val LocalTvTabFocus = staticCompositionLocalOf<TvTabFocus?> { null }
+
+@Composable
+internal fun TvPageEntry(enter: () -> Boolean) {
+    val focus = LocalTvTabFocus.current ?: return
+    val latest = rememberUpdatedState(enter)
+    DisposableEffect(focus) {
+        val entry = { latest.value() }
+        focus.page = entry
+        onDispose { if (focus.page === entry) focus.page = null }
+    }
+}
 
 @Stable
 internal class TvTabPage internal constructor(private val focus: TvTabFocus?, val enteredFromNav: Boolean,

@@ -38,6 +38,10 @@ import org.viptv.app.components.TopNavigation
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.LocalTvCorner
+import org.viptv.app.components.TvPageEntry
+import org.viptv.app.components.PageRestoreState
+import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.state.RowSeeAll
@@ -66,6 +70,8 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     var heroFocusEpoch by remember(home?.scope?.profile_id) { mutableIntStateOf(0) }
     val firstCard = remember { FocusRequester() }; val playFocus = remember { FocusRequester() }
     val resumeShelf = remember { FocusRequester() }
+    val heroRestore = remember { PageRestoreState() }
+    val corner = LocalTvCorner.current
     val restoreBrowsing = remember(home?.scope?.profile_id) { browsing }
     var measuredShelfHeight by remember(home?.scope?.profile_id) { mutableIntStateOf(0) }
     var firstShelfHeight by remember(home?.scope?.profile_id, home?.rows?.firstOrNull()?.id) { mutableIntStateOf(0) }
@@ -137,9 +143,10 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             focusWhenPlaced(navigationFocus) { navigationAttached }
         }
     }
-    fun returnHero() {
+    TvPageEntry { !browsing && heroRestore.focus.requestPlacedFocus() || resumeShelf.requestPlacedFocus() }
+    fun returnHero(up: Boolean = false) {
         browsing = false; focused.value = null; activeRow = -1; activeRowId = null; heroFocusEpoch++
-        if (featured.isNotEmpty()) playFocus.requestFocus() else navigationFocusEpoch++
+        if (featured.isNotEmpty()) playFocus.requestFocus() else if (!up || corner?.enter() != true) navigationFocusEpoch++
         sectionScroll.focus(0, force = true)
     }
     LaunchedEffect(visibleRows.map { it.id }) {
@@ -161,7 +168,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             focusWhenPlaced(resumeShelf) { rows.layoutInfo.visibleItemsInfo.any { it.index == fallback } }
         }
     }
-    DisposableEffect(browsing) { backChanged(if (browsing) ::returnHero else null); onDispose { backChanged(null) } }
+    DisposableEffect(browsing) { backChanged(if (browsing) ({ returnHero() }) else null); onDispose { backChanged(null) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         val viewport = maxWidth
@@ -220,7 +227,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                     }
                     TvHomeVisibility(!browsing, scale, -12, 220, retain = true, focusEnabled = { !browsing }) {
                         carousel.card?.let { hero ->
-                            TvHero(hero, { if (!browsing) open(it) }, { if (!browsing) play(it) }, playFocus, if (visibleRows.firstOrNull()?.cards?.isNotEmpty() == true) resumeShelf else null, carousel.count, selected = carousel.index, progress = carousel.progress, focusEpoch = heroFocusEpoch, requestFocus = !browsing && error == null, save = { if (!browsing) save(it) }, isSaved = saved)
+                            TvHero(hero, { if (!browsing) open(it) }, { if (!browsing) play(it) }, playFocus, if (visibleRows.firstOrNull()?.cards?.isNotEmpty() == true) resumeShelf else null, carousel.count, selected = carousel.index, progress = carousel.progress, focusEpoch = heroFocusEpoch, requestFocus = !browsing && error == null, save = { if (!browsing) save(it) }, isSaved = saved, restore = heroRestore)
                         }
                     }
                 }
@@ -241,7 +248,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                             CompositionLocalProvider(LocalListRemoval provides
                                 if (row.id == CONTINUE_ROW) removal.offer else LocalListRemoval.current) {
                                 TvHomeShelf(row, scale, if (index == firstReadyRow) firstCard else null, showFocus = true,
-                                    up = if (index == 0) ::returnHero else null,
+                                    up = if (index == 0) ({ returnHero(up = true) }) else null,
                                     focus = { focused.value = it; focusedRowId = row.id; focusedKey = cardLookupKey(it); enterRow(index) }, open, more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
                                     firstPlaced = { firstReadyAttached = true },
                                     resume = if (index == (if (browsing) activeRow else firstReadyRow)) resumeShelf else null,

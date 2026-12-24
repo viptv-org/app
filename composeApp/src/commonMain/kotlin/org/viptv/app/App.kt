@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -177,6 +178,26 @@ fun App(
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
     var appHasFocus by remember { mutableStateOf(false) }
+    val corner = LocalTvCorner.current
+    val focusLost = { !appHasFocus && corner?.focused == null }
+    val aboveHeader = {
+        when {
+            tvBanner -> bannerFocus.requester.requestPlacedFocus()
+            notice?.action != null -> noticeFocus.requester.requestPlacedFocus()
+            else -> false
+        }
+    }
+    if (corner != null) SideEffect {
+        corner.page = TvCornerPage(
+            above = { tvTabFocus.tab.requestPlacedFocus() || aboveHeader() },
+            below = { tvTabFocus.enterPage() || focusManager.moveFocus(FocusDirection.Down) },
+            resume = {
+                if (!appHasFocus && !tvTabFocus.enterPage()) {
+                    tvTabFocus.tab.requestPlacedFocus()
+                    focusManager.moveFocus(FocusDirection.Down)
+                }
+            })
+    }
     var bannerHadFocus by remember { mutableStateOf(false) }
     var noticeHadFocus by remember { mutableStateOf(false) }
     LaunchedEffect(tvBanner) {
@@ -188,7 +209,7 @@ fun App(
         bannerHadFocus = false
         // The banner's Retry leaves composition while it holds focus, so Compose clears focus with it: put the D-pad back on the page.
         repeat(2) { withFrameNanos { } }
-        if (!appHasFocus) focusManager.moveFocus(FocusDirection.Down)
+        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
     }
     // The notice's Undo leaves the same way when it is pressed or expires while the D-pad is on it.
     LaunchedEffect(notice?.serial) {
@@ -199,7 +220,7 @@ fun App(
         if (!noticeHadFocus) return@LaunchedEffect
         noticeHadFocus = false
         repeat(2) { withFrameNanos { } }
-        if (!appHasFocus) focusManager.moveFocus(FocusDirection.Down)
+        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
     }
     val detailKey = state.detail?.item?.let { org.viptv.app.connection.cardLookupKey(it) }
     LaunchedEffect(detailKey) { controller.loadEpisodeFiller() }
@@ -223,16 +244,16 @@ fun App(
         ScreenRoot(television, surface == InputSurface.Touch, fullBleed = playerDrawsEdgeToEdge(contentScreen, television), modifier = Modifier.fillMaxSize()
             // Observed, never consumed: an aged Home waits until the viewer stops interacting.
             .onPreviewKeyEvent { controller.userActivity(); false }
-            // Neither the banner nor the notice takes focus: Up from a page's topmost control is how the D-pad
-            // reaches Retry and Undo, with or without a header rail.
+            // The crash card, the banner and the notice take no focus: Up from a page's topmost control is how the
+            // D-pad reaches Send report, Retry and Undo, with or without a header rail.
             .onKeyEvent { event ->
                 if (!television || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) false
-                else if (!tvBanner && notice?.action == null) false
-                else if (focusManager.moveFocus(FocusDirection.Up)) true
-                else if (tvBanner) { bannerFocus.requester.requestFocus(); true }
-                else { noticeFocus.requester.requestFocus(); true }
+                else if (corner?.besidePage == null && !tvBanner && notice?.action == null) false
+                else focusManager.moveFocus(FocusDirection.Up) || !tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader()
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
+            // The crash card lies over the page: only a page that is its own group ends its search before finding the card.
+            .then(if (corner != null) Modifier.focusGroup() else Modifier)
             .pointerInput(controller) { awaitPointerEventScope { observeViewerInput(controller::userActivity) } }
             .background(if (browser && contentScreen == Screen.Player) androidx.compose.ui.graphics.Color.Transparent else Palette.background)) {
             val unreachable = startupUnreachable(state, browser)

@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-
 package org.viptv.app.components
 
 import androidx.compose.foundation.focusGroup
@@ -19,12 +17,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -54,11 +52,18 @@ internal class TvCornerEntry internal constructor(val place: TvCornerPlace, var 
     var content: State<(@Composable (Float) -> Unit)>? = null
 }
 
+internal class TvCornerPage(val above: () -> Unit, val below: () -> Unit, val resume: () -> Unit)
+
 internal class TvCorner {
     internal val entries = mutableStateListOf<TvCornerEntry>()
     internal var focused by mutableStateOf<TvCornerEntry?>(null)
     internal var lost by mutableStateOf<TvCornerEntry?>(null)
-    internal val page = FocusRequester()
+    internal var page: TvCornerPage? = null
+
+    // With the update card up both cards are in its popup, which already holds the remote.
+    internal val besidePage: FocusRequester? get() = entries.singleOrNull()?.takeIf { it.place == TvCornerPlace.Crash }?.first
+
+    internal fun enter(): Boolean = besidePage?.requestPlacedFocus() == true
 
     internal fun leave(entry: TvCornerEntry) {
         entries.remove(entry)
@@ -78,7 +83,6 @@ internal class TvCorner {
         val target = focused?.takeIf { it in entries } ?: entries.firstOrNull { it.place == TvCornerPlace.Update }
         target?.back?.invoke()
     }
-
 }
 
 internal val LocalTvCorner = staticCompositionLocalOf<TvCorner?> { null }
@@ -113,30 +117,15 @@ internal fun TvCornerHost(corner: TvCorner) {
             val edge = 96.dp * scale
             val gap = 20.dp * scale
             val density = LocalDensity.current
-            val focusManager = LocalFocusManager.current
             val space = rememberNoticeSpace()
             val docks = remember { CornerDocks(space) }
             val entries = corner.entries.sortedBy { it.place.ordinal }
             val update = entries.any { it.place == TvCornerPlace.Update }
-            DisposableEffect(corner) {
-                // Restoring a focused child through nested groups needs Compose to save it on every group while a card is up.
-                ComposeUiFlags.isFocusRestorationEnabled = true
-                onDispose { ComposeUiFlags.isFocusRestorationEnabled = false }
-            }
             LaunchedEffect(corner.lost, entries) {
-                val lost = corner.lost ?: return@LaunchedEffect
+                if (corner.lost == null) return@LaunchedEffect
                 corner.lost = null
                 val next = entries.firstOrNull()
-                if (next != null) {
-                    next.first.requestFocus()
-                } else {
-                    // With the flag off restore walks into nested groups instead of focusing the first group directly.
-                    val previous = ComposeUiFlags.isFocusRestorationEnabled
-                    ComposeUiFlags.isFocusRestorationEnabled = false
-                    val restored = corner.page.restoreFocusedChild()
-                    ComposeUiFlags.isFocusRestorationEnabled = previous
-                    if (!restored) focusManager.moveFocus(FocusDirection.Down)
-                }
+                if (next != null) next.first.requestFocus() else corner.page?.resume?.invoke()
             }
             if (entries.isEmpty()) return@BoxWithConstraints
             val edgePx = with(density) { edge.roundToPx() }
@@ -191,7 +180,16 @@ private fun CornerStack(corner: TvCorner, entries: List<TvCornerEntry>, scale: F
 @Composable
 private fun CornerCard(entry: TvCornerEntry, corner: TvCorner, scale: Float) {
     val focusManager = LocalFocusManager.current
-    Box(Modifier.focusGroup()
+    Box(Modifier.focusProperties {
+            onEnter = {
+                when (requestedFocusDirection) {
+                    FocusDirection.Up -> entry.first.requestPlacedFocus()
+                    FocusDirection.Down, FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                    else -> Unit
+                }
+            }
+            onExit = { if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
+        }.focusGroup()
         .onFocusChanged { corner.onFocus(entry, it.hasFocus) }
         .onPreviewKeyEvent { event -> cornerKey(corner, entry, event, focusManager) }) {
         entry.content?.value?.invoke(scale)
@@ -209,7 +207,10 @@ private fun cornerKey(corner: TvCorner, entry: TvCornerEntry, event: KeyEvent, f
                 else -> null
             }
             if (target != null) { target.first.requestFocus(); return true }
-            return corner.update()
+            if (corner.update()) return true
+            val page = corner.page ?: return false
+            if (down) page.below() else page.above()
+            return true
         }
         Key.DirectionLeft, Key.DirectionRight -> {
             focusManager.moveFocus(if (event.key == Key.DirectionLeft) FocusDirection.Left else FocusDirection.Right)
