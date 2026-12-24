@@ -3,6 +3,7 @@ package org.viptv.app.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,7 +49,7 @@ internal fun rememberFormSave(target: MutationTarget): FormSave {
 @Composable
 internal fun FormSaveLabel(pending: Boolean, label: String, running: String = "Saving…", color: Color = Color.Unspecified) {
     if (pending) {
-        MutationSpinner(16.dp)
+        MutationSpinner(16.dp, color = LocalContentColor.current)
         Spacer(Modifier.width(8.dp))
         Text(running)
     } else Text(label, color = color)
