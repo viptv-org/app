@@ -201,8 +201,8 @@ internal object TvStatePages {
         },
         TvStatePage("settings-xtream") {
             Settings(TvSettingsSection.Sources) { first, sidebar, scale ->
-                TvSourceIntegrations(SourceIntegrationSnapshot(listOf(keyed)), false, null, {}, { _, _, _ -> }, {}, scale, first, sidebar,
-                    profileName = "Sam", canManage = true, connections = listOf(xtream), defaultLive = 1, notice = null,
+                TvSourceIntegrations(SourceIntegrationSnapshot(listOf(keyed)), true, false, null, {}, { _, _, _ -> }, {}, scale, first, sidebar,
+                    profileName = "Sam", canManage = true, serverMode = true, connections = listOf(xtream), connectionsError = null, defaultLive = 1, notice = null,
                     xtreamCanManage = true, manageNote = "", createXtream = { _, _, _, _, _ -> }, updateXtream = { _, _, _ -> },
                     replacePassword = { _, _ -> }, sync = {}, check = {}, setDefault = {}, removeXtream = {})
             }

@@ -45,7 +45,7 @@ internal fun PreviewTvSettings(variant: String, go: (Screen) -> Unit) {
         { go(Screen.Profiles) }, { go(Screen.Connect) }, PreviewData.profile, initialSection = section, prefs = prefs,
         change = { next, _ -> prefs = next }, account = TvAccountInfo("vynxc", "vynxc", "owner", 3, allowNewAccounts = true),
         initialLeave = variant == "SignOut",
-        sourceIntegrations = { first, sidebar, scale -> SourceIntegrationSettings(sources, false, null, {}, { _, _, _ -> }, {}, television = true, profileName = "vynxc", tvScale = scale, first = first, left = sidebar) },
+        sourceIntegrations = { first, sidebar, scale -> SourceIntegrationSettings(sources, true, false, null, false, null, null, {}, { _, _, _ -> }, {}, television = true, profileName = "vynxc", tvScale = scale, first = first, left = sidebar) },
         gateways = null,
         parental = { first, sidebar, scale -> TvParentControlsSettings(parentalSnapshot, emptyMap(), false, null, null, 0, {}, {}, { _, _ -> }, { _, _ -> }, { _, _, _ -> }, {}, first, sidebar, scale) },
         accountRequested = null, adminSettingsRequested = null, accountDashboard = null, accountAccessRequested = null, gatewaysRequested = null,

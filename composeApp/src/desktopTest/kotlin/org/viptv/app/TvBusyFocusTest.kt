@@ -214,14 +214,14 @@ class TvBusyFocusTest {
     @Test fun sourceIntegrationListButtonsKeepFocusWhileTheRequestRuns() = onEdt {
         var busy by mutableStateOf(false)
         val first = FocusRequester()
-        Tv { TvSourceIntegrationList(SourceIntegrationSnapshot(listOf(keyed)), busy, null, {}, {}, {}, 1f, first) }.use { tv ->
+        Tv { TvSourceIntegrationList(SourceIntegrationSnapshot(listOf(keyed)), true, busy, null, {}, {}, {}, 1f, first) }.use { tv ->
             tv.settle()
             first.requestFocus(); tv.frames()
             tv.stays("Configure") { busy = true }
         }
         var failed by mutableStateOf(false)
         val retry = FocusRequester()
-        Tv { TvSourceIntegrationList(SourceIntegrationSnapshot(), failed, "Could not load.", {}, {}, {}, 1f, retry) }.use { tv ->
+        Tv { TvSourceIntegrationList(SourceIntegrationSnapshot(), false, failed, "Could not load.", {}, {}, {}, 1f, retry) }.use { tv ->
             tv.settle()
             retry.requestFocus(); tv.frames()
             tv.stays("Retry", "Retry") { failed = true }

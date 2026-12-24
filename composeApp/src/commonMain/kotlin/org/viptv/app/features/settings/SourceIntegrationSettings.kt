@@ -23,13 +23,14 @@ import org.viptv.app.components.FilterChip
 import com.composables.icons.lucide.*
 
 @Composable
-internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
+internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, loaded: Boolean, busy: Boolean, error: String?,
+    serverMode: Boolean, xtreamConnections: List<XtreamConnection>?, xtreamConnectionsError: String?,
     retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit, television: Boolean = false,
     profileName: String? = null, origin: String? = null, tvScale: Float = 1f, first: androidx.compose.ui.focus.FocusRequester? = null,
     left: androidx.compose.ui.focus.FocusRequester? = null, canManage: Boolean = true,
     onOpenLiveOrganize: (() -> Unit)? = null,
-    xtreamConnections: List<XtreamConnection>? = null, xtreamDefaultLive: Long? = null, xtreamNotice: String? = null,
-    xtreamCanManage: Boolean = true, xtreamManageNote: String? = null, xtreamRequest: () -> Unit = {},
+    xtreamDefaultLive: Long? = null, xtreamNotice: String? = null,
+    xtreamCanManage: Boolean = true, xtreamManageNote: String? = null,
     createXtream: (String, String, String, String, XtreamScopes) -> Unit = { _, _, _, _, _ -> },
     updateXtream: (Long, String, XtreamScopes) -> Unit = { _, _, _ -> },
     replaceXtreamPassword: (Long, String) -> Unit = { _, _ -> },
@@ -41,8 +42,9 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
     var xtreamMode by remember { mutableStateOf<XtreamFormMode?>(null) }
     var xtreamEditing by remember { mutableStateOf<XtreamConnection?>(null) }
     var xtreamDeleting by remember { mutableStateOf<XtreamConnection?>(null) }
-    val serverMode = xtreamConnections != null
-    LaunchedEffect(serverMode) { if (serverMode) xtreamRequest() }
+    var asked by remember { mutableStateOf(!serverMode) }
+    LaunchedEffect(serverMode) { if (serverMode) retry(); asked = true }
+    val reading = busy || !asked
     if (television) {
         val schema = editing
         if (schema != null) {
@@ -62,7 +64,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
         }
         org.viptv.app.components.TvFocusScroll(horizontal = false) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                TvSourceIntegrationList(snapshot, busy, error, retry, { editing = it }, { deleting = it }, tvScale,
+                TvSourceIntegrationList(snapshot, loaded, reading, error, retry, { editing = it }, { deleting = it }, tvScale,
                     first = first, left = left, profileName = profileName, canManage = canManage)
             }
         }
@@ -82,14 +84,11 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
             }
             Text("Accounts, playlists and providers for this profile. Saved credentials are never displayed.",
                 fontSize = 13.sp, lineHeight = 19.sp, color = Palette.secondary)
-            if (error != null) {
-                Text(error, fontSize = 13.sp, lineHeight = 19.sp, color = Palette.danger)
-                TextButton(retry, enabled = !busy) { Text("Retry") }
-            }
             xtreamNotice?.let { Text(it, fontSize = 13.sp, color = Palette.secondary) }
             if (serverMode) {
                 XtreamAccountsSection(
-                    connections = xtreamConnections.orEmpty(), defaultLive = xtreamDefaultLive, busy = busy,
+                    connections = xtreamConnections, error = xtreamConnectionsError, reading = reading, retry = retry,
+                    defaultLive = xtreamDefaultLive, busy = busy,
                     canManage = xtreamCanManage, manageNote = xtreamManageNote,
                     add = { xtreamMode = XtreamFormMode.Create; xtreamEditing = null },
                     edit = { xtreamMode = XtreamFormMode.Edit; xtreamEditing = it },
@@ -97,7 +96,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
                     check = checkXtream, sync = syncXtream, setDefault = setXtreamDefault,
                     remove = { xtreamDeleting = it }, onOpenLiveOrganize = onOpenLiveOrganize)
             }
-            SourcesSection(sources, snapshot, busy, canManage, profileName, origin,
+            SourcesSection(sources, sourceListState(sources.size.takeIf { loaded || it > 0 }, reading, error), error, busy, retry, canManage, profileName,
                 configure = { editing = it }, remove = { deleting = it })
         }
     }
@@ -141,7 +140,8 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
 internal fun String.isXtreamPlugin(): Boolean = contains("xtream", ignoreCase = true)
 
 @Composable
-private fun XtreamAccountsSection(connections: List<XtreamConnection>, defaultLive: Long?, busy: Boolean,
+private fun XtreamAccountsSection(connections: List<XtreamConnection>?, error: String?, reading: Boolean, retry: () -> Unit,
+    defaultLive: Long?, busy: Boolean,
     canManage: Boolean, manageNote: String?, add: () -> Unit, edit: (XtreamConnection) -> Unit,
     password: (XtreamConnection) -> Unit, check: (Long) -> Unit, sync: (Long) -> Unit,
     setDefault: (Long) -> Unit, remove: (XtreamConnection) -> Unit, onOpenLiveOrganize: (() -> Unit)?) {
@@ -152,14 +152,13 @@ private fun XtreamAccountsSection(connections: List<XtreamConnection>, defaultLi
             Icon(Lucide.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text("Add Xtream account", fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        if (!canManage && manageNote != null) Text(manageNote, fontSize = 13.sp, color = Palette.secondary)
+        if (error == null) settingsGateMessage(canManage, manageNote, null)?.let { Text(it.text, fontSize = 13.sp, color = Palette.secondary) }
         if (canManage && onOpenLiveOrganize != null) TextButton({ onOpenLiveOrganize() }, enabled = !busy) {
             Icon(Lucide.List, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Organize live channels")
         }
-        if (connections.isEmpty()) {
-            Text("No Xtream accounts yet. Add one to browse its catalogues.", fontSize = 13.sp, color = Palette.secondary)
-        }
-        val live = connections.filter { it.scopes.enabled && it.scopes.live }
+        SourceListStatus(sourceListState(connections?.size, reading, error), xtreamListCopy, error, busy, retry)
+        val shown = connections.orEmpty()
+        val live = shown.filter { it.scopes.enabled && it.scopes.live }
         if (live.size > 1) {
             Text("Default live playlist", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -170,7 +169,7 @@ private fun XtreamAccountsSection(connections: List<XtreamConnection>, defaultLi
                 }
             }
         }
-        connections.forEach { connection ->
+        shown.forEach { connection ->
             XtreamConnectionCard(connection, defaultLive == connection.id, busy, canManage,
                 edit = { edit(connection) }, password = { password(connection) },
                 check = { check(connection.id) }, sync = { sync(connection.id) },
@@ -232,14 +231,12 @@ private fun XtreamActions(content: @Composable FlowRowScope.() -> Unit) {
 }
 
 @Composable
-private fun SourcesSection(schemas: List<SourceIntegrationSchema>, snapshot: SourceIntegrationSnapshot, busy: Boolean,
-    canManage: Boolean, profileName: String?, origin: String?, configure: (SourceIntegrationSchema) -> Unit,
+private fun SourcesSection(schemas: List<SourceIntegrationSchema>, state: SourceListState, error: String?, busy: Boolean, retry: () -> Unit,
+    canManage: Boolean, profileName: String?, configure: (SourceIntegrationSchema) -> Unit,
     remove: (SourceIntegrationSchema) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SourceSectionHeader("M3U playlists & VIPTV Sources", "Playlists and metadata providers for this profile.")
-        if (schemas.isEmpty()) {
-            Text("No playlists or sources available on this connection.", fontSize = 13.sp, color = Palette.secondary)
-        }
+        SourceListStatus(state, playlistListCopy, error, busy, retry)
         schemas.forEach { schema ->
             SourceCard(schema, canManage, configure = { configure(schema) }, remove = if (schema.connection_id != null) ({ remove(schema) }) else null)
         }

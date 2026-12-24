@@ -68,7 +68,7 @@ class XtreamConnectionsTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
-            controller.refreshXtreamConnections(); controller.job!!.join()
+            controller.refreshServerSources(); controller.job!!.join()
             assertEquals(listOf("Living room", "Bedroom"), controller.state.value.xtreamConnections?.map { it.name })
             assertEquals(1L, controller.state.value.xtreamDefaultLive)
             assertEquals("Sync failed", controller.state.value.xtreamConnections?.last()?.let(::xtreamStatusLabel))
@@ -149,7 +149,7 @@ class XtreamConnectionsTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
-            controller.refreshXtreamConnections(); controller.job!!.join()
+            controller.refreshServerSources(); controller.job!!.join()
             val listed = controller.state.value.xtreamConnections!!.single()
             assertFalse(listed.filterAdult, "the persisted adult filter is not forced back on")
             assertEquals(3, listed.maxConnections)
@@ -200,8 +200,10 @@ class XtreamConnectionsTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
-            controller.refreshXtreamConnections(); controller.job!!.join()
-            assertEquals("This request could not be completed. Try again.", controller.state.value.error)
+            controller.refreshServerSources(); controller.job!!.join()
+            assertEquals("This request could not be completed. Try again.", controller.state.value.xtreamConnectionsError)
+            assertNull(controller.state.value.error)
+            assertNull(controller.state.value.xtreamConnections)
         } finally { remote.close() }
     }
 }
