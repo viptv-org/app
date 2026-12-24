@@ -46,21 +46,22 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     restore: PageRestoreState = rememberPageRestore("live"),
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
     chooseSources: ((LiveChannel) -> Unit)? = null) {
+    val chip = remember { FocusRequester() }
+    val tabPage = rememberTvTabPage(Screen.Live, chip)
     val controls = rememberLiveControls(channels, groupLabels, categories, groupChanged, group, favoritesOnly, favoritesFilter,
-        selectedSource, sourceChanged, spread, search, searchChanged, recent, recentChannels, recentWanted)
+        selectedSource, sourceChanged, spread, search, searchChanged, recent, recentChannels, recentWanted,
+        startOver = tabPage.enteredFromNav)
     val visible = controls.visible
     val draft = controls.draft
-    val grid = remember { TvLiveGridState() }
+    val grid = rememberTvLiveGrid(startOver = tabPage.enteredFromNav)
     grid.preferred = restore.lastKey ?: (playing?.id ?: recent.firstOrNull())?.let { id -> visible.find { it.id == id }?.key() }
     grid.key?.let { key -> SideEffect { restore.mark(key, visible.indexOfFirst { it.key() == key }.coerceAtLeast(0)) } }
-    val gridFocus = remember { FocusRequester() }; val chip = remember { FocusRequester() }
-    val tabPage = rememberTvTabPage(Screen.Live, chip)
+    val gridFocus = remember { FocusRequester() }
     val tab = LocalTvTabFocus.current?.tab
     var navEntry by remember { mutableStateOf(tabPage.enteredFromNav) }
     val searchField = remember { FocusRequester() }; val watchFocus = remember { FocusRequester() }; val tileFocus = remember { FocusRequester() }
     val previewFocus = remember { FocusRequester() }
     val empty = remember { FocusRequester() }; val integrationsFocus = remember { FocusRequester() }
-    var fullGuide by remember { mutableStateOf(false) }
     var watchWanted by remember { mutableStateOf(0) }
     val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
     val chipsOnly = spread.showsChannelRows()
@@ -71,7 +72,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     }
     BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage) {
         if (grid.focused) {
-            grid.top = 0; fullGuide = false
+            grid.top = 0; grid.fullGuide = false
             visible.firstOrNull()?.let { grid.key = it.key() }
         }
     }) {
@@ -79,7 +80,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         val limit = remember(visible) { liveGridLimit(visible.map { it.programs }) }
         val target = grid.target(visible, limit)
         val selected = target?.channel
-        val panel = !fullGuide && selected != null
+        val panel = !grid.fullGuide && selected != null
         val down = when {
             panel -> watchFocus
             hasRows -> gridFocus
@@ -109,11 +110,11 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     val programme = (target.block as? LiveGridProgramme)?.program ?: selected.current(now)
                     val tune: () -> Unit = { if (selected.id == playing?.id) resume() else watch(selected) }
                     LivePreview(selected, programme, now, watch = tune, favourite = favoriteChanged?.let { save -> { save(selected) } },
-                        guide = { fullGuide = true }, chooseSources = chooseSources?.let { pick -> { pick(selected) } },
+                        guide = { grid.fullGuide = true }, chooseSources = chooseSources?.let { pick -> { pick(selected) } },
                         tile = playing?.let { on -> { modifier -> TvGuideTile(on, tileFocus, resume, video, modifier) } },
                         focus = LivePanelFocus(watchFocus, chip, gridFocus.takeIf { hasRows }))
                 }
-                if (fullGuide) TextButton(onClick = { fullGuide = false }, Modifier.focusRequester(previewFocus)
+                if (grid.fullGuide) TextButton(onClick = { grid.fullGuide = false }, Modifier.focusRequester(previewFocus)
                     .focusProperties { up = chip; if (hasRows) this.down = gridFocus }) { Text("Show preview", fontSize = LiveGuideType.Tv.action) }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when {
@@ -122,13 +123,13 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                         visible.isEmpty() && (draft?.typing == true || spread.awaitsChannels(busy)) -> LiveChannelSkeletons(false, 1f, false)
                         visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(true, LiveTvControlScale, false, Modifier.fillMaxSize(), draft::clear)
                         visible.isEmpty() -> LiveFilteredEmpty(true, LiveTvControlScale, false, favoritesOnly, busy, sources[selectedSource], controls.reset)
-                        else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, { fullGuide = false; watchWanted++ }, favoriteChanged,
+                        else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, { grid.fullGuide = false; watchWanted++ }, favoriteChanged,
                             guidesWanted, more, busy, pageError, Modifier.fillMaxSize(), chooseSources = chooseSources)
                     }
                 }
             }
         }
-        LaunchedEffect(fullGuide) { if (fullGuide && hasRows) gridFocus.claim() }
+        LaunchedEffect(grid.fullGuide) { if (grid.fullGuide && hasRows) gridFocus.claim() }
         LaunchedEffect(watchWanted) { if (watchWanted > 0) watchFocus.claim() }
     }
 }
