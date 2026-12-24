@@ -3,7 +3,6 @@ package org.viptv.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -187,7 +186,7 @@ class PanelBackTest {
         phone("Dropdown menu") { Box { InputMenu(open, dismiss) { Text("Season 1") } } },
         phone("Popup") { if (open) InputPopup(dismiss) { Text("Up next") } },
         phone("Dialog") { if (open) InputDialog(dismiss) { Text("Leave?") } },
-        phone("Alert dialog") { if (open) AlertDialog(dismiss, { Text("OK") }, title = { Text("Remove?") }) },
+        phone("Alert dialog") { if (open) InputAlertDialog(dismiss, { Text("OK") }, title = { Text("Remove?") }) },
         tv("TV dialog panel") { if (open) TvNoticeDialog(1f, "Notice", "Fixture", onDismiss = dismiss) },
         tv("Update notice, TV") { if (open) UpdateNotice("Update available", "Fixture", "Update", "Later", {}, dismiss, true) },
         phone("Avatar picker") { if (open) AvatarPicker(PreviewData.profile, false, AvatarPickerLayout.Phone, dismiss, { _, _ -> }) },
@@ -254,10 +253,12 @@ class PanelBackTest {
         var pageBacks = 0
         val dismiss: () -> Unit = { closes++; open = false }
         private val system = DirectNavigationEventInput()
+        private val edge = EdgeSwipe()
         private var focus: FocusManager? = null
         private var frame = 0L
         private val scene = uiScene(if (panel.television) 1920 else 390, if (panel.television) 1080 else 844, Density(1f)) {
             SystemBackInput(system)
+            SystemBackInput(edge)
             NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = { pageBacks++ })
             focus = LocalFocusManager.current
             ViptvTheme(panel.television, pointer = panel.pointer) {
@@ -268,7 +269,7 @@ class PanelBackTest {
         fun press(press: Press) {
             if (press != Press.Key) { focus!!.clearFocus(force = true); frames(2) }
             when (press) {
-                Press.Swipe -> system.backCompleted()
+                Press.Swipe -> edge.swipe { frames(1) }
                 else -> {
                     val taken = scene.sendKeyEvent(KeyEvent(Key.Back, KeyEventType.KeyDown))
                     scene.sendKeyEvent(KeyEvent(Key.Back, KeyEventType.KeyUp))

@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
@@ -105,7 +106,7 @@ private fun NameDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, 
     SecureWindow(secure = profile.requiresLocalPin(pinAvailable), dialog = true)
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
     var pin by remember(profile?.id) { mutableStateOf("") }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Name") }, text = {
+    InputAlertDialog(onDismissRequest = dismiss, title = { Text("Name") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AppTextField(name, { if (it.length <= 64) name = it }, onEscape = dismiss)
             if (profile.requiresLocalPin(pinAvailable)) PinField(pin, onEscape = dismiss) { pin = it }
@@ -119,7 +120,7 @@ private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, sav
     SecureWindow(dialog = true)
     var old by remember(profile?.id) { mutableStateOf("") }
     var next by remember(profile?.id) { mutableStateOf("") }
-    AlertDialog(onDismissRequest = dismiss, title = { Text(if (profile?.locked == true) "Change profile PIN" else "Set profile PIN") }, text = {
+    InputAlertDialog(onDismissRequest = dismiss, title = { Text(if (profile?.locked == true) "Change profile PIN" else "Set profile PIN") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (profile?.locked == true) PinField(old, onEscape = dismiss) { old = it }
             PinField(next, if (profile?.locked == true) "New PIN (blank removes lock)" else "New PIN", onEscape = dismiss) { next = it }
@@ -133,7 +134,7 @@ private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, sav
 private fun DeleteProfileDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, dismiss: () -> Unit, delete: (String) -> Unit) {
     SecureWindow(secure = profile.requiresLocalPin(pinAvailable), dialog = true)
     var pin by remember(profile?.id) { mutableStateOf("") }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Delete ${profile?.name}?") },
+    InputAlertDialog(onDismissRequest = dismiss, title = { Text("Delete ${profile?.name}?") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("This permanently removes this profile’s watch history, favorites and preferences.")
             if (profile.requiresLocalPin(pinAvailable)) PinField(pin, onEscape = dismiss) { pin = it }

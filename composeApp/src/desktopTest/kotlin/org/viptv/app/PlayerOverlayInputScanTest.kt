@@ -13,13 +13,13 @@ class PlayerOverlayInputScanTest {
             .map { File("src/commonMain/kotlin/org/viptv/app/$it") }
         val files = roots.flatMap { root -> root.walkTopDown().filter { it.extension == "kt" }.toList() } + shared
         assertTrue(files.size > 20)
-        val raw = Regex("(?<![A-Za-z.])(Popup|Dialog)\\(")
-        val material = Regex("(?<![A-Za-z.])(DropdownMenu|AlertDialog|ModalBottomSheet)\\(")
+        val raw = Regex("(?<![A-Za-z.])(Popup|Dialog|AlertDialog)\\(")
+        val material = Regex("(?<![A-Za-z.])(DropdownMenu|ModalBottomSheet)\\(")
         files.forEach { file ->
             val text = file.readText()
-            assertNull(raw.find(text), "${file.name} opens a window the input root can't see: use InputPopup or InputDialog")
+            assertNull(raw.find(text), "${file.name} opens a window the input root can't see: use InputPopup, InputDialog or InputAlertDialog")
             assertEquals(material.findAll(text).count(), Regex("reportsUserInput\\(\\)").findAll(text).count(),
-                "${file.name}: each DropdownMenu or AlertDialog needs modifier = Modifier.reportsUserInput()")
+                "${file.name}: each DropdownMenu needs modifier = Modifier.reportsUserInput()")
         }
     }
 }

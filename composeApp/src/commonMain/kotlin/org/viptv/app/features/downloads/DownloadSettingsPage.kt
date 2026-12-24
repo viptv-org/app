@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -13,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pointerClickable
 import androidx.compose.material3.Icon
@@ -86,7 +86,7 @@ private fun DescribedRow(label: String, description: String, value: String, choo
 
 @Composable
 internal fun <T> DownloadChoiceDialog(title: String, choices: List<Pair<T, String>>, selected: T, choose: (T) -> Unit, close: () -> Unit) {
-    AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
+    InputAlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             choices.forEach { (value, label) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pointerSelectable(value == selected, role = Role.RadioButton,
