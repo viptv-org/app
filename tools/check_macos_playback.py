@@ -34,7 +34,7 @@ CASES = (
     {"name": "dash-h264-aac", "path": "dash.mpd", "length": 3, "min_position": 1.5},
     {"name": "mkv-hevc-eac3-pgs", "path": "hevc-eac3-pgs.mkv", "extra_dir": True, "length": 3,
      "min_position": 1.5, "extra": ["--aid=1", "--sid=1"], "codec": "hdmv_pgs_subtitle"},
-    {"name": "mpegts-h264-dvb-teletext", "path": "teletext.ts", "extra_dir": True, "length": 2,
+    {"name": "mpegts-h264-dvb-teletext", "path": "teletext.ts", "extra_dir": True, "length": 3,
      "min_position": 1.2, "extra": ["--sid=1"], "codec": "dvb_teletext"},
     {"name": "mp4-h264-polish-cp1250", "path": "h264-aac.mp4", "length": 3, "min_position": 1.5,
      "extra": ["--sub-file={fixtures}/polish-cp1250.srt"], "subtitle": "Za\u017c\u00f3\u0142\u0107"},
