@@ -38,6 +38,7 @@ import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.ScrollEdge
 import org.viptv.app.components.scrollEdgeFade
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFailureMessage
 import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
@@ -183,7 +184,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                         error?.let {
                             item(key = "error") {
                                 if (visible.isEmpty()) TvLoadFailure(it, retry, scale, title = "Couldn’t load sources", icon = Lucide.CloudOff)
-                                else Text(it, color = Palette.danger, fontSize = (22 * scale).sp)
+                                else TvFailureMessage(it, scale)
                             }
                         }
                         notice?.let { message ->

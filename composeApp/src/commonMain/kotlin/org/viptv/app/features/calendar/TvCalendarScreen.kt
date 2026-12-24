@@ -28,6 +28,7 @@ import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PageStateLayout
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFailureMessage
 import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
@@ -160,7 +161,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             error?.let { message ->
                 item {
                     if (pageState == ListPageState.Failed) TvLoadFailure(message, retry, scale, title = CALENDAR_FAILED_TITLE)
-                    else Text(message, color = Palette.danger, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
+                    else TvFailureMessage(message, scale)
                 }
             }
             if (pageState == ListPageState.Empty) item(key = "empty") {

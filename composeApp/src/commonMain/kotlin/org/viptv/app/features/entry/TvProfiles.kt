@@ -23,6 +23,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFailureMessage
 import org.viptv.app.components.dashedOutline
 
 @Composable
@@ -93,8 +94,7 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
                     lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
-        error?.let { Text(it, Modifier.align(Alignment.BottomCenter).padding(24.dp), color = Palette.danger,
-            fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp) }
+        error?.let { TvFailureMessage(it, scale, Modifier.align(Alignment.BottomCenter).padding(24.dp)) }
     }
     }
 }

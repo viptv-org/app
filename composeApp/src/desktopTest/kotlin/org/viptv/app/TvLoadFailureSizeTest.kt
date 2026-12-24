@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.features.browse.TvBrowseScreen
+import org.viptv.app.features.calendar.CalendarDay
 import org.viptv.app.features.calendar.CalendarEntry
 import org.viptv.app.features.calendar.TvCalendarScreen
 import org.viptv.app.features.details.TvDetailsScreen
@@ -37,10 +38,6 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 
-/**
- * A TV page draws everything in proportion to its width. The same picture laid out at 960 and at 1920 dp wide
- * therefore has the same text sizes in pixels, and a piece that ignores the TV scale changes size between the two.
- */
 @TestTimeout(300)
 class TvLoadFailureSizeTest {
     @get:Rule val uiThread = UiThreadRule()
@@ -66,7 +63,8 @@ class TvLoadFailureSizeTest {
         },
         Failure("calendar", MESSAGE) { TvCalendarScreen(emptyList(), emptyList(), {}, {}, busy = false, error = MESSAGE, retry = {}) },
         Failure("calendar, reload", MESSAGE) {
-            TvCalendarScreen(emptyList(), listOf(CalendarEntry("1", "", "20:00", movie)), {}, {}, busy = false, error = MESSAGE, retry = {})
+            TvCalendarScreen(listOf(CalendarDay("24", "Thu", "24", "Today", "Thursday 24 December")),
+                listOf(CalendarEntry("1", "24", "20:00", movie)), {}, {}, busy = false, error = MESSAGE, retry = {})
         },
         Failure("history", MESSAGE) { TvHistoryScreen(emptyList(), false, MESSAGE, open = {}, clear = {}, back = {}, retry = {}) },
         Failure("My List", MESSAGE) { TvLibraryScreen(emptyList(), true, {}, {}, busy = false, error = MESSAGE, retry = {}) },
