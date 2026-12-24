@@ -545,6 +545,8 @@ open class RemoteConnection(
         return decode(authenticatedResponse(path, method, body))
     }
 
+    internal suspend fun homeScreenRow(question: JsonObject): JsonElement = requestJson("/api/v4/home-screen", HttpMethod.Post, question)
+
     internal suspend fun identityCall(): JsonObject {
         val accessEpoch = accountAccessEpoch
         val value = call("/api/auth/me").jsonObject
