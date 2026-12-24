@@ -39,6 +39,7 @@ import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.scrollsAsOne
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.connection.SourceIntegrationSchema
@@ -76,32 +77,32 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
         Row(Modifier.fillMaxWidth()) {
             TvScrollColumn(scale, Modifier.width(820.dp * scale)) {
                 schema.credential_fields.forEach { field ->
-                    TvTileLabelRow(
-                        labels = listOfNotNull(
-                            TvTileLabel(field.label, color = Palette.text, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold),
-                            when {
-                                schema.keepsSaved(field) -> TvTileLabel(KEEP_SAVED_HINT, color = Palette.tertiary, fontSize = (20 * scale).sp)
-                                field.required -> TvTileLabel("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
-                                else -> null
-                            },
-                        ),
-                        scale = scale,
-                        gap = 16.dp * scale,
-                    )
-                    Spacer(Modifier.height(10.dp * scale))
-                    val requester = if (field.id == schema.credential_fields.firstOrNull()?.id) fieldFocus else remember { FocusRequester() }
-                    val raw = values[field.id].orEmpty()
-                    val reveal: (@Composable () -> Unit)? = if (field.secret && raw.isNotEmpty()) {
-                        {
-                            Text(if (shown[field.id] == true) "Hide" else "Show", color = Palette.secondary, fontSize = (22 * scale).sp,
-                                modifier = Modifier.pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !busy) {
-                                    shown[field.id] = shown[field.id] != true
-                                })
+                    Column(Modifier.scrollsAsOne()) {
+                        TvTileLabelRow(
+                            labels = listOfNotNull(
+                                TvTileLabel(field.label, color = Palette.text, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold),
+                                when {
+                                    schema.keepsSaved(field) -> TvTileLabel(KEEP_SAVED_HINT, color = Palette.tertiary, fontSize = (20 * scale).sp)
+                                    field.required -> TvTileLabel("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
+                                    else -> null
+                                },
+                            ),
+                            scale = scale,
+                            gap = 16.dp * scale,
+                        )
+                        Spacer(Modifier.height(10.dp * scale))
+                        val requester = if (field.id == schema.credential_fields.firstOrNull()?.id) fieldFocus else remember { FocusRequester() }
+                        val raw = values[field.id].orEmpty()
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+                            TvTextField(raw, { values[field.id] = it.take(512) }, scale, Modifier.weight(1f),
+                                placeholder = field.label, enabled = !busy, secret = field.secret && shown[field.id] != true,
+                                requester = requester)
+                            if (field.secret && raw.isNotEmpty()) TvAction(Modifier.heightIn(min = 72.dp * scale), scale, enabled = !busy, keepFocus = true,
+                                activate = { shown[field.id] = shown[field.id] != true }) { tint ->
+                                Text(if (shown[field.id] == true) "Hide" else "Show", color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-                    } else null
-                    TvTextField(raw, { values[field.id] = it.take(512) }, scale, Modifier.fillMaxWidth(),
-                        placeholder = field.label, enabled = !busy, secret = field.secret && shown[field.id] != true,
-                        requester = requester, trailing = reveal)
+                    }
                     Spacer(Modifier.height(24.dp * scale))
                 }
                 if (schema.supportsAdultFilter()) {

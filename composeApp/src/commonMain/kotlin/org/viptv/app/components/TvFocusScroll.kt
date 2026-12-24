@@ -134,3 +134,18 @@ private class FocusStaysInViewNode(private var scroll: ScrollState) : Modifier.N
         bringIntoView(bounds)
     }
 }
+
+// A list that scrolls to something inside the block scrolls to the block's own top, so a field keeps its label.
+internal fun Modifier.scrollsAsOne(): Modifier = this then ScrollsAsOneElement
+
+private object ScrollsAsOneElement : ModifierNodeElement<ScrollsAsOneNode>() {
+    override fun create() = ScrollsAsOneNode()
+    override fun update(node: ScrollsAsOneNode) = Unit
+    override fun InspectorInfo.inspectableProperties() { name = "scrollsAsOne" }
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 1
+}
+
+private class ScrollsAsOneNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) = bringIntoView()
+}
