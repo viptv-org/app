@@ -33,6 +33,15 @@ class DiscoverySelectionsTest {
         assertNull(switched.genre)
     }
 
+    @Test fun anAddonNamesItsOwnCatalogAmongEqualNames() {
+        val controls = controls(); val second = controls.catalogs[1]
+        assertEquals(second, controls.selectedCatalog(BrowseQuery("movie", "top", addon_id = 2)))
+        assertEquals(BrowseQuery("movie", "top", "addon:2", 2), BrowseQuery("movie", "top", addon_id = 2).withDefaultCatalog(controls))
+        assertNull(controls.selectedCatalog(BrowseQuery("movie", "top")), "two add-ons have it, so neither is chosen")
+        assertEquals(second, controls.copy(catalogs = listOf(second)).selectedCatalog(BrowseQuery("movie", "top")))
+        assertNull(controls.selectedCatalog(BrowseQuery("movie", "top", "addon:1", 2)))
+    }
+
     @Test fun catalogSwitchDoesNotSendPreviousCatalogFilters() {
         val prior = BrowseQuery("movie", "first", "addon:1", skip = 96, search = "Old search",
             genre = "Drama", extras = mapOf("language" to "fr"),

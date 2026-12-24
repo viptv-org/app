@@ -82,8 +82,9 @@ internal fun BrowseQuery.withRequiredDefaults(controls: List<QueryControl>): Bro
 
 internal fun BrowseQuery.forCatalog(next: DiscoveryCatalog?): BrowseQuery {
     val nextType = next?.type ?: type
-    if (type.equals(nextType, ignoreCase = true) && catalog == next?.id && connection_id == next?.connection_id) return withRequiredDefaults(next)
-    var switched = BrowseQuery(nextType, catalog = next?.id, connection_id = next?.connection_id)
+    if (type.equals(nextType, ignoreCase = true) && catalog == next?.id && connection_id == next?.connection_id && addon_id == next?.addon_id)
+        return withRequiredDefaults(next)
+    var switched = next?.let(BrowseQuery(nextType)::from) ?: BrowseQuery(nextType)
     for (control in next?.controls.orEmpty()) {
         if (!control.required || control.id == "type" || control.id == "catalog") continue
         val preserved = when (control.kind) {
