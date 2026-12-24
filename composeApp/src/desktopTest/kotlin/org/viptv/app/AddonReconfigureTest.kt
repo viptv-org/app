@@ -149,11 +149,11 @@ class AddonReconfigureRenderTest {
         val dir = System.getenv("VIPTV_RECONFIGURE_CAPTURE_DIR") ?: return@runBlocking
         val addons = (1..4).map(::addon)
         Shot(1280, 800, television = false) {
-            org.viptv.app.features.settings.AddonSettings(false, addons, addons.map { it.id }.toSet(), false, null, null,
+            AddonSettingsFixture(false, addons, addons.map { it.id }.toSet(), false, null, null,
                 {}, { _, _ -> }, {}, managementAvailable = true, configurableAddons = setOf("addon:2"))
         }.use { it.capture(dir, "addons-desktop-1280") }
         Shot(390, 844, television = false) {
-            org.viptv.app.features.settings.AddonSettings(false, addons, addons.map { it.id }.toSet(), false, null, null,
+            AddonSettingsFixture(false, addons, addons.map { it.id }.toSet(), false, null, null,
                 {}, { _, _ -> }, {}, managementAvailable = true, configurableAddons = setOf("addon:2"),
                 configureFailure = "addon:2" to org.viptv.app.state.ADDON_CONFIGURE_FAILURE)
         }.use { it.capture(dir, "addons-phone-390") }

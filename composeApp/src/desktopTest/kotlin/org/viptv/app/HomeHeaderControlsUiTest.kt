@@ -14,7 +14,6 @@ import org.viptv.app.connection.GenreChoice
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.home.TabletHero
 import org.viptv.app.features.remote.RemoteHeaderButton
-import org.viptv.app.features.settings.PhoneSettings
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.*
 import org.viptv.engine.wire.Card
@@ -121,7 +120,7 @@ class HomeHeaderControlsUiTest {
     }
 
     @Test fun phoneSettingsHidesRowsWithoutAHandlerInsteadOfOpeningADialog() {
-        val bare = scene(390, 844, null) { PhoneSettings(profile, 2, false, null, {}, {}, {}, {}) }
+        val bare = scene(390, 844, null) { PhoneSettingsFixture(profile, 2, false, null, {}, {}, {}, {}) }
         try {
             frames(bare)
             val labels = nodes(bare).map(::text)
@@ -130,7 +129,7 @@ class HomeHeaderControlsUiTest {
         } finally { bare.close() }
         val opened = mutableListOf<String>()
         val wired = scene(390, 844, null) {
-            PhoneSettings(profile, 2, true, null, {}, {}, {}, {}, account = { opened += "Account" }, preferences = { opened += it }, information = { opened += it })
+            PhoneSettingsFixture(profile, 2, true, null, {}, {}, {}, {}, account = { opened += "Account" }, preferences = { opened += it }, information = { opened += it })
         }
         try {
             frames(wired)

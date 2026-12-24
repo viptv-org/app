@@ -87,7 +87,7 @@ class AddonReorderUiTest {
     @Composable
     private fun PhoneList(start: List<IntegrationConnection>, saves: MutableList<List<String>>, reorderable: Boolean = true) {
         var addons by remember { mutableStateOf(start) }
-        AddonSettings(false, addons, addons.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
+        AddonSettingsFixture(false, addons, addons.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
             reorder = if (reorderable) ({ order -> saves += order; addons = order.map { id -> addons.first { it.id == id } } }) else null)
     }
 
@@ -139,7 +139,7 @@ class AddonReorderUiTest {
     @Composable
     private fun TvList(start: List<IntegrationConnection>, saves: MutableList<List<String>>) {
         var addons by remember { mutableStateOf(start) }
-        TvSettingsScreen(false, addons, addons.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
+        TvSettingsFixture(false, addons, addons.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
             initialSection = TvSettingsSection.Addons,
             reorderAddons = { order -> saves += order; addons = order.map { id -> addons.first { it.id == id } } })
     }

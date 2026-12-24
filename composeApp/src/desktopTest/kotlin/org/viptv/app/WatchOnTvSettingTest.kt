@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import coil3.PlatformContext
 import org.viptv.app.features.settings.DeviceRecordStore
-import org.viptv.app.features.settings.PhoneSettings
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.WatchOnTvState
 import org.viptv.app.features.settings.watchOnTvAvailable
@@ -135,7 +134,7 @@ class WatchOnTvSettingTest {
 
     private fun scene(watchOnTv: Boolean, value: String = "Off"): ImageComposeScene =
         ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneSettings(null, 0, false, null, {}, {}, {}, {}, watchOnTv = watchOnTv, watchOnTvValue = value,
+            PhoneSettingsFixture(null, 0, false, null, {}, {}, {}, {}, watchOnTv = watchOnTv, watchOnTvValue = value,
                 openWatchOnTv = {})
         } }
 

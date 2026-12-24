@@ -33,33 +33,35 @@ import org.viptv.app.components.requestPlacedFocus
 @Composable
 internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection>, enabled: Set<String>, busy: Boolean, error: String?,
     notice: String?, install: (String) -> Unit, toggle: (String, Boolean) -> Unit, profiles: () -> Unit, leave: () -> Unit, profile: Profile?,
-    initialSection: TvSettingsSection = TvSettingsSection.Playback, prefs: TvSettingsPreferences? = null,
-    change: ((TvSettingsPreferences, String) -> Unit)? = null, addonInfo: Map<String, TvAddonInfo> = emptyMap(), account: TvAccountInfo? = null,
-    initialLeave: Boolean = false, placeholderQr: Boolean = false, sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null, gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    parental: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    accountRequested: (() -> Unit)? = null, adminSettingsRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
-    gatewaysRequested: (() -> Unit)? = null,
-    dashboardAddress: String? = null, preferencesError: String? = null, retryPreferences: (() -> Unit)? = null,
-    installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null,
-    devicePlayback: DevicePlaybackState? = null,
-    profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)? = null,
-    profileTitles: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)? = null,
-    vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    addonsManageable: Boolean = true,
-    addonsProfileChangesAvailable: Boolean = addonsManageable,
-    addonTarget: String? = null,
-    configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
-    addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
-    removeAddon: (String) -> Unit = {},
-    reorderAddons: ((List<String>) -> Unit)? = null,
-    addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {},
-    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus> = emptyMap(),
-    previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)? = null,
-    installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
-    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
-    retryTrackingConsent: ((String) -> Unit)? = null,
-    changeServer: (() -> Unit)? = null) {
+    initialSection: TvSettingsSection, prefs: TvSettingsPreferences?,
+    change: ((TvSettingsPreferences, String) -> Unit)?, account: TvAccountInfo?, initialLeave: Boolean,
+    sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?, gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    parental: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    accountRequested: (() -> Unit)?, adminSettingsRequested: (() -> Unit)?, accountDashboard: (() -> Unit)?,
+    accountAccessRequested: (() -> Unit)?, gatewaysRequested: (() -> Unit)?,
+    dashboardAddress: String?, preferencesError: String?, retryPreferences: (() -> Unit)?,
+    installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)?,
+    devicePlayback: DevicePlaybackState?,
+    profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)?,
+    profileTitles: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)?,
+    vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    addonsManageable: Boolean,
+    addonsProfileChangesAvailable: Boolean,
+    addonsLoaded: Boolean,
+    addonTarget: String?,
+    configurableAddons: Set<String>, configureAddon: (String) -> Unit,
+    addonConfigure: org.viptv.app.state.AddonConfigureRequest?, dismissAddonConfigure: () -> Unit,
+    removeAddon: (String) -> Unit,
+    reorderAddons: ((List<String>) -> Unit)?,
+    addonLogos: Map<String, String>, sectionShown: (String) -> Unit,
+    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus>,
+    previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)?,
+    installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)?,
+    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)?,
+    retryTrackingConsent: ((String) -> Unit)?,
+    changeServer: (() -> Unit)?,
+    addonInfo: Map<String, TvAddonInfo> = emptyMap(), placeholderQr: Boolean = false) {
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
@@ -111,6 +113,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     val shouldLoadAdminSettings = section == TvSettingsSection.Account && !local && adminSettingsRequested != null
     LaunchedEffect(shouldLoadAdminSettings) { if (shouldLoadAdminSettings) adminSettingsRequested?.invoke() }
     LaunchedEffect(section) { devicesPage = false }
+    LaunchedEffect(section) { accountAccessRequested?.invoke() }
     LaunchedEffect(section) { if (section == TvSettingsSection.Gateways) gatewaysRequested?.invoke() }
     val sidebar = remember { FocusRequester() }; val first = remember { FocusRequester() }
     val signOutRow = remember { FocusRequester() }
@@ -180,7 +183,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
             // Add-ons and the approved-titles page own a LazyColumn: nesting it in the page's scrolling column hands the list an infinite height.
             if (section == TvSettingsSection.Addons && !failedPreferences) Box(pageArea) {
                 TvAddonSettings(addons, enabled, local, busy, scale, first, sidebar, addonInfo, toggle,
-                    { installing = true }, placeholderQr, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
+                    { installing = true }, placeholderQr, loaded = addonsLoaded, error = error, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
                     initialAddonId = addonTarget, configurableAddons = configurableAddons, configure = configureAddon,
                     addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon,
                     reorder = reorderAddons,

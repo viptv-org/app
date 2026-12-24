@@ -120,6 +120,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         )
         return
     }
+    ReadMissingSettings(state, controller, pageReadsAddons = browser && !television)
     CompositionLocalProvider(LocalAddonLogos provides logos) {
     val escapeReturns = returnsToPlayer && (desktop || browser) && !television
     val keyboard = remember { FocusRequester() }
@@ -289,6 +290,24 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         tvVodMatches = if (remote != null) ({ first, sidebar, scale -> TvVodMatchesRoute(state, controller, scale, first, sidebar) }) else null,
         changeServer = controller::changeServer.takeIf { !browser && !state.localMode && (remote != null || state.offlineSession) })
     }
+    }
+}
+
+// Opening a page cancels the read before it, so that read's data may never have arrived.
+@Composable
+private fun ReadMissingSettings(state: ApplicationState, controller: ApplicationController, pageReadsAddons: Boolean) {
+    val section = state.settingsPage?.section
+    val read: (() -> Unit)? = when (section) {
+        "Add-ons" -> if (!state.addonsLoaded && !pageReadsAddons) controller::refreshAddons else null
+        "Playback", "Subtitles & audio" -> if (state.preferences == null && state.preferencesError == null) controller::refreshPreferences else null
+        "Gateways", TvSettingsSection.Gateways.label ->
+            if (!state.localMode && state.gateways == null && state.gatewaysError == null) controller::refreshGateways else null
+        else -> null
+    }
+    var asked by remember(section) { mutableStateOf(false) }
+    LaunchedEffect(section, read != null, state.busy, state.error) {
+        if (controller.state.value.busy) asked = true
+        else if (read != null && (!asked || state.error == null)) { asked = true; read() }
     }
 }
 

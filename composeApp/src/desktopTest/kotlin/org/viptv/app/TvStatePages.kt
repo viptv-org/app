@@ -88,7 +88,7 @@ internal object TvStatePages {
         profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)? = null,
         tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)? = null,
         page: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null) =
-        TvSettingsScreen(false, listOf(addon), setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, profile, initialSection = section,
+        TvSettingsFixture(false, listOf(addon), setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, profile, initialSection = section,
             account = TvAccountInfo("Viewer", "viewer", "member"), accountRequested = {}, profilePage = profilePage, tvDevices = tvDevices,
             vodMatches = page.takeIf { section == TvSettingsSection.VodMatches },
             gateways = page.takeIf { section == TvSettingsSection.Gateways },

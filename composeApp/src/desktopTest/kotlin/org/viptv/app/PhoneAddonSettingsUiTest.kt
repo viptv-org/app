@@ -37,7 +37,7 @@ class PhoneAddonSettingsUiTest {
 
     @Test fun emptyPhoneKeepsPrimaryAddReachableUnderACentredHeading() = onEdt {
         val scene = scene {
-            AddonSettings(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, back = {})
+            AddonSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, back = {})
         }
         try {
             frames(scene)
@@ -54,7 +54,7 @@ class PhoneAddonSettingsUiTest {
         var enabled by mutableStateOf(setOf("addon:a", "addon:b"))
         val removed = mutableListOf<String>(); val toggled = mutableListOf<Pair<String, Boolean>>()
         val scene = scene {
-            AddonSettings(true, addons, enabled, false, null, null, {}, { id, value ->
+            AddonSettingsFixture(true, addons, enabled, false, null, null, {}, { id, value ->
                 toggled += id to value; enabled = if (value) enabled + id else enabled - id
             }, { id -> removed += id; addons = addons.filterNot { it.id == id } }, back = {})
         }
@@ -82,7 +82,7 @@ class PhoneAddonSettingsUiTest {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null)
         var backs = 0; val requests = mutableListOf<String>()
         val scene = scene {
-            AddonSettings(true, emptyList(), emptySet(), busy, error, null,
+            AddonSettingsFixture(true, emptyList(), emptySet(), busy, error, null,
                 { requests += it; busy = true; error = null }, { _, _ -> }, {}, back = { backs++ })
         }
         try {
@@ -119,7 +119,7 @@ class PhoneAddonSettingsUiTest {
         val requests = mutableListOf<String>()
         val completions = mutableListOf<(Boolean) -> Unit>()
         val scene = scene {
-            if (shown) AddonSettings(true, emptyList(), emptySet(), false, error, null,
+            if (shown) AddonSettingsFixture(true, emptyList(), emptySet(), false, error, null,
                 { fail("Completion contract should be used") }, { _, _ -> }, {},
                 installWithCompletion = { url, done -> requests += url; completions += done; error = null })
         }
@@ -163,7 +163,7 @@ class PhoneAddonSettingsUiTest {
 
     @Test fun unavailableAddonManagementHidesEveryWriteAction() = onEdt {
         val scene = scene {
-            AddonSettings(false, fixtures.take(1), emptySet(), false, null, null, {}, { _, _ -> }, {}, back = {},
+            AddonSettingsFixture(false, fixtures.take(1), emptySet(), false, null, null, {}, { _, _ -> }, {}, back = {},
                 managementAvailable = false)
         }
         try {
@@ -177,7 +177,7 @@ class PhoneAddonSettingsUiTest {
     @Test fun aReadOnlyAccountInventoryCanStillActivateItsAuthorizedProfileAddon() = onEdt {
         val toggles = mutableListOf<Pair<String, Boolean>>()
         val scene = scene {
-            AddonSettings(false, fixtures.take(1), emptySet(), false, null, null, {}, { id, enabled -> toggles += id to enabled }, {},
+            AddonSettingsFixture(false, fixtures.take(1), emptySet(), false, null, null, {}, { id, enabled -> toggles += id to enabled }, {},
                 managementAvailable = false, profileChangesAvailable = true)
         }
         try {
@@ -192,7 +192,7 @@ class PhoneAddonSettingsUiTest {
         var loaded by mutableStateOf(false)
         var error by mutableStateOf<String?>("Could not load add-ons. Try again.")
         val scene = scene {
-            AddonSettings(false, emptyList(), emptySet(), false, error, null, {}, { _, _ -> }, {},
+            AddonSettingsFixture(false, emptyList(), emptySet(), false, error, null, {}, { _, _ -> }, {},
                 managementAvailable = false, inventoryLoaded = loaded)
         }
         try {
@@ -239,7 +239,7 @@ class PhoneAddonSettingsUiTest {
         controller.refreshSourceIntegrations(); entered.await()
         val existingJob = controller.job
         val scene = scene {
-            AddonSettings(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {},
+            AddonSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {},
                 installWithCompletion = controller::installAddon)
         }
         try {
@@ -258,7 +258,7 @@ class PhoneAddonSettingsUiTest {
     @Test fun wideLayoutKeepsItsInlineInstallInsteadOfACompactAddSheet() = onEdt {
         val requests = mutableListOf<String>()
         val scene = scene(width = 1440, height = 900) {
-            AddonSettings(false, emptyList(), emptySet(), false, null, null, { requests += it }, { _, _ -> }, {},
+            AddonSettingsFixture(false, emptyList(), emptySet(), false, null, null, { requests += it }, { _, _ -> }, {},
                 back = {})
         }
         try {

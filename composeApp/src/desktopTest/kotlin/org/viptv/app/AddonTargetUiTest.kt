@@ -18,9 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.features.settings.ADDON_TARGET_ROW_TAG
-import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.features.settings.TvAddonInfo
-import org.viptv.app.features.settings.TvAddonSettings
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Capability
@@ -74,7 +72,7 @@ class AddonTargetUiTest {
         var accent = 0
         Scene(1280, 700) {
             accent = Palette.accent.toArgb()
-            AddonSettings(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
+            AddonSettingsFixture(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
                 managementAvailable = true, initialAddonId = target)
         }.use { scene ->
             scene.frames()
@@ -89,7 +87,7 @@ class AddonTargetUiTest {
 
     @Test fun onlyTheRowConfigureOpenedIsRinged(): Unit = runBlocking {
         Scene(1280, 700) {
-            AddonSettings(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
+            AddonSettingsFixture(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
                 managementAvailable = true, initialAddonId = "addon:26")
         }.use { scene ->
             scene.frames()
@@ -100,7 +98,7 @@ class AddonTargetUiTest {
 
     @Test fun openingAddOnsNormallyShowsNoTarget(): Unit = runBlocking {
         Scene(1280, 700) {
-            AddonSettings(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
+            AddonSettingsFixture(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
                 managementAvailable = true)
         }.use { scene ->
             scene.frames()
@@ -111,15 +109,15 @@ class AddonTargetUiTest {
     @Test fun rendersForEvidence(): Unit = runBlocking {
         val dir = System.getenv("VIPTV_ADDON_TARGET_CAPTURE_DIR") ?: return@runBlocking
         Scene(390, 844) {
-            AddonSettings(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
+            AddonSettingsFixture(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
                 managementAvailable = true, initialAddonId = target)
         }.use { it.frames(20); it.capture(dir, "addon-target-phone-390") }
         Scene(1280, 800) {
-            AddonSettings(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
+            AddonSettingsFixture(false, many, many.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
                 managementAvailable = true, initialAddonId = target)
         }.use { it.frames(20); it.capture(dir, "addon-target-desktop-1280") }
         Scene(1920, 1080, television = true) {
-            TvAddonSettings(many, many.map { it.id }.toSet(), false, false, 1f, FocusRequester(), FocusRequester(),
+            TvAddonSettingsFixture(many, many.map { it.id }.toSet(), false, false, 1f, FocusRequester(), FocusRequester(),
                 many.associate { it.id to TvAddonInfo(subtitle = "Discovery", color = 0xFF3D6C88, letter = "F") }, { _, _ -> },
                 {}, manage = true, initialAddonId = target)
         }.use { it.frames(30); it.capture(dir, "addon-target-tv-1920") }
@@ -127,7 +125,7 @@ class AddonTargetUiTest {
 
     @Test fun theTvListOpensOnTheTargetRow(): Unit = runBlocking {
         Scene(1920, 1080, television = true) {
-            TvAddonSettings(many, many.map { it.id }.toSet(), false, false, 1f, FocusRequester(), FocusRequester(),
+            TvAddonSettingsFixture(many, many.map { it.id }.toSet(), false, false, 1f, FocusRequester(), FocusRequester(),
                 many.associate { it.id to TvAddonInfo(subtitle = "Discovery", color = 0xFF3D6C88, letter = "F") }, { _, _ -> },
                 {}, manage = true, initialAddonId = target)
         }.use { scene ->

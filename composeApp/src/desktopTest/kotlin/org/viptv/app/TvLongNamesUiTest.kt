@@ -239,7 +239,7 @@ class TvLongNamesUiTest {
         },
         Case("addon-row", focus = true) { requester ->
             Box(Modifier.padding(48.dp)) {
-                TvAddonSettings(
+                TvAddonSettingsFixture(
                     addons = listOf(IntegrationConnection("addon:1", "stremio", "1", null, longRowTitle, true, 1, emptyList())),
                     enabled = setOf("addon:1"), local = false, busy = false, scale = S, initial = requester,
                     sidebar = remember { FocusRequester() },

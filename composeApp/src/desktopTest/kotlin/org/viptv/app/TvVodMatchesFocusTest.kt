@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.TvVodMatchesSettings
 import org.viptv.app.preview.PreviewData
@@ -46,7 +45,7 @@ class TvVodMatchesFocusTest {
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) {
                 focusManager = LocalFocusManager.current
-                TvSettingsScreen(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null,
+                TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null,
                     notice = null, install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
                     initialSection = TvSettingsSection.VodMatches,
                     vodMatches = { first, sidebar, scale ->
@@ -108,7 +107,7 @@ class TvVodMatchesFocusTest {
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) {
                 focusManager = LocalFocusManager.current
-                TvSettingsScreen(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null,
+                TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null,
                     notice = null, install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
                     initialSection = TvSettingsSection.VodMatches,
                     vodMatches = { first, sidebar, scale ->

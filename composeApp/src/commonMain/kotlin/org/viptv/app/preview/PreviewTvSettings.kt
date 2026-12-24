@@ -43,7 +43,17 @@ internal fun PreviewTvSettings(variant: String, go: (Screen) -> Unit) {
     )) }
     TvSettingsScreen(variant != "SignOut", addons, enabled, false, null, null, {}, { id, value -> enabled = if (value) enabled + id else enabled - id },
         { go(Screen.Profiles) }, { go(Screen.Connect) }, PreviewData.profile, initialSection = section, prefs = prefs,
-        change = { next, _ -> prefs = next }, addonInfo = info, account = TvAccountInfo("vynxc", "vynxc", "owner", 3, allowNewAccounts = true), initialLeave = variant == "SignOut", placeholderQr = true,
+        change = { next, _ -> prefs = next }, account = TvAccountInfo("vynxc", "vynxc", "owner", 3, allowNewAccounts = true),
+        initialLeave = variant == "SignOut",
         sourceIntegrations = { first, sidebar, scale -> SourceIntegrationSettings(sources, false, null, {}, { _, _, _ -> }, {}, television = true, profileName = "vynxc", tvScale = scale, first = first, left = sidebar) },
-        parental = { first, sidebar, scale -> TvParentControlsSettings(parentalSnapshot, emptyMap(), false, null, null, 0, {}, {}, { _, _ -> }, { _, _ -> }, { _, _, _ -> }, {}, first, sidebar, scale) })
+        gateways = null,
+        parental = { first, sidebar, scale -> TvParentControlsSettings(parentalSnapshot, emptyMap(), false, null, null, 0, {}, {}, { _, _ -> }, { _, _ -> }, { _, _, _ -> }, {}, first, sidebar, scale) },
+        accountRequested = null, adminSettingsRequested = null, accountDashboard = null, accountAccessRequested = null, gatewaysRequested = null,
+        dashboardAddress = null, preferencesError = null, retryPreferences = null, installWithCompletion = null, devicePlayback = null,
+        profilePage = null, profileTitles = null, tvDevices = null, vodMatches = null,
+        addonsManageable = true, addonsProfileChangesAvailable = true, addonsLoaded = true, addonTarget = null,
+        configurableAddons = emptySet(), configureAddon = {}, addonConfigure = null, dismissAddonConfigure = {}, removeAddon = {},
+        reorderAddons = null, addonLogos = emptyMap(), sectionShown = {}, addonTracking = emptyMap(), previewAddon = null,
+        installWithConsent = null, setTrackingConsent = null, retryTrackingConsent = null, changeServer = null,
+        addonInfo = info, placeholderQr = true)
 }
