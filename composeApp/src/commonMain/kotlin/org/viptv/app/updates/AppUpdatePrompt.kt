@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -14,19 +13,26 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.BehindCovers
 import org.viptv.app.components.DockEdge
-import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LocalNoticeSpace
+import org.viptv.app.components.LocalScreenCovers
+import org.viptv.app.components.LocalTvCorner
 import org.viptv.app.components.NoticeGutter
 import org.viptv.app.components.NoticeLayer
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
-import org.viptv.app.components.TvFocusColumn
+import org.viptv.app.components.TvActionPadding
+import org.viptv.app.components.TvCorner
+import org.viptv.app.components.TvCornerCard
+import org.viptv.app.components.TvCornerHost
+import org.viptv.app.components.TvCornerPlace
 import org.viptv.app.components.docks
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.noticePlace
 import org.viptv.app.components.rememberNoticeSpace
+import org.viptv.app.components.rememberScreenCovers
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 
@@ -70,15 +76,23 @@ fun AppUpdater.settingsAction() {
 }
 
 @Composable
-fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
+internal fun PageUnderUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
     updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAppUpdater provides updater, LocalNoticeSpace provides rememberNoticeSpace()) {
+    val covers = rememberScreenCovers()
+    val corner = remember { TvCorner() }
+    CompositionLocalProvider(LocalNoticeSpace provides rememberNoticeSpace(), LocalScreenCovers provides covers,
+        LocalTvCorner provides corner.takeIf { television }) {
         Box(Modifier.fillMaxSize()) {
-            content()
+            BehindCovers(covers, television) {
+                CompositionLocalProvider(LocalAppUpdater provides updater, content)
+                if (television) TvCornerHost(corner)
+            }
             if (updater != null) {
-                AppUpdatePrompt(updater, television, promptAllowed)
-                AppUpdating(updater, television, updatingChrome)
-                AppUpdateNotice(updater, television)
+                CompositionLocalProvider(LocalAppUpdater provides updater) {
+                    AppUpdatePrompt(updater, television, promptAllowed)
+                    AppUpdating(updater, television, updatingChrome)
+                    AppUpdateNotice(updater, television)
+                }
             }
         }
     }
@@ -162,35 +176,38 @@ private fun PhoneUpdateBanner(title: String, body: String, primary: String?, sec
 @Composable
 private fun TvUpdateNotice(title: String, body: String, primary: String?, secondary: String, act: () -> Unit,
     dismiss: () -> Unit, progress: UpdateProgress?, back: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val scale = maxWidth / 1920.dp
-        val first = remember { FocusRequester() }
-        val space = rememberNoticeSpace()
-        InputPopup(alignment = Alignment.TopEnd, onDismissRequest = back) {
-            TvFocusColumn(Modifier.padding(top = 96.dp * scale, end = 96.dp * scale)) {
-                Column(Modifier.docks(space, DockEdge.Top, NoticeLayer.Update).width(760.dp * scale)
-                    .clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))
-                    .padding(horizontal = 44.dp * scale, vertical = 40.dp * scale).testTag("app-update-prompt"),
-                    verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                    Text(title, color = Palette.text, fontSize = (40 * scale).sp, lineHeight = (48 * scale).sp, fontWeight = FontWeight.Bold)
-                    Text(body, color = Palette.body, fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp)
-                    progress?.let { NoticeProgress(it, 8.dp * scale, (22 * scale).sp, 12.dp * scale) }
-                    Row(Modifier.padding(top = 8.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                        primary?.let { label ->
-                            TvAction(Modifier.width(260.dp * scale).heightIn(min = 72.dp * scale), scale, requester = first, activate = act) {
-                                Text(label, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        TvAction(Modifier.width(200.dp * scale).heightIn(min = 72.dp * scale), scale,
-                            requester = if (primary == null) first else null, activate = dismiss) {
-                            Text(secondary, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
-                        }
+    val first = remember { FocusRequester() }
+    val space = rememberNoticeSpace()
+    val corner = LocalTvCorner.current
+    var appeared by remember { mutableStateOf(false) }
+    // The prompt can appear while OK is pressed: give its buttons a moment so that press cannot start the install.
+    LaunchedEffect(primary) {
+        if (!appeared) frameDelay(700)
+        appeared = true
+        first.requestFocus()
+    }
+    TvCornerCard(TvCornerPlace.Update, first, back = back) { scale ->
+        Column(Modifier.then(if (corner == null) Modifier.docks(space, DockEdge.Top, NoticeLayer.Update) else Modifier).width(760.dp * scale)
+            .clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))
+            .padding(horizontal = 44.dp * scale, vertical = 40.dp * scale).testTag("app-update-prompt"),
+            verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+            Text(title, color = Palette.text, fontSize = (40 * scale).sp, lineHeight = (48 * scale).sp, fontWeight = FontWeight.Bold)
+            Text(body, color = Palette.body, fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp)
+            progress?.let { NoticeProgress(it, 8.dp * scale, (22 * scale).sp, 12.dp * scale) }
+            FlowRow(Modifier.padding(top = 8.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
+                verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                primary?.let { label ->
+                    TvAction(Modifier.widthIn(min = 260.dp * scale).heightIn(min = 72.dp * scale), scale, requester = first,
+                        contentPadding = PaddingValues(horizontal = TvActionPadding * scale), activate = act) {
+                        Text(label, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
+                TvAction(Modifier.widthIn(min = 200.dp * scale).heightIn(min = 72.dp * scale), scale,
+                    requester = if (primary == null) first else null,
+                    contentPadding = PaddingValues(horizontal = TvActionPadding * scale), activate = dismiss) {
+                    Text(secondary, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
             }
-            var appeared by remember { mutableStateOf(false) }
-            // The prompt can appear while OK is pressed: give its buttons a moment so that press cannot start the install.
-            LaunchedEffect(primary) { if (!appeared) frameDelay(700); appeared = true; first.requestFocus() }
         }
     }
 }

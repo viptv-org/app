@@ -16,14 +16,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,13 +55,42 @@ internal fun Modifier.tvFocusOutline(focused: Boolean, radius: Dp, scale: Float 
 internal val FocusLiftScale = 1.03f
 private val FocusLiftMaxScaledWidth = 640.dp
 
-internal fun Modifier.focusLift(focused: Boolean, radius: Dp): Modifier = if (!focused) this else graphicsLayer {
-    val grow = if (size.width > FocusLiftMaxScaledWidth.toPx()) 1f else FocusLiftScale
-    scaleX = grow
-    scaleY = grow
-    shadowElevation = 18.dp.toPx()
-    shape = RoundedCornerShape(radius)
-    clip = false
+internal fun Modifier.focusLift(focused: Boolean, radius: Dp): Modifier = if (!focused) this else this then FocusLiftElement(radius)
+
+private data class FocusLiftElement(val radius: Dp) : ModifierNodeElement<FocusLiftNode>() {
+    override fun create() = FocusLiftNode(radius)
+    override fun update(node: FocusLiftNode) { node.radius = radius }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "focusLift"
+        properties["radius"] = radius
+    }
+}
+
+private class FocusLiftNode(var radius: Dp) : Modifier.Node(), LayoutModifierNode {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        val grow = if (placeable.width > FocusLiftMaxScaledWidth.toPx()) 1f else FocusLiftScale
+        return layout(placeable.width, placeable.height) {
+            val pivot = coordinates?.liftPivot(grow) ?: .5f
+            placeable.placeWithLayer(0, 0) {
+                scaleX = grow
+                scaleY = grow
+                transformOrigin = TransformOrigin(pivot, .5f)
+                shadowElevation = 18.dp.toPx()
+                shape = RoundedCornerShape(radius)
+                clip = false
+            }
+        }
+    }
+}
+
+// A row's last card ends at the screen edge, where no container can make room: it grows inward instead.
+private fun LayoutCoordinates.liftPivot(grow: Float): Float {
+    val spread = size.width * (grow - 1f)
+    if (spread <= 0f) return .5f
+    val left = positionInRoot().x
+    val right = findRootCoordinates().size.width - left - size.width
+    return .5f.coerceAtLeast(1f - right / spread).coerceAtMost(left / spread).coerceIn(0f, 1f)
 }
 
 // Material's ripple would paint a second, differently shaped focus layer under this treatment.

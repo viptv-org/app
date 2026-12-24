@@ -5,7 +5,6 @@ import org.viptv.app.components.ReleaseRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,6 +21,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.FocusScrollRow
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.PageRestore
@@ -37,6 +37,7 @@ import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.tvRingReach
+import org.viptv.app.components.tvListItem
 import org.viptv.app.components.tvRingRoom
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -99,7 +100,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
         // onEnter also catches the restore's focus request; only a first visit sends it to the day rail.
-        Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (!returning) { if (days.isNotEmpty()) date.requestFocus() else if (controls) typeChip.requestFocus() } } }.focusGroup()) {
+        val rowLeft = focusedId != null && focusedId !in byId
+        Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (!returning && !(rowLeft && requestedFocusDirection == FocusDirection.Enter)) { if (days.isNotEmpty()) date.requestFocus() else if (controls) typeChip.requestFocus() } } }.focusGroup()) {
         val railY=if(controls)90.dp*scale else 8.dp*scale
         val contentY=if(controls)200.dp*scale else 118.dp*scale
         val dayScroll = rememberScrollState()
@@ -116,10 +118,10 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
         val railModifier = Modifier.offset(96.dp * scale, railY)
-            .then(if (monthly) Modifier.width(1728.dp * scale).horizontalScroll(dayScroll) else Modifier)
+            .then(if (monthly) Modifier.width(1728.dp * scale) else Modifier)
             .then(if (controls) Modifier else tabPage.topControls())
             .focusProperties { onEnter = { date.requestFocus() } }.focusGroup()
-        Row(railModifier, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+        val dayChips: @Composable RowScope.() -> Unit = {
             days.forEach { day ->
                 val isToday = day.label == CALENDAR_TODAY
                 val hasEntries = byDay[day.id]?.isNotEmpty() == true
@@ -144,6 +146,9 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
                 }
             }
         }
+        val dayGap = Arrangement.spacedBy(10.dp * scale)
+        if (monthly) FocusScrollRow(dayScroll, railModifier, dayGap, tvScale = scale, content = dayChips)
+        else Row(railModifier, dayGap, content = dayChips)
         val pageFocus = remember { FocusRequester() }
         if (pageState == ListPageState.Empty && entries.isEmpty())
             CalendarStatus(available, manage, Modifier.fillMaxSize(), PageStateLayout.Tv, scale, pageFocus, enabled = !busy)
@@ -154,7 +159,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                 TvCalendarRow(entry, scale, focused?.id == entry.id, rowFocus.getOrPut(entry.id) { FocusRequester() },
                     if (index == 0) date else null, preview, { focusRow(entry.id) }, { restore.mark(entry.id, index); choose(entry) },
-                    modifier = Modifier.pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
+                    modifier = Modifier.tvListItem(index).pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
             }
             if (pageState == ListPageState.Loading) item(key = "loading") { ReleaseRowSkeleton(false, scale = scale) }
             else if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }

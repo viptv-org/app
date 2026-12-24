@@ -23,10 +23,11 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.ButtonLabel
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.StartupProgressBar
+import org.viptv.app.state.CHANGE_SERVER
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun StartupScreen(changeConnection: (() -> Unit)? = null, reason: String? = null, retry: (() -> Unit)? = null) {
+internal fun StartupScreen(changeServer: (() -> Unit)? = null, reason: String? = null, retry: (() -> Unit)? = null, label: String = CHANGE_SERVER) {
     val opacity = remember { Animatable(0f) }
     LaunchedEffect(Unit) { opacity.animateTo(1f, tween(600, easing = CubicBezierEasing(0f, 0f, .58f, 1f))) }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { contentDescription = "Starting VIPTV" }) {
@@ -46,9 +47,9 @@ internal fun StartupScreen(changeConnection: (() -> Unit)? = null, reason: Strin
                 Spacer(Modifier.height(if (phone) 30.dp else 38.dp))
                 Button(onClick = retry) { Text("Try again", fontSize = if (phone) 15.sp else 16.sp) }
             }
-            if (changeConnection != null) {
+            if (changeServer != null) {
                 Spacer(Modifier.height(if (retry != null) 12.dp else if (phone) 30.dp else 38.dp))
-                OutlinedButton(onClick = changeConnection) { ButtonLabel("Change connection", fontSize = if (phone) 15.sp else 16.sp, fontWeight = null) }
+                OutlinedButton(onClick = changeServer) { ButtonLabel(label, fontSize = if (phone) 15.sp else 16.sp, fontWeight = null) }
             }
         } }
     }

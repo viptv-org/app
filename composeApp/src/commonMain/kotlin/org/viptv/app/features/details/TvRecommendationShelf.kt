@@ -2,6 +2,7 @@ package org.viptv.app.features.details
 
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import org.viptv.app.components.rememberTvRowFocus
+import org.viptv.app.components.tvListItem
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.Text
@@ -39,7 +40,8 @@ internal fun TvRecommendationShelf(parent: Card, cards: List<Card>, scale: Float
             }, contentPadding = PaddingValues(start = 96.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                 itemsIndexed(visible, key = { _, card -> relatedKey(card) }) { index, card ->
                     TvCatalogCard(card, scale, portrait = true,
-                        Modifier.then(if (index == rowFocus.resumeIndex && first != null) Modifier.focusRequester(first) else Modifier)
+                        Modifier.tvListItem(index)
+                            .then(if (index == rowFocus.resumeIndex && first != null) Modifier.focusRequester(first) else Modifier)
                             .then(rowFocus.item(index)),
                         focused = { rowFocus.focused(relatedKey(card), index); focused() }, open = open)
                 }

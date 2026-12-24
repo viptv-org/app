@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SelectOption
@@ -63,7 +64,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
         }
     }
     state.form?.let { form ->
-        AlertDialog(onDismissRequest = { if (!state.saving) closeForm() },
+        InputAlertDialog(onDismissRequest = { if (!state.saving) closeForm() },
             title = { Text(if (form.metadataId.isBlank()) "Match title" else "Edit match") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

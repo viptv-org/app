@@ -48,6 +48,7 @@ internal fun DesktopProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit,
     add: () -> Unit, unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary,
+    changeServer: (() -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val horizontalPad = if (maxWidth < 680.dp) 24.dp else 48.dp
@@ -106,26 +107,29 @@ internal fun DesktopProfiles(
                         }
                     }
                     Spacer(Modifier.height(40.dp))
-                    if (local) {
-                        var manageFocused by remember { mutableStateOf(false) }
-                        OutlinedButton(
-                            onClick = if (managing) done else manage,
-                            modifier = Modifier.heightIn(min = 44.dp)
-                                .onFocusChanged { manageFocused = it.isFocused }
-                                .insetFocusOutline(manageFocused, 12.dp, width = 2.dp),
-                            enabled = !busy,
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            if (!managing) {
-                                Icon(Lucide.Pencil, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (local) {
+                            var manageFocused by remember { mutableStateOf(false) }
+                            OutlinedButton(
+                                onClick = if (managing) done else manage,
+                                modifier = Modifier.heightIn(min = 44.dp)
+                                    .onFocusChanged { manageFocused = it.isFocused }
+                                    .insetFocusOutline(manageFocused, 12.dp, width = 2.dp),
+                                enabled = !busy,
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                if (!managing) {
+                                    Icon(Lucide.Pencil, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(
+                                    if (managing) "Done" else "Manage profiles",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
-                            Text(
-                                if (managing) "Done" else "Manage profiles",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
                         }
+                        changeServer?.let { ChangeServerButton(it) }
                     }
                     error?.let {
                         Text(

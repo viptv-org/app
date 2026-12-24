@@ -82,7 +82,7 @@ internal fun AppTextField(
 ) {
     val host = LocalDomTextHost.current
     if (host == null) {
-        OutlinedTextField(value, onValueChange, modifier.fieldAutofill(autofill), enabled, textStyle = textStyle,
+        OutlinedTextField(value, onValueChange, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle,
             label = label?.let { text -> { Text(text) } }, placeholder = placeholder?.let { text -> { Text(text) } },
             leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText, isError = isError,
             visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
@@ -146,7 +146,7 @@ internal fun AppBasicTextField(
 ) {
     val host = LocalDomTextHost.current
     if (host == null) {
-        BasicTextField(value, onValueChange, modifier.fieldAutofill(autofill), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions,
+        BasicTextField(value, onValueChange, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions, singleLine = true, visualTransformation = visualTransformation,
             interactionSource = interactionSource, cursorBrush = cursorBrush, decorationBox = decorationBox)
         return

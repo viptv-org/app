@@ -112,7 +112,7 @@ jobs:
           if ! cargo ndk --version 2>/dev/null | grep -Fq "$CARGO_NDK_VERSION"; then
             cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force
           fi
-          sdkmanager "ndk;$ANDROID_NDK_VERSION"
+          scripts/ci/install-android-ndk.sh "$ANDROID_NDK_VERSION"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
       - name: Check out pinned torrent source
@@ -205,7 +205,7 @@ jobs:
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
           started=$SECONDS
-          scripts/ci/gradle-retry.sh ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" -Pviptv.abiSplits=true :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain
+          scripts/ci/gradle-retry.sh ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-android.json" -Pviptv.abiSplits=true :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
       - name: Remove temporary release key
         if: always()

@@ -19,6 +19,7 @@ import org.junit.Rule
 import org.viptv.app.components.OfflineBanner
 import org.viptv.app.components.OfflineStatus
 import org.viptv.app.components.TvOfflineBanner
+import org.viptv.app.state.CHANGE_SERVER
 import org.viptv.app.state.OFFLINE_CHECKING
 import org.viptv.app.state.OFFLINE_NO_SERVER_ONLY
 import org.viptv.app.state.OFFLINE_RETRY
@@ -60,7 +61,7 @@ class BackendBannerUiTest {
             ViptvTheme(television) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     Box(Modifier.fillMaxSize().pointerClickable { page() })
-                    if (television) TvOfflineBanner(status, null) else OfflineBanner(status, null)
+                    if (television) TvOfflineBanner(status, null) else OfflineBanner(status, if (status.downloads) ({}) else null)
                 }
             }
         }
@@ -84,6 +85,22 @@ class BackendBannerUiTest {
                 assertEquals(1, page, "$width: the page beside the banner still takes taps")
                 probe.click(OFFLINE_RETRY)
                 assertEquals(1, retried, "$width: Retry asks the server")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun theBannerLeadsToAnotherServerOnEveryLayout() {
+        for ((width, height) in listOf(360 to 800, 390 to 844, 834 to 1112, 1280 to 900, 1920 to 1080)) for (downloads in listOf(true, false)) {
+            var changed = 0
+            val scene = bannerScene(width, height, television = width == 1920,
+                OfflineStatus(OfflineCause.ServerUnreachable, retry = {}, downloads = downloads, changeServer = { changed++ }), page = {})
+            try {
+                val probe = Probe(scene); probe.frames()
+                val action = probe.nodes().last { it.config.contains(SemanticsActions.OnClick) && probe.text(it) == CHANGE_SERVER }.boundsInRoot
+                val card = probe.card().boundsInRoot
+                assertTrue(card.contains(action.topLeft) && action.right <= card.right && action.bottom <= card.bottom, "$width: $action is inside $card")
+                probe.click(CHANGE_SERVER)
+                assertEquals(1, changed, "$width: the action answers")
             } finally { scene.close() }
         }
     }

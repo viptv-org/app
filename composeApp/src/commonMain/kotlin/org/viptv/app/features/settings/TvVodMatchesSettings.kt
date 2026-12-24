@@ -139,7 +139,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
 @Composable
 private fun TvVodMatchFilters(state: VodMatchesState, scale: Float, searchChip: FocusRequester, sidebar: FocusRequester, searching: Boolean,
     providerChanged: (Long?) -> Unit, typeChanged: (String?) -> Unit, startSearch: () -> Unit, clear: () -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
         item(key = "search") {
             TvVodMatchChip("Search", Lucide.Search, searching || state.query.isNotBlank(), scale, searchChip, left = sidebar, activate = startSearch)
         }

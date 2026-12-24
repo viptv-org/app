@@ -116,7 +116,7 @@ class TvMenuMetricsTest {
             scene.keyUp(Key.DirectionCenter)
             scene.frames(30)
             assertNear(600 * scale, scene.pane(SOURCE_MENU_PANE)!!.boundsInRoot.width, "menu width at 1024")
-            assertNear(maxOf(72 * scale, 44f), scene.item("Play this source")!!.boundsInRoot.height, "menu row height at 1024")
+            assertNear(72 * scale, scene.item("Play this source")!!.boundsInRoot.height, "menu row height at 1024")
         }
     }
 
@@ -135,7 +135,7 @@ class TvMenuMetricsTest {
         titleMenu(1024, 576, scale, requester).use { scene ->
             scene.openTitleMenu(requester)
             assertNear(600 * scale, scene.titled("Cached title actions")!!.boundsInRoot.width, "title menu width at 1024")
-            assertNear(maxOf(72 * scale, 44f), scene.item("Play")!!.boundsInRoot.height, "title menu row height at 1024")
+            assertNear(72 * scale, scene.item("Play")!!.boundsInRoot.height, "title menu row height at 1024")
         }
     }
 

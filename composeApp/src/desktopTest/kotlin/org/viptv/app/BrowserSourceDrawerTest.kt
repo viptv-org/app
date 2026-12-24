@@ -1,6 +1,5 @@
 package org.viptv.app
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,6 +32,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.OpenPage
 import org.viptv.app.components.openPanel
 import org.viptv.app.features.details.DetailHeroTooltip
@@ -161,7 +161,7 @@ class BrowserSourceDrawerTest {
         }
         fun bounds(node: SemanticsNode) = node.boundsInRoot.let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) }
         fun pane(name: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == name }
-        fun episodeRow(episode: String) = nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == episode } }
+        fun episodeRow(episode: String) = nodes().firstOrNull { node -> node.layoutInfo.isPlaced && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == episode } }
         fun episodeTops() = all.filter { it.first == 2L }.mapNotNull { (s, e) -> episodeRow("Episode $s-$e")?.let { "Episode $s-$e" to bounds(it).top } }.toMap()
         fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
         fun focusedText() = focused()?.let(::text)
@@ -374,7 +374,7 @@ class BrowserSourceDrawerTest {
     @Test fun browserBackClosesAConfirmationBeforeTheSiteIsLeft() {
         BrowserApp().use { app ->
             app.until("Home") { app.nodes().any { text(it).contains("Continue Watching") } }
-            app.over = { AlertDialog(onDismissRequest = { app.over = null }, confirmButton = {}, text = { Text("Leave this device?") }) }
+            app.over = { InputAlertDialog(onDismissRequest = { app.over = null }, confirmButton = {}, text = { Text("Leave this device?") }) }
             app.until("the confirmation") { app.shows("Leave this device?") }
             app.frames()
             app.tab.pressBack()

@@ -18,8 +18,8 @@ import org.viptv.app.components.pointerClickable
 
 @Composable
 internal fun AccountSettingsSidebar(selected: String, profile: Profile?, sections: List<SettingsSection>, local: Boolean,
-    profiles: () -> Unit, select: (String) -> Unit, signOut: () -> Unit) {
-    Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    profiles: () -> Unit, select: (String) -> Unit, signOut: () -> Unit, fullWidth: Boolean = false) {
+    Column(Modifier.then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.width(240.dp)).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Settings", Modifier.padding(bottom = 14.dp), fontSize = 26.sp, lineHeight = 30.sp,
             letterSpacing = (-.52).sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().pointerClickable(onClick = profiles, shape = RoundedCornerShape(8.dp))

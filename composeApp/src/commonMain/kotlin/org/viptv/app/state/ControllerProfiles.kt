@@ -93,7 +93,10 @@ fun ApplicationController.manageProfiles() { updateState { next -> next.copy(man
 
 fun ApplicationController.stopManagingProfiles() { updateState { next -> next.copy(managingProfiles=false,error=null) } }
 
-fun ApplicationController.editProfile(id: String) { updateState { next -> next.copy(screen=Screen.ProfileEdit,profileToEdit=id,error=null) } }
+fun ApplicationController.editProfile(id: String) = updateState { next ->
+    val before = profileEdits.fold(next.mutations) { kept, target -> if (kept.failure(target) == null) kept else kept.settled(target) }
+    next.copy(screen = Screen.ProfileEdit, profileToEdit = id, error = null, mutations = before)
+}
 
 fun ApplicationController.createProfile(name: String, householdPin: String = ""): Unit = profileMutation(PROFILE_CREATE) {
     if (local == null && householdPin.isEmpty() && householdWritesGated()) {
@@ -183,6 +186,11 @@ internal fun ApplicationController.showAvatarAt(id: String, style: String, choic
 }
 
 internal fun profileMutationTarget(action: String) = MutationTarget(MutationKind.Profile, action)
+
+internal val ApplicationState.profileEditFailure: String?
+    get() = profileEdits.firstNotNullOfOrNull(mutations::failure)
+
+private val profileEdits get() = listOf(PROFILE_RENAME, PROFILE_AVATAR, PROFILE_PIN, PROFILE_DELETE).map(::profileMutationTarget)
 
 internal const val PROFILE_CREATE = "Create profile"
 internal const val PROFILE_RENAME = "Rename profile"

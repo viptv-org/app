@@ -59,7 +59,8 @@ internal fun SourceDetailsPanel(source: SourceCandidate, television: Boolean, sc
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(SOURCE_DETAILS_LABEL, Modifier.weight(1f).semantics { heading() },
                     fontSize = if (television) 36.sp * scale else 18.sp, fontWeight = FontWeight.Bold)
-                AccessibleIconButton(Lucide.X, "Close", dismiss, iconSize = if (television) 24.dp * scale else 18.dp, wash = null)
+                AccessibleIconButton(Lucide.X, "Close", dismiss, if (television) Modifier.size(72.dp * scale) else Modifier,
+                    iconSize = if (television) 24.dp * scale else 18.dp, wash = null)
             }
             Column(Modifier.heightIn(max = if (television) 420.dp * scale else 320.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(if (television) 16.dp * scale else 10.dp)) {

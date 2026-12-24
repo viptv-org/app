@@ -30,6 +30,7 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.tvListItem
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.bleedHorizontally
 import org.viptv.app.components.requestPlacedFocus
@@ -61,8 +62,8 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         val idleTerms = recentSearches + trendingSearches
         val idleRows = remember(idleTerms) { idleTerms.map { FocusRequester() } }
         val recentClear = remember { FocusRequester() }
-        // Empty recent and trending lists leave the page's normal results area rather than a dead blank.
-        val idle = term.isBlank() && !busy && error == null && idleTerms.isNotEmpty()
+        // A list that leaves with its last term cannot hand the focus on, so the empty one stays.
+        val idle = term.isBlank() && !busy && error == null
         val idleFirst = if (recentSearches.isNotEmpty()) recentClear else idleRows.firstOrNull()
         val firstResultFocus = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
@@ -137,7 +138,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
             }
             if (term.isNotBlank()) {
                 Spacer(Modifier.height(20.dp * scale))
-                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
                     items(searchFilterOptions, key = { it }) { tab ->
                         val active = if (tab == "All") filters.isEmpty() else tab in filters
                         TvAction(Modifier.heightIn(min = 56.dp * scale), scale, selected = active, ring = false,
@@ -174,12 +175,12 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 val rows = rememberPageListState()
                 val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(rows)
                 LazyColumn(Modifier.weight(1f).bleedHorizontally(left = 0.dp, right = gutter)
-                    .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sectionControlled = true,
+                    .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sections = sectionScroll, whenEmptied = field,
                     verticalArrangement = Arrangement.spacedBy(36.dp * scale), contentPadding = PaddingValues(bottom = gutter)) {
                     if (busy && !hasResults && groups.none { it.message != null }) item { TvSearchLoading(scale) }
                     error?.let { message -> item { TvLoadFailure(message, retry, scale) } }
                     groups.forEachIndexed { rowIndex, group -> item(key = group.id) {
-                        Column(verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+                        Column(if (group.cards.isEmpty()) Modifier else Modifier.tvListItem(rowIndex), verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
                             Text(group.label,
                                 Modifier.heightIn(min = 40.dp * scale), fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp,
                                 letterSpacing = (-.3f * scale).sp, fontWeight = FontWeight.SemiBold)
@@ -189,36 +190,36 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                             }
 
                             val rowFocus = rememberTvRowFocus(group.id, remember(group.cards) { group.cards.map(::searchCardKey) })
-                            LazyRow(modifier = rowFocus.modifier, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                            LazyRow(modifier = rowFocus.modifier, horizontalArrangement = Arrangement.spacedBy(16.dp * scale), tvScale = scale) {
                                 itemsIndexed(group.cards, key = { _, card -> searchCardKey(card) }) { index, card ->
                                     val key = searchFocusKey(group, card)
                                     val own = remember { FocusRequester() }
                                     val requester = if (rowIndex == firstResultGroup && index == 0) firstResultFocus else own
                                     if (key == restoreId) LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
                                     MediaCard(card, (212 * scale).toInt(), portrait = true, showLabels = true, labelScale = scale * 1.7f,
-                                        searchQuery = term, open = open,
-                                        onFocus = {
-                                            focusedId = key
-                                            rowFocus.focused(searchCardKey(card), index)
-                                            sectionScroll.focus(rowIndex + if (error != null) 1 else 0)
-                                        },
-                                        modifier = Modifier.focusRequester(requester).then(rowFocus.item(index)).then(
+                                    searchQuery = term,
+                                    open = open, onFocus = {
+                                        focusedId = key
+                                        rowFocus.focused(searchCardKey(card), index)
+                                        sectionScroll.focus(rowIndex + if (error != null) 1 else 0)
+                                    },
+                                        modifier = Modifier.tvListItem(index).focusRequester(requester).then(rowFocus.item(index)).then(
                                             if (index == 0) Modifier.focusProperties { left = field } else Modifier),
                                         cornerRadius = 12.dp * scale, focusWidth = 3.dp * scale,
-                                        watchedBadgeSize = 34.dp * scale, scale = scale)
-                                }
+                                        watchedBadgeSize = 34.dp * scale, scale = scale) }
                             }
+
                         }
                     } }
                     if (channels.isNotEmpty()) item {
-                        Column(verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+                        Column(Modifier.tvListItem(groups.size), verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
                             Text("Channels", Modifier.heightIn(min = 36.dp * scale), fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp,
                                 letterSpacing = (-.3f * scale).sp, fontWeight = FontWeight.SemiBold)
 
                             val rowFocus = rememberTvRowFocus("channels", remember(channels) {
                                 channels.map { it.provider_id + ":" + it.identity.id }
                             })
-                            LazyRow(modifier = rowFocus.modifier, horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+                            LazyRow(modifier = rowFocus.modifier, horizontalArrangement = Arrangement.spacedBy(20.dp * scale), tvScale = scale) {
                                 itemsIndexed(channels, key = { _, it -> it.provider_id + ":" + it.identity.id }) { index, channel ->
                                     TvSearchChannel(channel, scale, open,
                                         onFocus = {
@@ -226,7 +227,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                                             sectionScroll.focus(groups.size + if (error != null) 1 else 0)
                                         },
                                         last = index == channels.lastIndex,
-                                        modifier = Modifier.then(rowFocus.item(index)).then(
+                                        modifier = Modifier.tvListItem(index).then(rowFocus.item(index)).then(
                                             if (index == 0) Modifier.focusProperties { left = field } else Modifier))
                                 }
                             }
@@ -254,7 +255,7 @@ private fun ColumnScope.TvSearchIdle(recentSearches: List<String>, trendingSearc
     clearRecents: () -> Unit, field: FocusRequester) {
     val scope = rememberCoroutineScope()
     val trendingOffset = recentSearches.size
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = gutter),
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = gutter), whenEmptied = field,
         verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         if (recentSearches.isNotEmpty()) {
             item(key = "recent") {
@@ -269,7 +270,7 @@ private fun ColumnScope.TvSearchIdle(recentSearches: List<String>, trendingSearc
                 }
             }
             itemsIndexed(recentSearches, key = { _, next -> "recent:$next" }) { index, next ->
-                TvSearchTermRow(next, scale, rowFocus[index], field) { query(next) }
+                TvSearchTermRow(next, scale, rowFocus[index], field, Modifier.tvListItem(index)) { query(next) }
             }
         }
         if (trendingSearches.isNotEmpty()) {
@@ -278,7 +279,7 @@ private fun ColumnScope.TvSearchIdle(recentSearches: List<String>, trendingSearc
                     Modifier.padding(top = if (recentSearches.isEmpty()) 0.dp else 32.dp * scale), scale)
             }
             itemsIndexed(trendingSearches, key = { _, next -> "trending:$next" }) { index, next ->
-                TvSearchTermRow(next, scale, rowFocus[trendingOffset + index], field) { query(next) }
+                TvSearchTermRow(next, scale, rowFocus[trendingOffset + index], field, Modifier.tvListItem(trendingOffset + index)) { query(next) }
             }
         }
     }
@@ -291,9 +292,10 @@ private fun TvSearchSectionHeading(text: String, modifier: Modifier, scale: Floa
 }
 
 @Composable
-private fun TvSearchTermRow(term: String, scale: Float, requester: FocusRequester, field: FocusRequester, run: () -> Unit) {
+private fun TvSearchTermRow(term: String, scale: Float, requester: FocusRequester, field: FocusRequester,
+    modifier: Modifier, run: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusChanged { focused = it.isFocused }, scale, requester = requester,
+    TvAction(modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusChanged { focused = it.isFocused }, scale, requester = requester,
         background = Color.White.copy(alpha = .06f), cornerRadius = 12.dp * scale, left = field, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 32.dp * scale), activate = run) { tint ->
         Icon(Lucide.Search, null, Modifier.size(24.dp * scale), tint)

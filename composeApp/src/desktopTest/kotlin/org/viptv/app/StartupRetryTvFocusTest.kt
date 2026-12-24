@@ -111,7 +111,7 @@ class StartupRetryTvFocusTest {
             controller.restore()
             frames()
             until("the reason and actions") {
-                shows("Could not reach your server") && shows("Try again") && shows("Change connection")
+                shows("Could not reach your server") && shows("Try again") && shows("Change server")
             }
             focus("Try again")
             assertEquals("Try again", focused())
@@ -122,11 +122,11 @@ class StartupRetryTvFocusTest {
             assertEquals("Try again", focused(), "the background attempt never moves focus")
             assertTrue(shows("Could not reach your server"), "the reason stays while it retries")
             assertTrue(shows("Try again"), "Try again stays available")
-            assertTrue(shows("Change connection"), "Change connection stays available")
+            assertTrue(shows("Change server"), "Change server stays available")
             assertFalse(shows("Getting VIPTV ready…"), "a background attempt never flashes the loading copy")
 
             press(Key.DirectionRight)
-            assertEquals("Change connection", focused(), "Change connection stays reachable during a retry")
+            assertEquals("Change server", focused(), "Change server stays reachable during a retry")
             press(Key.DirectionLeft)
             assertEquals("Try again", focused())
 
