@@ -72,8 +72,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeSource
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
 class MonthlyCalendarTest {
@@ -414,14 +412,7 @@ class MonthlyCalendarTest {
                     pumpSceneEvents()
                 }
                 fun until(what: String, cond: () -> Boolean) {
-                    val deadline = TimeSource.Monotonic.markNow() + WAIT_TIMEOUT
-                    while (true) {
-                        clock.settle()
-                        frames(2)
-                        if (cond()) return
-                        check(!deadline.hasPassedNow()) { "$name: timed out waiting for $what; texts=" + nodes(scene).map(::text).filter(String::isNotBlank) }
-                        clock.pass(16.milliseconds)
-                    }
+                    frame = scene.renderUntil(clock, from = frame, what = { "$name: $what; texts=" + nodes(scene).map(::text).filter(String::isNotBlank) }, condition = cond)
                 }
                 clock.act { controller.navigate(Screen.Calendar) }
                 until("October calendar loaded") { controller.state.value.calendarEntries.size == 4 && !controller.state.value.busy }

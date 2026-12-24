@@ -181,7 +181,6 @@ class SceneDispatcherScanTest {
             "ExternalScreenPickerUiTest",
             "ExternalScreenUiTest",
             "FilterBarPagesTest",
-            "FinishedContinueCardTest",
             "ForgotPasswordTest",
             "FrameDelayTest",
             "GatewaySettingsUiTest",

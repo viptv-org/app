@@ -55,7 +55,6 @@ internal val notOnTheControllerClock = setOf(
     "DownloadSourceCheckTest",
     "DownloadSourceReturnTest",
     "EpisodeWatchedProgressTest",
-    "FinishedContinueCardTest",
     "FinishedTitleReopenTest",
     "HomeGenresAppUiTest",
     "HomeGenresTest",
