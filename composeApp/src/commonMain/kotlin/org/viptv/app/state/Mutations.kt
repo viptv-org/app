@@ -55,7 +55,7 @@ internal fun ApplicationController.mutate(
             throw error
         } catch (error: Exception) {
             if (ownsMutation(profile, remote, device)) {
-                if (error is RemoteFailure && error.sessionExpired && device == null) run { throw error }
+                if (error is RemoteFailure && error.sessionExpired && device == null) expireSession(remote, null)
                 else updateState { revert(it).copy(mutations = it.mutations.failed(target, message(error) ?: COULD_NOT_SAVE)) }
             }
         } finally {

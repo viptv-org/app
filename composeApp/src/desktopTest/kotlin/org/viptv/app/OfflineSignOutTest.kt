@@ -24,9 +24,9 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.state.SeriesMemoryBook
 import org.viptv.app.state.connect
+import org.viptv.app.state.changeServer
 import org.viptv.app.state.disconnect
 import org.viptv.app.state.expireSession
-import org.viptv.app.state.leaveLocal
 import org.viptv.app.state.navigate
 import org.viptv.app.state.signOut
 import org.viptv.app.state.startOffline
@@ -40,6 +40,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -318,7 +319,7 @@ class OfflineSignOutTest {
         } finally { controller.disconnect() }
     }
 
-    @Test fun changeConnectionInLocalModeLeavesOfflineWithoutNetwork() = runBlocking {
+    @Test fun changingServerInLocalModeKeepsTheDeviceUntilAnotherServerSignedIn() = runBlocking {
         val dir = Files.createTempDirectory("viptv-offline-leave-local-")
         val dbPath = dir.resolve("local.sqlite").toString()
         val vault = object : SecretStore {
@@ -340,13 +341,19 @@ class OfflineSignOutTest {
             requireNotNull(controller.job).join()
             assertEquals(SavedConnection.Local, store.savedConnection())
 
-            controller.leaveLocal()
-            requireNotNull(controller.job).join()
+            val device = controller.local
+            controller.changeServer()
 
             assertEquals(Screen.Connect, controller.state.value.screen)
             assertNull(controller.state.value.error)
             assertNull(controller.local)
-            assertEquals(SavedConnection.None, store.savedConnection())
+            assertEquals(SavedConnection.Local, store.savedConnection())
+
+            controller.useLocal(dbPath)
+
+            assertTrue(controller.state.value.localMode)
+            assertSame(device, controller.local)
+            assertEquals(SavedConnection.Local, store.savedConnection())
         } finally {
             controller.disconnect()
             dir.toFile().deleteRecursively()
