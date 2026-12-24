@@ -54,3 +54,18 @@ with the built `mpv.exe` to exercise SChannel. The smoke fails when any fixture
 errors or produces no picture frame, after writing every report line. The update path is covered
 by `measure_windows_first_play.py`: the runtime cache directory is named after
 the manifest hash, so a new runtime never reuses the previously extracted files.
+
+## macOS
+
+`tools/build_mpv_macos.py` builds libmpv, FFmpeg and their dependency closure
+from the pinned sources, including zvbi from its pinned source tarball with only
+the teletext decoder: no V4L, DVB, proxy daemon, X11, PNG export or NLS. The
+build needs Xcode command line tools plus meson, ninja, pkgconf, autoconf,
+automake, libtool and gettext. Every source ships its licence text and the
+packaged runtime check fails when a component lacks one.
+
+`check_macos_playback.py` plays the local fixtures through the built mpv CLI and
+the packaged app's own mpv smoke, including `tools/playback-fixtures/teletext.ts`
+(black H.264 video with a DVB teletext subtitle page) to prove the teletext track
+is selected as a subtitle and renders non-black pixels. `make_playback_fixtures.py`
+regenerates both checked-in fixtures.

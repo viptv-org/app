@@ -78,7 +78,7 @@ jobs:
       - name: Install macOS native build tools
         if: runner.os == 'macOS'
         timeout-minutes: 12
-        run: brew install meson ninja pkgconf autoconf automake libtool cmake
+        run: brew install meson ninja pkgconf autoconf automake libtool cmake gettext
       - name: Compute the macOS mpv runtime key
         if: runner.os == 'macOS'
         id: macos-mpv-key
