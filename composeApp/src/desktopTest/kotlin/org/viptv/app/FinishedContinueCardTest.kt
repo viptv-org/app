@@ -31,7 +31,6 @@ import org.viptv.engine.wire.*
 import java.io.File
 import kotlin.test.*
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class, InternalComposeUiApi::class)
@@ -226,8 +225,8 @@ class FinishedContinueCardTest {
             val end = clock.now + duration
             while (clock.now < end) {
                 assertTrue(offered.isEmpty(), "$why: started ${offered}")
-                frames()
-                clock.pass(2.milliseconds)
+                frames(1)
+                clock.pass(FRAME)
             }
             assertTrue(offered.isEmpty(), "$why: started ${offered}")
         }

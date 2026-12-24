@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.SettingsRoute
+import org.viptv.app.features.settings.licenceSection
+import org.viptv.app.features.settings.passkeysSection
 import org.viptv.app.features.settings.stremioImportSection
 import org.viptv.app.state.*
 import org.viptv.app.theme.ViptvTheme
@@ -135,6 +137,23 @@ class SettingsBackTest {
         controller.navigate(Screen.Settings)
         assertNull(controller.state.value.settingsPage, "Settings must open at its entry section, not a stale sub-page")
         scope.cancel()
+    }
+
+    @Test fun backFromANestedPageReturnsToTheSectionThatOpenedIt() {
+        val clock = ControllerClock()
+        val controller = ApplicationController(clock.scope, NoSavedSession)
+        for ((nested, section) in listOf("Password" to "Account", passkeysSection to "Account", licenceSection to "About")) {
+            for (compact in listOf(true, false)) {
+                controller.mutable.value = settings().copy(settingsPage = SettingsPage(nested).laidOut(compact))
+                controller.navigateBack()
+                assertEquals(SettingsPage(section).laidOut(compact), controller.state.value.settingsPage, "Back from $nested")
+                assertEquals(Screen.Settings, controller.state.value.screen)
+                controller.navigateBack()
+                if (compact) assertEquals(SettingsPage(), controller.state.value.settingsPage, "Back from $section")
+                else assertEquals(Screen.Home, controller.state.value.screen, "Back from $section")
+            }
+        }
+        clock.close()
     }
 
     @Test fun backReturnsToTheListScrolledWhereTheRowWasOpened() = Harness(browser = false, settings(), height = 480).use { ui ->

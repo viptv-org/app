@@ -2,13 +2,13 @@ package org.viptv.app.features.entry
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.features.settings.TvDialogAction
 import org.viptv.app.features.settings.TvDialogField
@@ -64,7 +64,7 @@ fun ProfilesScreen(
     } else if (adding) {
         val nameFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { withFrameNanos { }; runCatching { nameFocus.requestFocus() } }
-        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add a profile") },
+        InputAlertDialog(onDismissRequest = { adding = false }, title = { Text("Add a profile") },
             text = { AppTextField(name, { name = it }, label = "Name", modifier = Modifier.focusRequester(nameFocus), onEscape = { adding = false }) },
             confirmButton = { TextButton(onClick = { create(name); adding = false; name = "" }, enabled = name.isNotBlank() && !busy) { Text("Add") } },
             dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })

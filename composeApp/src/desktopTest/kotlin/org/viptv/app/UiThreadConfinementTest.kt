@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.awt.EventQueue
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import org.junit.Rule
 import org.viptv.app.RecordedList
@@ -60,6 +61,29 @@ class UiThreadConfinementTest {
             scene.render(0).close()
             loop.enter()
             assertEquals(testThread, resumedOn.get(), "a scene timer resumed its effect off the Swing event thread")
+        } finally { scene.close() }
+    }
+
+    @Test fun aSceneCoroutineWokenByALayoutPassResumesAfterIt() {
+        val woken = CompletableDeferred<Unit>()
+        var layingOut = false
+        var resumedInsideLayout: Boolean? = null
+        var tick by mutableStateOf(0)
+        val scene = uiScene(200, 200) {
+            LaunchedEffect(Unit) { woken.await(); resumedInsideLayout = layingOut }
+            Box(Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    layingOut = true
+                    if (tick == 3) woken.complete(Unit)
+                    layingOut = false
+                    placeable.place(0, 0)
+                }
+            }.size(1.dp))
+        }
+        try {
+            repeat(6) { frame -> tick = frame; scene.renderFrame(frame * FRAME_NANOS) }
+            assertEquals(false, resumedInsideLayout, "a layout pass resumed a scene coroutine inside itself")
         } finally { scene.close() }
     }
 

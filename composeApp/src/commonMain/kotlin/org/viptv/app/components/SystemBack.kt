@@ -1,5 +1,6 @@
 package org.viptv.app.components
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,15 +30,19 @@ internal fun NavigationEventHistory.openPanel(): NavigationEventInfo? = mergedHi
 internal fun Modifier.closesOnBack(enabled: Boolean = true, isPage: Boolean = false, close: () -> Unit): Modifier = composed {
     // An Android popup that gives up focus while it leaves has no dispatcher.
     val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher ?: return@composed this
-    val keyboardShown by rememberUpdatedState(keyboardShown())
-    val keyboard = LocalSoftwareKeyboardController.current
-    val info = remember(isPage) { if (isPage) OpenPage else OpenPanel() }
-    NavigationBackHandler(rememberNavigationEventState(info), isBackEnabled = enabled,
-        onBackCompleted = { if (keyboardShown && keyboard != null) keyboard.hide() else close() })
+    TakesSystemBack(remember(isPage) { if (isPage) OpenPage else OpenPanel() }, enabled, close)
     onPreviewKeyEvent { event ->
         if (!enabled || event.key != Key.Back && event.key != Key.Escape) false
         else { if (event.type == KeyEventType.KeyDown) dispatcher.back(); true }
     }
+}
+
+@Composable
+internal fun TakesSystemBack(info: NavigationEventInfo, enabled: Boolean, back: () -> Unit) {
+    val keyboardShown by rememberUpdatedState(keyboardShown())
+    val keyboard = LocalSoftwareKeyboardController.current
+    NavigationBackHandler(rememberNavigationEventState(info), isBackEnabled = enabled,
+        onBackCompleted = { if (keyboardShown && keyboard != null) keyboard.hide() else back() })
 }
 
 internal fun NavigationEventDispatcher.back() {
