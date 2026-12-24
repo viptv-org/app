@@ -42,6 +42,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.LocalAppUpdater
+import org.viptv.app.updates.UpdateFeeds
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -61,7 +62,7 @@ class OpenSourceLicencesTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val updater = AppUpdater(FakeUpdatePlatform(feedJson(1301)), scope) { "https://viptv.example/updates/android/update.json" }
+    private val updater = AppUpdater(FakeUpdatePlatform(feedJson(1301)), scope) { UpdateFeeds("https://viptv.example/updates/android/update.json") }
 
     @After fun close() = scope.cancel()
 

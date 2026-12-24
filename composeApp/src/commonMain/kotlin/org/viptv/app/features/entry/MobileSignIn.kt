@@ -76,6 +76,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 }
                 if (local != null) MobileSignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", activate = local)
                 if (kept != null) MobileSignInChoice(SignInMethod.Return, kept.label, activate = kept.back)
+                EntryUpdate(Modifier.padding(top = 8.dp))
             }
             SignInStep.Password -> if (code != null) {
                 Spacer(Modifier.height(16.dp))

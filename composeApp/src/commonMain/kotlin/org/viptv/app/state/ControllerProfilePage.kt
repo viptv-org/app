@@ -68,7 +68,7 @@ fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String) = run
     if (mutable.value.selectedProfile == id) invalidatePolicyContent()
     val written = remote.saveKidsPolicy(id, policy)
     val approvals = if (policy.enabled) remote.approvalCount(id) else null
-    val snapshot = remote.bootstrap()
+    val snapshot = remote.bootstrapWholeHome()
     if (connection === remote && generation == owner) {
         refreshSnapshot(snapshot)
         updateState { next -> next.copy(profileApprovals = approvals,

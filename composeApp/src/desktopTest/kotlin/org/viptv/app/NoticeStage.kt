@@ -63,6 +63,7 @@ import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.*
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.UpdateFeeds
 import org.viptv.app.updates.UpdateVerificationException
 import java.io.File
 import kotlin.test.assertTrue
@@ -123,7 +124,7 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     }
     private fun newUpdater(): AppUpdater {
         updates = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
-        return AppUpdater(updates, scope) { "https://viptv.example/update.json" }
+        return AppUpdater(updates, scope) { UpdateFeeds("https://viptv.example/update.json") }
     }
 
     val screen get() = controller.state.value.screen

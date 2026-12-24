@@ -235,7 +235,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
 
                 LazyColumn(Modifier.fillMaxWidth().offset(y = listTop).height(shelfSlot).graphicsLayer {
                     translationY = (top.value - listTop).toPx()
-                }, state = rows, sectionControlled = true, verticalArrangement = Arrangement.spacedBy(40.dp * scale)) {
+                }, state = rows, sections = sectionScroll, verticalArrangement = Arrangement.spacedBy(40.dp * scale)) {
                     itemsIndexed(visibleRows, key = { _, row -> row.id }, contentType = { _, _ -> "row" }) { index, row ->
                         val shelfState = rememberPageListState()
                         DisposableEffect(row.id, shelfState) {

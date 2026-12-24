@@ -35,7 +35,7 @@ fun ApplicationController.loadLiveRecent() {
             val page = try { context.device?.liveChannels(context.profile, query) ?: requireNotNull(context.remote).liveChannels(context.profile, query) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) {
-                    if (failure is RemoteFailure && failure.sessionExpired && owns()) run { throw failure }
+                    if (failure is RemoteFailure && failure.sessionExpired && context.device == null && owns()) expireSession(context.remote, null)
                     return@launch
                 }
             if (!owns()) return@launch

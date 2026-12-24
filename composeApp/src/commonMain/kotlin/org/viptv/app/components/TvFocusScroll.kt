@@ -2,7 +2,6 @@
 
 package org.viptv.app.components
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -10,29 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusEventModifierNode
-import androidx.compose.ui.focus.FocusState
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.requireLayoutCoordinates
-import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.relocation.BringIntoViewModifierNode
-import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 
 internal val LocalTvFocusAnchoring = staticCompositionLocalOf { false }
 
@@ -82,9 +65,8 @@ internal fun TvFocusScroll(
 internal fun TvScrollColumn(scale: Float, modifier: Modifier = Modifier, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: @Composable ColumnScope.() -> Unit) {
     val room = PaddingValues(vertical = tvRingReach(scale))
-    val scroll = rememberScrollState()
     TvFocusScroll(contentPadding = room) {
-        Column(modifier.tvRingRoom(tvRingReach(scale), horizontal = false).verticalScroll(scroll).then(FocusStaysInViewElement(scroll)).padding(room),
+        Column(modifier.tvRingRoom(tvRingReach(scale), horizontal = false).tvVerticalScroll().padding(room),
             verticalArrangement, content = content)
     }
 }
@@ -100,37 +82,4 @@ internal fun TvRingRoomScroll(room: Dp, content: @Composable () -> Unit) {
     val spec = LocalBringIntoViewSpec.current
     val pixels = with(LocalDensity.current) { room.toPx() }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(spec, pixels) { RingRoomScroll(spec, pixels) }, content = content)
-}
-
-// The scroll area forgets a focused control it could not bring all the way to the top, so one at the end is cut off when the area shrinks.
-private data class FocusStaysInViewElement(val scroll: ScrollState) : ModifierNodeElement<FocusStaysInViewNode>() {
-    override fun create() = FocusStaysInViewNode(scroll)
-    override fun update(node: FocusStaysInViewNode) = node.follow(scroll)
-    override fun InspectorInfo.inspectableProperties() { name = "focusStaysInView" }
-}
-
-private class FocusStaysInViewNode(private var scroll: ScrollState) : Modifier.Node(), BringIntoViewModifierNode, FocusEventModifierNode {
-    private var wanted: (() -> Rect?)? = null
-    private var following: Job? = null
-
-    override fun onAttach() = follow(scroll)
-
-    fun follow(next: ScrollState) {
-        scroll = next
-        following?.cancel()
-        following = coroutineScope.launch {
-            snapshotFlow { next.viewportSize }.distinctUntilChanged().collectLatest { wanted?.let { bringIntoView(it) } }
-        }
-    }
-
-    override fun onFocusEvent(focusState: FocusState) { if (!focusState.hasFocus) wanted = null }
-
-    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
-        val bounds = {
-            if (!isAttached || !childCoordinates.isAttached) null
-            else boundsProvider()?.translate(requireLayoutCoordinates().localPositionOf(childCoordinates, Offset.Zero))
-        }
-        wanted = bounds
-        bringIntoView(bounds)
-    }
 }

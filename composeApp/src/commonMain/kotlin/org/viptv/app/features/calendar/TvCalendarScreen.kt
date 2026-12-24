@@ -36,6 +36,7 @@ import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
 import org.viptv.app.components.listPageState
+import org.viptv.app.components.tvListItem
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -97,7 +98,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
         // onEnter also catches the restore's focus request; only a first visit sends it to the day rail.
-        Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (!returning) { if (days.isNotEmpty()) date.requestFocus() else if (controls) typeChip.requestFocus() } } }.focusGroup()) {
+        val rowLeft = focusedId != null && focusedId !in byId
+        Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (!returning && !(rowLeft && requestedFocusDirection == FocusDirection.Enter)) { if (days.isNotEmpty()) date.requestFocus() else if (controls) typeChip.requestFocus() } } }.focusGroup()) {
         val railY=if(controls)90.dp*scale else 8.dp*scale
         val contentY=if(controls)200.dp*scale else 118.dp*scale
         val dayScroll = rememberScrollState()
@@ -154,7 +156,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                 TvCalendarRow(entry, scale, focused?.id == entry.id, rowFocus.getOrPut(entry.id) { FocusRequester() },
                     if (index == 0) date else null, preview, { focusRow(entry.id) }, { restore.mark(entry.id, index); choose(entry) },
-                    modifier = Modifier.pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
+                    modifier = Modifier.tvListItem(index).pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
             }
             if (pageState == ListPageState.Loading) item(key = "loading") { ReleaseRowSkeleton(false, scale = scale) }
             else if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }

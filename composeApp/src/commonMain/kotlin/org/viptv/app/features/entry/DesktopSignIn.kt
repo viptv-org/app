@@ -100,6 +100,7 @@ internal fun DesktopSignIn(
                             }
                             if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = kept == null, activate = local)
                             if (kept != null) SignInChoice(SignInMethod.Return, kept.label, last = true, activate = kept.back)
+                            EntryUpdate(Modifier.padding(top = 12.dp))
                         }
                         SignInStep.Password -> if (code != null) SignInPanel(440.dp, verticalPadding = 24.dp) {
                             SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Desktop)

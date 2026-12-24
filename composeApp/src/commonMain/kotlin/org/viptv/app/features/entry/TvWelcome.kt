@@ -55,7 +55,7 @@ internal fun TvWelcome(scale: Float, signIn: () -> Unit, local: (() -> Unit)?, e
             error?.let { message -> Text(message, color = Palette.danger, fontSize = (26 * scale).sp, lineHeight = (36 * scale).sp,
                 textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
-        Box(Modifier.fillMaxWidth().heightIn(min = 108.dp * scale), contentAlignment = Alignment.TopCenter) {
+        TvEntryActions(scale, Modifier.fillMaxWidth().heightIn(min = 108.dp * scale)) {
             if (retry != null) TvAction(Modifier.widthIn(min = 360.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = first, activate = retry) {
                 Text("Try again", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }
