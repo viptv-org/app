@@ -60,7 +60,7 @@ internal fun retryState(failed: Boolean, busy: Boolean): ListPageState = when {
 @Composable
 internal fun TvStandInTile(modifier: Modifier, scale: Float, radius: Dp, description: String, content: @Composable BoxScope.() -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
-    Box(Modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = description }.then(modifier).getsFocusBack().focusable(),
+    Box(Modifier.onFocusLook { focused = it }.semantics { contentDescription = description }.then(modifier).getsFocusBack().focusable(),
         contentAlignment = Alignment.CenterStart) {
         content()
         FocusOutline(focused, radius, 3.dp * scale, Modifier.matchParentSize())

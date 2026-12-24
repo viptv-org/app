@@ -186,8 +186,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                     // The list needs a trailing inset of the footer's height, else the status line draws over its last source.
                     KeepSourceListPosition(listState, rows, focusedSource.takeIf { navigated }, headerHeight,
                         leading = (if (error != null) 1 else 0) + (if (notice != null) 1 else 0))
-                    val more by remember(listState) { derivedStateOf { listState.canScrollForward } }
-                    LazyColumn(Modifier.weight(1f).then(if (more) Modifier.scrollEdgeFade(ScrollEdge.Bottom, fade = 120.dp * scale, color = TvSourcePanel) else Modifier),
+                    LazyColumn(Modifier.weight(1f).scrollEdgeFade(ScrollEdge.Bottom, fade = 120.dp * scale, color = TvSourcePanel) { listState.canScrollForward },
                         state = listState, verticalArrangement = Arrangement.spacedBy(8.dp * scale),
                         contentPadding = PaddingValues(bottom = 56.dp * scale)) {
                         error?.let {

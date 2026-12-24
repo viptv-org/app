@@ -11,7 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.tvFocusOutline
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -180,5 +180,5 @@ private fun Modifier.panelAction(focus: LivePanelFocus?, requester: FocusRequest
     var focused by remember { mutableStateOf(false) }
     return then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
         .focusProperties { focus.up?.let { up = it }; focus.down?.let { down = it } }
-        .onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, 12.dp)
+        .onFocusLook { focused = it }.tvFocusOutline(focused, 12.dp)
 }

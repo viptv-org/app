@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.playbackEndTime
 import org.viptv.app.player.subtitleObstacle
@@ -81,7 +82,7 @@ private fun TvPlayerPill(label: String, icon: androidx.compose.ui.graphics.vecto
     minWidth: Dp = Dp.Unspecified, activate: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     TvGlassAction(Modifier.heightIn(min = 56.dp * scale).widthIn(min = minWidth, max = 560.dp * scale).focusProperties { left = sides.first; right = sides.second }
-        .onFocusChanged { focused = it.isFocused }, scale, requester = requester, down = down, activate = activate,
+        .onFocusLook { focused = it }, scale, requester = requester, down = down, activate = activate,
         cornerRadius = 28.dp * scale, background = Color.White.copy(alpha = .16f)) {
         if (pending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = it)
         else Icon(icon, null, Modifier.size(24.dp * scale), it)

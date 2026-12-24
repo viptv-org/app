@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -815,7 +816,8 @@ private fun LineupPresetCard(
                 if (preset.country.isNotBlank()) {
                     LiveMetaPill(preset.country.uppercase(), fill = Palette.surface3, ink = Palette.text)
                 }
-                Text(preset.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Palette.text)
+                Text(preset.name, Modifier.weight(1f, fill = false).allowsTruncation("lineup preset name beside its status pill"),
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (active) {
                     LiveMetaPill("Active", fill = accent.copy(alpha = 0.2f), ink = accent)
                 }
@@ -883,9 +885,11 @@ private fun LineupPreviewCard(preview: LiveLineupPreview, presets: List<LiveLine
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (sample.channelNumber > 0L) {
-                                    Text("#${sample.channelNumber}", fontSize = 12.sp, color = Palette.secondary, fontWeight = FontWeight.SemiBold)
+                                    Text("#${sample.channelNumber}", fontSize = 12.sp, color = Palette.secondary, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1, softWrap = false)
                                 }
-                                Text(sample.channelName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.text)
+                                Text(sample.channelName, Modifier.weight(1f, fill = false).allowsTruncation("matched channel name beside its category pill"),
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (sample.categoryName.isNotBlank()) {
                                     LiveMetaPill(sample.categoryName, fill = Palette.raised, ink = Palette.secondary)
                                 }
@@ -924,7 +928,8 @@ private fun StreamHealthCard(
     Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Stream Health Check", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Palette.text)
+                Text("Stream Health Check", Modifier.weight(1f, fill = false).allowsTruncation("stream health heading beside its status pill"),
+                    fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val badgeLabel = when {
                     status.running -> "Running on server · ${status.checked} / ${status.total}"
                     status.completed -> "Completed"
@@ -1088,7 +1093,7 @@ private fun EpgHealCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(sample.channelName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(sample.epgId, fontSize = 12.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(sample.epgId, fontSize = 12.sp, color = Palette.secondary, modifier = Modifier.widthIn(max = 120.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (sample.method.isNotBlank()) {
                                     LiveMetaPill(sample.method, fill = Palette.raised, ink = Palette.tertiary)
                                 }
