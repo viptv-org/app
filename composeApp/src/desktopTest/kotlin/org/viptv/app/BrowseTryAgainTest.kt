@@ -167,9 +167,9 @@ class BrowseTryAgainTest {
         showing("movie")
     }
 
-    private fun onTheRemote(check: RetryApp.(paths: (String) -> Boolean, open: RetryApp.() -> Unit) -> Unit) {
+    private fun onTheRemote(withoutFilters: Boolean = true, check: RetryApp.(paths: (String) -> Boolean, open: RetryApp.() -> Unit) -> Unit) {
         val opened = mapOf<String, RetryApp.() -> Unit>("opened elsewhere" to { controller.navigate(Screen.Movies) }, "opened from its tab" to { controller.navigate(Screen.Live); choose("Movies") })
-        val problems = mapOf("with filters" to lists, "without filters" to everything).flatMap { (failed, paths) ->
+        val problems = listOfNotNull("with filters" to lists, ("without filters" to everything).takeIf { withoutFilters }).flatMap { (failed, paths) ->
             opened.mapNotNull { (entry, open) ->
                 RetryApp(Surfaces.tv, images, density = 1f).use { app ->
                     app.frames(10)
@@ -227,16 +227,80 @@ class BrowseTryAgainTest {
         assertEquals(listOf("Try again"), focused())
     }
 
-    @Test fun backLeavesThePlaceholdersForTheTab() = onTheRemote { paths, open ->
+    private fun RetryApp.on(spot: String, at: String) {
+        assertTrue(focused().singleOrNull().orEmpty().startsWith(spot), "$at the remote is on ${focused()}, not on $spot")
+        assertEquals(Screen.Movies, state.screen)
+    }
+
+    private fun RetryApp.leaveThePlaceholders(spot: String, leave: RetryApp.() -> Unit) {
+        press()
+        frames(10)
+        on("Loading catalog", "after the press")
+        leave()
+        frames(10)
+        on(spot, "after leaving the placeholders")
+    }
+
+    private fun theAnswerLeavesTheRemoteOn(spot: String, withoutFilters: Boolean, leave: RetryApp.() -> Unit) = onTheRemote(withoutFilters) { paths, open ->
+        fail(paths, open)
+        held { leaveThePlaceholders(spot, leave) }
+        showing("movie")
+        frames(30)
+        on(spot, "after the answer")
+    }
+
+    private fun anotherFailureLeavesTheRemoteOn(spot: String, withoutFilters: Boolean, leave: RetryApp.() -> Unit) = onTheRemote(withoutFilters) { paths, open ->
         fail(paths, open)
         held {
-            press()
-            frames(10)
-            back()
-            frames(10)
-            assertEquals(listOf("Movies"), focused())
-            assertEquals(Screen.Movies, state.screen)
+            leaveThePlaceholders(spot, leave)
+            server.failing = paths
         }
+        until("Try again after another failure") { retry() != null && !state.busy }
+        frames(30)
+        on(spot, "after another failure")
+        repeat(2) { if (focused() != listOf("Try again")) { key(Key.DirectionDown); frames(10) } }
+        on("Try again", "after Down")
+        server.failing = { false }
+        press()
+        showing("movie")
+        frames(30)
+        on(server.title("movie"), "after the answer")
+    }
+
+    @Test fun theAnswerLeavesTheRemoteOnTheTab() = theAnswerLeavesTheRemoteOn("Movies", withoutFilters = true) { back() }
+
+    @Test fun anotherFailureLeavesTheRemoteOnTheTab() = anotherFailureLeavesTheRemoteOn("Movies", withoutFilters = true) { back() }
+
+    @Test fun theAnswerLeavesTheRemoteOnTheCatalogFilter() = theAnswerLeavesTheRemoteOn("Catalog", withoutFilters = false) { key(Key.DirectionUp) }
+
+    @Test fun anotherFailureLeavesTheRemoteOnTheCatalogFilter() = anotherFailureLeavesTheRemoteOn("Catalog", withoutFilters = false) { key(Key.DirectionUp) }
+
+    @Test fun downFromTheCatalogFilterReachesTryAgain() = onTheRemote(withoutFilters = false) { paths, open ->
+        fail(paths, open)
+        key(Key.DirectionUp)
+        frames(10)
+        on("Catalog", "after Up")
+        key(Key.DirectionDown)
+        frames(10)
+        on("Try again", "after Down")
+    }
+
+    @Test fun aGenreChosenAfterAFailureLeavesTheRemoteOnTheFilters() = onTheRemote(withoutFilters = false) { paths, open ->
+        fail(paths, open)
+        server.failing = paths
+        press()
+        clock.settle()
+        frames(20)
+        on("Try again", "after a failure within the frame")
+        server.failing = { false }
+        key(Key.DirectionUp)
+        frames(10)
+        on("Catalog", "after Up")
+        controller.browseFilter("genre", "Comedy")
+        frames(3)
+        showing("movie")
+        frames(30)
+        on("Catalog", "after the answer")
     }
 
     @Test fun rendersOfTheErrorThePressAndTheAnswer() {
