@@ -456,6 +456,36 @@ class MonthlyCalendarTest {
         }
     }
 
+    @Test fun phoneKeepsSwitchingMonthsAfterReturningToToday() {
+        fun month(prefix: String, days: IntRange) = pageJson(days.map { addonEntry("$prefix-$it", "tt$it", "series", "Show $it", "$prefix-1${it}T15:00:00Z", 5, it, "Episode $it") })
+        val october = month("2026-10", 1..4)
+        val november = month("2026-11", 1..2)
+        val clock = ControllerClock()
+        val remote = RemoteConnection("https://watch.example", store, clock.server { request ->
+            respond(if (request.url.parameters["month"] == "2026-11") november else october, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }, browserMode = false)
+        val controller = ApplicationController(clock.scope, store).also {
+            it.connection = remote
+            it.mutable.value = ApplicationState(screen = Screen.Calendar, selectedProfile = PreviewData.profile.id,
+                profiles = PreviewData.profiles, home = PreviewData.home, preferences = PreferencesSnapshot())
+        }
+        val scene = uiScene(390, 844) {
+            App(television = false, desktopChrome = false, providedController = controller, manageControllerLifecycle = false)
+        }
+        try {
+            var frame = 0L
+            for ((change, label) in listOf(0 to "October 2026", 1 to "November 2026", -1 to "October 2026", 1 to "November 2026")) {
+                clock.act { controller.calendarMonth(change) }
+                frame = scene.renderUntil(clock, from = frame, what = { "$label; texts=" + nodes(scene).map(::text).filter(String::isNotBlank) }) {
+                    !controller.state.value.busy && nodes(scene).any { text(it).contains(label) }
+                }
+                repeat(25) { scene.renderFrame(frame++ * FRAME_NANOS) }
+            }
+        } finally {
+            scene.close(); controller.disconnect(); clock.close(); remote.close()
+        }
+    }
+
     private data class Quad(val name: String, val width: Int, val height: Int, val tv: Boolean)
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
