@@ -84,6 +84,18 @@ class UpdateServerTest {
         }
     }
 
+    @Test fun anOfflineStartOpensDownloadsBeforeItKnowsItsServer() = EntryApp(saved = true, network = DownloadNetwork.None).use { h ->
+        val read = CompletableDeferred<Unit>()
+        h.storeAnswers = { read.await() }
+        h.launch()
+        assertEquals(Screen.Downloads, h.state.screen)
+        assertTrue(h.state.offlineSession)
+        assertEquals(none, h.feeds)
+        read.complete(Unit)
+        h.clock.settle()
+        assertEquals(own, h.feeds)
+    }
+
     @Test fun leavingAServerForgetsItsFeed() {
         val leaves = mapOf<String, (EntryApp) -> Unit>(
             "sign out" to { it.controller.signOut() },

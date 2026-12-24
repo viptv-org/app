@@ -433,7 +433,7 @@ class AppUpdater(
         source = null
         acceptWhenFound = false
         cancelDownload()
-        if (previous.urls.isNotEmpty()) discardDownloads(keep = null)
+        if (previous.urls.any { it !in feeds.urls }) discardDownloads(keep = null)
         mutable.update { it.copy(status = UpdateStatus.Unchecked, required = false, snoozed = emptySet()) }
     }
 

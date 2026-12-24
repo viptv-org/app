@@ -54,6 +54,7 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
     private val fixture = LocalSetupFixture()
     val database get() = fixture.path
     var answer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { throw IOException("no route to host") }
+    var storeAnswers: suspend () -> Unit = {}
     private val movie = Card(MediaIdentity("tt1", "movie", emptyList()), provider_id = "catalog", title = "Movie", badges = emptyList())
     private val downloads = network?.let {
         val record = DownloadRecord(downloadId("1", movie), "1", movie, "Movie", DownloadState.Completed, bytesDone = 10, bytesTotal = 10,
@@ -61,7 +62,7 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
         DownloadEngine(StoredFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record)))),
             clock.server { request -> answer(request) }, MutableStateFlow(it), clock.scope)
     }
-    val controller = ApplicationController(clock.scope, EntryStore(if (saved) SavedRemoteSession(ENTRY_SERVER, "r1") else null),
+    val controller = ApplicationController(clock.scope, EntryStore(if (saved) SavedRemoteSession(ENTRY_SERVER, "r1") else null) { storeAnswers() },
         localFactory = { clock.waitingFor(fixture.local) }, startupRetryDelays = emptyList(),
         remoteFactory = { origin, storage ->
             RemoteConnection(origin, storage, clock.server { request -> answer(request) }, browserMode = false)
@@ -94,13 +95,13 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
         else -> respond("{}", HttpStatusCode.OK, json)
     }
 
-    private class EntryStore(var saved: SavedRemoteSession?) : RemoteSessionStore {
+    private class EntryStore(var saved: SavedRemoteSession?, private val answers: suspend () -> Unit) : RemoteSessionStore {
         private var local = false
-        override suspend fun savedConnection(): SavedConnection = when {
-            local -> SavedConnection.Local
-            else -> saved?.let { SavedConnection.Remote(it) } ?: SavedConnection.None
+        override suspend fun savedConnection(): SavedConnection {
+            val session = read()
+            return if (local) SavedConnection.Local else session?.let { SavedConnection.Remote(it) } ?: SavedConnection.None
         }
-        override suspend fun read() = saved
+        override suspend fun read(): SavedRemoteSession? { answers(); return saved }
         override suspend fun save(session: SavedRemoteSession) { saved = session }
         override suspend fun rememberLocalConnection() { saved = null; local = true }
         override suspend fun clear() { saved = null; local = false }

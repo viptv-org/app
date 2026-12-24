@@ -7,7 +7,6 @@ import org.viptv.app.connection.*
 fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) = run(quiet = quiet) {
     startupDatabase = localDatabase
     if (offlineAtStart()) {
-        updateServer = savedSession()?.origin
         startOffline()
         return@run
     }
@@ -181,8 +180,10 @@ internal fun ApplicationController.startOffline(pending: PendingRestore? = null)
     offlineLanding = true
     updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
     scope.launch {
-        val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null } ?: return@launch
-        updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
+        val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
+        if (last != null) updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
+        val saved = savedSession()?.origin
+        if (offlineStart && updateServer == null) updateServer = saved
     }
     reconnectJob?.cancel()
     reconnectJob = scope.launch {

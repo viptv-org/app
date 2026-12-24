@@ -227,6 +227,19 @@ class UpdateFeedFallbackTest {
         }
     }
 
+    @Test fun aSavedDownloadIsKeptUntilItsServerIsKnown() = runTest {
+        val before = downloadedFrom(publishes(1302), unreachable)
+        val held = before.ready()
+        before.answers(home, unreachable)
+        before.platform.now += UPDATE_CHECK_INTERVAL_MILLIS
+        val restarted = device(before.platform, server = null)
+        restarted.updater.connectionChanged(); advanceUntilIdle()
+        assertIs<UpdateStatus.Failed>(restarted.status)
+        restarted.moveTo(home); advanceUntilIdle()
+        assertEquals(held, restarted.ready())
+        assertTrue(restarted.prompted())
+    }
+
     @Test fun aRestartOffersNoDownloadOfAServerTheViewerLeftOrOfAnOldOrDamagedFile() = runTest {
         fun restarted(server: String?, change: (FakeUpdatePlatform) -> Unit = {}): Device {
             val before = downloadedFrom(publishes(1302), unreachable)
