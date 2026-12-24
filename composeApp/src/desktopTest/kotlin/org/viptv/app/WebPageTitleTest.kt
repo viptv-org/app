@@ -38,7 +38,7 @@ class WebPageTitleTest {
         assertEquals("Search: dune · VIPTV", WebRoutes.title(WebLocation(Screen.Search, search = "dune")))
         assertEquals("Search: a&b=c d+e/é · VIPTV", WebRoutes.title(WebLocation(Screen.Search, search = "a&b=c d+e/é")))
         assertEquals("Settings · VIPTV", WebRoutes.title(WebLocation(Screen.Settings)))
-        for (row in SettingsRow.entries.filterNot { it.dangerous }) {
+        for (row in SettingsRow.entries.filter { it.opensPage }) {
             assertEquals("Settings · VIPTV", WebRoutes.title(WebLocation(Screen.Settings, settings = row.key)), row.key)
         }
         for (link in titles) for (screen in listOf(Screen.Details, Screen.Player)) {

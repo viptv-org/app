@@ -21,7 +21,7 @@ internal fun ApplicationController.backendOutcome(reachable: Boolean) {
     if (started) probeBackend()
 }
 
-private fun ApplicationController.probeBackend() {
+internal fun ApplicationController.probeBackend() {
     if (downloadEngine == null) return
     val remote = connection ?: return
     if (healthProbe?.isActive == true) return

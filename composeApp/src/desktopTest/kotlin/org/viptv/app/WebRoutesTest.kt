@@ -38,7 +38,7 @@ class WebRoutesTest {
     private fun every(): List<WebLocation> = pages.keys.map { WebLocation(it) } + lists +
         listOf(WebLocation(Screen.Search), WebLocation(Screen.Search, search = "dune"), WebLocation(Screen.Search, search = "a&b=c d+e/é"),
             WebLocation(Screen.Settings)) +
-        SettingsRow.entries.filterNot { it.dangerous }.map { WebLocation(Screen.Settings, settings = it.key) } +
+        SettingsRow.entries.filter { it.opensPage }.map { WebLocation(Screen.Settings, settings = it.key) } +
         titles.flatMap { listOf(WebLocation(Screen.Details, title = it), WebLocation(Screen.Player, title = it)) }
 
     private fun roundTrip(path: String): WebLocation = WebRoutes.parse(path.substringBefore('?'), path.substringAfter('?', ""))
@@ -84,6 +84,7 @@ class WebRoutesTest {
         assertEquals(WebLocation(Screen.Settings), WebRoutes.parse("/settings/sign-out"))
         assertEquals(WebLocation(Screen.Settings), WebRoutes.parse("/settings/delete-account"))
         assertEquals("/settings", WebRoutes.path(WebLocation(Screen.Settings, settings = "Sign out")))
+        assertEquals("/settings", WebRoutes.path(WebLocation(Screen.Settings, settings = "Change server")))
     }
 
     @Test fun theAddressFollowsWhatTheScreenShows() {
