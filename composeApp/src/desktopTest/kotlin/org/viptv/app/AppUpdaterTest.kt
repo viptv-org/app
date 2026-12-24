@@ -981,4 +981,129 @@ class AppUpdaterTest {
         assertNull(updater(platform).takeReopenRoute(), "The old version never reopens the saved screen")
         assertNull(platform.reopenRoute)
     }
+
+    private enum class Busy { Writing, Committed, Confirming, InstallStep, ReopenStep }
+
+    private fun onEveryBusyInstall(check: suspend TestScope.(Busy, FakeUpdatePlatform, AppUpdater) -> Unit) = runTest {
+        for (busy in Busy.entries) {
+            val platform = when (busy) {
+                Busy.InstallStep -> tvThatAsksFor(UpdateSetting.InstallApps)
+                Busy.ReopenStep -> tvThatAsksFor(UpdateSetting.ReopenAfterUpdate)
+                else -> downloaded(1301)
+            }
+            if (busy == Busy.Writing) platform.installGate = CompletableDeferred()
+            val updater = updater(platform)
+            updater.foreground(false); advanceUntilIdle()
+            updater.install(); advanceUntilIdle()
+            if (busy == Busy.Confirming) platform.askConfirmation()
+            check(busy, platform, updater)
+        }
+    }
+
+    private fun FakeUpdatePlatform.publish(code: Long) { feed = feedJson(code); now += hour }
+
+    private fun assertUntouched(busy: Busy, before: UpdateStatus, platform: FakeUpdatePlatform, updater: AppUpdater) {
+        assertEquals(before, updater.state.value.status, "$busy keeps its screen")
+        assertTrue(1301L in platform.verified, "$busy keeps its file")
+    }
+
+    @Test fun aNewerBuildNeverTakesTheScreenOrTheFileOfAnInstall() = onEveryBusyInstall { busy, platform, updater ->
+        val before = updater.state.value.status
+        val triggers = listOf<Pair<String, () -> Unit>>("hourly" to { updater.playingChanged(false) },
+            "connection" to updater::connectionChanged, "by hand" to updater::checkNow)
+        for ((_, trigger) in triggers) {
+            platform.publish(1302)
+            trigger(); advanceUntilIdle()
+            assertUntouched(busy, before, platform, updater)
+        }
+        if (busy != Busy.Confirming) {
+            platform.publish(1302)
+            updater.foreground(false); advanceUntilIdle()
+            assertUntouched(busy, before, platform, updater)
+        }
+    }
+
+    @Test fun aServerThatTakesTheBuildBackLeavesTheInstallAlone() = onEveryBusyInstall { busy, platform, updater ->
+        val before = updater.state.value.status
+        platform.publish(1300)
+        updater.connectionChanged(); advanceUntilIdle()
+        assertUntouched(busy, before, platform, updater)
+    }
+
+    @Test fun aLostSessionLeavesTheInstallAlone() = runTest {
+        val platform = downloaded(1301).apply { installGate = CompletableDeferred() }
+        var origin: String? = "https://viptv.example"
+        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        val before = updater.state.value.status
+        origin = null
+        updater.connectionChanged(); advanceUntilIdle()
+        assertUntouched(Busy.Writing, before, platform, updater)
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        assertEquals(UpdateStatus.NoServer, updater.state.value.status, "Dropped once the install is over")
+        assertTrue(platform.verified.isEmpty())
+    }
+
+    @Test fun aCheckThatWasRunningWhenTheInstallStartedLeavesItAlone() = runTest {
+        val platform = downloaded(1301).apply { installGate = CompletableDeferred() }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        platform.publish(1302)
+        platform.fetchGate = CompletableDeferred()
+        updater.foreground(false); runCurrent()
+        updater.install(); advanceUntilIdle()
+        val before = updater.state.value.status
+        platform.fetchGate!!.complete(Unit); advanceUntilIdle()
+        assertUntouched(Busy.Writing, before, platform, updater)
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        assertEquals(1302, assertIs<UpdateStatus.Available>(updater.state.value.status).feed.versionCode)
+    }
+
+    @Test fun theNewerBuildIsOfferedAtOnceWhenTheInstallEnds() = onEveryBusyInstall { busy, platform, updater ->
+        platform.publish(1302)
+        updater.connectionChanged(); advanceUntilIdle()
+        assertEquals(1301, (updater.state.value.status as? UpdateStatus.Installing)?.feed?.versionCode ?: updater.step().feed.versionCode)
+        when (busy) {
+            Busy.Writing, Busy.Committed -> platform.installResult!!(InstallResult.Failed)
+            Busy.Confirming -> platform.installResult!!(InstallResult.Cancelled)
+            Busy.InstallStep, Busy.ReopenStep -> updater.later()
+        }
+        advanceUntilIdle()
+        val offered = assertIs<UpdateStatus.Available>(updater.state.value.status, "$busy")
+        assertEquals(1302, offered.feed.versionCode)
+        assertTrue(showUpdatePrompt(offered, true, updater.state.value.snoozed), "$busy: Later was for the older build")
+        assertFalse(1301L in platform.verified, "The older file goes with the offer")
+    }
+
+    @Test fun theNewerBuildIsOfferedRightAfterTheInstallRestartedTheApp() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.publish(1302)
+        updater.connectionChanged(); advanceUntilIdle()
+        platform.installedVersionCode = 1301
+        val updated = updater(platform)
+        updated.connectionChanged(); advanceUntilIdle()
+        assertEquals(1302, assertIs<UpdateStatus.Available>(updated.state.value.status).feed.versionCode)
+    }
+
+    @Test fun anInstallWithNothingNewerEndsAsBefore() = onEveryBusyInstall { busy, platform, updater ->
+        val fetched = platform.fetched.size
+        if (busy == Busy.InstallStep || busy == Busy.ReopenStep) updater.later() else platform.installResult!!(InstallResult.Cancelled)
+        advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status, "$busy")
+        assertEquals(fetched, platform.fetched.size, "No check was put off, so none runs")
+    }
+
+    @Test fun aColdStartKeepsTheVerifiedDownload() = runTest {
+        val platform = downloaded(1301)
+        var origin: String? = null
+        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        updater.playingChanged(false); advanceUntilIdle()
+        origin = "https://viptv.example"
+        updater.connectionChanged(); advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status, "The session is restored after the first frame")
+    }
 }
