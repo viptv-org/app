@@ -54,14 +54,14 @@ class CatalogRowSeeAllTest {
         assertNull(home.rowSeeAll(row(HomeBrowseAction(HomeBrowseTarget.LIBRARY, list.query))), "a row that opens another page")
     }
 
-    @Test fun aRowStopsAtSixtyTitlesAndThenOffersTheRest() = CatalogHomeApp(CatalogServer(listOf(movies))).use { app ->
+    @Test fun aRowStopsAtSixtyTitlesAndThenOffersTheRest() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies))).use { app ->
         app.loadRow(movies)
         assertEquals((1..60).map { "Popular Movies $it" }, app.titles(movies))
         assertEquals(listOf("1:movie:top@12", "1:movie:top@36"), app.server.pages.toList(), "nothing past the limit is read")
         assertTrue(app.seeAll(movies) != null, "the rest is one press away")
     }
 
-    @Test fun aRowThatHoldsItsWholeListHasNothingMoreToOffer() = CatalogHomeApp(CatalogServer(listOf(short, series))).use { app ->
+    @Test fun aRowThatHoldsItsWholeListHasNothingMoreToOffer() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(short, series))).use { app ->
         assertNotNull(app.seeAll(short), "more is still coming")
         app.loadRow(short); app.loadRow(series)
         assertEquals(30, app.titles(short).size)
@@ -74,7 +74,7 @@ class CatalogRowSeeAllTest {
     }
 
     @Test fun aServerThatNeverSaysThereIsMoreStillGetsTheCardAndTheLink() =
-        CatalogHomeApp(CatalogServer(listOf(movies, series), cursors = false), 1280, 900, desktopChrome = true).use { app ->
+        CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies, series), cursors = false), 1280, 900, desktopChrome = true).use { app ->
             app.frames(20)
             assertEquals(2, app.headingLinks().size, "both headings carry the link")
             app.scrollToEnd(movies)
@@ -82,7 +82,7 @@ class CatalogRowSeeAllTest {
             assertEquals(emptyList(), app.server.pages.toList(), "a row without a cursor reads nothing more")
         }
 
-    @Test fun placeholdersHoldTheEndOfTheRowUntilNothingMoreIsComing() = CatalogHomeApp(CatalogServer(listOf(movies))).use { app ->
+    @Test fun placeholdersHoldTheEndOfTheRowUntilNothingMoreIsComing() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies))).use { app ->
         app.frames(20)
         assertEquals(1, app.headingLinks().size, "the heading link is there as soon as the row is")
         app.server.hold = CompletableDeferred()
@@ -97,7 +97,7 @@ class CatalogRowSeeAllTest {
     }
 
     @Test fun aFailedPageOffersARetryAndTheWholeList() {
-        for (television in listOf(false, true)) CatalogHomeApp(CatalogServer(listOf(movies)).apply { failing = { it == 12 } },
+        for (television in listOf(false, true)) CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies)).apply { failing = { it == 12 } },
             if (television) 960 else 1280, if (television) 540 else 900, television = television).use { app ->
             app.frames(20)
             app.until("the failure") { app.scrollToEnd(movies); movies.row in app.state.homeRowErrors }
@@ -107,7 +107,7 @@ class CatalogRowSeeAllTest {
         }
     }
 
-    @Test fun theListOpensInTheSameFrameAsThePress() = CatalogHomeApp(CatalogServer(listOf(series, movies, sameName))).use { app ->
+    @Test fun theListOpensInTheSameFrameAsThePress() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(series, movies, sameName))).use { app ->
         app.clock.act { app.controller.navigate(Screen.Series) }
         app.opened(series)
         app.clock.act { app.controller.navigateBack() }
@@ -127,7 +127,7 @@ class CatalogRowSeeAllTest {
         assertEquals(movies.title, app.state.browseControls?.selectedCatalog(app.state.browseQuery)?.title, "the filter bar has the list chosen")
     }
 
-    @Test fun twoAddonsWithTheSameCatalogNameOpenTheirOwnList() = CatalogHomeApp(CatalogServer(listOf(movies, sameName))).use { app ->
+    @Test fun twoAddonsWithTheSameCatalogNameOpenTheirOwnList() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies, sameName))).use { app ->
         for (list in listOf(sameName, movies, sameName)) {
             app.server.pages.clear()
             app.clock.act { app.seeAll(list)!!.let { app.controller.navigate(it.screen, browse = it.browse) } }
@@ -143,8 +143,8 @@ class CatalogRowSeeAllTest {
         }
     }
 
-    @Test fun anOpenedListStartsAtItsTop() = CatalogHomeApp(CatalogServer(listOf(movies, sameName))).use { app ->
-        fun CatalogList.startsOnScreen() = app.nodes().any { app.label(it).startsWith("$names 1 ") || app.label(it) == "$names 1" }
+    @Test fun anOpenedListStartsAtItsTop() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies, sameName))).use { app ->
+        fun CatalogList.startsOnScreen() = app.nodes().any { app.label(it).startsWith("$title 1 ") || app.label(it) == "$title 1" }
         app.clock.act { app.controller.navigate(Screen.Movies) }
         app.opened(movies)
         app.until("a scrolled page") {
@@ -160,7 +160,7 @@ class CatalogRowSeeAllTest {
         assertTrue(sameName.startsOnScreen(), "the first title is on screen: ${app.nodes().map(app::label)}")
     }
 
-    @Test fun aPageLeftEarlierComesBackWithItsOwnList() = CatalogHomeApp(CatalogServer(listOf(movies, sameName))).use { app ->
+    @Test fun aPageLeftEarlierComesBackWithItsOwnList() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies, sameName))).use { app ->
         app.clock.act { app.controller.navigate(Screen.Movies) }
         app.opened(movies)
         app.clock.act { app.controller.navigate(Screen.Home) }
@@ -181,7 +181,7 @@ class CatalogRowSeeAllTest {
     @TestTimeout(180)
     @Test fun tvReachesTheCardWithTheRemoteAndBackLandsOnIt() {
         val hero = Card(MediaIdentity("hero", "movie", emptyList()), provider_id = "addon:1", title = "Harbour", badges = emptyList())
-        for (featured in listOf(null, hero)) CatalogHomeApp(CatalogServer(listOf(series, movies)).apply { this.hero = featured },
+        for (featured in listOf(null, hero)) CatalogHomeApp(deterministicImages, CatalogServer(listOf(series, movies)).apply { this.hero = featured },
             960, 540, television = true).use { app ->
             app.frames(20)
             for (list in listOf(series, movies)) app.until("focus on ${list.title}") {
@@ -209,7 +209,7 @@ class CatalogRowSeeAllTest {
     }
 
     @TestTimeout(180)
-    @Test fun tvRetryAtTheEndOfARowKeepsFocusInTheRow() = CatalogHomeApp(CatalogServer(listOf(movies)).apply { failing = { it == 12 } },
+    @Test fun tvRetryAtTheEndOfARowKeepsFocusInTheRow() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies)).apply { failing = { it == 12 } },
         960, 540, television = true).use { app ->
         app.frames(20)
         app.until("focus on the row") {
@@ -229,7 +229,8 @@ class CatalogRowSeeAllTest {
         app.until("focus on a title of the row") { app.focused().any { it.contains("Popular Movies") } }
     }
 
-    @Test fun theWebAddressKeepsTheOpenedList() = CatalogHomeApp(CatalogServer(listOf(movies, sameName)), 1280, 900, browser = true).use { app ->
+    @Test fun theWebAddressKeepsTheOpenedList() = CatalogHomeApp(deterministicImages, CatalogServer(listOf(movies, sameName)),
+        1280, 900, browser = true).use { app ->
         val back = GlobalBack(app.controller)
         val tab = FakeBrowserTab()
         val history = BrowserBackHistory(tab, NavigationEventDispatcher(), app.clock.scope, { back.canGoBack(app.state) }, { back.canGoForward(app.state) },
@@ -249,7 +250,7 @@ class CatalogRowSeeAllTest {
         app.opened(movies); changed()
         assertEquals("/movies", tab.address, "the page's usual list needs no address of its own")
 
-        CatalogHomeApp(app.server, 1280, 900, browser = true).use { reloaded ->
+        CatalogHomeApp(deterministicImages, app.server, 1280, 900, browser = true).use { reloaded ->
             reloaded.clock.act { reloaded.controller.openWebLocation(WebRoutes.parse(address.substringBefore('?'), address.substringAfter('?'))) }
             reloaded.opened(sameName)
             assertEquals(Screen.Movies, reloaded.state.screen)

@@ -53,44 +53,41 @@ import org.viptv.engine.wire.CatalogPage
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-internal class CatalogList(val addon: Long, val type: String, val catalog: String, val title: String, val size: Int, val names: String = title,
-    val genre: String? = null) {
+internal class CatalogList(val addon: Long, val type: String, val catalog: String, val title: String, val size: Int) {
     val row = "addon:$addon:$type:$catalog"
 }
 
-// Sends each list in pages of 24, like the server's Home rows and /api/discover.
-internal class CatalogServer(val lists: List<CatalogList>, private val cursors: Boolean = true, private val sent: Int = 12,
-    private val art: (Int) -> String? = { null },
-    private val name: (CatalogList, Int) -> String = { list, index -> if (index < 0) "${list.names} Arrival ${-index}" else "${list.names} ${index + 1}" }) {
+private const val HOME_TITLES = 12
+private const val PAGE_TITLES = 24
+
+internal class CatalogServer(private val lists: List<CatalogList>, private val cursors: Boolean = true) {
     val pages = EngineRequests<String>()
-    val sentRows = lists.associate { it.row to sent }.toMutableMap()
     var hold: CompletableDeferred<Unit>? = null
     var failing: (skip: Int) -> Boolean = { false }
     var inserted = 0
     var hero: Card? = null
 
-    fun card(list: CatalogList, index: Int) = Card(MediaIdentity("${list.addon}-${list.catalog}-$index", list.type, emptyList()),
-        provider_id = "addon:${list.addon}", title = name(list, index), subtitle = if (list.type == "series") "Series" else "Movie",
-        poster = art(index + list.catalog.length), badges = emptyList())
+    private fun card(list: CatalogList, index: Int) = Card(MediaIdentity("${list.addon}-${list.catalog}-$index", list.type, emptyList()),
+        provider_id = "addon:${list.addon}", title = if (index < 0) "${list.title} Arrival ${-index}" else "${list.title} ${index + 1}",
+        badges = emptyList())
 
     private fun cards(list: CatalogList, from: Int, count: Int) =
         (from - inserted until list.size).take(count).map { card(list, it) }
 
     private fun query(list: CatalogList) = listOf(QueryValue("type", listOf(list.type)), QueryValue("catalog", listOf(list.catalog)),
-        QueryValue("addon_id", listOf("${list.addon}"))) + listOfNotNull(list.genre?.let { QueryValue("genre", listOf(it)) })
+        QueryValue("addon_id", listOf("${list.addon}")))
 
-    fun home(revision: Long = 1) = HomeSnapshot(Scope("viptv:remote", "account", "1", 1), revision, rows = lists.map { list ->
-        val count = sentRows.getValue(list.row)
+    private fun home() = HomeSnapshot(Scope("viptv:remote", "account", "1", 1), 1, rows = lists.map { list ->
         HomeRow(browse = HomeBrowseAction(HomeBrowseTarget.DISCOVER, query(list)), id = list.row, title = list.title,
-            provider_id = "addon:${list.addon}", state = RowState.READY, cards = cards(list, 0, count),
-            next_cursor = "$count".takeIf { cursors && count < list.size + inserted })
+            provider_id = "addon:${list.addon}", state = RowState.READY, cards = cards(list, 0, HOME_TITLES),
+            next_cursor = "$HOME_TITLES".takeIf { cursors && HOME_TITLES < list.size + inserted })
     }, complete = true, featured = listOfNotNull(hero))
 
     private val genres = listOf("Adventure", "Comedy", "Drama", "Mystery").map { Choice(it, it) }
 
-    fun controls(type: String) = FeatureAvailability("Available").let { available ->
+    private fun controls(type: String) = FeatureAvailability("Available").let { available ->
         DiscoveryControls("stremio", listOf("movie", "series"), emptyList(), lists.filter { it.type == type }.map { list ->
-            DiscoveryCatalog(list.catalog, list.names, list.type, "addon:${list.addon}", list.addon,
+            DiscoveryCatalog(list.catalog, list.title, list.type, "addon:${list.addon}", list.addon,
                 listOf(QueryControl("genre", "Genre", ControlKind.SINGLECHOICE, false, genres)), "Add-on ${list.addon}", list.title)
         }, discovery = available, search = available, filters = available, calendar = available)
     }
@@ -122,9 +119,9 @@ internal class CatalogServer(val lists: List<CatalogList>, private val cursors: 
                     (parameters["addon_id"] == null || "${it.addon}" == parameters["addon_id"]) }
                 if (failing(skip)) json("""{"error":"The add-on did not answer."}""", HttpStatusCode.BadGateway)
                 else {
-                    val end = skip + 24
+                    val end = skip + PAGE_TITLES
                     val more = end < list.size + inserted
-                    json(Json.encodeToString(CatalogPage(cards = cards(list, skip, 24),
+                    json(Json.encodeToString(CatalogPage(cards = cards(list, skip, PAGE_TITLES),
                         next_cursor = "$end".takeIf { more }, complete = !more)))
                 }
             }
@@ -137,30 +134,32 @@ internal class CatalogServer(val lists: List<CatalogList>, private val cursors: 
 }
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class, DelicateCoilApi::class)
-internal class CatalogHomeApp(val server: CatalogServer, width: Int = 390, height: Int = 844, density: Float = 1f,
-    private val television: Boolean = false, desktopChrome: Boolean = false, browser: Boolean = false) : AutoCloseable {
+internal class CatalogHomeApp(images: DeterministicImageLoaderRule, val server: CatalogServer, width: Int = 390, height: Int = 844,
+    television: Boolean = false, desktopChrome: Boolean = false, browser: Boolean = false) : AutoCloseable {
     val clock = ControllerClock()
-    val remote = RemoteConnection("https://watch.example", NoSession, clock.server { server.answer(this, it) }, browserMode = false)
+    private val remote = RemoteConnection("https://watch.example", NoSession, clock.server { server.answer(this, it) }, browserMode = false)
     val controller = ApplicationController(clock.scope, NoSession)
     val state get() = controller.state.value
     private var previousLoader: ImageLoader? = null
     private var appLoader: ImageLoader? = null
     private var focusManager: FocusManager? = null
     private var frame = 0L
-    val scene: ImageComposeScene
+    private val scene: ImageComposeScene
 
     init {
+        requireUiThread()
         controller.capability = { clock.away { deviceCapability() } }
         val boot = clock.act { remote.bootstrap() }
         controller.connection = remote
         controller.accept(boot)
         clock.settle()
-        scene = uiScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
+        scene = uiScene(width, height, Density(1f)) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             focusManager = LocalFocusManager.current
             Box(Modifier.fillMaxSize().background(Palette.background)) {
-                App(television = television, browser = browser, desktopChrome = desktopChrome, providedController = controller, manageControllerLifecycle = false)
+                App(television = television, browser = browser, desktopChrome = desktopChrome, providedController = controller,
+                    manageControllerLifecycle = false)
             }
             appLoader = SingletonImageLoader.get(context)
         }
@@ -197,17 +196,10 @@ internal class CatalogHomeApp(val server: CatalogServer, width: Int = 390, heigh
         frames(frames)
     }
 
-    fun tap(text: String, frames: Int = 1) {
-        val node = nodes().filter { it.config.contains(SemanticsActions.OnClick) && label(it) == text }.minByOrNull { it.boundsInRoot.top }
-        check(requireNotNull(node) { "'$text' is not on screen: ${nodes().map(::label).filter(String::isNotBlank)}" }
-            .config[SemanticsActions.OnClick].action?.invoke() == true)
-        frames(frames)
-    }
-
     fun headingLinks() = nodes().filter { it.config.contains(SemanticsActions.OnClick) && label(it) == "See all" }
         .sortedBy { it.boundsInRoot.top }.map { it.config[SemanticsActions.OnClick].action!! }
 
-    fun rowNode(list: CatalogList): SemanticsNode {
+    private fun rowNode(list: CatalogList): SemanticsNode {
         val heading = nodes().filter { label(it) == list.title }.minOf { it.boundsInRoot.top }
         return nodes().filter { it.config.contains(SemanticsProperties.HorizontalScrollAxisRange) && it.boundsInRoot.top >= heading }
             .minBy { it.boundsInRoot.top }
