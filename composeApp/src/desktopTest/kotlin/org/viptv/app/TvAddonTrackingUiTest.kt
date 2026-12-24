@@ -72,7 +72,7 @@ class TvAddonTrackingUiTest {
             "addon:4" to status(AddonTrackingState.NativeOverlapPaused),
         )
         val scene = tvScene { scale ->
-            TvAddonSettings(
+            TvAddonSettingsFixture(
                 addons = addons,
                 enabled = setOf("addon:1", "addon:2", "addon:3", "addon:4"),
                 local = false,

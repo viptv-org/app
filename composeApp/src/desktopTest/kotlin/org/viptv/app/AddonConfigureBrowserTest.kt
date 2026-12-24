@@ -9,7 +9,6 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.*
 import org.junit.Rule
 import org.viptv.app.connection.*
-import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.*
 import org.viptv.engine.wire.Capability
@@ -78,7 +77,7 @@ class AddonConfigureBrowserTest {
         val addons = (1..3).map { IntegrationConnection("addon:$it", "stremio", "1", null, "Fixture $it", true, 1, listOf(Capability.DISCOVERY)) }
         val scene = surface.scene(deterministicImages) {
             surface.Themed {
-                AddonSettings(false, addons, addons.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
+                AddonSettingsFixture(false, addons, addons.map { it.id }.toSet(), false, null, null, {}, { _, _ -> }, {},
                     managementAvailable = true, configurableAddons = setOf("addon:2"), configureFailure = failure?.let { "addon:2" to it })
             }
         }

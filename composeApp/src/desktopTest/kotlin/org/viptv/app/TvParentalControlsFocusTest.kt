@@ -19,7 +19,6 @@ import org.viptv.app.connection.ParentProfileControls
 import org.viptv.app.connection.ParentTitlesState
 import org.viptv.app.features.settings.ParentTitlesSettings
 import org.viptv.app.features.settings.TvParentControlsSettings
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.theme.Palette
@@ -41,7 +40,7 @@ class TvParentalControlsFocusTest {
         var focusManager: FocusManager? = null
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvSettingsScreen(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
+                TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
                     initialSection = TvSettingsSection.Parental,
                     parental = { first, sidebar, scale -> TvParentControlsSettings(snapshot, controls, false, null, null, 0,
@@ -70,7 +69,7 @@ class TvParentalControlsFocusTest {
         var focusManager: FocusManager? = null
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvSettingsScreen(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
+                TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
                     initialSection = TvSettingsSection.Parental,
                     parental = { first, sidebar, scale -> TvParentControlsSettings(snapshot, controls, false, null, null, 0,
@@ -99,7 +98,7 @@ class TvParentalControlsFocusTest {
         var focusManager: FocusManager? = null
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvSettingsScreen(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
+                TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
                     initialSection = TvSettingsSection.Parental,
                     parental = { first, sidebar, scale ->

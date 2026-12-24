@@ -12,7 +12,6 @@ import org.viptv.app.features.entry.ConnectScreen
 import org.viptv.app.features.entry.passkeyOnlyTvMessage
 import org.viptv.app.features.entry.useYourPhoneLabel
 import org.viptv.app.features.settings.TvAccountInfo
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
@@ -24,7 +23,7 @@ class TvPasskeyFollowupsUiTest {
     @Test fun tvAccountSecurityShowsPasswordOffReadOnlyWhenPasskeyOnlyIsOn() {
         val scene = Surfaces.tv.scene(deterministicImages) {
             Surfaces.tv.Themed {
-                TvSettingsScreen(
+                TvSettingsFixture(
                     local = false,
                     addons = emptyList(),
                     enabled = emptySet(),

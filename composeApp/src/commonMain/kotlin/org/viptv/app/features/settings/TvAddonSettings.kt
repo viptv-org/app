@@ -37,8 +37,10 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.requestFocusWhenPlaced
@@ -54,13 +56,13 @@ import org.viptv.engine.wire.IntegrationConnection
 @Composable
 internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<String>, local: Boolean, busy: Boolean,
     scale: Float, initial: FocusRequester, sidebar: FocusRequester, info: Map<String, TvAddonInfo>, toggle: (String, Boolean) -> Unit,
-    install: () -> Unit, placeholderQr: Boolean = false, manage: Boolean = true, logos: Map<String, String> = emptyMap(),
-    initialAddonId: String? = null, configurableAddons: Set<String> = emptySet(), configure: (String) -> Unit = {},
-    addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissConfigure: () -> Unit = {},
-    remove: (String) -> Unit = {}, profileChanges: Boolean = manage, reorder: ((List<String>) -> Unit)? = null,
-    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus> = emptyMap(),
-    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
-    retryTrackingConsent: ((String) -> Unit)? = null) {
+    install: () -> Unit, placeholderQr: Boolean, loaded: Boolean, error: String?, manage: Boolean, logos: Map<String, String>,
+    initialAddonId: String?, configurableAddons: Set<String>, configure: (String) -> Unit,
+    addonConfigure: org.viptv.app.state.AddonConfigureRequest?, dismissConfigure: () -> Unit,
+    remove: (String) -> Unit, profileChanges: Boolean, reorder: ((List<String>) -> Unit)?,
+    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus>,
+    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)?,
+    retryTrackingConsent: ((String) -> Unit)?) {
     var query by remember { mutableStateOf("") }
     var provides by remember { mutableStateOf<AddonProvides?>(null) }
     var searching by remember { mutableStateOf(false) }
@@ -77,6 +79,10 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
     LaunchedEffect(targetRow) { if (targetRow >= 0) listState.scrollToItem(targetRow) }
+    val loading = !loaded && error == null && addons.isEmpty()
+    var onAdd by remember { mutableStateOf(false) }
+    TvFocusAfterAnswer(loading, waiting = loading, first = initial, section = sidebar, replaced = onAdd && targetRow < 0,
+        opensPage = targetRow < 0) { listState.scrollToItem(0) }
     val movedRow = shown.indexOfFirst { it.id == moved }
     LaunchedEffect(movedRow) {
         if (movedRow >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == movedRow && it.offset >= 0 }) listState.animateScrollToItem(movedRow)
@@ -102,6 +108,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         TvSettingsHeading("Add-ons", scale)
+        error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp) }
         if (addons.isNotEmpty()) TvAddonFilterChips(Modifier.width(760.dp * scale), addons.size, query, provides, counts, searchChip, sidebar,
             searching, scale, startSearch = { searching = true }, select = { provides = it }, clear = clear)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
@@ -150,13 +157,17 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                             }
                         }
                     }
+                    if (loading) item(key = "loading") {
+                        ListRowSkeleton(Modifier.padding(horizontal = 24.dp * scale, vertical = 16.dp * scale), rows = 3,
+                            artwork = 60.dp * scale, artworkRatio = 1f, gap = 44.dp * scale, scale = scale)
+                    }
                     if (addons.isNotEmpty() && shown.isEmpty()) item(key = "no-matches") {
                         Text("No add-ons match.", Modifier.padding(horizontal = 24.dp * scale), fontSize = (22 * scale).sp, color = Palette.secondary)
                     }
                     item(key = "add") { if (manage) TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale)
                         .focusProperties { left = sidebar; down = FocusRequester.Cancel; if (addons.isEmpty()) up = FocusRequester.Cancel }
-                        .then(if (shown.isEmpty()) Modifier.focusRequester(initial) else Modifier), scale, ring = false,
-                        enabled = !busy, keepFocus = true, activate = { install() }, arrangement = Arrangement.Start,
+                        .then(if (shown.isEmpty() && !loading) Modifier.focusRequester(initial) else Modifier), scale, ring = false,
+                        enabled = !busy, keepFocus = true, onFocusedChanged = { onAdd = it }, activate = { install() }, arrangement = Arrangement.Start,
                         contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Box(Modifier.size(60.dp * scale).background(it.copy(alpha = 0.1f), RoundedCornerShape(14.dp * scale)), contentAlignment = Alignment.Center) {
                             Icon(Lucide.Plus, "Add an add-on", Modifier.size(30.dp * scale), it)
