@@ -52,6 +52,7 @@ class ServerArtworkTest {
     private class Viewer : AutoCloseable {
         val clock = ControllerClock()
         var lateRow: CompletableDeferred<Unit>? = null
+        var newBoot: CompletableDeferred<Unit>? = null
         val controller = ApplicationController(clock.scope, NoSession, remoteFactory = { origin, store ->
             RemoteConnection(origin, store, clock.server { answer(this, origin, it) }, browserMode = false, preferV4 = true)
         })
@@ -64,18 +65,10 @@ class ServerArtworkTest {
 
         private suspend fun answer(scope: MockRequestHandleScope, origin: String, request: HttpRequestData): HttpResponseData = with(scope) {
             when (request.url.encodedPath) {
-                "/api/v4/boot" -> json(buildJsonObject {
-                    put("contract_version", 4)
-                    putJsonObject("identity") {
-                        put("profiles", JsonArray(listOf(buildJsonObject { put("id", "12"); put("name", "Preview") })))
-                        put("profile_id", "12")
-                    }
-                    put("revisions", revisions); putJsonArray("origins") {}; putJsonArray("saved_ids") {}
-                    putJsonObject("home_shell") {
-                        put("scope", Json.encodeToJsonElement(Scope("server", "owner", "12", 1))); put("revision", 1); put("complete", true)
-                        putJsonArray("featured") {}; put("rows", JsonArray(listOf(row(origin, "ferry")))); put("next_row_offset", 1)
-                    }
-                })
+                "/api/v4/boot" -> {
+                    if (origin == NEW) newBoot?.await()
+                    json(boot(origin))
+                }
                 "/api/v4/profiles/12/home/rows" -> {
                     if (origin == OLD) lateRow?.await()
                     json(buildJsonObject {
@@ -84,6 +77,19 @@ class ServerArtworkTest {
                     })
                 }
                 else -> json(JsonObject(emptyMap()), HttpStatusCode.NotFound)
+            }
+        }
+
+        private fun boot(origin: String) = buildJsonObject {
+            put("contract_version", 4)
+            putJsonObject("identity") {
+                put("profiles", JsonArray(listOf(buildJsonObject { put("id", "12"); put("name", "Preview") })))
+                put("profile_id", "12")
+            }
+            put("revisions", revisions); putJsonArray("origins") {}; putJsonArray("saved_ids") {}
+            putJsonObject("home_shell") {
+                put("scope", Json.encodeToJsonElement(Scope("server", "owner", "12", 1))); put("revision", 1); put("complete", true)
+                putJsonArray("featured") {}; put("rows", JsonArray(listOf(row(origin, "ferry")))); put("next_row_offset", 1)
             }
         }
 
@@ -116,9 +122,11 @@ class ServerArtworkTest {
 
         app.does { changeServer() }
         assertEquals(pictures(OLD, "ferry", "still"), app.offered(listOf(card)), "the background is forgotten, and so is the 404 of the still")
-        app.lateRow!!.complete(Unit); app.clock.settle()
+        app.newBoot = CompletableDeferred()
         app.signIn(NEW)
-        assertEquals(everyNewPicture, app.offered(), "a late answer of the old server teaches the new one nothing")
+        app.lateRow!!.complete(Unit); app.clock.settle()
+        app.newBoot!!.complete(Unit); app.clock.settle()
+        assertEquals(everyNewPicture, app.offered(), "an old answer that arrives during the sign-in teaches the new server nothing")
     }
 
     @Test fun afterSigningOutNoCardOffersThePicturesOfTheOldServer() = Viewer().use { app ->
