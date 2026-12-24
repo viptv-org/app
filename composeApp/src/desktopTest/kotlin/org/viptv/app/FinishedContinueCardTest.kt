@@ -9,16 +9,14 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.compose.LocalPlatformContext
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.*
@@ -33,6 +31,7 @@ import org.viptv.engine.wire.*
 import java.io.File
 import kotlin.test.*
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class, InternalComposeUiApi::class)
@@ -100,7 +99,7 @@ class FinishedContinueCardTest {
     private inner class Shell(val surface: Surface, val finished: Card = watched, downloaded: List<Card>? = null,
         unsent: List<OfflineProgress> = emptyList(), private val announced: NextEpisode? = null,
         private val answer: (String) -> Reply = { Reply(ContinuationStatus.NEXT, second) }) : AutoCloseable {
-        private val jobs = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val clock = ControllerClock()
         val asked = EngineRequests<String>()
         val searched = EngineRequests<String>()
         private val entry = ContinuationEntry(finished, PlaybackRecord(identity = finished.identity, provider_id = finished.provider_id,
@@ -124,11 +123,11 @@ class FinishedContinueCardTest {
         private fun MockRequestHandleScope.json(text: String, status: HttpStatusCode = HttpStatusCode.OK) =
             respond(text, status, headersOf(HttpHeaders.ContentType, "application/json"))
 
-        @Volatile private var unreachable = false
-        @Volatile var searchHeld: CompletableDeferred<Unit>? = null
-        @Volatile private var titleHeld: CompletableDeferred<Unit>? = null
+        private var unreachable = false
+        var searchHeld: CompletableDeferred<Unit>? = null
+        private var titleHeld: CompletableDeferred<Unit>? = null
         private val titleAsked = EngineRequests<String>()
-        private val client = HttpClient(MockEngine { request ->
+        private val client = clock.server { request ->
             if (unreachable) throw java.io.IOException("unreachable")
             val body by lazy { Json.parseToJsonElement((request.body as TextContent).text).jsonObject }
             when (val path = request.url.encodedPath) {
@@ -152,7 +151,7 @@ class FinishedContinueCardTest {
                 "/api/streams/job-1" -> json("""{"done":true,"events":[]}""")
                 else -> if (path.endsWith("/source-ranking")) json("""{"streams":[]}""") else json("""{"error":"not in this fixture"}""", HttpStatusCode.NotFound)
             }
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
         val network = MutableStateFlow(DownloadNetwork.Unmetered)
         private val engine = downloaded?.let { cards ->
@@ -161,30 +160,32 @@ class FinishedContinueCardTest {
                 state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = 1) }
             records.forEach { files.write(it.fileName, ByteArray(10)) }
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records, progress = unsent)))
-            DownloadEngine(files, client, network, jobs, clock = { FakeDownloads.NOW }, retryDelays = listOf(10), saveDelayMillis = 10)
+            DownloadEngine(files, client, network, clock.scope, clock = { FakeDownloads.NOW }, retryDelays = listOf(10), saveDelayMillis = 10)
         }
-        val controller = ApplicationController(jobs, Store(), downloads = engine)
+        val controller = ApplicationController(clock.scope, Store(), downloads = engine).also { it.capability = { clock.away { deviceCapability() } } }
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         private var frame = 0L
         val scene: ImageComposeScene
 
         init {
-            val boot = runBlocking { remote.bootstrap() }
-            controller.connection = remote
-            controller.accept(boot)
-            scene = ImageComposeScene(surface.width, surface.height, Density(1f)) {
+            clock.act {
+                val boot = remote.bootstrap()
+                controller.connection = remote
+                controller.accept(boot)
+            }
+            scene = uiScene(surface.width, surface.height) {
                 val context = LocalPlatformContext.current
                 remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
                 App(television = surface.television, desktopChrome = surface.desktop, providedController = controller, manageControllerLifecycle = false)
                 appLoader = SingletonImageLoader.get(context)
             }
-            if (surface.screen != Screen.Home) controller.navigate(surface.screen)
+            if (surface.screen != Screen.Home) clock.act { controller.navigate(surface.screen) }
             surface.segment?.let { label -> until("the $label segment") { clickable(label) != null }; click(label) }
             until("the finished card on $surface") { clickable(finished.title) != null && !controller.state.value.busy }
         }
 
-        fun frames(count: Int = 2) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 2) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
         private fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun labels(): List<String> = nodes().map { it.semanticsLabel() }
         private fun clickable(label: String) = nodes().firstOrNull {
@@ -194,38 +195,39 @@ class FinishedContinueCardTest {
         private fun click(label: String) =
             assertTrue(assertNotNull(clickable(label), "no '$label' on $surface: ${labels()}").config[SemanticsActions.OnClick].action?.invoke() == true)
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what on $surface: ${controller.state.value.summary()} ${labels()}" }
-                frames()
-            }
+            frame = scene.renderUntil(clock, from = frame, what = { "$what on $surface: ${state.summary()} ${labels()}" }, condition = condition)
         }
         fun showsPending() = nodes().any { PENDING_PLAYBACK_LABEL in it.semanticsLabel() || it.config.getOrNull(SemanticsProperties.StateDescription) == PENDING_PLAYBACK_LABEL }
         // A started player needs a desktop window, so nothing renders while it opens.
-        fun playing() = runBlocking { awaitState { state.playback != null } }
+        fun playing() = clock.until("playback on $surface") { state.playback != null }
+        fun answered() = clock.until("the answer to the press on $surface") { controller.continueJob?.isActive != true }
         fun press() = click(finished.title)
         fun choose(label: String) { until("the $label menu item") { clickable(label) != null }; click(label) }
         fun goOffline() {
-            unreachable = true
-            network.value = DownloadNetwork.None
-            controller.backendOutcome(false)
+            clock.act {
+                unreachable = true
+                network.value = DownloadNetwork.None
+                controller.backendOutcome(false)
+            }
             until("the app to notice it is offline") { controller.state.value.offline }
         }
         fun comeBack() {
-            unreachable = false
-            network.value = DownloadNetwork.Unmetered
-            controller.backendOutcome(true)
+            clock.act {
+                unreachable = false
+                network.value = DownloadNetwork.Unmetered
+                controller.backendOutcome(true)
+            }
             until("the app to notice it is back") { !controller.state.value.offline }
         }
         fun holdTitle() { titleHeld = CompletableDeferred() }
         fun releaseTitle() { titleHeld?.complete(Unit) }
         fun titleReads() = titleAsked.snapshot()
-        fun startsNothingFor(duration: Duration, why: String) = runBlocking {
-            val end = kotlin.time.TimeSource.Monotonic.markNow() + duration
-            while (!end.hasPassedNow()) {
+        fun startsNothingFor(duration: Duration, why: String) {
+            val end = clock.now + duration
+            while (clock.now < end) {
                 assertTrue(offered.isEmpty(), "$why: started ${offered}")
                 frames()
-                delay(2)
+                clock.pass(2.milliseconds)
             }
             assertTrue(offered.isEmpty(), "$why: started ${offered}")
         }
@@ -240,11 +242,12 @@ class FinishedContinueCardTest {
         fun save(name: String) {
             val dir = System.getenv("VIPTV_FINISHED_CARD_CAPTURE_DIR")?.let(::File) ?: return
             frames(30); dir.mkdirs()
-            scene.render(frame++ * 16_666_667L).use { image -> image.encodeToData()!!.use { File(dir, "$name-$surface.png").writeBytes(it.bytes) } }
+            scene.render(frame++ * FRAME_NANOS).use { image -> image.encodeToData()!!.use { File(dir, "$name-$surface.png").writeBytes(it.bytes) } }
+            pumpSceneEvents()
         }
 
         override fun close() {
-            scene.close(); controller.job?.cancel(); jobs.cancel(); remote.close()
+            scene.close(); clock.close(); remote.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }
@@ -355,9 +358,9 @@ class FinishedContinueCardTest {
         Shell(Surface.PhoneHome) { Reply(ContinuationStatus.NEXT, second, held = held) }.use { app ->
             app.press()
             app.until("the question to reach the server") { app.asked.size > 0 }
-            app.controller.navigate(Screen.Search)
+            app.clock.act { app.controller.navigate(Screen.Search) }
             held.complete(Unit)
-            runBlocking { app.controller.continueJob?.join() }
+            app.answered()
             assertEquals(Screen.Search, app.state.screen)
             assertEquals(emptyList(), app.offered)
             assertNull(app.state.pendingAction)
@@ -395,14 +398,14 @@ class FinishedContinueCardTest {
             app.goOffline()
             app.drawsWhy("on the first frame offline")
             app.press()
-            runBlocking { app.controller.continueJob?.join() }
+            app.answered()
             assertEquals(Screen.Details, app.state.screen)
             repeat(30) { app.drawsWhy("on frame ${it + 1} of Details") }
             app.showsDetailsOfTheFinishedEpisode("offline", null)
             app.save("offline-details")
             app.holdTitle()
             app.comeBack()
-            app.controller.retryDetails()
+            app.clock.act { app.controller.retryDetails() }
             app.until("the held title read") { app.titleReads().isNotEmpty() }
             app.startsNothingFor(1.seconds, "$surface, while the title's episodes load: the finished episode is not searched")
             app.releaseTitle()
@@ -446,7 +449,7 @@ class FinishedContinueCardTest {
 
     @Test fun aWatchedEpisodePlayedOnPurposeStillReplays() {
         Shell(Surface.PhoneHome, downloaded = listOf(first)).use { app ->
-            app.controller.playDownload(downloadId("1", first))
+            app.clock.act { app.controller.playDownload(downloadId("1", first)) }
             app.playing()
             assertEquals(first.identity, app.state.sourceTitle?.identity)
         }
