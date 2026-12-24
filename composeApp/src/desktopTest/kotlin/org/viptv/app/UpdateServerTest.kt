@@ -157,7 +157,6 @@ class UpdateServerTest {
     @Test fun aServerGivenUpForThisDeviceIsForgotten() = EntryApp(saved = true).use { h ->
         h.serverIsBack(only = ENTRY_SERVER)
         h.launch()
-        h.controller.savedKids = false
         h.controller.changeServer()
         h.controller.useLocal(h.database)
         h.clock.until("local mode") { h.state.localMode }
