@@ -29,6 +29,7 @@ import org.viptv.app.components.Checkbox
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.SAVE_AS_FILE_LABEL
 import org.viptv.app.components.SecureWindow
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.rememberRecoveryCodeSave
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerToggleable
@@ -50,7 +51,7 @@ internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, save
     LaunchedEffect(copiedAt) { if (copiedAt > 0) { frameDelay(2_000); copiedAt = 0 } }
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
-    Column(Modifier.fillMaxSize().focusRequester(keys).focusable().onPreviewKeyEvent { event ->
+    Column(Modifier.fillMaxSize().focusRequester(keys).getsFocusBack().focusable().onPreviewKeyEvent { event ->
             if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { done(); true } else false
         }.verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {

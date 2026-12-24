@@ -105,6 +105,10 @@ internal fun CoversScreen() {
 
 internal fun Modifier.getsFocusBack(): Modifier = this then FocusReturnElement
 
+// On touch a field that gets the focus back opens its keyboard.
+@Composable
+internal fun Modifier.fieldGetsFocusBack(): Modifier = if (LocalPointerHover.current) getsFocusBack() else this
+
 private data object FocusReturnElement : ModifierNodeElement<FocusReturnNode>() {
     override fun create() = FocusReturnNode()
     override fun update(node: FocusReturnNode) = Unit

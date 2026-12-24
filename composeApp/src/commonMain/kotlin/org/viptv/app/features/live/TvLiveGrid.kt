@@ -107,7 +107,7 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
     Box(modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused }.background(if (video == null) Color.Black else Color.Transparent)
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = resume, shape = shape)
         .onPreviewKeyEvent { event -> if (event.key in TvGuideOk) { if (event.type == KeyEventType.KeyDown) resume(); true } else false }
-        .focusable()) {
+        .getsFocusBack().focusable()) {
         video?.invoke(Modifier.fillMaxSize())
         val type = LocalLiveGuideType.current
         val tv = type == LiveGuideType.Tv

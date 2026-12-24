@@ -139,6 +139,7 @@ class ScreenCoverTest {
         val text get() = edit()[SemanticsProperties.EditableText].text
         val focused get() = field()?.hasFocus() == true
         fun focusField() = checkNotNull(edit()[SemanticsActions.RequestFocus].action)()
+        fun focusTitleBarField() = checkNotNull(fields().first().config[SemanticsActions.RequestFocus].action)()
         fun clickField() = checkNotNull(edit()[SemanticsActions.OnClick].action)()
         fun pickField(what: String) = until(what) { if (!focused) focusField(); focused && keyboard.sessions == 1 }
         fun type(value: String) = checkNotNull(edit()[SemanticsActions.SetText].action)(AnnotatedString(value))
@@ -202,6 +203,9 @@ class ScreenCoverTest {
         until("the page without $cover") { !shown() }
         settle()
         assertEquals("kept", text, "$layout: the field keeps its text after $cover")
+        val touch = layout == Layout.Phone || layout == Layout.Tablet
+        if (touch) assertBehind("$layout: the keyboard stays closed after $cover")
+        else if (layout != Layout.Browser && !titleBarInUse) assertTrue(focused, "$layout: the field has its focus back after $cover: ${holdingFocus()}")
         pickField("the field's keyboard after $cover")
         assertEquals("kept", text)
     }
@@ -315,16 +319,40 @@ class ScreenCoverTest {
         }
     }
 
-    @Test fun theDesktopTvRemoteClosesTheKeyboard() {
+    private fun desktopWithTv(): Page {
         val watch = WatchOnTvState(object : DeviceRecordStore {
             override fun read(): String? = null
             override fun write(value: String) = Unit
         })
         watch.addOrSelect(livingRoom)
-        val page = Page(Layout.Desktop) { CompositionLocalProvider(LocalWatchOnTv provides watch) { LiveDesktop(it.controller) } }
-        fun click(name: String) = checkNotNull(page.nodes().last { node -> node.config.contains(SemanticsActions.OnClick) &&
-            name in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.config[SemanticsActions.OnClick].action)()
-        page.covered("the TV remote", raise = { click("TV remote") }, lower = { click("Close remote") }, titleBarInUse = true) { page.described("Close remote") }
+        return Page(Layout.Desktop) { CompositionLocalProvider(LocalWatchOnTv provides watch) { LiveDesktop(it.controller) } }
+    }
+
+    private fun Page.click(name: String) = checkNotNull(nodes().last { node -> node.config.contains(SemanticsActions.OnClick) &&
+        name in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.config[SemanticsActions.OnClick].action)()
+
+    @Test fun theDesktopTvRemoteClosesTheKeyboard() {
+        val page = desktopWithTv()
+        page.covered("the TV remote", raise = { page.click("TV remote") }, lower = { page.click("Close remote") }, titleBarInUse = true) {
+            page.described("Close remote")
+        }
+    }
+
+    @Test fun theDesktopTvRemoteLeavesTheTitleBarItsFocus() = desktopWithTv().use { page ->
+        fun open() { page.click("TV remote"); page.until("the TV remote") { page.described("Close remote") }; page.settle() }
+        fun close() { page.click("Close remote"); page.until("the page") { !page.described("Close remote") }; page.settle() }
+        page.until("the page's field") { page.field() != null }
+        page.pickField("the field's keyboard")
+        open()
+        assertFalse(page.focused)
+        close()
+        assertTrue(page.focused, "the field has its focus back: ${page.holdingFocus()}")
+
+        open()
+        page.focusTitleBarField()
+        page.until("the title bar's search") { page.otherFieldFocused() }
+        close()
+        assertTrue(page.otherFieldFocused() && !page.focused, "the title bar's search keeps the focus: ${page.holdingFocus()}")
     }
 
     @Test fun theRemoteIsBackOnItsControlAfterTheUpdatingScreen() {

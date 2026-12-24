@@ -65,6 +65,18 @@ class ScreenCoverScanTest {
             assertTrue(Regex("""\bCoversScreen\(\)""").containsMatchIn(body(cover)), "$cover hides the page: call CoversScreen()")
     }
 
+    @Test fun everyFocusTargetOfAPageGetsTheFocusBack() {
+        val target = Regex("""(?<!getsFocusBack\(\))\.focus(?:able|Target)\(\)""")
+        val pages = (sources.getValue("commonMain") + sources.getValue("desktopMain")) - "AppUpdatingScreen.kt"
+        assertEquals(emptyList(), pages.filterValues { target.containsMatchIn(it) }.keys.sorted(),
+            "a cover takes this control's focus: put getsFocusBack() in front of it")
+        val field = Regex("""\b(?:Basic|Outlined)TextField\(""")
+        val fields = pages.mapValues { (_, text) -> field.findAll(text).count() }.filterValues { it > 0 }
+        assertTrue(fields.size >= 3, "found ${fields.keys}")
+        assertEquals(emptyMap(), fields.filter { (file, count) -> pages.getValue(file).split(".fieldGetsFocusBack()").size - 1 != count },
+            "a field on desktop gets the focus back, on touch it doesn't: call fieldGetsFocusBack()")
+    }
+
     @Test fun everyNativeWebInputStandsBehindACover() {
         val native = sources.getValue("wasmJsMain").filterValues { "HtmlElementView(" in it && """createElement("input")""" in it }
         assertTrue(native.size >= 3, "found ${native.keys}")
