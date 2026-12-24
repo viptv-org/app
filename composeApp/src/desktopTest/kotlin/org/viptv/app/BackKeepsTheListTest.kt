@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.ContinueWatchingHost.Companion.card
 import org.viptv.app.connection.BrowseQuery
@@ -236,7 +234,7 @@ class BackKeepsTheListTest {
         private var visiting by mutableStateOf(true)
         private var focusManager: FocusManager? = null
         private var frame = 0L
-        private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        private val scene = uiScene(layout.width, layout.height) {
             ViptvTheme(layout.television, pointer = layout.mouse) {
                 focusManager = LocalFocusManager.current
                 val routes = rememberSaveableStateHolder()
@@ -347,7 +345,7 @@ class BackKeepsTheListTest {
 
         fun comeBack(): List<String> {
             visiting = true
-            scene.render(frame++ * FRAME_NANOS).close()
+            scene.renderFrame(frame++ * FRAME_NANOS)
             val first = picture()
             frames(60)
             return first

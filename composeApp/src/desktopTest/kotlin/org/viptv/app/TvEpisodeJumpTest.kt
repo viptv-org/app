@@ -91,7 +91,7 @@ class TvEpisodeJumpTest {
             controller.connection = remote
             controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = PreviewData.profile.id,
                 profiles = PreviewData.profiles, home = PreviewData.home, preferences = PreferencesSnapshot())
-            scene = ImageComposeScene(1920, 1080, Density(1f)) {
+            scene = uiScene(1920, 1080, Density(1f)) {
                 val context = LocalPlatformContext.current
                 remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
                 App(television = true, providedController = controller, manageControllerLifecycle = false)

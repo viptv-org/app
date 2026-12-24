@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -186,12 +185,12 @@ class PhoneMessagesTest {
             }
         }
         for (message in playerMessages) for (size in layout.textSizes) {
-            val scene = ImageComposeScene(layout.width, layout.height, Density(1f, size)) {
+            val scene = uiScene(layout.width, layout.height, Density(1f, size)) {
                 ViptvTheme(false) { UserInputRoot({}) { Box(Modifier.fillMaxSize()) { message.page(layout.bars) } } }
             }
             try {
                 var frame = 0L
-                fun frames(count: Int) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
+                fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
                 frames(30)
                 outOfReach(message, (layout.height - layout.bottom).toFloat(), { scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced } }, ::frames)
                     .mapTo(broken) { "${message.name} at text $size: $it" }
