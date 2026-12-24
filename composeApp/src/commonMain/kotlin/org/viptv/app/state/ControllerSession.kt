@@ -53,7 +53,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
             null
         }
     }
-    if (!downloadEngine?.records().isNullOrEmpty()) {
+    if (downloadEngine?.holdsDownloads == true) {
         restoreOrGoOffline(operation, connect() ?: return@run)
         return@run
     }
@@ -595,6 +595,7 @@ private fun ApplicationController.startSnapshot(value: Bootstrap) {
 }
 
 private fun ApplicationController.adoptSnapshot(value: Bootstrap) {
+    followDownloadLimits()
     value.selected?.let { loadRecentSearches(it) }
     adoptContinuation(value.continuation)
     discardReplacedStremioImport()
