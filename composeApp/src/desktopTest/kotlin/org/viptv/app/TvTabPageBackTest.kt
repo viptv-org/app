@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
@@ -76,7 +77,7 @@ class TvTabPageBackTest {
     }
 
     class TabPage(val screen: Screen, val tab: String, val first: String, val top: (String) -> Boolean,
-        val dig: Page.() -> Unit, val content: @Composable () -> Unit)
+        val dig: Page.() -> Unit, val details: Regex? = null, val content: @Composable () -> Unit)
 
     private val pages = listOf(
         TabPage(Screen.Movies, "Movies", "Title 0", { it.isNotBlank() && "Title" !in it }, { repeat(6) { press(Key.DirectionDown) } }) {
@@ -85,10 +86,10 @@ class TvTabPageBackTest {
             TvBrowseScreen(cards, false, {}, controls = controls, query = query, screen = Screen.Series) },
         TabPage(Screen.Anime, "Anime", "Title 0", { it.isNotBlank() && "Title" !in it }, { repeat(6) { press(Key.DirectionDown) } }) {
             TvBrowseScreen(cards, false, {}, controls = controls, query = query, screen = Screen.Anime) },
-        TabPage(Screen.Live, "Live", "Channel 0", { it.startsWith("Group:") }, { repeat(45) { press(Key.DirectionDown, frames = 2) } }) {
+        TabPage(Screen.Live, "Live", "Channel 0", { it.startsWith("Group:") }, { repeat(45) { press(Key.DirectionDown, frames = 2) } }, Regex("\\d+ · (Channel \\d+)")) {
             TvLiveScreen(channels, 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, searchChanged = {})
         },
-        TabPage(Screen.Calendar, "Calendar", "Show 0", { it.isNotBlank() && "Show" !in it }, { repeat(14) { press(Key.DirectionDown) } }) {
+        TabPage(Screen.Calendar, "Calendar", "Show 0", { it.isNotBlank() && "Show" !in it }, { repeat(14) { press(Key.DirectionDown) } }, Regex("(Show \\d+)")) {
             TvCalendarScreen(PreviewTvCalendar.days, shows, {}, {}, controls = true)
         },
         TabPage(Screen.Library, "My List", "Title 0", { it.isNotBlank() && "Title" !in it }, { repeat(6) { press(Key.DirectionDown) } }) {
@@ -98,6 +99,35 @@ class TvTabPageBackTest {
 
     @Test fun backOnEveryTvTabPageClimbsToTheTopControlThenTheNavigation() {
         for (page in pages) Page(page).use { it.walk() }
+    }
+
+    @Test fun everyPageOpenedAgainFromTheNavigationLetsDownReachWhereItWasLeft() {
+        for (page in pages) Page(page).use { tv ->
+            tv.press(Key.DirectionDown); page.dig(tv); tv.frames(40)
+            val left = requireNotNull(tv.focusedEntry()) { "${page.tab}: the remote is on '${tv.focusedText()}'" }
+            tv.openAgainFromTheTab()
+            assertEquals(page.tab, tv.focusedText(), "${page.tab}: opening the page keeps the remote on its tab")
+            assertTrue(tv.shows(left), "${page.tab}: the page was left on $left")
+            if (page.details != null) assertEquals(left, tv.details(), "${page.tab}: the details beside the list")
+            var presses = 0
+            while (tv.focusedEntry() == null && presses++ < 4) tv.press(Key.DirectionDown)
+            assertEquals(left, tv.focusedEntry(), "${page.tab}: Down stopped on '${tv.focusedText()}'")
+            if (page.details != null) assertEquals(left, tv.details(), "${page.tab}: the details beside the focused entry")
+        }
+    }
+
+    @Test fun everyPageScrolledToItsTopByBackOpensThereAgain() {
+        for (page in pages) Page(page).use { tv ->
+            tv.press(Key.DirectionDown); page.dig(tv); tv.frames(40)
+            tv.press(Key.Back); tv.frames(30); tv.press(Key.Back)
+            assertEquals(page.tab, tv.focusedText(), "${page.tab}: Back twice climbs to the tab")
+            tv.openAgainFromTheTab()
+            assertTrue(tv.shows(page.first), "${page.tab}: the page was left at its top")
+            if (page.details != null) assertEquals(page.first, tv.details(), "${page.tab}: the details beside the list")
+            var presses = 0
+            while (tv.focusedEntry() == null && presses++ < 4) tv.press(Key.DirectionDown)
+            assertEquals(page.first, tv.focusedEntry(), "${page.tab}: Down stopped on '${tv.focusedText()}'")
+        }
     }
 
     private class LiveSource(all: List<LiveChannel>) {
@@ -193,20 +223,29 @@ class TvTabPageBackTest {
         private var frame = 0L
         private var back: (() -> Unit)? = null
         var leftPage = false
+        private var visiting by mutableStateOf(true)
         private val tabs = TvTabFocus { back = it }.also { it.chose(page.screen) }
         private val scene = surface.scene(deterministicImages) {
             surface.Themed {
                 focusManager = LocalFocusManager.current
+                val routes = rememberSaveableStateHolder()
                 CompositionLocalProvider(LocalTvTabFocus provides tabs) {
                     Column(Modifier.fillMaxSize().background(Palette.background)) {
                         TvNavigation(page.screen, null) {}
-                        Box(Modifier.weight(1f).fillMaxWidth()) { page.content() }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { if (visiting) routes.SaveableStateProvider("page") { page.content() } }
                     }
                 }
             }
         }.also { s -> repeat(40) { s.render(frame++ * 16_666_667L).close() } }
 
         fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun openAgainFromTheTab() {
+            visiting = false; frames()
+            tabs.tab.requestFocus(); tabs.chose(page.screen)
+            visiting = true; frames(60)
+        }
+        fun focusedEntry(): String? = Regex("(Title|Channel|Show) \\d+").find(focusedText())?.value
+        fun details(): String? = page.details?.let { named -> texts().firstNotNullOfOrNull { named.matchEntire(it)?.groupValues?.get(1) } }
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun text(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +

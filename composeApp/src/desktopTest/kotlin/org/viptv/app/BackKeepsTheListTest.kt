@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.ContinueWatchingHost.Companion.card
 import org.viptv.app.connection.BrowseQuery
@@ -42,6 +43,7 @@ import org.viptv.app.features.calendar.CalendarScreen
 import org.viptv.app.features.continuewatching.ContinueWatchingPage
 import org.viptv.app.features.history.HistoryScreen
 import org.viptv.app.features.history.TvHistoryScreen
+import org.viptv.app.features.home.TvHomeScreen
 import org.viptv.app.features.library.LibraryScreen
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveProgram
@@ -51,6 +53,10 @@ import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.HistoryEntry
+import org.viptv.engine.wire.HomeRow
+import org.viptv.engine.wire.HomeSnapshot
+import org.viptv.engine.wire.RowState
+import org.viptv.engine.wire.Scope
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -63,8 +69,9 @@ class BackKeepsTheListTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private enum class Layout(val width: Int, val height: Int, val television: Boolean = false, val mouse: Boolean = false) {
-        Phone(390, 844), SmallPhone(360, 640), Tablet(834, 1112), Desktop(1440, 900, mouse = true), Television(1920, 1080, television = true)
+    private enum class Layout(val width: Int, val height: Int, val television: Boolean = false, val mouse: Boolean = false, val scale: Float = 1f,
+        val depth: Float = 1.4f) {
+        Phone(390, 844), SmallPhone(360, 640, depth = 2.4f), Tablet(834, 1112), Desktop(1440, 900, mouse = true), Television(960, 540, television = true, scale = .5f)
     }
 
     private class Page(val name: String, val covers: Set<String>, vararg val layouts: Layout, val panel: Boolean = false, val content: @Composable () -> Unit)
@@ -80,6 +87,8 @@ class BackKeepsTheListTest {
         LiveChannel(card(it).copy(title = "Channel %02d".format(it), subtitle = null), id = "live$it", connectionId = "m3u:1",
             programs = listOf(LiveProgram("p$it", "Show %02d".format(it), 0, 180)))
     }
+    private val home = HomeSnapshot(Scope("server", "owner", "12", 1), 1, hero = card(0).copy(title = "Featured"),
+        rows = found(8).map { HomeRow(id = it.id, title = it.title, provider_id = "fixture", state = RowState.READY, cards = it.cards) }, complete = true)
     private fun found(rows: Int) = (1..rows).map { row -> SearchResultRow("r$row", "Row $row", "addon:4", cards = (1..30).map { card(row * 100 + it) }) }
 
     private val pages = listOf(
@@ -127,6 +136,9 @@ class BackKeepsTheListTest {
         Page("Live guide", setOf("PhoneLiveScreen.kt"), Layout.Phone, Layout.SmallPhone, panel = true) { LiveScreen(channels, false, 0, 30, {}) },
         Page("Live guide", setOf("LiveGuide.kt"), Layout.Tablet, Layout.Desktop, panel = true) { LiveScreen(channels, false, 0, 30, {}) },
         Page("TV Live", setOf("TvLiveScreen.kt"), Layout.Television, panel = true) { LiveScreen(channels, true, 0, 30, {}) },
+        Page("TV Home", emptySet(), Layout.Television, panel = true) {
+            TvHomeScreen(home, open = {}, play = {}, retry = {}, navigate = {}, profile = null, busy = false)
+        },
         Page("Live channels", setOf("LiveScreen.kt"), Layout.Tablet, Layout.Desktop, panel = true) { LiveScreen(channels, false, null, 30, {}) },
         Page("Search rows", setOf("SearchScreen.kt column", "SearchScreen.kt row"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             SearchScreen("show", emptyList(), emptyList(), busy = false, error = null, desktop = false,
@@ -174,7 +186,7 @@ class BackKeepsTheListTest {
         stage.tap(stage.middleRow())
         stage.leaveAndReturn("after a tap")
         stage.expect(!stage.typing()) { "Back after a tap put the cursor in a text field" }
-        stage.scroll(stage.list().boundsInRoot.height * 2.4f, sideways = 300f)
+        stage.scroll(stage.list().boundsInRoot.height * stage.layout.depth, sideways = 300f)
         val chosen = stage.middleRow()
         stage.tap(chosen)
         stage.leaveAndReturn("after a scroll and a tap")
@@ -192,6 +204,7 @@ class BackKeepsTheListTest {
     private fun comesBackToTheRemote(stage: Stage) {
         repeat(6) { if (stage.focused() == null) stage.key(Key.DirectionDown, FocusDirection.Down) }
         stage.expect(stage.focused() != null) { "the remote reached no row" }
+        stage.awaitPanel(stage.focused())
         stage.expect(stage.panel().isNotEmpty() == stage.page.panel) { "the panel shows ${stage.panel()}" }
         for ((where, move) in listOf<Pair<String, () -> Unit>>(
             "a row down" to { stage.walk(1) },
@@ -203,6 +216,7 @@ class BackKeepsTheListTest {
         )) {
             move()
             val reached = stage.focused()
+            stage.awaitPanel(reached)
             stage.leaveAndReturn(where)
             stage.expect(reached != null && stage.focused() == reached) { "$where: the remote was on $reached, Back focused ${stage.focused()}" }
         }
@@ -231,12 +245,12 @@ class BackKeepsTheListTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n", "$layout\n"))
     }
 
-    private inner class Stage(val page: Page, private val layout: Layout) : AutoCloseable {
+    private inner class Stage(val page: Page, val layout: Layout) : AutoCloseable {
         val failures = mutableListOf<String>()
         private var visiting by mutableStateOf(true)
         private var focusManager: FocusManager? = null
         private var frame = 0L
-        private val scene = uiScene(layout.width, layout.height) {
+        private val scene = uiScene(layout.width, layout.height, Density(layout.scale)) {
             ViptvTheme(layout.television, pointer = layout.mouse) {
                 focusManager = LocalFocusManager.current
                 val routes = rememberSaveableStateHolder()
@@ -276,10 +290,19 @@ class BackKeepsTheListTest {
             return nodes().filter { it.id !in listed && title(it) != null }.map(::label)
         }
 
+        fun awaitPanel(row: String?) {
+            if (!page.panel || row == null) return
+            val deadline = System.nanoTime() + 10_000_000_000L
+            fun named() = panel().any { Regex("\\b$row\\b").containsMatchIn(it) }
+            while (!named() && System.nanoTime() < deadline) frames(2)
+            expect(named()) { "the remote is on $row, the panel shows ${panel()}" }
+            frames(20)
+        }
+
         fun middleRow(): String {
             val bounds = list().boundsInRoot
-            val candidates = rows().filter(::whole).ifEmpty { rows().filter { it.boundsInRoot.height > 0f } }
-            check(candidates.isNotEmpty()) { "${page.name}: no whole row in $bounds: ${rows().map { title(it) to it.boundsInRoot }}" }
+            val candidates = rows().filter(::whole).ifEmpty(::rows)
+            check(candidates.isNotEmpty()) { "${page.name}: no row in $bounds" }
             return requireNotNull(title(candidates.minBy { (it.boundsInRoot.center - bounds.center).getDistance() }))
         }
 

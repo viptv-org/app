@@ -254,12 +254,18 @@ def build():
                         'origin': f'pinned mpv and dependency sources built for macOS {build_mpv_macos.floor()}; rewritten loader paths and ad-hoc signatures',
                         'source_versions': [f"{source['name']} {source['version']}" for source in build_mpv_macos.SOURCES],
                         'upstream': 'https://github.com/mpv-player/mpv'}
-            manifest['components'] = [{
-                'name': source['name'], 'label': source.get('label', source['name']),
-                'version': source['version'], 'licence': source.get('licence', ''),
-                'source': source.get('source', '').strip(),
-                'license_files': sorted(path.name for path in (prefix / 'licenses').glob(f"{source['name']}-*")),
-            } for source in build_mpv_macos.SOURCES]
+            components = []
+            for source in build_mpv_macos.SOURCES:
+                license_files = sorted(path.name for path in (prefix / 'licenses').glob(f"{source['name']}-*"))
+                if not license_files:
+                    raise SystemExit(f"{source['name']} shipped without a licence text")
+                components.append({
+                    'name': source['name'], 'label': source.get('label', source['name']),
+                    'version': source['version'], 'licence': source.get('licence', ''),
+                    'source': source.get('source', '').strip(),
+                    'license_files': license_files,
+                })
+            manifest['components'] = components
         elif system == 'Windows':
             prefix = Path(os.getenv('VIPTV_MPV_PREFIX', 'C:/msys64/ucrt64'))
             binary = prefix / 'bin'

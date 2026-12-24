@@ -58,6 +58,11 @@ class ComponentListingTest(unittest.TestCase):
         missing = checker.report("decoders", required, checker.names(DECODERS))
         self.assertEqual(["hevc"], missing)
 
+    def test_teletext_decoder_is_shared_required(self):
+        self.assertIn("libzvbi_teletextdec", checker.REQUIRED["decoders"])
+        for platform in ("Windows", "Darwin", "Linux"):
+            self.assertNotIn("libzvbi_teletextdec", checker.components.PLATFORM_REQUIRED[platform]["decoders"])
+
     def test_required_lists_only_name_known_components(self):
         for kind, required in checker.REQUIRED.items():
             self.assertIn(kind, checker.FLAGS)
