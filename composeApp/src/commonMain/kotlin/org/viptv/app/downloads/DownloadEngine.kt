@@ -157,6 +157,9 @@ internal class DownloadEngine(
     var languages: (profileId: String) -> DownloadLanguages? = { null }
         set(value) { field = value; checkPending() }
 
+    var viewer: () -> String? = { null }
+        set(value) { field = value; publish() }
+
     var playingId: String? = null
         private set
 
@@ -196,17 +199,73 @@ internal class DownloadEngine(
 
     fun wakeUp() { wake.trySend(Unit); fetchPendingSubtitles(); checkPending() }
 
-    fun checkPending() = all().filter { it.unchecked && it.state == DownloadState.Completed }.forEach { checkLanguage(it.id) }
+    fun viewerChanged() = publish()
+
+    fun checkPending() = permitted().filter { it.unchecked && it.state == DownloadState.Completed }.forEach { checkLanguage(it.id) }
 
     fun serverReachable(reachable: Boolean) {
         if (answered.compareAndSet(!reachable, reachable)) answerChanges.update { it + 1 }
     }
 
-    fun records(): List<DownloadRecord> = all().filter { it.replaces == null }
+    val holdsDownloads: Boolean get() = all().isNotEmpty()
+
+    fun records(): List<DownloadRecord> = synchronized(lock) { book }.let { now -> now.records.filter { it.replaces == null && now.shows(it, viewer()) } }
 
     private fun all(): List<DownloadRecord> = synchronized(lock) { book.records }
 
-    fun record(id: String): DownloadRecord? = all().firstOrNull { it.id == id }
+    private fun permitted(): List<DownloadRecord> = synchronized(lock) { book }.let { it.records.filter(it::allows) }
+
+    fun record(id: String): DownloadRecord? = held(id)?.takeIf { it.id == playingId || shows(it) }
+
+    private fun held(id: String): DownloadRecord? = all().firstOrNull { it.id == id }
+
+    private fun shows(record: DownloadRecord): Boolean = synchronized(lock) { book }.shows(record, viewer())
+
+    private fun allows(record: DownloadRecord): Boolean = synchronized(lock) { book }.allows(record)
+
+    fun withheld(id: String): Boolean = held(id)?.let { !allows(it) } == true
+
+    fun undecided(profileId: String, policy: String): List<DownloadRecord> =
+        all().filter { it.replaces == null && it.profileId == profileId && it.verdict?.policy != policy }
+
+    fun limitsKnown(profileId: String, policy: String): Boolean =
+        synchronized(lock) { profileId in book.limited } && undecided(profileId, policy).isEmpty()
+
+    fun decide(policy: String, verdicts: Map<String, Boolean>) = changeLimits { current ->
+        current.copy(records = current.records.map { record ->
+            verdicts[record.id]?.let { record.copy(verdict = DownloadVerdict(policy, it)) } ?: record
+        })
+    }
+
+    fun askAgain(id: String) {
+        change(id) { record -> record.copy(verdict = record.verdict?.copy(policy = "")) }
+    }
+
+    fun limit(profileId: String, policy: String) = changeLimits { it.copy(limited = it.limited + (profileId to policy)) }
+
+    fun liftLimits(profileId: String) = changeLimits { current ->
+        current.copy(limited = current.limited - profileId,
+            records = current.records.map { if (it.profileId == profileId) it.copy(verdict = null) else it })
+    }
+
+    private fun changeLimits(transform: (DownloadBook) -> DownloadBook) {
+        val now = clock()
+        var stopped: Job? = null
+        var changed = false
+        mutate(erased = { changed = true; stopped?.cancel() }) { current ->
+            val next = transform(current)
+            val before = current.records.associateBy { it.id }
+            stopped = running?.takeIf { active -> next.records.any { it.id == active.id && !next.allows(it) } }?.job
+            next.copy(records = next.records.map { record ->
+                when {
+                    !next.allows(record) -> if (record.state in RUNNING) record.copy(state = DownloadState.Queued) else record
+                    before[record.id]?.let(current::allows) == false -> record.copy(watchedAtMillis = record.watchedAtMillis?.let { now })
+                    else -> record
+                }
+            })
+        }
+        if (changed) { wakeUp(); fetchPendingSegments() }
+    }
 
     fun enqueue(requests: List<DownloadRequest>): List<String> {
         val now = clock()
@@ -218,7 +277,8 @@ internal class DownloadEngine(
                 val prior = known[id]
                 if (prior != null && prior.state != DownloadState.Failed) null
                 else DownloadRecord(id, request.profileId, request.card, request.seriesTitle, addedAtMillis = now + index, smart = request.smart,
-                    source = request.source, pinned = request.source != null, release = request.release ?: request.source)
+                    source = request.source, pinned = request.source != null, release = request.release ?: request.source,
+                    verdict = prior?.verdict ?: current.limited[request.profileId]?.let { DownloadVerdict(it, allowed = true) })
             }
             val replaced = added.map { it.id }.toSet()
             current.copy(records = current.records.filter { it.id !in replaced } + added)
@@ -313,13 +373,13 @@ internal class DownloadEngine(
     override fun dismissEvictionNotice() = mutate { it.copy(evicted = 0) }
 
     override fun localFile(id: String): String? =
-        record(id)?.takeIf { it.state == DownloadState.Completed }?.let { files.path(it.fileName) }
+        held(id)?.takeIf { it.state == DownloadState.Completed && shows(it) }?.let { files.path(it.fileName) }
 
     fun subtitleBytes(id: String, subtitleId: String): ByteArray? =
         record(id)?.subtitles?.firstOrNull { it.id == subtitleId }?.let { files.read(it.fileName) }
 
     fun storeSubtitle(id: String, subtitle: SubtitleCandidate, content: ByteArray) {
-        val record = record(id) ?: return
+        val record = held(id) ?: return
         val name = downloadFileName("${record.fileName}|subtitle|${subtitle.id}").removeSuffix(".media") + ".sub"
         files.write(name, content)
         change(record.id) { current ->
@@ -385,7 +445,7 @@ internal class DownloadEngine(
 
     fun sweep() {
         val now = clock()
-        val gone = synchronized(lock) { expired(book.records, book.settings.settings(), now, playingId) }
+        val gone = synchronized(lock) { expired(book.records.filter(book::allows), book.settings.settings(), now, playingId) }
         if (gone.isEmpty()) return
         remove(gone.map { it.id }.toSet())
         requeueWaiting()
@@ -430,7 +490,7 @@ internal class DownloadEngine(
     private fun claim(next: DownloadRecord, start: DownloadRecord, job: Job): Boolean {
         var claimed = false
         change(next.id) { current ->
-            claimed = hosted && current == next
+            claimed = hosted && current == next && book.allows(current)
             if (claimed) start.also { running = RunningTransfer(next.id, job) } else current
         }
         return claimed
@@ -445,11 +505,12 @@ internal class DownloadEngine(
     private fun announce() = synchronized(publishing) { demandFlow.value = demanded() }
 
     private fun demanded(): DownloadDemand {
-        val (records, active) = synchronized(lock) { book.records to running?.id }
+        val (current, active) = synchronized(lock) { book to running?.id }
+        val records = current.records
         val settings = settingsFlow.value
         fun demand(phase: DownloadPhase, wanted: List<DownloadRecord>, dueAt: Long? = null) = DownloadDemand(phase,
             wanted.any { record -> !(records.firstOrNull { it.id == record.replaces } ?: record).smart }, settings.wifiOnly, dueAt)
-        val pending = records.filter { it.state in PENDING || it.id == active }
+        val pending = records.filter { it.state in PENDING && current.allows(it) || it.id == active }
         if (pending.isEmpty()) return DownloadDemand(wifiOnly = settings.wifiOnly)
         val kind = network.value
         if (!allowed(settings, kind)) return demand(
@@ -464,7 +525,8 @@ internal class DownloadEngine(
 
     private fun DownloadRecord.due(now: Long): Boolean = (retryAtMillis ?: 0) <= now
 
-    private fun resolvable(record: DownloadRecord): Boolean = record.url != null || resolverValue?.accepts(record.profileId) == true
+    private fun resolvable(record: DownloadRecord): Boolean =
+        allows(record) && (record.url != null || resolverValue?.accepts(record.profileId) == true)
 
     private fun park() {
         val state = if (allowed(settingsFlow.value)) DownloadState.Queued else DownloadState.WaitingForNetwork
@@ -496,7 +558,7 @@ internal class DownloadEngine(
     }
 
     private fun pick(): DownloadRecord? {
-        val pending = all().filter { it.state in PENDING }.sortedBy { it.addedAtMillis }
+        val pending = permitted().filter { it.state in PENDING }.sortedBy { it.addedAtMillis }
         if (pending.isEmpty()) return null
         if (!allowed(settingsFlow.value)) {
             pending.forEach { record -> change(record.id) { if (it.state in PENDING) it.copy(state = DownloadState.WaitingForNetwork) else it } }
@@ -608,7 +670,8 @@ internal class DownloadEngine(
         val used = records.sumOf { it.storedBytes }
         val limit = effectiveLimit(settingsFlow.value, used, files.freeBytes())
         val needed = if (grown) 0 else ((record.bytesTotal ?: 0) - record.bytesDone).coerceAtLeast(0)
-        return evictionPlan(records, protectedIds(records, playingId) + record.id, needed, limit)
+        val withheld = records.filterNot(::allows).map { it.id }
+        return evictionPlan(records, protectedIds(records, playingId) + record.id + withheld, needed, limit)
     }
 
     private suspend fun transfer(start: DownloadRecord): DownloadRecord {
@@ -672,9 +735,9 @@ internal class DownloadEngine(
     private fun finish(id: String): DownloadRecord {
         val record = update(id) { it }
         val length = probe?.let { runCatching { it.durationMillis(files.path(record.fileName)) }.getOrNull() }
-        if (!standInClip(length, record.expectedTitle(records()))) return complete(record)
+        if (!standInClip(length, record.expectedTitle(all().filter { it.replaces == null }))) return complete(record)
         rejectSource(record, DOWNLOAD_NOT_READY)
-        return record(id) ?: record
+        return held(id) ?: record
     }
 
     private fun rejectSource(record: DownloadRecord, reason: String) {
@@ -694,7 +757,7 @@ internal class DownloadEngine(
     }) { it.copy(state = DownloadState.Completed, bytesTotal = it.bytesDone, failure = null, previous = null, unchecked = true) }
 
     private suspend fun settle(id: String) {
-        val done = record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
+        val done = held(id)?.takeIf { it.state == DownloadState.Completed } ?: return
         if (done.replaces == null) fetchSegments(done)
         val reads = listOfNotNull(probeTracks(done), fetchSubtitles(done))
         withTimeoutOrNull(settleMillis) { reads.joinAll() }
@@ -710,7 +773,7 @@ internal class DownloadEngine(
     }
 
     private fun checkLanguage(id: String) {
-        val record = record(id)?.takeIf { it.state == DownloadState.Completed && it.unchecked } ?: return
+        val record = held(id)?.takeIf { it.state == DownloadState.Completed && it.unchecked } ?: return
         if (!record.item(settingsFlow.value).tracksKnown || languages(record.profileId) == null) return
         if (!failsLanguage(record)) acceptFile(record)
         else if (rejectFile(record)) resolverValue?.rejected(record)
@@ -789,11 +852,11 @@ internal class DownloadEngine(
     }
 
     private fun fetchPendingSubtitles() {
-        all().filter { it.state == DownloadState.Completed && !it.subtitlesFetched }.forEach { fetchSubtitles(it) }
+        permitted().filter { it.state == DownloadState.Completed && !it.subtitlesFetched }.forEach { fetchSubtitles(it) }
     }
 
     fun waitedForSubtitles(file: DownloadRecord): Boolean =
-        file.subtitlesUnanswered || file.replaces?.let(::record)?.subtitlesUnanswered == true
+        file.subtitlesUnanswered || file.replaces?.let(::held)?.subtitlesUnanswered == true
 
     private fun fetchSubtitles(record: DownloadRecord): Job? {
         if (record.subtitlesFetched || !online || subtitleFetcherFor(record) == null) return null
@@ -820,14 +883,14 @@ internal class DownloadEngine(
         subtitleFetcherValue?.takeIf { settingsFlow.value.downloadSubtitles && it.accepts(record.profileId) }
 
     private suspend fun askForSubtitles(asked: DownloadRecord, last: Boolean): Boolean {
-        val record = record(asked.id)?.takeIf { it.revision == asked.revision && it.state == DownloadState.Completed } ?: return false
+        val record = held(asked.id)?.takeIf { it.revision == asked.revision && it.state == DownloadState.Completed } ?: return false
         val fetcher = subtitleFetcherFor(record) ?: return false
         val found = try { if (record.subtitlesUnanswered) lateSubtitles.withLock { fetcher.fetch(record) } else fetcher.fetch(record) }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { return !last }
-        if (record(record.id)?.revision != record.revision) return false
+        if (held(record.id)?.revision != record.revision) return false
         found.files.forEach { (subtitle, content) -> if (content.isNotEmpty()) storeSubtitle(record.id, subtitle, content) }
-        val passes = record(record.id)?.let(::hasLanguage) == true
+        val passes = held(record.id)?.let(::hasLanguage) == true
         if (!found.complete && !passes && !last) return true
         change(record.id) {
             if (it.revision == record.revision) it.copy(subtitlesFetched = found.complete, subtitlesUnanswered = !found.complete) else it
@@ -838,7 +901,7 @@ internal class DownloadEngine(
     }
 
     private fun fetchPendingSegments() {
-        records().filter { it.state == DownloadState.Completed && it.segments == null }.forEach(::fetchSegments)
+        permitted().filter { it.replaces == null && it.state == DownloadState.Completed && it.segments == null }.forEach(::fetchSegments)
     }
 
     private fun fetchSegments(record: DownloadRecord) {
@@ -920,7 +983,8 @@ internal class DownloadEngine(
         val settings = current.settings.settings()
         settingsFlow.value = settings
         val replaced = current.records.filter { it.state in REPLACING }.mapNotNull { it.replaces }.toSet()
-        itemFlow.value = current.records.filter { it.replaces == null }.map { it.item(settings, replacing = it.id in replaced) }
+        itemFlow.value = current.records.filter { it.replaces == null && current.shows(it, viewer()) }
+            .map { it.item(settings, replacing = it.id in replaced) }
         storageFlow.value = DownloadStorage(current.records.sumOf { it.storedBytes }, files.freeBytes())
         evictionFlow.value = current.evicted
         announce()
