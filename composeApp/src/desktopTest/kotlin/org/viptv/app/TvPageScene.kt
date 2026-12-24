@@ -35,13 +35,14 @@ internal object TvPages {
 
 internal class PlacedControl(val what: String, val box: Rect)
 
-internal class TvPageScene(private val surface: TestSurface, private val page: TvPage) : AutoCloseable {
+internal class TvPageScene(images: DeterministicImageLoaderRule, private val surface: TestSurface, private val page: TvPage) : AutoCloseable {
     private var frame = 0L
     private val scene: ImageComposeScene = uiScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
         CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) { page.content(surface) }
     }
 
     init {
+        requireUiThread()
         runCatching {
             settle()
             page.open.forEach { label ->

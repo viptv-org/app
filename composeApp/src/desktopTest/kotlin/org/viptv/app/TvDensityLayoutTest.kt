@@ -53,7 +53,7 @@ class TvDensityLayoutTest {
         assertEquals(emptyList(), problems)
     }
 
-    private fun looseRing(surface: TestSurface, label: String): String? = TvPageScene(surface, chips).use { laid ->
+    private fun looseRing(surface: TestSurface, label: String): String? = TvPageScene(deterministicImages, surface, chips).use { laid ->
         val chip = laid.control(label)
         assertTrue(chip.config[SemanticsActions.RequestFocus].action!!.invoke(), "focus $label")
         laid.settle()
@@ -86,7 +86,7 @@ class TvDensityLayoutTest {
 
     private fun Rect.text() = "${width.toInt()}x${height.toInt()} at ${left.toInt()},${top.toInt()}"
 
-    private fun layout(surface: TestSurface, page: TvPage): Map<String, PlacedControl> = TvPageScene(surface, page).use { laid ->
+    private fun layout(surface: TestSurface, page: TvPage): Map<String, PlacedControl> = TvPageScene(deterministicImages, surface, page).use { laid ->
         laid.capture(page.name, CAPTURES)
         laid.placed()
     }

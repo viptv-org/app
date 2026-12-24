@@ -40,7 +40,7 @@ class TvTextAndRingRoomTest {
         runBlocking { loadAvatarCatalog() }
         val problems = pages.filterNot { it.name in GUIDES }.flatMap { page ->
             sizes.flatMap { surface ->
-                runCatching { TvPageScene(surface, page).use(find) }.getOrElse { listOf("did not lay out: $it") }
+                runCatching { TvPageScene(deterministicImages, surface, page).use(find) }.getOrElse { listOf("did not lay out: $it") }
                     .map { "${page.name} at text size ${surface.tvTextScale}: $it" }
             }
         }
