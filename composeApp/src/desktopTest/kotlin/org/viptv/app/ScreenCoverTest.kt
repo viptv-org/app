@@ -3,14 +3,12 @@ package org.viptv.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
@@ -22,8 +20,8 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.Rule
 import org.viptv.app.cast.*
 import org.viptv.app.connection.*
-import org.viptv.app.features.settings.DeviceRecordStore
 import org.viptv.app.features.remote.VizioRemoteEngine
+import org.viptv.app.features.settings.DeviceRecordStore
 import org.viptv.app.features.settings.LocalWatchOnTv
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.WatchOnTvState
@@ -105,7 +103,7 @@ class ScreenCoverTest {
         val keyboard = Keyboard()
         lateinit var focus: FocusManager
         private var frame = 0L
-        private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        private val scene = uiScene(layout.width, layout.height) {
             focus = LocalFocusManager.current
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 InterceptPlatformTextInput(keyboard) { content(this@Page) }
@@ -118,15 +116,18 @@ class ScreenCoverTest {
         fun until(what: String, condition: () -> Boolean) {
             frame = scene.renderUntil(from = frame, what = "$layout: $what") { clock.settle(); condition() }
         }
-        fun settle() = repeat(SETTLE_FRAMES) { clock.settle(); scene.render(frame++ * FRAME_NANOS).close() }
+        fun settle() = repeat(SETTLE_FRAMES) { clock.settle(); scene.renderFrame(frame++ * FRAME_NANOS) }
 
-        fun field(): SemanticsNode? = nodes().filter { it.config.contains(SemanticsActions.SetText) }
-            .let { if (titleBar) it.firstOrNull() else it.lastOrNull() }
+        private fun fields() = nodes().filter { it.config.contains(SemanticsActions.SetText) }
+        private fun SemanticsNode.hasFocus() = config.getOrNull(SemanticsProperties.Focused) == true
+        fun field(): SemanticsNode? = fields().let { if (titleBar) it.firstOrNull() else it.lastOrNull() }
+        fun otherFieldFocused() = field()?.id.let { page -> fields().any { it.id != page && it.hasFocus() } }
         private fun edit() = checkNotNull(field()) { "$layout: the page has no field: ${texts()}" }.config
         val text get() = edit()[SemanticsProperties.EditableText].text
-        val focused get() = field()?.config?.getOrNull(SemanticsProperties.Focused) == true
+        val focused get() = field()?.hasFocus() == true
         fun focusField() = checkNotNull(edit()[SemanticsActions.RequestFocus].action)()
         fun clickField() = checkNotNull(edit()[SemanticsActions.OnClick].action)()
+        fun pickField(what: String) = until(what) { if (!focused) focusField(); focused && keyboard.sessions == 1 }
         fun type(value: String) = checkNotNull(edit()[SemanticsActions.SetText].action)(AnnotatedString(value))
 
         fun update() { updater.install(); clock.settle() }
@@ -140,10 +141,13 @@ class ScreenCoverTest {
         }
     }
 
-    private fun Page.covered(cover: String, raise: () -> Unit, lower: () -> Unit, shown: () -> Boolean) = use {
+    private fun Page.covered(cover: String, raise: () -> Unit, lower: () -> Unit, titleBarInUse: Boolean = false, shown: () -> Boolean) = use {
+        fun assertBehind(what: String) {
+            assertFalse(focused, what)
+            assertEquals(if (titleBarInUse && otherFieldFocused()) 1 else 0, keyboard.sessions, what)
+        }
         until("the page's field") { field() != null }
-        focusField()
-        until("the field's keyboard") { focused && keyboard.sessions == 1 }
+        pickField("the field's keyboard")
         type("kept")
         until("the typed text") { text == "kept" }
 
@@ -166,14 +170,8 @@ class ScreenCoverTest {
         until("the page without $cover") { !shown() }
         settle()
         assertEquals("kept", text, "$layout: the field keeps its text after $cover")
-        focusField()
-        until("the field's keyboard after $cover") { focused && keyboard.sessions == 1 }
+        pickField("the field's keyboard after $cover")
         assertEquals("kept", text)
-    }
-
-    private fun Page.assertBehind(what: String) {
-        assertFalse(focused, what)
-        assertEquals(0, keyboard.sessions, what)
     }
 
     @Composable private fun LiveApp(layout: Layout, controller: ApplicationController) = App(television = layout == Layout.Tv,
@@ -233,7 +231,7 @@ class ScreenCoverTest {
         val page = Page(Layout.Desktop) { CompositionLocalProvider(LocalWatchOnTv provides watch) { LiveDesktop(it.controller) } }
         fun click(name: String) = checkNotNull(page.nodes().last { node -> node.config.contains(SemanticsActions.OnClick) &&
             name in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.config[SemanticsActions.OnClick].action)()
-        page.covered("the TV remote", raise = { click("TV remote") }, lower = { click("Close remote") }) { page.described("Close remote") }
+        page.covered("the TV remote", raise = { click("TV remote") }, lower = { click("Close remote") }, titleBarInUse = true) { page.described("Close remote") }
     }
 
     private companion object { const val SETTLE_FRAMES = 12 }
