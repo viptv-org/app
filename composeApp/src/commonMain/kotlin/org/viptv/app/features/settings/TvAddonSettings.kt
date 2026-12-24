@@ -168,10 +168,13 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
             if (searching) TvAddonSearchPanel(query, { query = it.take(AddonSearchLimit) }, scale, finish = { searching = false })
             else Column(Modifier.width(364.dp * scale).background(Color(0xFF191919), RoundedCornerShape(18.dp * scale)).padding(horizontal = 28.dp * scale, vertical = 28.dp * scale),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-                Box(Modifier.size(236.dp * scale).background(Palette.text, RoundedCornerShape(14.dp * scale)), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(if (placeholderQr) Lucide.ScanQrCode else Lucide.Smartphone, null, Modifier.size(72.dp * scale), Palette.background)
-                        Text(if (placeholderQr) "[QR code]" else "Pairing unavailable", color = Palette.background, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
+                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    val side = minOf(maxHeight, 236.dp * scale)
+                    if (side >= 200.dp * scale) Box(Modifier.size(side).background(Palette.text, RoundedCornerShape(14.dp * scale)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(if (placeholderQr) Lucide.ScanQrCode else Lucide.Smartphone, null, Modifier.size(72.dp * scale), Palette.background)
+                            Text(if (placeholderQr) "[QR code]" else "Pairing unavailable", color = Palette.background, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Text(if (placeholderQr) "Scan to add one from your phone" else "Add-on pairing is not available yet.",
