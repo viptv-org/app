@@ -11,7 +11,7 @@ import org.viptv.engine.wire.LiveChannel
 import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
 
-private val BROWSE_LISTS = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)
+internal val BROWSE_LISTS = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)
 private const val SHOWN_LISTS_PER_PROFILE = 8
 
 internal sealed interface ShownList { val profile: String? }

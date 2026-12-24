@@ -3,12 +3,17 @@ package org.viptv.app.state
 import io.ktor.http.decodeURLPart
 import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.encodeURLParameter
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.viptv.app.components.destinationLabels
+import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.SavedNavigation
+import org.viptv.app.connection.firstPage
 import org.viptv.app.features.settings.SettingsRow
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.MetadataOrigin
+import org.viptv.engine.wire.QueryValue
 
 data class TitleLink(
     val kind: String,
@@ -33,6 +38,7 @@ data class WebLocation(
     val search: String = "",
     val title: TitleLink? = null,
     val settings: String? = null,
+    val browse: BrowseQuery? = null,
 )
 
 object WebRoutes {
@@ -60,7 +66,7 @@ object WebRoutes {
                 "season" to title.season?.toString(),
             )
         } ?: "/"
-        else -> pages[location.screen]?.let { "/$it" } ?: "/"
+        else -> pages[location.screen]?.let { "/$it" + list(location) } ?: "/"
     }
 
     fun title(location: WebLocation, title: String? = null): String = when (location.screen) {
@@ -75,7 +81,7 @@ object WebRoutes {
         val parameters = parameters(query)
         return when {
             parts.isEmpty() -> WebLocation(Screen.Home)
-            parts.size == 1 && parts[0] in pageScreens -> WebLocation(pageScreens.getValue(parts[0]))
+            parts.size == 1 && parts[0] in pageScreens -> pageScreens.getValue(parts[0]).let { WebLocation(it, browse = list(it, parameters)) }
             parts.size == 1 && parts[0] == "search" -> WebLocation(Screen.Search, search = parameters["q"].orEmpty())
             parts[0] == "settings" && parts.size <= 2 -> WebLocation(Screen.Settings, settings = parts.getOrNull(1)?.let(::settingsSection))
             parts.size == 3 && parts[0] in setOf("title", "watch") && parts[1].isNotBlank() && parts[2].isNotBlank() -> {
@@ -87,6 +93,31 @@ object WebRoutes {
             else -> WebLocation(Screen.Home)
         }
     }
+
+    private fun list(location: WebLocation): String = location.browse?.takeIf { location.screen in BROWSE_LISTS }?.let { list ->
+        query(
+            "type" to list.type.takeIf { location.screen.browseType == null },
+            "catalog" to list.catalog,
+            "addon" to list.addon_id?.toString(),
+            "connection" to list.connection_id.takeIf { list.addon_id == null },
+            "genre" to list.genre,
+            "q" to list.search,
+            "extras" to list.extras.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) },
+            "values" to list.values.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) },
+        )
+    }.orEmpty()
+
+    private fun list(screen: Screen, parameters: Map<String, String>): BrowseQuery? {
+        if (screen !in BROWSE_LISTS) return null
+        val type = screen.browseType ?: parameters["type"]?.takeIf { it.isNotBlank() } ?: return null
+        val list = BrowseQuery(type, parameters["catalog"], parameters["connection"], parameters["addon"]?.toLongOrNull(),
+            search = parameters["q"], genre = parameters["genre"], extras = decoded(parameters["extras"]) ?: emptyMap(),
+            values = decoded<List<QueryValue>>(parameters["values"]).orEmpty())
+        return list.takeIf { screen.browseType == null || it != BrowseQuery(type) }
+    }
+
+    private inline fun <reified T> decoded(text: String?): T? =
+        text?.let { try { Json.decodeFromString<T>(it) } catch (_: IllegalArgumentException) { null } }
 
     private fun settingsSlug(section: String): String? =
         SettingsRow.entries.firstOrNull { it.key == section && !it.dangerous }?.let { slug(it.key) }
@@ -114,7 +145,8 @@ object WebRoutes {
 }
 
 fun ApplicationState.webLocation(): WebLocation? = when (screen) {
-    Screen.Home, Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Live, Screen.Calendar,
+    Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime -> WebLocation(screen, browse = openedList())
+    Screen.Home, Screen.Live, Screen.Calendar,
     Screen.Library, Screen.History, Screen.ContinueWatching, Screen.Downloads -> WebLocation(screen)
     Screen.Search -> WebLocation(Screen.Search, search = searchTerm)
     Screen.Settings -> WebLocation(Screen.Settings, settings = settingsPage?.section ?: settingsEntrySection)
@@ -124,6 +156,13 @@ fun ApplicationState.webLocation(): WebLocation? = when (screen) {
         else record.detail?.let { WebLocation(Screen.Player, title = TitleLink.of(it, record.season)) }
     }
     else -> null
+}
+
+private fun ApplicationState.openedList(): BrowseQuery? {
+    val list = browseQuery.firstPage()
+    val own = BrowseQuery(screen.browseType ?: defaultDiscoverType())
+    if (screen.browseType != null && !list.type.equals(own.type, ignoreCase = true)) return null
+    return list.takeIf { it != own && it != own.resolved(browseControls) }
 }
 
 fun ApplicationState.webPath(pending: WebLocation?): String? = (webLocation() ?: pending)?.let(WebRoutes::path)
@@ -143,5 +182,5 @@ internal fun WebLocation.savedNavigation(): SavedNavigation = when (screen) {
         season = title?.season)
     Screen.Search -> SavedNavigation(screen.name, search = search)
     Screen.Settings -> SavedNavigation(screen.name, settings = settings)
-    else -> SavedNavigation(screen.name)
+    else -> SavedNavigation(screen.name, browse)
 }

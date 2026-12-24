@@ -19,6 +19,7 @@ class RemoteV4Test {
     @Test
     fun v4BootRestoresInSingleRttAndSupportsDeltaSyncBrowseAndDetail() = runBlocking {
         val paths = EngineRequests<String>()
+        val browsed = EngineRequests<Pair<String?, String?>>()
         val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
         val bootPayload = """
             {
@@ -88,6 +89,7 @@ class RemoteV4Test {
                 path == "/api/v4/boot" -> respond(bootPayload, HttpStatusCode.OK, jsonHeaders)
                 path == "/api/v4/profiles/5/sync" -> respond("", HttpStatusCode.NoContent)
                 path == "/api/v4/profiles/5/browse" -> {
+                    browsed += request.url.parameters["catalog"] to request.url.parameters["addon_id"]
                     val hasEtag = request.url.parameters["controls_etag"] == "etag-m"
                     val controlsField = if (hasEtag) "" else """
                         "controls": {
@@ -140,6 +142,8 @@ class RemoteV4Test {
         assertEquals(1, b1.page.cards.size)
         val b2 = remote.browseV4("5", BrowseQuery(type = "movie", skip = 24))
         assertNotNull(b2.controls)
+        remote.browseV4("5", BrowseQuery(type = "movie", catalog = "top", addon_id = 10))
+        assertEquals(listOf(null to null, null to null, "top" to "10"), browsed.toList(), "a list names the add-on it belongs to")
 
         // 1-RTT detail with deferred recommendations
         val det = remote.detailV4("5", b1.page.cards.first())

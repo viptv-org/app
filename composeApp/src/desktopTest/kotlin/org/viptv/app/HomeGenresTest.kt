@@ -25,7 +25,7 @@ class HomeGenresTest {
         val series = DiscoveryCatalog("top", "Popular", "series", "addon:1", 1, listOf(genre(ControlKind.MULTICHOICE, "Drama" to "Drama")))
         val choices = controls(catalogs = listOf(required, popular, series)).genreChoices("movie")
         assertEquals(listOf("Action", "Comedy"), choices.map { it.label })
-        assertEquals(BrowseQuery("movie", "top", "addon:1", genre = "Comedy"), choices[1].query)
+        assertEquals(BrowseQuery("movie", "top", "addon:1", 1, genre = "Comedy"), choices[1].query)
     }
 
     @Test fun providerGenresSkipTheirAnyChoice() {
@@ -80,7 +80,7 @@ class HomeGenresTest {
             controller.browseGenre(genres.choices[1])
             val browsed = withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy && it.browseQuery.genre != null } }
             assertEquals(Screen.Discover, browsed.screen)
-            assertEquals(BrowseQuery("movie", "top", "addon:1", genre = "Comedy"), browsed.browseQuery)
+            assertEquals(BrowseQuery("movie", "top", "addon:1", 1, genre = "Comedy"), browsed.browseQuery)
             val discover = requests.filter { it.encodedPath == "/api/discover" }
             assertTrue(discover.isNotEmpty() && discover.all { it.parameters["genre"] == "Comedy" }, "every Browse request carries the genre: $discover")
             assertEquals(listOf(Screen.Home), browsed.navBack.map { it.screen })
