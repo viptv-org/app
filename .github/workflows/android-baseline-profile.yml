@@ -61,9 +61,9 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Install TV emulator and system image
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          APT_PACKAGES=ffmpeg bash scripts/ci/install-apt-packages.sh
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "emulator" "system-images;android-36;android-tv;x86_64"
+          scripts/ci/retry.sh --clean "$ANDROID_HOME/emulator" --clean "$ANDROID_HOME/system-images/android-36/android-tv/x86_64" --clean "$ANDROID_HOME/.temp" -- sdkmanager "emulator" "system-images;android-36;android-tv;x86_64"
       - name: Restore compiler caches
         uses: actions/cache/restore@v6
         with:
@@ -80,17 +80,17 @@ jobs:
           cache: false
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Prepare pinned native toolchain
         run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
+          scripts/ci/retry.sh rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          scripts/ci/retry.sh rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
           if ! cargo ndk --version 2>/dev/null | grep -Fq "$CARGO_NDK_VERSION"; then
-            cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force
+            scripts/ci/retry.sh cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force
           fi
-          sdkmanager "ndk;$ANDROID_NDK_VERSION"
+          scripts/ci/install-android-ndk.sh "$ANDROID_NDK_VERSION"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
       - name: Fingerprint native inputs
         id: native-key
@@ -199,9 +199,9 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Install phone emulator and system image
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          APT_PACKAGES=ffmpeg bash scripts/ci/install-apt-packages.sh
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"
+          scripts/ci/retry.sh --clean "$ANDROID_HOME/emulator" --clean "$ANDROID_HOME/system-images/android-36/google_apis/x86_64" --clean "$ANDROID_HOME/.temp" -- sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"
       - name: Restore compiler caches
         uses: actions/cache/restore@v6
         with:
@@ -218,17 +218,17 @@ jobs:
           cache: false
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Prepare pinned native toolchain
         run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
+          scripts/ci/retry.sh rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          scripts/ci/retry.sh rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
           if ! cargo ndk --version 2>/dev/null | grep -Fq "$CARGO_NDK_VERSION"; then
-            cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force
+            scripts/ci/retry.sh cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force
           fi
-          sdkmanager "ndk;$ANDROID_NDK_VERSION"
+          scripts/ci/install-android-ndk.sh "$ANDROID_NDK_VERSION"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
       - name: Fingerprint native inputs
         id: native-key
