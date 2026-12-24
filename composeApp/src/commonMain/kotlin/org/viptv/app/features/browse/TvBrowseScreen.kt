@@ -23,6 +23,7 @@ import org.viptv.app.components.PageStateLayout
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.ListPageState
+import org.viptv.app.components.claim
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.TvRequestedFocus
@@ -51,7 +52,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     controls: DiscoveryControls? = null, query: BrowseQuery = BrowseQuery("movie"),
     filterChanged: (String, String) -> Unit = { _, _ -> }, multipleChanged: (String, List<String>) -> Unit = { _, _ -> },
     more: (() -> Unit)? = null, error: String? = null, applyQuery: (BrowseQuery) -> Unit = {},
-    retry: (() -> Unit)? = null, pageError: String? = null,
+    retry: () -> Unit = {}, pageError: String? = null,
     failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}, showType: Boolean = false, screen: Screen = Screen.Movies) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val selected = remember(cards) { cards.distinctBy(::cardLookupKey) }
@@ -69,8 +70,21 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     val noticeFocus = remember { FocusRequester() }
     val stateFocus = remember { FocusRequester() }
     val grid = rememberPageGridState()
+    val standIn = remember { ListStandIn() }
+    // Read while composing: a block that leaves the page also reports losing the remote.
+    val held = remember(pageState) { standIn.shown && standIn.hasRemote }
+    val movedAway = remember(pageState) { standIn.shown && !standIn.hasRemote }
     val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else gridFocus)
-    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || movedAway, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
+    LaunchedEffect(pageState) {
+        standIn.shown = pageState == ListPageState.Failed || pageState == ListPageState.Loading && standIn.shown
+        if (held && pageState == ListPageState.Loading) gridFocus.claim()
+        else if (held && selected.isNotEmpty()) {
+            restore.forget()
+            grid.scrollToItem(0)
+            restore.focus.claim()
+        }
+    }
     AutomaticPage(selected.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
@@ -81,18 +95,22 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                     Box(Modifier.then(tabPage.topControls()).focusGroup().focusRequester(chromeFocus).focusProperties { onEnter = { chromeFocus.requestFocus() } }) {
                         BrowseFilterBar(controls, query, showType = showType, changed = filterChanged, multipleChanged = multipleChanged,
                             applyQuery = applyQuery, catalogOpen = catalogOpen,
-                            down = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else gridFocus)
+                            down = when {
+                                pageState == ListPageState.Failed || pageState == ListPageState.Empty -> stateFocus
+                                selected.isNotEmpty() && failures.isNotEmpty() && !busy -> noticeFocus
+                                else -> gridFocus
+                            })
                     }
                 }
                 Spacer(Modifier.height(64.dp * scale))
                 if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) {
                     val catalogState = if (pageState == ListPageState.Failed) catalogFailureState(label, error, otherCatalog = false)
                         else catalogEmptyState(label, source, catalogNoun(query.type), applied, otherCatalog = false)
-                    if (catalogState.actions.isEmpty()) TvRequestedFocus(chromeFocus, pageState, true)
+                    if (catalogState.actions.isEmpty()) TvRequestedFocus(chromeFocus, pageState, !movedAway)
                     CatalogPageState(catalogState,
                         activate = { action ->
                             when (action.kind) {
-                                CatalogActionKind.Retry -> (retry ?: { applyQuery(query) }).invoke()
+                                CatalogActionKind.Retry -> retry()
                                 CatalogActionKind.ClearAll -> applyQuery(clearedFilters(query, catalog))
                                 CatalogActionKind.Remove -> action.chip?.let { chip ->
                                     if (chip.multiple) multipleChanged(chip.id, query.selections(chip.id) - chip.value)
@@ -100,11 +118,11 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                                 }
                                 CatalogActionKind.ChooseCatalog -> Unit
                             }
-                        }, Modifier.weight(1f), layout = PageStateLayout.Tv, scale = scale,
-                        focus = stateFocus.takeIf { catalogState.actions.isNotEmpty() })
+                        }, standIn.watch().weight(1f), layout = PageStateLayout.Tv, scale = scale,
+                        focus = stateFocus.takeIf { catalogState.actions.isNotEmpty() }, requestFocus = !movedAway)
                 } else {
                     if (pageState == ListPageState.Loading) {
-                        TvBrowseLoading(scale)
+                        TvBrowseLoading(scale, if (held) standIn.watch().then(tabPage.topControls()).focusRequester(gridFocus) else null)
                     } else {
                         if (error != null) Text(error, color = Palette.danger, fontSize = (22 * scale).sp,
                             modifier = Modifier.padding(bottom = 12.dp * scale))
@@ -131,7 +149,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                                     {}, { restore.mark(key, index); open(it) })
                             }
                             if (selected.isNotEmpty() && !busy && pageError != null) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
-                                ListEndFooter(failed = true, retry = more, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)
+                                ListEndFooter(failed = true, retry = more ?: retry, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)
                             } else if (selected.isNotEmpty() && busy) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                                 ListEndFooter(loading = true, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)
                             } else if (selected.isNotEmpty() && !busy && pageError == null && more == null) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
@@ -145,3 +163,10 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     }
 }
 
+private class ListStandIn {
+    var shown = false
+    var hasRemote = false
+        private set
+
+    fun watch(): Modifier = Modifier.onFocusChanged { hasRemote = it.hasFocus }
+}

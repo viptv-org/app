@@ -424,7 +424,7 @@ fun App(
                                 routes.SaveableStateProvider(browsePageKey(state.selectedProfile, current)) {
                                     if (browser) org.viptv.app.features.browse.BrowserBrowseRoute(state, controller)
                                     else BrowseScreen(current, state.home, television, controller::open, state.browseCards, state.browseControls, state.browseQuery, state.busy, state.error, controller::browseFilter, if (state.browseNext != null) controller::browseMore else null,
-                                        multipleChanged = controller::browseSelections, browser = browser, applyQuery = controller::applyBrowse, pageError = state.browsePageError,
+                                        multipleChanged = controller::browseSelections, browser = browser, applyQuery = controller::applyBrowse, retry = controller::retryBrowse, pageError = state.browsePageError,
                                         failures = state.browseFailures, manageAddons = controller::openAddonsSettings)
                                 }
                             Screen.Search -> routes.SaveableStateProvider("${state.selectedProfile}:search") {

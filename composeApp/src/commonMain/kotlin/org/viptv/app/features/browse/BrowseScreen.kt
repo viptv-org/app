@@ -72,7 +72,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
     query: org.viptv.app.connection.BrowseQuery = org.viptv.app.connection.BrowseQuery("movie"), busy: Boolean = false, error: String? = null,
     filterChanged: (String, String) -> Unit = { _, _ -> }, more: (() -> Unit)? = null,
     multipleChanged: (String, List<String>) -> Unit = { _, _ -> }, browser: Boolean = false,
-    applyQuery: (BrowseQuery) -> Unit = {}, pageError: String? = null,
+    applyQuery: (BrowseQuery) -> Unit = {}, retry: () -> Unit = {}, pageError: String? = null,
     failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}) {
     var sort by remember(screen) { mutableStateOf("Popular") }
     val cards = remember(home, loadedCards, screen, sort) {
@@ -89,7 +89,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
     if (television) {
         TvBrowseScreen(cards, busy || (loadedCards == null && home == null), open, controls = controls, query = query,
             filterChanged = filterChanged, multipleChanged = multipleChanged, applyQuery = applyQuery,
-            more = more, error = error, retry = { applyQuery(query) }, pageError = pageError,
+            more = more, error = error, retry = retry, pageError = pageError,
             failures = failures, manageAddons = manageAddons, showType = screen == Screen.Discover, screen = screen)
         return
     }
@@ -144,7 +144,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                     else catalogEmptyState(label, source, noun, applied, chooseCatalog != null)
                 if (message) CatalogPageState(catalogState, { action ->
                     when (action.kind) {
-                        CatalogActionKind.Retry -> applyQuery(query)
+                        CatalogActionKind.Retry -> retry()
                         CatalogActionKind.ChooseCatalog -> chooseCatalog?.invoke()
                         CatalogActionKind.ClearAll -> applyQuery(clearedFilters(query, catalog))
                         CatalogActionKind.Remove -> action.chip?.let { chip ->
@@ -167,7 +167,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                             showFocusOutline = !compact || !browser)
                     }
                     if (footerFailed) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
-                        ListEndFooter(failed = true, retry = more ?: { applyQuery(query) }, noun = LIST_TITLES,
+                        ListEndFooter(failed = true, retry = more ?: retry, noun = LIST_TITLES,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), television = false, scale = 1f)
                     } else if (footerLoading) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                         ListEndFooter(loading = true, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), television = false, scale = 1f)
