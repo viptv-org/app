@@ -125,8 +125,8 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         activeRowId = visibleRows.getOrNull(index)?.id
         sectionScroll.focus(index)
     }
-    LaunchedEffect(home?.scope?.profile_id, visibleRows.getOrNull(firstReadyRow)?.id, featured.isEmpty(), error) {
-        if (!restoreShelf && !initialShelfFocusClaimed && featured.isEmpty() && home?.complete == true && error == null && firstReadyRow >= 0) {
+    LaunchedEffect(home?.scope?.profile_id, visibleRows.getOrNull(firstReadyRow)?.id, featured.isEmpty()) {
+        if (!restoreShelf && !initialShelfFocusClaimed && featured.isEmpty() && home?.complete == true && firstReadyRow >= 0) {
             rows.requestScrollToItem(firstReadyRow)
             initialShelfFocusClaimed = focusWhenPlaced(firstCard) { firstReadyAttached }
         }

@@ -56,6 +56,7 @@ import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
 import org.viptv.app.components.tvHold
+import org.viptv.app.components.tvListItem
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.theme.Palette
@@ -135,7 +136,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 itemsIndexed(entries, key = { _, entry -> cardLookupKey(entry.display.entry.card) }) { index, entry ->
                     val key = cardLookupKey(entry.display.entry.card)
                     TvHistoryRow(entry.display, scale, localMode = localMode, heading = entry.dayLabel,
-                        modifier = Modifier.pageAnchor(restore, key, index, target = landing == index),
+                        modifier = Modifier.tvListItem(index).pageAnchor(restore, key, index, target = landing == index),
                         open = { restore.mark(key, index); open(it) },
                         correct = { correct(entry.display, it) },
                         resumeAt = { resuming = it })

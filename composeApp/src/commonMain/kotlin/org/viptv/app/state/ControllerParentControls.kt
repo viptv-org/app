@@ -198,10 +198,11 @@ internal suspend fun ApplicationController.invalidatePolicyContent() {
     liveGuideBatchJob?.cancelAndJoin(); liveGuideBatchJob = null
     cancelDiscoveryMediaTypesRefresh()
     cancelDetailPaging()
+    dropListedTitles()
     val current = mutable.value
     mutable.value = current.keepShell().copy(screen = Screen.Settings, selectedProfile = current.selectedProfile,
         profiles = current.profiles, profileManagement = current.profileManagement,
         parentSettings = current.parentSettings, parentControls = current.parentControls,
         parentTitles = current.parentTitles, parentSettingsSaved = current.parentSettingsSaved,
-        busy = true, policyRefreshNeeded = true, catalogDropped = true)
+        busy = true, policyRefreshNeeded = true, listingRules = current.listingRules)
 }
