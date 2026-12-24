@@ -18,8 +18,9 @@ web build) and the browser history bridge (`BrowserBackHistory`).
 | Browser | Browser Back/Forward (and the mouse buttons, which drive them), Escape, the page's back arrow | `wasmJsMain/BrowserBack.kt`, `BrowserBackHistory` |
 
 Rules: an open overlay or panel closes before the screen goes back;
-nested pages go up one level at a time; otherwise Back pops the
-screen-to-screen history (`navBack`); a page with no history goes to its
+nested pages go up one level at a time (Settings pages opened from
+Account or About return there: `SettingsPage.parent()`); otherwise Back pops
+the screen-to-screen history (`navBack`); a page with no history goes to its
 parent (Profiles for its PIN and editor, Home for the rest). On Android
 and TV, Back on Home opens the profile picker first, and Back on that
 picker leaves the app — no Home↔Profiles bounce (app#109). Connect and

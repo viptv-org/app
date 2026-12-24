@@ -29,7 +29,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     desktop: Boolean = false, entryBackChanged: ((() -> Unit)?) -> Unit = {}) {
     val returnsToPlayer = state.settingsReturnsToPlayer
     var organizeOpen by remember { mutableStateOf(false) }
-    val backStaysInSettings = organizeOpen || state.parentTitles != null || state.settingsPage?.subpage == true || returnsToPlayer
+    val backStaysInSettings = organizeOpen || state.parentTitles != null || state.settingsPage?.parent() != null || returnsToPlayer
     DisposableEffect(backStaysInSettings, organizeOpen) {
         entryBackChanged(when {
             organizeOpen -> ({ organizeOpen = false })
