@@ -65,11 +65,16 @@ class TvTextAndRingRoomTest {
     @Test fun theSeekBarsRingKeepsClearOfTheTimes() =
         check(TvPages.catalog.filter { it.name in setOf("player", "player-scrub") }, TEXT_SIZES, ::timesUnderTheRing)
 
+    @Test fun everyRowOfTheProfileMenuDrawsARing() = check(TvPages.browsing.filter { it.name == PROFILE_MENU }, TEXT_SIZES) { scene ->
+        val rings = rings(scene)
+        rings.filter { it.sides.min() < 2 }.map { "'${it.label}' shows ${it.sides}" } + listOfNotNull("only ${rings.size} rows".takeIf { rings.size < 2 })
+    }
+
     @Test fun theRemoteStaysInTheWindowOnTopOfEveryState() {
         val walked = mutableListOf<String>()
         check(TvPages.browsing + TvPages.watching + TvPages.setup, listOf(SMALL)) { scene ->
             val opened = scene.focusedInEachWindow()
-            val top = opened.indexOfLast { it != null }
+            val top = scene.windowWithTheFocus()
             if (top < 1) return@check emptyList()
             walked += scene.name
             WALK.mapNotNull { key ->
@@ -78,7 +83,7 @@ class TvTextAndRingRoomTest {
                 if (now.size < opened.size || (now.take(top) == opened.take(top) && now[top] != null)) null else "$key took the focus from $opened to $now"
             }
         }
-        assertTrue("profile-menu" in walked, "the profile menu is a window over the page: $walked")
+        assertTrue(PROFILE_MENU in walked, "the profile menu is a window over the page: $walked")
     }
 
     private fun check(pages: List<TvPage>, sizes: List<TestSurface>, find: (TvPageScene) -> List<String>) {
@@ -102,6 +107,7 @@ class TvTextAndRingRoomTest {
         private val SMALL = TestSurface("tv-1x", 960, 540, 1f, FormFactor.Television)
         private val WALK = listOf(Key.DirectionLeft, Key.DirectionRight) + List(6) { Key.DirectionDown } + List(8) { Key.DirectionUp } +
             listOf(Key.DirectionLeft, Key.DirectionRight)
+        private const val PROFILE_MENU = "profile-menu"
         private const val TEXT_ROOM = 3f
         private const val RING_REACH = 14
         private const val TOP = 1
@@ -141,15 +147,28 @@ class TvTextAndRingRoomTest {
         private fun isGuideCell(control: SemanticsNode) = generateSequence(control.parent) { it.parent }
             .any { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && !it.config.contains(SemanticsActions.ScrollBy) }
 
-        fun ringProblems(scene: TvPageScene): List<String> = scene.reachable().filterNot(::isGuideCell).map { it.id }.mapNotNull { id ->
-            val control = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
-            if (texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }) return@mapNotNull null
+        private fun ringed(scene: TvPageScene) = scene.reachable().filterNot(::isGuideCell)
+
+        private class Ring(val label: String, val box: Rect, val sides: List<Int>, val counted: List<Int>)
+
+        private fun rings(scene: TvPageScene, skipped: (SemanticsNode) -> Boolean = { false }): List<Ring> = ringed(scene).map { it.id }.mapNotNull { id ->
+            val control = scene.controls().firstOrNull { it.id == id }?.takeUnless(skipped) ?: return@mapNotNull null
             if (!scene.focus(control)) return@mapNotNull null
             val focused = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
             val sides = scene.pixels().use { ring(it, focused.box()) }
-            val whole = if (underHeading(scene, focused)) sides.filterIndexed { side, _ -> side != TOP } else sides
-            if (sides.max() < 2 || whole.min() >= 2) null
-            else "the ring of '${focused.label()}' at ${focused.box()} shows $sides of its four sides"
+            Ring(focused.label(), focused.box(), sides, if (underHeading(scene, focused)) sides.filterIndexed { side, _ -> side != TOP } else sides)
+        }
+
+        fun ringProblems(scene: TvPageScene): List<String> {
+            val windowOnTop = scene.windowWithTheFocus() > 0
+            val asked = ringed(scene).size
+            var cards = 0
+            val rings = rings(scene) { control ->
+                texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }.also { if (it) cards++ }
+            }
+            return rings.filter { it.sides.max() >= 2 && it.counted.min() < 2 }
+                .map { "the ring of '${it.label}' at ${it.box} shows ${it.sides} of its four sides" } +
+                listOfNotNull("no control of the open window was looked at".takeIf { windowOnTop && rings.isEmpty() && (asked == 0 || cards < asked) })
         }
 
         fun focusOutOfSight(scene: TvPageScene): List<String> {

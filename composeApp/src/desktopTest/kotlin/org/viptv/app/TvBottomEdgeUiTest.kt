@@ -73,7 +73,8 @@ class TvBottomEdgeUiTest {
                 lowest = clickable(scene).maxOf(::bottom)
                 viewports = scrollers(scene).filter { it.size.height > surface.height / 3 }.map { it.boundsInRoot.bottom }
             }
-            listOfNotNull("${page.name} content ends at $lowest".takeIf { lowest < surface.height - 1f },
+            listOfNotNull("${page.name} has too little content to scroll".takeIf { viewports.isEmpty() },
+                "${page.name} content ends at $lowest".takeIf { lowest < surface.height - 1f },
                 "${page.name} scrolls inside a viewport ending at $viewports".takeIf { viewports.any { it < surface.height - 1f } })
         }.flatten()
         assertTrue(short.isEmpty(), "every TV page's content runs under the bottom edge at ${surface.height}: $short")
