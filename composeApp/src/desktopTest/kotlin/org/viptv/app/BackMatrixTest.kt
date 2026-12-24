@@ -1,6 +1,5 @@
 package org.viptv.app
 
-import kotlinx.coroutines.*
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.state.*
@@ -13,14 +12,12 @@ class BackMatrixTest {
         override suspend fun clear() = Unit
     }
 
-    private fun <T> controller(start: ApplicationState, block: (ApplicationController) -> T): T {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val controller = ApplicationController(scope, store)
+    private fun <T> controller(start: ApplicationState, block: (ApplicationController) -> T): T =
+        ControllerClock().use { clock ->
+            val controller = ApplicationController(clock.scope, store)
             controller.mutable.value = start
-            return block(controller)
-        } finally { scope.cancel() }
-    }
+            clock.act { block(controller) }
+        }
 
     private fun ApplicationController.androidBack(): Boolean {
         if (!state.value.systemBackStaysInApp()) return false

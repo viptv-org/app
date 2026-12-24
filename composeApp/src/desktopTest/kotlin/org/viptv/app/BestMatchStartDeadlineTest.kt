@@ -1,7 +1,7 @@
 package org.viptv.app
 
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.*
@@ -9,7 +9,6 @@ import org.viptv.engine.wire.*
 import kotlin.test.*
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeSource
 
 class BestMatchStartDeadlineTest {
     private val series = Card(MediaIdentity("show", "series", emptyList()), provider_id = "addon:1", title = "Fixture show", badges = emptyList())
@@ -22,10 +21,11 @@ class BestMatchStartDeadlineTest {
 
     private inner class Harness(private val discoveries: List<List<Batch>>, private val fullyMatching: Set<String> = emptySet()) {
         val fixture = LocalSetupFixture()
+        val clock = fixture.clock
         val discovered = EngineRequests<Card>()
         val opened = EngineRequests<String>()
-        private val published = EngineRequests<Pair<String, TimeSource.Monotonic.ValueTimeMark>>()
-        @Volatile private var openedAt: TimeSource.Monotonic.ValueTimeMark? = null
+        private val published = EngineRequests<Pair<String, Duration>>()
+        private var openedAt: Duration? = null
         val device = object : LocalConnection by fixture.local {
             override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot = DetailSnapshot(series, episodes = listOf(firstEpisode))
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
@@ -36,7 +36,7 @@ class BestMatchStartDeadlineTest {
                     batch.after?.await()
                     delay(batch.delayMillis)
                     rows = rows + batch.rows
-                    val now = TimeSource.Monotonic.markNow()
+                    val now = clock.now
                     batch.rows.forEach { published += it.id to now }
                     publish(SourcesOutcome(rows))
                 }
@@ -47,25 +47,25 @@ class BestMatchStartDeadlineTest {
                 return RankedSources(ordered, interimSourceGroups(ordered), bestMatchFullyMatches = ordered.firstOrNull()?.id in fullyMatching)
             }
             override suspend fun openSource(id: String): PlaybackInput {
-                openedAt = TimeSource.Monotonic.markNow()
+                openedAt = clock.now
                 opened += id
                 return PlaybackInput(id, "https://media.example/$id", profileId = "default")
             }
         }
-        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }).also { controller ->
+        val controller = fixture.controller { device }.also { controller ->
             controller.local = device
             controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "default", localMode = true,
                 detail = DetailSnapshot(series, episodes = listOf(firstEpisode)),
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
         }
 
-        suspend fun awaitOpened(): List<String> { awaitState(what = "a source to open") { opened.isNotEmpty() }; return opened.toList() }
+        fun awaitOpened(): List<String> { clock.until(what = "a source to open") { opened.isNotEmpty() }; return opened.toList() }
         fun openedAfter(row: String): Duration = requireNotNull(openedAt) - published.first { it.first == row }.second
         fun close() = fixture.close(controller)
     }
 
     private fun harness(discoveries: List<List<Batch>>, fullyMatching: Set<String> = emptySet(), grace: Long = 300, cap: Long = 800,
-        block: suspend (Harness) -> Unit) = runBlocking<Unit> {
+        block: (Harness) -> Unit) {
         val harness = Harness(discoveries, fullyMatching)
         harness.controller.bestMatchGraceMillis = grace
         harness.controller.bestMatchCapMillis = cap
@@ -113,7 +113,7 @@ class BestMatchStartDeadlineTest {
     @Test fun playFromDetailsStartsTheSettledPreviewAtOnceWithoutASecondDiscovery() {
         harness(listOf(listOf(Batch(listOf(row("a"), row("b", 720))))), grace = 60_000, cap = 60_000) { harness ->
             harness.controller.previewDetailSources(series)
-            withTimeout(WAIT_TIMEOUT) { harness.controller.state.first { it.detailSourcePreview?.settled == true } }
+            harness.clock.until(what = "the settled preview") { harness.controller.state.value.detailSourcePreview?.settled == true }
             harness.controller.playTitle(series)
             assertEquals(listOf("a"), harness.awaitOpened(), "A finished preview is a finished discovery")
             assertEquals(1, harness.discovered.size, "Play reuses the rows Details already found")
@@ -127,8 +127,8 @@ class BestMatchStartDeadlineTest {
             listOf(Batch(listOf(row("a"), row("b", 720))), Batch(listOf(row("late")), after = previewSlow)),
             listOf(Batch(listOf(row("a")), after = playHeld))), grace = 100, cap = 300) { harness ->
             harness.controller.previewDetailSources(series)
-            withTimeout(WAIT_TIMEOUT) { harness.controller.state.first { it.detailSourcePreview?.rows?.isNotEmpty() == true } }
-            delay(400)
+            harness.clock.until(what = "the preview's first row") { harness.controller.state.value.detailSourcePreview?.rows?.isNotEmpty() == true }
+            harness.clock.pass(400.milliseconds)
             harness.controller.playTitle(series)
             assertEquals(listOf("a"), harness.awaitOpened(), "The cap counts from the preview's first eligible row")
             assertFalse(playHeld.isCompleted, "The start did not wait for Play's own discovery")
@@ -141,10 +141,10 @@ class BestMatchStartDeadlineTest {
             harness.controller.mutable.value = harness.controller.state.value.copy(
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
             harness.controller.previewDetailSources(series)
-            withTimeout(WAIT_TIMEOUT) { harness.controller.state.first { it.detailSourcePreview?.settled == true } }
+            harness.clock.until(what = "the settled preview") { harness.controller.state.value.detailSourcePreview?.settled == true }
             harness.controller.playTitle(series)
             assertEquals(listOf("a", "b"), harness.controller.state.value.sources.map { it.id }, "The picker opens with the preview's rows in the same call")
-            delay(1_000)
+            harness.clock.pass(1_000.milliseconds)
             assertTrue(harness.opened.isEmpty())
             assertEquals(Screen.Sources, harness.controller.state.value.screen)
         }
