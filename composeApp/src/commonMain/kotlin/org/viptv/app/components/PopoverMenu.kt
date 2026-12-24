@@ -146,7 +146,7 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
     val fill by animateColorAsState(if (active) Palette.raised else Color.Transparent, responseSpec(), label = "Popover row fill")
     val shape = RoundedCornerShape(metrics.rowRadius)
     Box(Modifier.padding(horizontal = metrics.outerPadding).fillMaxWidth().heightIn(min = metrics.rowMinHeight).pressScale(interaction, Motion.row)
-        .then(if (metrics.television) Modifier.tvFocusOutline(focused, metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing) else Modifier)
+        .then(if (metrics.television) Modifier.tvFocusOutline(focused && isKeyboardFocusVisible(), metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing) else Modifier)
         .clip(shape).background(fill)
         .then(if (requester == null || !enabled) Modifier else requester.requestFocusWhenPlaced())
         .pointerClickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick, shape = shape, hover = null)) {

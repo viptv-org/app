@@ -57,8 +57,9 @@ internal fun ScrollEdgeFade(edge: ScrollEdge, modifier: Modifier = Modifier, fad
 }
 
 internal fun Modifier.scrollEdgeFade(edge: ScrollEdge, fade: Dp = ScrollEdgeFadeHeight, height: Dp = fade,
-    color: Color = Palette.background, beyond: Dp = 0.dp): Modifier = drawWithContent {
+    color: Color = Palette.background, beyond: Dp = 0.dp, shown: () -> Boolean = { true }): Modifier = drawWithContent {
     drawContent()
+    if (!shown()) return@drawWithContent
     val cover = height.toPx().coerceIn(0f, size.height)
     val gradient = fade.toPx().coerceIn(0f, cover)
     if (gradient <= 0f) return@drawWithContent

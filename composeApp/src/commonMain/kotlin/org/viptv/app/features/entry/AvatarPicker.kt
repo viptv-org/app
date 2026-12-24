@@ -2,6 +2,7 @@ package org.viptv.app.features.entry
 
 import org.viptv.app.components.ImageWithFallback
 import org.viptv.app.components.InputDialog
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.background
@@ -310,7 +311,7 @@ private fun Modifier.edgeFade(list: LazyListState, width: Dp): Modifier = graphi
 private fun WorldChip(name: String, selected: Boolean, metrics: AvatarPickerMetrics, modifier: Modifier, select: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
-    Box(modifier.heightIn(min = metrics.chip).onFocusChanged { focused = it.isFocused }
+    Box(modifier.heightIn(min = metrics.chip).onFocusLook { focused = it }
         .clip(shape).background(if (selected) Palette.text else Palette.raised)
         .then(if (focused && selected) Modifier.border(3.dp * metrics.scale, Palette.accent, shape) else Modifier)
         .tvCardFocusOutline(focused && !selected, metrics.chip / 2, metrics.scale)
@@ -329,7 +330,7 @@ internal fun AvatarTile(uri: String?, label: String, marked: Boolean, enabled: B
     val radius = minOf(metrics.tileRadius, size / 5)
     val shape = RoundedCornerShape(radius)
     // Clipped before `selectable` so its focus/press layer follows the tile's corners.
-    Box(modifier.size(size).onFocusChanged { focused = it.isFocused }.clip(shape)
+    Box(modifier.size(size).onFocusLook { focused = it }.clip(shape)
         .semantics { contentDescription = label }
         .pointerSelectable(marked, enabled = enabled, role = Role.RadioButton, onClick = pick)
         .tvCardFocusOutline(focused, radius, metrics.scale, width = 4.dp)) {
