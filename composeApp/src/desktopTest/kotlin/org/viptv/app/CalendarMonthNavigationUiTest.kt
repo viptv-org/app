@@ -100,6 +100,22 @@ class CalendarMonthNavigationUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun phoneTodayFromAnotherMonthLandsOnTodayAgain() {
+        val month = mutableIntStateOf(0)
+        val next = days.map { it.copy(id = it.id.replace("-10-", "-11-"), label = "${it.weekday} ${it.number}") }
+        val scene = scene(390, 844, month, entries + entries.map { it.copy(id = "next-${it.id}", day = it.day.replace("-10-", "-11-")) }, next)
+        try {
+            frames(scene, 60)
+            click(described(scene, "Next month")); frames(scene, 60)
+            assertTrue(nodes(scene).none { text(it) == "Today" && !it.config.contains(SemanticsActions.OnClick) }, "next month has no today")
+            drag(scene, from = Offset(195f, 760f), to = Offset(195f, 360f)); frames(scene, 40)
+            click(nodes(scene).first { text(it) == "Today" && it.config.getOrNull(SemanticsProperties.Role) == Role.Button }); frames(scene, 60)
+            val top = list(scene).boundsInRoot.top
+            val heading = nodes(scene).filter { text(it) == "Today" && !it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.top >= top }
+            assertTrue(heading.any { it.boundsInRoot.top - top <= OldHeadingGap }, "Today is first in the list: $top, ${heading.map { it.boundsInRoot }}")
+        } finally { scene.close() }
+    }
+
     @Test fun monthArrowsDisableInPlaceAtTheBoundsAndTodayLightsUpAwayFromToday() {
         for ((name, width, height) in listOf(Triple("phone", 390, 844), Triple("desktop", 1440, 900))) {
             val month = mutableIntStateOf(0)
@@ -150,11 +166,13 @@ class CalendarMonthNavigationUiTest {
         } finally { scene.close() }
     }
 
-    private fun scene(width: Int, height: Int, month: androidx.compose.runtime.MutableIntState, shown: List<CalendarEntry> = entries) =
+    private fun scene(width: Int, height: Int, month: androidx.compose.runtime.MutableIntState, shown: List<CalendarEntry> = entries,
+        away: List<CalendarDay> = days) =
         ImageComposeScene(width, height, Density(1f)) {
             ViptvTheme(false) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                    CalendarScreen(days, shown, false, {}, {}, controls = true, month = month.intValue,
+                    val shownDays = if (month.intValue == 0) days else away
+                    CalendarScreen(shownDays, shown.filter { entry -> shownDays.any { it.id == entry.day } }, false, {}, {}, controls = true, month = month.intValue,
                         monthLabel = if (month.intValue == 0) "October 2026" else "Month ${month.intValue}",
                         monthChanged = { month.intValue = if (it == 0) 0 else (month.intValue + it).coerceIn(-12, 12) })
                 }
