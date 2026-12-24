@@ -16,6 +16,7 @@ private const val LOCAL_CONNECTION = "local-mode-v1"
 private const val NAVIGATION_KEY = "navigation-v1"
 private const val RECENT_SEARCHES_KEY = "recent-searches-v1"
 private const val LAST_PROFILE_KEY = "last-profile-v1"
+private const val MEMORY_SERVER_KEY = "memory-server-v1"
 private val vaultCodec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 internal interface SessionPreferenceStore {
@@ -54,13 +55,15 @@ internal class NativeRemoteSessionStore(
     override suspend fun rememberLocalConnection() = withContext(Dispatchers.IO) { vault.put(SESSION_KEY, LOCAL_CONNECTION) }
 
     override suspend fun save(session: SavedRemoteSession) = withContext(Dispatchers.IO) {
-        if (keepsAnotherServer(session)) clearDeviceMemory()
+        openDeviceMemory(ServerIdentity.of(session.origin).address)
         vault.put(SESSION_KEY, Json.encodeToString(session))
     }
 
-    private suspend fun keepsAnotherServer(session: SavedRemoteSession): Boolean {
-        val saved = runCatching { read() }.getOrNull() ?: return false
-        return !ServerIdentity.of(saved.origin).sameServer(ServerIdentity.of(session.origin))
+    private suspend fun openDeviceMemory(server: String) {
+        val owner = runCatching { preferences.get(MEMORY_SERVER_KEY) }.getOrNull()
+        if (owner == server) return
+        if (owner != null) clearDeviceMemory()
+        runCatching { preferences.put(MEMORY_SERVER_KEY, server) }
     }
 
     override suspend fun clear() = withContext(Dispatchers.IO) {
@@ -68,12 +71,14 @@ internal class NativeRemoteSessionStore(
             if (remembersNavigation) runCatching { preferences.remove(NAVIGATION_KEY) }
             runCatching { preferences.remove(RECENT_SEARCHES_KEY) }
             runCatching { preferences.remove(LAST_PROFILE_KEY) }
+            runCatching { preferences.remove(MEMORY_SERVER_KEY) }
             vault.remove(SESSION_KEY)
         } else {
             vault.remove(SESSION_KEY)
             if (remembersNavigation) vault.remove(NAVIGATION_KEY)
             vault.remove(RECENT_SEARCHES_KEY)
             vault.remove(LAST_PROFILE_KEY)
+            vault.remove(MEMORY_SERVER_KEY)
         }
     }
 
