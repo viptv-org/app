@@ -20,7 +20,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.airAtMillis
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.player.standInClip
 import org.viptv.app.state.PlaybackProgressState
@@ -117,7 +119,9 @@ internal class DownloadEngine(
     private val itemFlow = MutableStateFlow(emptyList<DownloadItem>())
     private val storageFlow = MutableStateFlow(DownloadStorage(0, 0))
     private val settingsFlow = MutableStateFlow(book.settings.settings())
-    private val evictionFlow = MutableStateFlow(book.evicted)
+    private val evictionFlow = MutableStateFlow(0)
+    private val overviewFlow = MutableStateFlow(DownloadOverview())
+    private val transferFlow = MutableStateFlow(DownloadTransfers())
     private val demandFlow = MutableStateFlow(DownloadDemand())
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val saves = Channel<Unit>(Channel.CONFLATED)
@@ -137,10 +141,12 @@ internal class DownloadEngine(
     val online: Boolean get() = answered.value || (network.value != DownloadNetwork.None && validated.value)
 
     override val items: StateFlow<List<DownloadItem>> = itemFlow.asStateFlow()
+    override val overview: StateFlow<DownloadOverview> = overviewFlow.asStateFlow()
     override val storage: StateFlow<DownloadStorage> = storageFlow.asStateFlow()
     override val settings: StateFlow<DownloadSettings> = settingsFlow.asStateFlow()
     override val evictionNotice: StateFlow<Int> = evictionFlow.asStateFlow()
     val demand: StateFlow<DownloadDemand> = demandFlow.asStateFlow()
+    val transfers: StateFlow<DownloadTransfers> = transferFlow.asStateFlow()
 
     var resolver: DownloadResolver?
         get() = resolverValue
@@ -157,7 +163,7 @@ internal class DownloadEngine(
     var languages: (profileId: String) -> DownloadLanguages? = { null }
         set(value) { field = value; checkPending() }
 
-    var viewer: () -> String? = { null }
+    var viewer: (() -> String?)? = null
         set(value) { field = value; publish() }
 
     var playingId: String? = null
@@ -183,8 +189,29 @@ internal class DownloadEngine(
         scope.launch { while (true) { saves.receive(); save(); delay(saveDelayMillis) } }
         scope.launch { while (true) { sweep(); delay(sweepMillis) } }
         scope.launch { work() }
-        all().filter { it.state == DownloadState.Completed && !it.probed }.forEach { probeTracks(it) }
+        probePending()
+        eraseDiscarded()
     }
+
+    fun open(server: ServerIdentity, profiles: Map<String, DownloadOwner> = emptyMap()) {
+        var stopped: Job? = null
+        var changed = false
+        mutate(erased = { changed = true; stopped?.cancel() }) { current ->
+            current.opened(server, clock()).knowing(profiles).also { next -> stopped = running?.takeUnless { active -> next.records.any { it.id == active.id } }?.job }
+        }
+        if (!changed) return
+        requeueWaiting()
+        sweep()
+        wakeUp()
+        probePending()
+        fetchPendingSegments()
+    }
+
+    fun know(profiles: Map<String, DownloadOwner>) = mutate { it.knowing(profiles) }
+
+    fun serves(server: ServerIdentity): Boolean = synchronized(lock) { book.server }?.sameServer(server) != false
+
+    private fun probePending() = all().filter { it.state == DownloadState.Completed && !it.probed }.forEach { probeTracks(it) }
 
     fun host(available: Boolean) {
         val stopped = synchronized(lock) { hosted = available; running?.job?.takeIf { !available } }
@@ -207,19 +234,28 @@ internal class DownloadEngine(
         if (answered.compareAndSet(!reachable, reachable)) answerChanges.update { it + 1 }
     }
 
-    val holdsDownloads: Boolean get() = all().isNotEmpty()
+    fun holdsDownloads(profileId: String): Boolean = permitted().any { it.replaces == null && it.profileId == profileId }
 
-    fun records(): List<DownloadRecord> = synchronized(lock) { book }.let { now -> now.records.filter { it.replaces == null && now.shows(it, viewer()) } }
+    fun records(): List<DownloadRecord> = synchronized(lock) { book }.let { now -> now.records.filter { it.replaces == null && now.lists(it) } }
 
     private fun all(): List<DownloadRecord> = synchronized(lock) { book.records }
 
     private fun permitted(): List<DownloadRecord> = synchronized(lock) { book }.let { it.records.filter(it::allows) }
 
-    fun record(id: String): DownloadRecord? = held(id)?.takeIf { it.id == playingId || shows(it) }
+    fun record(id: String): DownloadRecord? = held(id)?.takeIf { it.id == playingId || listed(it) }
+
+    fun recordOf(profileId: String, card: Card): DownloadRecord? = cardLookupKey(card).let { key ->
+        all().filter { it.replaces == null && it.profileId == profileId && cardLookupKey(it.card) == key && (it.id == playingId || listed(it)) }
+            .minByOrNull { it.state != DownloadState.Completed }
+    }
 
     private fun held(id: String): DownloadRecord? = all().firstOrNull { it.id == id }
 
-    private fun shows(record: DownloadRecord): Boolean = synchronized(lock) { book }.shows(record, viewer())
+    private fun listed(record: DownloadRecord): Boolean = synchronized(lock) { book }.lists(record)
+
+    private fun DownloadBook.lists(record: DownloadRecord): Boolean = allows(record) && viewer.let { it == null || it() == record.profileId }
+
+    private fun DownloadBook.seesEveryone(): Boolean = viewer.let { it == null || it()?.let { profile -> adult(profile) } == true }
 
     private fun allows(record: DownloadRecord): Boolean = synchronized(lock) { book }.allows(record)
 
@@ -269,12 +305,14 @@ internal class DownloadEngine(
 
     fun enqueue(requests: List<DownloadRequest>): List<String> {
         val now = clock()
-        val ids = requests.map { downloadId(it.profileId, it.card) }
+        val titles = requests.map { downloadId(it.profileId, it.card) }
+        var ids = titles
         mutate { current ->
-            val known = current.records.associateBy { it.id }
+            val known = current.records.filter { it.replaces == null }.associateBy { downloadId(it.profileId, it.card) }
+            ids = titles.map { known[it]?.id ?: current.unusedId(it) }
             val added = requests.mapIndexedNotNull { index, request ->
                 val id = ids[index]
-                val prior = known[id]
+                val prior = known[titles[index]]
                 if (prior != null && prior.state != DownloadState.Failed) null
                 else DownloadRecord(id, request.profileId, request.card, request.seriesTitle, addedAtMillis = now + index, smart = request.smart,
                     source = request.source, pinned = request.source != null, release = request.release ?: request.source,
@@ -346,10 +384,12 @@ internal class DownloadEngine(
     }
 
     override fun pause(id: String) {
+        if (held(id)?.let(::listed) != true) return
         interrupt(id) { if (it.state.active) it.copy(state = DownloadState.Paused) else it }
     }
 
     override fun resume(id: String) {
+        if (held(id)?.let(::listed) != true) return
         change(id) {
             if (it.state == DownloadState.Paused || it.state == DownloadState.Failed || it.state == DownloadState.WaitingForSpace)
                 it.copy(state = DownloadState.Queued, failure = null, rejected = if (it.state == DownloadState.Failed) emptyList() else it.rejected) else it
@@ -360,20 +400,61 @@ internal class DownloadEngine(
     override fun cancel(id: String) = delete(id)
 
     override fun delete(id: String) {
-        if (!remove(setOf(id))) return
+        val record = held(id) ?: return
+        if (!synchronized(lock) { book }.deletable(record) || !remove(setOf(id))) return
         requeueWaiting()
         wake.trySend(Unit)
     }
 
+    private fun DownloadBook.deletable(record: DownloadRecord): Boolean = lists(record) || seesEveryone()
+
+    override fun deleteAll() = discard { current ->
+        val gone = current.records.filter { it.replaces == null && current.deletable(it) }
+        val ids = gone.mapTo(mutableSetOf()) { it.id }
+        current.copy(records = current.records.filterNot { it.id in ids || it.replaces in ids },
+            pendingNext = current.pendingNext.filterNot { next -> gone.any { next.matches(it.profileId, it.card) } })
+    }
+
+    override fun deleteOtherServers() = discard { current ->
+        if (!current.seesEveryone()) current
+        else current.copy(parked = current.parked.map { it.copy(records = emptyList(), pendingNext = emptyList()) }.filterNot { it.empty })
+    }
+
+    private fun discard(transform: (DownloadBook) -> DownloadBook) {
+        var stopped: Job? = null
+        mutate(erased = { stopped?.cancel() }) { current ->
+            val next = transform(current)
+            stopped = running?.takeUnless { active -> next.records.any { it.id == active.id } }?.job
+            next.copy(discarded = (current.discarded + (current.everyRecord - next.everyRecord.toSet()).flatMap { it.fileNames }).distinct())
+        }
+        eraseDiscarded()
+        requeueWaiting()
+        wake.trySend(Unit)
+    }
+
+    private fun eraseDiscarded() {
+        val names = synchronized(lock) { book.discarded }
+        if (names.isEmpty()) return
+        scope.launch {
+            names.filterNot(::named).forEach(files::delete)
+            mutate { it.copy(discarded = it.discarded - names.toSet()) }
+        }
+    }
+
+    private fun named(file: String): Boolean = synchronized(lock) { book }.everyRecord.any { file in it.fileNames }
+
     override fun keep(id: String, keep: Boolean) {
+        if (held(id)?.let(::listed) != true) return
         change(id) { it.copy(keep = keep) }
         if (!keep) sweep()
     }
 
-    override fun dismissEvictionNotice() = mutate { it.copy(evicted = 0) }
+    override fun dismissEvictionNotice() = mutate {
+        if (it.seesEveryone()) it.copy(evicted = 0, evictions = emptyMap()) else it.copy(evictions = it.evictions - viewer?.invoke().orEmpty())
+    }
 
     override fun localFile(id: String): String? =
-        held(id)?.takeIf { it.state == DownloadState.Completed && shows(it) }?.let { files.path(it.fileName) }
+        held(id)?.takeIf { it.state == DownloadState.Completed && listed(it) }?.let { files.path(it.fileName) }
 
     fun subtitleBytes(id: String, subtitleId: String): ByteArray? =
         record(id)?.subtitles?.firstOrNull { it.id == subtitleId }?.let { files.read(it.fileName) }
@@ -498,8 +579,8 @@ internal class DownloadEngine(
 
     private fun matchFile(ended: DownloadRecord) {
         val name = ended.fileName
-        if (all().none { it.fileName == name || it.previousFileName == name }) files.delete(name)
-        else change(ended.id) { if (it.fileName == name) it.copy(bytesDone = files.size(name)) else it }
+        if (!named(name)) files.delete(name)
+        else mutate { current -> current.changingEvery { if (it.id == ended.id && it.fileName == name) it.copy(bytesDone = files.size(name)) else it } }
     }
 
     private fun announce() = synchronized(publishing) { demandFlow.value = demanded() }
@@ -662,12 +743,12 @@ internal class DownloadEngine(
         val plan = spacePlan(record, grown) ?: throw OutOfSpace()
         if (plan.isEmpty()) return
         if (record.replaces != null) throw OutOfSpace()
-        remove(plan.map { it.id }.toSet(), evicted = plan.size)
+        remove(plan.map { it.id }.toSet(), evicted = true)
     }
 
     private fun spacePlan(record: DownloadRecord, grown: Boolean = false): List<DownloadRecord>? {
         val records = all()
-        val used = records.sumOf { it.storedBytes }
+        val used = synchronized(lock) { book }.everyRecord.sumOf { it.storedBytes }
         val limit = effectiveLimit(settingsFlow.value, used, files.freeBytes())
         val needed = if (grown) 0 else ((record.bytesTotal ?: 0) - record.bytesDone).coerceAtLeast(0)
         val withheld = records.filterNot(::allows).map { it.id }
@@ -928,23 +1009,19 @@ internal class DownloadEngine(
         }
     }
 
-    private fun remove(ids: Set<String>, evicted: Int = 0): Boolean {
+    private fun remove(ids: Set<String>, evicted: Boolean = false): Boolean {
         var gone: List<DownloadRecord> = emptyList()
         var stopped: Job? = null
         mutate(erased = { stopped?.cancel(); gone.forEach(::eraseFiles) }) { current ->
             gone = current.records.filter { it.id in ids || it.replaces in ids }
             stopped = running?.takeIf { active -> gone.any { it.id == active.id } }?.job
-            current.copy(records = current.records - gone.toSet(), evicted = current.evicted + evicted)
+            val counted = if (evicted) gone.filter { it.replaces == null }.groupingBy { it.profileId }.eachCount() else emptyMap()
+            current.copy(records = current.records - gone.toSet(), evictions = current.evictions.counting(counted))
         }
         return gone.isNotEmpty()
     }
 
-    private fun eraseFiles(record: DownloadRecord) {
-        files.delete(record.fileName)
-        record.subtitles.forEach { files.delete(it.fileName) }
-        record.previousFileName?.let(files::delete)
-        record.previous?.subtitles?.forEach { files.delete(it.fileName) }
-    }
+    private fun eraseFiles(record: DownloadRecord) = record.fileNames.forEach(files::delete)
 
     private fun interrupt(id: String, erased: () -> Unit = {}, transform: (DownloadRecord) -> DownloadRecord): DownloadRecord? {
         var stopped: Job? = null
@@ -983,11 +1060,40 @@ internal class DownloadEngine(
         val settings = current.settings.settings()
         settingsFlow.value = settings
         val replaced = current.records.filter { it.state in REPLACING }.mapNotNull { it.replaces }.toSet()
-        itemFlow.value = current.records.filter { it.replaces == null && current.shows(it, viewer()) }
-            .map { it.item(settings, replacing = it.id in replaced) }
-        storageFlow.value = DownloadStorage(current.records.sumOf { it.storedBytes }, files.freeBytes())
-        evictionFlow.value = current.evicted
+        val everyone = current.seesEveryone()
+        val (listed, unlisted) = current.records.filter { it.replaces == null }.partition { current.lists(it) }
+        itemFlow.value = listed.map { it.item(settings, replacing = it.id in replaced) }
+        overviewFlow.value = current.overview(listed, if (everyone) unlisted else emptyList(), everyone, settings)
+        storageFlow.value = current.storage(everyone)
+        evictionFlow.value = if (everyone) current.evicted + current.evictions.values.sum() else current.evictions[viewer?.invoke()] ?: 0
+        transferFlow.value = current.transfers()
         announce()
+    }
+
+    private fun DownloadBook.overview(listed: List<DownloadRecord>, others: List<DownloadRecord>, everyone: Boolean, settings: DownloadSettings): DownloadOverview {
+        val profiles = others.filter { it.profileId != viewer?.invoke() }.groupBy { it.profileId }
+            .map { (id, records) -> ProfileDownloads(id, owners[id]?.name, records.map { it.item(settings) }) }
+            .sortedWith(compareBy({ it.name == null }, { it.name?.lowercase() }, { it.profileId }))
+        val gone = (listed + others).mapTo(mutableSetOf()) { it.id }
+        val elsewhere = if (everyone) parked.flatMap { it.records } else emptyList()
+        return DownloadOverview(profiles, share(records.filter { it.id in gone || it.replaces in gone }), share(elsewhere).takeIf { it.count > 0 })
+    }
+
+    private fun share(records: List<DownloadRecord>) = DownloadShare(records.count { it.replaces == null }, records.sumOf { it.storedBytes })
+
+    private fun DownloadBook.storage(everyone: Boolean): DownloadStorage {
+        val free = files.freeBytes()
+        val stored = everyRecord.sumOf { it.storedBytes }
+        val shown = if (everyone) stored else viewer?.invoke().let { profile -> records.filter { it.profileId == profile }.sumOf { it.storedBytes } }
+        return DownloadStorage(shown, free, stored + free)
+    }
+
+    private fun DownloadBook.transfers(): DownloadTransfers {
+        val left = records.filter { it.replaces == null && allows(it) && (it.state == DownloadState.Queued || it.state in RUNNING) }
+        val current = left.firstOrNull { it.state in RUNNING } ?: return DownloadTransfers(left.size)
+        val seen = viewer?.invoke()
+        val named = if (seen == null) owners.values.none { it.kids == true } else lists(current) || seesEveryone()
+        return DownloadTransfers(left.size, current.card.title.takeIf { named }, current.seriesTitle?.takeIf { named }, current.bytesDone, current.bytesTotal, running = true)
     }
 
     private fun save() = synchronized(saving) {
@@ -999,10 +1105,7 @@ internal class DownloadEngine(
 
     private fun load(): DownloadBook {
         val stored = runCatching { files.readBook()?.let { codec.decodeFromString(DownloadBook.serializer(), it) } }.getOrNull() ?: DownloadBook()
-        return stored.copy(records = stored.records.map { record ->
-            val state = if (record.state == DownloadState.Resolving || record.state == DownloadState.Downloading) DownloadState.Queued else record.state
-            record.copy(state = state, bytesDone = files.size(record.fileName))
-        })
+        return stored.changingEvery { it.stopped().copy(bytesDone = files.size(it.fileName)) }
     }
 
     private companion object {

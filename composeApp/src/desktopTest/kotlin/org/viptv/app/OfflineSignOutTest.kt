@@ -304,7 +304,7 @@ class OfflineSignOutTest {
         val memory = savedSeriesMemory("p1", "p2")
         controller.seriesMemory = SeriesMemoryBook(memory)
         try {
-            controller.startOffline()
+            controller.startOffline(Profile("p1", "Viewer", null))
             controller.navigate(Screen.Settings)
             controller.signOut()
             requireNotNull(controller.job).join()

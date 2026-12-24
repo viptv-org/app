@@ -54,7 +54,13 @@ internal class NativeRemoteSessionStore(
     override suspend fun rememberLocalConnection() = withContext(Dispatchers.IO) { vault.put(SESSION_KEY, LOCAL_CONNECTION) }
 
     override suspend fun save(session: SavedRemoteSession) = withContext(Dispatchers.IO) {
+        if (keepsAnotherServer(session)) clearDeviceMemory()
         vault.put(SESSION_KEY, Json.encodeToString(session))
+    }
+
+    private suspend fun keepsAnotherServer(session: SavedRemoteSession): Boolean {
+        val saved = runCatching { read() }.getOrNull() ?: return false
+        return !ServerIdentity.of(saved.origin).sameServer(ServerIdentity.of(session.origin))
     }
 
     override suspend fun clear() = withContext(Dispatchers.IO) {

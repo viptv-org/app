@@ -26,6 +26,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -61,6 +62,7 @@ class VpnNetworkOfflineTest {
         override suspend fun read() = SavedRemoteSession("https://watch.example", "r1")
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
+        override suspend fun lastProfile() = Profile("12", "Me", null)
     }
     private val downloaded = card("tt1")
     private val streamed = card("tt2")

@@ -131,6 +131,25 @@ class DesktopNavigationRestoreTest {
         assertNull(NativeRemoteSessionStore { vault }.lastProfile())
     }
 
+    @Test fun signingInToAnotherServerForgetsTheOldServersProfiles() = runBlocking<Unit> {
+        val vault = Vault()
+        val store = NativeRemoteSessionStore(remembersNavigation = true) { vault }
+        store.save(SavedRemoteSession("https://home.example", "r1"))
+        store.saveLastProfile(Profile("p1", "Me", null))
+        store.saveRecentSearches("p1", listOf("harbour"))
+        store.saveNavigation("p1", SavedNavigation("Discover"))
+
+        store.save(SavedRemoteSession("https://home.example", "r2"))
+        assertEquals("p1", store.lastProfile()?.id)
+        assertEquals(listOf("harbour"), store.recentSearches("p1"))
+
+        store.save(SavedRemoteSession("https://away.example", "r3"))
+        assertNull(store.lastProfile())
+        assertEquals(emptyList(), store.recentSearches("p1"))
+        assertNull(store.navigation("p1"))
+        assertEquals("https://away.example", store.read()?.origin)
+    }
+
     @Test fun localProfileReopensOnTheBrowseScreenAfterItIsChosen() = runBlocking<Unit> {
         val directory = Files.createTempDirectory("viptv-navigation-local-")
         val path = directory.resolve("local.sqlite").toString()

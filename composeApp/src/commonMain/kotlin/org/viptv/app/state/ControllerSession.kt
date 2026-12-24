@@ -6,8 +6,8 @@ import org.viptv.app.connection.*
 
 fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) = run(quiet = quiet) {
     startupDatabase = localDatabase
-    if (offlineAtStart()) {
-        startOffline()
+    if (networkMissing()) offlineViewer()?.let { viewer ->
+        startOffline(viewer)
         return@run
     }
     if (!quiet) updateState { it.copy(starting = true) }
@@ -52,8 +52,8 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
             null
         }
     }
-    if (downloadEngine?.holdsDownloads == true) {
-        restoreOrGoOffline(operation, connect() ?: return@run)
+    offlineViewer()?.let { viewer ->
+        restoreOrGoOffline(operation, connect() ?: return@run, viewer)
         return@run
     }
     val restored = launchRestore(operation, connect, { remote -> remote.restoreFromStore() }, retryUnattended = true, quiet = quiet)
@@ -72,17 +72,17 @@ private fun ApplicationController.pendingRestore(remote: RemoteConnection) = Pen
 })
 
 // The device refresh can't be cancelled without tearing a token rotation, so start-up stops waiting instead.
-private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection) {
+private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection, viewer: Profile) {
     val pending = pendingRestore(remote)
     var early = withTimeoutOrNull(offlineStartMillis) { pending.result.await() }
     if (early == null && generation == operation && serverAnswers(remote)) early = pending.result.await()
     if (generation != operation) { pending.result.cancel(); remote.close(); return }
     val failure = early?.exceptionOrNull() as? Exception
     when {
-        early == null -> startOffline(pending)
+        early == null -> startOffline(viewer, pending)
         failure == null -> { connection = remote; downloadEngine?.serverReachable(true); accept(early.getOrThrow()); resumeNavigation() }
         failure.rejectsSavedSession() -> { remote.close(); rejectSavedSession(failure) }
-        else -> { remote.close(); startOffline() }
+        else -> { remote.close(); startOffline(viewer) }
     }
 }
 
@@ -172,14 +172,11 @@ fun ApplicationController.retryStartup() {
     restore(startupDatabase)
 }
 
-internal fun ApplicationController.startOffline(pending: PendingRestore? = null) {
+internal fun ApplicationController.startOffline(viewer: Profile, pending: PendingRestore? = null) {
     offlineStart = true
     offlineLanding = true
-    updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
-    scope.launch {
-        val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null } ?: return@launch
-        updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
-    }
+    updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false,
+        lastProfile = viewer) }
     reconnectJob?.cancel()
     reconnectJob = scope.launch {
         var failures = 0
@@ -512,6 +509,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     cancelDetailSourcePreview()
     startupRetryJob?.cancel(); startupRetryJob = null
     startupFailures = 0
+    openServer(value)
     startSnapshot(value)
     val switchesProfile = value.selected != null && value.selected != mutable.value.selectedProfile
     val summary = if (local == null) connection?.v4DiscoverySummary else null
@@ -565,6 +563,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
 internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
+    openServer(value)
     startSnapshot(value)
     updateState { next -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
@@ -576,6 +575,16 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
     val profile = mutable.value.selectedProfile
     if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)
     refreshCastSender()
+}
+
+private fun ApplicationController.openServer(value: Bootstrap) {
+    val server = if (local != null) ServerIdentity.Device else connection?.server ?: return
+    if (!sourceMemory.belongsTo(server)) {
+        profileMemories().forEach { it.clear() }
+        pendingReopen = null
+    }
+    sourceMemory.open(server)
+    openDownloads(server, value)
 }
 
 private fun ApplicationController.startSnapshot(value: Bootstrap) {

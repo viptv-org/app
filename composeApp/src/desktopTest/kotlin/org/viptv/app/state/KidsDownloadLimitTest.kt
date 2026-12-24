@@ -25,17 +25,17 @@ import kotlinx.serialization.json.put
 import org.viptv.app.ControllerClock
 import org.viptv.app.EngineRequests
 import org.viptv.app.FakeDownloads
+import org.viptv.app.MemoryDownloadFiles
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.ServerProfile
 import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
-import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadSettings
-import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadVerdict
 import org.viptv.app.downloads.downloadId
@@ -67,24 +67,6 @@ class KidsDownloadLimitTest {
         override suspend fun read(): SavedRemoteSession? = null
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
-    }
-
-    private class Files : DownloadFiles {
-        val stored = mutableMapOf<String, ByteArray>()
-        private var book: String? = null
-        override fun size(name: String) = stored[name]?.size?.toLong() ?: 0L
-        override fun open(name: String, append: Boolean) = object : DownloadSink {
-            init { if (!append) stored[name] = ByteArray(0) }
-            override fun write(bytes: ByteArray, count: Int) { stored[name] = stored.getValue(name) + bytes.copyOf(count) }
-            override fun close() = Unit
-        }
-        override fun write(name: String, bytes: ByteArray) { stored[name] = bytes }
-        override fun read(name: String): ByteArray? = stored[name]
-        override fun delete(name: String) { stored.remove(name) }
-        override fun path(name: String) = "/memory/$name"
-        override fun freeBytes() = 100L * FakeDownloads.GIB
-        override fun readBook() = book
-        override fun writeBook(text: String) { book = text }
     }
 
     private fun movie(id: String) = Card(MediaIdentity(id, "movie", emptyList()), provider_id = "catalog", title = id, badges = emptyList())
@@ -131,7 +113,9 @@ class KidsDownloadLimitTest {
                 path == "/api/profiles/12/revisions" -> json(revisionsJson().toString())
                 path == "/api/bootstrap" -> json(buildJsonObject {
                     put("identity", buildJsonObject {
-                        put("profiles", buildJsonArray { add(buildJsonObject { put("id", "12"); put("name", "Child") }) })
+                        put("profiles", buildJsonArray {
+                            for ((id, name) in listOf("12" to "Child", "13" to "Parent")) add(buildJsonObject { put("id", id); put("name", name) })
+                        })
                         put("profile_id", "12")
                     })
                     put("integrations", JsonArray(emptyList()))
@@ -154,7 +138,7 @@ class KidsDownloadLimitTest {
 
     private fun management(kids: Boolean) = parentFixture().copy(profiles = listOf(ServerProfile("12", "Child", kids = kids), ServerProfile("13", "Parent")))
 
-    private inner class Device(private val clock: ControllerClock, val server: Server, val files: Files) {
+    private inner class Device(private val clock: ControllerClock, val server: Server, val files: MemoryDownloadFiles) {
         private val time = TestTimeSource()
         private val client = clock.server { request -> server.answer(this, request) }
         private val transfers = HttpClient(MockEngine) {
@@ -165,7 +149,8 @@ class KidsDownloadLimitTest {
         val engine = DownloadEngine(files, transfers, network, clock.scope, clock = { wallClock }, saveDelayMillis = 10)
         val controller = ApplicationController(clock.scope, Store, downloads = engine, freshness = Freshness(time)).also {
             it.connection = RemoteConnection("https://watch.example", Store, client, browserMode = false)
-            it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12", profileManagement = management(server.kids))
+            it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12", profileManagement = management(server.kids),
+                profiles = listOf(Profile("12", "Child", null), Profile("13", "Parent", null)))
             it.freshness.homeBuilt(server.revisions)
         }
         val state get() = controller.state.value
@@ -182,12 +167,12 @@ class KidsDownloadLimitTest {
         fun kept(id: String) = files.stored[saved(id).fileName]?.size
     }
 
-    private fun store(vararg records: DownloadRecord, settings: DownloadSettings = DownloadSettings(), limited: Map<String, String> = emptyMap()) = Files().also { files ->
+    private fun store(vararg records: DownloadRecord, settings: DownloadSettings = DownloadSettings(), limited: Map<String, String> = emptyMap()) = MemoryDownloadFiles().also { files ->
         records.forEach { files.write(it.fileName, ByteArray(it.bytesDone.toInt())) }
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records.toList(), settings.record(), limited = limited)))
     }
 
-    private fun Files.device(server: Server = Server(), test: Device.() -> Unit): Unit =
+    private fun MemoryDownloadFiles.device(server: Server = Server(), test: Device.() -> Unit): Unit =
         ControllerClock().use { clock -> Device(clock, server, this).test() }
 
     private fun device(vararg records: DownloadRecord, server: Server = Server(), settings: DownloadSettings = DownloadSettings(),
@@ -349,9 +334,16 @@ class KidsDownloadLimitTest {
         assertEquals(listOf("kite-club"), listed())
 
         does { updateState { it.copy(selectedProfile = "13") } }
-        assertEquals(listOf("kite-club", "night-harbour"), listed())
+        assertEquals(emptyList(), listed())
+        val child = engine.overview.value.others.single()
+        assertEquals("Child", child.name)
+        assertEquals(listOf("kite-club", "night-harbour"), child.items.map { it.card.title })
+        plays("night-harbour")
+        assertNull(state.playback)
+
         does { updateState { it.copy(selectedProfile = "12") } }
         assertEquals(listOf("kite-club"), listed())
+        assertEquals(emptyList(), engine.overview.value.others)
     }
 
     @Test fun aProfileThatStopsBeingAKidsProfileGetsEveryDownloadBack() = device(saved("night-harbour")) {

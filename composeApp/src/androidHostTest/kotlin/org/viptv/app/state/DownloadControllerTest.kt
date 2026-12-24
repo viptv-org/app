@@ -27,8 +27,10 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Test
 import org.viptv.app.connection.DownloadSourceUnsupported
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
+import org.viptv.app.connection.SavedConnection
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.admitDownload
 import org.viptv.app.connection.configureTransport
@@ -62,9 +64,8 @@ class DownloadControllerTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val network = MutableStateFlow(DownloadNetwork.None)
     private val requests = EngineRequests<Pair<HttpRequestData, String>>()
-    private var storeReads = 0
     private val store = object : RemoteSessionStore {
-        override suspend fun read(): SavedRemoteSession? { storeReads++; return null }
+        override suspend fun read(): SavedRemoteSession? = null
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
     }
@@ -105,12 +106,17 @@ class DownloadControllerTest {
     @Test fun anOfflineStartOpensDownloadsWithoutReachingTheServer() = runBlocking<Unit> {
         val engine = engine(MemoryFiles())
         engine.enqueue(listOf(org.viptv.app.downloads.DownloadRequest("12", episodes[0], "Show")))
-        val app = ApplicationController(scope, store, downloads = engine)
+        val saved = object : RemoteSessionStore by store {
+            override suspend fun savedConnection() = SavedConnection.Remote(SavedRemoteSession("https://watch.example", "r1"))
+            override suspend fun lastProfile() = Profile("12", "Me", null)
+        }
+        val app = ApplicationController(scope, saved, downloads = engine)
         app.restore()
         val state = app.state.first { it.screen == Screen.Downloads }
         assertTrue(state.offline)
         assertEquals(1, state.downloads.size)
-        assertEquals(0, storeReads)
+        assertEquals("12", state.currentProfile?.id)
+        assertTrue(requests.isEmpty())
     }
 
     @Test fun offlineProgressOnADownloadSyncsWhenTheNetworkReturns() = runBlocking<Unit> {
