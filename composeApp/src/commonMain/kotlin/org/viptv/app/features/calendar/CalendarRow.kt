@@ -12,12 +12,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import org.viptv.app.components.CardPicture
+import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.textColumnWidth
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.TextButton
@@ -44,9 +44,9 @@ internal fun CalendarRow(entry: CalendarEntry, phone: Boolean, television: Boole
             horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 28.dp * scale)) {
             Text(entry.time, Modifier.width(textColumnWidth(if (phone) 62.dp else 132.dp * scale)), fontSize = (if (phone) 12f else 26 * scale).sp,
                 fontWeight = FontWeight.SemiBold, color = color)
-            val art = entry.card.poster ?: entry.card.landscape
-            if (art != null) AsyncImage(art, entry.card.title, Modifier.width(if (phone) 36.dp else 72.dp * scale).aspectRatio(2f / 3)
-                .clip(RoundedCornerShape(6.dp * scale)), contentScale = ContentScale.Crop)
+            if ((entry.card.poster ?: entry.card.landscape) != null) CardPicture(entry.card, entry.card.title,
+                Modifier.width(if (phone) 36.dp else 72.dp * scale).aspectRatio(2f / 3).clip(RoundedCornerShape(6.dp * scale)),
+                PictureFrame.PosterThumbnail)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 8.dp * scale)) {
                 Text(entry.card.title, Modifier.allowsTruncation("calendar show title in fixed-width row"), fontSize = (if (phone) 14f else 28 * scale).sp, fontWeight = FontWeight.SemiBold, color = color,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

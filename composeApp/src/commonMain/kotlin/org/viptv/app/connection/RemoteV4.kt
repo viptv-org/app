@@ -3,6 +3,8 @@ package org.viptv.app.connection
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import kotlinx.serialization.json.*
+import org.viptv.app.components.ShowBackgrounds
+import org.viptv.app.components.showKinds
 import org.viptv.app.state.Revisions
 import org.viptv.engine.wire.*
 
@@ -74,6 +76,7 @@ internal fun hydrateV4CardJson(
     origins: List<JsonObject>,
     parentFallback: JsonObject? = null,
 ): JsonObject = buildJsonObject {
+    learnShowBackground(raw, parentFallback)
     for ((k, v) in raw) {
         when (k) {
             "identity" -> put(k, (v as? JsonObject)?.let(::hydrateV4IdentityJson) ?: v)
@@ -91,6 +94,16 @@ internal fun hydrateV4CardJson(
     if ("parent_identity" !in raw && parentFallback != null) {
         put("parent_identity", hydrateV4IdentityJson(parentFallback))
     }
+}
+
+private fun learnShowBackground(raw: JsonObject, parentFallback: JsonObject?) {
+    fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
+    val identity = raw["identity"] as? JsonObject ?: return
+    val parent = raw["parent_identity"] as? JsonObject ?: parentFallback
+    val show = (parent ?: identity).text("id") ?: return
+    raw.text("background")?.let { ShowBackgrounds.learn(show, it) }
+    if (parent == null && identity["episode"] !is JsonObject && identity.text("kind") in showKinds)
+        ShowBackgrounds.learn(show, raw.text("landscape"), certain = false)
 }
 
 private fun expandCompactControlsArray(raw: JsonElement?): JsonArray {

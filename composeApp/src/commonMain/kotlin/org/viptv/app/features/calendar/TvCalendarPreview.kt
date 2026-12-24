@@ -8,13 +8,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.TvAction
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -23,8 +22,7 @@ import org.viptv.engine.wire.Card
 internal fun TvCalendarPreview(entry: CalendarEntry, action: TvCalendarAction?, scale: Float,
     requester: FocusRequester, left: FocusRequester?, up: FocusRequester, open: (Card) -> Unit, watch: (Card) -> Unit, contentY: androidx.compose.ui.unit.Dp = 118.dp * scale) {
     Column(Modifier.offset(1240.dp * scale, contentY).width(584.dp * scale), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-        AsyncImage(entry.card.landscape ?: entry.card.poster, entry.card.title, Modifier.fillMaxWidth().aspectRatio(16f / 9)
-            .clip(RoundedCornerShape(16.dp * scale)), contentScale = ContentScale.Crop)
+        CardPicture(entry.card, entry.card.title, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(16.dp * scale)))
         Text(entry.card.title, fontSize = (34 * scale).sp, lineHeight = (41 * scale).sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (entry.library || entry.watched) Row(horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {

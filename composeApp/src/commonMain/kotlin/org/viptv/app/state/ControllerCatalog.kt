@@ -3,6 +3,7 @@ package org.viptv.app.state
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.*
+import org.viptv.app.components.ShowBackgrounds
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
@@ -296,6 +297,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
         return
     }
     val pendingSeason = mutable.value.pendingDetailSeason
+    ShowBackgrounds.learn(read.detail.item)
     updateState { it.copy(detail = read.detail.withCardPresentation(card).withOpenedProgress(card),
         detailFocus = pendingSeason?.let { season -> DetailFocus(season) } ?: focus ?: read.focus
             ?: card.identity.episode?.let { coordinates -> DetailFocus(coordinates.season, coordinates.episode) },

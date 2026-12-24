@@ -14,15 +14,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
-import org.viptv.app.components.ArtFailure
-import org.viptv.app.components.retryAfterFailure
+import org.viptv.app.components.CardPicture
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.resumableFraction
@@ -45,12 +42,7 @@ internal fun TvEpisodeCard(card: Card, scale: Float, play: (Card) -> Unit, onFoc
         }) {
         val shape = RoundedCornerShape(12.dp * scale)
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(shape).background(Palette.surface)) {
-            val art = card.landscape ?: card.poster
-            val artwork = remember(art) { ArtFailure(art) }
-            val attempt = artwork.retryAfterFailure()
-            if (art != null && !artwork.gone) key(attempt) { AsyncImage(art, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                onSuccess = { artwork.ready() }, onError = { artwork.fail(it.result.throwable, art) }) }
-            if (art == null || artwork.failed) {
+            CardPicture(card, card.title) {
                 Text(card.episodeArtLabel() ?: card.title, Modifier.align(Alignment.Center).padding(24.dp * scale),
                     color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,

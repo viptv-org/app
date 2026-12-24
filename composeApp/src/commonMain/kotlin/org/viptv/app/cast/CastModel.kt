@@ -2,6 +2,8 @@ package org.viptv.app.cast
 
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.artFor
 import org.viptv.app.format.decodeHtmlEntities
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
@@ -48,7 +50,7 @@ internal data class CastTarget(
 ) {
     val live: Boolean get() = channelId != null
     val heading: String get() = if (number != null) "$number · ${card.title}" else card.title
-    val art: String? get() = if (live) card.logo ?: card.poster else card.landscape ?: card.poster
+    val art: String? get() = if (live) card.logo ?: card.poster else card.artFor(PictureFrame.Wide).firstOrNull()?.url
     fun sameMedia(other: CastTarget?): Boolean = other != null && card.identity.id == other.card.identity.id && channelId == other.channelId
 }
 
