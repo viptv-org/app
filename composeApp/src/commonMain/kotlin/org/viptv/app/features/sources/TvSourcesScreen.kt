@@ -38,6 +38,8 @@ import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.ScrollEdge
 import org.viptv.app.components.scrollEdgeFade
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFailureMessage
+import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.app.downloads.DownloadItem
@@ -181,8 +183,8 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                         contentPadding = PaddingValues(bottom = 56.dp * scale)) {
                         error?.let {
                             item(key = "error") {
-                                if (visible.isEmpty()) TvSourcesFailure(it, retry, scale)
-                                else Text(it, color = Palette.danger, fontSize = (22 * scale).sp)
+                                if (visible.isEmpty()) TvLoadFailure(it, retry, scale, title = "Couldn’t load sources", icon = Lucide.CloudOff)
+                                else TvFailureMessage(it, scale)
                             }
                         }
                         notice?.let { message ->
@@ -317,19 +319,6 @@ internal fun TvSourcesTorrentPanel(providers: Int, scale: Float, debridHelp: () 
                     Text("Back", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun TvSourcesFailure(error: String, retry: () -> Unit, scale: Float) {
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-        Icon(Lucide.CloudOff, null, Modifier.size(44.dp * scale), tint = Palette.secondary)
-        Text("Couldn’t load sources", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
-        Text(error, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
-        TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale, primary = true, activate = retry,
-            contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
-            Text("Try again", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
         }
     }
 }
