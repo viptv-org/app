@@ -14,9 +14,12 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -103,6 +106,10 @@ class SystemSearchFocusUiTest {
         fun press(key: Key, direction: FocusDirection) {
             if (!scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))) focusManager!!.moveFocus(direction)
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        }
+        fun touchBelowTheResults() {
+            for (event in listOf(PointerEventType.Press, PointerEventType.Release))
+                scene.sendPointerEvent(event, Offset(195f, 800f), type = PointerType.Touch)
         }
         suspend fun toTheShelfAndBack() {
             press(Key.DirectionDown, FocusDirection.Down); settle()
@@ -202,6 +209,19 @@ class SystemSearchFocusUiTest {
 
             search.click("Movies"); search.settle()
             assertFalse(search.fieldFocused, "a filter leaves the keyboard closed")
+        }
+    }
+
+    @Test fun aPhoneFieldTakesFocusOnEveryVisitButNotOnBackFromAResult() = ui {
+        Search(television = false, term = "dune", results = listOf(dune)).use { search ->
+            search.settle()
+            assertTrue(search.fieldFocused, "opening Search enters the field")
+            search.touchBelowTheResults(); search.click("Dune"); search.shown = false; search.settle()
+            search.shown = true; search.settle()
+            assertFalse(search.fieldFocused, "Back from a result leaves the field alone")
+            search.shown = false; search.settle()
+            search.shown = true; search.settle()
+            assertTrue(search.fieldFocused, "the next visit enters the field again")
         }
     }
 

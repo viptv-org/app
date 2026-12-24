@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -40,6 +41,7 @@ import org.viptv.app.connection.calendarWindow
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.Button
+import org.viptv.app.components.buttonHeight
 import org.viptv.app.components.bleedHorizontally
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.PageRestore
@@ -52,6 +54,10 @@ import org.viptv.app.components.pageGutter
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.pageStateLayout
+import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.LocalBottomInset
+import org.viptv.app.components.ScrollAwayHeader
+import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.rememberListEntrance
 
 @Composable
@@ -88,7 +94,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
     val list = rememberPageListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
-    val header = remember { CollapsingHeader() }
+    val header = rememberSaveable(saver = CollapsingHeaderSaver) { CollapsingHeader() }
     var focused by remember(rows) { mutableStateOf(rows.firstOrNull()) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp && !television
@@ -106,7 +112,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         val anchored = restore.anchor(visible.size) { visible[it].id }
         val gutter = pageGutter(television, tablet = false, browser, maxWidth)
         val pageState = listPageState(entries.size, busy, error)
-        var agendaTail by remember(days) { mutableIntStateOf(0) }
+        var agendaTail by rememberSaveable(days) { mutableIntStateOf(0) }
         var pinnedDay by remember(days) { mutableStateOf<String?>(null) }
         val currentLines by rememberUpdatedState(lines)
         header.dragged = { pinnedDay = null }
@@ -142,9 +148,13 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 }
             }
         }
-        if (phone && monthly && todayDay != null && restore.lastKey == null) {
+        var opened by rememberSaveable { mutableStateOf<String?>(null) }
+        if (phone && monthly && restore.lastKey == null) {
             LaunchedEffect(days, rows.isNotEmpty()) {
-                showDay(todayDay.id, false)
+                val opening = "${days.firstOrNull()?.id}:${rows.isNotEmpty()}"
+                if (opened == opening) return@LaunchedEffect
+                todayDay?.let { showDay(it.id, false) }
+                opened = opening
             }
         }
         val todayAway = month != 0 || (todayDay != null && selected != todayDay.id)
@@ -163,24 +173,32 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         }
         val margin = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale
         val bottomMargin = pageBottomMargin(margin)
-        Column(Modifier.fillMaxSize().then(if (phone) Modifier.nestedScroll(header) else Modifier)
-            .padding(start = gutter, top = margin, end = gutter, bottom = bottomMargin.page), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
+        val message = pageState == ListPageState.Failed || pageState == ListPageState.Empty
+        val bars = LocalBottomClearance.current
+        val inset = LocalBottomInset.current
+        ScrollAwayHeader(modifier = Modifier.then(if (phone && !message) Modifier.nestedScroll(header) else Modifier).padding(bottom = bottomMargin.page), scrolls = message, header = {
+        Column(Modifier.padding(start = gutter, top = margin, end = gutter), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
             if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
             if (monthBar) CalendarMonthBar(month, requireNotNull(monthLabel), requireNotNull(shiftMonth), todayAway, gutter)
-            if (phone) Column(Modifier.bleedHorizontally(gutter).collapsing(header).padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
+            if (phone) Column(Modifier.bleedHorizontally(gutter).then(if (message) Modifier else Modifier.collapsing(header)).padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
             else pickers()
-            if (pageState == ListPageState.Failed) {
-                CalendarFailure(error ?: "", retry)
-                return@Column
+            if (pageState != ListPageState.Failed) {
+                error?.let { Text(it, color = Palette.danger) }
+                notice?.let { Text(it, color = Palette.secondary, fontSize = if (phone) 13.sp else 14.sp) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
             }
-            error?.let { Text(it, color = Palette.danger) }
-            notice?.let { Text(it, color = Palette.secondary, fontSize = if (phone) 13.sp else 14.sp) }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
-            if (pageState == ListPageState.Loading) ReleaseRowSkeleton(phone, Modifier.weight(1f))
-            else if (pageState == ListPageState.Empty) CalendarStatus(available, manage, Modifier.weight(1f),
+            Spacer(Modifier)
+        } }) {
+        Box(Modifier.padding(horizontal = gutter), propagateMinConstraints = true) {
+            if (pageState == ListPageState.Failed) Box(Modifier.bodyMessage(bars)) { CalendarFailure(error ?: "", retry) }
+            else if (pageState == ListPageState.Loading) ReleaseRowSkeleton(phone)
+            else if (pageState == ListPageState.Empty) CalendarStatus(available, manage, Modifier.bodyMessage(bars, PaddingValues(bottom = inset)),
                 pageStateLayout(television = false, compact = phone), enabled = !busy)
-            else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
-                PageRestore(list, restore, target = { (if (agendaMode) markedLine else markedEntry).takeIf { it >= 0 } })
+            else Row(horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
+                val dayHeading = days.firstOrNull { sideBySideGrid && it.id == selected }
+                PageRestore(list, restore, target = {
+                    if (agendaMode) markedLine.takeIf { it >= 0 } else markedEntry.takeIf { it >= 0 }?.plus(if (dayHeading != null) 1 else 0)
+                })
                 LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp + bottomMargin.list),
                     verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
                     if (agendaMode) itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
@@ -193,10 +211,8 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                     }
                     if (agendaMode && phone) item(key = "agenda-tail") { Spacer(Modifier.height(with(LocalDensity.current) { agendaTail.toDp() })) }
                     if (!agendaMode) {
-                        if (sideBySideGrid) {
-                            days.firstOrNull { it.id == selected }?.let { activeDay ->
-                                item(key = "selected-day:${activeDay.id}") { CalendarDayHeading(activeDay, phone = false) }
-                            }
+                        dayHeading?.let { activeDay ->
+                            item(key = "selected-day:${activeDay.id}") { CalendarDayHeading(activeDay, phone = false) }
                         }
                         itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                             CalendarReleaseRow(entry, false, scale, watch, { focused = entry }, { restore.mark(entry.id, index); choose(entry) },
@@ -227,6 +243,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                         colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) { Text("View details", fontSize = (26 * scale).sp) }
                 }
             }
+        }
         }
     }
 }
@@ -262,6 +279,8 @@ private class CollapsingHeader : NestedScrollConnection {
     }
 }
 
+private val CollapsingHeaderSaver = Saver<CollapsingHeader, Float>(save = { it.offset }, restore = { CollapsingHeader().apply { offset = it } })
+
 private fun Modifier.collapsing(header: CollapsingHeader) = clipToBounds().layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
     header.extent = placeable.height.toFloat()
@@ -290,7 +309,7 @@ private fun CalendarFailure(reason: String, retry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(CALENDAR_FAILED_TITLE, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(reason, color = Palette.secondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
-        Button(onClick = retry, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp),
+        Button(onClick = retry, shape = RoundedCornerShape(12.dp), modifier = Modifier.buttonHeight(46.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) { Text(CALENDAR_RETRY) }
     }
 }

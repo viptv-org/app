@@ -74,7 +74,7 @@ class LiveEmptyPhoneLayoutTest {
                 assertEquals(width.toFloat(), art.right, .5f, "$layout: the photo is full-bleed")
                 assertEquals(pageTop, art.top, .5f, "$layout: the photo starts under the header")
                 assertTrue(art.height > 80f, "$layout: the photo keeps a band of ${art.height}")
-                assertTrue(nodes.none { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }, "$layout: nothing scrolls")
+                assertTrue(nodes.all { (it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) == 0f }, "$layout: nothing scrolls")
 
                 assertTrue(art.bottom <= eyebrow.top, "$layout: the copy starts below the photo")
                 assertTrue(eyebrow.bottom <= headline.top, "$layout: eyebrow above headline")

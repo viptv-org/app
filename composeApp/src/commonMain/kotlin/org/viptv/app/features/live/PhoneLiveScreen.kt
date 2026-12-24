@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +61,7 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.bodyHeight
 import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.keyboardShown
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.motionSpec
@@ -132,9 +134,9 @@ internal fun PhoneLiveScreen(
     val visible = controls.visible
     val draft = controls.draft
     val typing = draft?.typing == true
-    var selectedKey by remember { mutableStateOf<String?>(null) }
-    var selectedProgramme by remember { mutableStateOf<String?>(null) }
-    var fullGuide by remember { mutableStateOf(false) }
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedProgramme by rememberSaveable { mutableStateOf<String?>(null) }
+    var fullGuide by rememberSaveable { mutableStateOf(false) }
     val preferred = restore.lastKey ?: playing?.id?.let { id -> visible.find { it.id == id }?.key() }
     val selectedChannel = visible.find { it.key() == selectedKey } ?: visible.find { it.key() == preferred } ?: visible.firstOrNull()
     val selection = selectedChannel?.let { channel ->
@@ -231,7 +233,7 @@ internal fun PhoneLiveScreen(
                         LiveLoadFailed(false, 1f, compact = true, noChannelsReason, noChannelsRetry, sourceIntegrations)
                     }
                 visible.isEmpty() && search.isNotBlank() && draft != null ->
-                    Box(Modifier.bodyMessage(bars, centred = true).padding(horizontal = gutter).padding(bottom = LocalBottomInset.current)) {
+                    Box(Modifier.bodyMessage(bars, PaddingValues(0.dp)).padding(horizontal = gutter).padding(bottom = LocalBottomInset.current)) {
                         LiveSearchEmpty(false, 1f, phone = true, clearSearch = draft::clear)
                     }
                 visible.isEmpty() && controls.recentOnly ->
@@ -599,7 +601,7 @@ private fun PhoneGuideRowTrack(
                 val programme = (block as? LiveGridProgramme)?.program
                 key(block.begin, programme?.id ?: "open") {
                     var focused by remember { mutableStateOf(false) }
-                    val mark = when { focused -> LiveGuideMark.Lit; block == chosen -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
+                    val mark = when { focused && isKeyboardFocusVisible() -> LiveGuideMark.Lit; block == chosen -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
                     val place = Modifier.offset(x = blockLeft).width(blockWidth).fillMaxHeight().onFocusChanged { focused = it.isFocused }
                     if (programme == null) LiveGuideLiveBlock(channel, mark, place, inset) { onActivate(block) }
                     else LiveGuideProgrammeBlock(programme, mark, now != null && liveGridOnNow(block, now), place,
@@ -623,7 +625,8 @@ private fun PhoneGuideRow(
     modifier: Modifier = Modifier,
     track: @Composable () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
+    var hasFocus by remember { mutableStateOf(false) }
+    val focused = hasFocus && isKeyboardFocusVisible()
     val ring = when { focused -> Palette.text; chosen -> Palette.accent; else -> null }
     val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
     OwnFocusTreatment {
@@ -632,7 +635,7 @@ private fun PhoneGuideRow(
                 .fillMaxWidth()
                 .clip(PhoneGuideRowShape)
                 .then(if (ring != null) Modifier.border(if (focused) 1.5.dp else 2.5.dp, ring, PhoneGuideRowShape) else Modifier)
-                .onFocusChanged { focused = it.isFocused }
+                .onFocusChanged { hasFocus = it.isFocused }
                 .semantics { contentDescription = description }
                 .pointerClickable(shape = PhoneGuideRowShape, onClick = onClick),
         ) {

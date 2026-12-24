@@ -31,6 +31,12 @@ import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.LocalBarsFadeContent
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.LocalPhoneScroll
+import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.LocalBottomInset
+import org.viptv.app.components.LocalVerticalPage
+import org.viptv.app.components.ScrollAwayHeader
+import org.viptv.app.components.bodyMessage
+import org.viptv.app.components.buttonHeight
 import org.viptv.app.components.scrollEdgeFadeBelow
 import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.ServerMessages
@@ -59,7 +65,6 @@ private const val LIBRARY_CARD_TYPE = "library:card"
 private const val CONTINUE_CARD_TYPE = "continue:card"
 internal const val REMOVE_LIBRARY_LABEL = "Remove from My List"
 private val CONTINUE_MIN_CARD = 260.dp
-private const val CONTINUE_CARDS_AFTER = 1
 
 @Composable
 internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Boolean, open: (Card) -> Unit,
@@ -99,7 +104,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             val continueCards = remember(section?.page?.cards) { section?.page?.cards.orEmpty().distinctBy(::cardLookupKey) }
             val shown = if (saved) gridCards else continueCards
             val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current
-            val cardsAfter = if (saved) { (if (phone) 2 else 3) + (if (downloads != null) 1 else 0) } else CONTINUE_CARDS_AFTER
+            val cardsAfter = (if (phone) 1 else 2) + (if (saved) 1 else 0) + (if (saved && downloads != null) 1 else 0)
             val grid = rememberPageGridState()
             val entrance = rememberListEntrance(gridCards.isNotEmpty())
             val restore = rememberPageRestore(if (saved) "library" else "continue")
@@ -130,9 +135,12 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                     .maxOfOrNull { it.index }?.minus(layout.totalItemsCount - shown.size) ?: -1
             }
             CompositionLocalProvider(LocalListRemoval provides if (saved) removal else continueRemoval.offer) {
-                Column(Modifier.fillMaxSize().padding(start = gutter, end = gutter, top = if (phone) 8.dp else 24.dp)) {
-                    LazyVerticalGrid(cells, state = grid,
-                        modifier = if (shown.isEmpty()) Modifier.fillMaxWidth() else Modifier.weight(1f),
+                val message = pageState == ListPageState.Failed || pageState == ListPageState.Empty
+                val bars = LocalBottomClearance.current
+                val restsIn = PaddingValues(top = bars, bottom = if (saved) 0.dp else LocalBottomInset.current)
+                ScrollAwayHeader(modifier = Modifier.padding(start = gutter, end = gutter, top = if (phone) 8.dp else 24.dp), scrolls = message, header = {
+                    CompositionLocalProvider(LocalVerticalPage provides message) { LazyVerticalGrid(cells, state = grid,
+                        modifier = if (shown.isEmpty()) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = if (shown.isEmpty()) 0.dp else 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(if (saved) { if (phone) 10.dp else 12.dp } else continueGap),
                         verticalArrangement = Arrangement.spacedBy(if (saved) 10.dp else 18.dp),
@@ -200,10 +208,12 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                             ListEndFooter(ended = true, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = false, scale = 1f)
                         }
                     }
-                    if (pageState == ListPageState.Loading) Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)) {
+                    }
+                }) {
+                    if (pageState == ListPageState.Loading) Box(Modifier.padding(top = 10.dp)) {
                         if (saved) PosterSkeleton(phone, gap = if (phone) 10.dp else 12.dp, verticalGap = 10.dp)
                         else ContinueWatchingSkeleton(continueColumns, continueGap)
-                    } else if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                    } else if (message) Box(Modifier.bodyMessage(bars, restsIn).padding(top = 10.dp), contentAlignment = Alignment.TopCenter) {
                         if (!saved) ContinueWatchingState(pageState, section?.page?.error, { section?.retry?.invoke() },
                             { section?.home?.invoke() ?: home() }, layout = pageStateLayout(television = false, compact = phone))
                         else if (pageState == ListPageState.Failed) LibraryFailure(error ?: "", retry)
@@ -213,7 +223,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                             }
                             Text(empty.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(empty.message, fontSize = 14.sp, color = Palette.secondary)
-                            Button(onClick = { if (empty.clearFilters) changeQuery(org.viptv.app.connection.defaultLibraryQuery().copy(source = query.source)) else home() }, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp),
+                            Button(onClick = { if (empty.clearFilters) changeQuery(org.viptv.app.connection.defaultLibraryQuery().copy(source = query.source)) else home() }, shape = RoundedCornerShape(12.dp), modifier = Modifier.buttonHeight(46.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) { Text(if (empty.clearFilters) "Clear filters" else "Browse Home") }
                         }
                     }
@@ -248,7 +258,7 @@ private fun LibraryFailure(reason: String, retry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(MY_LIST_FAILED_TITLE, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(reason, color = Palette.secondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Button(onClick = retry, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp),
+        Button(onClick = retry, shape = RoundedCornerShape(12.dp), modifier = Modifier.buttonHeight(46.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) { Text("Try again") }
     }
 }
