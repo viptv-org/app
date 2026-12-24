@@ -49,7 +49,7 @@ class StartupSurfaceUiTest {
                 repeat(40) { scene.render(it * 16_666_667L).close() }
                 assertTrue(nodes(scene).any { described(it) == "Starting VIPTV" }, "${width}px: the screen names itself")
                 assertTrue(nodes(scene).any { text(it) == "Getting VIPTV ready…" }, "${width}px: the status line is drawn")
-                val action = nodes(scene).single { text(it) == "Change connection" && it.config.contains(SemanticsActions.OnClick) }
+                val action = nodes(scene).single { text(it) == "Change server" && it.config.contains(SemanticsActions.OnClick) }
                 assertFalse(action.config.contains(SemanticsProperties.Disabled), "${width}px: the action is enabled")
                 assertTrue(action.boundsInRoot.top >= 0 && action.boundsInRoot.bottom <= height,
                     "${width}px: the action is inside the viewport: ${action.boundsInRoot}")
@@ -60,7 +60,7 @@ class StartupSurfaceUiTest {
         }
     }
 
-    @Test fun theStartingAppDrawsItInsteadOfABlankWindowAndChangeConnectionReachesConnect() {
+    @Test fun theStartingAppDrawsItInsteadOfABlankWindowAndChangeServerReachesConnect() {
         for ((width, height) in listOf(390 to 844, 1280 to 800)) {
             val scheduler = TestCoroutineScheduler()
             val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))
@@ -79,11 +79,11 @@ class StartupSurfaceUiTest {
                 val rendered = nodes(scene)
                 assertTrue(rendered.any { text(it) == "Getting VIPTV ready…" }, "${width}px: the waiting window says what it is doing")
                 assertTrue(rendered.any { described(it) == "Starting VIPTV" }, "${width}px: and is named for assistive technology")
-                val action = rendered.single { text(it) == "Change connection" && it.config.contains(SemanticsActions.OnClick) }
-                assertNotNull(back, "${width}px: Back reaches the same action")
+                val action = rendered.single { text(it) == "Change server" && it.config.contains(SemanticsActions.OnClick) }
+                assertNull(back, "${width}px: Back leaves the app")
                 action.config[SemanticsActions.OnClick].action!!.invoke()
                 scheduler.runCurrent()
-                assertEquals(Screen.Connect, controller.state.value.screen, "${width}px: Change connection reaches Connect")
+                assertEquals(Screen.Connect, controller.state.value.screen, "${width}px: Change server reaches Connect")
                 assertFalse(controller.state.value.starting, "${width}px: and ends the wait")
             } finally {
                 scene.close(); controller.disconnect(); scope.cancel()

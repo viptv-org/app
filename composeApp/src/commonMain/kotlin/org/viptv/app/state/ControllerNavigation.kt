@@ -111,6 +111,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
             newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings })
     }
+    if (restore != null) browseAsked = null
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
 }
@@ -308,7 +309,7 @@ fun ApplicationController.navigateForward() {
     restoreScreen(target)
 }
 
-private fun ApplicationController.returnTo(screen: Screen) {
+internal fun ApplicationController.returnTo(screen: Screen) {
     val entry = mutable.value.navBack.lastOrNull()?.takeIf { it.screen == screen }
     updateState { current -> current.copy(navBack = if (current.navBack.lastOrNull()?.screen == screen) current.navBack.dropLast(1) else current.navBack) }
     if (entry != null) restoreScreen(entry) else navigate(screen, record = false)

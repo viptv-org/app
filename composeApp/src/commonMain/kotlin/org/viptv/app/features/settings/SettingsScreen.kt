@@ -75,7 +75,8 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)? = null,
     installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
     setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
-    retryTrackingConsent: ((String) -> Unit)? = null) {
+    retryTrackingConsent: ((String) -> Unit)? = null,
+    changeServer: (() -> Unit)? = null) {
     if (television) {
         TvSettingsScreen(local, addons, enabledAddonIds, busy, error, sessionNotice, install, toggle, profiles, leave, profile, initialSection = TvSettingsSection.entries.firstOrNull { it.label == initialSection && !it.leavesSettings } ?: TvSettingsSection.Playback, sourceIntegrations = sourceIntegrations, gateways = gateways, prefs = tvPreferences, change = changeTvPreferences, parental = tvParental, account = tvAccount, accountRequested = accountRequested, adminSettingsRequested = adminSettingsRequested, accountDashboard = accountDashboard, dashboardAddress = serverAddress, preferencesError = preferencesError, retryPreferences = retryPreferences, installWithCompletion = installWithCompletion, devicePlayback = tvDevicePlayback,
             profilePage = tvProfilePage, profileTitles = tvProfileTitles, tvDevices = tvDevices, vodMatches = tvVodMatches,
@@ -88,7 +89,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
             previewAddon = previewAddon,
             installWithConsent = installWithConsent,
             setTrackingConsent = setTrackingConsent,
-            retryTrackingConsent = retryTrackingConsent)
+            retryTrackingConsent = retryTrackingConsent, changeServer = changeServer)
         return
     }
     val unusedRequester = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -135,11 +136,12 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
             householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
             deleteAccount = deleteAccount != null,
             gateways = gateways != null, vodMatches = vodMatches != null,
-            watchOnTv = watchOnTv, downloads = downloads != null)
+            watchOnTv = watchOnTv, downloads = downloads != null, changeServer = changeServer != null)
         val root = initialSection.takeIf { returnToPlayer != null }
         val shown = current.laidOut(solo, root)
         SideEffect { if (savedPage != shown) show(shown) }
         val open: (String?) -> Unit = { show(SettingsPage(it).laidOut(solo, root)) }
+        val choose: (String) -> Unit = { if (it == SettingsRow.ChangeServer.key) changeServer?.invoke() else open(it) }
         val back: () -> Unit = {
             val parent = shown.parent()
             when {
@@ -155,16 +157,16 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
         Row(Modifier.fillMaxSize().then(if (webAccount) Modifier.padding(horizontal = gutter, vertical = 32.dp) else Modifier)) {
             if (webAccount) {
                 if (!onePane || section == null) {
-                    AccountSettingsSidebar(sidebarSection, profile, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }, fullWidth = onePane)
+                    AccountSettingsSidebar(sidebarSection, profile, settingsSections(rows), local, profiles, choose, { leaving = true }, fullWidth = onePane)
                 }
                 if (!onePane) Spacer(Modifier.width(48.dp))
             } else if (!compact && (!onePane || section == null)) {
-                SettingsSidebar(sidebarSection, profile, layout, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }, fullWidth = onePane, listState = sidebarListState)
+                SettingsSidebar(sidebarSection, profile, layout, settingsSections(rows), local, profiles, choose, { leaving = true }, fullWidth = onePane, listState = sidebarListState)
             }
             if (!(onePane && section == null)) Box(Modifier.weight(1f, fill = !webAccount || onePane).then(if (webAccount) Modifier.widthIn(max = 760.dp) else Modifier)) {
                 when {
                     compact && section == null -> PhoneSettings(profile, addons.size, local, sessionNotice, profiles,
-                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState, accountNote = accountNote, display = { open(displaySection) })
+                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState, accountNote = accountNote, display = { open(displaySection) }, changeServer = changeServer)
                     (section ?: "Add-ons") == "Add-ons" -> AddonSettings(local, addons, enabledAddonIds, busy, error,
                         sessionNotice, install, toggle, remove, if (compact || onePane) back else null,
                         managementAvailable = addonsManageable,

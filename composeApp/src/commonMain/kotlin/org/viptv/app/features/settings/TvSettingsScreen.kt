@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -25,6 +26,9 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.TvPageEntry
+import org.viptv.app.components.PageRestoreState
+import org.viptv.app.components.requestPlacedFocus
 
 @Composable
 internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection>, enabled: Set<String>, busy: Boolean, error: String?,
@@ -54,7 +58,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)? = null,
     installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
     setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
-    retryTrackingConsent: ((String) -> Unit)? = null) {
+    retryTrackingConsent: ((String) -> Unit)? = null,
+    changeServer: (() -> Unit)? = null) {
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
@@ -109,6 +114,9 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     LaunchedEffect(section) { if (section == TvSettingsSection.Gateways) gatewaysRequested?.invoke() }
     val sidebar = remember { FocusRequester() }; val first = remember { FocusRequester() }
     val signOutRow = remember { FocusRequester() }
+    val rail = remember { PageRestoreState() }
+    var onRail by remember { mutableStateOf(false) }
+    TvPageEntry { (if (onRail) rail.focus else first).requestPlacedFocus() || sidebar.requestPlacedFocus() }
     LaunchedEffect(leaving) {
         if (!leaving && leavingFromRail) { withFrameNanos { }; runCatching { signOutRow.requestFocus() }; leavingFromRail = false }
     }
@@ -158,15 +166,19 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     }
                 })
         } else Row(Modifier.fillMaxSize()) {
-            TvSettingsSidebar(section, scale, sidebar, first, local, signOutRow, modal = leaving || choice != null || installing || browserFallback) { chosen ->
+            val pageArea = Modifier.weight(1f).onFocusChanged { if (it.hasFocus) onRail = false }
+                .padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)
+            TvSettingsSidebar(section, scale, sidebar, first, local, signOutRow, modal = leaving || choice != null || installing || browserFallback,
+                changeServer = changeServer != null, restore = rail, reached = { onRail = true }) { chosen ->
                 when (chosen) {
                     TvSettingsSection.SwitchProfile -> profiles()
+                    TvSettingsSection.ChangeServer -> changeServer?.invoke()
                     TvSettingsSection.SignOut -> { leavingFromRail = true; leaving = true }
                     else -> section = chosen
                 }
             }
             // Add-ons and the approved-titles page own a LazyColumn: nesting it in the page's scrolling column hands the list an infinite height.
-            if (section == TvSettingsSection.Addons && !failedPreferences) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+            if (section == TvSettingsSection.Addons && !failedPreferences) Box(pageArea) {
                 TvAddonSettings(addons, enabled, local, busy, scale, first, sidebar, addonInfo, toggle,
                     { installing = true }, placeholderQr, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
                     initialAddonId = addonTarget, configurableAddons = configurableAddons, configure = configureAddon,
@@ -176,22 +188,22 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     setTrackingConsent = setTrackingConsent,
                     retryTrackingConsent = retryTrackingConsent)
             }
-            else if (section == TvSettingsSection.Parental && parental != null && !failedPreferences) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+            else if (section == TvSettingsSection.Parental && parental != null && !failedPreferences) Box(pageArea) {
                 parental(first, sidebar, scale)
             }
-            else if (section == TvSettingsSection.Profile && profileTitles != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+            else if (section == TvSettingsSection.Profile && profileTitles != null) Box(pageArea) {
                 profileTitles(first, sidebar, scale)
             }
-            else if (section == TvSettingsSection.Sources && sourceIntegrations != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+            else if (section == TvSettingsSection.Sources && sourceIntegrations != null) Box(pageArea) {
                 sourceIntegrations(first, sidebar, scale)
             }
-            else if (section == TvSettingsSection.Gateways && gateways != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+            else if (section == TvSettingsSection.Gateways && gateways != null) Box(pageArea) {
                 gateways(first, sidebar, scale)
             }
-            else if (section == TvSettingsSection.VodMatches && vodMatches != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+            else if (section == TvSettingsSection.VodMatches && vodMatches != null) Box(pageArea) {
                 vodMatches(first, sidebar, scale)
             }
-            else org.viptv.app.components.TvFocusColumn(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+            else org.viptv.app.components.TvFocusColumn(pageArea) {
                 if (failedPreferences) TvPreferencesFailure(section.label, requireNotNull(preferencesError), busy, scale, first, sidebar, retryPreferences)
                 else if (missingPreferences) TvPreferencesMissing(section, busy, scale, first, sidebar, retryPreferences)
                 else when (section) {
@@ -235,7 +247,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         error, notice, scale, first, sidebar, openDashboard = accountDashboard)
                     TvSettingsSection.Profile -> profilePage?.invoke(first, sidebar, scale, { chosen -> section = chosen })
                     TvSettingsSection.VodMatches -> { }
-                    TvSettingsSection.SwitchProfile, TvSettingsSection.SignOut -> { }
+                    TvSettingsSection.SwitchProfile, TvSettingsSection.ChangeServer, TvSettingsSection.SignOut -> { }
                 }
                 if (preferenceSection && preferencesError != null && !failedPreferences) {
                     Text(preferencesError, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp)
