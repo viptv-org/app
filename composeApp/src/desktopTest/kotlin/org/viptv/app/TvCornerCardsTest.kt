@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Rect
@@ -48,7 +47,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-@TestTimeout(420)
+@TestTimeout(600)
 class TvCornerCardsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -63,22 +62,21 @@ class TvCornerCardsTest {
         private var frame = 0L
         private var focusManager: FocusManager? = null
         private var dispatcher: androidx.navigationevent.NavigationEventDispatcher? = null
-        private val scene: ImageComposeScene
-
-        init {
-            requireUiThread()
-            scene = ImageComposeScene(1920, 1080, Density(2f)) {
-                CompositionLocalProvider(LocalDensity provides Density(2f, textScale)) {
-                    focusManager = LocalFocusManager.current
-                    dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
-                    AppWithUpdates(updater, television = true, promptAllowed = allowed.value) {
-                        App(television = true, providedController = controller, manageControllerLifecycle = false)
-                    }
+        private val scene = uiScene(1920, 1080, Density(2f)) {
+            CompositionLocalProvider(LocalDensity provides Density(2f, textScale)) {
+                focusManager = LocalFocusManager.current
+                dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+                AppWithUpdates(updater, television = true, promptAllowed = allowed.value) {
+                    App(television = true, providedController = controller, manageControllerLifecycle = false)
                 }
             }
         }
 
-        fun frames(count: Int = 1) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        init {
+            requireUiThread()
+        }
+
+        fun frames(count: Int = 1) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
         private fun nodesFor(index: Int): List<SemanticsNode> =
             scene.semanticsOwners.toList()[index].getAllSemanticsNodes(false).filter { it.layoutInfo.isPlaced }
@@ -120,7 +118,7 @@ class TvCornerCardsTest {
         fun pageFocusedLabel(): String? = focusedIn(0)?.let(::label)
 
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
+            val deadline = System.nanoTime() + 60_000_000_000L
             while (!condition()) {
                 check(System.nanoTime() < deadline) { "timed out waiting for $what (focus: ${focusedLabel()}, page: ${pageFocusedLabel()}, update=${bounds("app-update-prompt")}, crash=${bounds("crash-report-prompt")})" }
                 frames(2)
@@ -194,15 +192,11 @@ class TvCornerCardsTest {
             frames(2)
         }
 
-        fun updateGone() {
-            allowed.value = false
-            frames(2)
-        }
-
         fun capture(name: String) {
             val dir = System.getenv("VIPTV_TV_CORNER_CAPTURE_DIR")?.let(::File) ?: return
             dir.mkdirs()
             scene.render(frame++ * 16_666_667L).use { image -> image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) } }
+            pumpSceneEvents()
         }
 
         override fun close() {

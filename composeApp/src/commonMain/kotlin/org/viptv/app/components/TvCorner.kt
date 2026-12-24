@@ -20,7 +20,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.ComposeUiFlags
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -120,6 +119,7 @@ internal fun TvCornerHost(corner: TvCorner) {
             val entries = corner.entries.sortedBy { it.place.ordinal }
             val update = entries.any { it.place == TvCornerPlace.Update }
             DisposableEffect(corner) {
+                // Restoring a focused child through nested groups needs Compose to save it on every group while a card is up.
                 ComposeUiFlags.isFocusRestorationEnabled = true
                 onDispose { ComposeUiFlags.isFocusRestorationEnabled = false }
             }
@@ -128,11 +128,9 @@ internal fun TvCornerHost(corner: TvCorner) {
                 corner.lost = null
                 val next = entries.firstOrNull()
                 if (next != null) {
-                    if (!next.first.requestFocus()) {
-                        withFrameNanos { }
-                        next.first.requestFocus()
-                    }
+                    next.first.requestFocus()
                 } else {
+                    // With the flag off restore walks into nested groups instead of focusing the first group directly.
                     val previous = ComposeUiFlags.isFocusRestorationEnabled
                     ComposeUiFlags.isFocusRestorationEnabled = false
                     val restored = corner.page.restoreFocusedChild()
@@ -222,25 +220,22 @@ private fun cornerKey(corner: TvCorner, entry: TvCornerEntry, event: KeyEvent, f
 }
 
 private class CornerDocks(private val space: NoticeSpace) {
-    private val docked = mutableSetOf<TvCornerEntry>()
     var pending: List<Pair<TvCornerEntry, IntRect>> = emptyList()
+    private var docked: List<TvCornerEntry> = emptyList()
 
     fun place() {
-        val keep = pending.map { it.first }.toSet()
-        (docked - keep).forEach { space.undock(it) }
-        docked.retainAll(keep)
+        val cards = pending.map { it.first }
+        (docked - cards.toSet()).forEach(space::undock)
         pending.forEach { (entry, bounds) ->
             space.dock(entry, DockEdge.Top, if (entry.place == TvCornerPlace.Update) NoticeLayer.Update else NoticeLayer.Crash, bounds)
-            docked += entry
         }
+        docked = cards
     }
 
     fun clear() {
-        docked.forEach { space.undock(it) }
-        docked.clear()
+        docked.forEach(space::undock)
+        docked = emptyList()
     }
-
-    fun detach() = clear()
 }
 
 private fun Modifier.cornerDocks(docks: CornerDocks): Modifier = this then CornerDocksElement(docks)
@@ -252,5 +247,5 @@ private data class CornerDocksElement(val docks: CornerDocks) : ModifierNodeElem
 
 private class CornerDocksNode(var docks: CornerDocks) : Modifier.Node(), LayoutAwareModifierNode {
     override fun onPlaced(coordinates: LayoutCoordinates) = docks.place()
-    override fun onDetach() = docks.detach()
+    override fun onDetach() = docks.clear()
 }
