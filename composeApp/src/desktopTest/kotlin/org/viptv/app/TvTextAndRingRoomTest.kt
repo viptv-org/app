@@ -3,6 +3,7 @@
 package org.viptv.app
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -64,6 +65,22 @@ class TvTextAndRingRoomTest {
     @Test fun theSeekBarsRingKeepsClearOfTheTimes() =
         check(TvPages.catalog.filter { it.name in setOf("player", "player-scrub") }, TEXT_SIZES, ::timesUnderTheRing)
 
+    @Test fun theRemoteStaysInTheWindowOnTopOfEveryState() {
+        val walked = mutableListOf<String>()
+        check(TvPages.browsing + TvPages.watching + TvPages.setup, listOf(SMALL)) { scene ->
+            val opened = scene.focusedInEachWindow()
+            val top = opened.indexOfLast { it != null }
+            if (top < 1) return@check emptyList()
+            walked += scene.name
+            WALK.mapNotNull { key ->
+                scene.press(key)
+                val now = scene.focusedInEachWindow()
+                if (now.size < opened.size || (now.take(top) == opened.take(top) && now[top] != null)) null else "$key took the focus from $opened to $now"
+            }
+        }
+        assertTrue("profile-menu" in walked, "the profile menu is a window over the page: $walked")
+    }
+
     private fun check(pages: List<TvPage>, sizes: List<TestSurface>, find: (TvPageScene) -> List<String>) {
         runBlocking { loadAvatarCatalog() }
         assertTrue(pages.isNotEmpty(), "no pages to look at")
@@ -82,6 +99,9 @@ class TvTextAndRingRoomTest {
         private val ENTRY = setOf("splash", "signin", "signin-choice", "create-account-choice", "create-account-phone", "create-account-remote", "pairing", "profile-edit")
         private val PLACED = setOf("splash-failed", "signin-other-server", "signin-code", "signin-password", "settings-addon-address")
         private val KEYBOARD_OPEN = TestSurface("tv-keyboard", 960, 300, 2f, FormFactor.Television)
+        private val SMALL = TestSurface("tv-1x", 960, 540, 1f, FormFactor.Television)
+        private val WALK = listOf(Key.DirectionLeft, Key.DirectionRight) + List(6) { Key.DirectionDown } + List(8) { Key.DirectionUp } +
+            listOf(Key.DirectionLeft, Key.DirectionRight)
         private const val TEXT_ROOM = 3f
         private const val RING_REACH = 14
         private const val TOP = 1
@@ -121,7 +141,7 @@ class TvTextAndRingRoomTest {
         private fun isGuideCell(control: SemanticsNode) = generateSequence(control.parent) { it.parent }
             .any { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && !it.config.contains(SemanticsActions.ScrollBy) }
 
-        fun ringProblems(scene: TvPageScene): List<String> = scene.controls().filterNot(::isGuideCell).map { it.id }.mapNotNull { id ->
+        fun ringProblems(scene: TvPageScene): List<String> = scene.reachable().filterNot(::isGuideCell).map { it.id }.mapNotNull { id ->
             val control = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
             if (texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }) return@mapNotNull null
             if (!scene.focus(control)) return@mapNotNull null

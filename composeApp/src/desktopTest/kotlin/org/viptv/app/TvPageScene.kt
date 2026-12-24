@@ -14,6 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -42,6 +45,7 @@ internal object TvPages {
 internal class PlacedControl(val what: String, val box: Rect)
 
 internal class TvPageScene(images: DeterministicImageLoaderRule, private val surface: TestSurface, private val page: TvPage) : AutoCloseable {
+    val name get() = page.name
     private var frame = 0L
     private var height by mutableStateOf(surface.heightDp)
     private val scene: ImageComposeScene = uiScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
@@ -85,6 +89,19 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
     fun nodes(): List<SemanticsNode> = layers().flatten()
 
     fun controls(): List<SemanticsNode> = nodes().filter { it.isShown() && it.isControl() }
+
+    // RequestFocus also answers on a page under an open menu, where the remote can't go.
+    fun reachable(): List<SemanticsNode> = layers().let { all -> all.drop(focusedInEachWindow().indexOfLast { it != null }.coerceAtLeast(0)) }
+        .flatten().filter { it.isShown() && it.isControl() }
+
+    fun focusedInEachWindow(): List<String?> = layers().map { window ->
+        window.firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let { "'${it.label()}' #${it.id}" }
+    }
+
+    fun press(key: Key) {
+        listOf(KeyEventType.KeyDown, KeyEventType.KeyUp).forEach { scene.sendKeyEvent(KeyEvent(key, it)) }
+        settle()
+    }
 
     fun focus(node: SemanticsNode): Boolean {
         val taken = node.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() == true

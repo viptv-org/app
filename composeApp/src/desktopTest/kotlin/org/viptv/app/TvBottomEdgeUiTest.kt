@@ -20,6 +20,7 @@ import org.viptv.app.features.browse.TvBrowseScreen
 import org.viptv.app.features.calendar.CalendarDay
 import org.viptv.app.features.calendar.CalendarEntry
 import org.viptv.app.features.calendar.CalendarScreen
+import org.viptv.app.features.calendar.CalendarSource
 import org.viptv.app.features.library.TvLibraryScreen
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveClock
@@ -70,13 +71,22 @@ class TvBottomEdgeUiTest {
             var viewports = emptyList<Float>()
             render(page) { scene ->
                 lowest = clickable(scene).maxOf(::bottom)
-                viewports = nodes(scene).filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && it.size.height > surface.height / 3 }
-                    .map { it.boundsInRoot.bottom }
+                viewports = scrollers(scene).filter { it.size.height > surface.height / 3 }.map { it.boundsInRoot.bottom }
             }
             listOfNotNull("${page.name} content ends at $lowest".takeIf { lowest < surface.height - 1f },
                 "${page.name} scrolls inside a viewport ending at $viewports".takeIf { viewports.any { it < surface.height - 1f } })
         }.flatten()
         assertTrue(short.isEmpty(), "every TV page's content runs under the bottom edge at ${surface.height}: $short")
+    }
+
+    @Test fun aCalendarPreviewTallerThanThePageRunsUnderTheBottomEdge() {
+        val long = entries.map { it.copy(card = it.card.copy(title = "The Long Way Round the Quiet Harbour"), source = CalendarSource.Library,
+            description = "The harbour freezes over and the last ferry has to find another way home before the night is out. ".repeat(3)) }
+        val largeText = TestSurface("tv-text-2.0", 960, 540, 2f, FormFactor.Television, tvTextScale = 2f)
+        render(Page("calendar long preview") { CalendarScreen(days, long, television = true, open = {}, manage = {}, controls = true) }, largeText) { scene ->
+            val preview = scrollers(scene).filter { it.positionInRoot.x > surface.width / 2 }
+            assertEquals(listOf(surface.height.toFloat()), preview.map { it.boundsInRoot.bottom }, "the preview scrolls inside a viewport that ends at the edge")
+        }
     }
 
     @Test fun theLiveGuideKeepsTheFocusedRowFullyInViewAtTheEdge() = render(pages().first()) { scene ->
@@ -87,7 +97,7 @@ class TvBottomEdgeUiTest {
             "the next row peeks under the edge")
     }
 
-    private fun render(page: Page, check: (ImageComposeScene) -> Unit) {
+    private fun render(page: Page, surface: TestSurface = this.surface, check: (ImageComposeScene) -> Unit) {
         val scene = surface.scene(deterministicImages) { surface.Themed { Box(Modifier.fillMaxSize()) { page.content() } } }
         try {
             scene.renderUntil(what = "${page.name} content") { clickable(scene).size > 6 }
@@ -109,6 +119,8 @@ class TvBottomEdgeUiTest {
 
     private fun bottom(node: SemanticsNode) = node.positionInRoot.y + node.size.height
     private fun label(node: SemanticsNode): String = flatten(node).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }.joinToString(" ")
+    private fun scrollers(scene: ImageComposeScene) = nodes(scene)
+        .filter { node -> node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { it.maxValue() > 0f } == true }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
     private fun clickable(scene: ImageComposeScene) = nodes(scene)
         .filter { it.config.contains(SemanticsActions.OnClick) && it.layoutInfo.isPlaced && it.size.height in 1 until surface.height / 2 }
