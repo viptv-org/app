@@ -4,6 +4,7 @@ import coil3.network.HttpException
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import org.viptv.engine.wire.Card
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -30,11 +31,13 @@ internal class GoneArtworkMemory(private val time: TimeSource = TimeSource.Monot
             gone[url] = time.markNow()
         }
     }
+
+    fun clear() = synchronized(lock) { gone.clear() }
 }
 
 internal val GoneArtwork = GoneArtworkMemory()
 
-internal object ShowBackgrounds {
+internal class ShowBackgroundMemory {
     private val lock = SynchronizedObject()
     private val urls = LinkedHashMap<String, String>()
 
@@ -53,8 +56,16 @@ internal object ShowBackgrounds {
     fun learn(show: Card) {
         if (show.identity.kind in showKinds && show.identity.episode == null && show.parent_identity == null) learn(show.identity.id, show.landscape)
     }
+}
 
-    fun clear() = synchronized(lock) { urls.clear() }
+// Belongs to the open connection: servers share show ids, and a held server still answers after the app has left it.
+@Volatile
+internal var ShowBackgrounds = ShowBackgroundMemory()
+    private set
+
+internal fun useArtworkMemory(backgrounds: ShowBackgroundMemory?) {
+    ShowBackgrounds = backgrounds ?: ShowBackgroundMemory()
+    GoneArtwork.clear()
 }
 
 internal fun Throwable.isGoneArtwork(): Boolean {

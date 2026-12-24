@@ -26,7 +26,7 @@ class PictureChoiceTest {
         provider_id = "fixture", title = "Harbour Lights", badges = emptyList(), landscape = landscape, poster = poster, parent_identity = show)
     private fun choice(vararg urls: String) = PictureChoice { urls.map { CardArt(it) } }
 
-    @BeforeTest @AfterTest fun forgetBackgrounds() = ShowBackgrounds.clear()
+    @BeforeTest @AfterTest fun forgetBackgrounds() = useArtworkMemory(null)
 
     @Test fun aWidePictureComesFromTheStillThenTheBackgroundThenThePoster() {
         ShowBackgrounds.learn(run, background)
@@ -118,7 +118,7 @@ class PictureChoiceTest {
             putJsonObject("parent_identity") { put("id", run); put("kind", "series"); putJsonArray("ids") {} }
             put("provider_id", "fixture"); put("title", "Harbour Lights"); put("landscape", still); put("poster", poster)
             extra()
-        }, emptyList())
+        }, emptyList(), ShowBackgrounds)
         val json = Json { ignoreUnknownKeys = true }
         val plain = json.decodeFromJsonElement<Card>(hydrated {})
         assertNull(ShowBackgrounds[run], "an episode's still is not its show's background")
@@ -130,7 +130,7 @@ class PictureChoiceTest {
         fun learn(landscape: String) = hydrateV4CardJson(buildJsonObject {
             putJsonObject("identity") { put("id", run); put("kind", "series"); putJsonArray("ids") {} }
             put("provider_id", "fixture"); put("title", "Harbour Lights"); put("landscape", landscape)
-        }, emptyList())
+        }, emptyList(), ShowBackgrounds)
         learn(background)
         assertEquals(background, ShowBackgrounds[run])
         learn(poster)

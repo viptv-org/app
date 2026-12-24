@@ -4,7 +4,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
-import org.viptv.app.components.ShowBackgrounds
+import org.viptv.app.components.ShowBackgroundMemory
 import org.viptv.app.components.showKinds
 import org.viptv.app.state.Revisions
 import org.viptv.engine.wire.*
@@ -79,9 +79,10 @@ internal fun hydrateV4IdentityJson(raw: JsonObject): JsonObject = buildJsonObjec
 internal fun hydrateV4CardJson(
     raw: JsonObject,
     origins: List<JsonObject>,
+    backgrounds: ShowBackgroundMemory,
     parentFallback: JsonObject? = null,
 ): JsonObject = buildJsonObject {
-    learnShowBackground(raw, parentFallback)
+    backgrounds.learnShowBackground(raw, parentFallback)
     for ((k, v) in raw) {
         when (k) {
             "identity" -> put(k, (v as? JsonObject)?.let(::hydrateV4IdentityJson) ?: v)
@@ -101,14 +102,14 @@ internal fun hydrateV4CardJson(
     }
 }
 
-private fun learnShowBackground(raw: JsonObject, parentFallback: JsonObject?) {
+private fun ShowBackgroundMemory.learnShowBackground(raw: JsonObject, parentFallback: JsonObject?) {
     fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
     val identity = raw["identity"] as? JsonObject ?: return
     val parent = raw["parent_identity"] as? JsonObject ?: parentFallback
     val show = (parent ?: identity).text("id") ?: return
-    raw.text("background")?.let { ShowBackgrounds.learn(show, it) }
+    raw.text("background")?.let { learn(show, it) }
     if (parent == null && identity["episode"] !is JsonObject && identity.text("kind") in showKinds)
-        ShowBackgrounds.learn(show, raw.text("landscape"), certain = false)
+        learn(show, raw.text("landscape"), certain = false)
 }
 
 private fun expandCompactControlsArray(raw: JsonElement?): JsonArray {
@@ -186,9 +187,9 @@ internal fun parseSavedIdsToIdentities(raw: JsonElement?): List<MediaIdentity> =
         MediaIdentity(id = token.substring(sep + 1), kind = token.substring(0, sep), ids = emptyList())
     }
 
-internal fun hydrateV4Row(raw: JsonObject, origins: List<JsonObject>): HomeRow {
+internal fun hydrateV4Row(raw: JsonObject, origins: List<JsonObject>, backgrounds: ShowBackgroundMemory): HomeRow {
     val cards = (raw["cards"] as? JsonArray).orEmpty().mapNotNull { el ->
-        (el as? JsonObject)?.let { hydrateV4CardJson(it, origins) }
+        (el as? JsonObject)?.let { hydrateV4CardJson(it, origins, backgrounds) }
     }
     val hydrated = buildJsonObject {
         for ((k, v) in raw) {
@@ -200,12 +201,12 @@ internal fun hydrateV4Row(raw: JsonObject, origins: List<JsonObject>): HomeRow {
     return v4Json.decodeFromJsonElement(hydrated)
 }
 
-internal fun hydrateV4HomeShell(shell: JsonObject, origins: List<JsonObject>): V4Home {
+internal fun hydrateV4HomeShell(shell: JsonObject, origins: List<JsonObject>, backgrounds: ShowBackgroundMemory): V4Home {
     val featured = (shell["featured"] as? JsonArray).orEmpty().mapNotNull { el ->
-        (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
+        (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins, backgrounds)) }
     }
     val rows = (shell["rows"] as? JsonArray).orEmpty().mapNotNull { el ->
-        (el as? JsonObject)?.let { hydrateV4Row(it, origins) }
+        (el as? JsonObject)?.let { hydrateV4Row(it, origins, backgrounds) }
     }
     val scope = v4Json.decodeFromJsonElement<Scope>(shell.getValue("scope"))
     val revision = shell["revision"]?.jsonPrimitive?.longOrNull ?: 0L
@@ -253,7 +254,7 @@ internal suspend fun RemoteConnection.homeRowsV4(profile: String, offset: Int): 
     return runWorker {
         val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val rows = (value["rows"] as? JsonArray).orEmpty().mapNotNull { el ->
-            (el as? JsonObject)?.let { hydrateV4Row(it, origins) }
+            (el as? JsonObject)?.let { hydrateV4Row(it, origins, backgrounds) }
         }
         V4HomeRowsResult(
             rows = rows,
@@ -281,10 +282,10 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
         val pm = value["profile_management"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
         if ("continue_cards" in value && "home_shell" !in value) {
             val cont = (value["continue_cards"] as? JsonArray).orEmpty().mapNotNull { el ->
-                (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
+                (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins, backgrounds)) }
             }
             val favs = (value["favorites_cards"] as? JsonArray).orEmpty().mapNotNull { el ->
-                (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
+                (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins, backgrounds)) }
             }
             val hasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull ?: false
             v4ContinueHasMore = hasMore
@@ -298,7 +299,7 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
                 profileManagement = pm,
             )
         } else {
-            val home = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
+            val home = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins, backgrounds) }
             val ds = parseV4DiscoverySummary(value["discovery_summary"])
             if (ds != null) v4DiscoverySummary = ds
             val hasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
@@ -344,7 +345,7 @@ internal suspend fun RemoteConnection.browseV4(profile: String, query: BrowseQue
         } ?: cached?.second
         val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val cards = (value["cards"] as? JsonArray).orEmpty().mapNotNull { el ->
-            (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
+            (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins, backgrounds)) }
         }
         val failures = value["failures"]?.takeUnless { it is JsonNull }?.let {
             v4Json.decodeFromJsonElement<List<AddonFailure>>(it)
@@ -388,13 +389,13 @@ internal suspend fun RemoteConnection.detailV4(
     ).jsonObject
     return runWorker {
         val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        val itemObj = hydrateV4CardJson(value.getValue("item").jsonObject, origins)
+        val itemObj = hydrateV4CardJson(value.getValue("item").jsonObject, origins, backgrounds)
         val parentIdObj = itemObj["identity"] as? JsonObject
         val episodes = (value["episodes"] as? JsonArray).orEmpty().mapNotNull { el ->
-            (el as? JsonObject)?.let { hydrateV4CardJson(it, origins, parentFallback = parentIdObj) }
+            (el as? JsonObject)?.let { hydrateV4CardJson(it, origins, backgrounds, parentFallback = parentIdObj) }
         }
         val recs = (value["recommendations"] as? JsonArray).orEmpty().mapNotNull { el ->
-            (el as? JsonObject)?.let { hydrateV4CardJson(it, origins) }
+            (el as? JsonObject)?.let { hydrateV4CardJson(it, origins, backgrounds) }
         }
         val hydratedDetail = buildJsonObject {
             put("item", itemObj)
@@ -431,7 +432,7 @@ internal suspend fun RemoteConnection.detailRecommendationsV4(profile: String, c
     return runWorker {
         val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         (value["cards"] as? JsonArray).orEmpty().mapNotNull { el ->
-            (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
+            (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins, backgrounds)) }
         }
     }
 }
@@ -445,7 +446,7 @@ internal suspend fun RemoteConnection.historyV4(profile: String): List<HistoryDi
             val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             (value["entries"] as? JsonArray).orEmpty().mapNotNull { el ->
                 val obj = el as? JsonObject ?: return@mapNotNull null
-                val cardObj = (obj["card"] as? JsonObject)?.let { hydrateV4CardJson(it, origins) } ?: return@mapNotNull null
+                val cardObj = (obj["card"] as? JsonObject)?.let { hydrateV4CardJson(it, origins, backgrounds) } ?: return@mapNotNull null
                 val card = v4Json.decodeFromJsonElement<Card>(cardObj)
                 val updated = obj["updated_at_millis"]?.jsonPrimitive?.longOrNull ?: 0L
                 val completed = obj["completed_at_millis"]?.jsonPrimitive?.longOrNull

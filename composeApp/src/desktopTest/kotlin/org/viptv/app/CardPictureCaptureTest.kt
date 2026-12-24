@@ -31,6 +31,7 @@ import org.jetbrains.skia.PathBuilder
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import org.junit.Rule
+import org.viptv.app.components.ShowBackgrounds
 import org.viptv.app.connection.hydrateV4CardJson
 import org.viptv.app.features.home.MediaCard
 import org.viptv.app.features.home.TvCatalogCard
@@ -68,7 +69,7 @@ class CardPictureCaptureTest {
                 putJsonObject("identity") { put("id", "${show.id}:1:4"); put("kind", "series"); putJsonArray("ids") {}; putJsonObject("episode") { put("order", "aired"); put("episode", 4) } }
                 putJsonObject("parent_identity") { put("id", show.id); put("kind", "series"); putJsonArray("ids") {} }
                 put("background", background)
-            }, emptyList())
+            }, emptyList(), ShowBackgrounds)
             episode("Northern Ferry", poster = null, logo = url("logo-Northern Ferry"), year = 2030)
         },
     )
