@@ -92,7 +92,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                     Text("Everything watched on this profile, newest first.", color = Palette.secondary,
                         fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
                 }
-                TvAction(Modifier.heightIn(min = 64.dp * scale).width(260.dp * scale), scale,
+                TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 260.dp * scale), scale,
                     requester = clearFocus, enabled = !busy && history.isNotEmpty(), keepFocus = busy, activate = { confirm = true }) { tint ->
                     Text("Clear history", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -107,7 +107,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 Column(Modifier.padding(top = 96.dp * scale), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                     Text("Nothing watched yet", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     Text("Titles you play show up here.", color = Palette.secondary, fontSize = (24 * scale).sp)
-                    TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale, primary = true,
+                    TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 280.dp * scale), scale, primary = true,
                         requester = if (!attached) first else null, activate = back,
                         contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text("Browse Home", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
@@ -116,7 +116,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
             }
             val list = rememberPageListState()
             PageRestore(list, restore, claimOnEntry = true, target = { landing })
-            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 8.dp * scale),
+            LazyColumn(Modifier.weight(1f), state = list, tvScale = scale, contentPadding = PaddingValues(bottom = 8.dp * scale),
                 verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                 itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
                     when (line) {
@@ -146,14 +146,14 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                     Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f).readsInFull(true), color = Palette.secondary,
                         fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TvAction(Modifier.heightIn(min = 64.dp * scale).width(360.dp * scale), scale, requester = actionsFocus,
+                    TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 360.dp * scale), scale, requester = actionsFocus,
                         enabled = target != null, activate = {
                             target?.let { correct(it, if (it.watched) HistoryCorrection.Unwatched else HistoryCorrection.Watched) }
                         }, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text(if (target?.watched == true) "Mark unwatched" else "Mark watched", color = it,
                             fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                     }
-                    if ((target?.duration ?: 0.0) > 0.0) TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale,
+                    if ((target?.duration ?: 0.0) > 0.0) TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 280.dp * scale), scale,
                         activate = { target?.let { resuming = it } }, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text("Resume at…", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                     }

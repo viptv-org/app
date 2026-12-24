@@ -1,0 +1,129 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+
+package org.viptv.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.toSize
+import org.jetbrains.skia.Bitmap
+import org.viptv.app.theme.LocalTvTextScale
+
+internal class TvPage(val name: String, val open: List<String> = emptyList(), val content: @Composable (TestSurface) -> Unit)
+
+internal object TvPages {
+    val catalog get() = PageCatalog.on(Surfaces.tv).map { TvPage(it.name, content = it.content) }
+    val cards get() = TvCardPages.all.map { page -> TvPage("cards-${page.name}") { surface -> surface.Themed { page.content(false) } } }
+    val browsing get() = (TvStatePages.shell + TvStatePages.lists).map(::state)
+    val watching get() = (TvStatePages.live + TvStatePages.player).map(::state)
+    val setup get() = (TvStatePages.settings + TvStatePages.entry).map(::state)
+
+    fun state(state: TvStatePage) = TvPage(state.name, state.open) { surface ->
+        surface.Themed { Box(Modifier.fillMaxSize()) { state.content(this, surface.widthDp / 1920f) } }
+    }
+}
+
+internal class PlacedControl(val what: String, val box: Rect)
+
+internal class TvPageScene(private val surface: TestSurface, private val page: TvPage) : AutoCloseable {
+    private var frame = 0L
+    private val scene: ImageComposeScene = uiScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
+        CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) { page.content(surface) }
+    }
+
+    init {
+        runCatching {
+            settle()
+            page.open.forEach { label ->
+                frame = scene.clickWhenReady("'$label' on ${page.name}", from = frame) { find(label) }
+                settle()
+            }
+        }.onFailure { scene.close(); throw it }
+    }
+
+    fun settle() {
+        for (step in listOf(0L, 1L, SETTLE_FRAMES / 2, SETTLE_FRAMES / 2)) { frame += step; scene.renderFrame(frame * FRAME_NANOS) }
+        var boxes = placed().mapValues { it.value.box }
+        for (pass in 1..SETTLE_PASSES) {
+            scene.renderFrame(++frame * FRAME_NANOS)
+            val before = boxes
+            boxes = placed().mapValues { it.value.box }
+            if (boxes == before) break
+        }
+        frame += SETTLE_FRAMES / 2
+        scene.renderFrame(frame * FRAME_NANOS)
+    }
+
+    fun control(label: String): SemanticsNode = checkNotNull(find(label)) { "no control '$label'" }
+
+    private fun find(label: String) = scene.semanticsNodes().lastOrNull {
+        it.config.contains(SemanticsActions.OnClick) && it.semanticsLabel().startsWith(label)
+    }
+
+    fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
+
+    fun controls(): List<SemanticsNode> = nodes().filter { it.isShown() && it.isControl() }
+
+    fun focus(node: SemanticsNode): Boolean {
+        val taken = node.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke() == true
+        if (taken) settle()
+        return taken
+    }
+
+    fun capture(name: String, directoryVariable: String) = scene.capture(directoryVariable, surface, name, ++frame * FRAME_NANOS)
+
+    fun pixels(): Bitmap = scene.render(++frame * FRAME_NANOS).use { Bitmap.makeFromImage(it) }
+
+    fun placed(): Map<String, PlacedControl> {
+        val seen = mutableMapOf<String, Int>()
+        return nodes().filter { it.isShown() && (it.isControl() || it.isText()) }.associate { node ->
+            val what = "${if (node.config.contains(SemanticsActions.OnClick)) "control" else "text"} '${node.label()}'"
+            val index = seen.merge(what, 1, Int::plus)
+            "$what #$index" to PlacedControl(what, node.box())
+        }
+    }
+
+    override fun close() = scene.close()
+
+    companion object {
+        private const val SETTLE_FRAMES = 60L
+        private const val SETTLE_PASSES = 20
+
+        fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
+
+        fun SemanticsNode.box() = Rect(positionInRoot, size.toSize())
+
+        fun SemanticsNode.isControl() = config.contains(SemanticsActions.OnClick) || config.contains(SemanticsProperties.EditableText)
+
+        fun SemanticsNode.isText() = config.contains(SemanticsProperties.Text)
+
+        fun SemanticsNode.isShown() = layoutInfo.isPlaced && boundsInRoot.width > 0f && boundsInRoot.height > 0f
+
+        fun SemanticsNode.label(): String = flatten(this).firstNotNullOfOrNull { node ->
+            (node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
+                ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text })?.takeIf { it.isNotBlank() }
+        } ?: config.getOrNull(SemanticsProperties.Role)?.toString() ?: "unlabelled"
+
+        // Where the visible glyph lines are, not the text's own box: that one can be as wide as its row.
+        fun SemanticsNode.lines(): Rect? {
+            val layouts = mutableListOf<TextLayoutResult>()
+            config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            val laid = layouts.singleOrNull()?.takeIf { it.lineCount > 0 && it.layoutInput.text.isNotBlank() } ?: return null
+            val rows = 0 until laid.lineCount
+            return Rect(rows.minOf(laid::getLineLeft), laid.getLineTop(0), rows.maxOf(laid::getLineRight), laid.getLineBottom(rows.last))
+                .translate(positionInRoot)
+                .intersect(boundsInRoot)
+                .takeIf { it.width > 0f && it.height > 0f }
+        }
+    }
+}

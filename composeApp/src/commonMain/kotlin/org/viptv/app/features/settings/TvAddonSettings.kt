@@ -43,8 +43,6 @@ import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.components.tvHold
-import org.viptv.app.components.tvRingReach
-import org.viptv.app.components.tvRingRoom
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.state.MutationKind
@@ -109,9 +107,8 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {
-                LazyColumn(Modifier.width(760.dp * scale).fillMaxHeight().tvRingRoom(tvRingReach(scale), horizontal = false),
-                    state = listState,
-                    contentPadding = PaddingValues(top = tvRingReach(scale), bottom = TvAddonListBottom * scale),
+                LazyColumn(Modifier.width(760.dp * scale).fillMaxHeight(), state = listState, tvScale = scale,
+                    contentPadding = PaddingValues(bottom = TvAddonListBottom * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     itemsIndexed(shown, key = { _, addon -> addon.id }) { index, addon ->
                         val pending = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, addon.id))

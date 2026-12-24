@@ -2,14 +2,16 @@ package org.viptv.app.features.entry
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.InputAlertDialog
-import org.viptv.app.components.LocalTvScale
 import org.viptv.app.features.settings.TvDialogAction
 import org.viptv.app.features.settings.TvDialogField
 import org.viptv.app.features.settings.TvDialogPanel
@@ -52,12 +54,14 @@ fun ProfilesScreen(
     if (adding && television) {
         val field = rememberTvDialogStop()
         val add = rememberTvDialogStop()
-        val scale = LocalTvScale.current
-        TvDialogPanel(scale, "Add a profile", stops = listOf(field, add), focus = field, dismiss = { adding = false }, actions = {
-            TvDialogAction(scale, "Cancel") { adding = false }
-            TvDialogAction(scale, "Add", stop = add, enabled = name.isNotBlank() && !busy) { create(name); adding = false; name = "" }
-        }) {
-            TvDialogField("Name", name, scale, enabled = !busy, stop = field, change = { name = it })
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val scale = maxWidth / 1920.dp
+            TvDialogPanel(scale, "Add a profile", stops = listOf(field, add), focus = field, dismiss = { adding = false }, actions = {
+                TvDialogAction(scale, "Cancel") { adding = false }
+                TvDialogAction(scale, "Add", stop = add, enabled = name.isNotBlank() && !busy) { create(name); adding = false; name = "" }
+            }) {
+                TvDialogField("Name", name, scale, enabled = !busy, stop = field, change = { name = it })
+            }
         }
     } else if (adding) {
         val nameFocus = remember { FocusRequester() }

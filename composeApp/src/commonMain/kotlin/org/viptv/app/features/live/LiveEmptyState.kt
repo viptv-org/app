@@ -208,7 +208,7 @@ internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local
 @Composable
 private fun LiveEmptyPrimary(television: Boolean, scale: Float, metrics: LiveEmptyMetrics, requester: FocusRequester,
     activate: () -> Unit, modifier: Modifier) {
-    if (television) TvAction(modifier.height(metrics.primaryHeight), scale, requester = requester, activate = activate,
+    if (television) TvAction(modifier.heightIn(min = metrics.primaryHeight), scale, requester = requester, activate = activate,
         cornerRadius = metrics.primaryRadius, contentPadding = PaddingValues(horizontal = metrics.primaryPadding),
         background = Color.White.copy(alpha = .12f)) { color ->
         Text(LiveSetUp, color = color, fontSize = metrics.primaryText, lineHeight = metrics.primaryLine, fontWeight = FontWeight.Bold)
@@ -221,7 +221,7 @@ private fun LiveEmptyPrimary(television: Boolean, scale: Float, metrics: LiveEmp
 
 @Composable
 private fun LiveEmptySecondary(television: Boolean, scale: Float, metrics: LiveEmptyMetrics, activate: () -> Unit, modifier: Modifier) {
-    if (television) TvAction(modifier.height(metrics.secondaryHeight), scale, activate = activate,
+    if (television) TvAction(modifier.heightIn(min = metrics.secondaryHeight), scale, activate = activate,
         cornerRadius = metrics.secondaryRadius, contentPadding = PaddingValues(horizontal = metrics.secondaryPadding),
         background = Color.White.copy(alpha = .12f)) { color ->
         Text(LiveAddons, color = color, fontSize = metrics.secondaryText, lineHeight = metrics.secondaryLine, fontWeight = FontWeight.SemiBold)
@@ -272,7 +272,7 @@ private fun LiveEmptyCopy(television: Boolean, scale: Float, compact: Boolean, h
         Text(body, color = Palette.secondary, fontSize = metrics.body, lineHeight = metrics.bodyLine, maxLines = metrics.bodyLines)
         retry?.let {
             Spacer(Modifier.height(metrics.bodyToActions))
-            if (television) TvAction(full.height(metrics.primaryHeight), scale, requester = primary, activate = it, cornerRadius = metrics.primaryRadius,
+            if (television) TvAction(full.heightIn(min = metrics.primaryHeight), scale, requester = primary, activate = it, cornerRadius = metrics.primaryRadius,
                 contentPadding = PaddingValues(horizontal = metrics.primaryPadding), background = Color.White.copy(alpha = .12f)) { color ->
                 Text(LiveTryAgain, color = color, fontSize = metrics.primaryText, lineHeight = metrics.primaryLine, fontWeight = FontWeight.Bold)
             } else Button(it, full.buttonHeight(metrics.primaryHeight), shape = RoundedCornerShape(metrics.primaryRadius),
@@ -283,7 +283,7 @@ private fun LiveEmptyCopy(television: Boolean, scale: Float, compact: Boolean, h
         }
         integrations?.let {
             Spacer(Modifier.height(if (retry != null) metrics.primaryToSecondary else metrics.bodyToActions))
-            if (television) TvAction(full.height(metrics.secondaryHeight), scale, requester = secondary, activate = it, cornerRadius = metrics.secondaryRadius,
+            if (television) TvAction(full.heightIn(min = metrics.secondaryHeight), scale, requester = secondary, activate = it, cornerRadius = metrics.secondaryRadius,
                 contentPadding = PaddingValues(horizontal = metrics.secondaryPadding), background = Color.White.copy(alpha = .12f)) { color ->
                 Text(LiveSourceIntegrations, color = color, fontSize = metrics.secondaryText, lineHeight = metrics.secondaryLine, fontWeight = FontWeight.SemiBold)
             } else TextButton(it, full.buttonHeight(metrics.secondaryHeight), contentPadding = PaddingValues(horizontal = metrics.secondaryPadding)) {

@@ -120,6 +120,7 @@ class TvProfileDialogsTest {
 
     private fun text(node: SemanticsNode): String =
         node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+            .ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
 
     private suspend fun Page.settle(count: Int = 16) {
         repeat(count) { scene.render(++frame * 16_666_667L).close(); delay(2) }

@@ -1,0 +1,99 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+
+package org.viptv.app
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsNode
+import kotlin.math.roundToInt
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Bitmap
+import org.junit.Rule
+import org.viptv.app.TvPageScene.Companion.box
+import org.viptv.app.TvPageScene.Companion.isControl
+import org.viptv.app.TvPageScene.Companion.label
+import org.viptv.app.TvPageScene.Companion.lines
+import org.viptv.app.features.entry.loadAvatarCatalog
+import org.viptv.app.guardrails.TestTimeout
+
+@TestTimeout(900)
+class TvTextAndRingRoomTest {
+    @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
+
+    @Test fun textKeepsClearOfTheEdgeOnEveryCatalogPage() = check(TvPages.catalog, TEXT_SIZES, ::textProblems)
+
+    @Test fun textKeepsClearOfTheEdgeOnEveryBrowsingState() = check(TvPages.browsing, TEXT_SIZES, ::textProblems)
+
+    @Test fun textKeepsClearOfTheEdgeOnEveryWatchingState() = check(TvPages.watching, TEXT_SIZES, ::textProblems)
+
+    @Test fun textKeepsClearOfTheEdgeOnEverySetupState() = check(TvPages.setup, TEXT_SIZES, ::textProblems)
+
+    @Test fun everyFocusedControlShowsItsWholeRingOnEveryBrowsingState() = check(TvPages.browsing, LARGE_TEXT, ::ringProblems)
+
+    @Test fun everyFocusedControlShowsItsWholeRingOnEveryWatchingState() = check(TvPages.watching, LARGE_TEXT, ::ringProblems)
+
+    @Test fun everyFocusedControlShowsItsWholeRingOnEverySetupState() = check(TvPages.setup, LARGE_TEXT, ::ringProblems)
+
+    private fun check(pages: List<TvPage>, sizes: List<TestSurface>, find: (TvPageScene) -> List<String>) {
+        runBlocking { loadAvatarCatalog() }
+        val problems = pages.filterNot { it.name in GUIDES }.flatMap { page ->
+            sizes.flatMap { surface ->
+                runCatching { TvPageScene(surface, page).use(find) }.getOrElse { listOf("did not lay out: $it") }
+                    .map { "${page.name} at text size ${surface.tvTextScale}: $it" }
+            }
+        }
+        assertTrue(problems.isEmpty(), "${problems.size} problems:\n${problems.joinToString("\n")}")
+    }
+
+    internal companion object {
+        val TEXT_SIZES = listOf(1f, 1.3f, 2f).map { TestSurface("tv-text-$it", 960, 540, 2f, FormFactor.Television, tvTextScale = it) }
+        private val LARGE_TEXT = TEXT_SIZES.filter { it.tvTextScale == 1.3f }
+        // The guide's rows have a fixed height and draw their focus inside the cell.
+        private val GUIDES = setOf("live", "live-filters", "live-notice")
+        private const val TEXT_ROOM = 3f
+        private const val RING_REACH = 14
+        private const val BRIGHT = 128
+
+        private fun texts(node: SemanticsNode): List<SemanticsNode> = node.children.filterNot { it.isControl() }.flatMap { listOf(it) + texts(it) }
+
+        // A card's or profile's caption stands under its picture: the control has no edge there and its ring goes round the picture.
+        private fun isCaption(lines: Rect, box: Rect) = lines.top - box.top >= box.width / 2
+
+        fun textProblems(scene: TvPageScene): List<String> = scene.controls().flatMap { control ->
+            val box = control.box()
+            texts(control).mapNotNull { text ->
+                val lines = text.lines()?.takeUnless { isCaption(it, box) } ?: return@mapNotNull null
+                val room = listOf(lines.left - box.left, lines.top - box.top, box.right - lines.right, box.bottom - lines.bottom).map { it.roundToInt() }
+                if (room.min() >= TEXT_ROOM) null else "'${text.label()}' in '${control.label()}' leaves $room of ${box.width.toInt()}x${box.height.toInt()}"
+            }
+        }
+
+        fun ringProblems(scene: TvPageScene): List<String> = scene.controls().map { it.id }.mapNotNull { id ->
+            val control = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
+            if (texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }) return@mapNotNull null
+            if (!scene.focus(control)) return@mapNotNull null
+            val focused = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
+            val sides = scene.pixels().use { ring(it, focused.box()) }
+            if (sides.max() < 2 || sides.min() >= 2) null
+            else "the ring of '${focused.label()}' at ${focused.box()} shows $sides of its four sides"
+        }
+
+        // Bright pixels outside each side, left top right bottom: a side cut by a clip loses its own.
+        private fun ring(picture: Bitmap, box: Rect): List<Int> {
+            fun lit(x: Float, y: Float): Boolean {
+                val (column, row) = x.roundToInt() to y.roundToInt()
+                if (column !in 0 until picture.width || row !in 0 until picture.height) return false
+                val color = picture.getColor(column, row)
+                return minOf(color shr 16 and 0xff, color shr 8 and 0xff, color and 0xff) >= BRIGHT
+            }
+            fun side(at: (Float, Int) -> Boolean) = listOf(.4f, .5f, .6f).minOf { along -> (1..RING_REACH).count { at(along, it) } }
+            return listOf(
+                side { along, out -> lit(box.left - out, box.top + box.height * along) },
+                side { along, out -> lit(box.left + box.width * along, box.top - out) },
+                side { along, out -> lit(box.right - 1 + out, box.top + box.height * along) },
+                side { along, out -> lit(box.left + box.width * along, box.bottom - 1 + out) })
+        }
+    }
+}

@@ -37,6 +37,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.ScrollEdge
 import org.viptv.app.components.scrollEdgeFade
+import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFailureMessage
 import org.viptv.app.components.TvLoadFailure
@@ -178,8 +179,9 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                     KeepSourceListPosition(listState, rows, focusedSource.takeIf { navigated }, headerHeight,
                         leading = (if (error != null) 1 else 0) + (if (notice != null) 1 else 0))
                     val more by remember(listState) { derivedStateOf { listState.canScrollForward } }
-                    LazyColumn(Modifier.weight(1f).then(if (more) Modifier.scrollEdgeFade(ScrollEdge.Bottom, fade = 120.dp * scale, color = TvSourcePanel) else Modifier),
-                        state = listState, verticalArrangement = Arrangement.spacedBy(8.dp * scale),
+                    LazyColumn(Modifier.weight(1f).then(if (more) Modifier.scrollEdgeFade(ScrollEdge.Bottom, fade = 120.dp * scale, color = TvSourcePanel,
+                        beyond = tvRingReach(scale)) else Modifier),
+                        state = listState, tvScale = scale, verticalArrangement = Arrangement.spacedBy(8.dp * scale),
                         contentPadding = PaddingValues(bottom = 56.dp * scale)) {
                         error?.let {
                             item(key = "error") {
@@ -282,13 +284,14 @@ internal fun TvSourcesEmptyPanel(titleName: String?, addons: Int, providers: Int
             letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
         Text(sourcesEmptyExplanation(titleName, addons, providers), fontSize = (26 * scale).sp,
             lineHeight = (38 * scale).sp, color = Palette.secondary)
-        Row(Modifier.padding(top = 12.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-            TvAction(Modifier.width(280.dp * scale).heightIn(min = 72.dp * scale), scale, requester = requester, activate = checkAgain,
+        FlowRow(Modifier.padding(top = 12.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
+            verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+            TvAction(Modifier.widthIn(min = 280.dp * scale).heightIn(min = 72.dp * scale), scale, requester = requester, activate = checkAgain,
                 contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
                 Icon(Lucide.RefreshCw, null, Modifier.size(28.dp * scale), tint); Spacer(Modifier.width(12.dp * scale))
                 Text("Check again", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }
-            TvAction(Modifier.width(300.dp * scale).heightIn(min = 72.dp * scale), scale, activate = manageAddons,
+            TvAction(Modifier.widthIn(min = 300.dp * scale).heightIn(min = 72.dp * scale), scale, activate = manageAddons,
                 contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
                 Icon(Lucide.Puzzle, null, Modifier.size(28.dp * scale), tint); Spacer(Modifier.width(12.dp * scale))
                 Text("Manage add-ons", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
@@ -308,13 +311,13 @@ internal fun TvSourcesTorrentPanel(providers: Int, scale: Float, debridHelp: () 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             Text(sourcesTorrentExplanation(providers), fontSize = (26 * scale).sp,
                 lineHeight = (38 * scale).sp, color = Palette.text)
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
-                TvAction(Modifier.width(400.dp * scale).heightIn(min = 72.dp * scale), scale, requester = requester, activate = debridHelp,
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp * scale), verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
+                TvAction(Modifier.widthIn(min = 400.dp * scale).heightIn(min = 72.dp * scale), scale, requester = requester, activate = debridHelp,
                     contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
                     Icon(Lucide.Info, null, Modifier.size(28.dp * scale), tint); Spacer(Modifier.width(12.dp * scale))
                     Text("What’s a debrid service?", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }
-                TvAction(Modifier.width(180.dp * scale).heightIn(min = 72.dp * scale), scale, activate = dismiss,
+                TvAction(Modifier.widthIn(min = 180.dp * scale).heightIn(min = 72.dp * scale), scale, activate = dismiss,
                     contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
                     Text("Back", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }

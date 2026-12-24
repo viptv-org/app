@@ -51,7 +51,7 @@ internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float
         }
         .background(if (focused) Palette.text else Color(0xFF191919), RoundedCornerShape(14.dp * scale))
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = activate, shape = RoundedCornerShape(14.dp * scale))
-        .padding(horizontal = 28.dp * scale), contentAlignment = Alignment.CenterStart) {
+        .padding(horizontal = 28.dp * scale, vertical = 10.dp * scale), contentAlignment = Alignment.CenterStart) {
         // The value drops under the label instead of squeezing it below one word at a larger font scale.
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(6.dp * scale), itemVerticalAlignment = Alignment.CenterVertically) {
