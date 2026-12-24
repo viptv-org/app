@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.TextButton
@@ -45,7 +46,7 @@ internal fun AccountDeviceConfirmation(kind: DeviceSignOut, error: String?, dism
     var submitting by remember { mutableStateOf(false) }
     LaunchedEffect(pending, error) { if (!pending) submitting = false }
     val locked = submitting || pending
-    AlertDialog(onDismissRequest = { if (!locked) dismiss() }, containerColor = Palette.surface,
+    InputAlertDialog(onDismissRequest = { if (!locked) dismiss() }, containerColor = Palette.surface,
         title = { Text(kind.title) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(kind.body)
@@ -88,7 +89,7 @@ internal fun RenameDeviceDialog(current: String, sheet: Boolean, pending: Boolea
             }
             TextButton(close, Modifier.fillMaxWidth(), enabled = !locked) { Text("Cancel") }
         }
-    } else AlertDialog(onDismissRequest = close, containerColor = Palette.surface, title = { Text("Rename device") },
+    } else InputAlertDialog(onDismissRequest = close, containerColor = Palette.surface, title = { Text("Rename device") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { field() } },
         confirmButton = { TextButton(submit, enabled = valid && !locked) { saveLabel() } },
         dismissButton = { TextButton(close, enabled = !locked) { Text("Cancel") } })

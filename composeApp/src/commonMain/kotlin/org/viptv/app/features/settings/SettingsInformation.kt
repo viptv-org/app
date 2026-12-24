@@ -18,6 +18,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ScrollText
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.FocusLazyColumn
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
@@ -91,7 +92,7 @@ internal fun LicenceListPage(compact: Boolean, back: () -> Unit) {
 
 @Composable
 private fun LicenceNoticeDialog(work: LicenceWork, notice: LicenceNotice, dismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = dismiss, title = { Text(work.name) },
+    InputAlertDialog(onDismissRequest = dismiss, title = { Text(work.name) },
         text = { Box(Modifier.heightIn(max = 500.dp)) {
             when (notice) {
                 LicenceNotice.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
