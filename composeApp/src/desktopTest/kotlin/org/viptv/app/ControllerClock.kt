@@ -5,7 +5,6 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandler
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.timeSource
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.configureTransport
 import java.lang.reflect.InvocationTargetException
