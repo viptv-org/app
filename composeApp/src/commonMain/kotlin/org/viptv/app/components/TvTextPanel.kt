@@ -44,6 +44,7 @@ internal fun TvTextPanel(title: String, meta: String?, text: String, scale: Floa
     val body = remember { FocusRequester() }
     val close = remember { FocusRequester() }
     var reading by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
     val scrolls = scroll.maxValue in 1 until Int.MAX_VALUE
     val shape = RoundedCornerShape(22.dp * scale)
     LaunchedEffect(Unit) {
@@ -78,8 +79,8 @@ internal fun TvTextPanel(title: String, meta: String?, text: String, scale: Floa
             Text(title, Modifier.padding(top = 30.dp * scale).semantics { heading() }, fontSize = (56 * scale).sp,
                 lineHeight = (68 * scale).sp, letterSpacing = (-1.12f * scale).sp, fontWeight = FontWeight.Bold)
             meta?.let { Text(it, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp) }
-            Box(Modifier.weight(1f).fillMaxWidth().focusRequester(body).onFocusChanged { reading = it.isFocused }
-                .tvFocusOutline(reading, 22.dp * scale, scale).getsFocusBack().focusable(scrolls)
+            Box(Modifier.weight(1f).fillMaxWidth().focusRequester(body).onFocusLook { focused = it }
+                .onFocusChanged { reading = it.isFocused }.tvFocusOutline(focused, 22.dp * scale, scale).getsFocusBack().focusable(scrolls)
                 .semantics(mergeDescendants = true) { }
                 .clip(shape).background(Palette.surface)
                 .drawWithContent {

@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.isKeyboardFocusVisible
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.readsInFull
 import com.composables.icons.lucide.Layers
@@ -104,7 +106,7 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
     modifier: Modifier = Modifier, short: Boolean = false) {
     val shape = RoundedCornerShape(12.dp)
     var focused by remember { mutableStateOf(false) }
-    Box(modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused }.background(if (video == null) Color.Black else Color.Transparent)
+    Box(modifier.focusRequester(requester).onFocusLook { focused = it }.background(if (video == null) Color.Black else Color.Transparent)
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = resume, shape = shape)
         .onPreviewKeyEvent { event -> if (event.key in TvGuideOk) { if (event.type == KeyEventType.KeyDown) resume(); true } else false }
         .getsFocusBack().focusable()) {
@@ -205,6 +207,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val window = state.focus.window
         val focusedTarget = state.target(rows, limit)
         val numberWidth = tvGuideNumberWidth(rows)
+        val lit = state.focused && isKeyboardFocusVisible()
         Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused; if (!it.isFocused) okPressed = false }
             .tvHold(enabled = rows.isNotEmpty() && menuChannel == null) {
                 okPressed = false
@@ -226,7 +229,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                             val focusedBlock = if (focusedRow && !state.focus.channel) state.focus.cell(blocks)?.block else null
                             Box {
                                 Row(Modifier.height(metrics.rowHeight)) {
-                                    LiveGuideChannelCell(channel, when { onChannel && state.focused -> LiveGuideMark.Lit; focusedRow -> LiveGuideMark.Ringed; else -> LiveGuideMark.None },
+                                    LiveGuideChannelCell(channel, when { onChannel && lit -> LiveGuideMark.Lit; focusedRow -> LiveGuideMark.Ringed; else -> LiveGuideMark.None },
                                         playing = channel.id == playing, numberWidth = numberWidth, onClick = {
                                             moveTo(index, state.focus.copy(channel = true)); requester.requestFocus(); activate(channel, null)
                                         })

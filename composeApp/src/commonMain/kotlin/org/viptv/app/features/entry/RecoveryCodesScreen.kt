@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
@@ -31,6 +30,7 @@ import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.Brand
 import org.viptv.app.components.FileSaveAction
 import org.viptv.app.components.SAVE_AS_FILE_LABEL
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberRecoveryCodeSave
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusScroll
@@ -148,7 +148,7 @@ private fun TvRecoveryCheckbox(checked: Boolean, enabled: Boolean, scale: Float,
     val ink = if (focused && enabled) Palette.background else Palette.text
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).focusRequester(requester)
         .focusProperties { down?.let { this.down = it } }
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusLook { focused = it }
         .tvFocusOutline(focused && enabled, radius, scale)
         .clip(shape)
         .background(if (focused && enabled) Palette.text else Color.White.copy(alpha = .08f))

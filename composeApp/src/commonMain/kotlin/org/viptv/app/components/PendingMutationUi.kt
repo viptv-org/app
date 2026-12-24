@@ -72,7 +72,8 @@ private fun InlineMutationError(message: String, retry: (() -> Unit)?, modifier:
         Text(message, text, color = Palette.danger, fontSize = (13 * scale).sp, lineHeight = (18 * scale).sp)
     }
     val again: @Composable () -> Unit = {
-        if (retry != null) TextButton(onClick = retry, contentPadding = PaddingValues(horizontal = 8.dp * scale)) {
+        if (retry != null) TextButton(onClick = retry, contentPadding = PaddingValues(horizontal = 8.dp * scale),
+            interactionSource = rememberFocusLookInteractions()) {
             Text("Retry", color = Palette.text, fontSize = (13 * scale).sp, fontWeight = FontWeight.SemiBold)
         }
     }

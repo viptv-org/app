@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.LocalPlatformContext
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberTvColumnItem
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.theme.Palette
@@ -90,7 +91,7 @@ private fun TvDisplayAccentRow(prefs: TvDisplayPreferences, scale: Float, reques
         .focusProperties {
             this.left = left
             column.constrain(this)
-        }.onFocusChanged { focused = it.isFocused }
+        }.onFocusLook { focused = it }
         .semantics { stateDescription = selected.name }
         .graphicsLayer {
             this.shape = RoundedCornerShape(14.dp * scale)

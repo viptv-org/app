@@ -175,7 +175,7 @@ internal fun ToggleSelect(title: String, on: Boolean, onChange: (Boolean) -> Uni
     var focused by remember { mutableStateOf(false) }
     Row(modifier
         .then(if (chipFocus == null) Modifier else Modifier.focusRequester(chipFocus))
-        .then(if (metrics.tv) Modifier.onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
+        .then(if (metrics.tv) Modifier.onFocusLook { focused = it }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerToggleable(on, role = Role.Switch, shape = shape, onValueChange = onChange)
@@ -198,7 +198,7 @@ internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, 
     var focused by remember { mutableStateOf(false) }
     val tint = when { focused -> Palette.background; !enabled -> Palette.secondary.copy(alpha = .38f); highlighted -> Palette.text; else -> Palette.secondary }
     Row(modifier
-        .then(if (metrics.tv) Modifier.onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
+        .then(if (metrics.tv) Modifier.onFocusLook { focused = it }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerClickable(enabled = enabled, role = Role.Button, shape = shape, onClick = onClick)
@@ -281,7 +281,7 @@ private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highl
         .then(if (focus == null) Modifier else Modifier.focusRequester(focus)
             .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
             .then(if (left == null) Modifier else Modifier.focusProperties { this.left = left })
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusLook { focused = it }
             .tvFocusOutline(focused, metrics.corner, metrics.scale))
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerClickable(role = Role.DropdownList, shape = shape, onClick = onClick)
@@ -559,7 +559,8 @@ private fun TextPanel(title: String, value: String, number: Boolean, metrics: Se
 private fun SelectField(text: String, placeholder: String, icon: ImageVector?, metrics: SelectMetrics, modifier: Modifier,
     keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, change: (String) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val look = isKeyboardFocusVisible()
+    val focused = interaction.collectIsFocusedAsState().value && (look || !metrics.tv)
     val shape = RoundedCornerShape(if (metrics.tv) 20.dp * metrics.scale else 12.dp)
     Row(Modifier.padding(horizontal = if (metrics.tv) 0.dp else 8.dp).padding(bottom = 4.dp).fillMaxWidth()
         .heightIn(min = if (metrics.tv) 80.dp * metrics.scale else if (metrics.sheet) 44.dp else 40.dp).clip(shape)
@@ -651,7 +652,7 @@ private fun TvSelectRow(label: String, unavailable: Boolean, trailing: String?, 
     val click = if (multiple) Modifier.pointerToggleable(checked, interaction, null, enabled, Role.Checkbox, shape, hover = null) { pick() }
     else Modifier.pointerSelectable(checked, interaction, null, enabled, Role.RadioButton, shape, hover = null, onClick = pick)
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).focusRequester(requester)
-        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(requester) }
+        .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) onFocus(requester) }
         .tvFocusOutline(focused, 14.dp * scale, scale)
         .clip(shape)
         .background(when { focused -> Palette.text; checked -> Color.White.copy(alpha = .16f); else -> Color.White.copy(alpha = .04f) })
