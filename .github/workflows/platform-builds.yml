@@ -109,12 +109,59 @@ jobs:
         if: runner.os == 'Windows'
         with:
           msystem: UCRT64
-          install: mingw-w64-ucrt-x86_64-mpv mingw-w64-ucrt-x86_64-binutils mingw-w64-ucrt-x86_64-msitools
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-msitools
+            mingw-w64-ucrt-x86_64-ffmpeg
+            autoconf automake libtool make patch
           cache: ${{ github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' }}
-      - name: Locate Windows mpv
+      - name: Locate MSYS2 UCRT64 tools
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: echo "VIPTV_MPV_PREFIX=$(cygpath -m /ucrt64)" >> "$GITHUB_ENV"
+      - name: Compute the Windows mpv runtime key
+        if: runner.os == 'Windows'
+        id: windows-mpv-key
+        shell: msys2 {0}
+        run: echo "key=$(python3 tools/build_mpv_windows.py --fingerprint)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Windows mpv runtime
+        if: runner.os == 'Windows'
+        id: windows-mpv-runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/mpv-windows/runtime
+            build/mpv-windows/tools
+            build/mpv-windows/fingerprint
+          key: windows-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.windows-mpv-key.outputs.key }}
+      - name: Build the Windows mpv runtime
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true'
+        id: windows-mpv-build
+        shell: msys2 {0}
+        run: python3 tools/build_mpv_windows.py
+      - name: Save the Windows mpv runtime
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true' && steps.windows-mpv-build.outcome == 'success' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/mpv-windows/runtime
+            build/mpv-windows/tools
+            build/mpv-windows/fingerprint
+          key: windows-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.windows-mpv-key.outputs.key }}
+      - name: Verify the Windows mpv runtime
+        if: runner.os == 'Windows'
+        run: python3 tools/verify_mpv_windows_runtime.py --runtime build/mpv-windows/runtime --tools build/mpv-windows/tools --json-out "${{ runner.temp }}/windows-mpv-runtime.json"
+      - name: Use the Windows mpv runtime
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "VIPTV_MPV_RUNTIME_DIR=$(cygpath -m "$GITHUB_WORKSPACE")/build/mpv-windows/runtime" >> "$GITHUB_ENV"
       - name: Install native tools and Android compile platform
         shell: bash
         run: |
@@ -182,6 +229,44 @@ jobs:
       - name: Install the deb in clean distributions
         if: runner.os == 'Linux'
         run: python3 tools/verify_linux_deb.py --deb composeApp/build/compose/binaries/main/deb/*.deb
+      - name: Play the packaged Windows runtime
+        if: runner.os == 'Windows'
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          python tools/check_windows_playback.py --app composeApp/build/compose/binaries/main/app \
+            --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --mpv build/mpv-windows/tools/mpv.exe \
+            --runtime build/mpv-windows/runtime --json-out "$RUNNER_TEMP/windows-playback.json"
+      - name: Time the first Windows play before and after
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true'
+        shell: bash
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          previous="$RUNNER_TEMP/previous-windows/app"
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow platform-builds.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name desktop-windows-latest --dir "$RUNNER_TEMP/previous-windows" || true
+          args=()
+          test -d "$previous" && args=(--previous-app "$previous")
+          python tools/measure_windows_first_play.py --app composeApp/build/compose/binaries/main/app \
+            "${args[@]}" --json-out "$RUNNER_TEMP/windows-first-play.json"
+          cat "$RUNNER_TEMP/windows-playback.json" "$RUNNER_TEMP/windows-first-play.json" || true
+      - name: Report Windows package sizes
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          msi=$(find composeApp/build/compose/binaries/main/msi -name '*.msi' -print -quit)
+          echo "msi $(stat -c%s "$msi") bytes ($msi)"
+          du -sk build/mpv-windows/runtime composeApp/build/compose/binaries/main/app
+          ls build/mpv-windows/runtime/*.dll | wc -l
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Windows'
+        with:
+          name: windows-runtime-report
+          path: ${{ runner.temp }}/windows-*.json
+          if-no-files-found: ignore
       - name: Verify Windows MSI installer
         if: runner.os == 'Windows'
         shell: pwsh

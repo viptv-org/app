@@ -118,6 +118,7 @@ internal class MpvSession(input: PlaybackInput) {
     private fun text(name: String): String? = api.mpv_get_property_string(handle, name)?.let { p ->
         try { p.getString(0, "UTF-8") } finally { api.mpv_free(p) }
     }
+    internal fun readText(name: String): String? = text(name)
     private fun number(name: String) = text(name)?.toDoubleOrNull()?.takeIf { it.isFinite() }
     private fun node(name: String): JsonElement = Memory(16).use { p ->
         p.clear()

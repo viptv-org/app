@@ -25,6 +25,7 @@ internal class ControllerClock : AutoCloseable {
     private val scheduler = dispatcher.scheduler
     private val readsAway = AtomicInteger()
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val now: Duration get() = scheduler.currentTime.milliseconds
 
     fun <T> act(action: suspend () -> T): T {
         val result = scope.async { action() }
