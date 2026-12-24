@@ -58,6 +58,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
         .distinctBy { it.title.trim().lowercase() to it.metadata?.year }
     val endCard = seeAllFor(row)
     val trailing = if (appendError == null && more != null && (row.next_cursor != null || appending)) HOME_ROW_TRAILING else 0
+    val shownEnd = endCard.takeIf { trailing == 0 }
     // onFocusChanged reports a card's focus only through a focus target in the row's chain: the focusGroup below.
     var rowFocused by remember { mutableStateOf(false) }
     FollowNewFirstCard(list, cards, rowFocused)
@@ -121,20 +122,20 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                             watchedBadgeSize = if (television) 34.dp * scale else null)
                     }
                 }
-                if (endCard != null) item(key = seeAllKey(row.id)) {
+                if (appendError != null) item(key = "row-append") {
+                    RowMessageCard(width, portrait) { more?.invoke(row.id) }
+                } else items(trailing, key = { "append-$it" }) {
+                    RowSkeletonCard(width, portrait)
+                }
+                if (shownEnd != null) item(key = seeAllKey(row.id)) {
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                    SeeAllCard(endCard, width, { openSeeAll(endCard) }, portrait = portrait,
+                    SeeAllCard(shownEnd, width, { openSeeAll(shownEnd) }, portrait = portrait,
                         labelScale = if (television) scale * 22f / 14f else if (browser) 12f / 14f else 1f,
                         cornerRadius = if (television) 12.dp * scale else 8.dp, focusWidth = if (television) 4.dp * scale else 3.dp,
                         showFocusOutline = showFocusOutline,
                         modifier = Modifier.bringIntoViewRequester(bringIntoView).onFocusChanged {
                             if (it.isFocused && !television) scope.launch { bringIntoView.bringIntoView() }
                         })
-                }
-                if (appendError != null) item(key = "row-append") {
-                    RowMessageCard(width, portrait) { more?.invoke(row.id) }
-                } else items(trailing, key = { "append-$it" }) {
-                    RowSkeletonCard(width, portrait)
                 }
             }
             RowState.PENDING -> LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else if (tablet) 14.dp else 12.dp)) {
