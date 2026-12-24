@@ -53,6 +53,7 @@ internal data class DownloadRecord(
     val replacementBytes: Long = 0,
     val unfit: List<SourceCandidate> = emptyList(),
     val rejected: List<SourceCandidate> = emptyList(),
+    val verdict: DownloadVerdict? = null,
 ) {
     val fileName: String get() = downloadFileName(replaces ?: id, revision)
 
@@ -93,6 +94,9 @@ internal data class DownloadRecord(
         return if (keep) null else watched + delay
     }
 }
+
+@Serializable
+internal data class DownloadVerdict(val policy: String, val allowed: Boolean)
 
 @Serializable
 internal data class DownloadSubtitle(val id: String, val providerId: String, val language: String, val label: String, val fileName: String) {
@@ -144,7 +148,15 @@ internal data class DownloadBook(
     val progress: List<OfflineProgress> = emptyList(),
     val evicted: Int = 0,
     val pendingNext: List<PendingNext> = emptyList(),
-)
+    val limited: Map<String, String> = emptyMap(),
+) {
+    fun allows(record: DownloadRecord): Boolean {
+        val owner = record.replaces?.let { id -> records.firstOrNull { it.id == id } } ?: record
+        return owner.verdict?.allowed ?: (owner.profileId !in limited)
+    }
+
+    fun shows(record: DownloadRecord, viewer: String?): Boolean = allows(record) || viewer != null && viewer !in limited
+}
 
 @Serializable
 internal data class DownloadSettingsRecord(
