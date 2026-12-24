@@ -411,14 +411,17 @@ fun App(
                                 val homeContent: @Composable () -> Unit = { HomeScreen(state.home, television, controller::open, controller::refresh, desktopChrome, busy = state.busy, error = state.error,
                                 play = controller::continueTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
                                 summaryCards = state.summaryCards, enrichSummary = controller::enrichSummary, heroRotates = viewerPresent, heroCovered = contentScreen != Screen.Home, heroShown = heroShown,
-                                seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { controller.navigate(it.screen) },
+                                seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { list ->
+                                    if (list.browse != null) routes.removeState(browsePageKey(state.selectedProfile, list.screen))
+                                    controller.navigate(list.screen, browse = list.browse)
+                                },
                                 moreRow = controller::homeRowPage, rowBusy = state.homeRowBusy, rowErrors = state.homeRowErrors,
                                 removeContinueWatching = if (state.localMode) null else controller::removeFromContinueWatching) }
                                 // Kept per profile on every layout, so Back finds the row and focus it left.
                                 routes.SaveableStateProvider("${state.selectedProfile}:home", homeContent)
                             }
                             Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime ->
-                                routes.SaveableStateProvider("${state.selectedProfile}:browse:${current.name}") {
+                                routes.SaveableStateProvider(browsePageKey(state.selectedProfile, current)) {
                                     if (browser) org.viptv.app.features.browse.BrowserBrowseRoute(state, controller)
                                     else BrowseScreen(current, state.home, television, controller::open, state.browseCards, state.browseControls, state.browseQuery, state.busy, state.error, controller::browseFilter, if (state.browseNext != null) controller::browseMore else null,
                                         multipleChanged = controller::browseSelections, browser = browser, applyQuery = controller::applyBrowse, pageError = state.browsePageError,
@@ -604,6 +607,8 @@ fun App(
     } }
     }
 }
+
+private fun browsePageKey(profile: String?, page: Screen) = "$profile:browse:${page.name}"
 
 private val BOTTOM_BAR_HIDDEN = setOf(Screen.Details, Screen.Sources, Screen.Settings)
 

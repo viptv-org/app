@@ -83,11 +83,8 @@ private fun parseUpdateApks(text: String, feedUrl: String): Map<String, UpdateAp
 }
 
 fun UpdateFeed.forAbis(supportedAbis: List<String>): UpdateFeed {
-    for (abi in supportedAbis) {
-        val apk = apks[abi] ?: continue
-        return copy(url = apk.url, sha256 = apk.sha256, size = apk.size)
-    }
-    return this
+    val apk = supportedAbis.firstNotNullOfOrNull(apks::get) ?: return copy(apks = emptyMap())
+    return copy(url = apk.url, sha256 = apk.sha256, size = apk.size, apks = emptyMap())
 }
 
 // HTTPS only; plain HTTP is allowed for a loopback feed behind `adb reverse`.

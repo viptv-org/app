@@ -22,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     private val application = context.applicationContext
@@ -107,6 +108,17 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
             preferences.edit().apply {
                 if (value == null) { remove("reopen_route"); remove("reopen_route_version") }
                 else { putString("reopen_route", value.route); putLong("reopen_route_version", value.versionCode) }
+            }.commit()
+        }
+
+    // Written with commit(): Android 11 kills the process the moment the install setting changes.
+    override var leftInstall: LeftInstall?
+        get() = preferences.getString("left_install", null)?.let { saved ->
+            try { Json.decodeFromString(LeftInstall.serializer(), saved) } catch (_: IllegalArgumentException) { null }
+        }
+        set(value) {
+            preferences.edit().apply {
+                if (value == null) remove("left_install") else putString("left_install", Json.encodeToString(LeftInstall.serializer(), value))
             }.commit()
         }
 
