@@ -127,6 +127,8 @@ open class RemoteConnection(
     }
     internal val origin = validatedRemoteOrigin(rawOrigin).also(ViptvClientIdentity::registerServer)
     internal val backgrounds = ShowBackgroundMemory()
+    internal var server = ServerIdentity.of(origin)
+        private set
     private val client = client ?: platformClient()
     private var csrf: String? = null
     private var accessToken: String? = null
@@ -371,6 +373,7 @@ open class RemoteConnection(
             originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
+            server = ServerIdentity.of(origin, value["server_id"]?.jsonPrimitive?.contentOrNull)
             val identity = value.getValue("identity").jsonObject
             csrf = identity["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
             val capabilities = (identity["account_capabilities"] as? JsonObject)
@@ -445,6 +448,7 @@ open class RemoteConnection(
             originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
+            server = ServerIdentity.of(origin, value["server_id"]?.jsonPrimitive?.contentOrNull)
             val identity = value.getValue("identity").jsonObject
             csrf = identity["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
             val capabilities = value["capabilities"] as? JsonObject ?: identity["capabilities"] as? JsonObject

@@ -2,6 +2,7 @@ package org.viptv.app.downloads
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.sameLookupIdentity
 import org.viptv.app.state.FinishReport
@@ -62,6 +63,9 @@ internal data class DownloadRecord(
     val storedBytes: Long get() = bytesDone + (previous?.bytes ?: 0)
 
     val previousFileName: String? get() = previous?.let { downloadFileName(id, it.revision) }
+
+    val fileNames: List<String> get() = listOfNotNull(fileName, previousFileName) +
+        (subtitles + previous?.subtitles.orEmpty()).map { it.fileName }
 
     fun replacement(): DownloadRecord? =
         if (picked() || replacements >= MAX_REPLACEMENTS || replacementBytes >= MAX_REPLACEMENT_BYTES) null
@@ -149,13 +153,23 @@ internal data class DownloadBook(
     val evicted: Int = 0,
     val pendingNext: List<PendingNext> = emptyList(),
     val limited: Map<String, String> = emptyMap(),
+    val server: ServerIdentity? = null,
+    val owners: Map<String, DownloadOwner> = emptyMap(),
+    val evictions: Map<String, Int> = emptyMap(),
+    val parked: List<DownloadShelf> = emptyList(),
+    val discarded: List<String> = emptyList(),
 ) {
+    val everyRecord: List<DownloadRecord> get() = records + parked.flatMap { it.records }
+
     fun allows(record: DownloadRecord): Boolean {
         val owner = record.replaces?.let { id -> records.firstOrNull { it.id == id } } ?: record
         return owner.verdict?.allowed ?: (owner.profileId !in limited)
     }
 
-    fun shows(record: DownloadRecord, viewer: String?): Boolean = allows(record) || viewer != null && viewer !in limited
+    fun adult(profileId: String): Boolean = owners[profileId]?.kids == false && profileId !in limited
+
+    fun changingEvery(transform: (DownloadRecord) -> DownloadRecord): DownloadBook =
+        copy(records = records.map(transform), parked = parked.map { shelf -> shelf.copy(records = shelf.records.map(transform)) })
 }
 
 @Serializable
@@ -174,6 +188,11 @@ internal fun DownloadSettings.record() =
     DownloadSettingsRecord(wifiOnly, maxQualityHeight, storageLimitBytes, deleteWatchedAfterMillis, keepNextEpisodes, downloadSubtitles)
 
 internal fun downloadId(profileId: String, card: Card): String = "$profileId|${cardLookupKey(card)}"
+
+internal fun DownloadBook.unusedId(base: String): String {
+    val taken = everyRecord.mapTo(mutableSetOf()) { it.id }
+    return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base@$it" }.first { it !in taken }
+}
 
 internal fun downloadFileName(id: String, revision: Int): String = downloadFileName(if (revision == 0) id else "$id#$revision")
 

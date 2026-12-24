@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Test
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.RemoteSessionStore
@@ -59,6 +60,7 @@ class OfflineStartupTest {
         override suspend fun read() = SavedRemoteSession("https://watch.example", "r1")
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
+        override suspend fun lastProfile() = Profile("12", "Me", null)
     }
     private val series = MediaIdentity("tt1", "series", emptyList())
     private val episodes = (1..2).map { n ->

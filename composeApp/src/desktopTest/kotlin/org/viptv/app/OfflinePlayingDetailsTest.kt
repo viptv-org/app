@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -99,6 +100,7 @@ class OfflinePlayingDetailsTest {
             override suspend fun read() = if (savedSession) SavedRemoteSession("https://watch.example", "r1") else null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
+            override suspend fun lastProfile() = Profile("12", "Me", null)
         }
         private val client = clock.server { request ->
             val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()

@@ -99,7 +99,8 @@ internal suspend fun ApplicationController.releaseHeldSession(localVault: Boolea
     withContext(NonCancellable) {
         held.remote?.retire()
         held.device?.close()
-        val sameServer = !localVault && held.server.origin != null && held.server.origin == connection?.origin
+        val kept = held.remote?.server ?: held.server.origin?.let { ServerIdentity.of(it) }
+        val sameServer = !localVault && kept != null && connection?.server?.sameServer(kept) == true
         if (!sameServer) forgetAllDeviceMemory()
         try {
             withNativeSessionStoreLock(sessionStore) {

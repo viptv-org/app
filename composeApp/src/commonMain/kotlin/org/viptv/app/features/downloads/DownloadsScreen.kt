@@ -5,8 +5,8 @@ import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -19,10 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -38,11 +42,14 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import kotlinx.coroutines.launch
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberTextFit
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
+import org.viptv.app.downloads.DownloadShare
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.format.sizeLabel
 import org.viptv.app.theme.Palette
@@ -51,15 +58,19 @@ import org.viptv.app.theme.Palette
 internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse: () -> Unit, showTitle: Boolean,
     status: org.viptv.app.components.OfflineStatus? = null, preferences: org.viptv.app.connection.ProfilePreferences? = null) {
     val items by actions.downloads.items.collectAsState()
+    val overview by actions.downloads.overview.collectAsState()
     val storage by actions.downloads.storage.collectAsState()
     val settings by actions.downloads.settings.collectAsState()
     val evicted by actions.downloads.evictionNotice.collectAsState()
     DisposableEffect(actions) { onDispose { if (actions.downloads.evictionNotice.value > 0) actions.downloads.dismissEvictionNotice() } }
-    val groups = remember(items) { downloadGroups(items) }
+    val sections = remember(items, overview.others) { downloadSections(items, overview.others) }
+    val deleteFocus = remember { DeleteFocus() }
+    deleteFocus.order = remember(sections) { sections.filter { it.owner != null }.flatMap { section -> section.groups.flatMap { it.items } }.map { it.id } }
     val watched = remember(items) { deletableWatched(items) }
     val waitingForSpace = items.any { it.state == DownloadState.WaitingForSpace }
     val now = remember(items) { actions.clock() }
     var limitDialog by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf<PendingDelete?>(null) }
     var detailsId by remember { mutableStateOf<String?>(null) }
     val showDetails = { id: String -> detailsId = id }
     val list = rememberPageListState()
@@ -82,47 +93,110 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
                 DownloadsNotice(Lucide.HardDrive, STORAGE_LIMIT_REACHED, STORAGE_LIMIT_BODY, listOf(
                     "Raise limit" to { limitDialog = true },
                     "Manage" to {
-                        val index = groupIndex(showTitle || offline, evicted > 0, groups, groups.maxByOrNull { it.bytes }?.key)
+                        val index = largestGroupIndex(sections, before = (if (showTitle || offline) 1 else 0) + (if (evicted > 0) 1 else 0) + 2)
                         scope.launch { list.animateScrollToItem(index) }
                     }), null)
             }
-            if (items.isNotEmpty()) item(key = "storage") { StorageSummary(storage, settings, watched.size) {
-                watched.forEach { actions.downloads.delete(it.id) }
-                actions.notice(deletedWatchedNotice(watched.size))
-            } }
-            if (items.isEmpty()) item(key = "empty") { DownloadsEmpty(if (offline) null else browse) }
-            groups.forEach { group ->
-                when (group) {
-                    is MovieDownload -> item(key = group.key) { DownloadRow(group.item, actions, settings, now, showDetails, offline = offline, missing = missingSubtitlesLine(group.item, preferences)) }
-                    is SeriesDownloads -> {
-                        item(key = group.key) {
-                            SeriesHeader(group) { actions.deleteSeries(group.items) }
-                        }
-                        group.seasons.forEach { (season, episodes) ->
-                            item(key = "${group.key}:season:$season") {
-                                Text(if (season == 0L) "Specials" else "Season $season", Modifier.padding(top = 4.dp),
-                                    color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            items(episodes, key = { it.id }) { DownloadRow(it, actions, settings, now, showDetails, offline = offline, missing = missingSubtitlesLine(it, preferences)) }
-                        }
-                    }
+            if (items.isNotEmpty() || overview.others.isNotEmpty() || overview.otherServers != null) item(key = "storage") {
+                StorageSummary(storage, settings, phone, listOfNotNull(
+                    ("Delete watched" to {
+                        watched.forEach { actions.downloads.delete(it.id) }
+                        actions.notice(deletedWatchedNotice(watched.size))
+                    }).takeIf { watched.isNotEmpty() },
+                    (DELETE_ALL to { confirming = PendingDelete.All }).takeIf { overview.all.count > 0 }))
+            }
+            if (items.isEmpty() && overview.others.isEmpty()) item(key = "empty") { DownloadsEmpty(if (offline) null else browse) }
+            sections.forEach { section ->
+                section.title?.let { title -> item(key = section.key) { ProfileHeader(title, section.share) } }
+                downloadGroupRows(section, deleteSeries = { series, focused -> confirming = PendingDelete.Series(section.key, series.key, focused) }) { item ->
+                    if (section.owner == null) DownloadRow(item, actions, settings, now, showDetails, offline = offline, missing = missingSubtitlesLine(item, preferences))
+                    else OtherDownloadRow(item, settings, now, deleteFocus) { focused -> confirming = PendingDelete.One(item.id, focused) }
                 }
             }
+            overview.otherServers?.let { share -> item(key = "servers") { OtherServersRow(share) { confirming = PendingDelete.OtherServers } } }
             item(key = "end") { Spacer(Modifier.pageBottomClearance()) }
         }
         items.firstOrNull { it.id == detailsId }?.let { shown -> DownloadDetailsSheet(shown, actions, offline = offline, missing = missingSubtitlesLine(shown, preferences)) { detailsId = null } }
+    }
+    when (val pending = confirming) {
+        PendingDelete.All -> ConfirmDelete(DELETE_ALL_TITLE, deleteAllBody(overview.all, overview.others.isNotEmpty()), actions.downloads::deleteAll) { confirming = null }
+        PendingDelete.OtherServers -> overview.otherServers?.let {
+            ConfirmDelete(DELETE_OTHER_SERVERS_TITLE, deleteOtherServersBody(it), actions.downloads::deleteOtherServers) { confirming = null }
+        }
+        is PendingDelete.One -> overview.others.firstNotNullOfOrNull { owner -> owner.items.find { it.id == pending.id }?.let { owner to it } }?.let { (owner, item) ->
+            ConfirmDelete(deleteTitle(downloadName(item)), deleteOthersDownloadBody(owner, item), {
+                if (pending.focused) deleteFocus.leaving(listOf(item))
+                actions.downloads.delete(item.id)
+            }) { confirming = null }
+        }
+        is PendingDelete.Series -> sections.find { it.key == pending.section }?.let { section ->
+            section.groups.filterIsInstance<SeriesDownloads>().find { it.key == pending.series }?.let { series ->
+                ConfirmDelete(deleteTitle(series.title), deleteSeriesBody(section.owner, series), {
+                    if (pending.focused) deleteFocus.leaving(series.items)
+                    actions.deleteSeries(series.items)
+                }) { confirming = null }
+            }
+        }
+        null -> Unit
     }
     if (limitDialog) DownloadChoiceDialog("Storage limit", storageLimitChoices(storage), settings.storageLimitBytes,
         { actions.downloads.updateSettings(settings.copy(storageLimitBytes = it)) }) { limitDialog = false }
 }
 
-private fun groupIndex(showTitle: Boolean, evicted: Boolean, groups: List<DownloadGroup>, target: String?): Int {
-    var index = (if (showTitle) 1 else 0) + (if (evicted) 1 else 0) + 2
-    for (group in groups) {
-        if (group.key == target) return index
-        index += when (group) { is MovieDownload -> 1; is SeriesDownloads -> 1 + group.seasons.sumOf { 1 + it.second.size } }
+private sealed interface PendingDelete {
+    data object All : PendingDelete
+    data object OtherServers : PendingDelete
+    data class One(val id: String, val focused: Boolean) : PendingDelete
+    data class Series(val section: String, val series: String, val focused: Boolean) : PendingDelete
+}
+
+private class DeleteFocus {
+    var order: List<String> = emptyList()
+    var next by mutableStateOf<String?>(null)
+
+    fun leaving(items: List<DownloadItem>) {
+        val rows = items.map { order.indexOf(it.id) }.filter { it >= 0 }.ifEmpty { return }
+        next = order.getOrNull(rows.max() + 1) ?: order.getOrNull(rows.min() - 1)
+    }
+}
+
+private fun LazyListScope.downloadGroupRows(section: DownloadSection, deleteSeries: (SeriesDownloads, focused: Boolean) -> Unit, row: @Composable (DownloadItem) -> Unit) {
+    section.groups.forEach { group ->
+        val key = "${section.key}:${group.key}"
+        when (group) {
+            is MovieDownload -> item(key = key) { row(group.item) }
+            is SeriesDownloads -> {
+                item(key = key) { SeriesHeader(group) { focused -> deleteSeries(group, focused) } }
+                group.seasons.forEach { (season, episodes) ->
+                    item(key = "$key:season:$season") {
+                        Text(if (season == 0L) "Specials" else "Season $season", Modifier.padding(top = 4.dp),
+                            color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    items(episodes, key = { it.id }) { row(it) }
+                }
+            }
+        }
+    }
+}
+
+private fun largestGroupIndex(sections: List<DownloadSection>, before: Int): Int {
+    val largest = sections.flatMap { it.groups }.maxByOrNull { it.bytes }
+    var index = before
+    for (section in sections) {
+        if (section.title != null) index++
+        for (group in section.groups) {
+            if (group === largest) return index
+            index += when (group) { is MovieDownload -> 1; is SeriesDownloads -> 1 + group.seasons.sumOf { 1 + it.second.size } }
+        }
     }
     return index
+}
+
+@Composable
+private fun ConfirmDelete(title: String, body: String, delete: () -> Unit, close: () -> Unit) {
+    InputAlertDialog(onDismissRequest = close, containerColor = Palette.surface, title = { Text(title) }, text = { Text(body) },
+        confirmButton = { TextButton({ close(); delete() }) { Text("Delete", color = Palette.danger) } },
+        dismissButton = { TextButton(close) { Text("Cancel") } })
 }
 
 @Composable
@@ -175,30 +249,52 @@ internal fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier =
 }
 
 @Composable
-private fun StorageSummary(storage: org.viptv.app.downloads.DownloadStorage, settings: DownloadSettings, watched: Int, deleteWatched: () -> Unit) {
+private fun StorageSummary(storage: org.viptv.app.downloads.DownloadStorage, settings: DownloadSettings, phone: Boolean, buttons: List<Pair<String, () -> Unit>>) {
     val accent = Palette.accent
+    val pills = @Composable {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons.forEach { (label, act) -> PillButton(label, act) } }
+    }
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(storageLine(storage, settings), Modifier.weight(1f), color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp)
-            if (watched > 0) {
+            if (!phone && buttons.isNotEmpty()) {
                 Spacer(Modifier.width(12.dp))
-                PillButton("Delete watched", deleteWatched)
+                pills()
             }
         }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Palette.surface3)) {
             Box(Modifier.fillMaxWidth(storageFraction(storage, settings)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(accent))
         }
+        if (phone && buttons.isNotEmpty()) pills()
     }
 }
 
 @Composable
-private fun SeriesHeader(group: SeriesDownloads, delete: () -> Unit) {
+private fun ProfileHeader(title: String, share: DownloadShare) {
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, Modifier.semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(shareSummary(share), color = Palette.secondary, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun OtherServersRow(share: DownloadShare, delete: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(otherServersLine(share), Modifier.weight(1f), color = Palette.secondary, fontSize = 14.sp, lineHeight = 20.sp)
+        PillButton("Delete", delete)
+    }
+}
+
+@Composable
+private fun SeriesHeader(group: SeriesDownloads, delete: (focused: Boolean) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(group.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(groupSummary(group), color = Palette.secondary, fontSize = 13.sp)
         }
-        PillButton("Delete", delete)
+        PillButton("Delete", { delete(focused) }, Modifier.onFocusChanged { focused = it.hasFocus }
+            .semantics { contentDescription = "Delete ${group.title}" })
     }
 }
 
@@ -209,9 +305,42 @@ internal fun DownloadRow(item: DownloadItem, actions: DownloadActions, settings:
     val expiring = item.state == DownloadState.Completed && item.watched && !item.keep && item.expiresAtMillis != null
     val retryReason = retryDisabledReason(offline)
     Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pointerClickable(shape = RoundedCornerShape(12.dp)) {
+    DownloadSummaryRow(item, settings, nowMillis, Modifier.clip(RoundedCornerShape(12.dp)).pointerClickable(shape = RoundedCornerShape(12.dp)) {
         details(item.id)
-    }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    }, missing) {
+        DownloadControl(item.card, item, actions, details = { details(item.id) }, offline = offline)
+    }
+    if (failed || expiring) Column(Modifier.padding(start = 124.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (failed) {
+                PillButton("Try again", { actions.retry(item) }, enabled = retryReason == null, disabledReason = retryReason)
+                PillButton("Remove", { actions.downloads.delete(item.id) })
+            } else PillButton("Keep", { actions.downloads.keep(item.id, true) })
+        }
+        if (failed && retryReason != null) Text(retryReason, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp)
+    }
+    }
+}
+
+@Composable
+private fun OtherDownloadRow(item: DownloadItem, settings: DownloadSettings, nowMillis: Long, focus: DeleteFocus, delete: (focused: Boolean) -> Unit) {
+    val requester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focus.next == item.id) {
+        if (focus.next == item.id) { requester.requestFocus(); focus.next = null }
+    }
+    DownloadSummaryRow(item, settings, nowMillis) {
+        PillButton("Delete", { delete(focused) },
+            Modifier.focusRequester(requester).onFocusChanged { focused = it.hasFocus }
+                .semantics { contentDescription = "Delete ${episodeLabel(item.card)}" })
+    }
+}
+
+@Composable
+private fun DownloadSummaryRow(item: DownloadItem, settings: DownloadSettings, nowMillis: Long, modifier: Modifier = Modifier, missing: String? = null,
+    trailing: @Composable () -> Unit) {
+    val failed = item.state == DownloadState.Failed
+    Row(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.width(112.dp).aspectRatio(16f / 9).clip(RoundedCornerShape(8.dp)).background(Palette.surface)) {
             CardPicture(item.card, null)
             if (item.active) item.fraction?.let { fraction ->
@@ -231,17 +360,7 @@ internal fun DownloadRow(item: DownloadItem, actions: DownloadActions, settings:
             else if (item.state == DownloadState.Completed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.danger, maxLines = 2) }
             missing?.let { Text(it, fontSize = 13.sp, color = Palette.danger, maxLines = 2) }
         }
-        DownloadControl(item.card, item, actions, details = { details(item.id) }, offline = offline)
-    }
-    if (failed || expiring) Column(Modifier.padding(start = 124.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (failed) {
-                PillButton("Try again", { actions.retry(item) }, enabled = retryReason == null, disabledReason = retryReason)
-                PillButton("Remove", { actions.downloads.delete(item.id) })
-            } else PillButton("Keep", { actions.downloads.keep(item.id, true) })
-        }
-        if (failed && retryReason != null) Text(retryReason, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp)
-    }
+        trailing()
     }
 }
 
@@ -262,13 +381,13 @@ private fun DownloadsEmpty(browse: (() -> Unit)?) {
 @Composable
 internal fun DownloadsEntry(actions: DownloadActions, modifier: Modifier = Modifier) {
     val items by actions.downloads.items.collectAsState()
-    val storage by actions.downloads.storage.collectAsState()
+    val used = items.sumOf { it.bytesDone }
     val done = items.count { it.state == DownloadState.Completed }
     val active = items.count { it.active }
     val summary = when {
         items.isEmpty() -> "Watch without a connection"
-        active > 0 -> "$active downloading · ${sizeLabel(storage.usedBytes)}"
-        else -> "$done downloaded · ${sizeLabel(storage.usedBytes)}"
+        active > 0 -> "$active downloading · ${sizeLabel(used)}"
+        else -> "$done downloaded · ${sizeLabel(used)}"
     }
     Surface(onClick = actions.openPage, modifier = modifier, shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

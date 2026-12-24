@@ -3,6 +3,7 @@ package org.viptv.app
 import org.junit.Rule
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.state.connect
@@ -120,6 +121,26 @@ class KidsSignInTest {
                     servers.outage = Outage.SessionEnded
                     start()
                     assertEquals(offers, offered("earlier-$start"), "$last, start ${start + 1}")
+                }
+            }
+        }
+    }
+
+    @Test fun aSessionThatEndsAfterAStartWithoutANetworkKeepsTheKidsLimit() {
+        for ((kids, offers) in listOf(true to emptySet(), false to withoutLimits)) {
+            val store = OutageStore()
+            store.saved = SavedRemoteSession(OLD_SERVER, "refresh-0", "family-old.example")
+            store.last = Profile("p1", "Robin", null, kids = kids)
+            ServerOutageApp(WalkLayout.Phone, deterministicImages, downloaded = true, density = 2f, store = store).use { app ->
+                with(app) {
+                    network.value = DownloadNetwork.None
+                    servers.outage = Outage.SessionEnded
+                    controller.restore(LOCAL)
+                    until("Downloads without a network") { state.screen == Screen.Downloads && state.offlineSession }
+                    network.value = DownloadNetwork.Unmetered
+                    until("the sign-in page") { state.screen == Screen.Connect && !state.busy }
+                    frames(20)
+                    assertEquals(offers, offered("offline-start-$kids"), "kids: $kids")
                 }
             }
         }
