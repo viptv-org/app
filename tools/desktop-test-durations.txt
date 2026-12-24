@@ -528,6 +528,7 @@
 0.625 org.viptv.app.TvAddonRemoveTest
 7.025 org.viptv.app.TvAddonSettingsFocusTest
 6.693 org.viptv.app.TvBackdropGateVisualTest
+130.000 org.viptv.app.TvBannerPageWalkTest
 7.286 org.viptv.app.TvBusyFocusTest
 4.021 org.viptv.app.TvCalendarChipDownTest
 0.328 org.viptv.app.TvCardVisualTest

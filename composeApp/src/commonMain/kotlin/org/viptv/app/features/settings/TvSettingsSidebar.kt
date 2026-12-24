@@ -3,9 +3,7 @@ package org.viptv.app.features.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,6 +21,7 @@ import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvFocusScroll
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.tvVerticalScroll
 
 @Composable
 internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, requester: FocusRequester,
@@ -35,7 +34,7 @@ internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, reques
                 lineHeight = (53 * scale).sp, letterSpacing = (-0.88f * scale).sp, fontWeight = FontWeight.Bold)
         }
         TvFocusScroll(horizontal = false) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().tvVerticalScroll()) {
                 tvSettingsGroups(changeServer).forEach { (group, sections) ->
                     Spacer(Modifier.height(8.dp * scale))
                     Text(group.label.uppercase(), Modifier.padding(start = 96.dp * scale).semantics(mergeDescendants = true) { heading() },
