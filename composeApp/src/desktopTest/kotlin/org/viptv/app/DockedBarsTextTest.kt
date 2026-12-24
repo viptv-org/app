@@ -9,6 +9,7 @@ import org.viptv.app.components.phoneTabDestinations
 import org.viptv.app.features.downloads.DOWNLOADS_TITLE
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
+import org.viptv.app.state.CHANGE_SERVER
 import org.viptv.app.state.OFFLINE_CHECKING
 import org.viptv.app.state.OFFLINE_RETRY
 import org.viptv.app.state.OfflineCause
@@ -38,7 +39,7 @@ class DockedBarsTextTest {
         Situation("nothing docked", emptyList()) {},
         Situation("offline", offlineSays + OFFLINE_RETRY) { banner(true) },
         Situation("offline, checking", offlineSays + OFFLINE_CHECKING) { banner(true); retrying(true) },
-        Situation("server unreachable", listOf(offlineMessage(OfflineCause.ServerUnreachable, true), OFFLINE_RETRY, DOWNLOADS_TITLE)) { banner(true); serverUnreachable() },
+        Situation("server unreachable", listOf(offlineMessage(OfflineCause.ServerUnreachable, true), OFFLINE_RETRY, DOWNLOADS_TITLE, CHANGE_SERVER)) { banner(true); serverUnreachable() },
         Situation("cast preparing", listOf(film.heading, "Preparing on TV")) { cast(true, film) },
         Situation("casting a film", listOf(film.heading, "Casting to Living Room TV")) { cast(true, film); castHears(CastEvent.FirstFrame(null)) },
         Situation("casting a long title", listOf(longTitle.heading, "Casting to Living Room TV")) { cast(true, longTitle); castHears(CastEvent.FirstFrame(null)) },
@@ -126,13 +127,13 @@ class DockedBarsTextTest {
     }
 
     @Test fun theOfflineBannerStaysPutWhileItChecks() {
-        val offline = situations.first { it.name == "offline" }
+        val offline = situations.filter { it.name == "offline" || it.name == "server unreachable" }
         for (layout in layouts) NoticeStage(layout, deterministicImages).use { stage ->
-            for (size in textSizes) {
-                stage.open(size, offline)
+            for (size in textSizes) for (situation in offline) {
+                stage.open(size, situation)
                 val before = assertNotNull(stage.bannerBounds())
                 stage.retrying(true); stage.frames(1)
-                assertEquals(before, stage.bannerBounds(), stage.name)
+                assertEquals(before, stage.bannerBounds(), "${stage.name}, ${situation.name}")
             }
         }
     }

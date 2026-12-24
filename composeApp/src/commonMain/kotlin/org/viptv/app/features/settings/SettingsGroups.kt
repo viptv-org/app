@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.state.CHANGE_SERVER
 
 internal enum class SettingsGroup(val label: String) {
     Profile("Profile"),
@@ -33,6 +34,7 @@ internal enum class SettingsRow(val group: SettingsGroup, val key: String, val l
     SourceIntegrations(SettingsGroup.Account, "Source integrations", "Source integrations", Lucide.Server),
     VodMatches(SettingsGroup.Account, "VOD matches", "VOD matches", Lucide.Merge),
     Gateways(SettingsGroup.Account, "Gateways", "Playback gateways", Lucide.Network),
+    ChangeServer(SettingsGroup.Account, CHANGE_SERVER, CHANGE_SERVER, Lucide.ArrowLeftRight),
     SignOut(SettingsGroup.Account, "Sign out", "Sign out", Lucide.LogOut),
     DeleteAccount(SettingsGroup.Account, "Delete account", "Delete account", Lucide.Trash2),
 
@@ -44,6 +46,7 @@ internal enum class SettingsRow(val group: SettingsGroup, val key: String, val l
     Help(SettingsGroup.AboutHelp, "Help", "Help", Lucide.Info);
 
     val dangerous: Boolean get() = this == SignOut || this == DeleteAccount
+    val opensPage: Boolean get() = !dangerous && this != ChangeServer
 }
 
 internal data class SettingsSection(val group: SettingsGroup, val rows: List<SettingsRow>) {
@@ -58,7 +61,8 @@ internal fun settingsSections(available: Set<SettingsRow>): List<SettingsSection
 internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: Boolean, account: Boolean,
     devices: Boolean, addDevice: Boolean, information: Boolean,
     householdPin: Boolean = false, sourceIntegrations: Boolean = false, deleteAccount: Boolean = false,
-    vodMatches: Boolean = false, gateways: Boolean = false, watchOnTv: Boolean = false, downloads: Boolean = false): Set<SettingsRow> = buildSet {
+    vodMatches: Boolean = false, gateways: Boolean = false, watchOnTv: Boolean = false, downloads: Boolean = false,
+    changeServer: Boolean = false): Set<SettingsRow> = buildSet {
     add(SettingsRow.Profile)
     if (parental) add(SettingsRow.ParentalControls)
     if (stremioImport) add(SettingsRow.ImportFromStremio)
@@ -75,6 +79,7 @@ internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: 
     if (sourceIntegrations) add(SettingsRow.SourceIntegrations)
     if (vodMatches) add(SettingsRow.VodMatches)
     if (gateways) add(SettingsRow.Gateways)
+    if (changeServer) add(SettingsRow.ChangeServer)
     add(SettingsRow.SignOut)
     if (deleteAccount) add(SettingsRow.DeleteAccount)
 }

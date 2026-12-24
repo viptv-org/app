@@ -25,7 +25,7 @@ import org.viptv.app.components.pointerClickable
 
 @Composable
 internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, requester: FocusRequester,
-    content: FocusRequester, local: Boolean = false, signOut: FocusRequester? = null, modal: Boolean = false,
+    content: FocusRequester, local: Boolean = false, signOut: FocusRequester? = null, modal: Boolean = false, changeServer: Boolean = false,
     restore: PageRestoreState, reached: () -> Unit, select: (TvSettingsSection) -> Unit) {
     Column(Modifier.width(560.dp * scale).fillMaxHeight().background(Color(0xFF161618))) {
         Column(Modifier.fillMaxWidth().heightIn(min = 149.dp * scale).padding(start = 96.dp * scale, top = 93.dp * scale)
@@ -35,7 +35,7 @@ internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, reques
         }
         TvFocusScroll(horizontal = false) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                tvSettingsGroups().forEach { (group, sections) ->
+                tvSettingsGroups(changeServer).forEach { (group, sections) ->
                     Spacer(Modifier.height(8.dp * scale))
                     Text(group.label.uppercase(), Modifier.padding(start = 96.dp * scale).semantics(mergeDescendants = true) { heading() },
                         color = Palette.tertiary, fontSize = (18 * scale).sp, lineHeight = (25 * scale).sp,

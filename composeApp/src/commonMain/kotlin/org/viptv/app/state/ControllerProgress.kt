@@ -316,7 +316,7 @@ private fun ApplicationController.clearPendingProgress(through: Long) {
     if ((pendingProgress?.sequence ?: 0) <= through) pendingProgress = null
 }
 
-private fun ApplicationController.retryProgress() {
+internal fun ApplicationController.retryProgress() {
     if (progressRetryJob?.isActive == true) return
     progressRetryJob = scope.launch {
         var attempts = 0

@@ -58,7 +58,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)? = null,
     installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
     setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
-    retryTrackingConsent: ((String) -> Unit)? = null) {
+    retryTrackingConsent: ((String) -> Unit)? = null,
+    changeServer: (() -> Unit)? = null) {
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
@@ -168,9 +169,10 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
             val pageArea = Modifier.weight(1f).onFocusChanged { if (it.hasFocus) onRail = false }
                 .padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)
             TvSettingsSidebar(section, scale, sidebar, first, local, signOutRow, modal = leaving || choice != null || installing || browserFallback,
-                restore = rail, reached = { onRail = true }) { chosen ->
+                changeServer = changeServer != null, restore = rail, reached = { onRail = true }) { chosen ->
                 when (chosen) {
                     TvSettingsSection.SwitchProfile -> profiles()
+                    TvSettingsSection.ChangeServer -> changeServer?.invoke()
                     TvSettingsSection.SignOut -> { leavingFromRail = true; leaving = true }
                     else -> section = chosen
                 }
@@ -245,7 +247,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         error, notice, scale, first, sidebar, openDashboard = accountDashboard)
                     TvSettingsSection.Profile -> profilePage?.invoke(first, sidebar, scale, { chosen -> section = chosen })
                     TvSettingsSection.VodMatches -> { }
-                    TvSettingsSection.SwitchProfile, TvSettingsSection.SignOut -> { }
+                    TvSettingsSection.SwitchProfile, TvSettingsSection.ChangeServer, TvSettingsSection.SignOut -> { }
                 }
                 if (preferenceSection && preferencesError != null && !failedPreferences) {
                     Text(preferencesError, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp)
