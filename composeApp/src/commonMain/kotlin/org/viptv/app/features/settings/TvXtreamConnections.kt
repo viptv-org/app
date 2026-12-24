@@ -225,6 +225,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                     Text("Operator migration required before this connection can be changed.", color = Palette.tertiary,
                         fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
                 if (!canManage) Text(manageNote, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+                error?.let { Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
                 Spacer(Modifier.height(20.dp * scale))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     TvScrollColumn(scale, Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp * scale)) {
@@ -288,7 +289,6 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                                 }
                             }
                         }
-                        error?.let { Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
                     }
                 }
     }

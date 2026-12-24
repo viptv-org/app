@@ -68,6 +68,10 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
             if (count > 0) "${sourceIntegrationRole(schema.plugin_id)} from up to ${schema.maximum_providers} providers. Applies to ${profileName?.let { "$it’s" } ?: "this"} profile only."
             else "${sourceIntegrationRole(schema.plugin_id)}. Applies to ${profileName?.let { "$it’s" } ?: "this"} profile only."
         }, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
+        error?.let {
+            Spacer(Modifier.height(10.dp * scale))
+            Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+        }
         Spacer(Modifier.height(24.dp * scale))
         Row(Modifier.fillMaxWidth()) {
             TvScrollColumn(scale, Modifier.width(820.dp * scale)) {
@@ -196,10 +200,6 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                         Spacer(Modifier.height(12.dp * scale))
                     }
                     Spacer(Modifier.height(20.dp * scale))
-                }
-                if (error != null) {
-                    Text("Nothing was saved. $error", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-                    Spacer(Modifier.height(16.dp * scale))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
