@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -184,7 +183,7 @@ class PictureInPictureAutoplayUiTest {
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
         private var time = 0L
         private var closed = false
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
             val current = title
             SideEffect { tracker.playing(current) }
             val next = episode(current.identity.episode!!.episode + 1)

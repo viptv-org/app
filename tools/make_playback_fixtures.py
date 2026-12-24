@@ -24,29 +24,26 @@ def segment(pts_ms, kind, payload):
 
 
 def pgs(width, height, colour=(235, 128, 128, 255), start_ms=500, end_ms=2500):
-    palette = bytearray([0x01, 0x00])
-    palette += bytes([0, 128, 128, 0])
-    palette += bytes(colour)
-    palette += bytes([0, 128, 128, 0]) * 254
-
-    object_data = bytearray(struct.pack(">HH", width, height))
+    palette = bytearray([0x00, 0x00])
+    palette += bytes([0x00, 0, 128, 128, 0])
+    palette += bytes([0x01, *colour])
+    rle = bytearray()
     for _ in range(height):
         remaining = width
         while remaining:
             run_length = min(remaining, 4095)
             if run_length > 0x3F:
-                object_data += bytes([0x00, 0xC0 | (run_length >> 8), run_length & 0xFF, 0x01])
+                rle += bytes([0x00, 0xC0 | (run_length >> 8), run_length & 0xFF, 0x01])
             else:
-                object_data += bytes([0x00, 0x80 | run_length, 0x01])
+                rle += bytes([0x00, 0x80 | run_length, 0x01])
             remaining -= run_length
-        object_data += b"\x00\x00"
-    object_data += b"\x00\x00"
-
-    pcs_show = struct.pack(">HHHBBBBBHBBHH", width, height, 0x10, 0, 0x00, 0x00, 0x01, 0x01, 0, 0x00, 0x00, 0, 0)
-    wds = struct.pack(">BBHHHH", 1, 0, 0, 0, width, height)
-    pcs_clear = struct.pack(">HHHBBBBB", width, height, 0x10, 1, 0x00, 0x00, 0x01, 0x00)
-
+        rle += b"\x00\x00"
+    object_data = struct.pack(">HH", width, height) + bytes(rle)
     ods = struct.pack(">HBB", 0, 0, 0xC0) + len(object_data).to_bytes(3, "big") + bytes(object_data)
+    pcs_show = struct.pack(">HHBHBBBB", width, height, 0x10, 0, 0x00, 0x00, 0x00, 1) + \
+        struct.pack(">HBBHH", 0, 1, 0x00, 0, 0)
+    pcs_clear = struct.pack(">HHBHBBBB", width, height, 0x10, 1, 0x00, 0x00, 0x00, 0)
+    wds = struct.pack(">BBHHHH", 1, 1, 0, 0, width, height)
     return b"".join([
         segment(start_ms, 0x16, pcs_show),
         segment(start_ms, 0x17, wds),

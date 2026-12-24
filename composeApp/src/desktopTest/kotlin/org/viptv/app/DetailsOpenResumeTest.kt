@@ -1,16 +1,12 @@
 package org.viptv.app
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.features.details.detailResume
 import org.viptv.app.features.details.heroEpisode
 import org.viptv.app.features.details.heroPlayLabel
-import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.state.open
@@ -35,8 +31,9 @@ class DetailsOpenResumeTest {
 
     private fun runIdle() = ApplicationState(screen = Screen.Home, selectedProfile = "default", localMode = true, preferences = PreferencesSnapshot())
 
-    @Test fun aSparseMovieDetailKeepsTheTappedCardsResume() = runBlocking {
+    @Test fun aSparseMovieDetailKeepsTheTappedCardsResume() {
         val fixture = LocalSetupFixture()
+        val clock = fixture.clock
         val gate = CompletableDeferred<Unit>()
         val sparse = DetailSnapshot(item = movie(null), episodes = emptyList())
         val device = object : LocalConnection by fixture.local {
@@ -46,19 +43,20 @@ class DetailsOpenResumeTest {
         controller.local = device
         controller.mutable.value = runIdle()
         try {
-            controller.open(movie())
+            clock.act { controller.open(movie()) }
             assertEquals(0.4, controller.state.value.detail?.item?.progress, "the shell keeps the tapped card's progress")
             assertTrue(controller.state.value.detailShell)
-            gate.complete(Unit)
-            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
+            clock.act { gate.complete(Unit) }
+            clock.until(what = "the opened detail to settle") { !controller.state.value.busy }
             val resolved = controller.state.value
             assertEquals(0.4, resolved.detail?.item?.progress, "the sparse movie detail keeps Resume")
             assertEquals("Resume", heroPlayLabel(resolved.detail?.item))
         } finally { gate.complete(Unit); fixture.close(controller) }
     }
 
-    @Test fun aSparseSeriesDetailKeepsTheTappedEpisodesResume() = runBlocking {
+    @Test fun aSparseSeriesDetailKeepsTheTappedEpisodesResume() {
         val fixture = LocalSetupFixture()
+        val clock = fixture.clock
         val gate = CompletableDeferred<Unit>()
         val sparse = DetailSnapshot(item = series(), episodes = listOf(episode(3, 5)))
         val device = object : LocalConnection by fixture.local {
@@ -68,13 +66,15 @@ class DetailsOpenResumeTest {
         controller.local = device
         controller.mutable.value = runIdle()
         try {
-            controller.open(resumeCard)
-            gate.complete(Unit)
-            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
+            clock.act {
+                controller.open(resumeCard)
+                gate.complete(Unit)
+            }
+            clock.until(what = "the opened detail to settle") { !controller.state.value.busy }
             val loaded = controller.state.value.detail ?: fail("a detail loaded")
             val hero = detailResume(loaded, continuing = emptyList()).heroEpisode(loaded)
             assertNotNull(hero, "the sparse on-page detail still resolves the tapped episode")
-            assertEquals(resumeCard.identity, hero!!.identity, "the hero plays S3 E5")
+            assertEquals(resumeCard.identity, hero.identity, "the hero plays S3 E5")
             assertEquals(series().provider_id, hero.provider_id, "in the detail's provider scope")
             assertEquals(0.4, hero.progress, "the tapped card's progress survives the sparse read")
             assertEquals("Resume S3 E5", heroPlayLabel(hero))

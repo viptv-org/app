@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -38,7 +37,7 @@ class SubtitleClearanceUiTest {
     @Test fun theTvControlsRaiseTheSubtitleAreaAboveThePills() {
         val clearance = SubtitleClearance()
         val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             CompositionLocalProvider(LocalSubtitleClearance provides clearance) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     TvPlayerScreen(null, true, {}, {}, {}, episode(), TvPlaybackExtras(episodes = listOf(episode())),
@@ -56,7 +55,7 @@ class SubtitleClearanceUiTest {
 
     @Test fun thePhoneChromeRaisesTheSubtitleArea() {
         val clearance = SubtitleClearance()
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(844, 390, Density(1f)) { ViptvTheme(false) {
             CompositionLocalProvider(LocalSubtitleClearance provides clearance) {
                 PlayerScreen(null, true, {}, {}, {}, phone = true, preview = PlayerFact.Progress(60_000, 1_420_000), playbackKey = "current")
             }
@@ -71,7 +70,7 @@ class SubtitleClearanceUiTest {
     @Test fun aHiddenObstacleReleasesTheSubtitleArea() {
         val clearance = SubtitleClearance()
         var lower by mutableStateOf(true)
-        val scene = ImageComposeScene(400, 400, Density(1f)) {
+        val scene = uiScene(400, 400, Density(1f)) {
             CompositionLocalProvider(LocalSubtitleClearance provides clearance) {
                 Box(Modifier.fillMaxSize()) {
                     Box(Modifier.offset(y = 300.dp).fillMaxWidth().height(40.dp).subtitleObstacle())

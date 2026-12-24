@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -14,7 +13,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.details.DetailsScreen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -50,14 +48,14 @@ class DetailsResumeLayoutsTest {
         val tablet: Boolean = false, val browser: Boolean = false, val television: Boolean = false) : AutoCloseable {
         var detail by mutableStateOf(initial)
         val pages = mutableListOf<Long>()
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        val scene = uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, television = television, tablet = tablet,
                     browser = browser, loadPage = { pages += it }, continuing = continuing)
             }
         } }
         private var frame = 0L
-        suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        suspend fun frames(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun node(text: String) = nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
             it.text == text || it.text == text.substringAfter(". ") && text.matches(Regex("[0-9]+\\. .*")) } }

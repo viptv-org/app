@@ -102,7 +102,7 @@ class TvSourcePickerUiTest {
     @Test fun resumeActionKeepsItsLabelAndRemainingTimeOnOneLine() = TV_TEXT_SCALES.forEach { textScale ->
         val episode = resumeEpisode()
         val extras = TvDetailExtras(resume = episode, resumeLabel = heroPlayLabel(episode), remaining = remainingMinutesLabel(episode))
-        val scene = ImageComposeScene(1920, 1080, Density(2f)) {
+        val scene = uiScene(1920, 1080, Density(2f)) {
             tv(textScale) { Box(Modifier.width(960.dp)) {
                 TvDetailHero(seriesCard(), extras, 0.5f, play = {}, save = {}, trailer = {}, restart = {},
                     first = FocusRequester(), down = null, requestInitialFocus = false)
@@ -141,7 +141,7 @@ class TvSourcePickerUiTest {
 
     private fun picker(textScale: Float, check: (ImageComposeScene, () -> List<SemanticsNode>) -> Unit) {
         val sources = fixture()
-        val scene = ImageComposeScene(1920, 1080, Density(2f)) {
+        val scene = uiScene(1920, 1080, Density(2f)) {
             tv(textScale) {
                 TvSourcesScreen(spiceAndWolf(), sources, busy = false, error = null, choose = {}, back = {},
                     info = sources.associate { it.id to TvSourceInfo(it.qualityLabel()) },
