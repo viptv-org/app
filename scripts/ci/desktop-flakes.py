@@ -57,7 +57,7 @@ def merge_rerun(first, rerun, output):
 
 def guardrail_reports(directory):
     reports = {}
-    for kind in ("timeouts", "leaks"):
+    for kind in ("timeouts", "leaks", "crashes"):
         folder = Path(directory) / kind
         reports[kind] = sorted(path.stem for path in folder.rglob("*.txt")) if folder.is_dir() else []
     return reports
@@ -72,7 +72,8 @@ def summary(flakes, reports, heading):
     else:
         lines.append("No test needed a retry.")
     for kind, title in (("timeouts", "Timed out (thread dump in the guardrail report)"),
-                        ("leaks", "Left ApplicationController coroutines running")):
+                        ("leaks", "Left ApplicationController coroutines running"),
+                        ("crashes", "Threw uncaught exceptions")):
         if reports.get(kind):
             lines += ["", f"{title}:", ""] + [f"- `{name}`" for name in reports[kind]]
     return "\n".join(lines) + "\n"

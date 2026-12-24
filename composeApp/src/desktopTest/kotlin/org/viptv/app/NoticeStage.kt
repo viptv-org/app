@@ -190,12 +190,18 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     fun castMiniBounds() = nodes().firstOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the cast controller" }?.bounds
     fun tabTop() = nodes().first { it.config.getOrNull(SemanticsActions.OnClick) != null && (listOf(it) + it.children).any { node ->
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { label -> label.text == "Home" } } }.bounds.top
+    private fun SemanticsNode.says(label: String) =
+        config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label } ||
+            config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } ||
+            children.any { it.says(label) }
+
     fun railControls(): List<Rect> {
         if (layout.kind != NoticeLayout.Kind.Touch || layout.tabBar(screen) != null || screen == Screen.Details) return emptyList()
         val labels = phoneDestinations.map { it.label } + "Settings"
-        return nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null && it.bounds.right < 200 }
-            .filter { node -> (listOf(node) + node.children).any { child -> child.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it in labels } ||
-                child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in labels } } }.map { it.bounds }
+        val controls = nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null && it.bounds.right < 200 }
+            .filter { node -> labels.any { node.says(it) } }.map { it.bounds }
+        assertTrue(controls.size >= labels.size, "$name: found ${controls.size} rail controls, the rail shows ${labels.size}: ${labels.joinToString()}")
+        return controls
     }
 
     fun messageIn(tag: String): TextLayoutResult? {
