@@ -156,7 +156,7 @@ class TvFocusUnderCardTest {
             return (0..2).any { abs((one[at + it].toInt() and 0xFF) - (other[at + it].toInt() and 0xFF)) > SHADE }
         }
 
-        private inner class Look(place: Rect, private val card: Rect, private val still: Pair<ByteArray, ByteArray>) {
+        private inner class Look(place: Rect, private val card: Rect, private val calm: List<ByteArray>) {
             private val columns = place.left.toInt().coerceAtLeast(0) until place.right.toInt().coerceAtMost(surface.width)
             private val rows = place.top.toInt().coerceAtLeast(0) until place.bottom.toInt().coerceAtMost(surface.height)
 
@@ -164,7 +164,8 @@ class TvFocusUnderCardTest {
                 var seen = 0
                 var different = 0
                 for (y in rows) for (x in columns) {
-                    if (x >= card.left && x <= card.right && y >= card.top && y <= card.bottom || changed(still.first, still.second, x, y)) continue
+                    if (x >= card.left && x <= card.right && y >= card.top && y <= card.bottom) continue
+                    if (calm.any { changed(calm.first(), it, x, y) }) continue
                     seen++
                     if (changed(one, other, x, y)) different++
                 }
@@ -182,16 +183,26 @@ class TvFocusUnderCardTest {
             val card = showCard().inflate(surface.px(CARD_EDGE))
             val under = shot("under-the-card")
             settle()
-            val look = Look(place.inflate(surface.px(RING_ROOM)), card, under to shot("still-under-the-card"))
+            val calm = mutableListOf(under, shot("still-under-the-card"))
             val plain = if (blur(owner, control)) shot("without-focus") else under
-            closeCard()
-            if (look.percentChanged(lit, plain) <= SAME) {
-                unlit += page.name
-                return listOfNotNull("$name does not look focused before the card".takeIf { place.width * place.height < surface.width * surface.height / 2f })
+            if (plain !== under) {
+                control.focus()
+                settle()
+                if (nodes(owner).any { it.id == control.id && it.focused() && it.place() == place }) calm += shot("focused-again-under-the-card")
             }
+            closeCard()
+            val look = Look(place.inflate(surface.px(RING_ROOM)), card, calm)
+            val before = look.percentChanged(lit, plain)
+            if (before <= SAME) {
+                unlit += page.name
+                val hidden = place.intersect(card) == place || place.width * place.height >= surface.width * surface.height / 2f
+                return if (hidden) emptyList() else listOf("$name does not look focused before the card: $before % at $place")
+            }
+            val dimmed = look.percentChanged(lit, under)
+            val left = look.percentChanged(under, plain)
             return listOfNotNull(
-                "$name looks the same with the card over it".takeIf { look.percentChanged(lit, under) <= SAME },
-                "$name keeps part of its focused look under the card".takeIf { look.percentChanged(under, plain) > SAME })
+                "$name looks the same with the card over it: $dimmed %".takeIf { dimmed <= SAME },
+                "$name keeps part of its focused look under the card: $left % of $before %".takeIf { left > SAME })
         }
 
         fun looksFocusedAgain(): Boolean {
@@ -202,7 +213,7 @@ class TvFocusUnderCardTest {
             val under = shot("under-the-card")
             closeCard()
             val back = shot("after-the-card")
-            return Look(place.inflate(surface.px(RING_ROOM)), card, under to under).percentChanged(under, back) > SAME
+            return Look(place.inflate(surface.px(RING_ROOM)), card, listOf(under)).percentChanged(under, back) > SAME
         }
 
         private fun blur(owner: Int, control: SemanticsNode): Boolean {
@@ -220,8 +231,8 @@ class TvFocusUnderCardTest {
         val pages = listOf(Page("cards-movies-card0", first = TvCardFixtures.posters(false)[0]) { surface ->
             surface.Themed { TvCardPages.all.single { it.name == "movies-card0" }.content(false) }
         }) + states(TvStatePages.shell + TvStatePages.lists + TvStatePages.settings + TvStatePages.entry)
-            .filter { it.name in setOf("offline-page", TvStatePages.CHIPS, "settings-leave-pin", "signin-password") }
-        assertEquals(5, pages.size)
+            .filter { it.name in setOf("offline-page", TvStatePages.CHIPS, "settings-leave-pin", "signin-password", "source-details") }
+        assertEquals(6, pages.size)
         assertEquals(emptyList(), pages.filterNot { page -> Stage(page).use { it.looksFocusedAgain() } }.map { it.name })
     }
 

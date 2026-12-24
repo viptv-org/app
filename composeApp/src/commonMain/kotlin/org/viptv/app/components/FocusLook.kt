@@ -1,7 +1,11 @@
 package org.viptv.app.components
 
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.Interaction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
@@ -17,6 +21,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ObserverModifierNode
 import androidx.compose.ui.node.currentValueOf
@@ -25,6 +31,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 
 internal fun Modifier.onFocusLook(changed: (Boolean) -> Unit): Modifier = this then FocusLookElement(changed)
 
@@ -74,6 +81,32 @@ internal fun TextFieldColors.withFocusLookCaret(): TextFieldColors = if (LocalKe
 internal fun rememberFocusLookInteractions(): MutableInteractionSource {
     val remote = LocalKeyboardFocusVisible.current
     return remember(remote) { if (remote.alwaysVisible) FocusLookInteractions(remote) else MutableInteractionSource() }
+}
+
+@Composable
+internal fun focusLookIndication(): Indication {
+    val shown = LocalIndication.current
+    return remember(shown) { if (shown is IndicationNodeFactory) FocusLookIndication(shown) else shown }
+}
+
+private data class FocusLookIndication(private val shown: IndicationNodeFactory) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = FocusLookIndicationNode(interactionSource, shown)
+}
+
+private class FocusLookIndicationNode(private val source: InteractionSource, private val shown: IndicationNodeFactory) : DelegatingNode(),
+    CompositionLocalConsumerModifierNode {
+    private var attached: DelegatableNode? = null
+
+    override fun onAttach() {
+        val look = FocusLookInteractions(currentValueOf(LocalKeyboardFocusVisible))
+        attached = delegate(shown.create(look))
+        coroutineScope.launch { source.interactions.collect { look.emit(it) } }
+    }
+
+    override fun onDetach() {
+        attached?.let(::undelegate)
+        attached = null
+    }
 }
 
 private class FocusLookInteractions(remote: KeyboardFocusVisibility) : MutableInteractionSource {

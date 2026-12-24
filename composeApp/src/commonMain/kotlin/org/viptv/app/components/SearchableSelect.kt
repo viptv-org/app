@@ -557,7 +557,8 @@ private fun TextPanel(title: String, value: String, number: Boolean, metrics: Se
 private fun SelectField(text: String, placeholder: String, icon: ImageVector?, metrics: SelectMetrics, modifier: Modifier,
     keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, change: (String) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val focused = interaction.collectIsFocusedAsState().value && (!metrics.tv || isKeyboardFocusVisible())
+    val look = isKeyboardFocusVisible()
+    val focused = interaction.collectIsFocusedAsState().value && (look || !metrics.tv)
     val shape = RoundedCornerShape(if (metrics.tv) 20.dp * metrics.scale else 12.dp)
     Row(Modifier.padding(horizontal = if (metrics.tv) 0.dp else 8.dp).padding(bottom = 4.dp).fillMaxWidth()
         .heightIn(min = if (metrics.tv) 80.dp * metrics.scale else if (metrics.sheet) 44.dp else 40.dp).clip(shape)
