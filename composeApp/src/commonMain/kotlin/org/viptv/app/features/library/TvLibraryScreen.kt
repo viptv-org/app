@@ -13,8 +13,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +49,9 @@ import org.viptv.app.features.home.TvHomeSkeletonCard
 import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.ListPageState
+import org.viptv.app.components.ListSkeletonTile
+import org.viptv.app.components.ListsLoading
+import org.viptv.app.components.TvCardName
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.listPageState
 import org.viptv.app.theme.Palette
@@ -168,6 +174,8 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                 } else if (saved && pageState == ListPageState.Loading) {
                     PosterSkeleton(false, Modifier.width(1720.dp * scale).weight(1f), columns = LIBRARY_COLUMNS,
                         gap = 16.dp * scale, verticalGap = 22.dp * scale, rows = 2)
+                } else if (pageState == ListPageState.Loading) {
+                    TvContinueWatchingSkeleton(scale, Modifier.weight(1f))
                 } else if (pageState == ListPageState.Failed) {
                     PageState(
                         icon = Lucide.CloudOff,
@@ -241,6 +249,25 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                 ListRemovalConfirmation(card, REMOVE_LIBRARY_LABEL, confirm = { confirming = null; remove?.invoke(card) },
                     dismiss = { confirming = null }, television = true, scale = scale)
             } else continueRemoval.confirmation(television = true, scale = scale)
+        }
+    }
+}
+
+@Composable
+private fun TvContinueWatchingSkeleton(scale: Float, modifier: Modifier) {
+    val resting = remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().clipToBounds().clearAndSetSemantics { contentDescription = ListsLoading }
+        .padding(top = 8.dp * scale).wrapContentHeight(Alignment.Top, unbounded = true),
+        verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CONTINUE_GAP.dp * scale)) {
+                repeat(CONTINUE_COLUMNS) {
+                    Column(Modifier.width(CONTINUE_CARD_WIDTH.dp * scale)) {
+                        ListSkeletonTile(Modifier.fillMaxWidth().aspectRatio(16f / 9), radius = 10.dp * scale)
+                        TvCardName("", resting, scale) { Text("", fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp) }
+                    }
+                }
+            }
         }
     }
 }
