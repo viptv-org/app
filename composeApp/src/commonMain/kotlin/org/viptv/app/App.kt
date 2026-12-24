@@ -176,6 +176,8 @@ fun App(
     val offlinePage = offlineSession && state.offlinePage
     val offlineBanner = serverDown && !television && !offlinePage && offlineBannerScreen(state.screen)
     val tvBanner = serverDown && television && backendBannerScreen(state.screen)
+    val belowPage = offlineStatus.changeServer.takeIf { serverDown && state.screen in setOf(Screen.ProfilePin, Screen.ProfileEdit) }
+    val tvWayOut = tvBanner || television && belowPage != null
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeSpace = rememberNoticeSpace()
@@ -206,8 +208,8 @@ fun App(
     }
     var bannerHadFocus by remember { mutableStateOf(false) }
     var noticeHadFocus by remember { mutableStateOf(false) }
-    LaunchedEffect(tvBanner) {
-        if (tvBanner) {
+    LaunchedEffect(tvWayOut) {
+        if (tvWayOut) {
             snapshotFlow { bannerFocus.focused.value }.collect { if (it) bannerHadFocus = true }
             return@LaunchedEffect
         }
@@ -327,8 +329,12 @@ fun App(
                     code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
                         code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) },
                     kept = kept)
-                Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television,
-                    server = controller.connection?.origin)
+                Screen.RecoveryCodes -> {
+                    val sessionOver = browser || state.error == SIGN_IN_AGAIN
+                    RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry,
+                        if (sessionOver) controller::disconnect else controller::changeServer, television = television,
+                        server = controller.connection?.origin, signInLabel = if (sessionOver) "Return to sign in" else CHANGE_SERVER)
+                }
                 Screen.Profiles -> Box(Modifier.fillMaxSize()) {
                     val setup = state.profileSetup
                     if (setup != null) {
@@ -351,15 +357,15 @@ fun App(
                         askOwner = !state.localMode && state.profileManagement?.capabilities?.create?.let { it.availability != "Available" } == true,
                         changeServer = controller::changeServer.takeIf { changesServer && state.selectedProfile == null })
                 }
-                Screen.ProfilePin -> ProfilePinScreen(state.profiles.find { it.id == (state.leavePinFrom ?: state.profileToOpen) }, compact,
+                Screen.ProfilePin -> AboveChangeServer(belowPage, television, bannerFocus) { ProfilePinScreen(state.profiles.find { it.id == (state.leavePinFrom ?: state.profileToOpen) }, compact,
                     state.busy, state.error, controller::submitProfilePin, controller::navigateBack, television,
-                    leaving = state.leavePinFrom != null)
-                Screen.ProfileEdit -> ProfileEditScreen(state.profiles.find { it.id == state.profileToEdit }, state.profiles.size,
-                    state.busy, state.error, compact, controller::navigateBack, controller::renameProfile,
+                    leaving = state.leavePinFrom != null) }
+                Screen.ProfileEdit -> AboveChangeServer(belowPage, television, bannerFocus) { ProfileEditScreen(state.profiles.find { it.id == state.profileToEdit }, state.profiles.size,
+                    state.busy, state.profileEditFailure ?: state.error, compact, controller::navigateBack, controller::renameProfile,
                     controller::setProfilePin, controller::setProfileAvatar, controller::deleteProfile, television, entryBackChanged, pinAvailable = state.localMode,
                     editingCurrent = state.profileToEdit == state.selectedProfile, openSettings = controller::profileSettings,
                     language = state.preferences?.takeIf { state.profileToEdit == state.selectedProfile }?.preferences?.let { it.preferred_audio_language ?: "Original audio" },
-                    maturity = state.profileManagement?.profiles?.find { it.id == state.profileToEdit }?.let { if(it.kids)it.max_age?.let { age -> "Up to age $age" } ?: "Kids restrictions" else "No profile restriction" })
+                    maturity = state.profileManagement?.profiles?.find { it.id == state.profileToEdit }?.let { if(it.kids)it.max_age?.let { age -> "Up to age $age" } ?: "Kids restrictions" else "No profile restriction" }) }
                 Screen.Player -> PlayerRoute(state, controller, television, !browser && !television && !desktopChrome, browser, entryBackChanged,
                     fullscreen = if (desktopChrome) desktopFullscreen else browser && browserFullscreen,
                     toggleFullscreen = when {

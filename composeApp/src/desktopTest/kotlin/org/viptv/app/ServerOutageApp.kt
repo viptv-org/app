@@ -65,9 +65,12 @@ import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.state.ApplicationController
+import org.viptv.app.state.MutationPhase
 import org.viptv.app.state.Screen
 import org.viptv.app.state.currentProfile
 import org.viptv.app.state.disconnect
+import org.viptv.app.state.navigateSystemBack
+import org.viptv.app.state.systemBackStaysInApp
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.HomeRow
@@ -215,6 +218,7 @@ internal class ServerOutageApp(val layout: WalkLayout, downloaded: Boolean = fal
         remoteFactory = { origin, storage -> RemoteConnection(origin, storage, clock.server { servers.answer(this, it) }, browserMode = false) },
         localFactory = { error("this device's own engine did not open") })
     val state get() = controller.state.value
+    val waiting get() = state.busy || state.mutations.entries.values.any { it.phase == MutationPhase.Running }
     var systemBack: (() -> Unit)? = null
         private set
     private var focusManager: FocusManager? = null
@@ -314,6 +318,9 @@ internal class ServerOutageApp(val layout: WalkLayout, downloaded: Boolean = fal
         val title = nodes().lastOrNull { !it.config.contains(SemanticsActions.OnClick) && label(it) == name }?.boundsInWindow ?: return null
         return fields.filter { it.boundsInWindow.top >= title.bottom - 1 }.minByOrNull { it.boundsInWindow.top }
     }
+
+    fun goesBack() = systemBack != null || state.systemBackStaysInApp()
+    fun back() { systemBack?.invoke() ?: controller.navigateSystemBack(); frames() }
 
     fun key(key: Key) {
         val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))

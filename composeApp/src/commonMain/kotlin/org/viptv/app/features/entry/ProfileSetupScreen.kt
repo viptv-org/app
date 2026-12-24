@@ -130,6 +130,8 @@ private fun ColumnScope.AvatarStep(setup: ProfileSetup, saving: Boolean, error: 
     val chosen = setup.avatarStyle?.let { style -> setup.avatarChoice?.let { AvatarPick(style, it) } }
     val skipFocus = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
+    val serverFocus = remember { FocusRequester() }
+    val changeServer = actions.changeServer.takeIf { error != null }
     var returnToChooser by remember { mutableStateOf<(() -> Unit)?>(null) }
     val footerKeys: (FocusRequester?, FocusRequester?) -> Modifier = { leftTarget, rightTarget ->
         Modifier.onPreviewKeyEvent { event ->
@@ -149,9 +151,13 @@ private fun ColumnScope.AvatarStep(setup: ProfileSetup, saving: Boolean, error: 
     error?.let { Text(it, Modifier.padding(top = metrics.gap / 2), color = Palette.danger, fontSize = metrics.body, lineHeight = metrics.body * 1.3f) }
     Row(Modifier.fillMaxWidth().padding(top = metrics.gap), horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.End),
         verticalAlignment = Alignment.CenterVertically) {
-        PickerButton("Skip", layout, metrics, enabled = !saving,
-            modifier = Modifier.focusRequester(skipFocus).then(footerKeys(null, doneFocus)), activate = actions.skip)
-        PickerButton(if (saving) "Saving…" else "Done", layout, metrics, enabled = !saving, primary = true,
+        changeServer?.let {
+            PickerButton(CHANGE_SERVER, layout, metrics, enabled = !saving,
+                modifier = Modifier.focusRequester(serverFocus).then(footerKeys(null, skipFocus)), activate = it)
+        }
+        PickerButton("Skip", layout, metrics, enabled = !saving, keepFocus = saving,
+            modifier = Modifier.focusRequester(skipFocus).then(footerKeys(serverFocus.takeIf { changeServer != null }, doneFocus)), activate = actions.skip)
+        PickerButton(if (saving) "Saving…" else "Done", layout, metrics, enabled = !saving, primary = true, keepFocus = saving,
             modifier = Modifier.focusRequester(doneFocus).then(footerKeys(skipFocus, null)), activate = actions.done)
     }
 }

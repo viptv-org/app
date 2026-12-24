@@ -6,8 +6,6 @@ import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.state.connect
 import org.viptv.app.state.editProfile
-import org.viptv.app.state.finishAccountEntry
-import org.viptv.app.state.finishProfileSetup
 import org.viptv.app.state.manageProfiles
 import org.viptv.app.state.nameProfileSetup
 import org.viptv.app.state.navigate
@@ -59,9 +57,9 @@ class ChangeServerWalkTest {
             app.open(from, outage)
             picture("0")
             focus("at the start")
-            val started = app.place()
             val signedIn = app.store.saved?.origin == OLD_SERVER
-            if (!app.reachSignIn(route) { picture("${route.size}") }) problems += "no way to another server from ${app.place()}"
+            val left = app.reachSignIn(route) { picture("${route.size}") }
+            if (left == null) problems += "no way to another server from ${app.place()}"
             else {
                 focus("on the sign-in screen")
                 app.signIn(TYPO_SERVER)
@@ -72,8 +70,8 @@ class ChangeServerWalkTest {
                     if (!app.returnToOldServer()) problems += "no way back to the old server"
                     else {
                         focus("after the way back")
-                        if (app.place() != started) problems += "the way back ends on ${app.place()} instead of $started"
-                        if (!app.reachSignIn(mutableListOf())) problems += "no second way to another server from ${app.place()}"
+                        if (app.place() != left) problems += "the way back ends on ${app.place()} instead of $left"
+                        if (app.reachSignIn(mutableListOf()) == null) problems += "no second way to another server from ${app.place()}"
                     }
                 }
                 if (app.state.screen == Screen.Connect) {
@@ -118,8 +116,9 @@ class ChangeServerWalkTest {
             frames()
             controller.registerAccount(OLD_SERVER, "alex", "Alex", "a long password")
             until("the recovery code") { state.screen == Screen.RecoveryCodes && !state.busy }
+            check(press("I saved my recovery code")) { "the recovery code cannot be ticked off" }
             lose(outage)
-            controller.finishAccountEntry()
+            check(press("Continue")) { "Continue is out of reach" }
             wait(1.seconds)
             return
         }
@@ -132,7 +131,7 @@ class ChangeServerWalkTest {
         when (from) {
             From.Profiles -> { lose(outage); controller.selectProfile("p1") }
             From.ProfilePin -> { controller.selectProfile("p2"); frames(); lose(outage); controller.submitProfilePin("1234") }
-            From.FirstProfile -> { controller.nameProfileSetup("Alex"); frames(); lose(outage); controller.finishProfileSetup() }
+            From.FirstProfile -> { controller.nameProfileSetup("Alex"); frames(20); lose(outage); check(press("Done")) { "Done is out of reach" } }
             From.ProfileEdit -> { controller.manageProfiles(); controller.editProfile("p1"); frames(); lose(outage); controller.renameProfile("Alexis", "") }
             else -> {
                 lose(outage)
@@ -147,14 +146,27 @@ class ChangeServerWalkTest {
 
     private fun ServerOutageApp.onSignIn() = state.screen == Screen.Connect && !state.starting && !place().startsWith("Startup")
 
-    private fun ServerOutageApp.reachSignIn(route: MutableList<String>, step: () -> Unit = {}): Boolean {
+    private fun ServerOutageApp.reachSignIn(route: MutableList<String>, step: () -> Unit = {}): String? {
         val tried = HashSet<String>()
+        var left = place()
         repeat(MOST_STEPS) {
-            if (onSignIn()) return true
-            val sign = nextSign(tried) ?: return false
-            if (press(sign)) { route += sign; wait(1.seconds); step() }
+            if (onSignIn()) return left
+            val sign = nextSign(tried)
+            if (sign == null) {
+                if (!waiting) return null
+                until("the end of the running request") { !waiting }
+                return@repeat
+            }
+            left = place()
+            if (follow(sign)) { route += sign; wait(1.seconds); step() }
         }
-        return onSignIn()
+        return left.takeIf { onSignIn() }
+    }
+
+    private fun ServerOutageApp.follow(sign: String): Boolean {
+        if (sign != "Back" || !layout.television) return press(sign)
+        back()
+        return true
     }
 
     private fun ServerOutageApp.nextSign(tried: MutableSet<String>): String? {
@@ -163,6 +175,7 @@ class ChangeServerWalkTest {
             val here = place() + texts().hashCode()
             SIGNS.firstOrNull { "$here:$it" !in tried && (sign(it) != null || below(it)) }?.let { tried += "$here:$it"; return it }
         }
+        if (layout.television && goesBack() && tried.add("${place()}:Back")) return "Back"
         return null
     }
 
@@ -204,8 +217,7 @@ class ChangeServerWalkTest {
         const val MOST_STEPS = 9
         const val LOOKS_UP = 5
         const val ADDRESS = "HTTPS server address"
-        val SIGNS = listOf("Change server", "Change connection", "Return to sign in", "Sign out", "Settings", "Profile menu", "Account",
-            "I saved my recovery code", "Back")
+        val SIGNS = listOf("Change server", "Change connection", "Return to sign in", "Sign out", "Settings", "Profile menu", "Account", "Back")
         val SETTINGS_SIGNS = listOf("Change server", "Sign out")
         val BACK_SIGNS = listOf("Back to old.example", "Back", "All sign-in options")
     }

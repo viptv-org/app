@@ -3,6 +3,8 @@ package org.viptv.app.state
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.*
 
+internal const val SIGN_IN_AGAIN = "Save your recovery code, then sign in again."
+
 fun ApplicationController.registerAccount(origin: String, username: String, name: String, password: String) =
     accountEntry(origin, username, name, password, null)
 
@@ -52,7 +54,7 @@ fun ApplicationController.finishAccountEntry() {
         val remote = requireNotNull(connection)
         val owner = generation
         val result = try { remote.bootstrap() } catch (failure: RemoteFailure) {
-            throw LocalFailure(if (failure.status == 401) "Save your recovery code, then sign in again." else ServerMessages.human(failure.message, ServerMessages.GENERIC))
+            throw LocalFailure(if (failure.status == 401) SIGN_IN_AGAIN else ServerMessages.human(failure.message, ServerMessages.GENERIC))
         }
         if (connection === remote && generation == owner) {
             val name = mutable.value.profileSetup?.name.orEmpty()

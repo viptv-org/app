@@ -46,11 +46,10 @@ fun ProfilesScreen(
     val managed = managing && !offline
     val canCreate = manageable && !askOwner
     val openAdd = addProfile ?: { adding = true }
-    val leaveServer = changeServer.takeUnless { managed }
-    if (television) TvProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, canCreate = canCreate, changeServer = leaveServer)
-    else if (compact) MobileProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, back = back, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, changeServer = leaveServer)
-    else if (desktop) DesktopProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, changeServer = leaveServer)
-    else WideProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, changeServer = leaveServer)
+    if (television) TvProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, canCreate = canCreate, changeServer = changeServer)
+    else if (compact) MobileProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, back = back, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, changeServer = changeServer)
+    else if (desktop) DesktopProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, changeServer = changeServer)
+    else WideProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, changeServer = changeServer)
     if (adding && television) {
         val field = rememberTvDialogStop()
         val add = rememberTvDialogStop()
