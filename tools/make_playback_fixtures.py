@@ -186,15 +186,15 @@ def _pmt(video_pid, teletext_pid, pcr_pid):
     return _psi(0x02, 1, body)
 
 
-def _pcr_packet(pid, base):
+
+def _pcr_packet(pid, counter, base):
     base &= (1 << 33) - 1
     pcr = bytes([
         (base >> 25) & 0xFF, (base >> 17) & 0xFF, (base >> 9) & 0xFF, (base >> 1) & 0xFF,
         ((base & 1) << 7) | 0x7E, 0,
     ])
     adaptation = bytes([183, 0x10]) + pcr + bytes([0xFF]) * 176
-    return b"\x47" + bytes([(pid >> 8) & 0x1F, pid & 0xFF, 0x20]) + adaptation
-
+    return b"\x47" + bytes([(pid >> 8) & 0x1F, pid & 0xFF, 0x20 | (counter & 0x0F)]) + adaptation
 
 def _pts(payload):
     if payload[:3] != b"\x00\x00\x01" or len(payload) < 14 or not payload[7] & 0x80:
@@ -203,12 +203,12 @@ def _pts(payload):
     return ((data[0] >> 1) & 7) << 30 | (data[1] << 22) | ((data[2] >> 1) << 15) | (data[3] << 7) | (data[4] >> 1)
 
 
-def teletext(ffmpeg, directory, seconds=1, fps=25):
+def teletext(ffmpeg, directory, seconds=3, fps=25):
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="viptv-teletext-") as temporary:
         base = Path(temporary) / "base.ts"
         run(["-f", "lavfi", "-i", f"color=c=black:size=320x180:rate={fps}:duration={seconds}",
-             "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-g", str(fps),
+             "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-bf", "0", "-g", str(fps),
              "-f", "mpegts", base], ffmpeg=ffmpeg)
         raw = base.read_bytes()
     packets = [raw[offset:offset + 188] for offset in range(0, len(raw), 188)]
@@ -256,7 +256,7 @@ def teletext(ffmpeg, directory, seconds=1, fps=25):
         pts = _pts(first[offset:])
         if pts is None:
             pts = index * (90000 // fps)
-        output.extend(_pcr_packet(pcr_pid, pts))
+        output.extend(_pcr_packet(pcr_pid, index, pts))
         output.extend(b"".join(group))
         if index % fps == 0:
             add_section(0, pat)

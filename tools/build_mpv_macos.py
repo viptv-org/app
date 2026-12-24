@@ -204,10 +204,10 @@ def tool_env(prefix, target):
     env["PKG_CONFIG_PATH"] = pkgconfig
     brew = shutil.which("brew")
     if brew:
-        prefix = Path(subprocess.check_output([brew, "--prefix"], text=True).strip())
-        aclocal = [prefix / "share/aclocal", prefix / "opt/gettext/share/aclocal"]
+        homebrew = Path(subprocess.check_output([brew, "--prefix"], text=True).strip())
+        aclocal = [homebrew / "share/aclocal", homebrew / "opt/gettext/share/aclocal"]
         env["ACLOCAL_PATH"] = os.pathsep.join(str(path) for path in aclocal if path.is_dir())
-        gettext_bin = prefix / "opt/gettext/bin"
+        gettext_bin = homebrew / "opt/gettext/bin"
         if gettext_bin.is_dir():
             env["PATH"] = os.pathsep.join([str(gettext_bin), env.get("PATH", "")])
     return env
