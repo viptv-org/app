@@ -58,7 +58,7 @@ class ProfileDownloadsTest {
         init { engine.viewer = { viewer }; engine.open(home, owners); clock.pass(1.seconds) }
 
         fun listed() = engine.items.value.map { it.card.title }
-        fun others() = engine.overview.value.others.associate { profile -> profile.name to profile.items.map { it.card.title } }
+        fun others() = engine.overview.value.others.associate { profile -> profile.name.orEmpty() to profile.items.map { it.card.title } }
         fun does(action: DownloadEngine.() -> Unit) { engine.action(); clock.pass(1.seconds) }
         fun kept(record: DownloadRecord) = record.fileName in files.stored
     }
