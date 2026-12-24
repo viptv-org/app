@@ -12,6 +12,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -22,7 +23,7 @@ import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TitleActionRow
-import org.viptv.app.components.textColumnWidth
+import org.viptv.app.components.buttonHeight
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.theme.Palette
 
@@ -78,16 +79,19 @@ internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean
     }
 }
 
+private val InlineActionLineHeight = 20.sp
+
 @Composable
 internal fun DeviceInlineAction(label: String, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true,
     click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val labelHeight = with(LocalDensity.current) { InlineActionLineHeight.toDp() }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        OutlinedButton(click, modifier.height(textColumnWidth(32.dp)).onFocusChanged { focused = it.isFocused }, enabled = enabled,
+        OutlinedButton(click, modifier.buttonHeight(maxOf(32.dp, labelHeight)).onFocusChanged { focused = it.isFocused }, enabled = enabled,
             contentPadding = PaddingValues(horizontal = 14.dp), shape = RoundedCornerShape(10.dp),
             border = BorderStroke(if (focused) 2.dp else 1.dp, Palette.text.copy(alpha = if (focused) .9f else .14f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) Palette.danger else Palette.text)) {
-            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(label, fontSize = 13.sp, lineHeight = InlineActionLineHeight, fontWeight = FontWeight.Bold)
         }
     }
 }

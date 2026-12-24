@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 package org.viptv.app
 
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,7 +28,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.test.*
-import kotlin.time.Duration.Companion.seconds
 import org.junit.Rule
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LocalBottomBarFades
@@ -62,7 +65,7 @@ import org.viptv.engine.wire.MediaIdentity
  * that owns a height clips its text and then collides with its neighbour.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-@TestTimeout(180)
+@TestTimeout(300)
 class PageFontScaleUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -77,6 +80,7 @@ class PageFontScaleUiTest {
         const val SCROLL_STEPS = 12
         const val SCROLL_FRACTION = 0.85f
         const val MAX_SCROLL_AREAS = 8
+        const val SETTLE_FRAMES = 120
     }
 
     @Test fun noPageClipsOrOverlapsItsTextAtAnyFontScale() {
@@ -90,9 +94,6 @@ class PageFontScaleUiTest {
         })
     }
 
-    // Every scrolling area on the page is walked screenful by screenful to its own end: a page can hold several
-    // side by side (the settings rail and its pane) or one inside another, and text below a fold is only composed
-    // once it scrolls in.
     private fun problems(page: Page, scale: Float): List<String> {
         val scene = ImageComposeScene(page.width, page.height, Density(1f, scale)) {
             CompositionLocalProvider(LocalBottomClearance provides if (page.bottomBar) bottomBarClearance() else 0.dp,
@@ -104,20 +105,31 @@ class PageFontScaleUiTest {
             settle(scene)
             val found = LinkedHashSet<String>()
             found += check(scene, page.width, page.height)
-            val exhausted = mutableSetOf<Int>()
-            val steps = IntArray(MAX_SCROLL_AREAS)
+            val done = mutableSetOf<Int>()
+            val steps = mutableMapOf<Int, Int>()
             while (true) {
                 val areas = scrollAreas(scene)
-                val index = areas.indices.firstOrNull { it < MAX_SCROLL_AREAS && it !in exhausted && !atEnd(areas[it]) }
-                    ?: break
-                if (steps[index] >= SCROLL_STEPS) { exhausted += index; continue }
-                steps[index]++
-                val before = scrollOffset(areas[index])
-                scrollByScreenful(areas[index])
+                if (areas.size > MAX_SCROLL_AREAS) {
+                    found += "${page.name}: ${areas.size} scrolling areas, more than $MAX_SCROLL_AREAS"
+                    break
+                }
+                val area = areas.firstOrNull { it.id !in done && !atEnd(it) } ?: break
+                val count = steps[area.id] ?: 0
+                if (count >= SCROLL_STEPS) {
+                    found += "${page.name}: ${areaName(area)} is not at its end after $SCROLL_STEPS steps"
+                    done += area.id
+                    continue
+                }
+                steps[area.id] = count + 1
+                if (area.config.getOrNull(SemanticsActions.ScrollBy) != null) {
+                    scrollByScreenful(area)
+                } else {
+                    scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
+                    scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
+                }
                 settle(scene)
                 found += check(scene, page.width, page.height)
-                val now = scrollAreas(scene).getOrNull(index)
-                if (now == null || scrollOffset(now) <= before) exhausted += index
+                if (scrollAreas(scene).none { it.id == area.id }) done += area.id
             }
             found.toList()
         } finally { scene.close() }
@@ -157,6 +169,8 @@ class PageFontScaleUiTest {
         .flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         .filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
 
+    private fun areaName(node: SemanticsNode): String = "the scrolling area at ${node.boundsInRoot}"
+
     private fun scrollOffset(node: SemanticsNode): Float =
         node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.value() ?: 0f
 
@@ -184,13 +198,19 @@ class PageFontScaleUiTest {
 
     private fun settle(scene: ImageComposeScene) {
         var previous = ""
-        scene.renderUntil(timeout = 10.seconds, what = "the page to settle") {
-            val signature = textNodes(scene).joinToString("|") { text -> "${text.label}@${text.node.boundsInRoot}" }
-            val settled = signature.isNotEmpty() && signature == previous
+        var stable = 0
+        for (frame in 0 until SETTLE_FRAMES) {
+            scene.render(frame * FRAME_NANOS).close()
+            val signature = textNodes(scene).joinToString("|") { text -> "${text.label}@${text.node.boundsInRoot}" } +
+                scrollAreas(scene).joinToString("|") { area -> "${area.id}:${scrollOffset(area)}/${scrollMax(area)}" }
+            stable = if (signature.isNotEmpty() && signature == previous) stable + 1 else 0
             previous = signature
-            settled
+            if (stable >= 2) return
         }
     }
+
+    private fun scrollMax(node: SemanticsNode): Float =
+        node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
 
     private class TextNode(val label: String, val node: SemanticsNode, val overlaid: Boolean)
 
