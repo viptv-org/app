@@ -50,7 +50,7 @@ internal const val NEW_ACCOUNT_RECOVERY = "You need this code to get back into y
 internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String?, proceed: () -> Unit, signIn: () -> Unit,
     television: Boolean = false, server: String? = null, signInLabel: String = "Return to sign in") {
     SecureWindow(readable = true)
-    var saved by remember(kit) { mutableStateOf(false) }
+    var saved by remember(kit) { mutableStateOf(error != null) }
     if (television) { TvRecoveryCodes(kit, busy, error, saved, { saved = it }, proceed, signIn, signInLabel); return }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
