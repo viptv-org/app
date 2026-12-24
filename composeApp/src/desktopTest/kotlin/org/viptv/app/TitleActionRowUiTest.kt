@@ -141,7 +141,7 @@ class TitleActionRowUiTest {
     }
 
     private fun scene(width: Int, scale: Float, fillHeight: Int, content: @Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, fillHeight, Density(1f, scale)) {
+        val scene = ImageComposeScene(width, fillHeight, Density(1f, scale), coroutineContext = UiSceneDispatcher) {
             ViptvTheme(false) {
                 Box(Modifier.width(width.dp).padding(12.dp)) {
                     androidx.compose.material3.Surface(color = Palette.surface) { Column { content() } }
