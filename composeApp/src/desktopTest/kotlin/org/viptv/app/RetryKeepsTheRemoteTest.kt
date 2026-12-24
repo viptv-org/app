@@ -41,7 +41,7 @@ class RetryKeepsTheRemoteTest {
         Page("Continue Watching", "GET /api/profiles/1/continue?", "Harbor Lights 1", "My List") { controller.navigate(Screen.ContinueWatching) },
         Page("History", "GET /api/profiles/1/history?", "Harbor Lights 1", "My List") { controller.navigate(Screen.History) },
         details("movie"), details("series"),
-        Page("Sources", "POST /api/streams?", "Harbor release", "Quality: All", move = { key(Key.DirectionUp); frames(10); on("Quality: All", "after moving") }) {
+        Page("Sources", "POST /api/streams?", "Harbor release", "Source: All sources", move = { key(Key.DirectionUp); frames(10); on("Source: All sources", "after moving") }) {
             controller.chooseSource(server.card("movie", 0))
         },
         settings("Profile", "GET /api/profiles?", "Name"),
