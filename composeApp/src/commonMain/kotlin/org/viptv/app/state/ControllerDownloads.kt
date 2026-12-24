@@ -49,9 +49,7 @@ internal fun ApplicationController.startDownloads() {
     }
     scope.launch { engine.items.collect { items -> updateState { it.copy(downloads = items) } } }
     scope.launch {
-        mutable.map { state -> state.profiles.find { it.id == state.selectedProfile } }.filterNotNull().distinctUntilChanged().collect { profile ->
-            try { sessionStore.saveLastProfile(profile) } catch (error: CancellationException) { throw error } catch (_: Exception) { }
-        }
+        mutable.map { it.lastProfileRecord }.distinctUntilChanged().filterNotNull().collect { saveLastProfile(it) }
     }
     scope.launch {
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
@@ -96,7 +94,7 @@ private fun ApplicationController.confirmServer(engine: DownloadEngine, state: A
     checkServer()
 }
 
-private fun ApplicationController.checkServer() {
+internal fun ApplicationController.checkServer() {
     val remote = connection ?: return
     serverCheck?.cancel()
     serverCheck = scope.launch { remote.probeHealth(healthProbeTimeoutMillis) }
@@ -108,8 +106,9 @@ internal suspend fun ApplicationController.offlineViewer(): Profile? {
     val engine = downloadEngine ?: return null
     return try {
         val saved = sessionStore.savedConnection() as? SavedConnection.Remote ?: return null
+        savedServer = saved.session.origin
         engine.open(ServerIdentity.of(saved.session.origin))
-        sessionStore.lastProfile()?.takeIf { engine.holdsDownloads(it.id) }
+        readLastProfile()?.takeIf { engine.holdsDownloads(it.id) }
     } catch (error: CancellationException) { throw error }
     catch (_: Exception) { null }
 }

@@ -244,31 +244,33 @@ class DeviceMemoryForgetTest {
         } finally { controller.job?.cancelAndJoin(); controller.libraryHydration?.cancelAndJoin(); local.close(); directory.toFile().deleteRecursively() }
     }
 
-    @Test fun leaveLocalClearsEverything() = runBlocking<Unit> {
-        val sessionStore = object : RemoteSessionStore {
-            var removed = 0
-            var memoryCleared = 0
-            override suspend fun savedConnection(): SavedConnection = SavedConnection.Local
-            override suspend fun read(): SavedRemoteSession? = null
-            override suspend fun save(session: SavedRemoteSession) = Unit
-            override suspend fun clear() { removed++ }
-            override suspend fun clearDeviceMemory() { memoryCleared++ }
-        }
-        val store = filled("default", "other")
-        val series = savedSeriesMemory("default", "other")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val controller = ApplicationController(scope, sessionStore)
+    @Test fun changingServerClearsThisDeviceOnlyOnceAnotherServerSignedIn() = ControllerClock().use { clock ->
+        val servers = OutageServers()
+        val store = filled("p1", "p2")
+        val series = savedSeriesMemory("p1", "p2")
+        val controller = ApplicationController(clock.scope, OutageStore(), remoteFactory = { origin, storage ->
+            RemoteConnection(origin, storage, clock.server { servers.answer(this, it) }, browserMode = false) })
         controller.sourceMemory = SourceMemoryBook(store)
         controller.seriesMemory = SeriesMemoryBook(series)
-        try {
-            controller.mutable.value = ApplicationState(localMode = true)
-            controller.leaveLocal(); controller.job!!.join()
-            assertEquals(emptyList(), left(store, "default"))
-            assertEquals(emptyList(), left(store, "other"))
-            assertFalse(series.remembers("default") || series.remembers("other"))
-            assertEquals(1, sessionStore.removed)
-            assertEquals(1, sessionStore.memoryCleared)
-        } finally { controller.disconnect(); scope.cancel() }
+        fun signIn(server: String) {
+            controller.connect(server, "alex", "a long password")
+            clock.until("the answer of $server") { !controller.state.value.busy }
+        }
+        signIn(OLD_SERVER)
+        controller.changeServer()
+        signIn(TYPO_SERVER)
+        assertNotNull(controller.state.value.error)
+        controller.returnToServer()
+        clock.settle()
+        assertEquals("p1", controller.state.value.selectedProfile)
+        assertEquals(7, left(store, "p1").size)
+        assertTrue(series.remembers("p1") && series.remembers("p2"))
+        controller.changeServer()
+        signIn(NEW_SERVER)
+        assertEquals("n1", controller.state.value.selectedProfile)
+        assertEquals(emptyList(), left(store, "p1") + left(store, "p2"))
+        assertFalse(series.remembers("p1") || series.remembers("p2"))
+        controller.disconnect()
     }
 
     @Test fun everyPerProfileMemoryIsRegisteredAndCleared() = runBlocking<Unit> {

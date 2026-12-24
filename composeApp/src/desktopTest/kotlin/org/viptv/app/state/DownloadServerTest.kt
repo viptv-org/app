@@ -214,7 +214,54 @@ class DownloadServerTest {
         assertEquals(Screen.Downloads, restarted.state.value.screen)
         assertEquals(listOf(id), restarted.state.value.downloads.map { it.id })
         assertEquals("Ada", restarted.state.value.currentProfile?.name)
+
+        clock.act { restarted.changeServer() }
+        assertEquals(KeptServer(HOME, device = false, restricted = false), restarted.heldSession.value?.server)
+        assertEquals(emptyList(), restarted.state.value.downloads)
+        clock.act { restarted.returnToServer() }
+        assertEquals(Screen.Downloads, restarted.state.value.screen)
+        assertEquals(listOf(id), restarted.state.value.downloads.map { it.id })
         clock.act { restarted.disconnect() }
+    }
+
+    @Test fun changingServerLeavesTheDownloadsWithTheOldOne() = device {
+        signsIn(HOME)
+        does { changeServer() }
+        assertEquals(Screen.Connect, state.screen)
+        assertEquals(emptyList(), listed())
+        does { playDownload(id) }
+        assertNull(state.playback)
+        does { returnToServer() }
+        assertEquals(listOf(id), listed())
+        assertNull(engine.overview.value.otherServers)
+
+        does { changeServer() }
+        signsIn(AWAY)
+        assertEquals(emptyList(), listed())
+        assertEquals(1, engine.overview.value.otherServers?.count)
+        does { playDownload(id) }
+        assertNull(state.playback)
+
+        does { changeServer() }
+        signsIn(HOME)
+        assertEquals(listOf(id), listed())
+        assertNull(engine.overview.value.otherServers)
+    }
+
+    @Test fun changingToTheSameServersNewAddressKeepsWhatTheProfilesRemembered() {
+        val home = Server("id-home", "Ada")
+        device(home, extra = mapOf(MOVED to home)) {
+            signsIn(HOME)
+            does { sourceMemory.rememberChannel("12", "channel-1") }
+            does { changeServer() }
+            signsIn(MOVED)
+            assertEquals(listOf("channel-1"), controller.sourceMemory.recentChannels("12"))
+            assertEquals(listOf(id), listed())
+
+            does { changeServer() }
+            signsIn(AWAY)
+            assertEquals(emptyList(), controller.sourceMemory.recentChannels("12"))
+        }
     }
 
     @Test fun aServerThatStartsSendingAnIdKeepsItsDownloads() {
