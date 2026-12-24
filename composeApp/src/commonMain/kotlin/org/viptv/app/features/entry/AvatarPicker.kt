@@ -88,7 +88,7 @@ internal fun AvatarPicker(profile: Profile?, busy: Boolean, layout: AvatarPicker
                 AvatarChooser(profile?.avatarPick(), layout, metrics, enabled = !busy && (!needsPin || pin.length in 4..8),
                     pick = { choose(it, pin) }, focusOnOpen = layout != AvatarPickerLayout.Phone && !needsPin) {
                     val change: (String) -> Unit = { next -> if (next.length <= 8 && next.all(Char::isDigit)) pin = next }
-                    if (needsPin && layout == AvatarPickerLayout.Television) TvTextField(pin, change, metrics.scale, Modifier.padding(top = metrics.gap),
+                    if (needsPin && layout == AvatarPickerLayout.Television) TvTextField(pin, change, metrics.scale, Modifier.padding(top = metrics.gap).width(560.dp * metrics.scale),
                         label = "Current PIN", secret = true, numeric = true, autocomplete = "one-time-code", requester = pinField)
                     else if (needsPin) AppTextField(pin, change,
                         Modifier.padding(top = metrics.gap).focusRequester(pinField), label = "Current PIN",
