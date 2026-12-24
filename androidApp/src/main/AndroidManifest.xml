@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The TV home screen row is checked again after the TV was unplugged. -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" android:requiredFeature="android.software.leanback" />
     <!-- Watch on TV: mDNS discovery of _viziocast._tcp needs the multicast lock. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <queries>
@@ -84,6 +84,9 @@
         <!-- Exported: the TV provider sends it when a card is removed from the home screen. -->
         <receiver android:name="org.viptv.app.watchnext.WatchNextDismissedReceiver" android:exported="true">
             <intent-filter><action android:name="android.media.tv.action.WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED" /></intent-filter>
+        </receiver>
+        <receiver android:name="org.viptv.app.watchnext.WatchNextUpdatedReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
         <!-- app#139: Android replaced the app with a newer build; reopen it so the viewer lands back in VIPTV. -->
         <receiver android:name="org.viptv.app.updates.UpdateRelaunchReceiver" android:exported="false">

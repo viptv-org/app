@@ -50,11 +50,20 @@ object AndroidWatchNext {
 
 class WatchNextDismissedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != TvContractCompat.ACTION_WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED) return
-        val shelf = AndroidWatchNext.shelf ?: return
-        val pending = goAsync()
-        thread(name = "watch-next-dismissed") {
-            try { shelf.collectDismissed() } finally { pending?.finish() }
-        }
+        if (intent.action == TvContractCompat.ACTION_WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED) offMainThread { it.collectDismissed() }
+    }
+}
+
+class WatchNextUpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) offMainThread { it.arm() }
+    }
+}
+
+private fun BroadcastReceiver.offMainThread(write: (WatchNextShelf) -> Unit) {
+    val shelf = AndroidWatchNext.shelf ?: return
+    val pending = goAsync()
+    thread(name = "watch-next") {
+        try { write(shelf) } finally { pending?.finish() }
     }
 }

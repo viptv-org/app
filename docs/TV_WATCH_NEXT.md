@@ -41,6 +41,8 @@ desktop and web write nothing.
 - The check reads the saved sign-in and never renews it: a job Android stops between a renewal and the save
   would sign the TV out. A refused token is read once more, because the open app may have just renewed it.
 - A second job without a network condition removes the row after the 24 hours on a TV that stays offline.
+- The jobs are scheduled again after an app update. They survive a restart of the TV where Android grants
+  `RECEIVE_BOOT_COMPLETED`, which the manifest requests for Android TV only.
 - With the app in front nothing is asked, and an answer that arrives after the app wrote the row is dropped.
 - On-device mode has no server to ask and schedules nothing.
 

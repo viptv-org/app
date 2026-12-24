@@ -61,6 +61,8 @@ internal class WatchNextShelf(private val context: Context, private val now: () 
 
     fun clear() = change { empty { it.copy(owner = null, answer = null) } }
 
+    fun arm() = change {}
+
     fun collectDismissed() = change {
         val rows = rows()
         save(withDismissals(saved(), rows))

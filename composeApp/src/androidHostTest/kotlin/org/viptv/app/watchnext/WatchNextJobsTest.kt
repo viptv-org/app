@@ -1,8 +1,10 @@
 package org.viptv.app.watchnext
 
+import android.Manifest
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
+import android.content.Intent
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -36,7 +38,10 @@ class WatchNextJobsTest {
     private val mine = HomeScreenOwner("https://watch.example", "account", "1")
     private val film = watchNextTitles(listOf(entry(movie("Film"), 20)))
 
-    @Before fun start() { tv = WatchNextFixture() }
+    @Before fun start() {
+        shadowOf(application).grantPermissions(Manifest.permission.RECEIVE_BOOT_COMPLETED)
+        tv = WatchNextFixture()
+    }
     @After fun stop() {
         tv.controller.inFront.value = false
         AndroidWatchNext.shelf = null
@@ -57,6 +62,26 @@ class WatchNextJobsTest {
         assertEquals(refresh, job(WatchNextJobs.REFRESH), "another update doesn't start the six hours again")
         tv.shelf.clear()
         assertTrue(scheduler.allPendingJobs.isEmpty())
+    }
+
+    @Test fun aTvWithoutTheRestartPermissionIsCheckedUntilItRestarts() {
+        shadowOf(application).denyPermissions(Manifest.permission.RECEIVE_BOOT_COMPLETED)
+        tv.shelf.show(mine, film)
+        answered(RowAnswer.Unchanged)
+        assertEquals(mapOf(WatchNextJobs.REFRESH to false, WatchNextJobs.EXPIRE to false), scheduler.allPendingJobs.associate { it.id to it.isPersisted })
+    }
+
+    @Test fun anAppUpdateSchedulesTheChecksAgain() = runBlocking {
+        AndroidWatchNext.shelf = tv.shelf
+        tv.shelf.show(mine, film)
+        answered(RowAnswer.Unchanged)
+        scheduler.cancelAll()
+        tv.time += 5 * HOUR
+        WatchNextUpdatedReceiver().onReceive(application, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        awaitState(what = "both checks") { scheduler.allPendingJobs.size == 2 }
+        assertEquals(6 * HOUR, assertNotNull(job(WatchNextJobs.REFRESH)).intervalMillis)
+        assertEquals(19 * HOUR, assertNotNull(job(WatchNextJobs.EXPIRE)).minLatencyMillis)
+        assertEquals(listOf("Film"), tv.provider.titles())
     }
 
     @Test fun aRowOfThisDeviceIsNotChecked() {

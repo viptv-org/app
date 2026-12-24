@@ -1,11 +1,13 @@
 package org.viptv.app.watchnext
 
+import android.Manifest
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,7 +27,12 @@ internal class WatchNextJobs(private val context: Context, private val now: () -
         else scheduler.schedule(job(EXPIRE).setMinimumLatency((expires - now()).coerceIn(0, KEPT_UNANSWERED_MILLIS)).build())
     }
 
-    private fun job(id: Int) = JobInfo.Builder(id, ComponentName(context, WatchNextJobService::class.java)).setPersisted(true)
+    private fun job(id: Int): JobInfo.Builder {
+        val job = JobInfo.Builder(id, ComponentName(context, WatchNextJobService::class.java))
+        // Scheduling a persisted job without this permission throws.
+        if (context.checkSelfPermission(Manifest.permission.RECEIVE_BOOT_COMPLETED) == PackageManager.PERMISSION_GRANTED) job.setPersisted(true)
+        return job
+    }
 
     companion object {
         const val REFRESH = 4104
