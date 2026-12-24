@@ -39,7 +39,7 @@ internal class DownloadHosting(private val context: Context, val engine: Downloa
         place(opened = true)
     }
 
-    fun notification(): Notification = notifications.build(engine.items.value)
+    fun notification(): Notification = notifications.build(engine.transfers.value)
 
     fun start(next: DownloadHost): Boolean {
         if (held || engine.demand.value.phase == DownloadPhase.Idle) return false
@@ -73,7 +73,7 @@ internal class DownloadHosting(private val context: Context, val engine: Downloa
     }
 
     private fun watch() = scope.launch {
-        launch { engine.items.collect { host?.show(notifications.build(it)) } }
+        launch { engine.transfers.collect { host?.show(notifications.build(it)) } }
         engine.demand.map { it.phase == DownloadPhase.Ready }.distinctUntilChanged().collectLatest { ready ->
             if (ready) return@collectLatest
             delay(IDLE_MILLIS)

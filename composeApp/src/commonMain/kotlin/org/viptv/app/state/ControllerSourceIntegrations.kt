@@ -11,7 +11,7 @@ internal suspend fun ApplicationController.loadSourceIntegrations(operation: Add
     try {
         val result = owner.device?.sourceIntegrationSchemas(profile) ?: requireNotNull(owner.remote).sourceIntegrationSchemas(profile)
         owner.requireCurrent(this)
-        updateState { next -> next.copy(sourceIntegrations = result, sourceIntegrationError = null) }
+        updateState { next -> next.copy(sourceIntegrations = result, sourceIntegrationsLoaded = true, sourceIntegrationError = null) }
     } catch (error: CancellationException) { throw error }
     catch (error: Exception) {
         owner.requireCurrent(this)

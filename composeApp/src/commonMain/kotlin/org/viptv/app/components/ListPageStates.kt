@@ -37,7 +37,7 @@ internal fun ListSkeletonTile(modifier: Modifier, radius: Dp = 8.dp, raised: Boo
 // Poster tiles in the grid the page itself lays out: three on a phone, as many as fit at desk widths.
 @Composable
 internal fun PosterSkeleton(phone: Boolean, modifier: Modifier = Modifier, columns: Int? = null,
-    gap: Dp = if (phone) 10.dp else 12.dp, rows: Int = 3, tile: Dp = 176.dp, verticalGap: Dp = gap, ratio: Float = 1.5f,
+    gap: Dp = if (phone) 10.dp else 12.dp, rows: Int = 3, tile: Dp = 176.dp, verticalGap: Dp = gap,
     remote: Modifier? = null, scale: Float = 1f) {
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().semantics { contentDescription = ListsLoading }) {
         val density = LocalDensity.current
@@ -45,7 +45,7 @@ internal fun PosterSkeleton(phone: Boolean, modifier: Modifier = Modifier, colum
             ((constraints.maxWidth + gap.roundToPx()) / (tile.roundToPx() + gap.roundToPx())).coerceAtLeast(1)
         }
         val width = ((maxWidth - gap * (fit - 1)) / fit).coerceAtLeast(0.dp)
-        val height = width * ratio
+        val height = width * 1.5f
         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true),
             verticalArrangement = Arrangement.spacedBy(verticalGap)) {
             repeat(rows) { row ->

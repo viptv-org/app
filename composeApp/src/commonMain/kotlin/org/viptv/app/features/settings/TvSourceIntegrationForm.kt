@@ -34,6 +34,7 @@ import com.composables.icons.lucide.Tv
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
@@ -222,7 +223,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
 }
 
 @Composable
-internal fun TvSourceIntegrationList(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
+internal fun TvSourceIntegrationList(snapshot: SourceIntegrationSnapshot, loaded: Boolean, busy: Boolean, error: String?,
     retry: () -> Unit, configure: (SourceIntegrationSchema) -> Unit, remove: (SourceIntegrationSchema) -> Unit,
     scale: Float, first: FocusRequester? = null, left: FocusRequester? = null, profileName: String? = null,
     canManage: Boolean = true, showHeading: Boolean = true) {
@@ -230,16 +231,14 @@ internal fun TvSourceIntegrationList(snapshot: SourceIntegrationSnapshot, busy: 
         Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(34.dp * scale))
     }
-    if (error != null) {
-        Text(error, color = Palette.danger, fontSize = (22 * scale).sp)
-        Spacer(Modifier.height(12.dp * scale))
-        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = first, enabled = !busy, keepFocus = true, activate = retry) { tint ->
-            Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(16.dp * scale))
-    }
-    if (error == null && snapshot.schemas.isEmpty()) {
-        Text("Unavailable on this connection.", color = Palette.secondary, fontSize = (22 * scale).sp)
+    val state = sourceListState(snapshot.schemas.size.takeIf { loaded || it > 0 }, busy, error)
+    val own = remember { FocusRequester() }
+    val target = first ?: own
+    var onRetry by remember { mutableStateOf(false) }
+    TvFocusAfterAnswer(state, waiting = state == SourceListState.Loading, first = target, section = left, replaced = onRetry, opensPage = first != null)
+    if (state != SourceListState.Shown) {
+        TvSourceListStatus(state, playlistListCopy, error, busy, retry, scale, artwork = 64.dp, rowHeight = 160.dp,
+            requester = target, left = left, retryFocused = { onRetry = it })
         Spacer(Modifier.height(16.dp * scale))
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
@@ -249,7 +248,7 @@ internal fun TvSourceIntegrationList(snapshot: SourceIntegrationSnapshot, busy: 
             val ready = available && schema.state == "Ready"
             TvSourceIntegrationCard(schema, scale, enabled = available && !busy,
                 alpha = if (available) 1f else 0.55f,
-                requester = if (index == 0) first else null, left = left,
+                requester = if (index == 0 && !state.retryable) target else null, left = left,
                 configure = { configure(schema) },
                 remove = if (configured) ({ remove(schema) }) else null, canManage = canManage)
         }

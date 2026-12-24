@@ -2,7 +2,7 @@ package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -12,9 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TvAction
-import org.viptv.app.components.claim
-import org.viptv.app.components.rememberTvStandIn
-import org.viptv.app.components.retryState
+import org.viptv.app.components.TvReplacedByAnswer
 import org.viptv.app.connection.AccountSecurity
 import org.viptv.app.state.allowNewAccountsOffNote
 import org.viptv.app.state.allowNewAccountsOnNote
@@ -30,13 +28,15 @@ private fun onOff(value: Boolean) = if (value) "On" else "Off"
 @Composable
 internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Float, initial: FocusRequester,
     sidebar: FocusRequester, leave: () -> Unit, openDashboard: (() -> Unit)?, openDevices: (() -> Unit)? = null,
-    busy: Boolean = false, error: String? = null, retry: (() -> Unit)? = null) {
+    busy: Boolean = false, error: String? = null, retry: (() -> Unit)? = null, onReplaced: (Boolean) -> Unit) {
     val missing = !local && info == null && retry != null
     val openDevicesOrDashboard = openDevices ?: openDashboard
     val devicesFirst = !local && info != null && openDevicesOrDashboard != null
     val retryFirst = !local && info == null && missing
     val signOutFirst = !devicesFirst && !retryFirst
-    val standIn = rememberTvStandIn(retryState(error != null, busy)) { initial.claim() }
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(busy, error) { if (!busy) asked = false }
+    val retrying = asked && busy
     Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         TvSettingsHeading("Account", scale)
         if (local) {
@@ -69,9 +69,10 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
         }
         if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, color = Palette.danger)
-        if (!local && retry != null && (missing || error != null || standIn.waiting)) {
-            TvAction(standIn.watch().fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
-                requester = if (retryFirst) initial else null, enabled = !busy || standIn.waiting, keepFocus = true, activate = { if (!busy) retry() }) {
+        if (!local && retry != null && (missing || error != null || retrying)) TvReplacedByAnswer(onReplaced, 8.dp * scale) {
+            TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
+                requester = if (retryFirst) initial else null, enabled = !busy || retrying, keepFocus = true,
+                activate = { if (!busy) { asked = true; retry() } }) {
                 Text(if (busy) "Loading account…" else "Retry account",
                     fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold, color = it)
             }

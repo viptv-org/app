@@ -33,6 +33,7 @@ import org.viptv.app.components.frameDelay
 import org.viptv.app.components.noticePlace
 import org.viptv.app.components.rememberNoticeSpace
 import org.viptv.app.components.rememberScreenCovers
+import org.viptv.app.features.settings.DisplaySettings
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 
@@ -78,6 +79,12 @@ fun AppUpdater.settingsAction() {
 @Composable
 internal fun PageUnderUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
     updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+    DisplaySettings { AppWithUpdatesContent(updater, television, promptAllowed, updatingChrome, content) }
+}
+
+@Composable
+private fun AppWithUpdatesContent(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
+    updatingChrome: @Composable () -> Unit, content: @Composable () -> Unit) {
     val covers = rememberScreenCovers()
     val corner = remember { TvCorner() }
     CompositionLocalProvider(LocalNoticeSpace provides rememberNoticeSpace(), LocalScreenCovers provides covers,

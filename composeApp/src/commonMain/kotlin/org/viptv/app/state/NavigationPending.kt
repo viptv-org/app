@@ -45,4 +45,5 @@ internal fun ApplicationState.awaitingLibrary(query: LibraryQuery): ApplicationS
 
 internal fun ApplicationState.enteringHome(profile: String): ApplicationState =
     copy(screen = Screen.Home, home = null, profileToOpen = profile, homeGenres = null, homeRowBusy = emptySet(),
-        homeRowErrors = emptyMap(), wholeLists = emptySet(), error = null, addonsLoaded = false, addonTracking = emptyMap())
+        homeRowErrors = emptyMap(), wholeLists = emptySet(), error = null, addonsLoaded = false, addonTracking = emptyMap(),
+        sourceIntegrationsLoaded = false)

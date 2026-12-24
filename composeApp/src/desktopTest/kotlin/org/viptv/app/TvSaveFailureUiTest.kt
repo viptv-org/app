@@ -21,7 +21,6 @@ import org.viptv.app.connection.SourceProviderChoice
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamRefresh
 import org.viptv.app.connection.XtreamScopes
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.TvSourceIntegrationPage
 import org.viptv.app.features.settings.TvXtreamPage
@@ -43,7 +42,7 @@ class TvSaveFailureUiTest {
 
     private fun connectionPage(name: String, vararg open: String) = TvPage(name, open.toList()) { surface ->
         surface.Themed {
-            TvSettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, Profile("2", "Sam", null),
+            TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, Profile("2", "Sam", null),
                 initialSection = TvSettingsSection.Sources, sourceIntegrations = { _, _, scale ->
                     TvXtreamPage(connection, creating = false, defaultLive = false, busy = false, error = failure, canManage = true, manageNote = "",
                         scale = scale, close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> },

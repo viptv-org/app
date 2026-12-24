@@ -50,8 +50,8 @@ class SourceIntegrationsUiTest {
 
     private fun scene() = ImageComposeScene(430, 2600, Density(1f)) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-            SourceIntegrationSettings(snapshot, false, null, {}, { _, _, _ -> }, {}, profileName = "Parent",
-                xtreamConnections = listOf(connection), xtreamDefaultLive = connection.id)
+            SourceIntegrationSettings(snapshot, true, false, null, true, listOf(connection), null, {}, { _, _, _ -> }, {}, profileName = "Parent",
+                xtreamDefaultLive = connection.id)
         } }
     }
 
@@ -86,7 +86,7 @@ class SourceIntegrationsUiTest {
         private var frame = 0L
         val scene = ImageComposeScene(430, 1000, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                SourceIntegrationSettings(snapshot, false, null, {}, configure, {},
+                SourceIntegrationSettings(snapshot, true, false, null, false, null, null, {}, configure, {},
                     profileName = "Parent", configurePending = { configurePending() }, configureError = { configureError() })
             } }
         }

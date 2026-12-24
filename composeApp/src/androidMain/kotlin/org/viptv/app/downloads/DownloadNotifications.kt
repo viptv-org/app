@@ -15,10 +15,7 @@ internal class DownloadNotifications(private val context: Context) {
 
     fun clear() = manager.cancel(ID)
 
-    fun build(items: List<DownloadItem>): Notification {
-        val active = items.filter { it.state == DownloadState.Downloading || it.state == DownloadState.Resolving }
-        val pending = items.count { it.state == DownloadState.Queued || it.state == DownloadState.Resolving || it.state == DownloadState.Downloading }
-        val current = active.firstOrNull()
+    fun build(transfers: DownloadTransfers): Notification {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
             PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
@@ -27,11 +24,11 @@ internal class DownloadNotifications(private val context: Context) {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(launch)
-            .setContentTitle(current?.let { it.seriesTitle?.let { series -> "$series · ${it.card.title}" } ?: it.card.title } ?: "Downloads")
-            .setContentText(if (pending > 1) "$pending downloads left" else "Downloading")
-        val total = current?.bytesTotal
-        if (current != null && total != null && total > 0) builder.setProgress(1000, (current.bytesDone * 1000 / total).toInt(), false)
-        else if (current != null) builder.setProgress(0, 0, true)
+            .setContentTitle(transfers.title?.let { title -> transfers.seriesTitle?.let { "$it · $title" } ?: title } ?: "Downloads")
+            .setContentText(if (transfers.left > 1) "${transfers.left} downloads left" else "Downloading")
+        val total = transfers.bytesTotal
+        if (total != null && total > 0) builder.setProgress(1000, (transfers.bytesDone * 1000 / total).toInt(), false)
+        else if (transfers.running) builder.setProgress(0, 0, true)
         return builder.build()
     }
 

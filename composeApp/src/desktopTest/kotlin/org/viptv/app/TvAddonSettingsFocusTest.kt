@@ -59,7 +59,7 @@ class TvAddonSettingsFocusTest {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             CompositionLocalProvider(LocalAddonLogos provides source) {
-                TvSettingsScreen(false, list, setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, null,
+                TvSettingsFixture(false, list, setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, null,
                     initialSection = TvSettingsSection.Addons, addonLogos = logoPaths)
             }
         }

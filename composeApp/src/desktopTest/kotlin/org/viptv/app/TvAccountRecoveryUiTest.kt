@@ -23,7 +23,7 @@ class TvAccountRecoveryUiTest {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null)
         var info by mutableStateOf<TvAccountInfo?>(null); var loads = 0; var dashboards = 0
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
-            TvSettingsScreen(false, emptyList(), emptySet(), busy, error, null, {}, { _, _ -> }, {}, {}, null,
+            TvSettingsFixture(false, emptyList(), emptySet(), busy, error, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Account, account = info,
                 accountRequested = { loads++; busy = true; error = null }, accountDashboard = { dashboards++ })
         } }
@@ -54,7 +54,7 @@ class TvAccountRecoveryUiTest {
     @Test fun cachedIdentityRemainsVisibleOnFailureAndDashboardFallbackStillWorks() = onEdt {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null); var loads = 0
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
-            TvSettingsScreen(false, emptyList(), emptySet(), busy, error, null, {}, { _, _ -> }, {}, {}, null,
+            TvSettingsFixture(false, emptyList(), emptySet(), busy, error, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Account, account = TvAccountInfo("Cached", "cached", "owner"),
                 accountRequested = { loads++; busy = true; error = null }, dashboardAddress = "https://fixture.example/")
         } }
@@ -71,7 +71,7 @@ class TvAccountRecoveryUiTest {
     @Test fun localAccountNeverRequestsRemoteIdentityOrShowsServerRecovery() = onEdt {
         var loads = 0
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
-            TvSettingsScreen(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
+            TvSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Account, accountRequested = { loads++ })
         } }
         try {
@@ -87,7 +87,7 @@ class TvAccountRecoveryUiTest {
         var completion: ((Boolean) -> Unit)? = null
         val submitted = mutableListOf<String>()
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
-            TvSettingsScreen(true, emptyList(), emptySet(), false, error, null, { throw AssertionError("Legacy install path used") }, { _, _ -> }, {}, {}, null,
+            TvSettingsFixture(true, emptyList(), emptySet(), false, error, null, { throw AssertionError("Legacy install path used") }, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Addons, installWithCompletion = { url, done ->
                     attempts++; submitted += url; completion = done
                 })

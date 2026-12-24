@@ -57,7 +57,7 @@ class TvAccountDevicesFocusTest {
 
     private fun scene() = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
         focusManager = LocalFocusManager.current
-        TvSettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
+        TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
             initialSection = TvSettingsSection.Account, account = TvAccountInfo("Viewer", "viewer", "member"),
             accountRequested = {},
             tvDevices = { first, sidebar, scale, back ->

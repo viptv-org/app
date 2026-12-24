@@ -4,9 +4,11 @@ import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
+import org.viptv.app.downloads.DownloadShare
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadStorage
 import org.viptv.app.downloads.DownloadTrack
+import org.viptv.app.downloads.ProfileDownloads
 import org.viptv.app.downloads.missingSubtitles
 import org.viptv.app.player.languageName
 import org.viptv.app.features.sources.providerLabel
@@ -32,6 +34,10 @@ internal const val DOWNLOAD_SUBTITLES = "Download subtitles"
 internal const val RELEASE_PROMPT_TITLE = "Download more from this release?"
 internal const val REST_OF_SEASON = "Rest of season"
 internal const val NOT_NOW = "Not now"
+internal const val DELETE_ALL = "Delete all"
+internal const val DELETE_ALL_TITLE = "Delete all downloads?"
+internal const val DELETE_OTHER_SERVERS_TITLE = "Delete downloads from another server?"
+internal const val ANOTHER_PROFILE = "Another profile"
 internal const val DOWNLOAD_SUBTITLES_BODY = "Saves add-on subtitles in your language with each download."
 
 internal enum class DownloadControlState { None, Requested, Queued, Resolving, Downloading, Halted, Completed, Failed }
@@ -154,7 +160,7 @@ internal fun storageLine(storage: DownloadStorage, settings: DownloadSettings): 
         ?: "${sizeLabel(storage.usedBytes)} used · ${sizeLabel(storage.freeBytes)} free on this device"
 
 internal fun storageFraction(storage: DownloadStorage, settings: DownloadSettings): Float {
-    val capacity = settings.storageLimitBytes ?: (storage.usedBytes + storage.freeBytes)
+    val capacity = settings.storageLimitBytes ?: storage.capacityBytes
     return if (capacity <= 0) 0f else (storage.usedBytes.toDouble() / capacity).toFloat().coerceIn(0f, 1f)
 }
 
@@ -210,16 +216,49 @@ internal fun downloadGroups(items: List<DownloadItem>): List<DownloadGroup> {
     return movieGroups + seriesGroups
 }
 
-internal fun groupSummary(group: SeriesDownloads): String {
-    val count = group.items.size
-    return "$count ${if (count == 1) "download" else "downloads"} · ${sizeLabel(group.bytes)}"
+internal fun groupSummary(group: SeriesDownloads): String = shareSummary(DownloadShare(group.items.size, group.bytes))
+
+internal class DownloadSection(val owner: ProfileDownloads?, val groups: List<DownloadGroup>) {
+    val key: String = owner?.let { "profile:${it.profileId}" } ?: "own"
+    val title: String? = owner?.let { it.name ?: ANOTHER_PROFILE }
+    val share: DownloadShare = DownloadShare(groups.sumOf { it.items.size }, groups.sumOf { it.bytes })
 }
+
+internal fun downloadSections(items: List<DownloadItem>, others: List<ProfileDownloads>): List<DownloadSection> =
+    listOf(DownloadSection(null, downloadGroups(items))) + others.map { DownloadSection(it, downloadGroups(it.items)) }
+
+internal fun downloadCount(count: Int): String = "$count ${if (count == 1) "download" else "downloads"}"
+
+internal fun shareSummary(share: DownloadShare): String = "${downloadCount(share.count)} · ${sizeLabel(share.bytes)}"
+
+internal fun deleteAllBody(share: DownloadShare, everyone: Boolean): String =
+    "This deletes ${downloadCount(share.count)}${if (everyone) " from all profiles" else ""} and frees ${sizeLabel(share.bytes)} on this device."
+
+internal fun deleteTitle(name: String): String = "Delete $name?"
+
+internal fun downloadName(item: DownloadItem): String =
+    listOfNotNull(item.seriesTitle.takeIf { item.card.identity.episode != null }, episodeLabel(item.card)).joinToString(" · ")
+
+internal fun deleteOthersDownloadBody(owner: ProfileDownloads, item: DownloadItem): String =
+    "This deletes it from ${ownedBy(owner)} downloads${freeing(item.bytesDone)}."
+
+internal fun deleteSeriesBody(owner: ProfileDownloads?, series: SeriesDownloads): String =
+    "This deletes ${owner?.let { "${series.items.size} of ${ownedBy(it)} downloads" } ?: downloadCount(series.items.size)}${freeing(series.items.sumOf { it.bytesDone })}."
+
+private fun ownedBy(owner: ProfileDownloads): String = owner.name?.let { "$it's" } ?: "another profile's"
+
+private fun freeing(bytes: Long): String = if (bytes > 0) " and frees ${sizeLabel(bytes)} on this device" else ""
+
+internal fun otherServersLine(share: DownloadShare): String = "${sizeLabel(share.bytes)} used by downloads from another server"
+
+internal fun deleteOtherServersBody(share: DownloadShare): String =
+    "This deletes ${downloadCount(share.count)} and frees ${sizeLabel(share.bytes)} on this device. They won't be there when you go back to that server."
 
 internal val storageLimitChoices: List<Pair<Long?, String>> = listOf(10L, 25L, 50L, 100L).map { (it shl 30) to sizeLabel(it shl 30) } + (null to "No limit")
 
 internal fun storageLimitChoices(storage: DownloadStorage): List<Pair<Long?, String>> {
-    val capacity = storage.usedBytes + storage.freeBytes - (2L shl 30)
-    return storageLimitChoices.filter { (limit, _) -> limit == null || storage.usedBytes + storage.freeBytes <= 0 || limit <= capacity }
+    val capacity = storage.capacityBytes - (2L shl 30)
+    return storageLimitChoices.filter { (limit, _) -> limit == null || storage.capacityBytes <= 0 || limit <= capacity }
 }
 
 internal fun storageLimitLabel(limit: Long?): String = storageLimitChoices.firstOrNull { it.first == limit }?.second

@@ -1,16 +1,14 @@
 package org.viptv.app.features.details
 
 import org.viptv.app.components.FocusLazyRow as LazyRow
+import org.viptv.app.components.rememberTvRowFocus
 import org.viptv.app.components.tvListItem
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
@@ -30,20 +28,22 @@ internal fun TvRecommendationShelf(parent: Card, cards: List<Card>, scale: Float
     up: () -> Unit = {}, first: FocusRequester? = null, pinned: Boolean = false, pinnedHeight: Dp = 0.dp) {
     val visible = cards.distinctBy { Triple(it.provider_id, it.identity.kind, it.identity.id) }
     val rows = rememberDetailListState(parent)
-    var lastFocused by rememberSaveable(parent.provider_id, parent.identity) { mutableStateOf<String?>(null) }
-    val landing = visible.indexOfFirst { relatedKey(it) == lastFocused }.coerceAtLeast(0)
+    val rowFocus = rememberTvRowFocus(parent.provider_id to parent.identity, remember(visible) { visible.map(::relatedKey) })
     Column(Modifier.fillMaxWidth().heightIn(min = if (pinned) pinnedHeight else 0.dp).testTag(TV_DETAIL_RECOMMENDATIONS_TAG)) {
         if (pinned) TvDetailSectionHeader(parent.title, scale)
         Column(Modifier.padding(top = 20.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             Text(RELATED_HEADING, Modifier.padding(start = 96.dp * scale), fontSize = (30 * scale).sp,
                 lineHeight = (36 * scale).sp, letterSpacing = (-0.3f * scale).sp, fontWeight = FontWeight.SemiBold)
 
-            LazyRow(state = rows, modifier = Modifier.focusRestorer().focusGroup().onPreviewKeyEvent {
+            LazyRow(state = rows, modifier = rowFocus.modifier.onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) { up(); true } else false
             }, contentPadding = PaddingValues(start = 96.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                 itemsIndexed(visible, key = { _, card -> relatedKey(card) }) { index, card ->
-                    TvCatalogCard(card, scale, portrait = true, Modifier.tvListItem(index).then(if (index == landing && first != null) Modifier.focusRequester(first) else Modifier),
-                        focused = { lastFocused = relatedKey(card); focused() }, open = open)
+                    TvCatalogCard(card, scale, portrait = true,
+                        Modifier.tvListItem(index)
+                            .then(if (index == rowFocus.resumeIndex && first != null) Modifier.focusRequester(first) else Modifier)
+                            .then(rowFocus.item(index)),
+                        focused = { rowFocus.focused(relatedKey(card), index); focused() }, open = open)
                 }
             }
         }
