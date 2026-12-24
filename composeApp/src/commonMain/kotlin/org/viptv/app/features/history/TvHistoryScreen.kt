@@ -1,5 +1,6 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -21,7 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -198,7 +198,7 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         Row(modifier.fillMaxWidth().heightIn(min = 148.dp * scale)
             .focusRequester(rowFocus)
             .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusLook { focused = it }
             .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
             .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
             .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)

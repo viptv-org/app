@@ -64,5 +64,5 @@ internal fun SearchTextField(
         if (edited) onValueChange(next.text)
     }, modifier.fieldAutofill(fieldAutofill(autocomplete)).fieldGetsFocusBack(), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         singleLine = true, visualTransformation = visualTransformation, interactionSource = interactionSource,
-        cursorBrush = cursorBrush, decorationBox = decorationBox)
+        cursorBrush = cursorBrush.asCaret(), decorationBox = decorationBox)
 }

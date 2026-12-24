@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.Font
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.bricolage
 import org.viptv.app.theme.Palette
@@ -40,7 +41,7 @@ internal fun TvSearchChannel(card: Card, scale: Float, open: (Card) -> Unit, onF
     val shape = RoundedCornerShape(10.dp * scale)
     Column(modifier.width(356.dp * scale)
         .focusProperties { if (last) right = androidx.compose.ui.focus.FocusRequester.Cancel }
-        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
+        .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) onFocus() }
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open(card) }) {
         Box(Modifier.fillMaxWidth().heightIn(min = 200.dp * scale).clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF1D2230), Color(0xFF121318)))), contentAlignment = Alignment.Center) {

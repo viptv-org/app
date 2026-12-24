@@ -38,6 +38,8 @@ import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
+import org.viptv.app.components.isKeyboardFocusVisible
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
@@ -163,7 +165,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                                 val info = provider.providerInfo()
                                 var focused by remember { mutableStateOf(false) }
                                 Row(Modifier.weight(1f).heightIn(min = 76.dp * scale).fillMaxHeight()
-                                    .onFocusChanged { focused = it.isFocused }
+                                    .onFocusLook { focused = it }
                                     .tvFocusOutline(focused && !busy, 10.dp * scale, scale, width = 3.dp)
                                     .clip(RoundedCornerShape(10.dp * scale))
                                     .background(if (chosen) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f))
@@ -265,8 +267,9 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val configured = schema.connection_id != null
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
-    var focused by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { focused = it.hasFocus }.graphicsLayer { this.alpha = alpha }
+    var hasFocus by remember { mutableStateOf(false) }
+    val focused = hasFocus && isKeyboardFocusVisible()
+    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }.graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))
         .background(if (available) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.03f))
         .padding(start = 28.dp * scale, end = 28.dp * scale, top = 24.dp * scale, bottom = 20.dp * scale),

@@ -1,5 +1,6 @@
 package org.viptv.app.features.search
 
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
@@ -159,7 +160,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     suggestions.forEach { suggestion ->
                         var focused by remember { mutableStateOf(false) }
-                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusChanged { focused = it.isFocused }, scale, ring = false, cornerRadius = 28.dp * scale,
+                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusLook { focused = it }, scale, ring = false, cornerRadius = 28.dp * scale,
                             background = Color.White.copy(alpha = .09f), contentPadding = PaddingValues(horizontal = 22.dp * scale),
                             activate = { query(suggestion) }) { tint ->
                             Icon(Lucide.Search, null, Modifier.size(22.dp * scale), tint)
@@ -280,7 +281,7 @@ private fun TvSearchSectionHeading(text: String, modifier: Modifier, scale: Floa
 @Composable
 private fun TvSearchTermRow(term: String, scale: Float, requester: FocusRequester, field: FocusRequester, run: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusChanged { focused = it.isFocused }, scale, requester = requester,
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusLook { focused = it }, scale, requester = requester,
         background = Color.White.copy(alpha = .06f), cornerRadius = 12.dp * scale, left = field, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 32.dp * scale), activate = run) { tint ->
         Icon(Lucide.Search, null, Modifier.size(24.dp * scale), tint)

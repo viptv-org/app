@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +44,7 @@ import org.viptv.app.components.ListRemoval
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.hoverFill
 import org.viptv.app.components.motionSpec
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pressScale
 import org.viptv.app.components.rememberEnterLeaveMotion
@@ -150,7 +150,7 @@ private fun MenuItem(label: String, icon: ImageVector, dismiss: () -> Unit, acti
     val shape = RoundedCornerShape(tv?.rowRadius ?: (6.dp * scale))
     Row(Modifier.fillMaxWidth().then(if (tv == null) Modifier.height(34.dp * scale) else Modifier.heightIn(min = tv.rowMinHeight))
         .pressScale(interaction, Motion.row)
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusLook { focused = it }
         .then(if (tv != null) Modifier.tvFocusOutline(focused, tv.rowRadius, 1f, darkGap = tv.focusGap, width = tv.focusRing)
             else Modifier.insetFocusOutline(focused, 6.dp * scale, width = 2.dp))
         .clip(shape)

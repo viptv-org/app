@@ -82,7 +82,7 @@ internal fun TvTextField(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val focused = interaction.collectIsFocusedAsState().value && isKeyboardFocusVisible()
     val radius = (20 * scale).dp
     val shape = RoundedCornerShape(radius)
     if (focusOnEnter) LaunchedEffect(Unit) {

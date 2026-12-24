@@ -23,6 +23,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberTvColumnItem
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.theme.Palette
@@ -42,7 +43,7 @@ internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float
         .focusProperties {
             if (left != null) this.left = left
             column.constrain(this)
-        }.onFocusChanged { focused = it.isFocused }
+        }.onFocusLook { focused = it }
         .semantics { if (checked != null) { role = Role.Switch; toggleableState = if (checked) ToggleableState.On else ToggleableState.Off } }
         .graphicsLayer {
             this.shape = RoundedCornerShape(14.dp * scale)

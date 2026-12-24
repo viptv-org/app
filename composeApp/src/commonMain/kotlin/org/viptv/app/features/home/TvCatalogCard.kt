@@ -34,6 +34,7 @@ import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberFallbackImage
 import androidx.compose.foundation.Image
 import org.viptv.app.components.tvHold
@@ -77,6 +78,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     onUp: (() -> Unit)? = null, artworkWidth: androidx.compose.ui.unit.Dp? = null,
     info: (Card) -> Unit = open, logoAlpha: () -> Float = { 1f }) {
     val focus = remember { mutableStateOf(false) }
+    val look = remember { mutableStateOf(false) }
     val actions = LocalCardActions.current
     val pending = card.isPlayPending()
     val removal = LocalListRemoval.current
@@ -98,6 +100,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             if (onUp != null && event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
                 event.key == androidx.compose.ui.input.key.Key.DirectionUp) { onUp(); true } else false
         }
+        .onFocusLook { look.value = it }
         .onFocusChanged { if (focus.value != it.isFocused) { focus.value = it.isFocused; if (it.isFocused) focused(card) } }
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open(card) }
         .clearAndSetSemantics {
@@ -110,7 +113,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         }) {
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9)
-            .focusLift(focus.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
+            .focusLift(look.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
             val landscapeArt = if (portrait) null else card.landscapeArt()
             val still = if (portrait) card.poster?.takeIf { it.isNotBlank() } else (landscapeArt as? LandscapeArt.Still)?.url
             val posterUrl = (landscapeArt as? LandscapeArt.Poster)?.url
@@ -144,15 +147,15 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
                     .graphicsLayer { alpha = logoAlpha() },
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
-            CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
-            if (!portrait && !pending) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))
+            CardFocusRing(look, showFocus, scale, Modifier.matchParentSize())
+            if (!portrait && !pending) CardPlayBadge(look, showFocus, scale, Modifier.align(Alignment.Center))
             if (pending) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     PendingActionSpinner(Modifier.size(64.dp * scale), size = 64.dp * scale, strokeWidth = 5.dp * scale)
                 }
             }
         }
-        CardCaptions(card, states, focus, scale)
+        CardCaptions(card, states, look, scale)
         MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
             InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {

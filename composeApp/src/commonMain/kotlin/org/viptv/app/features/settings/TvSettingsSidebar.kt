@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvFocusScroll
@@ -48,7 +49,7 @@ internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, reques
                             .then(if (section == selected) Modifier.focusRequester(requester)
                                 else if (section == TvSettingsSection.SignOut && signOut != null) Modifier.focusRequester(signOut) else Modifier)
                             .pageAnchor(restore, section.name, section.ordinal, target = restore.lastKey == section.name, reached = reached)
-                            .focusProperties { right = content }.onFocusChanged { focused = it.isFocused }
+                            .focusProperties { right = content }.onFocusLook { focused = it }
                             .background(if (highlighted) Palette.text else if (section == selected) Color(0xFF333333) else Color.Transparent, RoundedCornerShape(12.dp * scale))
                             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(12.dp * scale)) { select(section) }
                             .padding(horizontal = 24.dp * scale), verticalAlignment = Alignment.CenterVertically,
