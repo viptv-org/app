@@ -1,7 +1,17 @@
 package org.viptv.app.state
 
+import org.viptv.app.features.settings.SettingsRow
+import org.viptv.app.features.settings.licenceSection
+import org.viptv.app.features.settings.passkeysSection
+
 data class SettingsPage(val section: String? = null, val subpage: Boolean = false) {
+    internal val openedFrom: String? get() = when (section) {
+        "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key
+        licenceSection -> SettingsRow.About.key
+        else -> null
+    }
+
     fun laidOut(compact: Boolean, root: String? = null) = copy(subpage = compact && section != null && section != root)
 
-    fun parent(): SettingsPage? = if (subpage) SettingsPage() else null
+    fun parent(): SettingsPage? = openedFrom?.let { copy(section = it) } ?: SettingsPage().takeIf { subpage }
 }

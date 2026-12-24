@@ -1,7 +1,12 @@
+import contextlib
 import importlib.util
+import io
+import os
 from pathlib import Path
 import plistlib
+import sys
 import tempfile
+import time
 import unittest
 
 SPEC = importlib.util.spec_from_file_location('verify_desktop', Path(__file__).parents[1] / 'verify_desktop.py')
@@ -44,6 +49,175 @@ class VerifyMacosBundleTest(unittest.TestCase):
             cfg.write_text(cfg.read_text().replace('-Dapple.awt.application.name=VIPTV', '-Dapple.awt.application.name=VIPTV-Experiment'))
             with self.assertRaises(AssertionError):
                 verify_desktop.verify_macos_bundle(image)
+
+
+FAKE_LAUNCHER = r"""#!/usr/bin/env python3
+import os, signal, subprocess, sys, time
+
+def count():
+    directory = os.environ['FAKE_COUNT']
+    os.makedirs(directory, exist_ok=True)
+    fd = os.open(os.path.join(directory, f'{time.time_ns()}-{os.getpid()}'), os.O_WRONLY | os.O_CREAT, 0o644)
+    os.close(fd)
+    return len(os.listdir(directory))
+
+def write(path, text):
+    with open(path, 'w') as handle:
+        handle.write(text)
+
+def dump(signum, frame):
+    print('Full thread dump from fake JVM', flush=True)
+    os._exit(1)
+
+if hasattr(signal, 'SIGQUIT'):
+    signal.signal(signal.SIGQUIT, dump)
+
+attempt = count()
+mode = os.environ['FAKE_MODE']
+print(f'fake app output attempt {attempt}', flush=True)
+result = os.environ['FAKE_RESULT']
+
+def spawn_child():
+    child_pid = os.environ.get('FAKE_CHILD_PID')
+    if child_pid:
+        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+        with open(child_pid, 'a') as handle:
+            handle.write(f'{child.pid}\n')
+        time.sleep(0.2)
+
+if (mode == 'hang_once' and attempt == 1) or mode == 'hang_always':
+    spawn_child()
+    print('fake app hanging', flush=True)
+    time.sleep(60)
+elif mode == 'crash':
+    print('fake crash output', file=sys.stderr, flush=True)
+    sys.exit(7)
+elif mode == 'marker':
+    write(result, os.environ['FAKE_EXPECTED'])
+    print('pure virtual method called', file=sys.stderr, flush=True)
+elif mode == 'wrong':
+    write(result, 'wrong-result')
+else:
+    write(result, os.environ['FAKE_EXPECTED'])
+"""
+
+
+class RunLauncherTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.launcher = self.root / 'fake-launcher'
+        self.launcher.write_text(FAKE_LAUNCHER)
+        self.launcher.chmod(0o755)
+        self.result = self.root / 'result.txt'
+        self.count_dir = self.root / 'attempts'
+        self.child_pids = self.root / 'children.txt'
+
+    def run_fake(self, mode, expected='verified-local-engine', timeout=3.0, with_child=False):
+        env = os.environ.copy()
+        env.update({'FAKE_MODE': mode, 'FAKE_RESULT': str(self.result),
+                    'FAKE_COUNT': str(self.count_dir), 'FAKE_EXPECTED': expected})
+        if with_child:
+            env['FAKE_CHILD_PID'] = str(self.child_pids)
+        output = io.StringIO()
+        error = None
+        elapsed = None
+        with contextlib.redirect_stdout(output):
+            try:
+                elapsed = verify_desktop.run_launcher(
+                    self.launcher, env, step='engine smoke', timeout=timeout,
+                    result_path=self.result, expected_result=expected,
+                    failure_message='Packaged launcher/native shutdown failed',
+                    result_message='Packaged SQLite/profile diagnostic did not complete',
+                    crash_markers=('pure virtual', 'fatal error', 'terminate called'),
+                )
+            except SystemExit as exc:
+                error = str(exc)
+        return elapsed, error, output.getvalue()
+
+    def attempts(self):
+        return len(list(self.count_dir.iterdir()))
+
+    def test_timeout_once_passes_with_warning(self):
+        elapsed, error, output = self.run_fake('hang_once')
+        self.assertIsNone(error)
+        self.assertIsNotNone(elapsed)
+        self.assertEqual(self.attempts(), 2)
+        self.assertEqual(self.result.read_text(), 'verified-local-engine')
+        self.assertIn('fake app output attempt 1', output)
+        self.assertIn('fake app hanging', output)
+        self.assertIn('Full thread dump from fake JVM', output)
+        self.assertIn('engine smoke', output)
+        self.assertIn('timed out after', output)
+        self.assertIn('WARNING:', output)
+        self.assertIn('retrying once', output)
+        self.assertIn('passed on the retry', output)
+
+    @unittest.skipIf(os.name == 'nt', 'process group check uses POSIX signals')
+    def test_timeout_twice_fails_and_stops_process_tree(self):
+        elapsed, error, output = self.run_fake('hang_always', with_child=True)
+        self.assertIsNone(elapsed)
+        self.assertIsNotNone(error)
+        self.assertEqual(self.attempts(), 2)
+        self.assertIn('Full thread dump from fake JVM', output)
+        self.assertIn('engine smoke', output)
+        self.assertIn('on the retry', error)
+        child_pids = [int(line) for line in self.child_pids.read_text().splitlines()]
+        self.assertEqual(len(child_pids), 2)
+        deadline = time.monotonic() + 3
+        for pid in child_pids:
+            while self.alive(pid) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(self.alive(pid), f'child process {pid} survived')
+
+    @staticmethod
+    def alive(pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        stat = Path(f'/proc/{pid}/stat')
+        if stat.exists():
+            try:
+                return stat.read_text().split()[2] != 'Z'
+            except OSError:
+                return False
+        return True
+
+    def test_nonzero_exit_fails_once(self):
+        elapsed, error, output = self.run_fake('crash')
+        self.assertIsNone(elapsed)
+        self.assertIn('exit code 7', output)
+        self.assertIn('fake crash output', output)
+        self.assertEqual(self.attempts(), 1)
+        self.assertNotIn('retrying', output)
+        self.assertNotIn('WARNING:', output)
+
+    def test_crash_marker_fails_once(self):
+        elapsed, error, output = self.run_fake('marker')
+        self.assertIsNone(elapsed)
+        self.assertIn('pure virtual method called', output)
+        self.assertEqual(self.attempts(), 1)
+        self.assertNotIn('WARNING:', output)
+
+    def test_wrong_result_fails_once(self):
+        elapsed, error, output = self.run_fake('wrong')
+        self.assertIsNone(elapsed)
+        self.assertIn('wrong-result', self.result.read_text())
+        self.assertIn('without the expected result', output)
+        self.assertEqual(self.attempts(), 1)
+        self.assertNotIn('WARNING:', output)
+
+    def test_success_runs_once(self):
+        elapsed, error, output = self.run_fake('success')
+        self.assertIsNone(error)
+        self.assertIsNotNone(elapsed)
+        self.assertEqual(self.attempts(), 1)
+        self.assertEqual(self.result.read_text(), 'verified-local-engine')
+        self.assertNotIn('WARNING:', output)
 
 
 if __name__ == '__main__':

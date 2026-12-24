@@ -173,10 +173,31 @@ fun App(
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeSpace = rememberNoticeSpace()
+    val screenCovers = rememberScreenCovers()
     val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
     var appHasFocus by remember { mutableStateOf(false) }
+    val corner = LocalTvCorner.current
+    val focusLost = { !appHasFocus && corner?.focused == null }
+    val aboveHeader = {
+        when {
+            tvBanner -> bannerFocus.requester.requestPlacedFocus()
+            notice?.action != null -> noticeFocus.requester.requestPlacedFocus()
+            else -> false
+        }
+    }
+    if (corner != null) SideEffect {
+        corner.page = TvCornerPage(
+            above = { tvTabFocus.tab.requestPlacedFocus() || aboveHeader() },
+            below = { tvTabFocus.enterPage() || focusManager.moveFocus(FocusDirection.Down) },
+            resume = {
+                if (!appHasFocus && !tvTabFocus.enterPage()) {
+                    tvTabFocus.tab.requestPlacedFocus()
+                    focusManager.moveFocus(FocusDirection.Down)
+                }
+            })
+    }
     var bannerHadFocus by remember { mutableStateOf(false) }
     var noticeHadFocus by remember { mutableStateOf(false) }
     LaunchedEffect(tvBanner) {
@@ -188,7 +209,7 @@ fun App(
         bannerHadFocus = false
         // The banner's Retry leaves composition while it holds focus, so Compose clears focus with it: put the D-pad back on the page.
         repeat(2) { withFrameNanos { } }
-        if (!appHasFocus) focusManager.moveFocus(FocusDirection.Down)
+        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
     }
     // The notice's Undo leaves the same way when it is pressed or expires while the D-pad is on it.
     LaunchedEffect(notice?.serial) {
@@ -199,7 +220,7 @@ fun App(
         if (!noticeHadFocus) return@LaunchedEffect
         noticeHadFocus = false
         repeat(2) { withFrameNanos { } }
-        if (!appHasFocus) focusManager.moveFocus(FocusDirection.Down)
+        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
     }
     val detailKey = state.detail?.item?.let { org.viptv.app.connection.cardLookupKey(it) }
     LaunchedEffect(detailKey) { controller.loadEpisodeFiller() }
@@ -217,20 +238,19 @@ fun App(
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
         LocalPlayerSession provides playerSession,
         LocalDownloadsShown provides (downloadActions != null),
-        LocalNoticeSpace provides noticeSpace) {
+        LocalNoticeSpace provides noticeSpace,
+        LocalScreenCovers provides screenCovers) {
     org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
         ScreenRoot(television, surface == InputSurface.Touch, fullBleed = playerDrawsEdgeToEdge(contentScreen, television), modifier = Modifier.fillMaxSize()
             // Observed, never consumed: an aged Home waits until the viewer stops interacting.
             .onPreviewKeyEvent { controller.userActivity(); false }
-            // Neither the banner nor the notice takes focus: Up from a page's topmost control is how the D-pad
-            // reaches Retry and Undo, with or without a header rail.
+            // The crash card, the banner and the notice take no focus: Up from a page's topmost control is how the
+            // D-pad reaches Send report, Retry and Undo, with or without a header rail.
             .onKeyEvent { event ->
                 if (!television || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) false
-                else if (!tvBanner && notice?.action == null) false
-                else if (focusManager.moveFocus(FocusDirection.Up)) true
-                else if (tvBanner) { bannerFocus.requester.requestFocus(); true }
-                else { noticeFocus.requester.requestFocus(); true }
+                else if (corner?.besidePage == null && !tvBanner && notice?.action == null) false
+                else focusManager.moveFocus(FocusDirection.Up) || !tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader()
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
             .pointerInput(controller) { awaitPointerEventScope { observeViewerInput(controller::userActivity) } }
@@ -281,6 +301,7 @@ fun App(
             val continueRowSize = state.home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards?.size
             LaunchedEffect(state.selectedProfile, state.home?.scope, state.home?.revision, continueRowSize) { controller.checkContinueWatching() }
             val navigationScreen = if (contentScreen == Screen.ContinueWatching) Screen.Library else contentScreen
+            BehindCovers(screenCovers, television) {
             when (contentScreen) {
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer, state.busy, state.error, localDatabase?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
@@ -503,6 +524,7 @@ fun App(
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
                   }
                 }
+            }
             }
             if (expandedCast != null) org.viptv.app.cast.CastExpandedController(expandedCast, controller.cast, controller::castChannel, castState.onTvChannel)
             var castSourceDrawerOpen by remember { mutableStateOf(false) }

@@ -21,6 +21,7 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
@@ -154,7 +155,7 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
         null -> Unit
     }
     val cancelRecovery: () -> Unit = { confirmingRecovery = false; passkeys?.returnFromRecovery() }
-    if (confirmingRecovery) AlertDialog(onDismissRequest = cancelRecovery, containerColor = Palette.surface,
+    if (confirmingRecovery) InputAlertDialog(onDismissRequest = cancelRecovery, containerColor = Palette.surface,
         modifier = Modifier.widthIn(max = 460.dp),
         title = { Text(newRecoveryCodeTitle) }, text = { Text(newRecoveryCodeBody) },
         confirmButton = { TextButton({

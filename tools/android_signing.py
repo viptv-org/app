@@ -58,7 +58,7 @@ def sdk_tool(name: str) -> str:
     raise ValueError(f'{name} not found: set ANDROID_HOME or add Android build-tools to PATH')
 
 
-def verify_apk(apk: Path):
+def verify_apk(apk: Path, ref: str = 'HEAD'):
     verification = subprocess.run([
         sdk_tool('apksigner'), 'verify', '--verbose', '--print-certs', str(apk),
     ], check=True, capture_output=True, text=True).stdout
@@ -71,8 +71,8 @@ def verify_apk(apk: Path):
         return subprocess.check_output(['git', *arguments], cwd=root, text=True).strip()
     if git('rev-parse', '--is-shallow-repository') != 'false':
         raise ValueError('APK version verification requires full git history')
-    count = int(git('rev-list', '--count', 'HEAD'))
-    expected = ('org.viptv.experiment', str(1000 + count), f'0.1.{count}+{git("rev-parse", "--short=7", "HEAD")}')
+    count = int(git('rev-list', '--count', ref))
+    expected = ('org.viptv.experiment', str(1000 + count), f'0.1.{count}+{git("rev-parse", "--short=7", ref + "^{commit}")}')
     badging = subprocess.run([sdk_tool('aapt2'), 'dump', 'badging', str(apk)], check=True, capture_output=True, text=True).stdout
     identity = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'", badging, re.M)
     if not identity or identity.groups() != expected:

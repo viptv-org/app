@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.FocusLazyColumn
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.TvAction
 import org.viptv.app.theme.Palette
@@ -140,7 +141,7 @@ internal fun TvLicencePanel(works: List<LicenceWork>, notices: LicenceNotices, s
                         Box(Modifier.fillMaxWidth().weight(1f, fill = false).padding(top = (8 * scale).dp, bottom = (44 * scale).dp)) {
                             Box(Modifier.fillMaxWidth().onSizeChanged { viewport = it.height }.verticalScroll(textScroll)
                                 .testTag(TvLicenceTextTag)) {
-                                Column(Modifier.fillMaxWidth().focusRequester(textFocus).focusable()) {
+                                Column(Modifier.fillMaxWidth().focusRequester(textFocus).getsFocusBack().focusable()) {
                                     when (val notice = notices.of(work)) {
                                         LicenceNotice.Loading -> Text("Reading the packaged notice…", color = Palette.secondary,
                                             fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp)

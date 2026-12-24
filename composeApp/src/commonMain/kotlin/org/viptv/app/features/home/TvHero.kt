@@ -17,7 +17,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvMediaMetadata
+import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -36,7 +38,8 @@ import org.viptv.engine.wire.Card
 @Composable
 internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, first: FocusRequester? = null,
     down: FocusRequester? = null, indicators: Int = 1, selected: Int = 0, progress: HeroProgress? = null, focusEpoch: Int = 0, requestFocus: Boolean = false,
-    save: (Card) -> Unit = {}, saved: Boolean = false, isSaved: (Card) -> Boolean = { saved }, chooseSource: ((Card) -> Unit)? = null) {
+    save: (Card) -> Unit = {}, saved: Boolean = false, isSaved: (Card) -> Boolean = { saved }, chooseSource: ((Card) -> Unit)? = null,
+    restore: PageRestoreState = remember { PageRestoreState() }) {
     val info = remember { FocusRequester() }
     var infoOpened by rememberSaveable { mutableStateOf(false) }
     val returnToInfo = remember { infoOpened }
@@ -45,6 +48,7 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
     org.viptv.app.components.TvRequestedFocus(if (returnToInfo && focusEpoch == entryEpoch) info else first, focusEpoch, requestFocus)
     var presented by remember { mutableStateOf(card) }
     val presentedSaved = isSaved(presented)
+    fun Modifier.anchor(key: String, index: Int) = pageAnchor(restore, key, index, target = (restore.lastKey ?: "play") == key)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = maxWidth / 1920.dp
         // Bottom-anchored: a larger font must grow the copy up into the artwork, not down into the shelves below the billboard.
@@ -57,7 +61,7 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
         Spacer(Modifier.height(28.dp * scale))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             // The hero's leading edge dead-ends Left: geometric search would otherwise reach the profile avatar in the nav.
-            val playModifier = Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale)
+            val playModifier = Modifier.anchor("play", 0).width(220.dp * scale).heightIn(min = 72.dp * scale)
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel }
                 .tvHold(enabled = chooseSource != null, onHold = { chooseSource?.invoke(presented) })
             TvAction(playModifier, scale, ring = false,
@@ -69,13 +73,13 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
             }
             val mutations = LocalPendingMutation.current
             val target = saveTarget(presented)
-            if (mutations.failure(target) != null) TvRetryAction(target, scale, Modifier.heightIn(min = 72.dp * scale).focusProperties { if (down != null) this.down = down })
-            else TvAction(Modifier.size(72.dp * scale).focusProperties { if (down != null) this.down = down }.saveActionName(presentedSaved),
+            if (mutations.failure(target) != null) TvRetryAction(target, scale, Modifier.anchor("save", 1).heightIn(min = 72.dp * scale).focusProperties { if (down != null) this.down = down })
+            else TvAction(Modifier.anchor("save", 1).size(72.dp * scale).focusProperties { if (down != null) this.down = down }.saveActionName(presentedSaved),
                 scale, round = true, ring = false, activate = { save(presented) }) {
                 if (mutations.isPending(target)) MutationSpinner(30.dp, scale = scale, strokeWidth = 3.dp)
                 else Icon(if (presentedSaved) Lucide.Check else Lucide.Plus, null, Modifier.size(30.dp * scale), it)
             }
-            TvAction(Modifier.size(72.dp * scale).focusProperties { if (down != null) this.down = down }, scale, round = true, ring = false,
+            TvAction(Modifier.anchor("info", 2).size(72.dp * scale).focusProperties { if (down != null) this.down = down }, scale, round = true, ring = false,
                 requester = info, activate = { infoOpened = true; open(presented) }) { Icon(Lucide.Info, "More info", Modifier.size(30.dp * scale), it) }
         }
         MutationFailure(saveTarget(presented), Modifier.padding(top = 10.dp * scale).width(1100.dp * scale), scale = scale * 1.7f, retry = false)

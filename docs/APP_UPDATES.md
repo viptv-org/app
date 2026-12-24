@@ -204,46 +204,54 @@ invocation. The key is never stored under `~/.android` or in build caches.
 Keep a private backup of the release keystore and retain it for future releases.
 A replacement key cannot update installations signed with this key.
 
-## Moving to GitHub Releases
+## GitHub Releases
 
-The feed format and `-Pviptv.updateFeed` already allow a GitHub Releases feed
-(`https://github.com/viptv-org/app/releases/latest/download/update.json`, whose
-`url` is the release asset's absolute download address). Delivery requires:
+`.github/workflows/release-feed.yml` runs when a release is published, a
+pre-release included. `scripts/ci/publish-release-feeds.sh` writes one feed per
+build in the release and uploads them to the release tagged `update-feed`, which
+holds nothing else, so their addresses never change:
 
-1. **Signing secrets.** The four repository secrets above must contain the
-   persistent release keystore and credentials. CI refuses missing credentials
-   or a certificate that differs from the pinned release identity.
-2. **Private build dependency.** Every Android build compiles the torrent
-   runtime from `viptv-org/playback-gateway` (`TORRENT_RUNTIME_REF`,
-   `tools/build_torrent_runtime.py`), which is private. CI needs read access
-   to it (a deploy key or token secret) or a published prebuilt runtime. The
-   alternative, `-Pviptv.torrentRuntime=false`, ships a build without native
-   torrents.
-3. **Private repositories.** While `viptv-org/app` is private, release assets
-   need authentication to download, which the app cannot provide, and Actions
-   minutes are capped. The repository has to be public (or the assets hosted
-   elsewhere) before devices can use such a feed.
+```
+<repository>/releases/download/update-feed/update-android.json
+<repository>/releases/download/update-feed/update-<slug>.json
+```
 
-Once these are solved: build the release in CI, run
-`tools/publish_android_update.py` with `--base-url` set to the release's
-download address and its `--split` arguments for the split APKs, attach the
-APKs and `update.json` to the release, and build the app with
-`-Pviptv.updateFeed` pointing at `latest/download/update.json`.
+`releases/latest/download/` skips pre-releases, so it can't be that address.
+
+- `tools/release_update_feeds.py` checks every file before anything is
+  published. An APK needs the pinned release key and the version of the
+  release's tag. The deb carries that version in its launcher options, the msi
+  and the dmg in their file names. A build that fails stops the run, and the
+  published feeds stay as they were.
+- The release needs a universal APK; single-ABI APKs next to it go into `apks`.
+  Installers are named by system: `linux-amd64`, `windows-x64`, `macos-arm64`,
+  `macos-x64`. Files of other clients are ignored.
+- An older release never replaces a newer feed, and a build that is missing from
+  a release keeps the feed it had.
+- Assets added after publishing need a manual run of the workflow with the
+  release's tag.
+- Keep the release the feeds name: they point at its files.
+
+`android-release.yml` and `platform-builds.yml` pass these addresses to their
+builds as `-Pviptv.updateFallback`. They serve builds with the release key only,
+so a build signed with another key needs another address.
 
 ## When the app checks
 
-- On launch and on every return to the app once 10 minutes have passed since
-  the last check; while the app stays open, when the server changes and when
-  the player closes, at most once an hour. Never while the player is open. **Check for updates** in
-  Settings skips both limits.
+- With a server, at every start, at once: that brings a downloaded build back
+  after a restart.
+- On every return to the running app once 10 minutes have passed since the last
+  check; while it stays open and when the player closes, at most once an hour;
+  when the server changes, at once. Never while the player is open. **Check for
+  updates** in Settings skips both limits.
 - Not while the Updating screen is up (`Installing`, `NeedsSetting`): that install
   keeps its file and its screen. `AppUpdater.maybeCheck` is the one place that
   decides it. A check that came due, a changed server and an answer that arrives
   meanwhile are owed (`checkOwed`) and run when the screen goes away; the stored
   check time is cleared, so the updated app checks at its first start.
 - Only a check that reached the feed starts the limits; a failed or
-  offline check is retried on the next return. The time is stored, so the
-  limit holds across restarts.
+  offline check is retried on the next return. The time is stored, but the
+  next start clears it when it learns the server, so it holds no check back.
 - A quiet check that fails keeps an update that is offered, downloading or
   downloaded.
 - No check downloads an APK, the hourly and return checks included.

@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.*
 
 class MergedDiscoverCursorTest {
-    private class Fixture : AutoCloseable {
+    private class Fixture(pageable: Int = 40, page: Int = 20, single: Int = 10) : AutoCloseable {
         private val directory = Files.createTempDirectory("viptv-merged-discover-")
         val requests = EngineRequests<Pair<String, Int>>()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -24,8 +24,8 @@ class MergedDiscoverCursorTest {
                 ?: 0
             requests += host to skip
             val body = when (host) {
-                "pageable.example" -> metas("a", skip, minOf(skip + 20, 40))
-                "single.example" -> metas("b", 0, 10)
+                "pageable.example" -> metas("a", skip, minOf(skip + page, pageable))
+                "single.example" -> metas("b", 0, single)
                 else -> error("Unexpected catalog request ${request.url}")
             }
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
@@ -104,6 +104,28 @@ class MergedDiscoverCursorTest {
                     ids.toSet(), "every entry of both catalogs is shown exactly once")
                 assertEquals(listOf("pageable.example" to 40), fixture.requests.drop(3))
             } finally { fixture.finish(controller) }
+        }
+    }
+
+    @Test fun aMergedDiscoverShowsEveryTitleOfListsThatDoNotFitOnOnePage() = runBlocking<Unit> {
+        for ((page, single) in listOf(150 to 150, 100 to 450)) {
+            Fixture(pageable = 450, page = page, single = single).use { fixture ->
+                val controller = fixture.controller()
+                try {
+                    controller.mutable.value = ApplicationState(screen = Screen.Discover, selectedProfile = "default",
+                        localMode = true, browseQuery = BrowseQuery("series"))
+                    controller.applyBrowse(BrowseQuery("movie"))
+                    await("first page next to a list of $single") { controller.state.value.browseCards.isNotEmpty() && !controller.state.value.busy }
+                    while (true) {
+                        val cursor = controller.state.value.browseNext ?: break
+                        controller.browseMore()
+                        await("the page after $cursor") { controller.state.value.browseNext != cursor && !controller.state.value.busy }
+                    }
+                    val ids = controller.state.value.browseCards.map { it.identity.id }
+                    assertEquals((0 until 450).map { "a$it" }, ids.filter { it.startsWith("a") })
+                    assertEquals((0 until single).map { "b$it" }, ids.filter { it.startsWith("b") })
+                } finally { fixture.finish(controller) }
+            }
         }
     }
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.state.*
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.addonLogo
@@ -29,7 +30,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     desktop: Boolean = false, entryBackChanged: ((() -> Unit)?) -> Unit = {}) {
     val returnsToPlayer = state.settingsReturnsToPlayer
     var organizeOpen by remember { mutableStateOf(false) }
-    val backStaysInSettings = organizeOpen || state.parentTitles != null || state.settingsPage?.subpage == true || returnsToPlayer
+    val backStaysInSettings = organizeOpen || state.parentTitles != null || state.settingsPage?.parent() != null || returnsToPlayer
     DisposableEffect(backStaysInSettings, organizeOpen) {
         entryBackChanged(when {
             organizeOpen -> ({ organizeOpen = false })
@@ -124,7 +125,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val keyboard = remember { FocusRequester() }
     var pageFocused by remember { mutableStateOf(false) }
     if (escapeReturns) LaunchedEffect(Unit) { keyboard.requestFocus() }
-    Box(if (escapeReturns) Modifier.focusRequester(keyboard).onFocusChanged { pageFocused = it.isFocused }.focusable().onKeyEvent { event ->
+    Box(if (escapeReturns) Modifier.focusRequester(keyboard).onFocusChanged { pageFocused = it.isFocused }.getsFocusBack().focusable().onKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown || event.key != Key.Escape) false
         else { if (pageFocused) controller.navigateBack() else keyboard.requestFocus(); true }
     } else Modifier) {
