@@ -26,6 +26,8 @@ internal sealed interface V4SyncResult {
         val continueHasMore: Boolean,
         val favoritesCards: List<Card>,
         val savedIds: List<MediaIdentity>,
+        val preferences: PreferencesSnapshot?,
+        val profileManagement: ProfileManagement?,
     ) : V4SyncResult
     data class FullDelta(
         val revisions: Revisions,
@@ -262,6 +264,8 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
         val value = v4Json.parseToJsonElement(body).resolveRemoteImages(origin).decodeProviderText().jsonObject
         val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val revisions = parseRevisions(value["revisions"]) ?: emptyMap()
+        val prefs = value["preferences"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<PreferencesSnapshot>(it) }
+        val pm = value["profile_management"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
         if ("continue_cards" in value && "home_shell" !in value) {
             val cont = (value["continue_cards"] as? JsonArray).orEmpty().mapNotNull { el ->
                 (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins)) }
@@ -277,11 +281,11 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
                 continueHasMore = hasMore,
                 favoritesCards = favs,
                 savedIds = parseSavedIdsToIdentities(value["saved_ids"]),
+                preferences = prefs,
+                profileManagement = pm,
             )
         } else {
             val home = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
-            val prefs = value["preferences"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<PreferencesSnapshot>(it) }
-            val pm = value["profile_management"]?.takeUnless { it is JsonNull }?.let { v4Json.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
             val ds = parseV4DiscoverySummary(value["discovery_summary"])
             if (ds != null) v4DiscoverySummary = ds
             val hasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
