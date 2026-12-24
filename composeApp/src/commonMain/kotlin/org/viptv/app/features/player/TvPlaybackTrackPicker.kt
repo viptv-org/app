@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
-import org.viptv.app.components.tvRingReach
-import org.viptv.app.components.tvRingRoom
 import org.viptv.app.components.rememberTvDrawerMotion
 import org.viptv.app.components.tvBackdropBlur
 import org.viptv.app.player.*
@@ -52,7 +50,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, size: Float, scale: F
                 .tvBackdropBlur(30.dp * scale).background(Color(0xFF161618).copy(alpha = .9f))
                 .padding(start = 76.dp * scale, top = 48.dp * scale, bottom = if (openSettings != null) 28.dp * scale else 0.dp)) {
                 if (showTiming && subtitleSync != null) {
-                    LazyColumn(Modifier.weight(1f).width(1000.dp * scale).tvRingRoom(tvRingReach(scale), horizontal = false)) {
+                    LazyColumn(Modifier.weight(1f).width(1000.dp * scale), tvScale = scale) {
                         item {
                             SubtitleTimingChoices(subtitleSync, 24 * scale / 14, offsets) { label, selected, action ->
                                 TvTrackRow(label, selected == true, scale, if (label == "Earlier by 0.5 s") initial else null,
@@ -115,8 +113,7 @@ private fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, conte
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
         Text(label, Modifier.padding(start = 20.dp * scale), color = Palette.secondary, fontSize = (24 * scale).sp,
             lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold)
-        LazyColumn(Modifier.tvRingRoom(tvRingReach(scale), horizontal = false), contentPadding = PaddingValues(vertical = tvRingReach(scale)),
-            verticalArrangement = Arrangement.spacedBy(6.dp * scale), content = content)
+        LazyColumn(tvScale = scale, verticalArrangement = Arrangement.spacedBy(6.dp * scale), content = content)
     }
 }
 
@@ -124,7 +121,7 @@ private fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, conte
 private fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester: FocusRequester?,
     pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true, choose: () -> Unit) {
     val highlighted = selected && !pending
-    TvAction(Modifier.fillMaxWidth().height((64 * scale).dp).semantics { selectionState?.let { this.selected = it } }, scale, requester = requester, activate = choose,
+    TvAction(Modifier.fillMaxWidth().heightIn(min = (64 * scale).dp).semantics { selectionState?.let { this.selected = it } }, scale, requester = requester, activate = choose,
         enabled = enabled, keepFocus = true,
         background = Color.Transparent, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 20.dp * scale)) { tint ->
         Box(Modifier.width(40.dp * scale)) {

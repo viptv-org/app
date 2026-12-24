@@ -19,15 +19,15 @@ fun ApplicationController.refresh() = run {
     progressJob?.join()
     val profile = mutable.value.selectedProfile
     val device = local
-    val result = device?.bootstrap(profile) ?: requireNotNull(connection).bootstrap()
+    val result = device?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     val refreshed = if (profile != null && result.selected == profile && device != null)
         result.copy(home = device.refreshHome(profile)) else result
     currentCoroutineContext().ensureActive()
     if (refreshed.selected != profile) accept(refreshed, busy = true)
     else if (mutable.value.screen == Screen.Home) refreshSnapshot(refreshed, busy = true, refreshDiscovery = true)
     else {
-        loadedTitlesStay(refreshed.revisions)
-        updateState { it.copy(home = refreshed.home, homeRowBusy = emptySet(), homeRowErrors = emptyMap()) }
+        val home = homeReadAgain(refreshed.home, refreshed.homeWhole, loadedTitlesStay(refreshed.revisions))
+        updateState { it.copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap()) }
         adoptContinuation(refreshed.continuation)
         freshness.homeBuilt(refreshed.revisions)
         mutable.value.screen.let { if (mutable.value.outdated(it)) reloadInPlace(it) }

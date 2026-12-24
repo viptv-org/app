@@ -28,11 +28,11 @@ import org.viptv.app.features.entry.profileColor
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 
-private class ProfileMenuAction(val label: String, val icon: ImageVector, val destination: Screen)
+internal class ProfileMenuAction(val label: String, val icon: ImageVector, val destination: Screen)
 
 private val downloadsAction = ProfileMenuAction("Downloads", Lucide.Download, Screen.Downloads)
 
-private val profileMenuActions = listOf(
+internal val profileMenuActions = listOf(
     ProfileMenuAction("Switch profile", Lucide.Users, Screen.Profiles),
     ProfileMenuAction("Settings", Lucide.Settings, Screen.Settings),
 )

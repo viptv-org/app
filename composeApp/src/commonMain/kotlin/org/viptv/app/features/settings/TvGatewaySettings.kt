@@ -53,7 +53,7 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
         } else if (readOnlyNote != null) {
             Text(readOnlyNote, color = Palette.secondary, fontSize = (22 * scale).sp)
         }
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp * scale),
+        LazyColumn(Modifier.fillMaxSize(), tvScale = scale, verticalArrangement = Arrangement.spacedBy(16.dp * scale),
             contentPadding = PaddingValues(top = 12.dp * scale, bottom = 80.dp * scale)) {
             itemsIndexed(items, key = { _, gateway -> gateway.id }) { index, gateway ->
                 val checked = checks[gateway.id]

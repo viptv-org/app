@@ -42,12 +42,12 @@ internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, 
             imeAction = ImeAction.Go, submit = { if (address.isNotBlank() && !busy) install() },
             focusOnEnter = true, onEscape = { if (!busy) back() })
         Row(Modifier.offset(96.dp * scale, 430.dp * scale), horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
-            TvAction(Modifier.width(260.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true,
+            TvAction(Modifier.widthIn(min = 260.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true,
                 enabled = address.isNotBlank() && !busy, activate = install) { tint ->
                 Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint); Spacer(Modifier.width(12.dp * scale))
                 Text("Install", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
-            TvAction(Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale), scale, activate = back) { tint ->
+            TvAction(Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale), scale, activate = back) { tint ->
                 Text("Cancel", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }

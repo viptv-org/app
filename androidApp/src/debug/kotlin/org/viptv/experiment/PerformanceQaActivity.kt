@@ -10,6 +10,7 @@ import android.view.ViewTreeObserver
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import org.viptv.app.features.entry.ANOTHER_SERVER_HEADING
 import org.viptv.app.state.*
 import kotlin.coroutines.resume
 import java.net.HttpURLConnection
@@ -88,10 +89,8 @@ class PerformanceQaActivity : MainActivity() {
     }
     private suspend fun qualify(origin: String, mode: String) {
         val shell = drawn {
-            val starting = controller.state.value.starting
-            PerformanceQaSemantics.interactive(window.decorView) && (!starting ||
-                (PerformanceQaSemantics.texts(window.decorView).any { it == "Getting VIPTV ready…" } &&
-                    PerformanceQaSemantics.focusedText(window.decorView).contains("Change connection")))
+            PerformanceQaSemantics.interactive(window.decorView) &&
+                (!controller.state.value.starting || PerformanceQaSemantics.focusedText(window.decorView).contains(CHANGE_SERVER))
         }
         mark("interactive_shell_ms", shell - processStart)
         mark("interactive_shell_from_activity_ms", shell - entered)
@@ -99,7 +98,7 @@ class PerformanceQaActivity : MainActivity() {
             check(controller.state.value.starting) { "Restore completed before cancellation could be qualified" }
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             await { !controller.state.value.starting && !controller.state.value.busy && controller.state.value.screen == Screen.Connect }
-            drawn { PerformanceQaSemantics.texts(window.decorView).any { it == "Sign in" } }
+            drawn { PerformanceQaSemantics.texts(window.decorView).any { it == ANOTHER_SERVER_HEADING } }
             delay(1100)
             check(controller.state.value.screen == Screen.Connect && controller.state.value.home == null && controller.state.value.profiles.isEmpty()) {
                 "Canceled restoration later exposed private state"
