@@ -106,20 +106,14 @@ class SettingsOnePaneUiTest {
         fun accountShown(): Boolean = shows(accountSecurityLead)
         fun passwordShown(): Boolean = shows("Change password")
         fun click(value: String) {
-            var target: SemanticsNode? = null
-            await("a clickable '$value'") {
-                target = nodes().firstOrNull { (value in texts(it) || value in described(it)) && it.config.contains(SemanticsActions.OnClick) }
-                target != null
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { (value in texts(it) || value in described(it)) && it.config.contains(SemanticsActions.OnClick) }
             }
-            assertTrue(target!!.config[SemanticsActions.OnClick].action!!.invoke())
         }
         fun clickBack() {
-            var target: SemanticsNode? = null
-            await("the Back control") {
-                target = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == PageBackTag && it.config.contains(SemanticsActions.OnClick) }
-                target != null
+            frame = scene.clickWhenReady(what = "the Back control", from = frame) {
+                nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == PageBackTag && it.config.contains(SemanticsActions.OnClick) }
             }
-            assertTrue(target!!.config[SemanticsActions.OnClick].action!!.invoke())
         }
         fun scrollable(): SemanticsNode = nodes().single { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
         fun scrollOffset(): Float = scrollable().config[SemanticsProperties.VerticalScrollAxisRange].value()
