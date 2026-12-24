@@ -22,6 +22,8 @@ import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import kotlin.time.TimeSource
 import org.viptv.app.components.Button
+import org.viptv.app.components.ButtonLabel
+import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.seasonNumber
@@ -78,24 +80,23 @@ internal fun StillWatchingPrompt(show: String?, next: Card, keepWatching: () -> 
         BoxWithConstraints(Modifier.fillMaxSize().testTag(StillWatchingPromptTag)) {
             StillWatchingBackdrop(next)
             val stacked = maxWidth < 560.dp
-            Column(Modifier.align(Alignment.Center).windowInsetsPadding(insets).padding(horizontal = 24.dp).widthIn(max = if (stacked) 560.dp else 760.dp),
+            PageMessage(Modifier.windowInsetsPadding(insets), restsIn = PaddingValues(0.dp)) { Column(Modifier.padding(horizontal = 24.dp).widthIn(max = if (stacked) 560.dp else 760.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stillWatchingQuestion(show), fontSize = if (stacked) 24.sp else 30.sp, lineHeight = if (stacked) 30.sp else 36.sp,
-                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(stillWatchingEpisodeLine(next), color = Palette.secondary, fontSize = 15.sp, textAlign = TextAlign.Center,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(stillWatchingEpisodeLine(next), color = Palette.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(14.dp))
                 val actions: @Composable (Modifier) -> Unit = { modifier ->
-                    Button(keepWatching, modifier.height(48.dp).focusRequester(initial), shape = RoundedCornerShape(12.dp),
+                    Button(keepWatching, modifier.heightIn(min = 48.dp).focusRequester(initial), shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background),
-                        contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Continue watching", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-                    Button(back, modifier.height(48.dp), shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp)) { ButtonLabel("Continue watching", fontSize = 15.sp) }
+                    Button(back, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text),
-                        contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Back to the show", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        contentPadding = PaddingValues(horizontal = 20.dp)) { ButtonLabel("Back to the show", fontSize = 15.sp) }
                 }
                 if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { actions(Modifier.fillMaxWidth()) }
-                else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions(Modifier) }
-            }
+                else FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) { actions(Modifier) }
+            } }
         }
         LaunchedEffect(Unit) { initial.requestFocus() }
     }

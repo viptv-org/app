@@ -56,6 +56,10 @@ import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.Motion
 import org.viptv.app.components.LocalPhoneScroll
+import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.LocalBottomInset
+import org.viptv.app.components.ScrollAwayHeader
+import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.PhoneBrowseTitleGap
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.hoverFill
@@ -111,10 +115,15 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
         val pageState = listPageState(cards.size, busy, error)
         val serverSort = controls?.selectedCatalog(query)?.controls?.any { it.id == "sort" } == true ||
             controls?.controls?.any { it.id == "sort" } == true
-        Column(Modifier.fillMaxSize().padding(start = gutter, end = gutter, top = if (compact) PhoneBrowseTitleGap else 24.dp)) {
-            if (compact) BrowseTitleCollapsing(screen.name)
+        val message = pageState == ListPageState.Failed || pageState == ListPageState.Empty
+        val otherCatalog = controls?.catalogs.orEmpty().count { it.type.equals(query.type, ignoreCase = true) } > 1
+        val chooseCatalog = if (otherCatalog) ({ catalogOpen.value = true }) else null
+        val bars = LocalBottomClearance.current
+        val inset = LocalBottomInset.current
+        ScrollAwayHeader(scrolls = message, header = { Column(Modifier.padding(start = gutter, end = gutter, top = if (compact) PhoneBrowseTitleGap else 24.dp)) {
+            if (compact) BrowseTitleCollapsing(screen.name, collapses = !message)
             else Text(screen.name, Modifier.padding(bottom = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (loading && controls == null) BrowseHeaderSkeleton()
                 else if (controls != null || screen != Screen.Discover) BrowseFilterBar(controls, query, screen == Screen.Discover, filterChanged, multipleChanged, applyQuery,
                     catalogOpen, gutter = gutter) {
@@ -124,14 +133,16 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                 }
                 if (error != null && cards.isNotEmpty()) Text(error, color = Palette.danger, fontSize = 12.sp, lineHeight = 16.sp)
                 if (failures.isNotEmpty() && cards.isNotEmpty()) AddonFailureNotice(failures, manageAddons)
-                val otherCatalog = controls?.catalogs.orEmpty().count { it.type.equals(query.type, ignoreCase = true) } > 1
-                val chooseCatalog = if (otherCatalog) ({ catalogOpen.value = true }) else null
+                Spacer(Modifier)
+            }
+        } }) {
+            Box(Modifier.padding(horizontal = gutter), propagateMinConstraints = true) {
                 val footerLoading = cards.isNotEmpty() && busy
                 val footerEnded = cards.isNotEmpty() && !busy && pageError == null && more == null
                 val footerFailed = cards.isNotEmpty() && !busy && pageError != null
                 val catalogState = if (pageState == ListPageState.Failed) catalogFailureState(label, error, chooseCatalog != null)
                     else catalogEmptyState(label, source, noun, applied, chooseCatalog != null)
-                if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) CatalogPageState(catalogState, { action ->
+                if (message) CatalogPageState(catalogState, { action ->
                     when (action.kind) {
                         CatalogActionKind.Retry -> applyQuery(query)
                         CatalogActionKind.ChooseCatalog -> chooseCatalog?.invoke()
@@ -141,8 +152,8 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                             else filterChanged(chip.id, "")
                         }
                     }
-                }, Modifier.weight(1f), layout = pageStateLayout(television = false, compact = compact))
-                else if (pageState == ListPageState.Loading) PosterSkeleton(phone = compact, modifier = Modifier.weight(1f),
+                }, Modifier.bodyMessage(bars, PaddingValues(bottom = inset)), layout = pageStateLayout(television = false, compact = compact))
+                else if (pageState == ListPageState.Loading) PosterSkeleton(phone = compact,
                     gap = if (compact) 10.dp else 14.dp, verticalGap = if (compact) 14.dp else 20.dp, rows = 3, tile = 172.dp)
                 else LazyVerticalGrid(if (compact) GridCells.Fixed(3) else GridCells.Adaptive(172.dp),
                     state = grid, horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
@@ -172,8 +183,8 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
 private val LocalSorts = listOf("Popular", "A–Z", "Z–A").map { SelectOption(it, it) }
 
 @Composable
-private fun BrowseTitleCollapsing(title: String) {
-    val collapsed = LocalPhoneScroll.current?.scrolled == true
+private fun BrowseTitleCollapsing(title: String, collapses: Boolean) {
+    val collapsed = collapses && LocalPhoneScroll.current?.scrolled == true
     AnimatedVisibility(
         visible = !collapsed,
         enter = expandVertically(animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard))) +
