@@ -90,6 +90,7 @@ class PanelBackTest {
     }
     private class Host : CastHost {
         override val profileId = "1"
+        override val server = null
         override val senderName = "Phone"
         override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean) = awaitCancellation()
         override suspend fun channelSource(target: CastTarget): SourceCandidate? = null
