@@ -46,8 +46,7 @@ internal fun PageState(icon: ImageVector, title: String, message: String, action
     val television = layout == PageStateLayout.Tv
     // The block takes the remote on its primary action; a state with no action leaves the remote where it was.
     if (television && actions.isNotEmpty() && requestFocus) TvRequestedFocus(focus, title, enabled)
-    val systemBar = if (LocalVerticalPage.current) 0.dp else LocalBottomInset.current
-    Box(modifier.fillMaxSize().padding(bottom = systemBar), contentAlignment = Alignment.Center) {
+    PageMessage(modifier, scrolls = !television && !LocalVerticalPage.current) {
         Column(Modifier.widthIn(max = when (layout) { PageStateLayout.Tv -> 980.dp * scale; PageStateLayout.Wide -> 620.dp; PageStateLayout.Phone -> 440.dp })
             .testTag(PAGE_STATE_TAG)
             .padding(horizontal = 20.dp),
@@ -68,11 +67,13 @@ internal fun PageState(icon: ImageVector, title: String, message: String, action
             if (actions.isNotEmpty()) {
                 val gap = when (layout) { PageStateLayout.Tv -> 16.dp * scale; PageStateLayout.Wide -> 8.dp; PageStateLayout.Phone -> 12.dp }
                 val block = Modifier.padding(top = when (layout) { PageStateLayout.Tv -> 18.dp * scale; PageStateLayout.Wide -> 6.dp; PageStateLayout.Phone -> 0.dp })
-                if (television || layout == PageStateLayout.Wide) Row(block, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    actions.forEachIndexed { index, action ->
-                        PageStateActionButton(action, layout, scale, if (index == 0) focus else null, enabled, up)
-                    }
-                } else Column(block, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+                val inOrder: @Composable () -> Unit = { actions.forEachIndexed { index, action ->
+                    PageStateActionButton(action, layout, scale, if (index == 0) focus else null, enabled, up)
+                } }
+                if (television) Row(block, horizontalArrangement = Arrangement.spacedBy(gap)) { inOrder() }
+                else if (layout == PageStateLayout.Wide) FlowRow(block, horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(gap)) { inOrder() }
+                else Column(block, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     actions.forEach { PageStateActionButton(it, layout, scale, null, enabled, up = null) }
                 }
             }
@@ -97,12 +98,12 @@ private fun PageStateActionButton(action: PageStateAction, layout: PageStateLayo
     val phone = layout == PageStateLayout.Phone
     val ink = if (action.primary) Palette.background else Palette.text
     Box(Modifier.pointerClickable(enabled = enabled, onClickLabel = action.label, role = Role.Button, shape = RoundedCornerShape(12.dp), onClick = action.activate)) {
-        Row(Modifier.height(if (phone) 44.dp else 38.dp)
+        Row(Modifier.heightIn(min = if (phone) 44.dp else 38.dp)
             .background(if (action.primary) Palette.text else Color.Transparent, RoundedCornerShape(12.dp))
             .then(if (action.primary) Modifier else Modifier.border(1.dp, Palette.text.copy(alpha = .14f), RoundedCornerShape(12.dp)))
-            .padding(horizontal = if (phone) 18.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            .padding(horizontal = if (phone) 18.dp else 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             action.icon?.let { Icon(it, null, Modifier.size(17.dp), tint = ink); Spacer(Modifier.width(7.dp)) }
-            Text(action.label, color = ink, fontSize = (if (phone) 15 else 14).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            ButtonLabel(action.label, ink, (if (phone) 15 else 14).sp)
         }
     }
 }

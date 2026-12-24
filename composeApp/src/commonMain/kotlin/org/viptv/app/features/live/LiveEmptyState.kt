@@ -33,9 +33,12 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pageGutter
+import org.viptv.app.components.PageMessage
+import org.viptv.app.components.buttonHeight
 import org.viptv.app.components.PageState
 import org.viptv.app.components.PageStateAction
 import org.viptv.app.components.pageStateLayout
+import org.viptv.app.components.ScrollAwayHeader
 import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.connection.AccountAccess
 import org.viptv.app.theme.Palette
@@ -78,11 +81,12 @@ internal fun LiveSpread.showsChannelRows(): Boolean = this == LiveSpread.Loading
 
 internal class LiveEmptyMetrics(
     val eyebrow: TextUnit, val eyebrowLine: TextUnit, val eyebrowTracking: TextUnit,
-    val headline: TextUnit, val headlineLine: TextUnit, val headlineTracking: TextUnit, val headlineLines: Int,
-    val body: TextUnit, val bodyLine: TextUnit, val bodyLines: Int,
+    val headline: TextUnit, val headlineLine: TextUnit, val headlineTracking: TextUnit,
+    val body: TextUnit, val bodyLine: TextUnit,
     val primaryHeight: Dp, val primaryRadius: Dp, val primaryPadding: Dp, val primaryText: TextUnit, val primaryLine: TextUnit,
     val secondaryHeight: Dp, val secondaryRadius: Dp, val secondaryPadding: Dp, val secondaryText: TextUnit, val secondaryLine: TextUnit,
     val eyebrowToHeadline: Dp, val headlineToBody: Dp, val bodyToActions: Dp, val primaryToSecondary: Dp,
+    val headlineLines: Int = Int.MAX_VALUE, val bodyLines: Int = Int.MAX_VALUE,
 ) {
     val actionBlock: Dp get() = primaryHeight + primaryToSecondary + secondaryHeight
 
@@ -101,8 +105,8 @@ internal class LiveEmptyMetrics(
             eyebrow = if (compact) 11.sp else 12.sp, eyebrowLine = if (compact) 14.sp else 16.sp,
             eyebrowTracking = if (compact) .88.sp else .72.sp,
             headline = if (compact) 34.sp else 40.sp, headlineLine = if (compact) 40.sp else 46.sp,
-            headlineTracking = if (compact) (-.68f).sp else (-.8f).sp, headlineLines = if (compact) 3 else 2,
-            body = if (compact) 15.sp else 16.sp, bodyLine = if (compact) 22.sp else 24.sp, bodyLines = 3,
+            headlineTracking = if (compact) (-.68f).sp else (-.8f).sp,
+            body = if (compact) 15.sp else 16.sp, bodyLine = if (compact) 22.sp else 24.sp,
             primaryHeight = if (compact) 54.dp else 48.dp, primaryRadius = if (compact) 27.dp else 24.dp,
             primaryPadding = 22.dp,
             primaryText = if (compact) 17.sp else 16.sp, primaryLine = if (compact) 22.sp else 20.sp,
@@ -124,8 +128,8 @@ internal class LiveEmptyMetrics(
         else LiveEmptyMetrics(
             eyebrow = 1.sp, eyebrowLine = 1.sp, eyebrowTracking = 0.sp,
             headline = if (compact) 20.sp else 28.sp, headlineLine = if (compact) 26.sp else 34.sp,
-            headlineTracking = 0.sp, headlineLines = 2,
-            body = if (compact) 14.sp else 15.sp, bodyLine = if (compact) 21.sp else 22.sp, bodyLines = 3,
+            headlineTracking = 0.sp,
+            body = if (compact) 14.sp else 15.sp, bodyLine = if (compact) 21.sp else 22.sp,
             primaryHeight = if (compact) 54.dp else 48.dp, primaryRadius = if (compact) 27.dp else 24.dp,
             primaryPadding = 22.dp, primaryText = if (compact) 17.sp else 16.sp, primaryLine = if (compact) 22.sp else 20.sp,
             secondaryHeight = if (compact) 44.dp else 40.dp, secondaryRadius = if (compact) 22.dp else 20.dp,
@@ -187,11 +191,15 @@ internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local
             when {
                 television -> Column(Modifier.align(Alignment.CenterStart).padding(start = 96.dp * scale).width(840.dp * scale),
                     verticalArrangement = Arrangement.Center, content = text)
-                compact -> Column(Modifier.fillMaxSize().pageBottomClearance()) {
-                    LiveEmptyPhoneArt(Modifier.fillMaxWidth().weight(1f).testTag(LivePhoneArtTag))
-                    Column(Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = LivePhoneArtToCopy), content = text)
+                compact -> ScrollAwayHeader {
+                    Column(Modifier.fillMaxWidth().pageBottomClearance()) {
+                        LiveEmptyPhoneArt(Modifier.fillMaxWidth().weight(1f).padding(bottom = LivePhoneArtToCopy).testTag(LivePhoneArtTag))
+                        Column(Modifier.fillMaxWidth().padding(horizontal = gutter), content = text)
+                    }
                 }
-                else -> Column(Modifier.align(Alignment.CenterStart).padding(start = 40.dp).widthIn(max = 620.dp), content = text)
+                else -> PageMessage(restsIn = PaddingValues(0.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(start = 40.dp).wrapContentWidth(Alignment.Start).widthIn(max = 620.dp), content = text)
+                }
             }
         }
     }
@@ -204,7 +212,7 @@ private fun LiveEmptyPrimary(television: Boolean, scale: Float, metrics: LiveEmp
         cornerRadius = metrics.primaryRadius, contentPadding = PaddingValues(horizontal = metrics.primaryPadding),
         background = Color.White.copy(alpha = .12f)) { color ->
         Text(LiveSetUp, color = color, fontSize = metrics.primaryText, lineHeight = metrics.primaryLine, fontWeight = FontWeight.Bold)
-    } else Button(activate, modifier.height(metrics.primaryHeight), shape = RoundedCornerShape(metrics.primaryRadius),
+    } else Button(activate, modifier.buttonHeight(metrics.primaryHeight), shape = RoundedCornerShape(metrics.primaryRadius),
         colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Palette.background),
         contentPadding = PaddingValues(horizontal = metrics.primaryPadding)) {
         Text(LiveSetUp, fontSize = metrics.primaryText, lineHeight = metrics.primaryLine, fontWeight = FontWeight.Bold)
@@ -217,7 +225,7 @@ private fun LiveEmptySecondary(television: Boolean, scale: Float, metrics: LiveE
         cornerRadius = metrics.secondaryRadius, contentPadding = PaddingValues(horizontal = metrics.secondaryPadding),
         background = Color.White.copy(alpha = .12f)) { color ->
         Text(LiveAddons, color = color, fontSize = metrics.secondaryText, lineHeight = metrics.secondaryLine, fontWeight = FontWeight.SemiBold)
-    } else TextButton(activate, modifier.height(metrics.secondaryHeight), contentPadding = PaddingValues(horizontal = metrics.secondaryPadding)) {
+    } else TextButton(activate, modifier.buttonHeight(metrics.secondaryHeight), contentPadding = PaddingValues(horizontal = metrics.secondaryPadding)) {
         Text(LiveAddons, color = Palette.secondary, fontSize = metrics.secondaryText, lineHeight = metrics.secondaryLine, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -267,7 +275,7 @@ private fun LiveEmptyCopy(television: Boolean, scale: Float, compact: Boolean, h
             if (television) TvAction(full.height(metrics.primaryHeight), scale, requester = primary, activate = it, cornerRadius = metrics.primaryRadius,
                 contentPadding = PaddingValues(horizontal = metrics.primaryPadding), background = Color.White.copy(alpha = .12f)) { color ->
                 Text(LiveTryAgain, color = color, fontSize = metrics.primaryText, lineHeight = metrics.primaryLine, fontWeight = FontWeight.Bold)
-            } else Button(it, full.height(metrics.primaryHeight), shape = RoundedCornerShape(metrics.primaryRadius),
+            } else Button(it, full.buttonHeight(metrics.primaryHeight), shape = RoundedCornerShape(metrics.primaryRadius),
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Palette.background),
                 contentPadding = PaddingValues(horizontal = metrics.primaryPadding)) {
                 Text(LiveTryAgain, fontSize = metrics.primaryText, lineHeight = metrics.primaryLine, fontWeight = FontWeight.Bold)
@@ -278,7 +286,7 @@ private fun LiveEmptyCopy(television: Boolean, scale: Float, compact: Boolean, h
             if (television) TvAction(full.height(metrics.secondaryHeight), scale, requester = secondary, activate = it, cornerRadius = metrics.secondaryRadius,
                 contentPadding = PaddingValues(horizontal = metrics.secondaryPadding), background = Color.White.copy(alpha = .12f)) { color ->
                 Text(LiveSourceIntegrations, color = color, fontSize = metrics.secondaryText, lineHeight = metrics.secondaryLine, fontWeight = FontWeight.SemiBold)
-            } else TextButton(it, full.height(metrics.secondaryHeight), contentPadding = PaddingValues(horizontal = metrics.secondaryPadding)) {
+            } else TextButton(it, full.buttonHeight(metrics.secondaryHeight), contentPadding = PaddingValues(horizontal = metrics.secondaryPadding)) {
                 Text(LiveSourceIntegrations, color = Palette.secondary, fontSize = metrics.secondaryText, lineHeight = metrics.secondaryLine, fontWeight = FontWeight.SemiBold)
             }
         }
