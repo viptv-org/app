@@ -1,6 +1,5 @@
 package org.viptv.app.components
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -23,7 +22,7 @@ internal fun ListRemovalConfirmation(card: Card, label: String, confirm: () -> U
             danger = true, onConfirm = confirm, onDismiss = dismiss)
         return
     }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("$label?") },
+    InputAlertDialog(onDismissRequest = dismiss, title = { Text("$label?") },
         text = { Text("“${card.title}” leaves this list. $KEEP_HISTORY_COPY") },
         confirmButton = { TextButton(onClick = confirm) { Text("Remove", color = Palette.danger) } },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
 import org.viptv.app.components.Checkbox
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
@@ -389,7 +390,7 @@ internal fun AddonDetailsOverlay(
             )
         }
     } else {
-        AlertDialog(
+        InputAlertDialog(
             onDismissRequest = { if (!trackingPending) dismiss() },
             containerColor = Palette.surface,
             modifier = Modifier.width(460.dp),
