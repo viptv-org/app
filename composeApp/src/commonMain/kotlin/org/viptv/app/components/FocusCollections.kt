@@ -247,8 +247,7 @@ internal fun FocusLazyVerticalGrid(
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
             BoxWithConstraints(modifier, propagateMinConstraints = true) {
-                val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-                key(size) {
+                key(constraints.maxWidth) {
                     FoundationLazyVerticalGrid(columns, anchored,
                         state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
                 }
