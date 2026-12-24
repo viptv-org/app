@@ -42,6 +42,7 @@ import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberTextFit
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
@@ -179,13 +180,15 @@ internal fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier =
 private fun StorageSummary(storage: org.viptv.app.downloads.DownloadStorage, settings: DownloadSettings, watched: Int, deleteWatched: () -> Unit) {
     val accent = Palette.accent
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(storageLine(storage, settings), Modifier.weight(1f), color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp)
-            if (watched > 0) {
-                Spacer(Modifier.width(12.dp))
-                PillButton("Delete watched", deleteWatched)
-            }
-        }
+        TitleActionRow(
+            title = { Text(storageLine(storage, settings), color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp) },
+            modifier = Modifier.fillMaxWidth(),
+            spacing = 12.dp,
+            stackedSpacing = 6.dp,
+            stackedAlignment = Alignment.Start,
+            actionVerticalAlignment = Alignment.CenterVertically,
+            actions = { if (watched > 0) PillButton("Delete watched", deleteWatched) },
+        )
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Palette.surface3)) {
             Box(Modifier.fillMaxWidth(storageFraction(storage, settings)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(accent))
         }

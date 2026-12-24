@@ -25,6 +25,7 @@ import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.connection.KidsPolicy
@@ -274,13 +275,23 @@ internal fun ProfileRow(label: String, note: String? = null, value: String? = nu
     Row(Modifier.fillMaxWidth().then(affordance).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         leading?.invoke()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-                color = if (danger) Palette.danger else Palette.text)
-            note?.let { Text(it, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = Palette.secondary) }
+        val title: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (danger) Palette.danger else Palette.text)
+                note?.let { Text(it, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = Palette.secondary) }
+            }
         }
+        if (value != null) TitleActionRow(
+            title = title,
+            modifier = Modifier.weight(1f),
+            spacing = 13.dp,
+            stackedSpacing = 4.dp,
+            stackedAlignment = Alignment.Start,
+            actionVerticalAlignment = Alignment.CenterVertically,
+            actions = { Text(value, color = Palette.secondary, fontSize = 14.sp) },
+        ) else Box(Modifier.weight(1f)) { title() }
         if (checked != null) Switch(checked, null)
-        if (value != null) SettingsRowValue(value)
         if (!danger && checked == null) Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }

@@ -14,12 +14,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.components.pointerToggleable
 
@@ -32,8 +32,15 @@ internal fun PhonePreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
 internal fun PhonePreferenceRow(label: String, value: String, enabled: Boolean, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerClickable(enabled = enabled, onClick = choose).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-        Text(label, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, Modifier.widthIn(max = 190.dp), color = Palette.secondary, fontSize = 14.sp, textAlign = TextAlign.End)
+        TitleActionRow(
+            title = { Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+            modifier = Modifier.weight(1f),
+            spacing = 13.dp,
+            stackedSpacing = 4.dp,
+            stackedAlignment = Alignment.Start,
+            actionVerticalAlignment = Alignment.CenterVertically,
+            actions = { Text(value, color = Palette.secondary, fontSize = 14.sp) },
+        )
         Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }

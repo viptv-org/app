@@ -8,6 +8,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import org.viptv.app.components.TitleActionRow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -75,11 +76,20 @@ internal fun DownloadSettingsPage(downloads: Downloads, compact: Boolean) {
 private fun DescribedRow(label: String, description: String, value: String, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerClickable(onClick = choose).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(description, color = Palette.secondary, fontSize = 13.sp)
-        }
-        Text(value, color = Palette.secondary, fontSize = 14.sp, maxLines = 1)
+        TitleActionRow(
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(description, color = Palette.secondary, fontSize = 13.sp)
+                }
+            },
+            modifier = Modifier.weight(1f),
+            spacing = 13.dp,
+            stackedSpacing = 4.dp,
+            stackedAlignment = Alignment.Start,
+            actionVerticalAlignment = Alignment.CenterVertically,
+            actions = { Text(value, color = Palette.secondary, fontSize = 14.sp) },
+        )
         Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }

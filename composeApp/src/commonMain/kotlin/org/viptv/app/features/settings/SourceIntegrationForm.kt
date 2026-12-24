@@ -23,6 +23,7 @@ import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.Checkbox
 import org.viptv.app.theme.Palette
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolean, error: String?, dismiss: () -> Unit,
     save: (JsonObject) -> Unit) {
@@ -68,7 +69,7 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
                             }, enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers))
                             Column(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
                                 Text(provider.label)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     SourcePill(info.category.label,
                                         if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary)
                                     if (info.recommended) SourcePill("Recommended", Palette.accent)
