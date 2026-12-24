@@ -31,28 +31,35 @@ import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.crash.CrashReport
+import org.viptv.app.features.settings.DeviceRecordStore
+import org.viptv.app.features.settings.LocalTvDisplayState
+import org.viptv.app.features.settings.TvDisplayPreferences
+import org.viptv.app.features.settings.TvDisplayState
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.UpdateStatus
 import org.viptv.engine.wire.HomeSnapshot
 import java.io.Closeable
 import java.io.File
 import kotlin.test.assertTrue
 
-internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Float, density: Float = 2f) : Closeable {
+internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Float, density: Float = 2f,
+    val display: TvDisplayState = TvDisplayState(TvDisplayPreferences(), MemoryDisplayStore())) : Closeable {
     private val clock = ControllerClock()
     private val controller = ApplicationController(clock.scope, NoSession)
     private val updates = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private var updater by mutableStateOf(newUpdater())
+    private var platform = newPlatform()
+    private var updater by mutableStateOf(AppUpdater(platform, updates) { "https://viptv.example/update.json" })
     private val allowed = mutableStateOf(false)
     private var frame = 0L
     private var focusManager: FocusManager? = null
     private var dispatcher: androidx.navigationevent.NavigationEventDispatcher? = null
     private val scene = uiScene((960 * density).toInt(), (540 * density).toInt(), Density(density)) {
-        CompositionLocalProvider(LocalDensity provides Density(density, textScale)) {
+        CompositionLocalProvider(LocalDensity provides Density(density, textScale), LocalTvDisplayState provides display) {
             focusManager = LocalFocusManager.current
             dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
             AppWithUpdates(updater, television = true, promptAllowed = allowed.value) {
@@ -65,9 +72,9 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
         requireUiThread()
     }
 
-    private fun newUpdater() = AppUpdater(FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }, updates) {
-        "https://viptv.example/update.json"
-    }
+    private fun newPlatform() = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
+
+    private fun newUpdater() = AppUpdater(platform, updates) { "https://viptv.example/update.json" }
 
     fun frames(count: Int = 1) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
@@ -193,8 +200,37 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
     }
 
     fun anotherUpdate() {
+        platform = newPlatform()
         updater = newUpdater()
         update()
+    }
+
+    fun requiredUpdate(up: Boolean) {
+        controller.mutable.value = controller.state.value.copy(updateRequired = up)
+        frames(4)
+    }
+
+    fun signedOut() {
+        controller.mutable.value = ApplicationState(screen = Screen.Connect)
+        frames(8)
+    }
+
+    fun updating(allowedInstall: Boolean = true) {
+        updater.foreground(playing = false)
+        allowed.value = true
+        until("an offered update") { updater.state.value.status is UpdateStatus.Available }
+        platform.installAllowed = allowedInstall
+        platform.installGate = CompletableDeferred()
+        platform.installProgress = 50L
+        platform.downloadGate?.complete(Unit)
+        updater.accept()
+        until("the Updating screen") { bounds("app-updating") != null }
+    }
+
+    fun pngBytes(): ByteArray {
+        val bytes = scene.render(frame++ * 16_666_667L).use { it.encodeToData()!!.bytes }
+        pumpSceneEvents()
+        return bytes
     }
 
     fun capture(name: String) {
@@ -215,4 +251,9 @@ private object NoSession : RemoteSessionStore {
     override suspend fun read(): SavedRemoteSession? = null
     override suspend fun save(session: SavedRemoteSession) = Unit
     override suspend fun clear() = Unit
+}
+
+private class MemoryDisplayStore(var raw: String? = null) : DeviceRecordStore {
+    override fun read() = raw
+    override fun write(value: String) { raw = value }
 }

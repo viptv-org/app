@@ -17,10 +17,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.LocalPlatformContext
+import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberTvColumnItem
 import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.theme.LocalAccent
+import org.viptv.app.theme.LocalFitToScreen
+import org.viptv.app.theme.LocalShowRatings
+import org.viptv.app.theme.LocalTvTextScale
 import org.viptv.app.theme.Palette
-import org.viptv.app.components.pointerClickable
 
 @Stable
 internal class TvDisplayState(initial: TvDisplayPreferences, private val store: DeviceRecordStore) {
@@ -41,6 +46,20 @@ internal fun rememberTvDisplayState(): TvDisplayState {
 }
 
 internal val LocalTvDisplayState = staticCompositionLocalOf<TvDisplayState?> { null }
+
+@Composable
+internal fun DisplaySettings(content: @Composable () -> Unit) {
+    val display = LocalTvDisplayState.current ?: rememberTvDisplayState()
+    val systemMotion = rememberSystemReducedMotion()
+    CompositionLocalProvider(
+        LocalTvDisplayState provides display,
+        LocalReducedMotion provides reducedMotion(display.value, systemMotion),
+        LocalAccent provides accentColor(display.value),
+        LocalShowRatings provides showRatings(display.value),
+        LocalTvTextScale provides tvTextScale(display.value),
+        LocalFitToScreen provides fitToScreen(display.value),
+        content = content)
+}
 
 internal val LocalSystemReducedMotion = staticCompositionLocalOf<Boolean?> { null }
 
