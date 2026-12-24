@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.withFrameNanos
@@ -25,7 +26,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +53,8 @@ import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.tvRingReach
+import org.viptv.app.components.tvRingRoom
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.tvListItem
 import org.viptv.app.components.ListEndFooter
@@ -58,6 +64,13 @@ import org.viptv.engine.wire.Card
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.TextButton
 
+private data class TvHistoryEntry(val display: HistoryDisplay, val dayLabel: String?)
+
+private fun List<HistoryDisplay>.tvHistoryEntries(): List<TvHistoryEntry> =
+    distinctBy { cardLookupKey(it.entry.card) }.groupBy { it.dayLabel }.flatMap { (label, entries) ->
+        entries.mapIndexed { index, display -> TvHistoryEntry(display, label.takeIf { index == 0 }) }
+    }
+
 @Composable
 internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, open: (Card) -> Unit,
     clear: () -> Unit, back: () -> Unit = {}, correct: (HistoryDisplay, HistoryCorrection) -> Unit = { _, _ -> },
@@ -66,11 +79,11 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
     var resuming by remember { mutableStateOf<HistoryDisplay?>(null) }
     val restore = rememberPageRestore("history")
     val pageState = listPageState(history.size, busy, error)
-    val lines = remember(history) { history.lines() }
-    val anchored = remember(lines, restore.lastKey) {
-        lines.indexOfFirst { it is HistoryLine.Entry && cardLookupKey(it.display.entry.card) == restore.lastKey }
+    val entries = remember(history) { history.tvHistoryEntries() }
+    val anchored = remember(entries, restore.lastKey) {
+        entries.indexOfFirst { cardLookupKey(it.display.entry.card) == restore.lastKey }
     }
-    val landing = remember(anchored, lines) { if (anchored >= 0) anchored else lines.entryAt(0) }
+    val landing = remember(anchored, entries) { if (anchored >= 0) anchored else entries.indices.firstOrNull() }
     val first = remember { FocusRequester() }
     val clearFocus = remember { FocusRequester() }
     val actionsFocus = remember { FocusRequester() }
@@ -117,21 +130,16 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
             }
             val list = rememberPageListState()
             PageRestore(list, restore, claimOnEntry = true, target = { landing })
-            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 8.dp * scale),
+            LazyColumn(Modifier.weight(1f).tvRingRoom(tvRingReach(scale), horizontal = false), state = list,
+                contentPadding = PaddingValues(vertical = tvRingReach(scale)),
                 verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-                itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
-                    when (line) {
-                        is HistoryLine.Day -> Text(line.label, Modifier.padding(top = 16.dp * scale, bottom = 4.dp * scale),
-                            fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
-                        is HistoryLine.Entry -> {
-                            val key = cardLookupKey(line.display.entry.card)
-                            TvHistoryRow(line.display, scale, localMode = localMode,
-                                modifier = Modifier.tvListItem(index).pageAnchor(restore, key, index, target = landing == index),
-                                open = { restore.mark(key, index); open(it) },
-                                correct = { correct(line.display, it) },
-                                resumeAt = { resuming = it })
-                        }
-                    }
+                itemsIndexed(entries, key = { _, entry -> cardLookupKey(entry.display.entry.card) }) { index, entry ->
+                    val key = cardLookupKey(entry.display.entry.card)
+                    TvHistoryRow(entry.display, scale, localMode = localMode, heading = entry.dayLabel,
+                        modifier = Modifier.tvListItem(index).pageAnchor(restore, key, index, target = landing == index),
+                        open = { restore.mark(key, index); open(it) },
+                        correct = { correct(entry.display, it) },
+                        resumeAt = { resuming = it })
                 }
                 if (history.isNotEmpty() && !busy && error != null) item(key = "footer") {
                     ListEndFooter(failed = true, retry = retry, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)
@@ -142,7 +150,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 }
             }
             if (!localMode && history.isNotEmpty()) {
-                val target = landing?.let { (lines[it] as HistoryLine.Entry).display }
+                val target = landing?.let { entries.getOrNull(it)?.display }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp * scale, bottom = 96.dp * scale),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                     Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f).readsInFull(true), color = Palette.secondary,
@@ -172,8 +180,8 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
 }
 
 @Composable
-private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean, modifier: Modifier = Modifier,
-    open: (Card) -> Unit, correct: (HistoryCorrection) -> Unit,
+private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean, heading: String? = null,
+    modifier: Modifier = Modifier, open: (Card) -> Unit, correct: (HistoryCorrection) -> Unit,
     resumeAt: (HistoryDisplay) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -183,6 +191,14 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
     val card = entry.entry.card
     val shape = RoundedCornerShape(16.dp * scale)
     val progress = entry.progressFraction()
+    val headingStyle = LocalTextStyle.current.merge(TextStyle(fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary))
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val headingSpace = remember(heading, scale, density, headingStyle, measurer) {
+        if (heading == null) 0.dp else (with(density) {
+            measurer.measure(heading, headingStyle, maxLines = 1, softWrap = false).size.height.toDp()
+        } + 32.dp * scale)
+    }
     LaunchedEffect(menuOpen) {
         if (menuOpen) wasMenuOpen = true
         else if (wasMenuOpen) {
@@ -196,45 +212,50 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         }
     }
     Box(Modifier.fillMaxWidth()) {
-        Row(modifier.fillMaxWidth().heightIn(min = 148.dp * scale)
+        if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale),
+            style = headingStyle, maxLines = 1, softWrap = false)
+        Box(modifier.fillMaxWidth()
             .focusRequester(rowFocus)
             .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
             .onFocusChanged { focused = it.isFocused }
             .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
-            .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
-            .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
-            .tvFocusOutline(focused, 16.dp * scale, scale)
             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }
-            .padding(12.dp * scale), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-            Box(Modifier.width(232.dp * scale).height(124.dp * scale).clip(RoundedCornerShape(10.dp * scale)).background(Palette.surface)) {
-                AsyncImage(card.landscape ?: card.poster, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-                Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
-                    color = if (focused) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
-                    color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                entry.importedNote()?.let { note ->
-                    Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
+            .padding(top = headingSpace)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 148.dp * scale)
+                .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
+                .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
+                .tvFocusOutline(focused, 16.dp * scale, scale)
+                .padding(12.dp * scale), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+                Box(Modifier.width(232.dp * scale).height(124.dp * scale).clip(RoundedCornerShape(10.dp * scale)).background(Palette.surface)) {
+                    AsyncImage(card.landscape ?: card.poster, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
+                    Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
+                        color = if (focused) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
                         color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    entry.importedNote()?.let { note ->
+                        Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
+                            color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (progress > 0.0 && progress < 1.0) {
+                    Text("${(progress * 100).toInt()}% watched", fontSize = (22 * scale).sp,
+                        color = if (focused) Color(0xFF4A4945) else Palette.secondary)
                 }
             }
-            if (progress > 0.0 && progress < 1.0) {
-                Text("${(progress * 100).toInt()}% watched", fontSize = (22 * scale).sp,
-                    color = if (focused) Color(0xFF4A4945) else Palette.secondary)
-            }
+            TvHistoryRowMenu(
+                entry = entry,
+                expanded = menuOpen,
+                localMode = localMode,
+                scale = scale,
+                onDismiss = { menuOpen = false },
+                onOpen = { openingDialog = true; open(card) },
+                onToggleWatched = { correct(if (entry.watched) HistoryCorrection.Unwatched else HistoryCorrection.Watched) },
+                onResumeAt = { openingDialog = true; resumeAt(entry) },
+            )
         }
-        TvHistoryRowMenu(
-            entry = entry,
-            expanded = menuOpen,
-            localMode = localMode,
-            scale = scale,
-            onDismiss = { menuOpen = false },
-            onOpen = { openingDialog = true; open(card) },
-            onToggleWatched = { correct(if (entry.watched) HistoryCorrection.Unwatched else HistoryCorrection.Watched) },
-            onResumeAt = { openingDialog = true; resumeAt(entry) },
-        )
     }
 }
 
