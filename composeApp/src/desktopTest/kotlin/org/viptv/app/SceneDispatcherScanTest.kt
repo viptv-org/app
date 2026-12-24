@@ -247,7 +247,6 @@ class SceneDispatcherScanTest {
             "MyListSegmentsUiTest",
             "NativeFocusLayerTest",
             "NextEpisodeEndPanelUiTest",
-            "NoticeStage",
             "NoticeToastTest",
             "NoticeToastTvFocusTest",
             "OfflineArtworkTest",

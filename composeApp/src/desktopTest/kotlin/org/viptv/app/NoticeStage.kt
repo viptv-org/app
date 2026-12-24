@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -110,7 +109,7 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     private val text = mutableFloatStateOf(1f)
     var keyboard by mutableIntStateOf(0)
     var reducedMotion by mutableStateOf<Boolean?>(null)
-    private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+    private val scene = uiScene(layout.width, layout.height) {
         CompositionLocalProvider(LocalDensity provides Density(1f, text.floatValue), LocalSystemBarInsets provides layout.bars,
             LocalKeyboardInsets provides WindowInsets(bottom = keyboard), LocalSystemReducedMotion provides reducedMotion) {
             AppWithUpdates(updater, television, promptAllowed = updatePrompt.value) {
@@ -171,7 +170,7 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
         cast(true)
         castHears(CastEvent.Lost(otherSender = true))
     }
-    fun frames(count: Int) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
+    fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
     fun scroll(by: Float, at: Offset = Offset(layout.width / 2f, layout.height / 2f)) =
         scene.sendPointerEvent(PointerEventType.Scroll, at, scrollDelta = Offset(0f, by), timeMillis = frame * 16)
     fun drag(from: Offset, by: Float, letGo: Boolean = false) {
@@ -233,8 +232,9 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
 
     fun count(text: String) = nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
 
-    fun pixels(): Bitmap = scene.render(frame++ * FRAME_NANOS).use(Bitmap::makeFromImage)
-    fun capture(file: File) = scene.render(frame++ * FRAME_NANOS).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
+    fun pixels(): Bitmap = image().use(Bitmap::makeFromImage)
+    fun capture(file: File) = image().use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
+    private fun image() = scene.render(frame++ * FRAME_NANOS).also { pumpSceneEvents() }
 
     override fun close() { scene.close(); scope.cancel() }
 
