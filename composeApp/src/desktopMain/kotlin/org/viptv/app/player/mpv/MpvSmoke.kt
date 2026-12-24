@@ -14,6 +14,7 @@ import org.viptv.app.player.PlaybackInput
 import java.awt.Desktop
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 
 private fun createSwRenderContext(session: MpvSession): Pointer = MpvParams().use { p ->
     p.add(1, p.text("sw"))
@@ -39,38 +40,81 @@ private fun hasPicture(buffer: Memory, width: Int, height: Int): Boolean {
     return false
 }
 
-private suspend fun playFixture(media: String) {
+internal fun smokeMedia(value: String?): List<String> = value.orEmpty().split(';').map(String::trim).filter(String::isNotEmpty)
+
+internal fun smokeReport(fields: List<Pair<String, String>>): String =
+    fields.joinToString("\t") { (name, value) -> "$name=" + value.replace(Regex("[\\t\\n\\r]+"), " ") }
+
+internal data class SmokePlayback(val media: String, val frames: Int, val picture: Boolean, val error: String)
+
+internal fun smokeFailures(results: List<SmokePlayback>): List<String> = results.mapNotNull { result ->
+    when {
+        result.error.isNotEmpty() -> "${result.media}: ${result.error}"
+        result.frames < 1 -> "${result.media}: produced no frames"
+        !result.picture -> "${result.media}: produced no picture frame (frames=${result.frames})"
+        else -> null
+    }
+}
+
+private class FixturePlayback {
+    var frames = 0
+    var picture = false
+    var width = 0
+    var height = 0
+    var hwdec = "no"
+    var videoCodec = ""
+    var audioCodec = ""
+    var subtitle = ""
+    var subtitleCodec = ""
+    var gamma = ""
+    var error = ""
+}
+
+private suspend fun playFixture(media: String): FixturePlayback {
     val session = MpvSession(PlaybackInput("mpv-packaging", "about:blank"))
     val context = createSwRenderContext(session)
+    val playback = FixturePlayback()
     try {
+        // The player disables subtitle tracks by default; a packaging fixture must prove libass and PGS render.
+        session.property("sid", "auto")
+        // A packaging host has no audio device, and mpv only starts the audio decoder once an output exists.
+        session.property("ao", "null")
         session.command("loadfile", media, "replace")
         withTimeout(20_000) { session.state.first { it.loaded || it.error != null } }
         check(session.state.value.error == null) { "fixture failed to load: ${session.state.value.error}" }
         withTimeout(20_000) { session.state.first { it.width > 0 || it.error != null } }
         check(session.state.value.error == null) { "fixture has no video: ${session.state.value.error}" }
+        playback.width = session.state.value.width
+        playback.height = session.state.value.height
         session.property("pause", "no")
-        val width = 64
-        val height = 64
+        val width = 256
+        val height = 144
         val buffer = Memory((width * 4 * height).toLong())
-        var frames = 0
-        var picture = false
         val deadline = System.nanoTime() + 20_000_000_000L
-        while (System.nanoTime() < deadline && !(frames >= 2 && picture)) {
+        while (System.nanoTime() < deadline && !(playback.frames >= 2 && playback.picture)) {
             session.state.value.error?.let { error("fixture playback failed: $it") }
             if (session.api.mpv_render_context_update(context) and 1L != 0L) {
                 buffer.clear()
                 mpvCheck(renderFrame(session, context, width, height, buffer))
-                frames++
-                if (hasPicture(buffer, width, height)) picture = true
+                playback.frames++
+                if (hasPicture(buffer, width, height)) playback.picture = true
             }
             delay(10)
         }
-        check(frames >= 1 && picture) { "fixture produced no picture frame (frames=$frames, picture=$picture)" }
+        playback.videoCodec = session.readText("current-tracks/video/codec").orEmpty()
+        playback.audioCodec = session.readText("audio-codec-name").orEmpty()
+        playback.subtitleCodec = session.readText("current-tracks/sub/codec").orEmpty()
+        playback.subtitle = session.readText("sub-text").orEmpty()
+        playback.hwdec = session.state.value.hwdec
+        playback.gamma = session.state.value.transfer.orEmpty()
+    } catch (failure: Throwable) {
+        playback.error = failure.message ?: failure::class.simpleName.orEmpty()
     } finally {
         session.api.mpv_render_context_free(context)
         session.closeAfterRenderer()
         withTimeoutOrNull(5_000) { session.closed.await() }
     }
+    return playback
 }
 
 internal fun verifyPackagedMpv() = runBlocking {
@@ -93,6 +137,24 @@ internal fun verifyPackagedMpv() = runBlocking {
         check(Desktop.isDesktopSupported()) { "AWT desktop integration is unavailable after loading mpv" }
         check(Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) { "the browser is unavailable after loading mpv" }
     }
-    System.getenv("VIPTV_MPV_SMOKE_MEDIA")?.takeIf { it.isNotBlank() }?.let { playFixture(it) }
+    val report = System.getenv("VIPTV_MPV_SMOKE_REPORT")?.takeIf { it.isNotBlank() }?.let(Path::of)
+    report?.let { Files.writeString(it, "") }
+    val results = mutableListOf<SmokePlayback>()
+    for (media in smokeMedia(System.getenv("VIPTV_MPV_SMOKE_MEDIA"))) {
+        val started = System.nanoTime()
+        val playback = playFixture(media)
+        results += SmokePlayback(media, playback.frames, playback.picture, playback.error)
+        val line = smokeReport(listOf(
+            "media" to media, "width" to playback.width.toString(), "height" to playback.height.toString(),
+            "frames" to playback.frames.toString(), "picture" to playback.picture.toString(),
+            "hwdec" to playback.hwdec, "vcodec" to playback.videoCodec, "acodec" to playback.audioCodec,
+            "sub" to playback.subtitle, "subcodec" to playback.subtitleCodec,
+            "gamma" to playback.gamma, "error" to playback.error,
+            "ms" to ((System.nanoTime() - started) / 1_000_000).toString(),
+        ))
+        report?.let { Files.writeString(it, line + "\n", StandardOpenOption.APPEND) }
+    }
+    val failures = smokeFailures(results)
+    check(failures.isEmpty()) { "mpv smoke failed: " + failures.joinToString("; ") }
     Files.writeString(Path.of(requireNotNull(System.getenv("VIPTV_MPV_SMOKE_TEST"))), "verified-mpv-runtime")
 }

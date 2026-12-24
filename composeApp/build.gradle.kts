@@ -232,6 +232,7 @@ val buildDesktopMpv by tasks.registering(Exec::class) {
     inputs.files(
         rootProject.file("tools/build_mpv.py"),
         rootProject.file("tools/build_mpv_macos.py"),
+        rootProject.file("tools/build_mpv_windows.py"),
         rootProject.file("tools/macos-deployment-target.txt"),
         rootProject.file("tools/macos_signing.py"),
         rootProject.file("tools/desktop_native_cache.py"),
