@@ -107,7 +107,7 @@ class DeviceMemoryForgetTest {
         controller.sourceMemory = SourceMemoryBook(memory)
         controller.seriesMemory = SeriesMemoryBook(series)
         try {
-            controller.startOffline()
+            controller.startOffline(Profile("p1", "Viewer", null))
             controller.navigate(Screen.Settings)
             controller.signOut()
             requireNotNull(controller.job).join()

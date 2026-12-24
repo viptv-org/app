@@ -86,16 +86,22 @@ class UpdateServerTest {
         }
     }
 
-    @Test fun anOfflineStartOpensDownloadsBeforeItKnowsItsServer() = EntryApp(saved = true, network = DownloadNetwork.None).use { h ->
-        val read = CompletableDeferred<Unit>()
-        h.storeAnswers = { read.await() }
-        h.launch()
-        assertEquals(Screen.Downloads, h.state.screen)
-        assertTrue(h.state.offlineSession)
-        assertEquals(none, h.feeds)
-        read.complete(Unit)
-        h.clock.settle()
-        assertEquals(own, h.feeds)
+    @Test fun anOfflineStartWaitsForTheStoreToSayWhoseDownloadsTheseAre() {
+        for (again in listOf(false, true)) EntryApp(saved = true, network = DownloadNetwork.None).use { h ->
+            val read = CompletableDeferred<Unit>()
+            h.storeAnswers = { read.await() }
+            if (again) h.controller.updateState { it.copy(starting = false, startupRetryable = true) }
+            h.launch()
+            assertTrue(h.state.starting)
+            assertEquals(emptyList(), h.state.downloads)
+            assertNull(h.feeds)
+            read.complete(Unit)
+            h.clock.settle()
+            assertEquals(Screen.Downloads, h.state.screen)
+            assertTrue(h.state.offlineSession)
+            assertEquals(1, h.state.downloads.size)
+            assertEquals(own, h.feeds)
+        }
     }
 
     @Test fun leavingAServerForgetsItsFeed() {
@@ -157,7 +163,6 @@ class UpdateServerTest {
     @Test fun aServerGivenUpForThisDeviceIsForgotten() = EntryApp(saved = true).use { h ->
         h.serverIsBack(only = ENTRY_SERVER)
         h.launch()
-        h.controller.savedKids = false
         h.controller.changeServer()
         h.controller.useLocal(h.database)
         h.clock.until("local mode") { h.state.localMode }

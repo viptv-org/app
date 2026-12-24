@@ -14,6 +14,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.viptv.app.connection.NativeLocalConnection
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedConnection
@@ -305,7 +306,7 @@ class OfflineSignOutTest {
         val memory = savedSeriesMemory("p1", "p2")
         controller.seriesMemory = SeriesMemoryBook(memory)
         try {
-            controller.startOffline()
+            controller.startOffline(Profile("p1", "Viewer", null))
             controller.navigate(Screen.Settings)
             controller.signOut()
             requireNotNull(controller.job).join()

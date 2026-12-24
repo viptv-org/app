@@ -39,6 +39,7 @@ internal fun TvSplash(changeServer: (() -> Unit)? = null, reason: String? = null
                 val first = remember { FocusRequester() }
                 var placed by remember { mutableStateOf(false) }
                 TvRequestedFocus(first, placed, enabled = placed)
+                TvRequestedFocus(first, retry != null, enabled = retry != null)
                 if (reason == null) Text("Getting VIPTV ready…", Modifier.centredAt(664),
                     color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (34 * scale).sp)
                 else Text(reason, Modifier.centredAt(664).padding(horizontal = 96.dp * scale),

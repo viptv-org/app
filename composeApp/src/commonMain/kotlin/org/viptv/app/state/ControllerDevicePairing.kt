@@ -43,6 +43,7 @@ fun ApplicationController.startDevicePairing(origin: String) {
                             connection?.close(); connection = candidate; local?.close(); local = null
                             adopted = true
                             releaseHeldSession()
+                            saveKidsLast(false)
                             pairingJob = null; pairingCode = null; accept(result)
                             return@withTimeout
                         }

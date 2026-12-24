@@ -1,19 +1,43 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.*
 
-fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) = run(quiet = quiet) {
+internal const val SAVED_SIGN_IN_SLOW = "Your saved sign-in is taking longer than usual to open."
+
+fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) {
+    val storeRead = MutableStateFlow(false)
+    startUp(localDatabase, quiet, storeRead)
+    if (!quiet) reportSlowStore(storeRead)
+}
+
+private fun ApplicationController.reportSlowStore(storeRead: StateFlow<Boolean>) {
+    val operation = generation
+    val attempt = job
+    scope.launch {
+        if (withTimeoutOrNull(offlineStartMillis) { storeRead.first { it } } != null) return@launch
+        updateState {
+            if (storeRead.value || generation != operation || attempt?.isActive != true) it
+            else it.copy(starting = false, busy = false, startupRetryable = true, error = SAVED_SIGN_IN_SLOW)
+        }
+    }
+}
+
+private fun ApplicationController.startUp(localDatabase: String?, quiet: Boolean, storeRead: MutableStateFlow<Boolean>) = run(quiet = quiet) {
     startupDatabase = localDatabase
-    if (offlineAtStart()) {
-        startOffline()
+    if (!quiet) updateState { it.copy(starting = true) }
+    if (networkMissing()) offlineViewer()?.let { viewer ->
+        storeRead.value = true
+        startOffline(viewer)
         return@run
     }
-    if (!quiet) updateState { it.copy(starting = true) }
     val operation = generation
     val origin = launchOrigin()
     if (origin != null) {
+        storeRead.value = true
         val restored = launchRestore(operation, connect = { remoteFactory(origin, sessionStore) },
             restore = { remote -> remote.restoreBrowser() }, retryUnattended = true, quiet = quiet)
         if (generation != operation) return@run
@@ -27,16 +51,18 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         resumeNavigation()
         return@run
     }
-    if (savedKids == null) scope.launch { readLastProfile() }
     val savedConnection = try { sessionStore.savedConnection() }
     catch (error: CancellationException) { throw error }
     catch (_: Exception) {
         currentCoroutineContext().ensureActive()
-        if (generation == operation) updateState { next -> next.copy(error = "Your saved connection could not be read from secure storage. Choose a connection to continue.") }
+        if (generation == operation) updateState { next -> next.copy(startupRetryable = false, error = "Your saved connection could not be read from secure storage. Choose a connection to continue.") }
         null
     }
+    if (savedConnection != SavedConnection.Local) readKidsLast(savedSession = savedConnection is SavedConnection.Remote)
     currentCoroutineContext().ensureActive()
     if (generation != operation) return@run
+    storeRead.value = true
+    updateState { if (it.error != SAVED_SIGN_IN_SLOW) it else it.copy(starting = true, busy = true, startupRetryable = false, error = null) }
     if (savedConnection == SavedConnection.Local) {
         if (localDatabase == null) return@run
         accept(openLocalConnection(localDatabase))
@@ -44,7 +70,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         return@run
     }
     val saved = (savedConnection as? SavedConnection.Remote)?.session
-    if (saved == null) { savedKids = false; return@run }
+    if (saved == null) return@run
     savedServer = saved.origin
     val connect: suspend () -> RemoteConnection? = {
         try { remoteFactory(saved.origin, sessionStore) }
@@ -55,8 +81,8 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
             null
         }
     }
-    if (downloadEngine?.holdsDownloads == true) {
-        restoreOrGoOffline(operation, connect() ?: return@run)
+    offlineViewer()?.let { viewer ->
+        restoreOrGoOffline(operation, connect() ?: return@run, viewer)
         return@run
     }
     val restored = launchRestore(operation, connect, { remote -> remote.restoreFromStore() }, retryUnattended = true, quiet = quiet)
@@ -78,17 +104,17 @@ private fun ApplicationController.pendingRestore(remote: RemoteConnection): Pend
 }
 
 // The device refresh can't be cancelled without tearing a token rotation, so start-up stops waiting instead.
-private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection) {
+private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection, viewer: Profile) {
     val pending = pendingRestore(remote)
     var early = withTimeoutOrNull(offlineStartMillis) { pending.result.await() }
     if (early == null && generation == operation && serverAnswers(remote)) early = pending.result.await()
     if (generation != operation) { pending.result.cancel(); remote.close(); return }
     val failure = early?.exceptionOrNull() as? Exception
     when {
-        early == null -> startOffline(pending)
+        early == null -> startOffline(viewer, pending)
         failure == null -> { connection = remote; downloadEngine?.serverReachable(true); accept(early.getOrThrow()); resumeNavigation() }
         failure.rejectsSavedSession() -> { remote.close(); rejectSavedSession(failure) }
-        else -> { remote.close(); startOffline() }
+        else -> { remote.close(); startOffline(viewer) }
     }
 }
 
@@ -178,15 +204,15 @@ fun ApplicationController.retryStartup() {
     restore(startupDatabase)
 }
 
-internal fun ApplicationController.startOffline(pending: PendingRestore? = null) {
+internal fun ApplicationController.startOffline(viewer: Profile, pending: PendingRestore? = null) {
     offlineStart = true
     offlineLanding = true
-    updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
-    scope.launch {
-        readLastProfile()?.let { last -> updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it } }
-        if (savedServer == null) savedServer = savedSession()?.origin
-        if (offlineStart && updateServer == null) updateServer = savedServer
-    }
+    updateState { it.copy(lastProfile = viewer) }
+    downloadEngine?.viewerChanged()
+    if (updateServer == null) updateServer = savedServer
+    updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false,
+        downloads = downloadEngine?.items?.value ?: it.downloads) }
+    scope.launch { readKidsLast(savedSession = true) }
     reconnect(pending)
 }
 
@@ -394,6 +420,7 @@ private suspend fun ApplicationController.acceptSignIn(bootstrap: Bootstrap) {
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { }
     }
+    saveKidsLast(false)
     accept(bootstrap)
 }
 
@@ -410,6 +437,7 @@ internal fun ApplicationController.startLocal(path: String) {
         else if (!held.server.restricted) replaceWithLocal(path)
         return
     }
+    if (signInOnly) return
     val priorRemote = connection
     disconnect()
     run {
@@ -541,6 +569,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     cancelDetailSourcePreview()
     startupRetryJob?.cancel(); startupRetryJob = null
     startupFailures = 0
+    openServer(value)
     startSnapshot(value)
     val switchesProfile = value.selected != null && value.selected != mutable.value.selectedProfile
     val summary = if (local == null) connection?.v4DiscoverySummary else null
@@ -595,6 +624,7 @@ private fun ApplicationController.loadRowsBelow(value: Bootstrap) {
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
 internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
+    openServer(value)
     val stay = loadedTitlesStay(value.revisions)
     startSnapshot(value)
     val home = homeReadAgain(value.home, value.homeWhole, stay)
@@ -608,6 +638,16 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
     val profile = mutable.value.selectedProfile
     if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)
     refreshCastSender()
+}
+
+private fun ApplicationController.openServer(value: Bootstrap) {
+    val server = if (local != null) ServerIdentity.Device else connection?.server ?: return
+    if (!sourceMemory.belongsTo(server)) {
+        profileMemories().forEach { it.clear() }
+        pendingReopen = null
+    }
+    sourceMemory.open(server)
+    openDownloads(server, value)
 }
 
 private fun ApplicationController.startSnapshot(value: Bootstrap) {

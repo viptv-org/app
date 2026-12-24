@@ -29,7 +29,7 @@ internal val ApplicationState.lastProfileRecord: Profile?
 fun ApplicationController.changeServer() {
     val before = mutable.value
     if (heldSession.value != null || connection == null && local == null && !before.starting && !before.startupRetryable && !offlineStart) return
-    val restricted = local == null && (before.selectedKids ?: (savedKids != false))
+    val restricted = local == null && (before.selectedKids ?: (kidsLast.value != false))
     val held = HeldSession(KeptServer(connection?.origin ?: savedServer, local != null, restricted), before, connection, local,
         updateServer, offlineStart, offlineLanding, localPersistenceWarning, pendingProgress, libraryHydration?.isActive == true)
     stopSessionWork()
@@ -99,7 +99,8 @@ internal suspend fun ApplicationController.releaseHeldSession(localVault: Boolea
     withContext(NonCancellable) {
         held.remote?.retire()
         held.device?.close()
-        val sameServer = !localVault && held.server.origin != null && held.server.origin == connection?.origin
+        val kept = held.remote?.server ?: held.server.origin?.let { ServerIdentity.of(it) }
+        val sameServer = !localVault && kept != null && connection?.server?.sameServer(kept) == true
         if (!sameServer) forgetAllDeviceMemory()
         try {
             withNativeSessionStoreLock(sessionStore) {
@@ -125,14 +126,9 @@ internal fun ApplicationController.dropHeldSession() {
 }
 
 internal suspend fun ApplicationController.saveLastProfile(profile: Profile) {
-    savedKids = profile.kids
+    saveKidsLast(local == null && launchOrigin() == null && profile.kids != false)
     try { sessionStore.saveLastProfile(profile) } catch (error: CancellationException) { throw error } catch (_: Exception) { }
 }
 
-internal suspend fun ApplicationController.readLastProfile(): Profile? {
-    val last = try { sessionStore.lastProfile() }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { return null }
-    if (last != null) savedKids = last.kids
-    return last
-}
+internal suspend fun ApplicationController.readLastProfile(): Profile? =
+    try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
