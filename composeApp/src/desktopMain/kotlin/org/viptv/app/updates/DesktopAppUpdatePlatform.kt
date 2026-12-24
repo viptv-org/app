@@ -2,6 +2,8 @@ package org.viptv.app.updates
 
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.refreshLegacyLinuxDesktopEntry
 
 internal data class DesktopBuild(val versionCode: Long, val versionName: String, val feedOverride: String?) {
@@ -43,12 +45,11 @@ internal class DesktopAppUpdatePlatform(
     override suspend fun hasVerifiedDownload(feed: UpdateFeed) = downloads.hasVerifiedDownload(feed)
     override fun deleteDownloads(keep: UpdateFeed?) = downloads.deleteDownloads(keep)
 
-    override fun canInstall() = true
-    override fun hasInstallPermissionScreen() = false
-    override fun openInstallPermissionScreen() = false
     override val relaunchesAfterUpdate get() = install.relaunches
-    override fun hasReopenPermissionScreen() = false
-    override fun openReopenPermissionScreen() = false
+    override fun allows(setting: UpdateSetting) = true
+    override fun allowedChanges(setting: UpdateSetting): Flow<Unit> = emptyFlow()
+    override fun hasSettingsScreen(setting: UpdateSetting) = false
+    override fun openSettingsScreen(setting: UpdateSetting) = false
     override var reopenStepDone: Boolean
         get() = true
         set(_) = Unit

@@ -27,6 +27,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
@@ -175,22 +176,15 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sectionControlled = true,
                 verticalArrangement = Arrangement.spacedBy(36.dp * scale), contentPadding = PaddingValues(bottom = gutter)) {
                 if (busy && !hasResults && groups.none { it.message != null }) item { TvSearchLoading(scale) }
-                error?.let { message -> item {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                        Text(message, fontSize = (24 * scale).sp, color = Palette.danger)
-                        if (retry != null) TvSearchRetry(retry, scale)
-                    }
-                } }
+                error?.let { message -> item { TvLoadFailure(message, retry, scale) } }
                 groups.forEachIndexed { rowIndex, group -> item(key = group.id) {
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
                         Text(group.label,
                             Modifier.heightIn(min = 40.dp * scale), fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp,
                             letterSpacing = (-.3f * scale).sp, fontWeight = FontWeight.SemiBold)
                         group.message?.let { message ->
-                            if (group.failed) Column(verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                                Text(message, fontSize = (22 * scale).sp, color = Palette.danger)
-                                retry?.let { again -> TvSearchRetry(again, scale) }
-                            } else Text(message, fontSize = (22 * scale).sp, color = Palette.secondary)
+                            if (group.failed) TvLoadFailure(message, retry, scale)
+                            else Text(message, fontSize = (22 * scale).sp, color = Palette.secondary)
                         }
 
                         LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale), tvScale = scale) {
@@ -233,10 +227,8 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 }
                 if (!busy && term.isNotBlank() && error == null && !hasResults) item {
                     val copy = searchNoResultsCopy(searchRows, filters)
-                    if (searchFailed(searchRows)) Column(verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                        Text(copy, fontSize = (24 * scale).sp, color = Palette.danger)
-                        retry?.let { again -> TvSearchRetry(again, scale) }
-                    } else Text(copy, fontSize = (24 * scale).sp, color = Palette.secondary)
+                    if (searchFailed(searchRows)) TvLoadFailure(copy, retry, scale)
+                    else Text(copy, fontSize = (24 * scale).sp, color = Palette.secondary)
                 }
             }
         }
@@ -296,10 +288,4 @@ private fun TvSearchTermRow(term: String, scale: Float, requester: FocusRequeste
         Text(term, Modifier.readsInFull(focused), color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-}
-
-@Composable
-private fun TvSearchRetry(retry: () -> Unit, scale: Float) {
-    TvAction(Modifier.heightIn(min = 52.dp * scale).width(200.dp * scale), scale, primary = true,
-        activate = retry) { tint -> Text("Try again", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold) }
 }

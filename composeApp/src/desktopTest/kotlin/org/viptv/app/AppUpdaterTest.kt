@@ -398,30 +398,162 @@ class AppUpdaterTest {
             updater.state.value.status)
     }
 
-    @Test fun withoutTheInstallPermissionTheAppExplainsAndContinuesAfterTheViewerAllowsIt() = runTest {
-        val platform = downloaded(1301)
-        platform.installAllowed = false
+    private fun AppUpdater.step() = assertIs<UpdateStatus.NeedsSetting>(state.value.status)
+
+    private fun tvWithoutReopen(code: Long) = downloaded(code).apply { relaunchesAfterUpdate = false; reopenScreen = true }
+
+    private fun tvThatAsksFor(setting: UpdateSetting) = when (setting) {
+        UpdateSetting.InstallApps -> downloaded(1301).apply { installAllowed = false }
+        UpdateSetting.ReopenAfterUpdate -> tvWithoutReopen(1301)
+    }
+
+    private fun onEachStep(check: suspend TestScope.(UpdateSetting, FakeUpdatePlatform, AppUpdater) -> Unit) = runTest {
+        for (setting in UpdateSetting.entries) {
+            val platform = tvThatAsksFor(setting)
+            val updater = updater(platform)
+            updater.foreground(false); advanceUntilIdle()
+            updater.install(); runCurrent()
+            assertEquals(setting, updater.step().setting, "Shown in the frame of the Install press")
+            assertEquals(SettingAnswer.Asking, updater.step().answer)
+            check(setting, platform, updater)
+        }
+    }
+
+    @Test fun aSettingTurnedOnBehindASidePanelIsShownAtOnceAndContinuesOnceOnReturn() = onEachStep { setting, platform, updater ->
+        updater.openSettings(); updater.leftFront(); runCurrent()
+        assertEquals(SettingAnswer.Asking, updater.step().answer)
+        platform.setAllowed(setting, true); runCurrent()
+        assertEquals(SettingAnswer.Allowed, updater.step().answer, "The page beside the panel changes in the same moment")
+        advanceUntilIdle()
+        assertTrue(platform.installs.isEmpty(), "An install would restart the app over the open panel")
+        updater.returnedToFront(); updater.returnedToFront(); updater.foreground(false); advanceUntilIdle()
+        assertEquals(1, platform.installs.size, "$setting")
+    }
+
+    @Test fun aSettingTurnedOnWithoutAnyReportFromAndroidContinuesOnReturn() = onEachStep { setting, platform, updater ->
+        updater.openSettings(); updater.leftFront()
+        platform.setAllowed(setting, true, reported = false); runCurrent()
+        assertEquals(SettingAnswer.Asking, updater.step().answer)
+        updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size, "$setting")
+    }
+
+    @Test fun aSettingTurnedOnAfterLeavingWithoutOpenSettingsContinuesOnReturn() = onEachStep { setting, platform, updater ->
+        updater.leftFront()
+        platform.setAllowed(setting, true, reported = false)
+        updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size, "$setting: reached through the device's own settings")
+    }
+
+    @Test fun aSettingTurnedOnWhileTheAppIsInFrontContinuesWithoutLeaving() = onEachStep { setting, platform, updater ->
+        platform.setAllowed(setting, true); advanceUntilIdle()
+        assertEquals(1, platform.installs.size, "$setting")
+    }
+
+    @Test fun aSettingReportedOnlyAfterTheReturnStillContinuesOnce() = onEachStep { setting, platform, updater ->
+        if (setting == UpdateSetting.ReopenAfterUpdate) return@onEachStep
+        updater.openSettings(); updater.leftFront(); updater.returnedToFront(); runCurrent()
+        assertEquals(SettingAnswer.StillOff, updater.step().answer)
+        platform.setAllowed(setting, true); platform.setAllowed(setting, true); advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
+    }
+
+    @Test fun aStartUnderTheOpenPanelIsNotAReturn() = onEachStep { setting, platform, updater ->
+        updater.openSettings(); updater.leftFront()
+        platform.setAllowed(setting, true); runCurrent()
+        updater.foreground(false); advanceUntilIdle()
+        assertTrue(platform.installs.isEmpty(), "Android recreates the Activity while Settings covers it")
+        assertEquals(SettingAnswer.Allowed, updater.step().answer)
+    }
+
+    @Test fun aSettingTurnedOnAndOffAgainAsksAgain() = onEachStep { setting, platform, updater ->
+        updater.openSettings(); updater.leftFront()
+        platform.setAllowed(setting, true); runCurrent()
+        platform.setAllowed(setting, false); runCurrent()
+        assertEquals(SettingAnswer.Asking, updater.step().answer)
+        assertTrue(platform.installs.isEmpty())
+    }
+
+    @Test fun continueOnATurnedOnStepInstalls() = onEachStep { setting, platform, updater ->
+        updater.openSettings(); updater.leftFront()
+        platform.setAllowed(setting, true); runCurrent()
+        updater.install(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size, "$setting")
+    }
+
+    @Test fun theSettingIsWatchedOnlyWhileItsStepShows() = onEachStep { setting, platform, updater ->
+        assertEquals(setting, platform.watching)
+        updater.openSettings(); updater.leftFront(); runCurrent()
+        assertEquals(listOf(setting), platform.watched, "One watch for the whole step")
+        updater.dismissPendingInstall(); runCurrent()
+        assertNull(platform.watching, "Later ends the step")
+        platform.setAllowed(setting, true)
+        updater.returnedToFront(); advanceUntilIdle()
+        assertTrue(platform.installs.isEmpty(), "Later stays Later")
+        updater.install(); advanceUntilIdle()
+        assertNull(platform.watching)
+    }
+
+    @Test fun comingBackWithoutTheInstallPermissionSaysSo() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps)
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
         updater.install()
-        assertEquals(true, assertIs<UpdateStatus.NeedsPermission>(updater.state.value.status).settingsScreen)
-        assertTrue(platform.installs.isEmpty())
-        assertTrue(updater.openPermissionSettings())
-        updater.foreground(false)
-        assertIs<UpdateStatus.NeedsPermission>(updater.state.value.status, "Came back without allowing it")
-        platform.installAllowed = true
-        updater.foreground(false); advanceUntilIdle()
-        assertEquals(1, platform.installs.size, "Came back with it allowed: the install continues")
+        assertTrue(updater.step().settingsScreen)
+        updater.openSettings()
+        assertEquals(1, platform.permissionOpened)
+        updater.leftFront(); updater.returnedToFront()
+        assertEquals(SettingAnswer.StillOff, updater.step().answer)
+        updater.openSettings()
+        assertEquals(2, platform.permissionOpened, "Open settings opens it again")
+        platform.setAllowed(UpdateSetting.InstallApps, true); updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
     }
 
-    private fun tvWithoutReopen(code: Long) = downloaded(code).apply { relaunchesAfterUpdate = false; reopenScreen = true }
+    @Test fun comingBackWithoutTheReopenSettingContinuesTheUpdate() = runTest {
+        val platform = tvWithoutReopen(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); updater.openSettings()
+        assertEquals(1, platform.reopenOpened)
+        assertTrue(platform.reopenStepDone)
+        updater.leftFront(); updater.returnedToFront()
+        assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
+    }
+
+    @Test fun leavingTheReopenStepWithoutOpeningSettingsKeepsItAsking() = runTest {
+        val platform = tvWithoutReopen(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install()
+        updater.leftFront(); updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(SettingAnswer.Asking, updater.step().answer)
+        assertFalse(platform.reopenStepDone)
+        assertTrue(platform.installs.isEmpty())
+    }
+
+    @Test fun withoutASettingsScreenTryAgainSaysTheSettingIsStillOff() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps).apply { permissionScreen = false }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install()
+        assertFalse(updater.step().settingsScreen)
+        updater.openSettings()
+        assertEquals(0, platform.permissionOpened)
+        assertEquals(SettingAnswer.StillOff, updater.step().answer)
+        updater.leftFront()
+        platform.setAllowed(UpdateSetting.InstallApps, true, reported = false)
+        updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size, "The page promises to continue by itself")
+    }
 
     @Test fun aTvThatCannotReopenItselfAsksOnceThenSkipInstallsInTheSameFrame() = runTest {
         val platform = tvWithoutReopen(1301)
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
         updater.install()
-        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status, "Shown in the frame of the Install press")
         assertTrue(showUpdatingScreen(updater.state.value.status))
         assertTrue(platform.installs.isEmpty())
         updater.skipReopen()
@@ -434,45 +566,11 @@ class AppUpdaterTest {
         assertIs<UpdateStatus.Installing>(updater.state.value.status, "Never asked twice")
     }
 
-    @Test fun openSettingsContinuesTheInstallOnReturnAllowedOrNot() = runTest {
-        val platform = tvWithoutReopen(1301)
-        val updater = updater(platform)
-        updater.foreground(false); advanceUntilIdle()
-        updater.install()
-        updater.openReopenSettings()
-        assertEquals(1, platform.reopenOpened)
-        assertTrue(platform.reopenStepDone)
-        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status, "Waits in the system screen")
-        assertTrue(platform.installs.isEmpty())
-        platform.relaunchesAfterUpdate = true
-        updater.foreground(false); advanceUntilIdle()
-        assertEquals(1, platform.installs.size, "Came back: the install continues without another press")
-    }
-
-    @Test fun aTranslucentSettingsPanelContinuesTheInstallWhenTheAppResumes() = runTest {
-        val platform = tvWithoutReopen(1301).apply { installAllowed = false }
-        val updater = updater(platform)
-        updater.foreground(false); advanceUntilIdle()
-        updater.install(); updater.openPermissionSettings()
-        updater.returnedFromSettings()
-        assertIs<UpdateStatus.NeedsPermission>(updater.state.value.status, "Not allowed yet")
-        platform.installAllowed = true
-        updater.returnedFromSettings()
-        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status)
-        updater.returnedFromSettings()
-        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status, "Nothing opened yet: the step stays")
-        updater.openReopenSettings()
-        updater.returnedFromSettings()
-        assertIs<UpdateStatus.Installing>(updater.state.value.status)
-        advanceUntilIdle()
-        assertEquals(1, platform.installs.size)
-    }
-
     @Test fun aSettingsScreenThatDoesNotOpenInstallsAtOnce() = runTest {
         val platform = tvWithoutReopen(1301).apply { reopenScreenOpens = false }
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
-        updater.install(); updater.openReopenSettings()
+        updater.install(); updater.openSettings()
         assertIs<UpdateStatus.Installing>(updater.state.value.status)
     }
 
@@ -487,20 +585,23 @@ class AppUpdaterTest {
         assertFalse(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
         assertFalse(platform.reopenStepDone)
         updater.install()
-        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status)
+        assertEquals(UpdateSetting.ReopenAfterUpdate, updater.step().setting)
     }
 
     @Test fun theReopenStepFollowsTheInstallPermission() = runTest {
         val platform = tvWithoutReopen(1301).apply { installAllowed = false }
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
-        updater.install()
-        assertIs<UpdateStatus.NeedsPermission>(updater.state.value.status)
-        updater.openPermissionSettings()
-        platform.installAllowed = true
-        updater.foreground(false); advanceUntilIdle()
-        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status)
-        assertTrue(platform.installs.isEmpty())
+        updater.install(); updater.openSettings(); updater.leftFront(); runCurrent()
+        platform.setAllowed(UpdateSetting.InstallApps, true); runCurrent()
+        updater.returnedToFront(); runCurrent()
+        assertEquals(UpdateSetting.ReopenAfterUpdate, updater.step().setting)
+        assertEquals(SettingAnswer.Asking, updater.step().answer)
+        assertEquals(UpdateSetting.ReopenAfterUpdate, platform.watching)
+        updater.returnedToFront()
+        assertEquals(SettingAnswer.Asking, updater.step().answer, "Nothing opened yet: the step stays")
+        updater.openSettings(); updater.leftFront(); updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
     }
 
     @Test fun theReopenStepIsNeverShownWhereItIsNotNeededOrDuringPlayback() = runTest {
@@ -522,6 +623,12 @@ class AppUpdaterTest {
         assertFalse(platform.reopenStepDone)
         updater.install()
         assertIs<UpdateStatus.Installing>(updater.state.value.status, "Not asked over the player")
+    }
+
+    @Test fun thePlayerTakesAnySettingsStepAway() = onEachStep { _, platform, updater ->
+        updater.playingChanged(true); runCurrent()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertNull(platform.watching)
     }
 
     @Test fun theUpdatingScreenCoversTheAppWhileTheSessionWritesThenWaitsForAndroid() = runTest {
@@ -873,5 +980,269 @@ class AppUpdaterTest {
         platform.reopenRoute = SavedReopenRoute(1301, "settings")
         assertNull(updater(platform).takeReopenRoute(), "The old version never reopens the saved screen")
         assertNull(platform.reopenRoute)
+    }
+
+    private enum class Busy { Writing, Committed, Confirming, InstallStep, ReopenStep }
+
+    private fun onEveryBusyInstall(check: suspend TestScope.(Busy, FakeUpdatePlatform, AppUpdater) -> Unit) = runTest {
+        for (busy in Busy.entries) {
+            val platform = when (busy) {
+                Busy.InstallStep -> tvThatAsksFor(UpdateSetting.InstallApps)
+                Busy.ReopenStep -> tvThatAsksFor(UpdateSetting.ReopenAfterUpdate)
+                else -> downloaded(1301)
+            }
+            if (busy == Busy.Writing) platform.installGate = CompletableDeferred()
+            val updater = updater(platform)
+            updater.foreground(false); advanceUntilIdle()
+            updater.install(); advanceUntilIdle()
+            if (busy == Busy.Confirming) platform.askConfirmation()
+            check(busy, platform, updater)
+        }
+    }
+
+    private fun FakeUpdatePlatform.publish(code: Long) { feed = feedJson(code); now += hour }
+
+    private fun assertUntouched(busy: Busy, before: UpdateStatus, platform: FakeUpdatePlatform, updater: AppUpdater) {
+        assertEquals(before, updater.state.value.status, "$busy keeps its screen")
+        assertTrue(1301L in platform.verified, "$busy keeps its file")
+    }
+
+    @Test fun aNewerBuildNeverTakesTheScreenOrTheFileOfAnInstall() = onEveryBusyInstall { busy, platform, updater ->
+        val before = updater.state.value.status
+        val triggers = listOf<Pair<String, () -> Unit>>("hourly" to { updater.playingChanged(false) },
+            "connection" to updater::connectionChanged, "by hand" to updater::checkNow)
+        for ((_, trigger) in triggers) {
+            platform.publish(1302)
+            trigger(); advanceUntilIdle()
+            assertUntouched(busy, before, platform, updater)
+        }
+        if (busy != Busy.Confirming) {
+            platform.publish(1302)
+            updater.foreground(false); advanceUntilIdle()
+            assertUntouched(busy, before, platform, updater)
+        }
+    }
+
+    @Test fun aServerThatTakesTheBuildBackLeavesTheInstallAlone() = onEveryBusyInstall { busy, platform, updater ->
+        val before = updater.state.value.status
+        platform.publish(1300)
+        updater.connectionChanged(); advanceUntilIdle()
+        assertUntouched(busy, before, platform, updater)
+    }
+
+    @Test fun aLostSessionLeavesTheInstallAlone() = runTest {
+        val platform = downloaded(1301).apply { installGate = CompletableDeferred() }
+        var origin: String? = "https://viptv.example"
+        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        val before = updater.state.value.status
+        origin = null
+        updater.connectionChanged(); advanceUntilIdle()
+        assertUntouched(Busy.Writing, before, platform, updater)
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        assertEquals(UpdateStatus.NoServer, updater.state.value.status, "Dropped once the install is over")
+        assertTrue(platform.verified.isEmpty())
+    }
+
+    @Test fun aCheckThatWasRunningWhenTheInstallStartedLeavesItAlone() = runTest {
+        val platform = downloaded(1301).apply { installGate = CompletableDeferred() }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        platform.publish(1302)
+        platform.fetchGate = CompletableDeferred()
+        updater.foreground(false); runCurrent()
+        updater.install(); advanceUntilIdle()
+        val before = updater.state.value.status
+        platform.fetchGate!!.complete(Unit); advanceUntilIdle()
+        assertUntouched(Busy.Writing, before, platform, updater)
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        assertEquals(1302, assertIs<UpdateStatus.Available>(updater.state.value.status).feed.versionCode)
+    }
+
+    @Test fun theNewerBuildIsOfferedAtOnceWhenTheInstallEnds() = onEveryBusyInstall { busy, platform, updater ->
+        platform.publish(1302)
+        updater.connectionChanged(); advanceUntilIdle()
+        assertEquals(1301, (updater.state.value.status as? UpdateStatus.Installing)?.feed?.versionCode ?: updater.step().feed.versionCode)
+        when (busy) {
+            Busy.Writing, Busy.Committed -> platform.installResult!!(InstallResult.Failed)
+            Busy.Confirming -> platform.installResult!!(InstallResult.Cancelled)
+            Busy.InstallStep, Busy.ReopenStep -> updater.later()
+        }
+        advanceUntilIdle()
+        val offered = assertIs<UpdateStatus.Available>(updater.state.value.status, "$busy")
+        assertEquals(1302, offered.feed.versionCode)
+        assertTrue(showUpdatePrompt(offered, true, updater.state.value.snoozed), "$busy: Later was for the older build")
+        assertFalse(1301L in platform.verified, "The older file goes with the offer")
+    }
+
+    @Test fun theNewerBuildIsOfferedRightAfterTheInstallRestartedTheApp() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.publish(1302)
+        updater.connectionChanged(); advanceUntilIdle()
+        platform.installedVersionCode = 1301
+        val updated = updater(platform)
+        updated.connectionChanged(); advanceUntilIdle()
+        assertEquals(1302, assertIs<UpdateStatus.Available>(updated.state.value.status).feed.versionCode)
+    }
+
+    @Test fun anInstallWithNothingNewerEndsAsBefore() = onEveryBusyInstall { busy, platform, updater ->
+        val fetched = platform.fetched.size
+        if (busy == Busy.InstallStep || busy == Busy.ReopenStep) updater.later() else platform.installResult!!(InstallResult.Cancelled)
+        advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status, "$busy")
+        assertEquals(fetched, platform.fetched.size, "No check was put off, so none runs")
+    }
+
+    @Test fun aColdStartKeepsTheVerifiedDownload() = runTest {
+        val platform = downloaded(1301)
+        var origin: String? = null
+        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        updater.playingChanged(false); advanceUntilIdle()
+        origin = "https://viptv.example"
+        updater.connectionChanged(); advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status, "The session is restored after the first frame")
+    }
+
+    private fun TestScope.closedByAndroidInSettings(platform: FakeUpdatePlatform, settingsScreen: Boolean = true) {
+        platform.permissionScreen = settingsScreen
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        if (settingsScreen) updater.openSettings()
+        updater.leftFront()
+        platform.setAllowed(UpdateSetting.InstallApps, true, reported = false)
+    }
+
+    private fun TestScope.startedAgain(platform: FakeUpdatePlatform, focused: Boolean = true, playing: Boolean = false,
+        server: String = "https://viptv.example"): AppUpdater {
+        var origin: String? = null
+        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        updater.leftFront()
+        updater.playingChanged(false); advanceUntilIdle()
+        if (focused) updater.returnedToFront()
+        if (playing) updater.playingChanged(true)
+        origin = server
+        updater.connectionChanged(); advanceUntilIdle()
+        return updater
+    }
+
+    private fun assertOfferedOnly(platform: FakeUpdatePlatform, updater: AppUpdater, installs: Int = 0, why: String) {
+        assertEquals(installs, platform.installs.size, why)
+        val ready = assertIs<UpdateStatus.Ready>(updater.state.value.status, why)
+        assertTrue(showUpdatePrompt(ready, true, updater.state.value.snoozed), why)
+    }
+
+    @Test fun theInstallContinuesOnceAfterAndroidClosedTheAppInSettings() = runTest {
+        for (settingsScreen in listOf(true, false)) {
+            val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+            closedByAndroidInSettings(platform, settingsScreen)
+            platform.now += 10 * 60_000L
+            platform.feed = feedJson(1302)
+            val updater = startedAgain(platform)
+            assertEquals(1301, assertIs<UpdateStatus.Installing>(updater.state.value.status).feed.versionCode)
+            assertEquals(1, platform.installs.size, "settings screen: $settingsScreen")
+            assertEquals(0, platform.downloads, "From the file on disk")
+            platform.feed = feedJson(1301)
+            assertOfferedOnly(platform, startedAgain(platform), installs = 1, why = "A second start only offers it")
+        }
+    }
+
+    @Test fun anInstallContinuedUnderAnOpenPanelWaitsForTheViewer() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(platform)
+        val updater = startedAgain(platform, focused = false)
+        assertEquals(SettingAnswer.Allowed, updater.step().answer, "Turned on")
+        assertTrue(platform.installs.isEmpty())
+        assertOfferedOnly(platform, startedAgain(platform), why = "Closed again before the return: not a second time")
+        updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
+    }
+
+    @Test fun anInstallIsNotContinuedLateElsewhereOrWithoutTheSetting() = runTest {
+        val changes = mapOf<String, (FakeUpdatePlatform) -> Unit>(
+            "too late" to { it.now += 10 * 60_000L + 1 },
+            "the clock went back" to { it.now -= 1 },
+            "still off" to { it.setAllowed(UpdateSetting.InstallApps, false, reported = false) },
+        )
+        for ((why, change) in changes) {
+            val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+            closedByAndroidInSettings(platform)
+            change(platform)
+            assertOfferedOnly(platform, startedAgain(platform), why = why)
+        }
+        val elsewhere = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(elsewhere)
+        assertOfferedOnly(elsewhere, startedAgain(elsewhere, server = "https://other.example"), why = "another server")
+        val updated = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(updated)
+        updated.installedVersionCode = 1301
+        assertEquals(UpdateStatus.UpToDate, startedAgain(updated).state.value.status)
+        assertTrue(updated.installs.isEmpty())
+    }
+
+    @Test fun aContinuedInstallThatFailsSaysSo() = runTest {
+        val platform = FakeUpdatePlatform(splitFeedJson(1301)).apply {
+            supportedAbis = listOf("arm64-v8a"); verified += 1301; installAllowed = false
+        }
+        closedByAndroidInSettings(platform)
+        val updater = startedAgain(platform)
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        val failed = assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        assertTrue(failed.installAttempt)
+        assertEquals(arm64Sha, failed.feed?.sha256)
+    }
+
+    @Test fun anInstallPutOffAfterTheReturnIsNotContinued() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        updater.openSettings(); updater.leftFront()
+        updater.returnedToFront()
+        updater.later(); advanceUntilIdle()
+        platform.setAllowed(UpdateSetting.InstallApps, true, reported = false)
+        assertOfferedOnly(platform, startedAgain(platform), why = "Later was the last answer")
+    }
+
+    @Test fun anInstallIsNeverContinuedOverThePlayer() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(platform)
+        val updater = startedAgain(platform, playing = true)
+        assertTrue(platform.installs.isEmpty())
+        updater.playingChanged(false); advanceUntilIdle()
+        assertOfferedOnly(platform, updater, why = "Offered when the player closes")
+    }
+
+    @Test fun aPlayerThatOpensStopsAnInstallThatIsStillWriting() = runTest {
+        val platform = downloaded(1301).apply { installGate = CompletableDeferred() }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        updater.playingChanged(true); advanceUntilIdle()
+        assertTrue(platform.installCancelled)
+        assertOfferedOnly(platform, updater, installs = 1, why = "Ready after playback")
+        updater.install(); advanceUntilIdle()
+        updater.foreground(playing = true); advanceUntilIdle()
+        assertIs<UpdateStatus.Installing>(updater.state.value.status, "An install chosen over the player goes on")
+    }
+
+    @Test fun aFailedInstallKeepsItsMessageWhenTheCheckFindsNothingNewer() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.now += hour
+        updater.connectionChanged(); advanceUntilIdle()
+        val fetched = platform.fetched.size
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        assertEquals(fetched + 1, platform.fetched.size, "The check that was put off")
+        assertTrue(assertIs<UpdateStatus.Failed>(updater.state.value.status).installAttempt)
+        platform.fetchFails = true
+        updater.checkNow(); advanceUntilIdle()
+        assertTrue(assertIs<UpdateStatus.Failed>(updater.state.value.status).installAttempt)
     }
 }

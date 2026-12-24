@@ -28,6 +28,8 @@ import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PageStateLayout
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFailureMessage
+import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvTabPage
@@ -161,8 +163,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             else if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             error?.let { message ->
                 item {
-                    if (pageState == ListPageState.Failed) TvCalendarFailure(message, retry, scale)
-                    else Text(message, color = Palette.danger)
+                    if (pageState == ListPageState.Failed) TvLoadFailure(message, retry, scale, title = CALENDAR_FAILED_TITLE)
+                    else TvFailureMessage(message, scale)
                 }
             }
             if (pageState == ListPageState.Empty) item(key = "empty") {
@@ -175,18 +177,6 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             TvCalendarPreview(entry, actions[entry.id] ?: releaseAction, scale, preview, selectedRow, date, { choose(entry) },
                 if(releaseAction!=null&&watchRelease!=null){{ _: Card -> watchRelease(entry) }}else watch,contentY)
         }
-        }
-    }
-}
-
-@Composable
-private fun TvCalendarFailure(reason: String, retry: () -> Unit, scale: Float) {
-    Column(verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-        Text(CALENDAR_FAILED_TITLE, fontSize = (32 * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        Text(reason, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
-        TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale, primary = true, activate = retry,
-            contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
-            Text(CALENDAR_RETRY, color = it, fontSize = (24 * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 }
