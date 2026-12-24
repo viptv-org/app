@@ -64,7 +64,9 @@ internal fun entry(card: Card, watched: Long, status: ContinuationStatus = if (c
 
 internal class WatchNextFixture : AutoCloseable {
     val provider: FakeTvProvider = Robolectric.setupContentProvider(FakeTvProvider::class.java, "android.media.tv")
-    val shelf = WatchNextShelf(RuntimeEnvironment.getApplication()) { id ->
+    @Volatile var time = WATCHED_AT + 1_000_000
+    val jobs = WatchNextJobs(RuntimeEnvironment.getApplication()) { time }
+    val shelf = WatchNextShelf(RuntimeEnvironment.getApplication(), { time }, jobs::follow) { id ->
         Intent(AndroidWatchNext.ACTION_OPEN).setClassName(RuntimeEnvironment.getApplication(), "org.viptv.experiment.MainActivity").putExtra("id", id)
     }
     val lists = ConcurrentHashMap<String, List<ContinuationEntry>>()

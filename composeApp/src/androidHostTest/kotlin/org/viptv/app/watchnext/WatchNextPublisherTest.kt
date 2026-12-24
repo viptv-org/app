@@ -193,6 +193,31 @@ class WatchNextPublisherTest {
         shows("New", "Film")
     }
 
+    private suspend fun removedByTheCheckBehindTheApp() {
+        following(entry(movie("Film"), 20))
+        tv.controller.inFront.value = false
+        tv.shelf.settle(tv.shelf.memory(), RowAnswer.Clear)
+        assertHolds(100.milliseconds, "nothing is shown while the app is behind") { tv.provider.all().isEmpty() }
+    }
+
+    @Test fun aRowTheCheckRemovedIsBackOnceTheAppReturnsAndHasAskedWhatChanged() = runBlocking {
+        removedByTheCheckBehindTheApp()
+        val asked = CompletableDeferred<Unit>()
+        tv.controller.quietJob = tv.scope.launch { asked.await() }
+        tv.controller.inFront.value = true
+        assertHolds(150.milliseconds, "the server is asked first") { tv.provider.all().isEmpty() }
+        asked.complete(Unit)
+        shows("Film")
+    }
+
+    @Test fun aRowTheCheckRemovedStaysAwayWhenTheProfileIsAKidsProfileNow() = runBlocking {
+        removedByTheCheckBehindTheApp()
+        val reads = tv.reads.size
+        tv.controller.quietJob = tv.scope.launch { tv.show(tv.signedIn(kids = true)) }
+        tv.controller.inFront.value = true
+        assertHolds(300.milliseconds, "an empty row") { tv.provider.all().isEmpty() && tv.reads.size == reads }
+    }
+
     @Test fun aFailedReadIsTriedAgain() = runBlocking {
         tv.down = true
         tv.lists("1", entry(movie("Film"), 20))

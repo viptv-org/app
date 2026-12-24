@@ -17,8 +17,6 @@ import org.junit.Rule
 import org.viptv.app.components.LocalBarsFadeContent
 import org.viptv.app.features.settings.AccountDevicesScreen
 import org.viptv.app.features.settings.DeviceCommands
-import org.viptv.app.features.settings.AddonSettings
-import org.viptv.app.features.settings.PhoneSettings
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.XtreamConnectionsSettings
 import org.viptv.app.theme.Palette
@@ -53,8 +51,8 @@ class SettingsPageTitleTest {
         }
 
     private val pages: List<Pair<String, @Composable () -> Unit>> = listOf(
-        "Settings" to { PhoneSettings(null, 0, true, null, {}, {}, {}, back = {}) },
-        "Add-ons" to { AddonSettings(true, emptyList(), emptySet(), false, null, null, { _ -> }, { _, _ -> }, { _ -> }, back = {}) },
+        "Settings" to { PhoneSettingsFixture(null, 0, true, null, {}, {}, {}, back = {}) },
+        "Add-ons" to { AddonSettingsFixture(true, emptyList(), emptySet(), false, null, null, { _ -> }, { _, _ -> }, { _ -> }, back = {}) },
         "Xtream connections" to { XtreamConnectionsSettings(null, null, false, null, null, true, null,
             compact = true, back = {}, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
             replacePassword = { _, _ -> }, sync = { _ -> }, setDefault = { _ -> }, remove = { _ -> }) },
@@ -110,7 +108,7 @@ class SettingsPageTitleTest {
 
     @Test fun scrolledSettingsListFadesRowsUnderThePinnedHeader() {
         val scene = scene(390, 480) {
-            PhoneSettings(null, 0, true, null, profiles = {}, addons = {}, leave = {}, back = {},
+            PhoneSettingsFixture(null, 0, true, null, profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
                 deleteAccount = {}, profilePage = {},

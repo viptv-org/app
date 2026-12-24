@@ -24,7 +24,7 @@ class AccountBrowserUiTest {
         val address = "https://example.test:18457/"
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvSettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
+                TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
                     initialSection = TvSettingsSection.Account, account = TvAccountInfo("Fixture", "fixture", "member"),
                     accountDashboard = { attempts++; throw LocalFailure("No browser") }, dashboardAddress = address)
             } }

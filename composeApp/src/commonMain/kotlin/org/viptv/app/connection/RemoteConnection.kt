@@ -125,6 +125,8 @@ open class RemoteConnection(
         accountOwner = role == "owner"
     }
     internal val origin = validatedRemoteOrigin(rawOrigin).also(ViptvClientIdentity::registerServer)
+    internal var server = ServerIdentity.of(origin)
+        private set
     private val client = client ?: platformClient()
     private var csrf: String? = null
     private var accessToken: String? = null
@@ -369,6 +371,7 @@ open class RemoteConnection(
             originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
+            server = ServerIdentity.of(origin, value["server_id"]?.jsonPrimitive?.contentOrNull)
             val identity = value.getValue("identity").jsonObject
             csrf = identity["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
             val capabilities = (identity["account_capabilities"] as? JsonObject)
@@ -443,6 +446,7 @@ open class RemoteConnection(
             originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
+            server = ServerIdentity.of(origin, value["server_id"]?.jsonPrimitive?.contentOrNull)
             val identity = value.getValue("identity").jsonObject
             csrf = identity["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
             val capabilities = value["capabilities"] as? JsonObject ?: identity["capabilities"] as? JsonObject
@@ -544,6 +548,8 @@ open class RemoteConnection(
     suspend fun call(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement {
         return decode(authenticatedResponse(path, method, body))
     }
+
+    internal suspend fun homeScreenRow(question: JsonObject): JsonElement = requestJson("/api/v4/home-screen", HttpMethod.Post, question)
 
     internal suspend fun identityCall(): JsonObject {
         val accessEpoch = accountAccessEpoch

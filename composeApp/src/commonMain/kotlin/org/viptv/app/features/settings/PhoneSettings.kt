@@ -1,6 +1,5 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -23,12 +22,12 @@ import org.viptv.app.components.IconButton
 
 @Composable
 internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, notice: String?,
-    profiles: () -> Unit, addons: () -> Unit, leave: () -> Unit, back: () -> Unit, account: (() -> Unit)? = null, devices: (() -> Unit)? = null, stremioImport: (() -> Unit)? = null, preferences: ((String) -> Unit)? = null, parental: (() -> Unit)? = null, information: ((String) -> Unit)? = null, addDevice: (() -> Unit)? = null,
-    householdPin: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null, deleteAccount: (() -> Unit)? = null,
-    profilePage: (() -> Unit)? = null, gateways: (() -> Unit)? = null,
-    vodMatches: (() -> Unit)? = null, downloads: (() -> Unit)? = null, watchOnTv: Boolean = false, watchOnTvValue: String = "Off", openWatchOnTv: (() -> Unit)? = null,
-    listState: LazyListState = rememberPageListState(), accountNote: String? = null, display: (() -> Unit)? = null,
-    changeServer: (() -> Unit)? = null) {
+    profiles: () -> Unit, addons: () -> Unit, leave: () -> Unit, back: () -> Unit, account: (() -> Unit)?, devices: (() -> Unit)?, stremioImport: (() -> Unit)?, preferences: ((String) -> Unit)?, parental: (() -> Unit)?, information: ((String) -> Unit)?, addDevice: (() -> Unit)?,
+    householdPin: (() -> Unit)?, sourceIntegrations: (() -> Unit)?, deleteAccount: (() -> Unit)?,
+    profilePage: (() -> Unit)?, gateways: (() -> Unit)?,
+    vodMatches: (() -> Unit)?, downloads: (() -> Unit)?, watchOnTv: Boolean, watchOnTvValue: String, openWatchOnTv: (() -> Unit)?,
+    listState: LazyListState, accountNote: String?, display: (() -> Unit)?,
+    changeServer: (() -> Unit)?) {
     val available = availableRows(parental != null, stremioImport != null, preferences != null, account != null,
         devices != null, addDevice != null, information = information != null,
         householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,

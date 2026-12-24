@@ -48,8 +48,8 @@ class TvXtreamConnectionsFocusTest {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, null,
                 television = true, initialSection = "Source integrations", tvPreferences = TvSettingsPreferences(), changeTvPreferences = { _, _ -> },
                 sourceIntegrations = { first, sidebar, scale ->
-                    TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _, _ -> }, {}, scale, first, sidebar,
-                        null, true, connections, 1L, null, true, "", { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> },
+                    TvSourceIntegrations(SourceIntegrationSnapshot(), true, false, null, {}, { _, _, _ -> }, {}, scale, first, sidebar,
+                        null, true, true, connections, null, 1L, null, true, "", { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> },
                         { synced += it }, {}, { defaulted += it }, { removed += it })
                 })
         }

@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvReplacedByAnswer
 import org.viptv.app.connection.AccountSecurity
 import org.viptv.app.state.allowNewAccountsOffNote
 import org.viptv.app.state.allowNewAccountsOnNote
@@ -27,7 +28,7 @@ private fun onOff(value: Boolean) = if (value) "On" else "Off"
 @Composable
 internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Float, initial: FocusRequester,
     sidebar: FocusRequester, leave: () -> Unit, openDashboard: (() -> Unit)?, openDevices: (() -> Unit)? = null,
-    busy: Boolean = false, error: String? = null, retry: (() -> Unit)? = null) {
+    busy: Boolean = false, error: String? = null, retry: (() -> Unit)? = null, onReplaced: (Boolean) -> Unit) {
     val missing = !local && info == null && retry != null
     val openDevicesOrDashboard = openDevices ?: openDashboard
     val devicesFirst = !local && info != null && openDevicesOrDashboard != null
@@ -65,7 +66,7 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
         }
         if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, color = Palette.danger)
-        if (!local && retry != null && (missing || error != null)) {
+        if (!local && retry != null && (missing || error != null)) TvReplacedByAnswer(onReplaced, 8.dp * scale) {
             TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
                 requester = if (retryFirst) initial else null, enabled = !busy, keepFocus = true, activate = retry) {
                 Text(if (busy) "Loading account…" else "Retry account",

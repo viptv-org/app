@@ -32,6 +32,7 @@ internal fun ApplicationController.startDownloads() {
     engine.languages = { profile -> mutable.value.takeIf { it.selectedProfile == profile }?.preferences?.let { DownloadLanguages(it.preferences) } }
     engine.viewer = { mutable.value.currentProfile?.id ?: mutable.value.selectedProfile }
     scope.launch { mutable.map { it.currentProfile?.id ?: it.selectedProfile }.distinctUntilChanged().collect { engine.viewerChanged() } }
+    scope.launch { mutable.map { downloadOwners(it.profiles, it.profileManagement, it.localMode) }.distinctUntilChanged().collect(engine::know) }
     scope.launch { watchDownloadLimits() }
     scope.launch { mutable.map { it.selectedProfile to it.preferences?.preferences }.distinctUntilChanged().collect { engine.wakeUp() } }
     scope.launch {
@@ -75,6 +76,18 @@ internal fun ApplicationController.startDownloads() {
     }
 }
 
+private fun downloadOwners(profiles: List<Profile>, management: ProfileManagement?, onDevice: Boolean): Map<String, DownloadOwner> =
+    profiles.associate { profile ->
+        profile.id to DownloadOwner(profile.name, if (onDevice) false else management?.profiles?.find { it.id == profile.id }?.kids)
+    }
+
+internal fun ApplicationController.openDownloads(server: ServerIdentity, value: Bootstrap) {
+    downloadEngine?.open(server, downloadOwners(value.profiles, value.profileManagement, onDevice = local != null))
+}
+
+internal fun ApplicationController.downloadServer(): RemoteConnection? =
+    connection?.takeIf { downloadEngine?.serves(it.server) == true }
+
 private fun ApplicationController.confirmServer(engine: DownloadEngine, state: ApplicationState) {
     if (engine.network.value == DownloadNetwork.None || engine.validated.value || engine.serverAnswered.value) return
     if (state.backendUnreachableSince != null || serverCheck?.isActive == true) return
@@ -87,9 +100,17 @@ internal fun ApplicationController.checkServer() {
     serverCheck = scope.launch { remote.probeHealth(healthProbeTimeoutMillis) }
 }
 
-internal fun ApplicationController.offlineAtStart(): Boolean {
-    val engine = downloadEngine ?: return false
-    return engine.network.value == DownloadNetwork.None && engine.holdsDownloads
+internal fun ApplicationController.networkMissing(): Boolean = downloadEngine?.network?.value == DownloadNetwork.None
+
+internal suspend fun ApplicationController.offlineViewer(): Profile? {
+    val engine = downloadEngine ?: return null
+    return try {
+        val saved = sessionStore.savedConnection() as? SavedConnection.Remote ?: return null
+        savedServer = saved.session.origin
+        engine.open(ServerIdentity.of(saved.session.origin))
+        readLastProfile()?.takeIf { engine.holdsDownloads(it.id) }
+    } catch (error: CancellationException) { throw error }
+    catch (_: Exception) { null }
 }
 
 fun ApplicationController.downloadTitle(card: Card, source: SourceCandidate? = null) {
@@ -124,7 +145,7 @@ private fun downloadedSourcesFor(engine: DownloadEngine, state: ApplicationState
     val title = state.sourceTitle ?: return emptyMap()
     val profile = state.selectedProfile ?: return emptyMap()
     if (state.sources.isEmpty()) return emptyMap()
-    val records = listOfNotNull(engine.record(downloadId(profile, title)), state.pickerDownload?.let(engine::record)).distinctBy { it.id }
+    val records = listOfNotNull(engine.recordOf(profile, title), state.pickerDownload?.let(engine::record)).distinctBy { it.id }
     val local = records.filter { it.state == DownloadState.Completed }.mapNotNull { record ->
         state.sources.firstOrNull { it.id == record.localSource().id }?.let { it.id to record.id }
     }
@@ -163,7 +184,7 @@ internal fun ApplicationController.cancelDownloadGrace() {
 internal fun ApplicationController.completedDownloadFor(card: Card): String? {
     val engine = downloadEngine ?: return null
     val profile = mutable.value.selectedProfile ?: mutable.value.playback?.profileId ?: return null
-    return engine.record(downloadId(profile, card))?.takeIf { it.state == DownloadState.Completed }?.id
+    return engine.recordOf(profile, card)?.takeIf { it.state == DownloadState.Completed }?.id
 }
 
 internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
@@ -173,7 +194,7 @@ internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
     val profile = state.selectedProfile ?: return
     downloadBlockReason(source)?.let { reason -> updateState { it.copy(notice = AppNotice(reason)) }; return }
     if (source.id in state.downloadedSources) return
-    val existing = engine.record(downloadId(profile, card))
+    val existing = engine.recordOf(profile, card)
     if (existing != null) engine.replaceSource(existing.id, source) else downloadTitle(card, source)
     backSources()
 }
@@ -336,7 +357,7 @@ internal fun ApplicationController.endDownloadPlayback(input: PlaybackInput?) {
 internal fun ApplicationController.storeDownloadSubtitle(input: PlaybackInput, card: Card, subtitleId: String, content: ByteArray) {
     val engine = downloadEngine ?: return
     val profile = input.profileId ?: return
-    val record = engine.record(downloadId(profile, card)) ?: return
+    val record = engine.recordOf(profile, card) ?: return
     val subtitle = input.providerSubtitles.value.firstOrNull { it.id == subtitleId } ?: return
     if (content.isNotEmpty()) engine.storeSubtitle(record.id, subtitle, content)
 }
@@ -361,7 +382,7 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
 internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
     val engine = downloadEngine ?: return
     val profile = input.profileId ?: return
-    val record = engine.record(downloadId(profile, card))?.takeIf { it.state == DownloadState.Completed }
+    val record = engine.recordOf(profile, card)?.takeIf { it.state == DownloadState.Completed }
     val duration = durationMillis ?: record?.durationMillis
     val watched = playbackProgressState(positionMillis, duration, ended = completed) is PlaybackProgressState.Finished
     record?.let { engine.played(it.id, positionMillis, duration, watched) }
@@ -478,7 +499,7 @@ internal suspend fun ApplicationController.syncOfflineProgress() {
     val engine = downloadEngine ?: return
     if (serverOffline()) return
     offlineProgressGate.withLock {
-        val remote = connection ?: return
+        val remote = downloadServer() ?: return
         val profile = mutable.value.selectedProfile ?: return
         for (pending in engine.pendingProgress().filter { it.profileId == profile }.sortedBy { it.atMillis }) {
             try { progressGate.withLock { if (pending in engine.pendingProgress()) sendQueuedProgress(remote, engine, pending) } }
@@ -558,13 +579,13 @@ private fun ApplicationController.seriesTitleFor(card: Card): String? {
 internal fun ApplicationController.seriesCardFor(card: Card): Card {
     val parent = requireNotNull(card.parent_identity)
     mutable.value.detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.let { return it }
-    val title = downloadEngine?.record(downloadId(mutable.value.selectedProfile.orEmpty(), card))?.seriesTitle ?: card.title
+    val title = downloadEngine?.recordOf(mutable.value.selectedProfile.orEmpty(), card)?.seriesTitle ?: card.title
     return Card(parent, provider_id = card.provider_id, title = title, badges = emptyList(), metadata_origin = card.metadata_origin)
 }
 
 internal class RemoteDownloadResolver(private val controller: ApplicationController) : DownloadResolver {
     override fun accepts(profileId: String): Boolean =
-        controller.connection != null && controller.mutable.value.selectedProfile == profileId
+        controller.downloadServer() != null && controller.mutable.value.selectedProfile == profileId
 
     override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
         val remote = controller.connection ?: throw IllegalStateException("offline")
@@ -625,7 +646,7 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
 
 internal class RemoteDownloadSubtitles(private val controller: ApplicationController) : DownloadSubtitleFetcher {
     override fun accepts(profileId: String): Boolean =
-        controller.connection != null && controller.mutable.value.let { it.selectedProfile == profileId && it.preferences != null }
+        controller.downloadServer() != null && controller.mutable.value.let { it.selectedProfile == profileId && it.preferences != null }
 
     override suspend fun fetch(record: DownloadRecord): FetchedSubtitles {
         val remote = controller.connection ?: throw IllegalStateException("offline")
@@ -648,7 +669,7 @@ internal class RemoteDownloadSubtitles(private val controller: ApplicationContro
 
 internal class RemoteDownloadSegments(private val controller: ApplicationController) : DownloadSegmentFetcher {
     override fun accepts(profileId: String): Boolean =
-        controller.connection != null && controller.mutable.value.selectedProfile == profileId
+        controller.downloadServer() != null && controller.mutable.value.selectedProfile == profileId
 
     override suspend fun fetch(record: DownloadRecord): List<DownloadSegment> {
         val remote = controller.connection ?: throw IllegalStateException("offline")

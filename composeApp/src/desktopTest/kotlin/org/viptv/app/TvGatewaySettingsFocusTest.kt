@@ -86,13 +86,15 @@ class TvGatewaySettingsFocusTest {
     }
 
     private fun texts(scene: ImageComposeScene) = nodes(scene).map(::text)
+    private fun loading(scene: ImageComposeScene) = nodes(scene).any {
+        it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Loading") }
 
-    @Test fun showsLoadingTextWhileTheListLoads() = runBlocking {
+    @Test fun showsPlaceholdersWhileTheListLoads() = runBlocking {
         val scene = scene(snapshot = null)
         try {
             frames(scene)
             val shown = texts(scene)
-            assertTrue("Loading gateways…" in shown, "shown: $shown")
+            assertTrue(loading(scene), "shown: $shown")
             assertTrue("Retry" !in shown && "No gateways are configured for your account." !in shown, "shown: $shown")
         } finally { scene.close() }
     }
@@ -103,7 +105,7 @@ class TvGatewaySettingsFocusTest {
             frames(scene)
             val shown = texts(scene)
             assertTrue("No gateways are configured for your account." in shown, "shown: $shown")
-            assertTrue("Loading gateways…" !in shown, "shown: $shown")
+            assertFalse(loading(scene), "shown: $shown")
         } finally { scene.close() }
     }
 
@@ -113,17 +115,18 @@ class TvGatewaySettingsFocusTest {
             frames(scene)
             val shown = texts(scene)
             assertTrue("Could not load gateways." in shown && "Retry" in shown, "shown: $shown")
-            assertTrue("Loading gateways…" !in shown, "shown: $shown")
+            assertFalse(loading(scene), "shown: $shown")
             assertFocused(scene, "Retry")
         } finally { scene.close() }
     }
 
-    @Test fun showsTheActionErrorInPlaceOfTheLoadingText() = runBlocking {
+    @Test fun anotherReadsErrorAlsoOffersRetryWhileThereAreNoGateways() = runBlocking {
         val scene = scene(snapshot = null, error = "Gateway request failed.")
         try {
             frames(scene)
             val shown = texts(scene)
-            assertTrue("Gateway request failed." in shown && "Loading gateways…" !in shown, "shown: $shown")
+            assertTrue("Gateway request failed." in shown && !loading(scene), "shown: $shown")
+            assertFocused(scene, "Retry")
         } finally { scene.close() }
     }
 }

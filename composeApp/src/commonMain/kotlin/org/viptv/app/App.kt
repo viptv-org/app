@@ -46,14 +46,6 @@ import org.viptv.app.features.details.TitlePage
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.HouseholdPinDialog
 import org.viptv.app.features.settings.TvHouseholdPinDialog
-import org.viptv.app.features.settings.LocalTvDisplayState
-import org.viptv.app.features.settings.rememberSystemReducedMotion
-import org.viptv.app.features.settings.rememberTvDisplayState
-import org.viptv.app.features.settings.reducedMotion
-import org.viptv.app.features.settings.accentColor
-import org.viptv.app.features.settings.showRatings
-import org.viptv.app.features.settings.tvTextScale
-import org.viptv.app.features.settings.fitToScreen
 import org.viptv.app.features.settings.LocalWatchOnTv
 import org.viptv.app.features.settings.rememberWatchOnTvAvailable
 import org.viptv.app.features.settings.rememberWatchOnTvState
@@ -102,6 +94,8 @@ fun App(
     val deviceLink by controller.deviceLink.collectAsState()
     val systemSearch by controller.systemSearchRequest.collectAsState()
     val heldSession by controller.heldSession.collectAsState()
+    val kidsLast by controller.kidsLast.collectAsState()
+    val signInOnly = signInOnly(heldSession, kidsLast)
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
     val heroShown = rememberSaveable(state.selectedProfile) { mutableStateOf<String?>(null) }
@@ -118,13 +112,7 @@ fun App(
         if (manageControllerLifecycle) lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); if (manageControllerLifecycle) controller.appForeground(false) }
     }
-    val tvDisplay = rememberTvDisplayState()
     val surface = inputSurface(television, browser, desktopChrome)
-    val reduceMotion = reducedMotion(tvDisplay.value, rememberSystemReducedMotion())
-    val accent = accentColor(tvDisplay.value)
-    val ratings = showRatings(tvDisplay.value)
-    val textScale = tvTextScale(tvDisplay.value)
-    val fitScreen = fitToScreen(tvDisplay.value)
     val localMode = state.localMode
     val watchOnTvState = LocalWatchOnTv.current ?: rememberWatchOnTvState()
     val watchOnTvPlatform = rememberWatchOnTvAvailable()
@@ -229,10 +217,7 @@ fun App(
     val detailKey = state.detail?.item?.let { org.viptv.app.connection.cardLookupKey(it) }
     LaunchedEffect(detailKey) { controller.loadEpisodeFiller() }
     val episodeFiller = remember(state.detail, state.episodeFiller) { EpisodeFillerLabels.of(state.detail, state.episodeFiller) }
-    CompositionLocalProvider(LocalTvDisplayState provides tvDisplay, LocalReducedMotion provides reduceMotion,
-        LocalAccent provides accent, LocalShowRatings provides ratings,
-        LocalTvTextScale provides textScale, LocalFitToScreen provides fitScreen,
-        LocalCardActions provides cardActions, LocalWatchOnTv provides watchOnTvState,
+    CompositionLocalProvider(LocalCardActions provides cardActions, LocalWatchOnTv provides watchOnTvState,
         org.viptv.app.cast.LocalCast provides castUi,
         LocalPendingAction provides state.pendingAction,
         org.viptv.app.components.LocalPendingMutation provides pendingMutation,
@@ -307,7 +292,7 @@ fun App(
             BehindCovers(screenCovers, television) {
             when (contentScreen) {
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer.takeUnless { it.trimEnd('/') == heldSession?.server?.origin?.trimEnd('/') }.orEmpty(), state.busy, state.error,
-                    localDatabase?.takeUnless { heldSession?.server?.restricted == true }?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
+                    localDatabase?.takeUnless { signInOnly }?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
                     register = if (browser) ({ username, name, password -> controller.registerAccount(browserOrigin().orEmpty(), username, name, password) }) else null,
                     registerNative = if (state.registrationEnabled) controller::registerAccount else null,
@@ -326,7 +311,7 @@ fun App(
                         NativePasskeySignIn(state.busy && state.passkeySignIn) { controller.connectWithPasskey(it, authenticator) } },
                     code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
                         code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) },
-                    kept = kept)
+                    kept = kept, canCreateAccount = !signInOnly)
                 Screen.RecoveryCodes -> {
                     val sessionOver = browser || state.error == SIGN_IN_AGAIN
                     RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry,

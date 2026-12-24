@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.RankedSources
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.failsHardFilter
 import org.viptv.app.player.TimingOffsets
 import org.viptv.app.player.clampOffset
@@ -35,6 +36,7 @@ internal data class SourceMemoryRecord(
     val affinity: Map<String, String> = emptyMap(),
     val offsets: Map<String, RememberedOffsets> = emptyMap(),
     val recentChannels: Map<String, List<String>> = emptyMap(),
+    val server: ServerIdentity? = null,
 )
 
 internal interface SourceMemoryStore {
@@ -207,8 +209,18 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
     }
 
     override fun clear() {
-        if (record == SourceMemoryRecord()) return
-        record = SourceMemoryRecord()
+        val emptied = SourceMemoryRecord(server = record.server)
+        if (record == emptied) return
+        record = emptied
+        persist()
+    }
+
+    fun belongsTo(server: ServerIdentity): Boolean = record.server?.sameServer(server) != false
+
+    fun open(server: ServerIdentity) {
+        val named = server.copy(id = server.id ?: record.server?.id?.takeIf { belongsTo(server) })
+        if (record.server == named) return
+        record = record.copy(server = named)
         persist()
     }
 

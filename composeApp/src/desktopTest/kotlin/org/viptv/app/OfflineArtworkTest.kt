@@ -81,7 +81,7 @@ class OfflineArtworkTest {
         val book = Json.encodeToString(DownloadBook(listOf(
             DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION),
             DownloadRecord(downloadId(me.id, movie), me.id, movie, null, DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION))))
-        val store = MemoryStore()
+        val store = MemoryStore(SavedRemoteSession(origin, "r1"))
         val scopes = mutableListOf<CoroutineScope>()
         fun controller(network: DownloadNetwork): ApplicationController {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
@@ -154,9 +154,9 @@ class OfflineArtworkTest {
         return found
     }
 
-    private class MemoryStore : RemoteSessionStore {
+    private class MemoryStore(private val saved: SavedRemoteSession) : RemoteSessionStore {
         @Volatile var last: Profile? = null
-        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun read(): SavedRemoteSession? = saved
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() { last = null }
         override suspend fun lastProfile() = last

@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -141,7 +140,7 @@ class SheetDragDismissTest {
 
     @Test fun theAddOnSheetDismissesOnDrag() = runBlocking {
         val scene = Scene(390, 844, pointer = false) {
-            AddonSettings(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {})
+            AddonSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {})
         }
         try {
             scene.frames(30)
