@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 package org.viptv.app
 
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,7 +28,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.test.*
-import kotlin.time.Duration.Companion.seconds
 import org.junit.Rule
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LocalBottomBarFades
@@ -62,7 +65,7 @@ import org.viptv.engine.wire.MediaIdentity
  * that owns a height clips its text and then collides with its neighbour.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-@TestTimeout(180)
+@TestTimeout(300)
 class PageFontScaleUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -76,6 +79,8 @@ class PageFontScaleUiTest {
     private companion object {
         const val SCROLL_STEPS = 12
         const val SCROLL_FRACTION = 0.85f
+        const val MAX_SCROLL_AREAS = 8
+        const val SETTLE_FRAMES = 120
     }
 
     @Test fun noPageClipsOrOverlapsItsTextAtAnyFontScale() {
@@ -85,11 +90,10 @@ class PageFontScaleUiTest {
             problems(page, scale).takeIf { it.isNotEmpty() }?.let { failures["${page.name} @${scale}x"] = it }
         }
         assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
-            "$where: ${found.size} problems: " + found.take(3).joinToString("; ")
+            "$where: ${found.size} problems: " + found.joinToString("; ")
         })
     }
 
-    // A page is checked at the top and then screenful by screenful to its end: text below the fold is only composed once it scrolls in.
     private fun problems(page: Page, scale: Float): List<String> {
         val scene = uiScene(page.width, page.height, Density(1f, scale)) {
             CompositionLocalProvider(LocalBottomClearance provides if (page.bottomBar) bottomBarClearance() else 0.dp,
@@ -100,14 +104,32 @@ class PageFontScaleUiTest {
         return try {
             settle(scene)
             val found = LinkedHashSet<String>()
-            var scrolled = -1f
-            repeat(SCROLL_STEPS) {
-                found += check(scene, page.width, page.height)
-                val at = scrollOffset(scene)
-                if (at <= scrolled) return@repeat
-                scrolled = at
-                scrollByScreenful(scene)
+            found += check(scene, page.width, page.height)
+            val done = mutableSetOf<Int>()
+            val steps = mutableMapOf<Int, Int>()
+            while (true) {
+                val areas = scrollAreas(scene)
+                if (areas.size > MAX_SCROLL_AREAS) {
+                    found += "${page.name}: ${areas.size} scrolling areas, more than $MAX_SCROLL_AREAS"
+                    break
+                }
+                val area = areas.firstOrNull { it.id !in done && !atEnd(it) } ?: break
+                val count = steps[area.id] ?: 0
+                if (count >= SCROLL_STEPS) {
+                    found += "${page.name}: ${areaName(area)} is not at its end after $SCROLL_STEPS steps"
+                    done += area.id
+                    continue
+                }
+                steps[area.id] = count + 1
+                if (area.config.getOrNull(SemanticsActions.ScrollBy) != null) {
+                    scrollByScreenful(area)
+                } else {
+                    scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
+                    scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
+                }
                 settle(scene)
+                found += check(scene, page.width, page.height)
+                if (scrollAreas(scene).none { it.id == area.id }) done += area.id
             }
             found.toList()
         } finally { scene.close() }
@@ -143,23 +165,21 @@ class PageFontScaleUiTest {
         return clipped + broken + overlaps
     }
 
-    private fun scrollers(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners
+    private fun scrollAreas(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners
         .flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         .filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
 
-    private fun scroller(scene: ImageComposeScene): SemanticsNode? {
-        fun SemanticsNode.moves() = config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() < it.maxValue() }
-        val all = scrollers(scene)
-        val page = all.maxByOrNull { it.boundsInRoot.height } ?: return null
-        return if (page.moves()) page
-        else all.firstOrNull { inner -> inner.moves() && generateSequence(inner.parent) { it.parent }.any { it.id == page.id } } ?: page
+    private fun areaName(node: SemanticsNode): String = "the scrolling area at ${node.boundsInRoot}"
+
+    private fun scrollOffset(node: SemanticsNode): Float =
+        node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.value() ?: 0f
+
+    private fun atEnd(node: SemanticsNode): Boolean {
+        val range = node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) ?: return true
+        return range.value() >= range.maxValue() - 1f
     }
 
-    private fun scrollOffset(scene: ImageComposeScene): Float =
-        scrollers(scene).map { it.config[SemanticsProperties.VerticalScrollAxisRange].value() }.sum()
-
-    private fun scrollByScreenful(scene: ImageComposeScene) {
-        val node = scroller(scene) ?: return
+    private fun scrollByScreenful(node: SemanticsNode) {
         val step = (node.boundsInRoot.height * SCROLL_FRACTION).coerceAtLeast(200f)
         node.config.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f, step)
     }
@@ -178,13 +198,19 @@ class PageFontScaleUiTest {
 
     private fun settle(scene: ImageComposeScene) {
         var previous = ""
-        scene.renderUntil(timeout = 10.seconds, what = "the page to settle") {
-            val signature = textNodes(scene).joinToString("|") { text -> "${text.label}@${text.node.boundsInRoot}" }
-            val settled = signature.isNotEmpty() && signature == previous
+        var stable = 0
+        for (frame in 0 until SETTLE_FRAMES) {
+            scene.render(frame * FRAME_NANOS).close()
+            val signature = textNodes(scene).joinToString("|") { text -> "${text.label}@${text.node.boundsInRoot}" } +
+                scrollAreas(scene).joinToString("|") { area -> "${area.id}:${scrollOffset(area)}/${scrollMax(area)}" }
+            stable = if (signature.isNotEmpty() && signature == previous) stable + 1 else 0
             previous = signature
-            settled
+            if (stable >= 2) return
         }
     }
+
+    private fun scrollMax(node: SemanticsNode): Float =
+        node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
 
     private class TextNode(val label: String, val node: SemanticsNode, val overlaid: Boolean)
 
@@ -226,7 +252,7 @@ class PageFontScaleUiTest {
             } finally { scene.close() }
         }
         assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
-            "$where: ${found.size} problems: " + found.take(3).joinToString("; ")
+            "$where: ${found.size} problems: " + found.joinToString("; ")
         })
     }
 
@@ -268,7 +294,7 @@ class PageFontScaleUiTest {
             } finally { scene.close() }
         }
         assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
-            "$where: ${found.size} problems: " + found.take(3).joinToString("; ")
+            "$where: ${found.size} problems: " + found.joinToString("; ")
         })
     }
 
@@ -279,7 +305,7 @@ class PageFontScaleUiTest {
             componentProblems(component, scale).takeIf { it.isNotEmpty() }?.let { failures["${component.name} @${scale}x"] = it }
         }
         assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
-            "$where: ${found.size} problems: " + found.take(3).joinToString("; ")
+            "$where: ${found.size} problems: " + found.joinToString("; ")
         })
     }
 

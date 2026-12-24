@@ -37,11 +37,11 @@ internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignm
     }
     val ready = (status as? AsyncImagePainter.State.Success)?.takeIf { it.result.request.data == url }
     ArtworkDissolve(if (ready != null && url != null) LoadedArtwork(url, ready.painter) else null,
-        modifier.then(size), alignment, onReady)
+        modifier.then(size), alignment, onReady, first = incoming)
 }
 
 @Composable
-internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignment: Alignment = Alignment.Center, onReady: (String?) -> Unit = {}) {
+internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignment: Alignment = Alignment.Center, onReady: (String?) -> Unit = {}, first: Painter? = null) {
     var shown by remember { mutableStateOf<LoadedArtwork?>(null) }
     var outgoing by remember { mutableStateOf<LoadedArtwork?>(null) }
     val fade = remember { Animatable(1f) }
@@ -62,6 +62,7 @@ internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignmen
         }
     }
     Box(modifier) {
+        if (shown == null && first != null) Image(first, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = alignment)
         // Keep the opaque base beneath the incoming image: fading both layers exposes the dark background mid-transition.
         outgoing?.let { Image(it.painter, null, Modifier.fillMaxSize().graphicsLayer {
             alpha = 1f; compositingStrategy = CompositingStrategy.ModulateAlpha

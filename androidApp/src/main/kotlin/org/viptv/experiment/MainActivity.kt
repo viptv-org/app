@@ -118,6 +118,7 @@ open class MainActivity : ComponentActivity() {
     override fun onPause() {
         // ON_STOP observers can pause the renderer before onStop runs: capture the resume intent first.
         suspendUnlessTheWindowKeepsPlaying()
+        applicationModel?.updater?.leftFront()
         super.onPause()
     }
     override fun onStop() {
@@ -154,7 +155,12 @@ open class MainActivity : ComponentActivity() {
         super.onResume()
         // A translucent Activity pauses without stopping us and onStart is not called: only a lifecycle-owned pause may resume.
         applicationModel?.controller?.resumePlayback()
-        applicationModel?.updater?.returnedFromSettings()
+        if (hasWindowFocus()) applicationModel?.updater?.returnedToFront()
+    }
+    // Android also starts and resumes an Activity it recreates under a settings panel: only the focused window is a return.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applicationModel?.updater?.returnedToFront()
     }
     // From API 33 Back arrives as a callback only, so a page or panel that takes the Back key is offered it here first.
     private fun pageTakesBackKey(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

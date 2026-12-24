@@ -63,16 +63,18 @@ class AppUpdatePolicyTest {
         assertFalse(showUpdatePrompt(UpdateStatus.Downloading(feed, 10), allowed = true, snoozedVersionCodes = setOf(1301)), "Hidden")
     }
 
+    private val permissionStep = UpdateStatus.NeedsSetting(feed, UpdateSetting.InstallApps)
+
     @Test fun theUpdatingScreenTakesOverFromInstallAndBackIsIgnoredOnlyWhileCommitting() {
         assertTrue(showUpdatingScreen(UpdateStatus.Installing(feed)))
-        assertTrue(showUpdatingScreen(UpdateStatus.NeedsPermission(feed, true)), "The permission step is part of it")
+        assertTrue(showUpdatingScreen(permissionStep), "The permission step is part of it")
         assertFalse(showUpdatingScreen(UpdateStatus.Ready(feed)))
-        assertFalse(showUpdatePrompt(UpdateStatus.NeedsPermission(feed, true), allowed = true, snoozedVersionCodes = emptySet()),
+        assertFalse(showUpdatePrompt(permissionStep, allowed = true, snoozedVersionCodes = emptySet()),
             "The prompt never sits on top of the Updating screen")
         assertFalse(showUpdatePrompt(UpdateStatus.Installing(feed, committed = true), allowed = true, snoozedVersionCodes = emptySet()))
         assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed)))
         assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed, committed = true)), "Android is replacing the process")
-        assertFalse(backIgnoredWhileUpdating(UpdateStatus.NeedsPermission(feed, true)), "The permission step has nothing to cancel")
+        assertFalse(backIgnoredWhileUpdating(permissionStep), "The permission step has nothing to cancel")
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.Ready(feed)))
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.Failed("x", feed, installAttempt = true)))
         assertFalse(backIgnoredWhileUpdating(null))
@@ -81,9 +83,9 @@ class AppUpdatePolicyTest {
     @Test fun backOnThePermissionStepActsAsLater() {
         assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed)))
         assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed, committed = true)))
-        assertEquals(UpdatingBack.Later, updatingBack(UpdateStatus.NeedsPermission(feed, settingsScreen = true)),
+        assertEquals(UpdatingBack.Later, updatingBack(permissionStep),
             "Before the session starts Back is Later")
-        assertEquals(UpdatingBack.Later, updatingBack(UpdateStatus.NeedsPermission(feed, settingsScreen = false)),
+        assertEquals(UpdatingBack.Later, updatingBack(permissionStep.copy(settingsScreen = false)),
             "The Fire TV step is the same step")
         assertEquals(UpdatingBack.Page, updatingBack(UpdateStatus.Ready(feed)))
         assertEquals(UpdatingBack.Page, updatingBack(UpdateStatus.Downloading(feed, 10)))

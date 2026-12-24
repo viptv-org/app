@@ -24,6 +24,7 @@ internal fun rememberTvBillboardSelection(
     resolve: (Card) -> Card = { it },
     enrich: (Card) -> Unit = {},
     settleMillis: () -> Long = { SelectionSettleMillis },
+    startSettled: Boolean = false,
 ): TvBillboardSelection? {
     val context = LocalPlatformContext.current
     val raw = focused.value
@@ -36,7 +37,7 @@ internal fun rememberTvBillboardSelection(
     }
     val browsingNow = browsing()
     val portraitNow = portrait()
-    var selected by remember { mutableStateOf<TvBillboardSelection?>(null) }
+    var selected by remember { mutableStateOf(card?.takeIf { startSettled && browsingNow }?.let { TvBillboardSelection(it, portraitNow) }) }
     LaunchedEffect(card, browsingNow, portraitNow) {
         if (!browsingNow) return@LaunchedEffect
         val card = card ?: return@LaunchedEffect
