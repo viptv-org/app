@@ -8,12 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.TextButton
 
 @Composable
 internal fun SettingsLeaveDialog(local: Boolean, compact: Boolean, busy: Boolean, error: String?, dismiss: () -> Unit, confirm: () -> Unit) {
-    AlertDialog(onDismissRequest = { if (!busy) dismiss() }, containerColor = Palette.surface, shape = RoundedCornerShape(24.dp),
+    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, containerColor = Palette.surface, shape = RoundedCornerShape(24.dp),
         title = { Text(if (local) changeConnectionTitle else if (compact) "Sign out of VIPTV on this phone?" else "Sign out of VIPTV on this device?",
             fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

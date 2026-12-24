@@ -1,9 +1,9 @@
 package org.viptv.app.features.entry
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.TextButton
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR
 import org.viptv.app.connection.remoteOriginOrNull
@@ -12,7 +12,7 @@ import org.viptv.app.connection.remoteOriginOrNull
 internal fun ServerAddressDialog(server: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var draft by remember(server) { mutableStateOf(server) }
     var inputError by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    InputAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Server address") },
         text = {
