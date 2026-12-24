@@ -1,7 +1,7 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -292,7 +292,7 @@ internal fun ProfileNameDialog(name: String, pinRequired: Boolean, busy: Boolean
     var typed by remember(name) { mutableStateOf(name) }
     var pin by remember(name) { mutableStateOf("") }
     val valid = typed.isNotBlank() && typed != name && (!pinRequired || pin.length in 4..8)
-    AlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Name") },
+    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Name") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AppTextField(typed, { if (it.length <= 64) typed = it }, label = "Name",
                 enabled = !blocked, modifier = Modifier.fillMaxWidth(), onEscape = { if (!blocked) dismiss() })
@@ -313,7 +313,7 @@ internal fun ProfileLockDialog(locked: Boolean, pinRequired: Boolean, busy: Bool
     var next by remember { mutableStateOf("") }
     val needsOld = pinRequired && locked
     val valid = (!needsOld || old.length in 4..8) && (next.length in 4..8 || (locked && next.isEmpty()))
-    AlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text(if (locked) "Change profile PIN" else "Set profile PIN") },
+    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text(if (locked) "Change profile PIN" else "Set profile PIN") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Ask for a PIN before this profile opens.", color = Palette.secondary)
             if (needsOld) ProfilePinField("Current PIN", old, { old = it }, !blocked, onEscape = { if (!blocked) dismiss() })
@@ -342,7 +342,7 @@ internal fun DeleteProfileDialog(name: String, pinRequired: Boolean, busy: Boole
     val blocked = busy || pending
     var pin by remember(name) { mutableStateOf("") }
     val valid = !pinRequired || pin.length in 4..8
-    AlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Delete $name?") },
+    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Delete $name?") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("This permanently removes this profile’s watch history, favorites and preferences.")
             if (pinRequired) ProfilePinField("Current PIN", pin, { pin = it }, !blocked, onEscape = { if (!blocked) dismiss() })
@@ -361,7 +361,7 @@ internal fun MaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: Str
     var movie by remember(policy) { mutableStateOf(policy.movie_rating) }
     var series by remember(policy) { mutableStateOf(policy.series_rating) }
     var unrated by remember(policy) { mutableStateOf(policy.allow_unrated) }
-    AlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text("Maturity limit") },
+    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text("Maturity limit") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Titles above this rating are hidden for this profile", color = Palette.secondary)
             if (policy.ratings.movie.isNotEmpty())
@@ -386,7 +386,7 @@ internal fun MaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: Str
 internal fun HouseholdPinDialog(title: String, busy: Boolean, failure: String?, dismiss: () -> Unit, submit: (String) -> Unit,
     note: String = "Enter the household PIN to change this profile.") {
     var pin by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text(title) },
+    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text(title) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(note, color = Palette.secondary)
             ProfilePinField("Household PIN", pin, { pin = it }, !busy)

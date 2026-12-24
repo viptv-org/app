@@ -1,6 +1,6 @@
 package org.viptv.app.features.history
 
-import org.viptv.app.components.AlertDialog
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -150,7 +150,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
             }
         }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear history?") },
+    if (confirm) InputAlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear history?") },
         text = { Text("This removes viewing history for this profile.") },
         confirmButton = { TextButton(onClick = { clear(); confirm = false }) { Text("Clear") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })

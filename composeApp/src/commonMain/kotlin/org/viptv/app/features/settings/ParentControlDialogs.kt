@@ -1,6 +1,5 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -17,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.MutationSpinner
@@ -40,7 +40,7 @@ internal fun ParentPinDialog(mode: String, configured: Boolean, busy: Boolean, f
     val mismatch = confirmation.isNotEmpty() && next != confirmation
     val valid = (!needsCurrent || validParentPin(current)) && (!changesPin || validParentPin(next) && next == confirmation)
     LaunchedEffect(Unit) { withFrameNanos { }; first.requestFocus() }
-    AlertDialog(onDismissRequest = { if (!blocked) dismiss() },
+    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() },
         title = { Text(when (mode) { "unlock" -> "Unlock parental controls"; "remove" -> "Remove parent PIN?"; else -> if (configured) "Change parent PIN" else "Set parent PIN" }) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (mode == "remove") Text("The household PIN will be removed. Kids restrictions must be off for every profile.")
@@ -81,7 +81,7 @@ internal fun LeavePinDialog(profileName: String, configured: Boolean, busy: Bool
     val canSave = (!configured || validParentPin(current)) && validParentPin(next) && next == confirmation
     val canRemove = !configured || validParentPin(current)
     LaunchedEffect(Unit) { withFrameNanos { }; first.requestFocus() }
-    AlertDialog(onDismissRequest = { if (!blocked) dismiss() },
+    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() },
         title = { Text(if (configured) "Change ${profileName}’s leave PIN" else "Set ${profileName}’s leave PIN") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Ask for this PIN before leaving ${profileName}’s profile.", color = Palette.secondary)
@@ -117,7 +117,7 @@ internal fun KidsPolicyDialog(profile: ServerProfile, policy: KidsPolicy, pinCon
     val editable = !busy && enabled
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { withFrameNanos { }; first.requestFocus() }
-    AlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Restrictions for ${profile.name}") },
+    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Restrictions for ${profile.name}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Kids restrictions")

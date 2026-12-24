@@ -1,6 +1,6 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.AlertDialog
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
@@ -93,12 +93,12 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
         if (remoteConnection != null) GatewayForm(target, remoteConnection, canShare && target.can_manage,
             dismiss = { replacing = null }, saved = { replacing = null; refresh() })
     }
-    unsharing?.let { target -> AlertDialog(onDismissRequest = { unsharing = null }, containerColor = Palette.surface,
+    unsharing?.let { target -> InputAlertDialog(onDismissRequest = { unsharing = null }, containerColor = Palette.surface,
         title = { Text("Stop sharing ${target.name}?") },
         text = { Text("Accounts without their own access lose this gateway at their next playback.") },
         confirmButton = { TextButton({ share(target.id, false); unsharing = null }) { Text("Stop sharing", color = Palette.danger) } },
         dismissButton = { TextButton({ unsharing = null }) { Text("Cancel") } }) }
-    deleting?.let { target -> AlertDialog(onDismissRequest = { deleting = null }, containerColor = Palette.surface,
+    deleting?.let { target -> InputAlertDialog(onDismissRequest = { deleting = null }, containerColor = Palette.surface,
         title = { Text("Delete ${target.name}?") },
         text = { Text("Playback that uses this gateway will stop until another gateway is configured or shared with your account.") },
         confirmButton = { TextButton({ remove(target.id); deleting = null }, enabled = !busy) { Text("Delete", color = Palette.danger) } },
@@ -178,7 +178,7 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
     var revoking by remember { mutableStateOf<Long?>(null) }
     val mutations = LocalPendingMutation.current
     LaunchedEffect(gateway.id) { load() }
-    AlertDialog(onDismissRequest = { if (!busy) dismiss() }, containerColor = Palette.surface,
+    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, containerColor = Palette.surface,
         title = { Text("Access to ${gateway.name}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
             Text("Grant access to another account ID. Revoked accounts lose this gateway at their next playback.", color = Palette.secondary)
@@ -208,7 +208,7 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
             }
         } },
         confirmButton = { TextButton(dismiss, enabled = !busy) { Text("Close") } })
-    revoking?.let { id -> AlertDialog(onDismissRequest = { if (!busy) revoking = null }, containerColor = Palette.surface,
+    revoking?.let { id -> InputAlertDialog(onDismissRequest = { if (!busy) revoking = null }, containerColor = Palette.surface,
         title = { Text("Revoke access?") },
         text = { Text("Account $id will lose access to ${gateway.name}.") },
         confirmButton = { TextButton({ revoke(id); revoking = null }, enabled = !busy) { Text("Revoke", color = Palette.danger) } },
@@ -251,7 +251,7 @@ private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, canShare: 
             finally { submitting = false }
         }
     }
-    AlertDialog(onDismissRequest = { if (!submitting) dismiss() }, containerColor = Palette.surface,
+    InputAlertDialog(onDismissRequest = { if (!submitting) dismiss() }, containerColor = Palette.surface,
         title = { Text(if (existing == null) "Register gateway" else "Replace ${existing.name}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
             AppTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !submitting, label = "Name", onEscape = { if (!submitting) dismiss() })

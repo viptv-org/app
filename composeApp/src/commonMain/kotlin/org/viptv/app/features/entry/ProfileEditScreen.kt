@@ -1,6 +1,5 @@
 package org.viptv.app.features.entry
 
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.connection.Profile
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.SecureWindow
@@ -88,7 +88,7 @@ fun ProfileEditScreen(
         }
         BackControl(back, Modifier.align(Alignment.TopStart).offset(x = 24.dp, y = 24.dp), desktop = true)
     }
-    if (confirmingDelete) AlertDialog(onDismissRequest = { confirmingDelete = false },
+    if (confirmingDelete) InputAlertDialog(onDismissRequest = { confirmingDelete = false },
         title = { Text("Delete ${profile?.name}?") }, text = { Text("This permanently removes this profile’s watch history, favorites and preferences.") },
         confirmButton = { TextButton(onClick = { delete(oldPin); confirmingDelete = false }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } })

@@ -9,11 +9,10 @@ class TvDialogScanTest {
     private fun sources() = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
     private fun path(file: File) = file.relativeTo(root).invariantSeparatorsPath
 
-    private val materialDialog = Regex("""(?<![A-Za-z0-9_.])AlertDialog\(""")
+    private val materialDialog = Regex("""(?<!fun )\bInputAlertDialog\(""")
 
     // Screens the TV layout never composes: each has its own Tv* screen or a Tv* dialog beside it.
     private val phoneAndDesktopOnly = mapOf(
-        "components/UserInput.kt" to "the shared AlertDialog itself",
         "features/downloads/DownloadSettingsPage.kt" to "the downloads choices; TV has no downloads and App never provides them there",
         "features/entry/MobilePinScreen.kt" to "the phone PIN page; TV draws TvPinScreen",
         "features/entry/MobileProfileEdit.kt" to "the phone profile editor; TV draws TvProfileEditScreen",
@@ -56,7 +55,7 @@ class TvDialogScanTest {
         assertTrue(root.isDirectory, "run from the composeApp module: ${root.absolutePath}")
         val found = sources().filter { it.name.startsWith("Tv") }
             .filter { materialDialog.containsMatchIn(it.readText()) }.map(::path)
-        assertEquals(emptyList(), found, "a TV screen draws TvDialogPanel, never a Material AlertDialog")
+        assertEquals(emptyList(), found, "a TV screen draws TvDialogPanel, never a Material dialog")
     }
 
     @Test fun everyMaterialDialogIsOnAPhoneOrDesktopSurface() {

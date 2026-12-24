@@ -1,6 +1,6 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.AlertDialog
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -421,7 +421,7 @@ internal fun AddonSettings(
         }
         removing?.let { selected ->
             val pending = mutations.isPending(MutationTarget(MutationKind.Addon, selected.id))
-            AlertDialog(
+            InputAlertDialog(
                 onDismissRequest = { if (!busy && !pending) removing = null },
                 title = { Text("Remove ${selected.name}?") },
                 text = { Text(if (local) "This removes the add-on from every profile on this device." else "This removes the add-on from this account and its profiles.") },

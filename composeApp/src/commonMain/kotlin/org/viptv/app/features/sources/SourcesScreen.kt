@@ -1,6 +1,6 @@
 package org.viptv.app.features.sources
 
-import org.viptv.app.components.AlertDialog
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -56,7 +56,6 @@ import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.requestPlacedFocus
-import org.viptv.app.components.reportsUserInput
 import org.viptv.app.components.Motion
 import org.viptv.app.components.SheetHandle
 import org.viptv.app.components.motionSpec
@@ -235,7 +234,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 back?.requestPlacedFocus()
             })
         }
-        if (debridHelp) AlertDialog(onDismissRequest = { debridHelp = false }, modifier = Modifier.reportsUserInput(), containerColor = Palette.surface,
+        if (debridHelp) InputAlertDialog(onDismissRequest = { debridHelp = false }, containerColor = Palette.surface,
             title = { Text(DEBRID_HELP_TITLE) }, text = { Text(DEBRID_HELP_BODY, color = Palette.secondary) },
             confirmButton = { org.viptv.app.components.TextButton({ debridHelp = false }) { Text("Close") } })
     }

@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.KeyRound
 import com.composables.icons.lucide.Lucide
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
 import org.viptv.app.components.Checkbox
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
@@ -170,7 +170,7 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -
     }
     model.removing?.let { passkey ->
         val removing = model.pending == "remove:${passkey.id}"
-        AlertDialog(onDismissRequest = model::closeRemove, containerColor = Palette.surface,
+        InputAlertDialog(onDismissRequest = model::closeRemove, containerColor = Palette.surface,
             title = { Text("Remove ${passkey.name}?") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(PasskeyCopy.removeBody)
@@ -183,7 +183,7 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -
     if (model.turningOn) {
         var saved by remember { mutableStateOf(false) }
         val busy = model.pending == "passkey-only"
-        AlertDialog(onDismissRequest = model::closeSwitch, containerColor = Palette.surface,
+        InputAlertDialog(onDismissRequest = model::closeSwitch, containerColor = Palette.surface,
             title = { Text("Turn on passkey-only sign-in?") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(PasskeyCopy.turnOnBody)
@@ -208,7 +208,7 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -
         val tooLong = password.length > 256
         val mismatch = confirmation.isNotEmpty() && confirmation != password
         val valid = password.length in 12..256 && confirmation == password
-        AlertDialog(onDismissRequest = model::closeSwitch, containerColor = Palette.surface,
+        InputAlertDialog(onDismissRequest = model::closeSwitch, containerColor = Palette.surface,
             title = { Text("Turn password sign-in back on") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(PasskeyCopy.passwordBackBody)
@@ -237,7 +237,7 @@ private fun PasskeyNameDialog(title: String, passkey: AccountPasskey, model: Pas
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val busy = model.pending == "rename:${passkey.id}"
     val rule = validPasskeyName(name)
-    AlertDialog(onDismissRequest = model::closeNaming, containerColor = Palette.surface,
+    InputAlertDialog(onDismissRequest = model::closeNaming, containerColor = Palette.surface,
         title = { Text(title) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AppTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus), enabled = !busy, label = "Name",

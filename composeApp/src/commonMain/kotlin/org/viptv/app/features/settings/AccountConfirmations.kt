@@ -1,7 +1,7 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
-import org.viptv.app.components.AlertDialog
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -145,7 +145,7 @@ internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (
     val passkeyLabel: @Composable (String) -> Unit = { label ->
         if (waitingForPasskey) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text(passkeyWaiting) } else Text(label)
     }
-    AlertDialog(onDismissRequest = cancel, containerColor = Palette.surface, modifier = Modifier.widthIn(max = 460.dp),
+    InputAlertDialog(onDismissRequest = cancel, containerColor = Palette.surface, modifier = Modifier.widthIn(max = 460.dp),
         title = { Text(stepUpTitle) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (passkeyOnly) stepUpPasskeyBody else stepUpBody, color = Palette.secondary)

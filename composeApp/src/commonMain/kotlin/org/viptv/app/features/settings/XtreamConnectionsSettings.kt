@@ -1,6 +1,5 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.FieldAutofill
 import androidx.compose.foundation.layout.*
@@ -27,6 +26,7 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.Checkbox
 import org.viptv.app.components.FocusLazyColumn
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.SearchableSelect
@@ -164,7 +164,7 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
                     shape = RoundedCornerShape(12.dp)) { Text(xtreamFormAction(form), fontWeight = FontWeight.Bold) }
                 TextButton(closeForm, enabled = !busy) { Text("Cancel") }
             }
-        } else AlertDialog(onDismissRequest = closeForm, title = { Text(xtreamFormTitle(form)) },
+        } else InputAlertDialog(onDismissRequest = closeForm, title = { Text(xtreamFormTitle(form)) },
             text = { TvFocusScroll(horizontal = false) {
                 Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     XtreamFormFields(form, draft, busy, error, onEscape = { if (!busy) closeForm() })
@@ -173,7 +173,7 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
             dismissButton = { TextButton(closeForm, enabled = !busy) { Text("Cancel") } })
     }
     deleting?.let { connection ->
-        AlertDialog(onDismissRequest = { if (!busy) deleting = null }, title = { Text("Remove ${connection.name}?") },
+        InputAlertDialog(onDismissRequest = { if (!busy) deleting = null }, title = { Text("Remove ${connection.name}?") },
             text = { Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.") },
             confirmButton = { TextButton({ remove(connection.id); deleting = null }, enabled = !busy) { Text("Remove", color = Palette.danger) } },
             dismissButton = { TextButton({ deleting = null }, enabled = !busy) { Text("Cancel") } })

@@ -3,6 +3,7 @@ package org.viptv.app.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MenuDefaults
@@ -112,13 +113,14 @@ internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogPropert
 }
 
 @Composable
-internal fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier,
+internal fun InputAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier,
     dismissButton: @Composable (() -> Unit)? = null, title: @Composable (() -> Unit)? = null, text: @Composable (() -> Unit)? = null,
-    shape: Shape = AlertDialogDefaults.shape, containerColor: Color = AlertDialogDefaults.containerColor,
-    properties: DialogProperties = DialogProperties()) {
+    shape: Shape = AlertDialogDefaults.shape, containerColor: Color = AlertDialogDefaults.containerColor) {
+    val focusVisibility = LocalKeyboardFocusVisible.current
     WindowInUse()
-    androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, modifier, dismissButton, title = title, text = text,
-        shape = shape, containerColor = containerColor, properties = properties)
+    AlertDialog(onDismissRequest, confirmButton,
+        modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
+        dismissButton, title = title, text = text, shape = shape, containerColor = containerColor)
 }
 
 @Composable

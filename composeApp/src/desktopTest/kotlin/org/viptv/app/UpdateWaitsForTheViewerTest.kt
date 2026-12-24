@@ -38,7 +38,7 @@ class UpdateWaitsForTheViewerTest {
     @AfterTest fun close() { scope.cancel() }
 
     private val asks: Map<String, @Composable (dismiss: () -> Unit) -> Unit> = mapOf(
-        "alert dialog" to { dismiss -> AlertDialog(onDismissRequest = dismiss, confirmButton = {}, text = { Text(OPEN) }) },
+        "alert dialog" to { dismiss -> InputAlertDialog(onDismissRequest = dismiss, confirmButton = {}, text = { Text(OPEN) }) },
         "dialog" to { dismiss -> InputDialog(dismiss) { Text(OPEN) } },
         "popup" to { dismiss -> InputPopup(dismiss) { Text(OPEN) } },
         "sheet" to { dismiss -> PhoneSheet(visible = true, title = "Sheet", dismiss = dismiss, touch = true) { Text(OPEN) } },

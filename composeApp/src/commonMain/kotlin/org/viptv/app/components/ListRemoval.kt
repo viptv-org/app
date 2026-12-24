@@ -22,7 +22,7 @@ internal fun ListRemovalConfirmation(card: Card, label: String, confirm: () -> U
             danger = true, onConfirm = confirm, onDismiss = dismiss)
         return
     }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("$label?") },
+    InputAlertDialog(onDismissRequest = dismiss, title = { Text("$label?") },
         text = { Text("“${card.title}” leaves this list. $KEEP_HISTORY_COPY") },
         confirmButton = { TextButton(onClick = confirm) { Text("Remove", color = Palette.danger) } },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })

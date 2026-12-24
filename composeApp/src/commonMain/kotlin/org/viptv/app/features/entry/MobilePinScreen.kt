@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.viptv.app.components.AlertDialog
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
@@ -83,7 +83,7 @@ internal fun MobilePinScreen(
         }
         TextButton(onClick = { forgot = true }) { Text("Forgot PIN?", fontSize = 15.sp) }
     } }
-    if (forgot) AlertDialog(onDismissRequest = { forgot = false }, title = { Text(if (profile?.lockKind == "parent") "Account parent PIN" else "Local profile PIN") },
+    if (forgot) InputAlertDialog(onDismissRequest = { forgot = false }, title = { Text(if (profile?.lockKind == "parent") "Account parent PIN" else "Local profile PIN") },
         text = { Text(if (profile?.lockKind == "parent") "Manage the account parent PIN in the web dashboard." else "This device’s profile PIN cannot be recovered in the app. The device owner can clear app data, which also removes local profiles and settings.") },
         confirmButton = { TextButton(onClick = { forgot = false }) { Text("OK") } })
 }

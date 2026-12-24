@@ -13,7 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonObject
-import org.viptv.app.components.AlertDialog
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
@@ -114,7 +114,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
         }
         SourceIntegrationForm(schema, saving, if (attempted) failure else null, dismiss, save = save)
     }
-    deleting?.let { schema -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
+    deleting?.let { schema -> InputAlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
         text = { Text("This removes its saved credentials and source assignment from this profile.") },
         confirmButton = { TextButton({ schema.connection_id?.let(remove); deleting = null }, enabled = !busy) { Text("Remove") } },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
@@ -131,7 +131,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
             })
     }
     xtreamDeleting?.let { connection ->
-        AlertDialog(onDismissRequest = { if (!busy) xtreamDeleting = null }, title = { Text("Remove ${connection.name}?") },
+        InputAlertDialog(onDismissRequest = { if (!busy) xtreamDeleting = null }, title = { Text("Remove ${connection.name}?") },
             text = { Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.") },
             confirmButton = { TextButton({ removeXtream(connection.id); xtreamDeleting = null }, enabled = !busy) { Text("Remove", color = Palette.danger) } },
             dismissButton = { TextButton({ xtreamDeleting = null }, enabled = !busy) { Text("Cancel") } })
@@ -304,7 +304,7 @@ internal fun SourcePill(text: String, color: androidx.compose.ui.graphics.Color)
 private fun XtreamFormDialog(mode: XtreamFormMode, connection: XtreamConnection?, busy: Boolean, error: String?,
     onDismiss: () -> Unit, onSave: (String, String, String, String, XtreamScopes) -> Unit) {
     val draft = rememberXtreamDraft(mode, connection)
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(xtreamFormTitle(mode)) }, text = {
+    InputAlertDialog(onDismissRequest = onDismiss, title = { Text(xtreamFormTitle(mode)) }, text = {
         Column(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             XtreamFormFields(mode, draft, busy, error, onEscape = onDismiss)
         }

@@ -1,6 +1,5 @@
 package org.viptv.app.features.history
 
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +22,7 @@ import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.DropdownMenuItem
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.InputMenu
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvDialogAction
@@ -104,7 +104,7 @@ internal fun ResumePositionDialog(initialSeconds: Long, duration: Double, onDism
         }
         return
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Resume at (seconds)") },
+    InputAlertDialog(onDismissRequest = onDismiss, title = { Text("Resume at (seconds)") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppTextField(text, { next -> text = next.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth(), label = "Resume at (seconds)",

@@ -1,6 +1,5 @@
 package org.viptv.app
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,6 +32,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.OpenPage
 import org.viptv.app.components.openPanel
 import org.viptv.app.features.details.DetailHeroTooltip
@@ -374,7 +374,7 @@ class BrowserSourceDrawerTest {
     @Test fun browserBackClosesAConfirmationBeforeTheSiteIsLeft() {
         BrowserApp().use { app ->
             app.until("Home") { app.nodes().any { text(it).contains("Continue Watching") } }
-            app.over = { AlertDialog(onDismissRequest = { app.over = null }, confirmButton = {}, text = { Text("Leave this device?") }) }
+            app.over = { InputAlertDialog(onDismissRequest = { app.over = null }, confirmButton = {}, text = { Text("Leave this device?") }) }
             app.until("the confirmation") { app.shows("Leave this device?") }
             app.frames()
             app.tab.pressBack()

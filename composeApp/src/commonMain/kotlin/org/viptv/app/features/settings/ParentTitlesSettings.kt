@@ -1,6 +1,5 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
@@ -11,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
@@ -144,7 +144,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         }
         if (television) TvConfirmDialog(scale, title, body, confirm = action, danger = selected.action != "approve",
             busy = busy, onConfirm = run, onDismiss = { choice = null })
-        else AlertDialog(onDismissRequest = { if (!busy) choice = null },
+        else InputAlertDialog(onDismissRequest = { if (!busy) choice = null },
             title = { Text(title) },
             text = { Text(body) },
             confirmButton = { TextButton(run, enabled = !busy) { Text(action) } },

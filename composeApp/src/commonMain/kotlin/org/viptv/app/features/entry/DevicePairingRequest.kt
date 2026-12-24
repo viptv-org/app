@@ -1,9 +1,9 @@
 package org.viptv.app.features.entry
 
-import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR
 import org.viptv.app.connection.remoteOriginOrNull
 import androidx.compose.foundation.layout.padding
@@ -52,7 +52,7 @@ internal fun DevicePairingRequest(server: String, serverChanged: (String) -> Uni
         }
         return
     }
-    if (editing) AlertDialog(onDismissRequest = { if (server.isBlank()) back() else editing = false },
+    if (editing) InputAlertDialog(onDismissRequest = { if (server.isBlank()) back() else editing = false },
         title = { Text("Server address") },
         text = { AppTextField(draft, { draft = it; inputError = null },
             label = "HTTPS server address", isError = inputError != null,

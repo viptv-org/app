@@ -46,19 +46,10 @@ class PanelBackScanTest {
     }
 
     @Test fun everyWindowOpensThroughTheSharedWrappers() {
-        val raw = Regex("""(?<![A-Za-z.])(Popup|Dialog|DropdownMenu|ModalBottomSheet|BasicAlertDialog|ExposedDropdownMenu)\s*\(""")
+        val raw = Regex("""(?<![A-Za-z.])(Popup|Dialog|DropdownMenu|ModalBottomSheet|AlertDialog|BasicAlertDialog|ExposedDropdownMenu)\s*\(""")
         val found = sources.filter { (_, text) -> raw.containsMatchIn(text) }.map { it.first }
         assertEquals(listOf("components/UserInput.kt"), found,
-            "open windows with InputPopup, InputMenu, InputDialog or DrawerPopup: they close on every kind of Back")
-    }
-
-    @Test fun everyAlertDialogIsTheSharedOne() {
-        val calls = sources.filter { (path, text) -> path != "components/UserInput.kt" && Regex("""(?<![A-Za-z0-9_.])AlertDialog\(""").containsMatchIn(text) }
-        assertTrue(calls.size > 20, "found ${calls.size} files")
-        val material = sources.filter { (path, text) -> path != "components/UserInput.kt" && "androidx.compose.material3.AlertDialog" in text } +
-            calls.filter { (path, text) -> !path.startsWith("components/") && "import org.viptv.app.components.AlertDialog\n" !in text }
-        assertEquals(emptyList(), material.map { it.first }.distinct(),
-            "import org.viptv.app.components.AlertDialog: an update that finishes downloading waits for it")
+            "open windows with InputPopup, InputMenu, InputDialog, InputAlertDialog or DrawerPopup: they close on every kind of Back")
     }
 
     @Test fun everyPanelWithADismissScrimClosesOnBack() {
