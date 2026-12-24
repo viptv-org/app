@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.Button
+import org.viptv.app.components.CoversScreen
 import org.viptv.app.components.FittedPair
 import org.viptv.app.components.NoticeText
 import org.viptv.app.components.PairFit
@@ -136,6 +137,7 @@ private enum class CastSheet { Tracks, Channels }
 
 @Composable
 internal fun CastExpandedController(session: CastSession, controller: CastController, pickChannel: (String) -> Unit, onTvChannel: String?) {
+    CoversScreen()
     var sheet by remember { mutableStateOf<CastSheet?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background)
         .pointerClickable(hover = null, onClick = {}).semantics { contentDescription = session.castingLine }) {
