@@ -5,9 +5,7 @@ import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -46,6 +44,7 @@ import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.tvVerticalScroll
 
 @Composable
 internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Boolean, error: String?,
@@ -71,7 +70,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
         }, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
         Spacer(Modifier.height(24.dp * scale))
         Row(Modifier.fillMaxWidth()) {
-            org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.width(820.dp * scale).verticalScroll(rememberScrollState())) {
+            org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.width(820.dp * scale).tvVerticalScroll()) {
                 schema.credential_fields.forEach { field ->
                     TvTileLabelRow(
                         labels = listOfNotNull(
@@ -135,7 +134,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 }
             } }
             Spacer(Modifier.width(84.dp * scale))
-            org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.weight(1f).tvVerticalScroll()) {
                 if (schema.provider_choices.isNotEmpty()) {
                     val recommended = schema.recommendedProviders()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {

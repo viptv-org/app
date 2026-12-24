@@ -2,8 +2,6 @@ package org.viptv.app.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusProperties
@@ -43,7 +41,7 @@ internal fun TvFocusColumn(modifier: Modifier = Modifier, content: @Composable C
     val state = remember { TvColumnFocusState() }
     CompositionLocalProvider(LocalTvColumnFocus provides state) {
         // Settings pages must scroll: a plain column lays rows out below the window edge on wide ratios while they stay D-pad-focusable.
-        org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(modifier.verticalScroll(rememberScrollState())) { content() } }
+        TvFocusScroll(horizontal = false) { Column(modifier.tvVerticalScroll()) { content() } }
     }
 }
 

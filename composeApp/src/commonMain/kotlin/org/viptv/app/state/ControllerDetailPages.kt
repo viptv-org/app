@@ -14,7 +14,8 @@ fun ApplicationController.detailPage(offset: Long) {
     val remote = connection
     val device = local
     val homeScope = mutable.value.home?.scope?.owner()
-    fun current() = generation == operation && mutable.value.screen == Screen.Details &&
+    val rules = mutable.value.listingRules
+    fun current() = generation == operation && mutable.value.screen == Screen.Details && !mutable.value.detailShell &&
         mutable.value.selectedProfile == profile && mutable.value.home?.scope?.owner() == homeScope &&
         sameTitle(mutable.value.detail?.item, previous.item) && connection === remote && local === device
     updateState { next -> next.copy(detailLoadingOffset = offset, detailPageError = null, detailPageRetryOffset = null) }
@@ -29,7 +30,7 @@ fun ApplicationController.detailPage(offset: Long) {
                 next.copy(detail = loaded.copy(
                     episodes = (loaded.episodes + page.episodes).distinctBy(::cardLookupKey),
                     next_cursor = page.next_cursor,
-                    recommendations = page.recommendations.ifEmpty { loaded.recommendations },
+                    recommendations = page.recommendations.takeIf { next.listingRules == rules }.orEmpty().ifEmpty { loaded.recommendations },
                     seasons = page.seasons.ifEmpty { loaded.seasons }))
             }
         } catch (error: CancellationException) { throw error }
