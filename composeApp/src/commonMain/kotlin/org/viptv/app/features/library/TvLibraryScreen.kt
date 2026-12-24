@@ -46,6 +46,8 @@ import org.viptv.app.features.home.TvHomeSkeletonCard
 import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.ListPageState
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.listPageState
 import org.viptv.app.theme.Palette
@@ -119,13 +121,14 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     suspend fun claim(requester: FocusRequester) {
         repeat(30) { if (runCatching { requester.requestFocus() }.getOrDefault(false)) return; withFrameNanos { } }
     }
-    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = {
+    val standIn = rememberTvStandIn(pageState, page = saved, failure = action) { if (shown.isEmpty()) action.claim() else restore.focus.claim() }
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway, target = {
         if (!saved && section?.page?.loaded == false) null else restore.landing(shown.size) { cardLookupKey(shown[it]) }
     })
     if (!saved) LaunchedEffect(continueCards.isEmpty(), pageState) {
-        if (continueCards.isEmpty() && pageState != ListPageState.Loading) claim(action)
+        if (continueCards.isEmpty() && pageState != ListPageState.Loading && !standIn.movedAway) claim(action)
     } else LaunchedEffect(shown.isEmpty(), pageState) {
-        if (shown.isEmpty() && pageState != ListPageState.Loading) claim(segmentEntry)
+        if (shown.isEmpty() && pageState != ListPageState.Loading && !standIn.held && !standIn.movedAway) claim(segmentEntry)
     }
     LaunchedEffect(shown) {
         val lost = lastFocused ?: return@LaunchedEffect
@@ -163,18 +166,21 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                 }
                 if (!saved && (pageState == ListPageState.Failed || pageState == ListPageState.Empty)) {
                     ContinueWatchingState(pageState, section?.page?.error, { section?.retry?.invoke() },
-                        { section?.home?.invoke() ?: home() }, Modifier.weight(1f), layout = PageStateLayout.Tv,
-                        scale = scale, focus = action, up = segmentEntry)
+                        { section?.home?.invoke() ?: home() }, standIn.watch().weight(1f), layout = PageStateLayout.Tv,
+                        scale = scale, focus = action, up = segmentEntry, requestFocus = !standIn.movedAway)
                 } else if (saved && pageState == ListPageState.Loading) {
                     PosterSkeleton(false, Modifier.width(1720.dp * scale).weight(1f), columns = LIBRARY_COLUMNS,
-                        gap = 16.dp * scale, verticalGap = 22.dp * scale, rows = 2)
+                        gap = 16.dp * scale, verticalGap = 22.dp * scale, rows = 2, remote = standIn.placeholder, scale = scale)
+                } else if (pageState == ListPageState.Loading) {
+                    PosterSkeleton(false, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp * scale), columns = CONTINUE_COLUMNS,
+                        gap = CONTINUE_GAP.dp * scale, verticalGap = 16.dp * scale, rows = 2, ratio = 9f / 16f, remote = standIn.placeholder, scale = scale)
                 } else if (pageState == ListPageState.Failed) {
                     PageState(
                         icon = Lucide.CloudOff,
                         title = MY_LIST_FAILED_TITLE,
                         message = error.orEmpty(),
                         actions = listOf(PageStateAction("Try again", primary = true, activate = retry)),
-                        modifier = Modifier.weight(1f),
+                        modifier = standIn.watch().weight(1f),
                         layout = PageStateLayout.Tv,
                         scale = scale,
                         focus = action,

@@ -18,9 +18,12 @@ import org.viptv.engine.wire.AddonFailure
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.AddonFailureNotice
+import org.viptv.app.components.ListPageState
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.LandOnItem
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.features.settings.TvNoticeDialog
 import org.viptv.app.state.DetailSourcePreview
 
@@ -50,9 +53,10 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
     focus: DetailFocus? = null,
     sourcePreview: DetailSourcePreview? = null,
     failures: List<AddonFailure> = emptyList()) {
-    if (detail == null && busy) { DetailLoadingLayout(true); return }
+    val standIn = rememberTvStandIn(if (detail != null) ListPageState.Content else retryState(failed = true, busy)) { }
     if (detail == null) {
-        DetailUnavailable(error, back, retry, television = true)
+        if (busy) DetailLoadingLayout(true, remote = standIn.placeholder)
+        else Box(standIn.watch()) { DetailUnavailable(error, back, retry, television = true) }
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {

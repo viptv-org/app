@@ -48,6 +48,8 @@ import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.claim
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.ListEndFooter
@@ -73,14 +75,9 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
     val first = remember { FocusRequester() }
     val clearFocus = remember { FocusRequester() }
     val actionsFocus = remember { FocusRequester() }
-    var attached by remember { mutableStateOf(false) }
-    LaunchedEffect(history.isEmpty(), busy) {
-        if (!history.isEmpty()) { attached = false; return@LaunchedEffect }
-        if (busy) return@LaunchedEffect
-        repeat(30) {
-            if (runCatching { first.requestFocus() }.getOrDefault(false)) { attached = true; return@LaunchedEffect }
-            withFrameNanos { }
-        }
+    val standIn = rememberTvStandIn(pageState, placeholder = first) { if (history.isEmpty()) first.claim() else restore.focus.claim() }
+    LaunchedEffect(pageState) {
+        if (!standIn.movedAway && (pageState == ListPageState.Failed || pageState == ListPageState.Empty)) first.claim()
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
@@ -93,29 +90,30 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                         fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
                 }
                 TvAction(Modifier.heightIn(min = 64.dp * scale).width(260.dp * scale), scale,
-                    requester = clearFocus, enabled = !busy && history.isNotEmpty(), keepFocus = busy, activate = { confirm = true }) { tint ->
+                    requester = clearFocus, enabled = !busy && history.isNotEmpty(), keepFocus = busy || standIn.movedAway, activate = { confirm = true }) { tint ->
                     Text("Clear history", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(32.dp * scale))
-            if (pageState == ListPageState.Loading) ListRowSkeleton(artwork = 232.dp * scale, artworkRatio = 232f / 124f, gap = 12.dp * scale, scale = scale)
+            if (pageState == ListPageState.Loading) ListRowSkeleton(artwork = 232.dp * scale, artworkRatio = 232f / 124f, gap = 12.dp * scale, scale = scale,
+                remote = standIn.placeholder)
             else if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
-            if (pageState == ListPageState.Failed) TvLoadFailure(error.orEmpty(), retry, scale, Modifier.padding(top = 96.dp * scale),
-                title = "Couldn’t load history", requester = if (!attached) first else null)
+            if (pageState == ListPageState.Failed) TvLoadFailure(error.orEmpty(), retry, scale, standIn.watch().padding(top = 96.dp * scale),
+                title = "Couldn’t load history", requester = first)
             if (localMode) Text("Progress corrections need a server.", color = Palette.secondary, fontSize = (24 * scale).sp)
             if (pageState == ListPageState.Empty) {
                 Column(Modifier.padding(top = 96.dp * scale), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                     Text("Nothing watched yet", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     Text("Titles you play show up here.", color = Palette.secondary, fontSize = (24 * scale).sp)
                     TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale, primary = true,
-                        requester = if (!attached) first else null, activate = back,
+                        requester = first, activate = back,
                         contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text("Browse Home", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
             val list = rememberPageListState()
-            PageRestore(list, restore, claimOnEntry = true, target = { landing })
+            PageRestore(list, restore, claimOnEntry = true, stayOnNav = standIn.movedAway, target = { landing })
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 8.dp * scale),
                 verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                 itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->

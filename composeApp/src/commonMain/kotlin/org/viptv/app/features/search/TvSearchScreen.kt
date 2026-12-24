@@ -25,6 +25,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.ListEndFooter
+import org.viptv.app.components.ListPageState
+import org.viptv.app.components.TvStandInTile
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvLoadFailure
@@ -78,6 +82,28 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         val groups = if (searchRows.isNotEmpty()) searchResultGroups(searchRows, filters, addons) else searchGroups(titles, addons)
         val hasResults = if (searchRows.isNotEmpty()) groups.any { it.cards.isNotEmpty() } else unique.isNotEmpty()
         val firstResultGroup = groups.indexOfFirst { it.cards.isNotEmpty() }
+        var pressed by remember(term) { mutableStateOf<String?>(null) }
+        val pressedFocus = remember { FocusRequester() }
+        val pressedGroup = groups.indexOfFirst { it.id == pressed }
+        val searchState = when {
+            busy -> ListPageState.Loading
+            error != null || searchFailed(searchRows) || groups.any { it.failed } -> ListPageState.Failed
+            hasResults -> ListPageState.Content
+            else -> ListPageState.Empty
+        }
+        val failure = remember { FocusRequester() }
+        val standIn = rememberTvStandIn(searchState, page = term, failure = failure) {
+            val landed = when {
+                !hasResults -> false
+                pressedGroup > firstResultGroup && groups[pressedGroup].cards.isNotEmpty() -> pressedFocus.claim()
+                else -> firstResultFocus.claim()
+            }
+            if (!landed) field.claim()
+        }
+        val failedGroup = groups.getOrNull(pressedGroup)?.takeIf { it.failed } ?: groups.firstOrNull { it.failed }
+        val waitsAbove = standIn.waiting && hasResults && groups.getOrNull(pressedGroup)?.message == null
+        val above = if (error != null || waitsAbove) 1 else 0
+        val again: (String?) -> (() -> Unit)? = { group -> retry?.let { ask -> { pressed = group; ask() } } }
         val showResults: () -> Unit = { submit(); keyboard?.hide(); resultsRequested = true }
         LaunchedEffect(systemSearch) {
             if (systemSearch == 0L || term.isNotBlank()) return@LaunchedEffect
@@ -101,7 +127,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 return@LaunchedEffect
             }
             if (!focusResults && !resultsRequested) return@LaunchedEffect
-            if (!hasResults) { resultsRequested = false; return@LaunchedEffect }
+            if (!hasResults || standIn.movedAway) { resultsRequested = false; return@LaunchedEffect }
             repeat(SEARCH_FOCUS_RETRY_FRAMES) {
                 withFrameNanos { }
                 if (firstResultFocus.requestPlacedFocus()) { resultsRequested = false; return@LaunchedEffect }
@@ -175,15 +201,21 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
             else LazyColumn(Modifier.weight(1f).bleedHorizontally(left = 0.dp, right = gutter)
                 .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sectionControlled = true,
                 verticalArrangement = Arrangement.spacedBy(36.dp * scale), contentPadding = PaddingValues(bottom = gutter)) {
-                if (busy && !hasResults && groups.none { it.message != null }) item { TvSearchLoading(scale) }
-                error?.let { message -> item { TvLoadFailure(message, retry, scale) } }
+                if (busy && !hasResults && groups.none { it.message != null }) item { TvSearchLoading(scale, standIn.placeholder) }
+                if (above == 1) item(key = "failure") {
+                    if (error != null) TvLoadFailure(error, again(null), scale, standIn.watch(), requester = failure)
+                    else standIn.placeholder?.let { TvSearchWaiting(it, scale) }
+                }
                 groups.forEachIndexed { rowIndex, group -> item(key = group.id) {
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
                         Text(group.label,
                             Modifier.heightIn(min = 40.dp * scale), fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp,
                             letterSpacing = (-.3f * scale).sp, fontWeight = FontWeight.SemiBold)
                         group.message?.let { message ->
-                            if (group.failed) TvLoadFailure(message, retry, scale)
+                            val waiting = standIn.placeholder.takeIf { group.id == pressed }
+                            if (group.failed) TvLoadFailure(message, again(group.id), scale, standIn.watch(group.id),
+                                requester = failure.takeIf { error == null && group == failedGroup })
+                            else if (waiting != null) TvSearchWaiting(waiting, scale)
                             else Text(message, fontSize = (22 * scale).sp, color = Palette.secondary)
                         }
 
@@ -191,11 +223,15 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                             itemsIndexed(group.cards, key = { _, card -> searchCardKey(card) }) { index, card ->
                                 val key = searchFocusKey(group, card)
                                 val own = remember { FocusRequester() }
-                                val requester = if (rowIndex == firstResultGroup && index == 0) firstResultFocus else own
+                                val requester = when {
+                                    index == 0 && rowIndex == firstResultGroup -> firstResultFocus
+                                    index == 0 && group.id == pressed -> pressedFocus
+                                    else -> own
+                                }
                                 if (key == restoreId) LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
                                 MediaCard(card, (212 * scale).toInt(), portrait = true, showLabels = true, labelScale = scale * 1.7f,
                                 searchQuery = term,
-                                open = open, onFocus = { focusedId = key; sectionScroll.focus(rowIndex + if (error != null) 1 else 0) },
+                                open = open, onFocus = { focusedId = key; sectionScroll.focus(rowIndex + above) },
                                     modifier = Modifier.focusRequester(requester).then(
                                         if (index == 0) Modifier.focusProperties { left = field } else Modifier),
                                     cornerRadius = 12.dp * scale, focusWidth = 3.dp * scale,
@@ -212,7 +248,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp * scale), tvScale = scale) {
                                 itemsIndexed(channels, key = { _, it -> it.provider_id + ":" + it.identity.id }) { index, channel ->
                                     TvSearchChannel(channel, scale, open,
-                                        onFocus = { sectionScroll.focus(groups.size + if (error != null) 1 else 0) },
+                                        onFocus = { sectionScroll.focus(groups.size + above) },
                                         last = index == channels.lastIndex,
                                         modifier = if (index == 0) Modifier.focusProperties { left = field } else Modifier)
                                 }
@@ -227,11 +263,18 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 }
                 if (!busy && term.isNotBlank() && error == null && !hasResults) item {
                     val copy = searchNoResultsCopy(searchRows, filters)
-                    if (searchFailed(searchRows)) TvLoadFailure(copy, retry, scale)
+                    if (searchFailed(searchRows)) TvLoadFailure(copy, again(null), scale, standIn.watch(), requester = failure)
                     else Text(copy, fontSize = (24 * scale).sp, color = Palette.secondary)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TvSearchWaiting(remote: Modifier, scale: Float) {
+    TvStandInTile(remote.heightIn(min = 72.dp * scale).widthIn(min = 260.dp * scale), scale, 12.dp * scale, SEARCHING) {
+        Text(SEARCHING, Modifier.padding(horizontal = 34.dp * scale), color = Palette.secondary, fontSize = (22 * scale).sp)
     }
 }
 

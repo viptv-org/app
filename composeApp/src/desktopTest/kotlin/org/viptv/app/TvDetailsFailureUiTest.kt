@@ -148,11 +148,11 @@ class TvDetailsFailureUiTest {
         focuses(LOAD_RETRY)
         assertNotNull(nodes().firstOrNull { label(it) == DetailGoBack })
         press(Key.Enter)
-        until("the loading page") { !shows(LOAD_RETRY) }
+        until("the remote on the loading page") { !shows(LOAD_RETRY) && focused() != null }
         busy = false; error = FAILURE
         focuses(LOAD_RETRY)
         press(Key.Enter)
-        until("the loading page") { !shows(LOAD_RETRY) }
+        until("the remote on the loading page") { !shows(LOAD_RETRY) && focused() != null }
         assertEquals(2, retried)
         busy = false; detail = title
         focuses("Play")

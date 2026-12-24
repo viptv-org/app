@@ -16,7 +16,7 @@ fun ApplicationController.calendarCategory(type: String) {
     run { loadCalendar() }
 }
 
-fun ApplicationController.retryCalendar() = rolloverCalendar()
+fun ApplicationController.retryCalendar() = askOnce("Calendar") { rolloverCalendar(); job }
 
 fun ApplicationController.rolloverCalendar() {
     if (mutable.value.screen != Screen.Calendar) return

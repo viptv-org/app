@@ -19,7 +19,7 @@ private suspend fun ApplicationController.publishXtreamDefaultLive(remote: Remot
     if (connection === remote && generation == owner) updateState { next -> next.copy(xtreamDefaultLive = defaultLive) }
 }
 
-fun ApplicationController.refreshXtreamConnections() = run { loadXtreamConnections() }
+fun ApplicationController.refreshXtreamConnections() = runOnce("IPTV") { loadXtreamConnections() }
 
 fun ApplicationController.createXtreamConnection(name: String, url: String, username: String, password: String,
     scopes: XtreamScopes) = run {

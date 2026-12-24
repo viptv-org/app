@@ -22,7 +22,7 @@ internal suspend fun ApplicationController.loadSourceIntegrations(operation: Add
     }
 }
 
-fun ApplicationController.refreshSourceIntegrations() = run { loadSourceIntegrations() }
+fun ApplicationController.refreshSourceIntegrations() = runOnce("Source integrations") { loadSourceIntegrations() }
 
 internal fun sourceIntegrationConfigureTarget(plugin: String) = MutationTarget(MutationKind.SourceIntegration, "configure:$plugin")
 

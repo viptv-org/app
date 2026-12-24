@@ -3,7 +3,7 @@ package org.viptv.app.state
 import kotlinx.coroutines.CancellationException
 import org.viptv.app.connection.*
 
-fun ApplicationController.refreshGateways() = run { loadGateways() }
+fun ApplicationController.refreshGateways() = runOnce("Gateways") { loadGateways() }
 
 private suspend fun ApplicationController.loadGateways() {
     val remote = requireNotNull(connection)

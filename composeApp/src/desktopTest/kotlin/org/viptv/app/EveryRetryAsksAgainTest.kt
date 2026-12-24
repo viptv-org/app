@@ -21,8 +21,6 @@ class EveryRetryAsksAgainTest {
 
     private val layouts = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone)
 
-    private val losesTheRemote = setOf("Search", "History", "Details", "Settings Profile", "Settings Parental controls")
-
     private inner class Page(val name: String, val fails: (String) -> Boolean = { true }, val on: List<TestSurface> = layouts,
         val open: RetryApp.() -> Unit)
 
@@ -34,7 +32,6 @@ class EveryRetryAsksAgainTest {
     private fun browse(screen: Screen) = Page("$screen", fails = { it.startsWith("GET /api/discover?") }) { controller.navigate(screen) }
 
     private fun RetryApp.asksAgain(page: Page): List<String> = buildList {
-        val remoteStays = surface.television && page.name !in losesTheRemote
         server.failing = page.fails
         page.open(this@asksAgain)
         try {
@@ -44,18 +41,21 @@ class EveryRetryAsksAgainTest {
             capture("${page.name} 1 error")
             val before = server.asked.size
             held {
-                press()
+                press(times = 2) { clock.settle() }
                 frames()
                 capture("${page.name} 2 pressed")
                 if (retry() != null) add("Try again still takes a press in the first frame")
+                if (!loading()) add("nothing says it is loading in the first frame: ${labels().take(40)}")
                 clock.pass(400.milliseconds)
-                if (server.asked.size == before) add("sends nothing")
+                val asked = server.asked.snapshot().drop(before)
+                if (asked.isEmpty()) add("sends nothing")
+                if (asked != asked.distinct()) add("two presses sent $asked")
                 frames(20)
-                if (remoteStays && focused().isEmpty()) add("the remote is on nothing while it loads")
+                if (surface.television && focused().isEmpty()) add("the remote is on nothing while it loads")
             }
             until("Try again after another failure") { retry() != null && !state.busy }
             frames(20)
-            if (remoteStays && focused().isEmpty()) add("the remote is on nothing after the answer")
+            if (surface.television && focused().isEmpty()) add("the remote is on nothing after the answer")
         } catch (missing: IllegalStateException) { add("${missing.message}") }
     }
 
@@ -87,5 +87,6 @@ class EveryRetryAsksAgainTest {
 
     @Test fun settingsPages() = check(
         settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
-        settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"), settings("Gateways", on = layouts - Surfaces.tv))
+        settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"), settings("Gateways", on = layouts - Surfaces.tv),
+        settings("VOD matches"), settings("Account"))
 }

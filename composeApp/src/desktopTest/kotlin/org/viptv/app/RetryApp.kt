@@ -4,9 +4,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -23,6 +26,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
@@ -33,21 +37,33 @@ import org.viptv.app.connection.DiscoveryControls
 import org.viptv.app.connection.FeatureAvailability
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
+import org.viptv.app.connection.SearchResultRow
+import org.viptv.app.connection.SearchSnapshot
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.connection.deviceCapability
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.accept
 import org.viptv.app.state.navigateBack
+import org.viptv.app.state.navigateSystemBack
 import org.viptv.app.theme.LocalTvTextScale
+import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.Choice
+import org.viptv.engine.wire.ContinuationEntry
+import org.viptv.engine.wire.ContinuationPage
+import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.ControlKind
+import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.HomeBrowseAction
 import org.viptv.engine.wire.HomeBrowseTarget
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
+import org.viptv.engine.wire.LibrarySnapshot
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.PlaybackRecord
 import org.viptv.engine.wire.QueryControl
 import org.viptv.engine.wire.QueryValue
 import org.viptv.engine.wire.RowState
@@ -61,6 +77,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var hold: CompletableDeferred<Unit>? = null
     var discovery = "Available"
     var size = 24
+    var search = listOf(found("addon:7", "movie"))
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
 
@@ -69,7 +86,34 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
 
     fun title(type: String) = "${names.getValue(type)} 1"
 
-    fun home() = HomeSnapshot(Scope("viptv:remote", "account", "1", 1), 1, rows = addons.map { addon ->
+    fun found(provider: String, type: String) = SearchResultRow(provider, "Add-on ${provider.substringAfter(':')}", provider, cards = List(6) { card(type, it) })
+
+    private val scope = Scope("viptv:remote", "account", "1", 1)
+
+    private fun episode(number: Long) = Card(MediaIdentity("series-0:1:$number", "series", emptyList(), EpisodeCoordinates("aired", 1, number)),
+        provider_id = "addon:7", title = "Episode $number", badges = emptyList(), parent_identity = MediaIdentity("series-0", "series", emptyList()))
+
+    private fun detail(type: String, index: Int, offset: Int) = DetailSnapshot(card(type, index),
+        recommendations = if (type == "movie") List(6) { card("movie", it + 6) } else emptyList(),
+        episodes = if (type == "series") List(EPISODES) { episode(offset + it + 1L) } else emptyList(),
+        next_cursor = "${offset + EPISODES}".takeIf { type == "series" && offset == 0 })
+
+    private fun history() = buildJsonArray {
+        repeat(6) { index -> add(buildJsonObject {
+            put("card", Json.encodeToJsonElement(card("movie", index)))
+            put("updated_at_millis", 1_780_000_000_000L - index * 86_400_000L)
+            put("position", 600.0); put("duration", 6000.0)
+        }) }
+    }
+
+    private fun library() = LibrarySnapshot(scope, 1, defaultLibraryQuery(), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE)
+
+    private fun continuing() = ContinuationPage(scope, 1, List(8) { card("movie", it) }.map { card ->
+        ContinuationEntry(card, PlaybackRecord(identity = card.identity, provider_id = card.provider_id, title = card.title,
+            position_millis = 600_000, duration_millis = 6_000_000, updated_at_millis = 1_780_000_000_000L), ContinuationStatus.RESUME)
+    }, complete = true)
+
+    fun home() = HomeSnapshot(scope, 1, rows = addons.map { addon ->
         HomeRow(id = "addon:$addon:movie:popular", title = "Popular", provider_id = "addon:$addon", state = RowState.READY, next_cursor = "12",
             browse = HomeBrowseAction(HomeBrowseTarget.DISCOVER, mapOf("type" to "movie", "catalog" to "popular", "addon_id" to "$addon").map { (id, value) -> QueryValue(id, listOf(value)) }),
             cards = List(12) { card("movie", it) })
@@ -112,6 +156,19 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
                 json(Json.encodeToString(CatalogPage(cards = (from until minOf(end, size)).map { card(type, it) },
                     next_cursor = "$end".takeIf { end < size }, complete = end >= size)))
             }
+            path == "/api/search" -> json(Json.encodeToString(SearchSnapshot(search)))
+            path == "/api/profiles/1/history" -> json(history().toString())
+            path == "/api/profiles/1/library" -> json(Json.encodeToString(library()))
+            path == "/api/profiles/1/continue" -> json(Json.encodeToString(continuing()))
+            path.startsWith("/api/meta/") -> path.removePrefix("/api/meta/").split('/').let { (type, id) -> json(Json.encodeToString(detail(type, id.substringAfter('-').toInt(), query["offset"]?.toInt() ?: 0))) }
+            path == "/api/profiles/1/preferences" -> json("""{"revision":1,"preferences":{}}""")
+            path == "/api/profiles" -> json(Json.encodeToString(parentFixture()))
+            path.endsWith("/kids") -> json(Json.encodeToString(parentKids(enabled = false)))
+            path == "/api/account/devices" -> json(accountFixture)
+            path == "/api/iptv/connections" -> json("""{"items":[{"id":1,"name":"Harbor TV"}]}""")
+            path == "/api/iptv/matches" -> json("""{"items":[{"vod_id":"vod:1:1","provider_id":1,"type":"movie","name":"Quiet Orbit"},{"vod_id":"vod:1:2","provider_id":1,"type":"movie","name":"Paper Lantern"}]}""")
+            path == "/api/auth/totp" -> json("""{"enabled":false}""")
+            path == "/api/auth/me" -> json("""{"account":{"id":"1","username":"viewer","name":"Viewer","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_integrations":true,"manage_own_account":true}}""")
             else -> json("""{"error":"The server did not answer."}""", HttpStatusCode.NotFound)
         }
     }
@@ -124,6 +181,8 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
 
     private fun MockRequestHandleScope.json(text: String, status: HttpStatusCode = HttpStatusCode.OK) =
         respond(text, status, headersOf(HttpHeaders.ContentType, "application/json"))
+
+    companion object { const val EPISODES = 8 }
 }
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -135,6 +194,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     val state get() = controller.state.value
     private var frame = 0L
     private var pageBack: (() -> Unit)? = null
+    private var focusManager: FocusManager? = null
     val scene: ImageComposeScene
 
     init {
@@ -146,6 +206,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         controller.accept(boot)
         clock.settle()
         scene = uiScene((surface.widthDp * density).toInt(), (surface.heightDp * density).toInt(), Density(density, surface.fontScale)) {
+            focusManager = LocalFocusManager.current
             CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 App(television = surface.television, browser = surface.browser, desktopChrome = surface.desktop,
                     providedController = controller, manageControllerLifecycle = false, entryBackChanged = { pageBack = it })
@@ -184,7 +245,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         !node.config.contains(SemanticsProperties.Disabled) && (label(node) in RETRIES || click.label in RETRIES)
     }
 
-    fun loading() = nodes().any { it.config.contains(SemanticsProperties.ProgressBarRangeInfo) || label(it).startsWith("Loading") }
+    fun loading() = nodes().any { it.config.contains(SemanticsProperties.ProgressBarRangeInfo) || label(it).startsWith("Loading") || label(it).startsWith("Searching") }
 
     fun press(times: Int = 1, between: () -> Unit = {}) {
         val button = checkNotNull(retry()) { "no Try again on $surface: ${labels()}" }
@@ -215,9 +276,17 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
 
     fun back() = pageBack?.invoke() ?: controller.navigateBack()
 
+    fun systemBack() = pageBack?.invoke() ?: controller.navigateSystemBack()
+
     fun key(key: Key) {
-        scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+        val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
         scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        val direction = when (key) {
+            Key.DirectionUp -> FocusDirection.Up; Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionLeft -> FocusDirection.Left; Key.DirectionRight -> FocusDirection.Right
+            else -> null
+        }
+        if (!consumed && direction != null) requireNotNull(focusManager).moveFocus(direction)
     }
 
     fun scrollToEnd() {

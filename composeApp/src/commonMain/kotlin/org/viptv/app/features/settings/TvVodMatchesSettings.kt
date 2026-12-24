@@ -29,6 +29,9 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
 import org.viptv.app.state.VodMatchForm
@@ -47,8 +50,10 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     var openedRow by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
+    val standIn = rememberTvStandIn(retryState(state.error != null, state.loading)) { (if (state.rows.isEmpty()) searchChip else initial).claim() }
     LaunchedEffect(state.loaded) {
         if (!state.loaded || entered) return@LaunchedEffect
+        if (standIn.movedAway) { entered = true; return@LaunchedEffect }
         val target = if (state.rows.isEmpty()) searchChip else initial
         repeat(3) {
             withFrameNanos { }
@@ -80,13 +85,13 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                     contentPadding = PaddingValues(top = tvRingReach(scale), bottom = 72.dp * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    state.error?.let { message ->
+                    if (state.error != null || standIn.waiting) {
                         item(key = "error") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-                                Text(message, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-                                TvAction(Modifier.heightIn(min = 64.dp * scale), scale, activate = retry,
+                                state.error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
+                                TvAction(standIn.watch().heightIn(min = 64.dp * scale), scale, activate = { if (!state.loading) retry() },
                                     contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
-                                    Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                                    Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

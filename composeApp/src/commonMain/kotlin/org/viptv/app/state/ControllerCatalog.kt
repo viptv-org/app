@@ -12,6 +12,9 @@ import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MY_LIST_ROW
+import org.viptv.app.features.search.offersRetry
+
+fun ApplicationController.retryHome() = askOnce("Home") { refresh(); job }
 
 fun ApplicationController.refresh() = run {
     val pending = mutable.value.profileToOpen?.takeIf { mutable.value.screen == Screen.Home && mutable.value.home == null }
@@ -108,7 +111,11 @@ fun ApplicationController.editSearch(edit: (String) -> String) = search(edit(mut
 
 fun ApplicationController.searchFilters(filters: Set<String>) = updateState { it.copy(searchFilters = filters) }
 
-fun ApplicationController.retrySearch() = search(mutable.value.searchTerm, retry = true)
+fun ApplicationController.retrySearch() {
+    val state = mutable.value
+    if (state.error != null || state.searchRows.any(SearchResultRow::offersRetry)) pageReads.remove(SEARCH_READ)
+    askOnce(SEARCH_READ) { search(state.searchTerm, retry = true); job }
+}
 
 fun ApplicationController.submitSearch() {
     if (mutable.value.screen == Screen.Search) recordSearch(mutable.value.searchTerm)
@@ -179,7 +186,10 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
             results = if (keepShown) state.results else emptyList(), searchRows = if (keepShown) state.searchRows else emptyList())
     }
     rememberNavigation()
-    run {
+    val failed = if (retry) mutable.value.searchRows.filter(SearchResultRow::offersRetry).associateBy { it.id } else emptyMap()
+    run(pending = { state -> state.copy(searchRows = state.searchRows.map { row ->
+        if (row.id in failed) row.copy(state = "Loading", message = null, error_code = null) else row
+    }) }) {
         val operation = generation
         val profile = mutable.value.selectedProfile
         val remote = connection
@@ -199,6 +209,9 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
         catch (error: Exception) {
             if (error is RemoteFailure && error.status == 401 && device == null) throw error
             if (onSearch()) updateState { it.copy(error = searchFailure(error), errorCode = (error as? RemoteFailure)?.code) }
+        }
+        if (failed.isNotEmpty() && session()) updateState { state ->
+            state.copy(searchRows = state.searchRows.map { row -> failed[row.id]?.takeIf { row.state == "Loading" } ?: row })
         }
     }
 }
@@ -231,6 +244,8 @@ private suspend fun ApplicationController.searchLocal(device: LocalConnection, p
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else device.search(profile, term).cards
     if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
 }
+
+private const val SEARCH_READ = "Search"
 
 private const val SEARCH_TIMEOUT_MESSAGE = "Your server took too long to answer this search. Try again."
 
@@ -437,8 +452,11 @@ private fun ApplicationController.resolveFailed(error: Exception, remote: Remote
 }
 
 fun ApplicationController.retrySources() {
+    if (mutable.value.screen == Screen.Sources) askOnce("Sources") { findSourcesAgain(); job }
+}
+
+private fun ApplicationController.findSourcesAgain() {
     val state = mutable.value
-    if (state.screen != Screen.Sources) return
     val channel = livePlaybackChannel
     if (channel != null) {
         chooseLiveSources(channel, forCast = state.sourcesForCast, fallbackCard = state.sourceTitle)
@@ -451,8 +469,11 @@ fun ApplicationController.retrySources() {
 }
 
 fun ApplicationController.retryDetails() {
+    if (mutable.value.screen == Screen.Details) askOnce("Details") { readDetailsAgain(); if (mutable.value.playTapTitle != null) sourceDetailJob else job }
+}
+
+private fun ApplicationController.readDetailsAgain() {
     val state = mutable.value
-    if (state.screen != Screen.Details) return
     val card = state.playTapTitle ?: state.detail?.item ?: return
     val navigation = navigationGeneration
     updateState { it.copy(error = null, detailFailure = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true) }

@@ -5,7 +5,7 @@ import org.viptv.app.connection.*
 import org.viptv.app.features.settings.DEVICES_RESTRICTED_NOTE
 import org.viptv.app.features.settings.displayName
 
-fun ApplicationController.refreshAccountDevices() = run { loadAccountDevices() }
+fun ApplicationController.refreshAccountDevices() = runOnce("Devices") { loadAccountDevices() }
 
 private suspend fun ApplicationController.loadAccountDevices() {
     val remote = requireNotNull(connection)

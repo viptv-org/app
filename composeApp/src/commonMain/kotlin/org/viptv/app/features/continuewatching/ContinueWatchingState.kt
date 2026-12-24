@@ -15,7 +15,7 @@ import org.viptv.app.components.PageStateLayout
 @Composable
 internal fun ContinueWatchingState(state: ListPageState, error: String?, retry: () -> Unit, home: () -> Unit,
     modifier: Modifier = Modifier, layout: PageStateLayout = PageStateLayout.Phone, scale: Float = 1f,
-    focus: FocusRequester? = null, enabled: Boolean = true, up: FocusRequester? = null) {
+    focus: FocusRequester? = null, enabled: Boolean = true, up: FocusRequester? = null, requestFocus: Boolean = true) {
     val failed = state == ListPageState.Failed
     PageState(
         icon = if (failed) Lucide.CloudOff else Lucide.Play,
@@ -23,5 +23,5 @@ internal fun ContinueWatchingState(state: ListPageState, error: String?, retry: 
         message = if (failed) continueWatchingFailureMessage(error) else CONTINUE_EMPTY_MESSAGE,
         actions = listOf(PageStateAction(if (failed) CONTINUE_RETRY_ACTION else CONTINUE_EMPTY_ACTION, primary = true,
             activate = if (failed) retry else home)),
-        modifier = modifier, layout = layout, scale = scale, focus = focus, enabled = enabled, up = up)
+        modifier = modifier, layout = layout, scale = scale, focus = focus, enabled = enabled, up = up, requestFocus = requestFocus)
 }

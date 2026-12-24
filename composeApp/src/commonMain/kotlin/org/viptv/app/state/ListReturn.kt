@@ -94,7 +94,7 @@ internal fun ApplicationController.resumeAwaitingList() {
     when (screen) {
         Screen.Live -> run { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
         Screen.Library -> run { loadLibraryPage() }
-        in BROWSE_LISTS -> run { loadBrowse(mutable.value.browseQuery) }
+        in BROWSE_LISTS -> readBrowse(mutable.value.browseQuery) { it }
         else -> Unit
     }
 }
