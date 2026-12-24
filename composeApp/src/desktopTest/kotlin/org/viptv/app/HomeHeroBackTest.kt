@@ -69,6 +69,7 @@ class HomeHeroBackTest {
             val other = PreviewData.profiles.first { it.id != PreviewData.profile.id }
             app.returnTo(onHome.copy(selectedProfile = other.id, home = home().let { it.copy(scope = it.scope.copy(profile_id = other.id)) }),
                 "another profile", featured[0].title)
+            app.returnTo(onHome, "the first profile again", featured[0].title)
             app.failures
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n", "$name\n"))

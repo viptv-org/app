@@ -21,12 +21,12 @@ import org.viptv.engine.wire.*
 @Composable
 fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, retry: () -> Unit, desktopChrome: Boolean = false, play: (Card) -> Unit = open, tablet: Boolean = false, navigate: (org.viptv.app.state.Screen) -> Unit = {}, browser: Boolean = false, profile: org.viptv.app.connection.Profile? = null, save: (Card) -> Unit = {}, saved: (Card) -> Boolean = { false }, backChanged: ((() -> Unit)?) -> Unit = {}, busy: Boolean = home == null, error: String? = null,
     summaryCards: Map<String, Card> = emptyMap(), enrichSummary: (Card) -> Unit = {},
-    heroRotates: Boolean = true, heroCovered: Boolean = false,
+    heroRotates: Boolean = true, heroCovered: Boolean = false, heroShown: MutableState<String?>? = null,
     seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {},
     moreRow: ((String) -> Unit)? = null, rowBusy: Set<String> = emptySet(), rowErrors: Map<String, String> = emptyMap(),
     removeContinueWatching: ((Card) -> Unit)? = null) {
     if (television) {
-        TvHomeScreen(home, open, play, retry, navigate, profile, summaryCards = summaryCards, save = save, saved = saved, backChanged = backChanged, busy = busy, error = error, enrichSummary = enrichSummary, heroCovered = heroCovered,
+        TvHomeScreen(home, open, play, retry, navigate, profile, summaryCards = summaryCards, save = save, saved = saved, backChanged = backChanged, busy = busy, error = error, enrichSummary = enrichSummary, heroCovered = heroCovered, heroShown = heroShown,
             moreRow = moreRow, rowBusy = rowBusy, rowErrors = rowErrors,
             seeAllFor = seeAllFor, openSeeAll = openSeeAll, removeContinueWatching = removeContinueWatching)
         return
@@ -40,7 +40,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             HomeStatus(home, error, busy, retry, navigate, Modifier, compact = compact)
             return@BoxWithConstraints
         }
-        val carousel = rememberHeroCarousel(home?.featured.orEmpty().ifEmpty { listOfNotNull(home?.hero) }, heroRotates, home?.scope?.owner(), covered = heroCovered)
+        val carousel = rememberHeroCarousel(home?.featured.orEmpty().ifEmpty { listOfNotNull(home?.hero) }, heroRotates, home?.scope?.owner(), covered = heroCovered, kept = heroShown)
         val scale = if (television) maxWidth / 1920.dp else 1f
         val gutter = pageGutter(television, tablet, browser, maxWidth)
         val viewportHeight = maxHeight

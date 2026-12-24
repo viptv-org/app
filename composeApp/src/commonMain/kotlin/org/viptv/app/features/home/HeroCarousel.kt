@@ -61,13 +61,14 @@ private suspend fun awaitArtworkWait() {
 
 /** A slide's eight-second interval starts once its artwork has decoded, failed, or waited [HeroArtworkWaitMillis]. */
 @Composable
-internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false, covered: Boolean = false): HeroCarousel {
+internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false, covered: Boolean = false,
+    kept: MutableState<String?>? = null): HeroCarousel {
+    var shown by kept ?: rememberSaveable(scopeKey) { mutableStateOf(null) }
     var epoch by remember(scopeKey) { mutableIntStateOf(0) }
     if (parkAfterPass) {
         var rested by remember(scopeKey) { mutableStateOf(!enabled) }
-        LaunchedEffect(enabled) { if (enabled && rested) epoch++; rested = !enabled }
+        LaunchedEffect(enabled) { if (enabled && rested) { epoch++; shown = null }; rested = !enabled }
     }
-    var shown by rememberSaveable(scopeKey, epoch) { mutableStateOf<String?>(null) }
     var parked by remember(scopeKey, epoch, covered) { mutableStateOf(false) }
     val running = enabled && !covered
     val active = cards.indexOfFirst { cardLookupKey(it) == shown }.coerceAtLeast(0)
