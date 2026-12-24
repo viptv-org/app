@@ -2,6 +2,12 @@ package org.viptv.app
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import org.viptv.app.updates.*
 
 internal val FAKE_UPDATE_SHA = "ab".repeat(32)
@@ -18,6 +24,7 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override var lastCheckMillis: Long? = null
     val fetched = RecordedList<String>()
     var fetchFails = false
+    var fetchGate: CompletableDeferred<Unit>? = null
     val downloadOutcomes = ArrayDeque<Exception?>()
     var downloadGate: CompletableDeferred<Unit>? = null
     var downloads = 0
@@ -41,9 +48,11 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var reopenOpened = 0
     override var reopenStepDone = false
     override var reopenRoute: SavedReopenRoute? = null
+    override var leftInstall: LeftInstall? = null
 
     override suspend fun fetchFeed(url: String): String {
         fetched += url
+        fetchGate?.await()
         if (fetchFails) throw IllegalStateException("offline")
         return feed
     }
@@ -57,11 +66,30 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     }
     override suspend fun hasVerifiedDownload(feed: UpdateFeed) = feed.versionCode in verified
     override fun deleteDownloads(keep: UpdateFeed?) { kept += keep; verified.retainAll(setOfNotNull(keep?.versionCode)) }
-    override fun canInstall() = installAllowed
-    override fun hasInstallPermissionScreen() = permissionScreen
-    override fun openInstallPermissionScreen(): Boolean { permissionOpened++; return permissionScreen }
-    override fun hasReopenPermissionScreen() = reopenScreen
-    override fun openReopenPermissionScreen(): Boolean { reopenOpened++; return reopenScreenOpens }
+    override fun allows(setting: UpdateSetting) = when (setting) {
+        UpdateSetting.InstallApps -> installAllowed
+        UpdateSetting.ReopenAfterUpdate -> relaunchesAfterUpdate
+    }
+    private val changes = MutableSharedFlow<UpdateSetting>(extraBufferCapacity = 8)
+    val watched = RecordedList<UpdateSetting>()
+    var watching: UpdateSetting? = null
+    override fun allowedChanges(setting: UpdateSetting): Flow<Unit> = changes.filter { it == setting }.map {}
+        .onStart { watched += setting; watching = setting }.onCompletion { watching = null }
+    fun setAllowed(setting: UpdateSetting, allowed: Boolean, reported: Boolean = true) {
+        when (setting) {
+            UpdateSetting.InstallApps -> installAllowed = allowed
+            UpdateSetting.ReopenAfterUpdate -> relaunchesAfterUpdate = allowed
+        }
+        if (reported) changes.tryEmit(setting)
+    }
+    override fun hasSettingsScreen(setting: UpdateSetting) = when (setting) {
+        UpdateSetting.InstallApps -> permissionScreen
+        UpdateSetting.ReopenAfterUpdate -> reopenScreen
+    }
+    override fun openSettingsScreen(setting: UpdateSetting): Boolean = when (setting) {
+        UpdateSetting.InstallApps -> { permissionOpened++; permissionScreen }
+        UpdateSetting.ReopenAfterUpdate -> { reopenOpened++; reopenScreenOpens }
+    }
     fun askConfirmation() { installConfirming?.invoke() }
 
     override suspend fun install(feed: UpdateFeed, progress: (Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) {

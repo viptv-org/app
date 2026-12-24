@@ -48,7 +48,7 @@ import org.viptv.engine.wire.*
 internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card) -> Unit, retry: () -> Unit,
     navigate: (Screen) -> Unit, profile: Profile?, summaryCards: Map<String, Card> = emptyMap(), slides: List<Card> = emptyList(), save: (Card) -> Unit = {}, saved: (Card) -> Boolean = { false }, backChanged: ((() -> Unit)?) -> Unit = {}, busy: Boolean = home == null, error: String? = null,
     moreRow: ((String) -> Unit)? = null, rowBusy: Set<String> = emptySet(), rowErrors: Map<String, String> = emptyMap(),
-    enrichSummary: (Card) -> Unit = {},
+    enrichSummary: (Card) -> Unit = {}, heroCovered: Boolean = false, heroShown: MutableState<String?>? = null,
     seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {},
     removeContinueWatching: ((Card) -> Unit)? = null) {
     val removal = remember(removeContinueWatching) { ContinueWatchingRemoval(removeContinueWatching) }
@@ -80,6 +80,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     val visibleRows = remember(home?.rows) {
         home?.rows.orEmpty().filter { it.state == RowState.PENDING || (it.state == RowState.READY && it.cards.isNotEmpty()) }
     }
+    val restoreShelf = remember(home?.scope?.profile_id) { restoreBrowsing && visibleRows.isNotEmpty() }
     // Row fades read browsing/activeRow here: inside the LazyColumn item scope they recompose every visible shelf per focus move.
     val rowAlphas = remember(visibleRows) { mutableMapOf<String, androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>() }
     val rowFade = motionSpec<Float>(tween(200))
@@ -102,8 +103,8 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         while (!runCatching { requester.requestFocus() }.getOrDefault(false)) withFrameNanos { }
         true
     } ?: false
-    LaunchedEffect(restoreBrowsing) {
-        if (restoreBrowsing && visibleRows.isNotEmpty()) {
+    LaunchedEffect(restoreShelf) {
+        if (restoreShelf) {
             val target = activeRowId?.let { id -> visibleRows.indexOfFirst { it.id == id } }
                 ?.takeIf { it >= 0 } ?: activeRow.coerceIn(visibleRows.indices)
             activeRow = target
@@ -119,7 +120,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         sectionScroll.focus(index)
     }
     LaunchedEffect(home?.scope?.profile_id, visibleRows.getOrNull(firstReadyRow)?.id, featured.isEmpty(), error) {
-        if (!initialShelfFocusClaimed && featured.isEmpty() && home?.complete == true && error == null && firstReadyRow >= 0) {
+        if (!restoreShelf && !initialShelfFocusClaimed && featured.isEmpty() && home?.complete == true && error == null && firstReadyRow >= 0) {
             rows.requestScrollToItem(firstReadyRow)
             initialShelfFocusClaimed = focusWhenPlaced(firstCard) { firstReadyAttached }
         }
@@ -181,7 +182,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             if (browsing) heroTimerEnabled = false
             else { frameDelay(450); heroTimerEnabled = true }
         }
-        val carousel = rememberHeroCarousel(featured, !browsing && heroTimerEnabled, home?.scope?.owner(), parkAfterPass = true)
+        val carousel = rememberHeroCarousel(featured, !browsing && heroTimerEnabled, home?.scope?.owner(), parkAfterPass = true, covered = heroCovered, kept = heroShown)
         val portraitSelection = { activeRow >= 0 && visibleRows.getOrNull(activeRow)?.id != "continue" }
         // The exact request the browse plane's SoftArtwork makes, so the settle swap finds it warm.
         val softPlane = remember(viewport, scale, density) {

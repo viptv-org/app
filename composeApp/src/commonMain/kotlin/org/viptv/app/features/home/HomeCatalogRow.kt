@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,7 +49,6 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     if (row.state == RowState.EMPTY || row.state == RowState.FAILED) return
     val list = rememberPageListState()
     val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReducedMotion.current
     val portrait = row.id != "continue"
     val select = if (row.id == CONTINUE_ROW) play else null
     val showFocusOutline = television || !compact && !browser
@@ -58,6 +58,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
         .distinctBy { it.title.trim().lowercase() to it.metadata?.year }
     val endCard = seeAllFor(row)
     val trailing = if (appendError == null && more != null && (row.next_cursor != null || appending)) HOME_ROW_TRAILING else 0
+    val shownEnd = endCard.takeIf { trailing == 0 }
     // onFocusChanged reports a card's focus only through a focus target in the row's chain: the focusGroup below.
     var rowFocused by remember { mutableStateOf(false) }
     FollowNewFirstCard(list, cards, rowFocused)
@@ -84,19 +85,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                 if (!compact && cards.isNotEmpty()) Spacer(Modifier.width(12.dp))
             }
             if (!compact && !television && cards.isNotEmpty()) {
-                CarouselArrow(false, list.canScrollBackward) {
-                    scope.launch {
-                        val target = carouselPageTarget(list.layoutInfo, forward = false)
-                        if (reduceMotion) list.scrollToItem(target) else list.animateScrollToItem(target)
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                CarouselArrow(true, list.canScrollForward) {
-                    scope.launch {
-                        val target = carouselPageTarget(list.layoutInfo, forward = true)
-                        if (reduceMotion) list.scrollToItem(target) else list.animateScrollToItem(target)
-                    }
-                }
+                CarouselArrows(list)
             }
         }
         when (row.state) {
@@ -121,20 +110,20 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                             watchedBadgeSize = if (television) 34.dp * scale else null)
                     }
                 }
-                if (endCard != null) item(key = seeAllKey(row.id)) {
+                if (appendError != null) item(key = "row-append") {
+                    RowMessageCard(width, portrait) { more?.invoke(row.id) }
+                } else items(trailing, key = { "append-$it" }) {
+                    RowSkeletonCard(width, portrait)
+                }
+                if (shownEnd != null) item(key = seeAllKey(row.id)) {
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                    SeeAllCard(endCard, width, { openSeeAll(endCard) }, portrait = portrait,
+                    SeeAllCard(shownEnd, width, { openSeeAll(shownEnd) }, portrait = portrait,
                         labelScale = if (television) scale * 22f / 14f else if (browser) 12f / 14f else 1f,
                         cornerRadius = if (television) 12.dp * scale else 8.dp, focusWidth = if (television) 4.dp * scale else 3.dp,
                         showFocusOutline = showFocusOutline,
                         modifier = Modifier.bringIntoViewRequester(bringIntoView).onFocusChanged {
                             if (it.isFocused && !television) scope.launch { bringIntoView.bringIntoView() }
                         })
-                }
-                if (appendError != null) item(key = "row-append") {
-                    RowMessageCard(width, portrait) { more?.invoke(row.id) }
-                } else items(trailing, key = { "append-$it" }) {
-                    RowSkeletonCard(width, portrait)
                 }
             }
             RowState.PENDING -> LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else if (tablet) 14.dp else 12.dp)) {
@@ -174,16 +163,34 @@ private fun RowMessageCard(width: Int, portrait: Boolean, retry: () -> Unit) {
 }
 
 @Composable
-internal fun CarouselArrow(forward: Boolean, enabled: Boolean, move: () -> Unit) {
+internal fun CarouselArrows(row: LazyListState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CarouselArrow(row, forward = false)
+        CarouselArrow(row, forward = true)
+    }
+}
+
+// The row is measured after this composes, so whether it can move is only known when the arrow is drawn or pressed.
+@Composable
+private fun CarouselArrow(row: LazyListState, forward: Boolean) {
+    val scope = rememberCoroutineScope()
+    val reduceMotion = LocalReducedMotion.current
     var focused by remember { mutableStateOf(false) }
+    val canMove = { if (forward) row.canScrollForward else row.canScrollBackward }
+    val enabled by remember(row) { derivedStateOf { canMove() || row.layoutInfo.totalItemsCount == 0 } }
     Box(Modifier
         .onFocusChanged { focused = it.isFocused }
         .insetFocusOutline(focused, 14.dp, width = 2.dp)
-        .pointerClickable(enabled = enabled, onClick = move, shape = CircleShape), contentAlignment = Alignment.Center) {
+        .pointerClickable(enabled = enabled, shape = CircleShape, onClick = {
+            if (canMove()) scope.launch {
+                val target = carouselPageTarget(row.layoutInfo, forward)
+                if (reduceMotion) row.scrollToItem(target) else row.animateScrollToItem(target)
+            }
+        }), contentAlignment = Alignment.Center) {
         Box(Modifier.size(28.dp).clip(CircleShape).border(1.dp, Palette.raised, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(if (forward) Lucide.ChevronRight else Lucide.ChevronLeft,
-                if (forward) "Next items" else "Previous items", Modifier.size(16.dp),
-                tint = Palette.text.copy(alpha = if (enabled) 1f else 0.4f))
+            Icon(rememberVectorPainter(if (forward) Lucide.ChevronRight else Lucide.ChevronLeft),
+                tint = { Palette.text.copy(alpha = if (canMove()) 1f else 0.4f) },
+                contentDescription = if (forward) "Next items" else "Previous items", modifier = Modifier.size(16.dp))
         }
     }
 }

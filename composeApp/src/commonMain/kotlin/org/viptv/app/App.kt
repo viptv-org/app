@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -106,6 +107,7 @@ fun App(
     val systemSearch by controller.systemSearchRequest.collectAsState()
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
+    val heroShown = rememberSaveable(state.selectedProfile) { mutableStateOf<String?>(null) }
     routes.ForgetTitlePagesExcept(state.reachableTitleVisits())
     LaunchedEffect(controller, manageControllerLifecycle, localDatabase) { if (manageControllerLifecycle) controller.restore(localDatabase) }
     // A device sign-in link opens Add a device only once signed in with a profile chosen.
@@ -171,6 +173,7 @@ fun App(
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeSpace = rememberNoticeSpace()
+    val screenCovers = rememberScreenCovers()
     val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
@@ -215,7 +218,8 @@ fun App(
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
         LocalPlayerSession provides playerSession,
         LocalDownloadsShown provides (downloadActions != null),
-        LocalNoticeSpace provides noticeSpace) {
+        LocalNoticeSpace provides noticeSpace,
+        LocalScreenCovers provides screenCovers) {
     org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
         ScreenRoot(television, surface == InputSurface.Touch, fullBleed = playerDrawsEdgeToEdge(contentScreen, television), modifier = Modifier.fillMaxSize()
@@ -279,6 +283,7 @@ fun App(
             val continueRowSize = state.home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards?.size
             LaunchedEffect(state.selectedProfile, state.home?.scope, state.home?.revision, continueRowSize) { controller.checkContinueWatching() }
             val navigationScreen = if (contentScreen == Screen.ContinueWatching) Screen.Library else contentScreen
+            BehindCovers(screenCovers, television) {
             when (contentScreen) {
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer, state.busy, state.error, localDatabase?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
@@ -387,15 +392,18 @@ fun App(
                                 val viewerPresent = controller.viewerPresent
                                 val homeContent: @Composable () -> Unit = { HomeScreen(state.home, television, controller::open, controller::refresh, desktopChrome, busy = state.busy, error = state.error,
                                 play = controller::continueTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
-                                summaryCards = state.summaryCards, enrichSummary = controller::enrichSummary, heroRotates = viewerPresent,
-                                seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { controller.navigate(it.screen) },
+                                summaryCards = state.summaryCards, enrichSummary = controller::enrichSummary, heroRotates = viewerPresent, heroCovered = contentScreen != Screen.Home, heroShown = heroShown,
+                                seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { list ->
+                                    if (list.browse != null) routes.removeState(browsePageKey(state.selectedProfile, list.screen))
+                                    controller.navigate(list.screen, browse = list.browse)
+                                },
                                 moreRow = controller::homeRowPage, rowBusy = state.homeRowBusy, rowErrors = state.homeRowErrors,
                                 removeContinueWatching = if (state.localMode) null else controller::removeFromContinueWatching) }
                                 // Kept per profile on every layout, so Back finds the row and focus it left.
                                 routes.SaveableStateProvider("${state.selectedProfile}:home", homeContent)
                             }
                             Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime ->
-                                routes.SaveableStateProvider("${state.selectedProfile}:browse:${current.name}") {
+                                routes.SaveableStateProvider(browsePageKey(state.selectedProfile, current)) {
                                     if (browser) org.viptv.app.features.browse.BrowserBrowseRoute(state, controller)
                                     else BrowseScreen(current, state.home, television, controller::open, state.browseCards, state.browseControls, state.browseQuery, state.busy, state.error, controller::browseFilter, if (state.browseNext != null) controller::browseMore else null,
                                         multipleChanged = controller::browseSelections, browser = browser, applyQuery = controller::applyBrowse, pageError = state.browsePageError,
@@ -499,6 +507,7 @@ fun App(
                   }
                 }
             }
+            }
             if (expandedCast != null) org.viptv.app.cast.CastExpandedController(expandedCast, controller.cast, controller::castChannel, castState.onTvChannel)
             var castSourceDrawerOpen by remember { mutableStateOf(false) }
             if (castSources) castSourceDrawerOpen = true
@@ -581,6 +590,8 @@ fun App(
     } }
     }
 }
+
+private fun browsePageKey(profile: String?, page: Screen) = "$profile:browse:${page.name}"
 
 private val BOTTOM_BAR_HIDDEN = setOf(Screen.Details, Screen.Sources, Screen.Settings)
 

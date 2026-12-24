@@ -33,6 +33,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.tvFocusOutline
@@ -100,7 +101,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                         Key.DirectionDown -> { reset.requestFocus(); inputs++; true }
                         else -> false
                     }
-                }.focusable().semantics(mergeDescendants = false) { contentDescription = "${syncTitle(kind)} ${offsetLabel(value)}" },
+                }.getsFocusBack().focusable().semantics(mergeDescendants = false) { contentDescription = "${syncTitle(kind)} ${offsetLabel(value)}" },
                 verticalAlignment = Alignment.CenterVertically) {
                 SyncStepButton(Lucide.Minus, "Earlier", scale, tv) { press(-1) }
                 Text(offsetLabel(value), Modifier.widthIn(min = (if (tv) 120 else 58).dp * scale), textAlign = TextAlign.Center,

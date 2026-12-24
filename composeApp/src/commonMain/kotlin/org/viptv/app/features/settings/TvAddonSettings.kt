@@ -225,7 +225,7 @@ private fun Modifier.targetRing(scale: Float): Modifier {
 @Composable
 private fun TvAddonFilterChips(modifier: Modifier, total: Int, query: String, provides: AddonProvides?, counts: Map<AddonProvides, Int>,
     searchChip: FocusRequester, sidebar: FocusRequester, searching: Boolean, scale: Float, startSearch: () -> Unit, select: (AddonProvides?) -> Unit, clear: () -> Unit) {
-    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
         item(key = "search") {
             TvAddonFilterChip("Search", Lucide.Search, searching || query.isNotBlank(), scale, searchChip, left = sidebar, activate = startSearch)
         }

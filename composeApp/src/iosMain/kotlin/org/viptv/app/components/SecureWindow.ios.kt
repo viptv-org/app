@@ -4,6 +4,9 @@ package org.viptv.app.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import org.viptv.app.theme.Palette
 import platform.CoreGraphics.CGRectMake
@@ -84,6 +87,10 @@ internal class SecureWindowGuard(
     private var cover: SecureCoverView? = null
     private var coveredWindow: UIWindow? = null
 
+    // Not while the app is only inactive: iOS AutoFill makes it inactive and then types into the focused field.
+    var hidesReadable by mutableStateOf(false)
+        private set
+
     private enum class CoverMode { Plain, Readable }
 
     fun hold(readable: Boolean = false) {
@@ -130,11 +137,12 @@ internal class SecureWindowGuard(
     private fun mode(): CoverMode? {
         if (holders == 0) return null
         if (!sceneActive) return CoverMode.Plain
-        if (isCaptured() && readableHolders > 0) return CoverMode.Readable
+        if (hidesReadable) return CoverMode.Readable
         return null
     }
 
     private fun update() {
+        hidesReadable = readableHolders > 0 && isCaptured()
         val target = window()
         val coverMode = mode()
         if (target == null || coverMode == null) {
@@ -181,4 +189,5 @@ internal actual fun SecureWindow(secure: Boolean, dialog: Boolean, readable: Boo
         if (secure) iosSecureWindow.hold(readable)
         onDispose { if (secure) iosSecureWindow.leave(readable) }
     }
+    if (secure && readable && iosSecureWindow.hidesReadable) CoversScreen()
 }

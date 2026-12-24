@@ -28,7 +28,6 @@ internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val phone = !LocalPointerHover.current && maxWidth + (if (bleed) gutter * 2 else 0.dp) < PhoneWidth
         val tv = LocalTvFocusAnchoring.current
-        val scale = LocalTvScale.current
         val presentation = when {
             tv -> SelectPresentation.Panel
             phone -> SelectPresentation.Sheet
@@ -36,13 +35,10 @@ internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: 
         }
         // The row is one focus group on TV: a closing panel lands back on its chip, and clearing re-enters the row.
         val row = entry ?: remember { FocusRequester() }
-        // A TV ring is drawn outside the chip; the scrolling row would clip it at either end.
-        val reach = if (tv) tvRingReach(scale) else 0.dp
         CompositionLocalProvider(LocalSelectPresentation provides presentation, LocalFilterChipDown provides down, LocalFilterChipUp provides up) {
-            FocusLazyRow(Modifier.fillMaxWidth().then(if (tv) Modifier.tvRingRoom(reach, vertical = false) else Modifier)
-                .bleedHorizontally(if (bleed) gutter else 0.dp)
+            FocusLazyRow(Modifier.fillMaxWidth().bleedHorizontally(if (bleed) gutter else 0.dp)
                 .then(if (tv) Modifier.focusRequester(row).focusGroup() else Modifier),
-                contentPadding = PaddingValues(horizontal = gutter + reach),
+                contentPadding = PaddingValues(horizontal = gutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
                 wheelScrollsRow = true) {
                 content()

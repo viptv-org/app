@@ -1,5 +1,7 @@
 package org.viptv.app.updates
 
+import android.app.AppOpsManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Looper
@@ -13,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -31,6 +34,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.viptv.app.EngineRequests
 import org.viptv.app.RecordedList
@@ -204,11 +208,11 @@ class AndroidAppUpdateTest {
     }
 
     @Test @Config(qualifiers = "television") fun aTvWithTheOverlayScreenOffersTheReopenStepAndOpensIt() {
-        assertTrue(!platform().hasReopenPermissionScreen(), "No such settings screen on this device")
+        assertFalse(platform().hasSettingsScreen(UpdateSetting.ReopenAfterUpdate), "No such settings screen on this device")
         offerOverlayScreen()
         val platform = platform()
-        assertTrue(platform.hasReopenPermissionScreen())
-        assertTrue(platform.openReopenPermissionScreen())
+        assertTrue(platform.hasSettingsScreen(UpdateSetting.ReopenAfterUpdate))
+        assertTrue(platform.openSettingsScreen(UpdateSetting.ReopenAfterUpdate))
         val opened = shadowOf(application).nextStartedActivity
         assertEquals(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened?.action)
         assertEquals("package:" + application.packageName, opened?.dataString)
@@ -225,9 +229,65 @@ class AndroidAppUpdateTest {
         assertEquals(null, platform().reopenRoute)
     }
 
+    @Test fun theInstallLeftForSettingsSurvivesTheProcessUntilItIsCleared() {
+        val feed = parseUpdateFeed("""{"version_code":1301,"version_name":"0.1.1301","url":"viptv-1301.apk","sha256":"${"ab".repeat(32)}","size":100}""",
+            "https://viptv.example/updates/android/update.json")
+        assertEquals(null, platform().leftInstall)
+        val left = LeftInstall(feed, "https://viptv.example/updates/android/update.json", 5)
+        platform().leftInstall = left
+        assertEquals(left, platform().leftInstall)
+        application.getSharedPreferences("viptv.updates", Context.MODE_PRIVATE).edit().putString("left_install", "{}").commit()
+        assertEquals(null, platform().leftInstall, "An unreadable record is no install")
+        platform().leftInstall = null
+        assertFalse(application.getSharedPreferences("viptv.updates", Context.MODE_PRIVATE).contains("left_install"))
+    }
+
     @Test fun aPhoneNeverOffersTheReopenStep() {
         offerOverlayScreen()
-        assertTrue(!platform().hasReopenPermissionScreen(), "Phones reopen from the notification")
+        assertFalse(platform().hasSettingsScreen(UpdateSetting.ReopenAfterUpdate), "Phones reopen from the notification")
+    }
+
+    private fun operation(setting: UpdateSetting) = when (setting) {
+        UpdateSetting.InstallApps -> "android:request_install_packages"
+        UpdateSetting.ReopenAfterUpdate -> AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW
+    }
+
+    private fun turn(setting: UpdateSetting, mode: Int, packageName: String = application.packageName) {
+        shadowOf(application.getSystemService(AppOpsManager::class.java))
+            .setMode(operation(setting), android.os.Process.myUid(), packageName, mode)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun reportsWhileWatching(setting: UpdateSetting) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val reports = RecordedList<Unit>()
+        val watch = scope.launch { platform().allowedChanges(setting).collect { reports += Unit } }
+        try {
+            turn(setting, AppOpsManager.MODE_ALLOWED)
+            assertEquals(1, reports.size, "$setting: reported without the app being resumed")
+            turn(UpdateSetting.entries.first { it != setting }, AppOpsManager.MODE_ALLOWED)
+            assertEquals(1, reports.size, "$setting: only its own setting")
+            turn(setting, AppOpsManager.MODE_ERRORED)
+            assertEquals(2, reports.size, "$setting: turning it off is reported too")
+            runBlocking { watch.cancelAndJoin() }
+            turn(setting, AppOpsManager.MODE_ALLOWED)
+            assertEquals(2, reports.size, "$setting: the watch ends with the step")
+        } finally { scope.cancel() }
+    }
+
+    @Test fun androidReportsTheInstallSettingWhileItIsWatched() = reportsWhileWatching(UpdateSetting.InstallApps)
+
+    @Test fun androidReportsTheReopenSettingWhileItIsWatched() = reportsWhileWatching(UpdateSetting.ReopenAfterUpdate)
+
+    @Test @Config(sdk = [28]) fun androidNineReportsTheInstallSetting() = reportsWhileWatching(UpdateSetting.InstallApps)
+
+    @Test @Config(sdk = [26]) fun withoutANameForTheInstallSettingTheWatchStaysQuiet() {
+        assertNull(AppOpsManager.permissionToOp(android.Manifest.permission.REQUEST_INSTALL_PACKAGES))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val watch = scope.launch { platform().allowedChanges(UpdateSetting.InstallApps).collect {} }
+        assertTrue(watch.isActive)
+        runBlocking { watch.cancelAndJoin() }
+        assertTrue(watch.isCancelled)
     }
 
     @Test fun aRelativeRedirectOnLoopbackIsFollowedForTheFeed() {

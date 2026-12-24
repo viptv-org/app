@@ -14,9 +14,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.BehindCovers
 import org.viptv.app.components.DockEdge
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LocalNoticeSpace
+import org.viptv.app.components.LocalScreenCovers
 import org.viptv.app.components.NoticeGutter
 import org.viptv.app.components.NoticeLayer
 import org.viptv.app.components.ServerMessages
@@ -27,6 +29,7 @@ import org.viptv.app.components.docks
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.noticePlace
 import org.viptv.app.components.rememberNoticeSpace
+import org.viptv.app.components.rememberScreenCovers
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 
@@ -41,8 +44,8 @@ fun updateStatusLabel(status: UpdateStatus): String = when (status) {
     is UpdateStatus.Downloading -> if (status.paused) "Downloading VIPTV ${status.feed.versionName}: paused while you watch"
         else "Downloading VIPTV ${status.feed.versionName} · ${downloadPercent(status)}%"
     is UpdateStatus.Ready -> "VIPTV ${status.feed.versionName} is ready to install"
-    is UpdateStatus.NeedsReopenPermission -> "VIPTV ${status.feed.versionName} is ready to install"
-    is UpdateStatus.NeedsPermission -> "VIPTV ${status.feed.versionName} needs permission to install"
+    is UpdateStatus.NeedsSetting -> if (status.setting == UpdateSetting.InstallApps && status.answer != SettingAnswer.Allowed)
+        "VIPTV ${status.feed.versionName} needs permission to install" else "VIPTV ${status.feed.versionName} is ready to install"
     is UpdateStatus.Installing -> "Installing VIPTV ${status.feed.versionName}…"
     is UpdateStatus.Failed -> status.message
 }
@@ -72,9 +75,10 @@ fun AppUpdater.settingsAction() {
 @Composable
 fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
     updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAppUpdater provides updater, LocalNoticeSpace provides rememberNoticeSpace()) {
+    val covers = rememberScreenCovers()
+    CompositionLocalProvider(LocalAppUpdater provides updater, LocalNoticeSpace provides rememberNoticeSpace(), LocalScreenCovers provides covers) {
         Box(Modifier.fillMaxSize()) {
-            content()
+            BehindCovers(covers, television, content)
             if (updater != null) {
                 AppUpdatePrompt(updater, television, promptAllowed)
                 AppUpdating(updater, television, updatingChrome)

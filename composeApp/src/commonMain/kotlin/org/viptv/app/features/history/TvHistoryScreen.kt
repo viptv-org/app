@@ -44,6 +44,7 @@ import org.viptv.app.components.PopoverMenuItem
 import org.viptv.app.components.listPageState
 import org.viptv.app.features.settings.TvConfirmDialog
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
@@ -99,7 +100,8 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
             Spacer(Modifier.height(32.dp * scale))
             if (pageState == ListPageState.Loading) ListRowSkeleton(artwork = 232.dp * scale, artworkRatio = 232f / 124f, gap = 12.dp * scale, scale = scale)
             else if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
-            if (pageState == ListPageState.Failed) TvHistoryFailure(error.orEmpty(), retry, scale, requester = if (!attached) first else null)
+            if (pageState == ListPageState.Failed) TvLoadFailure(error.orEmpty(), retry, scale, Modifier.padding(top = 96.dp * scale),
+                title = "Couldn’t load history", requester = if (!attached) first else null)
             if (localMode) Text("Progress corrections need a server.", color = Palette.secondary, fontSize = (24 * scale).sp)
             if (pageState == ListPageState.Empty) {
                 Column(Modifier.padding(top = 96.dp * scale), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
@@ -165,18 +167,6 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
             onSave = { seconds -> resuming = null; correct(display, HistoryCorrection.Position(seconds)) },
             television = true, scale = scale)
     }
-    }
-}
-
-@Composable
-private fun TvHistoryFailure(reason: String, retry: () -> Unit, scale: Float, requester: FocusRequester?) {
-    Column(Modifier.padding(top = 96.dp * scale), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-        Text("Couldn’t load history", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
-        Text(reason, color = Palette.secondary, fontSize = (24 * scale).sp)
-        TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale, primary = true, requester = requester,
-            activate = retry, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
-            Text("Try again", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
-        }
     }
 }
 

@@ -112,6 +112,7 @@ internal fun TvTextField(
                     }
                 }
                 .let { base -> if (onFocusChanged == null) base else base.onFocusChanged { onFocusChanged(it.isFocused) } }
+                .getsFocusBack()
                 .semantics {
                     (label ?: placeholder).takeIf { it.isNotEmpty() }?.let { contentDescription = it }
                     if (!enabled) disabled()

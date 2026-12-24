@@ -279,6 +279,7 @@ internal suspend fun RemoteConnection.browseV4(profile: String, query: BrowseQue
         "client" to if (browserSession) "web" else "desktop",
     )
     query.catalog?.let { params["catalog"] = it }
+    query.addon_id?.let { params["addon_id"] = it.toString() }
     query.genre?.let { params["genre"] = it }
     if (query.extras.isNotEmpty()) params["extras"] = Json.encodeToString(query.extras)
     if (query.values.isNotEmpty()) params["values"] = Json.encodeToString(query.values)

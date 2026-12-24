@@ -9,9 +9,11 @@ import kotlinx.coroutines.delay
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 const val FRAME_NANOS = 16_666_667L
+val FRAME = 16.milliseconds
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun ImageComposeScene.renderUntil(timeout: Duration = WAIT_TIMEOUT, from: Long = 0L, what: String = "the expected state",
@@ -23,6 +25,20 @@ fun ImageComposeScene.renderUntil(timeout: Duration = WAIT_TIMEOUT, from: Long =
         if (condition()) return frame
         if (deadline.hasPassedNow()) fail("the scene did not reach $what within $timeout")
         Thread.yield()
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun ImageComposeScene.renderUntil(clock: ControllerClock, timeout: Duration = WAIT_TIMEOUT, from: Long = 0L,
+    what: () -> String = { "the expected state" }, condition: () -> Boolean): Long {
+    val end = clock.now + timeout
+    var frame = from
+    while (true) {
+        clock.settle()
+        renderFrame(frame++ * FRAME_NANOS)
+        if (condition()) return frame
+        if (clock.now >= end) fail("the scene did not reach ${what()} within $timeout")
+        clock.pass(FRAME)
     }
 }
 
