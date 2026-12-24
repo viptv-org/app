@@ -25,7 +25,6 @@ import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
-import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PathBuilder
@@ -125,7 +124,7 @@ class CardPictureCaptureTest {
         }
 
         fun logo(title: String) = FakeCardArt.logoArt { canvas ->
-            val font = Font(FontMgr.default.matchFamilyStyle(null, FontStyle.BOLD), 78f)
+            val font = Font(checkNotNull(FontMgr.default.makeFromFile("src/commonMain/composeResources/font/onest_700.ttf")), 78f)
             title.uppercase().split(' ').forEachIndexed { line, word -> canvas.drawString(word, 20f, 86f + line * 84f, font, Paint().apply { color = 0xFFF6E7C1.toInt() }) }
         }
 
