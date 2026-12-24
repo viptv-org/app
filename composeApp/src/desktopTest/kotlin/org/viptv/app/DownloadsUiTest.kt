@@ -19,8 +19,11 @@ import org.viptv.app.FakeDownloads.Companion.GIB
 import org.viptv.app.FakeDownloads.Companion.NOW
 import org.viptv.app.FakeDownloads.Companion.episode
 import org.viptv.app.FakeDownloads.Companion.item
+import org.viptv.app.downloads.DownloadOverview
+import org.viptv.app.downloads.DownloadShare
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadTrack
+import org.viptv.app.downloads.ProfileDownloads
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -298,6 +301,114 @@ class DownloadsUiTest {
             actions.sourcePicked(release)
             frames(scene)
             assertFalse(RELEASE_PROMPT_TITLE in texts(scene), "a pick for a single title asks nothing")
+        } finally { scene.close() }
+    }
+
+    private val others = listOf(
+        ProfileDownloads("p2", "Mika", listOf(other("p2", FakeDownloads.movie("tt-kite", "Kite Club")), other("p2", FakeDownloads.movie("tt-lantern", "Lantern Road")))),
+        ProfileDownloads("p3", null, listOf(other("p3", FakeDownloads.movie("tt-orchard", "Orchard Street")))))
+
+    private fun other(profile: String, card: Card) = item(card, DownloadState.Completed, done = 2 * GIB).copy(id = "$profile:${card.identity.id}", profileId = profile)
+
+    @Test fun anAdultSeesOtherProfilesDownloadsByNameAndCanOnlyDeleteThem() {
+        val own = item(FakeDownloads.movie(), DownloadState.Completed, done = 2 * GIB)
+        val fake = FakeDownloads(listOf(own), overview = DownloadOverview(others, DownloadShare(4, 8L * GIB)))
+        for (width in listOf(390, 800, 1280)) {
+            val actions = fake.actions()
+            val scene = scene(actions, width = width, height = 1400) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+            try {
+                frames(scene)
+                val shown = texts(scene)
+                assertEquals(listOf("Arrival", "Mika", "Kite Club", "Lantern Road", ANOTHER_PROFILE, "Orchard Street"),
+                    shown.filter { it in setOf("Arrival", "Mika", "Kite Club", "Lantern Road", ANOTHER_PROFILE, "Orchard Street") }, "$width")
+                assertTrue("2 downloads · 4 GB" in shown, "$shown")
+                assertEquals(1, nodes(scene).count { description(it) == "Downloaded" }, "only the profile's own download has the control that plays it")
+                assertTrue(nodes(scene).none { text(it).contains("Kite Club") && it.config.contains(SemanticsActions.OnClick) }, "another profile's row opens nothing")
+            } finally { scene.close() }
+        }
+        val actions = fake.actions()
+        val scene = scene(actions, height = 1400) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            click(described(scene, "Delete Kite Club"))
+            scene.render(20 * 16_666_667L).close()
+            assertFalse("Kite Club" in texts(scene), "the row leaves in the frame of the tap")
+            assertEquals(listOf("delete:p2:tt-kite"), fake.calls)
+        } finally { scene.close() }
+    }
+
+    @Test fun deleteAllAsksFirstWithTheCountAndSize() {
+        val own = item(FakeDownloads.movie(), DownloadState.Completed, done = 2 * GIB)
+        val fake = FakeDownloads(listOf(own), overview = DownloadOverview(others, DownloadShare(4, 8L * GIB)))
+        val actions = fake.actions()
+        val scene = scene(actions, height = 1400) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            click(clickable(scene, DELETE_ALL))
+            frames(scene)
+            assertTrue(DELETE_ALL_TITLE in texts(scene) && "This deletes 4 downloads from all profiles and frees 8 GB on this device." in texts(scene), "${texts(scene)}")
+            click(clickable(scene, "Cancel"))
+            frames(scene)
+            assertTrue(fake.calls.isEmpty())
+            assertFalse(DELETE_ALL_TITLE in texts(scene))
+
+            click(clickable(scene, DELETE_ALL))
+            frames(scene)
+            click(clickable(scene, "Delete"))
+            frames(scene)
+            assertEquals(listOf("deleteAll"), fake.calls)
+            assertTrue(DOWNLOADS_EMPTY_TITLE in texts(scene) && "Mika" !in texts(scene), "${texts(scene)}")
+        } finally { scene.close() }
+    }
+
+    @Test fun anotherServersDownloadsAreOneLineWithoutTitles() {
+        val fake = FakeDownloads(overview = DownloadOverview(otherServers = DownloadShare(3, 6L * GIB)))
+        val actions = fake.actions()
+        val scene = scene(actions, height = 900) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            assertTrue("6 GB used by downloads from another server" in texts(scene), "${texts(scene)}")
+            assertFalse(DELETE_ALL in texts(scene), "nothing of this server to delete")
+            click(clickable(scene, "Delete"))
+            frames(scene)
+            assertTrue(DELETE_OTHER_SERVERS_TITLE in texts(scene), "${texts(scene)}")
+            assertTrue(fake.calls.isEmpty())
+            click(clickable(scene, "Delete"))
+            frames(scene)
+            assertEquals(listOf("deleteOtherServers"), fake.calls)
+            assertTrue(texts(scene).none { it.contains("another server") }, "${texts(scene)}")
+        } finally { scene.close() }
+    }
+
+    @Test fun aProfileThatSeesOnlyItsOwnGetsNoHintOfOthers() {
+        val own = item(FakeDownloads.movie(), DownloadState.Completed, done = 2 * GIB)
+        val fake = FakeDownloads(listOf(own), overview = DownloadOverview(all = DownloadShare(1, 2L * GIB)))
+        val actions = fake.actions()
+        val scene = scene(actions, height = 900) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            click(clickable(scene, DELETE_ALL))
+            frames(scene)
+            assertTrue("This deletes 1 download and frees 2 GB on this device." in texts(scene), "${texts(scene)}")
+            assertTrue(texts(scene).none { it.contains("profile") || it.contains("server") }, "${texts(scene)}")
+        } finally { scene.close() }
+    }
+
+    @Test fun focusMovesToTheNextRowAfterADelete() {
+        val fake = FakeDownloads(overview = DownloadOverview(others, DownloadShare(3, 6L * GIB)))
+        val actions = fake.actions()
+        val scene = scene(actions, height = 1400) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            for ((gone, next) in listOf("Kite Club" to "Lantern Road", "Lantern Road" to "Orchard Street")) {
+                described(scene, "Delete $gone").let { node ->
+                    assertTrue(node.config[SemanticsActions.RequestFocus].action!!.invoke())
+                    frames(scene)
+                }
+                click(described(scene, "Delete $gone"))
+                frames(scene)
+                assertTrue(described(scene, "Delete $next").config[SemanticsProperties.Focused], "focus after deleting $gone")
+            }
         } finally { scene.close() }
     }
 
