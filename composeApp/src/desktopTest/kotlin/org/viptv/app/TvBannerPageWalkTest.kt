@@ -207,7 +207,7 @@ class TvBannerPageWalkTest {
 
     @Test fun capturesThePagesWithTheBanner() {
         if (System.getenv("VIPTV_TV_CORNER_CAPTURE_DIR") == null) return
-        for (textScale in listOf(1f, 2f)) for ((page, down) in listOf("Settings" to 0, "My List" to 1, "Home" to 0, "Movies" to 1, "Live" to 1, "A film" to 0))
+        for (textScale in listOf(1f, 2f)) for ((page, down) in listOf("Settings" to 0, "My List" to 1, "Home" to 0, "Movies" to 1, "Search" to 1, "Live" to 1, "A film" to 0))
             TvCornerScene(deterministicImages, textScale).use { scene ->
                 val name = "${page.lowercase().replace(' ', '-')}-text-${textScale.toInt()}"
                 scene.open(pages.getValue(page))
@@ -220,6 +220,10 @@ class TvBannerPageWalkTest {
                 scene.crash(true)
                 scene.frames(30)
                 scene.capture("$name-offline-crash")
+                scene.crash(false)
+                scene.outage(false)
+                scene.frames(30)
+                scene.capture("$name-back-online")
             }
     }
 }
