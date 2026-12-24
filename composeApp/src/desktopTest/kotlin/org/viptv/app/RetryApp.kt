@@ -4,9 +4,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -135,6 +138,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     val state get() = controller.state.value
     private var frame = 0L
     private var pageBack: (() -> Unit)? = null
+    private var focusManager: FocusManager? = null
     val scene: ImageComposeScene
 
     init {
@@ -146,6 +150,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         controller.accept(boot)
         clock.settle()
         scene = uiScene((surface.widthDp * density).toInt(), (surface.heightDp * density).toInt(), Density(density, surface.fontScale)) {
+            focusManager = LocalFocusManager.current
             CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 App(television = surface.television, browser = surface.browser, desktopChrome = surface.desktop,
                     providedController = controller, manageControllerLifecycle = false, entryBackChanged = { pageBack = it })
@@ -216,8 +221,14 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     fun back() = pageBack?.invoke() ?: controller.navigateBack()
 
     fun key(key: Key) {
-        scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+        val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
         scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        val direction = when (key) {
+            Key.DirectionUp -> FocusDirection.Up; Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionLeft -> FocusDirection.Left; Key.DirectionRight -> FocusDirection.Right
+            else -> null
+        }
+        if (!consumed && direction != null) requireNotNull(focusManager).moveFocus(direction)
     }
 
     fun scrollToEnd() {
