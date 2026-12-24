@@ -144,7 +144,7 @@ private fun AboutDialogFrame(title: String, scale: Float, dismiss: () -> Unit, w
                     Text(title, fontSize = (44 * scale).sp, lineHeight = (53 * scale).sp, letterSpacing = (-0.88f * scale).sp,
                         fontWeight = FontWeight.Bold)
                     content()
-                    TvAction(Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale), scale, requester = close, activate = dismiss) {
+                    TvAction(Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale), scale, requester = close, activate = dismiss) {
                         Text("Close", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                 }

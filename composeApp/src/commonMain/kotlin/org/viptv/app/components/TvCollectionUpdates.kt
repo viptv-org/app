@@ -32,14 +32,26 @@ private class CollectionBounds {
 }
 private data class CollectionFocusElement(val bounds: CollectionBounds) : ModifierNodeElement<CollectionFocusNode>() {
     override fun create() = CollectionFocusNode(bounds)
-    override fun update(node: CollectionFocusNode) = Unit
+    override fun update(node: CollectionFocusNode) = node.reportTo(bounds)
     override fun InspectorInfo.inspectableProperties() { name = "tvCollectionUpdates" }
 }
-private class CollectionFocusNode(private val bounds: CollectionBounds) : DelegatingNode(), LayoutAwareModifierNode {
+private class CollectionFocusNode(private var bounds: CollectionBounds) : DelegatingNode(), LayoutAwareModifierNode {
     val focus = delegate(FocusTargetModifierNode(focusability = Focusability.Never))
+    private var viewport = IntSize.Zero
+
+    fun reportTo(next: CollectionBounds) {
+        if (bounds.node === this) bounds.node = null
+        bounds = next
+        next.node = this
+        next.viewport = viewport
+    }
+
     override fun onAttach() { bounds.node = this }
     override fun onDetach() { if (bounds.node === this) bounds.node = null }
-    override fun onRemeasured(size: IntSize) { bounds.viewport = size }
+    override fun onRemeasured(size: IntSize) {
+        viewport = size
+        bounds.viewport = size
+    }
 }
 
 @Composable

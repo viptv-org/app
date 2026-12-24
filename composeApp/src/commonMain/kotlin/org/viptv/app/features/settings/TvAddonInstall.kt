@@ -190,7 +190,7 @@ internal fun TvAddonInstallConfirm(
                 }
                 Row(Modifier.padding(top = 18.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(
-                        Modifier.width(260.dp * scale).heightIn(min = 72.dp * scale),
+                        Modifier.widthIn(min = 260.dp * scale).heightIn(min = 72.dp * scale),
                         scale,
                         primary = true,
                         requester = initial,
@@ -203,7 +203,7 @@ internal fun TvAddonInstallConfirm(
                         Text("Install", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     TvAction(
-                        Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale),
+                        Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale),
                         scale,
                         requester = cancelFocus,
                         enabled = !busy,

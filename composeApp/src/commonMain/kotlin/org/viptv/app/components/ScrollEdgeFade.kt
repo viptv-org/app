@@ -10,6 +10,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,7 +57,7 @@ internal fun ScrollEdgeFade(edge: ScrollEdge, modifier: Modifier = Modifier, fad
 }
 
 internal fun Modifier.scrollEdgeFade(edge: ScrollEdge, fade: Dp = ScrollEdgeFadeHeight, height: Dp = fade,
-    color: Color = Palette.background, shown: () -> Boolean = { true }): Modifier = drawWithContent {
+    color: Color = Palette.background, beyond: Dp = 0.dp, shown: () -> Boolean = { true }): Modifier = drawWithContent {
     drawContent()
     if (!shown()) return@drawWithContent
     val cover = height.toPx().coerceIn(0f, size.height)
@@ -64,6 +65,8 @@ internal fun Modifier.scrollEdgeFade(edge: ScrollEdge, fade: Dp = ScrollEdgeFade
     if (gradient <= 0f) return@drawWithContent
     translate(top = if (edge == ScrollEdge.Top) 0f else size.height - cover) {
         drawRect(scrim(edge, color, gradient, cover), size = Size(size.width, cover))
+        val past = beyond.toPx()
+        if (past > 0f) drawRect(color, Offset(0f, if (edge == ScrollEdge.Top) -past else cover), Size(size.width, past))
     }
 }
 

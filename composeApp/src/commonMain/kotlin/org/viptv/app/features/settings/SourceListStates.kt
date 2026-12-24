@@ -56,7 +56,7 @@ internal fun TvSourceListStatus(state: SourceListState, copy: SourceListCopy, er
         SourceListState.Failed, SourceListState.NotLoaded -> Column(verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             Text(error ?: copy.notLoaded, color = if (error != null) Palette.danger else Palette.secondary, fontSize = (22 * scale).sp)
             DisposableEffect(Unit) { onDispose { retryFocused(false) } }
-            TvAction(Modifier.heightIn(min = 60.dp * scale).width(200.dp * scale), scale, requester = requester, left = left,
+            TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = requester, left = left,
                 enabled = !busy, keepFocus = true, onFocusedChanged = retryFocused, activate = retry) { tint ->
                 Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }

@@ -49,7 +49,7 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
             Text(failure, color = Palette.danger, fontSize = (22 * scale).sp)
             Spacer(Modifier.height(12.dp * scale))
             DisposableEffect(Unit) { onDispose { onRetry = false } }
-            TvAction(Modifier.heightIn(min = 60.dp * scale).width(200.dp * scale), scale, requester = first, left = left, enabled = !busy, keepFocus = true,
+            TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = first, left = left, enabled = !busy, keepFocus = true,
                 onFocusedChanged = { onRetry = it }, activate = refresh) { tint ->
                 Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }
@@ -63,7 +63,7 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
         } else if (readOnlyNote != null) {
             Text(readOnlyNote, color = Palette.secondary, fontSize = (22 * scale).sp)
         }
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp * scale),
+        LazyColumn(Modifier.fillMaxSize(), tvScale = scale, verticalArrangement = Arrangement.spacedBy(16.dp * scale),
             contentPadding = PaddingValues(top = 12.dp * scale, bottom = 80.dp * scale)) {
             itemsIndexed(items, key = { _, gateway -> gateway.id }) { index, gateway ->
                 val checked = checks[gateway.id]

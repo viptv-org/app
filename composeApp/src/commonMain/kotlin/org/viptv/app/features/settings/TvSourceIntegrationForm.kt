@@ -35,6 +35,7 @@ import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusAfterAnswer
+import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.isKeyboardFocusVisible
@@ -47,7 +48,6 @@ import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
-import org.viptv.app.components.tvVerticalScroll
 
 @Composable
 internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Boolean, error: String?,
@@ -71,9 +71,13 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
             if (count > 0) "${sourceIntegrationRole(schema.plugin_id)} from up to ${schema.maximum_providers} providers. Applies to ${profileName?.let { "$it’s" } ?: "this"} profile only."
             else "${sourceIntegrationRole(schema.plugin_id)}. Applies to ${profileName?.let { "$it’s" } ?: "this"} profile only."
         }, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
+        error?.let {
+            Spacer(Modifier.height(10.dp * scale))
+            Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+        }
         Spacer(Modifier.height(24.dp * scale))
         Row(Modifier.fillMaxWidth()) {
-            org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.width(820.dp * scale).tvVerticalScroll()) {
+            TvScrollColumn(scale, Modifier.width(820.dp * scale)) {
                 schema.credential_fields.forEach { field ->
                     TvTileLabelRow(
                         labels = listOfNotNull(
@@ -105,7 +109,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 }
                 if (schema.supportsAdultFilter()) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).clip(RoundedCornerShape(14.dp * scale))
-                        .background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 24.dp * scale),
+                        .background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 24.dp * scale, vertical = 6.dp * scale),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                         Box(Modifier.size((24 * scale).dp).clip(RoundedCornerShape(6.dp * scale))
                             .background(if (hideAdult) Palette.text else Color.White.copy(alpha = 0.12f))) {
@@ -115,7 +119,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                             Text("Hide adult / XXX content", fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                             Text("Hides adult channels and titles from this playlist.", color = Palette.secondary, fontSize = (20 * scale).sp)
                         }
-                        org.viptv.app.components.TvAction(Modifier.heightIn(min = 60.dp * scale).width(160.dp * scale), scale, enabled = !busy,
+                        org.viptv.app.components.TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 160.dp * scale), scale, enabled = !busy,
                             activate = { hideAdult = !hideAdult }) { tint -> Text(if (hideAdult) "On" else "Off", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold) }
                     }
                     Spacer(Modifier.height(24.dp * scale))
@@ -135,9 +139,9 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                         }
                     }
                 }
-            } }
+            }
             Spacer(Modifier.width(84.dp * scale))
-            org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.weight(1f).tvVerticalScroll()) {
+            TvScrollColumn(scale, Modifier.weight(1f)) {
                 if (schema.provider_choices.isNotEmpty()) {
                     val recommended = schema.recommendedProviders()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
@@ -200,24 +204,20 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                     }
                     Spacer(Modifier.height(20.dp * scale))
                 }
-                if (error != null) {
-                    Text("Nothing was saved. $error", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-                    Spacer(Modifier.height(16.dp * scale))
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                    TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
+                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
                         if (!busy) save(schema.configuration(values, selected, hideAdult))
                     }) { tint ->
                         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp * scale), color = tint, strokeWidth = 3.dp * scale)
                         else Text("Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                     }
-                    TvAction(Modifier.heightIn(min = 72.dp * scale).width(220.dp * scale), scale, requester = cancelFocus, enabled = !busy, keepFocus = true, activate = back) { tint ->
+                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, requester = cancelFocus, enabled = !busy, keepFocus = true, activate = back) { tint ->
                         Text("Cancel", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(20.dp * scale))
                 Text("Saved values are never shown again. To change one, enter a new value.", color = Palette.tertiary, fontSize = (22 * scale).sp)
-            } }
+            }
         }
     }
 }
@@ -318,14 +318,14 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (available && canManage) {
                 if (configured) {
-                    TvAction(Modifier.heightIn(min = 60.dp * scale).width(210.dp * scale), scale, primary = true,
+                    TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, primary = true,
                         requester = requester, left = left, ring = false, enabled = enabled, keepFocus = true, activate = configure) { tint ->
                         Icon(Lucide.Pencil, null, Modifier.size(24.dp * scale), tint = tint)
                         Spacer(Modifier.width(12.dp * scale))
                         Text("Replace", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     remove?.let { onRemove ->
-                        TvAction(Modifier.heightIn(min = 60.dp * scale).width(210.dp * scale), scale, left = left, ring = false, enabled = enabled, keepFocus = true, activate = onRemove) { tint ->
+                        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, left = left, ring = false, enabled = enabled, keepFocus = true, activate = onRemove) { tint ->
                             Icon(Lucide.Trash2, null, Modifier.size(24.dp * scale), tint = Palette.danger)
                             Spacer(Modifier.width(12.dp * scale))
                             Text("Remove", color = Palette.danger, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
@@ -394,11 +394,11 @@ internal fun TvSourceRemoveConfirmation(schema: SourceIntegrationSchema, profile
                     "Content from this provider stops showing until you set it up again. Nothing else on the account changes.",
                     fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp, color = Palette.secondary)
                 Row(Modifier.padding(top = 18.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                    TvAction(Modifier.width(240.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = initial,
+                    TvAction(Modifier.widthIn(min = 240.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = initial,
                         enabled = !busy, keepFocus = true, activate = dismiss) { tint ->
                         Text("Cancel", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     }
-                    TvAction(Modifier.width(260.dp * scale).heightIn(min = 72.dp * scale), scale, enabled = !busy, keepFocus = true, activate = confirm) {
+                    TvAction(Modifier.widthIn(min = 260.dp * scale).heightIn(min = 72.dp * scale), scale, enabled = !busy, keepFocus = true, activate = confirm) {
                         Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), Palette.danger); Spacer(Modifier.width(12.dp * scale))
                         Text("Remove", color = Palette.danger, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     }
