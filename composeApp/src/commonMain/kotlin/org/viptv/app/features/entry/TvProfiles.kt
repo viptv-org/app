@@ -93,7 +93,8 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
                     lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
-        error?.let { Text(it, Modifier.align(Alignment.BottomCenter).padding(24.dp), color = Palette.danger) }
+        error?.let { Text(it, Modifier.align(Alignment.BottomCenter).padding(24.dp), color = Palette.danger,
+            fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp) }
     }
     }
 }

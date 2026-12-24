@@ -159,7 +159,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             error?.let { message ->
                 item {
                     if (pageState == ListPageState.Failed) TvCalendarFailure(message, retry, scale)
-                    else Text(message, color = Palette.danger)
+                    else Text(message, color = Palette.danger, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
                 }
             }
             if (pageState == ListPageState.Empty) item(key = "empty") {
