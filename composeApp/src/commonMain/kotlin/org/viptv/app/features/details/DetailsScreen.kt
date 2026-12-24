@@ -233,7 +233,7 @@ private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Un
 @Composable
 private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?,
     cancelSourcesPreview: (() -> Unit)?, episodesLoading: Boolean) {
-    val previewCard = remember(detail, continuing) { detail?.let { detailResume(it, continuing).heroEpisode(it) ?: it.item } } ?: return
+    val previewCard = remember(detail, continuing) { detail?.let { shownCard(it, continuing) } } ?: return
     if (detail?.item?.direct_play == true || previewCard.direct_play) {
         DisposableEffect(previewCard.identity, previewCard.provider_id) {
             cancelSourcesPreview?.invoke()

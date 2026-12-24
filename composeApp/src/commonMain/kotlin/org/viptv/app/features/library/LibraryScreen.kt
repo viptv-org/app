@@ -65,7 +65,6 @@ private const val LIBRARY_CARD_TYPE = "library:card"
 private const val CONTINUE_CARD_TYPE = "continue:card"
 internal const val REMOVE_LIBRARY_LABEL = "Remove from My List"
 private val CONTINUE_MIN_CARD = 260.dp
-private const val CONTINUE_CARDS_AFTER = 1
 
 @Composable
 internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Boolean, open: (Card) -> Unit,
@@ -105,7 +104,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             val continueCards = remember(section?.page?.cards) { section?.page?.cards.orEmpty().distinctBy(::cardLookupKey) }
             val shown = if (saved) gridCards else continueCards
             val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current
-            val cardsAfter = if (saved) { (if (phone) 2 else 3) + (if (downloads != null) 1 else 0) } else CONTINUE_CARDS_AFTER
+            val cardsAfter = (if (phone) 1 else 2) + (if (saved) 1 else 0) + (if (saved && downloads != null) 1 else 0)
             val grid = rememberPageGridState()
             val entrance = rememberListEntrance(gridCards.isNotEmpty())
             val restore = rememberPageRestore(if (saved) "library" else "continue")

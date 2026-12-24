@@ -46,7 +46,7 @@ internal fun SearchField(term: String, query: (String) -> Unit, modifier: Modifi
         if (term.isEmpty()) { runCatching { focus.requestFocus() }; keyboard?.show() }
         else { focusManager.clearFocus(force = true); keyboard?.hide() }
     }
-    SearchTextField(term, query, systemSearch, modifier = modifier.fillMaxWidth().height(44.dp).then(if (autoFocus) Modifier.focusRequester(focus) else Modifier), label = label,
+    SearchTextField(term, query, systemSearch, modifier = modifier.fillMaxWidth().height(44.dp).focusRequester(focus), label = label,
         textStyle = LocalTextStyle.current.merge(TextStyle(color = Palette.text, fontSize = 16.sp)), cursorBrush = SolidColor(Palette.accent),
         keyboardOptions = if (onSubmit != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
         keyboardActions = if (onSubmit != null) KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }) else KeyboardActions.Default,

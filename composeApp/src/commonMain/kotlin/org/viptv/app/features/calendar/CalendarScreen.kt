@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,7 +94,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
     val list = rememberPageListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
-    val header = remember { CollapsingHeader() }
+    val header = rememberSaveable(saver = CollapsingHeaderSaver) { CollapsingHeader() }
     var focused by remember(rows) { mutableStateOf(rows.firstOrNull()) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp && !television
@@ -111,7 +112,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         val anchored = restore.anchor(visible.size) { visible[it].id }
         val gutter = pageGutter(television, tablet = false, browser, maxWidth)
         val pageState = listPageState(entries.size, busy, error)
-        var agendaTail by remember(days) { mutableIntStateOf(0) }
+        var agendaTail by rememberSaveable(days) { mutableIntStateOf(0) }
         var pinnedDay by remember(days) { mutableStateOf<String?>(null) }
         val currentLines by rememberUpdatedState(lines)
         header.dragged = { pinnedDay = null }
@@ -147,9 +148,13 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 }
             }
         }
-        if (phone && monthly && todayDay != null && restore.lastKey == null) {
+        var opened by rememberSaveable { mutableStateOf<String?>(null) }
+        if (phone && monthly && restore.lastKey == null) {
             LaunchedEffect(days, rows.isNotEmpty()) {
-                showDay(todayDay.id, false)
+                val opening = "${days.firstOrNull()?.id}:${rows.isNotEmpty()}"
+                if (opened == opening) return@LaunchedEffect
+                todayDay?.let { showDay(it.id, false) }
+                opened = opening
             }
         }
         val todayAway = month != 0 || (todayDay != null && selected != todayDay.id)
@@ -190,7 +195,10 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
             else if (pageState == ListPageState.Empty) CalendarStatus(available, manage, Modifier.bodyMessage(bars, PaddingValues(bottom = inset)),
                 pageStateLayout(television = false, compact = phone), enabled = !busy)
             else Row(horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
-                PageRestore(list, restore, target = { (if (agendaMode) markedLine else markedEntry).takeIf { it >= 0 } })
+                val dayHeading = days.firstOrNull { sideBySideGrid && it.id == selected }
+                PageRestore(list, restore, target = {
+                    if (agendaMode) markedLine.takeIf { it >= 0 } else markedEntry.takeIf { it >= 0 }?.plus(if (dayHeading != null) 1 else 0)
+                })
                 LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp + bottomMargin.list),
                     verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
                     if (agendaMode) itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
@@ -203,10 +211,8 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                     }
                     if (agendaMode && phone) item(key = "agenda-tail") { Spacer(Modifier.height(with(LocalDensity.current) { agendaTail.toDp() })) }
                     if (!agendaMode) {
-                        if (sideBySideGrid) {
-                            days.firstOrNull { it.id == selected }?.let { activeDay ->
-                                item(key = "selected-day:${activeDay.id}") { CalendarDayHeading(activeDay, phone = false) }
-                            }
+                        dayHeading?.let { activeDay ->
+                            item(key = "selected-day:${activeDay.id}") { CalendarDayHeading(activeDay, phone = false) }
                         }
                         itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                             CalendarReleaseRow(entry, false, scale, watch, { focused = entry }, { restore.mark(entry.id, index); choose(entry) },
@@ -272,6 +278,8 @@ private class CollapsingHeader : NestedScrollConnection {
         return Offset(0f, used)
     }
 }
+
+private val CollapsingHeaderSaver = Saver<CollapsingHeader, Float>(save = { it.offset }, restore = { CollapsingHeader().apply { offset = it } })
 
 private fun Modifier.collapsing(header: CollapsingHeader) = clipToBounds().layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
