@@ -63,7 +63,7 @@ private suspend fun awaitArtworkWait() {
 @Composable
 internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false, covered: Boolean = false,
     kept: MutableState<String?>? = null): HeroCarousel {
-    var shown by kept ?: rememberSaveable(scopeKey) { mutableStateOf(null) }
+    var shown by kept ?: rememberSaveable(scopeKey) { mutableStateOf<String?>(null) }
     var epoch by remember(scopeKey) { mutableIntStateOf(0) }
     if (parkAfterPass) {
         var rested by remember(scopeKey) { mutableStateOf(!enabled) }
