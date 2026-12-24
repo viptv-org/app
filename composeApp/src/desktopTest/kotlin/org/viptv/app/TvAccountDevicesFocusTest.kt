@@ -1,5 +1,8 @@
 package org.viptv.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -47,6 +50,10 @@ class TvAccountDevicesFocusTest {
 
     private var focusManager: FocusManager? = null
     private var frame = 0L
+    private var shown by mutableStateOf<AccountDevices?>(snapshot)
+    private var busy by mutableStateOf(false)
+    private var error by mutableStateOf<String?>(null)
+    private var asked = 0
 
     private fun scene() = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
         focusManager = LocalFocusManager.current
@@ -54,7 +61,7 @@ class TvAccountDevicesFocusTest {
             initialSection = TvSettingsSection.Account, account = TvAccountInfo("Viewer", "viewer", "member"),
             accountRequested = {},
             tvDevices = { first, sidebar, scale, back ->
-                TvAccountDevices(snapshot, false, null, {}, scale, first, sidebar, back,
+                TvAccountDevices(shown, busy, error, { asked++ }, scale, first, sidebar, back,
                     commands = DeviceCommands(rename = { id, name -> renamed += id to name }, signOut = signedOut::add))
             })
     } }
@@ -95,6 +102,32 @@ class TvAccountDevicesFocusTest {
             assertTrue(nodes(scene).any { text(it).contains("Rename device") })
             assertTrue(nodes(scene).none { text(it).contains("signed-in phone") }, "no manage-elsewhere hint")
             capture(scene)
+        } finally { scene.close() }
+    }
+
+    @Test fun retryKeepsTheRemoteUntilTheDevicesArrive() = runBlocking {
+        shown = null
+        error = "The server did not answer."
+        val scene = scene()
+        try {
+            settle(scene)
+            assertFocused(scene, "Devices & sessions")
+            ok(scene)
+            assertFocused(scene, "Retry")
+            for (answer in listOf(null, snapshot)) {
+                val before = asked
+                press(scene, Key.Enter)
+                assertEquals(before + 1, asked)
+                busy = true
+                error = null
+                assertFocused(scene, "Loading…")
+                press(scene, Key.Enter)
+                assertEquals(before + 1, asked, "a second press asked again")
+                busy = false
+                shown = answer
+                error = "The server did not answer.".takeIf { answer == null }
+                assertFocused(scene, if (answer == null) "Retry" else "Living room TV")
+            }
         } finally { scene.close() }
     }
 
