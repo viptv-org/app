@@ -10,6 +10,7 @@ import platform.Security.*
 private const val SESSION_SERVICE = "viptv.remote.session"
 private const val SESSION_ACCOUNT = "viptv.session"
 private const val LEGACY_DEFAULTS_KEY = "viptv.remote.session"
+private const val KIDS_LAST_KEY = "viptv.kids-profile-last.v1"
 
 // Mirrors the browser's localStorage-backed BrowserRemoteSessionStore shape.
 private object IOSRemoteSessionStore : RemoteSessionStore {
@@ -31,6 +32,10 @@ private object IOSRemoteSessionStore : RemoteSessionStore {
         keychainDelete()
         NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_DEFAULTS_KEY)
     }
+
+    override suspend fun kidsProfileLast(): Boolean? = NSUserDefaults.standardUserDefaults.stringForKey(KIDS_LAST_KEY)?.let { it != "false" }
+
+    override suspend fun saveKidsProfileLast(kids: Boolean) { NSUserDefaults.standardUserDefaults.setObject(kids.toString(), KIDS_LAST_KEY) }
 }
 
 private fun String.toSession(): SavedRemoteSession? {

@@ -186,9 +186,7 @@ private fun FailureActions(style: PlayerFailureStyle, primary: PlayerFailureActi
         if (style.backInRow && back != null) FailureAction(style, FailureActionKind.Back, PlayerFailureAction("Back", null, back),
             requester = if (primary == null && choose == null) initial else null)
     }
-    if (style.layout == PlayerFailureLayout.Tv)
-        Row(Modifier.padding(top = style.actionTop), horizontalArrangement = Arrangement.spacedBy(style.actionGap)) { actions() }
-    else FlowRow(Modifier.padding(top = style.actionTop).wrapContentWidth(),
+    FlowRow(Modifier.padding(top = style.actionTop).wrapContentWidth(),
         horizontalArrangement = Arrangement.spacedBy(style.actionGap, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(style.actionGap)) { actions() }
 }

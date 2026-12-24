@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn as FoundationLazyColumn
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid as FoundationLazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -40,20 +39,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
-private fun Modifier.pageEdgeFades(top: Boolean, bottom: Boolean, bar: Dp): Modifier = when {
-    top && bottom -> scrollEdgeFade(ScrollEdge.Top)
-        .then(scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight))
-    top -> scrollEdgeFade(ScrollEdge.Top)
-    bottom -> scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight)
-    else -> this
-}
-
-// Derived so scrolling recomposes the page only when an edge starts or stops fading.
 @Composable
 private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom: Boolean): Modifier {
-    val backward = remember(state) { derivedStateOf { state.canScrollBackward } }.value
-    val forward = remember(state) { derivedStateOf { state.canScrollForward } }.value
-    return pageEdgeFades(top && backward, bottom && forward, BottomBarHeight + LocalBottomInset.current)
+    val bar = BottomBarHeight + LocalBottomInset.current
+    return when {
+        top && bottom -> scrollEdgeFade(ScrollEdge.Top) { state.canScrollBackward }
+            .then(scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight) { state.canScrollForward })
+        top -> scrollEdgeFade(ScrollEdge.Top) { state.canScrollBackward }
+        bottom -> scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight) { state.canScrollForward }
+        else -> this
+    }
 }
 
 @Composable
@@ -194,16 +189,18 @@ internal fun FocusLazyColumn(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
-    sectionControlled: Boolean = false,
+    sections: TvSectionScroll? = null,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
     whenEmptied: FocusRequester? = null,
+    tvScale: Float = LocalTvScale.current,
     content: LazyListScope.() -> Unit,
 ) {
-    val paddedContent = contentPadding.withPageBottomClearance()
+    val room = if (sections != null) 0.dp else ringRoom(tvScale)
+    val paddedContent = contentPadding.withPageBottomClearance().grownBy(top = room, bottom = room)
     val phoneScroll = pagePhoneScroll()
     observePhoneScroll(phoneScroll, state)
-    TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout, sectionControlled = sectionControlled) {
-        val anchored = Modifier.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
+    TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout, sectionControlled = sections != null) {
+        val anchored = Modifier.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false, sections) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }.pageEdgeFades(state, topEdgeFade, false)
         CompositionLocalProvider(LocalVerticalPage provides true, LocalTvListFocus provides rememberTvListFocus(whenEmptied)) {

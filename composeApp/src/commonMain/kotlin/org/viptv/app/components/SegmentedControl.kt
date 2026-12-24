@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -77,11 +76,11 @@ private fun RowScope.Segment(label: String, selected: Boolean, tv: Boolean, scal
                 down?.let { this.down = it }
                 up?.let { this.up = it }
             })
-            .onFocusChanged { focused = it.isFocused } else Modifier)
+            .onFocusLook { focused = it } else Modifier)
         .pointerSelectable(selected, role = Role.Tab, shape = shape, onClick = onClick)
         .padding(vertical = track)
-        .then(if (tv) Modifier.tvFocusOutline(focused, height / 2 - track, scale) else Modifier)
-        .clip(shape).background(fill).padding(horizontal = inset),
+        .then(if (tv) Modifier.tvFocusOutline(focused, height, scale) else Modifier)
+        .clip(shape).background(fill).padding(horizontal = inset, vertical = if (tv) 8.dp * scale else 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Text(label, color = ink, fontSize = if (tv) (22 * scale).sp else 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false)

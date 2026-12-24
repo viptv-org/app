@@ -12,7 +12,7 @@ data class KeptServer(val origin: String?, val device: Boolean, val restricted: 
 }
 
 internal class HeldSession(val server: KeptServer, val state: ApplicationState, val remote: RemoteConnection?, val device: LocalConnection?,
-    val offlineStart: Boolean, val offlineLanding: Boolean, val persistenceWarning: String?, val unsentProgress: ProgressWrite?,
+    val updateServer: String?, val offlineStart: Boolean, val offlineLanding: Boolean, val persistenceWarning: String?, val unsentProgress: ProgressWrite?,
     val readingLibrary: Boolean) {
     var signIn: SignInStore? = null
     var releasing = false
@@ -29,9 +29,9 @@ internal val ApplicationState.lastProfileRecord: Profile?
 fun ApplicationController.changeServer() {
     val before = mutable.value
     if (heldSession.value != null || connection == null && local == null && !before.starting && !before.startupRetryable && !offlineStart) return
-    val restricted = local == null && (before.selectedKids ?: (savedKids != false))
+    val restricted = local == null && (before.selectedKids ?: (kidsLast.value != false))
     val held = HeldSession(KeptServer(connection?.origin ?: savedServer, local != null, restricted), before, connection, local,
-        offlineStart, offlineLanding, localPersistenceWarning, pendingProgress, libraryHydration?.isActive == true)
+        updateServer, offlineStart, offlineLanding, localPersistenceWarning, pendingProgress, libraryHydration?.isActive == true)
     stopSessionWork()
     progressRetryJob?.cancel(); progressRetryJob = null; pendingProgress = null
     generation++; job?.cancel(); job = null
@@ -50,6 +50,7 @@ fun ApplicationController.returnToServer() {
     val opened = local
     generation++; job?.cancel(); job = null
     heldSession.value = null
+    updateServer = held.updateServer
     connection = held.remote.takeUnless { held.state.starting }; local = held.device
     localPersistenceWarning = held.persistenceWarning
     abandoned?.close(); opened?.close()
@@ -124,14 +125,9 @@ internal fun ApplicationController.dropHeldSession() {
 }
 
 internal suspend fun ApplicationController.saveLastProfile(profile: Profile) {
-    savedKids = profile.kids
+    saveKidsLast(local == null && launchOrigin() == null && profile.kids != false)
     try { sessionStore.saveLastProfile(profile) } catch (error: CancellationException) { throw error } catch (_: Exception) { }
 }
 
-internal suspend fun ApplicationController.readLastProfile(): Profile? {
-    val last = try { sessionStore.lastProfile() }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { return null }
-    if (last != null) savedKids = last.kids
-    return last
-}
+internal suspend fun ApplicationController.readLastProfile(): Profile? =
+    try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null }

@@ -171,16 +171,16 @@ internal fun ToggleSelect(title: String, on: Boolean, onChange: (Boolean) -> Uni
     val metrics = chipMetrics()
     val chipDown = LocalFilterChipDown.current
     val chipUp = LocalFilterChipUp.current
-    val shape = RoundedCornerShape(50)
+    val shape = metrics.shape
     var focused by remember { mutableStateOf(false) }
     Row(modifier
         .then(if (chipFocus == null) Modifier else Modifier.focusRequester(chipFocus))
-        .then(if (metrics.tv) Modifier.onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
+        .then(if (metrics.tv) Modifier.onFocusLook { focused = it }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerToggleable(on, role = Role.Switch, shape = shape, onValueChange = onChange)
         .chipFrame(on, focused, metrics, shape)
-        .padding(start = if (on) metrics.startInset - 2.dp else metrics.startInset, end = metrics.endInset),
+        .padding(start = if (on) metrics.startInset - 2.dp else metrics.startInset, end = metrics.endInset, top = metrics.lineInset, bottom = metrics.lineInset),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
         if (on) Icon(Lucide.Check, null, Modifier.size(metrics.icon), tint = if (focused) Palette.background else Palette.text)
         Text(title, fontSize = metrics.textSize, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -194,17 +194,17 @@ internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, 
     val metrics = chipMetrics()
     val chipDown = down ?: LocalFilterChipDown.current
     val chipUp = LocalFilterChipUp.current
-    val shape = RoundedCornerShape(50)
+    val shape = metrics.shape
     var focused by remember { mutableStateOf(false) }
     val tint = when { focused -> Palette.background; !enabled -> Palette.secondary.copy(alpha = .38f); highlighted -> Palette.text; else -> Palette.secondary }
     Row(modifier
-        .then(if (metrics.tv) Modifier.onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
+        .then(if (metrics.tv) Modifier.onFocusLook { focused = it }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerClickable(enabled = enabled, role = Role.Button, shape = shape, onClick = onClick)
         .chipFrame(highlighted, focused, metrics, shape, bordered = highlighted)
         .then(if (iconOnly) Modifier.widthIn(min = metrics.height).semantics { contentDescription = label }
-            else Modifier.padding(horizontal = metrics.actionInset)),
+            else Modifier.padding(horizontal = metrics.actionInset, vertical = metrics.lineInset)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(metrics.gap)) {
         icon?.let { Icon(it, null, Modifier.size(metrics.icon), tint = tint) }
@@ -226,6 +226,8 @@ private class ChipMetrics(val presentation: SelectPresentation, val scale: Float
     val actionInset: Dp = if (tv) 20.dp * scale else 12.dp
     val gap: Dp = if (tv) 10.dp * scale else 6.dp
     val wrapInset: Dp = if (tv) 10.dp * scale else 6.dp
+    val lineInset: Dp = if (tv) wrapInset else 0.dp
+    val shape = if (tv) RoundedCornerShape(corner) else RoundedCornerShape(50)
 }
 
 @Composable
@@ -279,7 +281,7 @@ private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highl
         .then(if (focus == null) Modifier else Modifier.focusRequester(focus)
             .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
             .then(if (left == null) Modifier else Modifier.focusProperties { this.left = left })
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusLook { focused = it }
             .tvFocusOutline(focused, metrics.corner, metrics.scale))
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerClickable(role = Role.DropdownList, shape = shape, onClick = onClick)
@@ -495,7 +497,7 @@ private fun SelectTvPanel(options: List<SelectOption>, selected: List<String>, m
             Modifier.focusRequester(search).onFocusChanged { if (it.isFocused) lastFocus = search }) { query = it }
         if (rows.isEmpty()) Text("No matches for “${query.trim()}”",
             Modifier.padding(horizontal = 8.dp * scale, vertical = 12.dp * scale), fontSize = (20 * scale).sp, color = Palette.secondary)
-        FocusLazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, topEdgeFade = false,
+        FocusLazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, topEdgeFade = false, tvScale = 0f,
             verticalArrangement = Arrangement.spacedBy(10.dp * scale), contentPadding = PaddingValues(vertical = 4.dp * scale)) {
             itemsIndexed(rows) { _, row ->
                 val checked = if (row == null) selected.isEmpty() else row.id in selected
@@ -557,7 +559,8 @@ private fun TextPanel(title: String, value: String, number: Boolean, metrics: Se
 private fun SelectField(text: String, placeholder: String, icon: ImageVector?, metrics: SelectMetrics, modifier: Modifier,
     keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, change: (String) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val look = isKeyboardFocusVisible()
+    val focused = interaction.collectIsFocusedAsState().value && (look || !metrics.tv)
     val shape = RoundedCornerShape(if (metrics.tv) 20.dp * metrics.scale else 12.dp)
     Row(Modifier.padding(horizontal = if (metrics.tv) 0.dp else 8.dp).padding(bottom = 4.dp).fillMaxWidth()
         .heightIn(min = if (metrics.tv) 80.dp * metrics.scale else if (metrics.sheet) 44.dp else 40.dp).clip(shape)
@@ -649,7 +652,7 @@ private fun TvSelectRow(label: String, unavailable: Boolean, trailing: String?, 
     val click = if (multiple) Modifier.pointerToggleable(checked, interaction, null, enabled, Role.Checkbox, shape, hover = null) { pick() }
     else Modifier.pointerSelectable(checked, interaction, null, enabled, Role.RadioButton, shape, hover = null, onClick = pick)
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).focusRequester(requester)
-        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(requester) }
+        .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) onFocus(requester) }
         .tvFocusOutline(focused, 14.dp * scale, scale)
         .clip(shape)
         .background(when { focused -> Palette.text; checked -> Color.White.copy(alpha = .16f); else -> Color.White.copy(alpha = .04f) })

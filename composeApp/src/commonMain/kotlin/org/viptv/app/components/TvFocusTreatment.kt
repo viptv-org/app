@@ -37,18 +37,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.Palette
 
+internal fun tvControlAlpha(enabled: Boolean, focused: Boolean): Float = when { enabled -> 1f; focused -> .6f; else -> .38f }
+
 internal fun Modifier.tvFocusOutline(focused: Boolean, radius: Dp, scale: Float = 1f,
-    width: Dp = 4.dp, darkGap: Dp = 0.dp): Modifier = if (!focused) this else drawWithContent {
+    width: Dp = 4.dp, darkGap: Dp = 0.dp, alpha: Float = 1f): Modifier = if (!focused) this else drawWithContent {
     drawContent()
     val w = width.toPx() * scale
     val g = darkGap.toPx() * scale
     val r = radius.toPx()
     if (g > 0f) {
-        drawRoundRect(Color.Black.copy(alpha = .65f), Offset(-g / 2f, -g / 2f),
+        drawRoundRect(Color.Black.copy(alpha = .65f * alpha), Offset(-g / 2f, -g / 2f),
             Size(size.width + g, size.height + g), CornerRadius(r + g / 2f), style = Stroke(g))
     }
     // The ring is drawn outside the control's own bounds, so focus never re-measures the layout.
-    drawRoundRect(Color.White, Offset(-g - w / 2f, -g - w / 2f),
+    drawRoundRect(Color.White.copy(alpha = alpha), Offset(-g - w / 2f, -g - w / 2f),
         Size(size.width + 2 * g + w, size.height + 2 * g + w), CornerRadius(r + g + w / 2f), style = Stroke(w))
 }
 
@@ -159,7 +161,7 @@ private class InsetFocusOutlineNode(
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (keyboardOnly && !currentValueOf(LocalKeyboardFocusVisible).visible) return
+        if (keyboardOnly && !currentValueOf(LocalKeyboardFocusVisible).drawn) return
         val w = width.toPx()
         val g = darkGap.toPx()
         val r = radius.toPx()

@@ -69,10 +69,10 @@ jobs:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust for licence resolution
-        run: rustup toolchain install 1.98.0 --profile minimal
+        run: scripts/ci/retry.sh rustup toolchain install 1.98.0 --profile minimal
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Compile Android main
@@ -217,10 +217,10 @@ jobs:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust for licence resolution
-        run: rustup toolchain install 1.98.0 --profile minimal
+        run: scripts/ci/retry.sh rustup toolchain install 1.98.0 --profile minimal
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Restore Android compiler and dependency caches
@@ -237,13 +237,13 @@ jobs:
       - name: Install pinned Android native toolchain
         shell: bash
         run: |
-          rustup toolchain install 1.98.0 --profile minimal
+          scripts/ci/retry.sh rustup toolchain install 1.98.0 --profile minimal
           rustup default 1.98.0
-          rustup target add x86_64-linux-android
+          scripts/ci/retry.sh rustup target add x86_64-linux-android
           if ! cargo ndk --version 2>/dev/null | grep -Fq '4.1.2'; then
-            cargo install cargo-ndk --version 4.1.2 --locked --force
+            scripts/ci/retry.sh cargo install cargo-ndk --version 4.1.2 --locked --force
           fi
-          sdkmanager 'ndk;28.2.13676358'
+          scripts/ci/install-android-ndk.sh '28.2.13676358'
       - name: Compile Android app debug
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
       - name: Save Android compiler and dependency caches
@@ -331,10 +331,10 @@ jobs:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust for licence resolution
-        run: rustup toolchain install 1.98.0 --profile minimal
+        run: scripts/ci/retry.sh rustup toolchain install 1.98.0 --profile minimal
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Restore, fetch and save the Robolectric Android runtimes
@@ -454,7 +454,7 @@ jobs:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust
-        run: rustup toolchain install 1.98.0 --profile minimal
+        run: scripts/ci/retry.sh rustup toolchain install 1.98.0 --profile minimal
       - name: Restore desktop compiler caches
         id: compilers
         uses: actions/cache/restore@v6
@@ -469,7 +469,7 @@ jobs:
           restore-keys: desktop-compilers-${{ runner.os }}-
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Build the engine and desktop torrent worker
@@ -564,7 +564,7 @@ jobs:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust for licence resolution
-        run: rustup toolchain install 1.98.0 --profile minimal
+        run: scripts/ci/retry.sh rustup toolchain install 1.98.0 --profile minimal
       - name: Compute the apt deb cache key
         run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
       - name: Restore the apt deb cache
@@ -584,7 +584,7 @@ jobs:
           key: ${{ env.APT_DEB_CACHE_KEY }}
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Check the licence generator
@@ -643,7 +643,7 @@ jobs:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust for licence resolution
-        run: rustup toolchain install 1.98.0 --profile minimal
+        run: scripts/ci/retry.sh rustup toolchain install 1.98.0 --profile minimal
       - name: Restore licence compiler caches
         uses: actions/cache/restore@v6
         with:
@@ -656,7 +656,7 @@ jobs:
           restore-keys: desktop-compilers-${{ runner.os }}-
       - name: Check out the pinned torrent worker source
         run: |
-          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Download desktop test bundle

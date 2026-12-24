@@ -25,6 +25,7 @@ fun ApplicationController.startDevicePairing(origin: String) {
         fun active() = pairingGeneration == generation && mutable.value.screen == Screen.Connect
         try {
             candidate = remoteFactory(origin, signInStore())
+            updateServer = candidate.origin
             val transport = candidate.devicePairing(::active)
             val challenge = transport.create(pairingCode?.takeIf { it.origin == candidate.origin }?.secret)
             pairingCode = PairingCode(candidate.origin, challenge.secret)
@@ -42,6 +43,7 @@ fun ApplicationController.startDevicePairing(origin: String) {
                             connection?.close(); connection = candidate; local?.close(); local = null
                             adopted = true
                             releaseHeldSession()
+                            saveKidsLast(false)
                             pairingJob = null; pairingCode = null; accept(result)
                             return@withTimeout
                         }

@@ -3,9 +3,7 @@ package org.viptv.app.features.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,11 +15,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvFocusScroll
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.tvVerticalScroll
 
 @Composable
 internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, requester: FocusRequester,
@@ -34,7 +34,7 @@ internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, reques
                 lineHeight = (53 * scale).sp, letterSpacing = (-0.88f * scale).sp, fontWeight = FontWeight.Bold)
         }
         TvFocusScroll(horizontal = false) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().tvVerticalScroll()) {
                 tvSettingsGroups(changeServer).forEach { (group, sections) ->
                     Spacer(Modifier.height(8.dp * scale))
                     Text(group.label.uppercase(), Modifier.padding(start = 96.dp * scale).semantics(mergeDescendants = true) { heading() },
@@ -48,10 +48,10 @@ internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, reques
                             .then(if (section == selected) Modifier.focusRequester(requester)
                                 else if (section == TvSettingsSection.SignOut && signOut != null) Modifier.focusRequester(signOut) else Modifier)
                             .pageAnchor(restore, section.name, section.ordinal, target = restore.lastKey == section.name, reached = reached)
-                            .focusProperties { right = content }.onFocusChanged { focused = it.isFocused }
+                            .focusProperties { right = content }.onFocusLook { focused = it }
                             .background(if (highlighted) Palette.text else if (section == selected) Color(0xFF333333) else Color.Transparent, RoundedCornerShape(12.dp * scale))
                             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(12.dp * scale)) { select(section) }
-                            .padding(horizontal = 24.dp * scale), verticalAlignment = Alignment.CenterVertically,
+                            .padding(horizontal = 24.dp * scale, vertical = 10.dp * scale), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                             val tint = if (highlighted) Palette.background else if (section.dangerous) Palette.danger else if (section == selected) Palette.text else Palette.secondary
                             Icon(section.icon, null, Modifier.size(28.dp * scale), tint)

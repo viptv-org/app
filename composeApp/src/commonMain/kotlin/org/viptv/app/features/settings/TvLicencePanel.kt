@@ -114,16 +114,16 @@ internal fun TvLicencePanel(works: List<LicenceWork>, notices: LicenceNotices, s
                     val work = open
                     if (work == null) {
                         FocusLazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().testTag(TvLicenceListTag),
-                            state = listState,
+                            state = listState, tvScale = scale,
                             contentPadding = PaddingValues(top = (8 * scale).dp, bottom = (16 * scale).dp),
                             verticalArrangement = Arrangement.spacedBy((12 * scale).dp)) {
                             itemsIndexed(works, key = { _, item -> item.name }) { index, item ->
                                 TvAction(Modifier.onFocusChanged { if (it.isFocused) focusedRow = index }
                                     .fillMaxWidth().heightIn(min = (96 * scale).dp),
                                     scale, requester = requester(index), ring = false,
-                                    contentPadding = PaddingValues(horizontal = (28 * scale).dp), arrangement = Arrangement.Start,
+                                    contentPadding = PaddingValues(horizontal = (28 * scale).dp, vertical = (12 * scale).dp), arrangement = Arrangement.Start,
                                     activate = { opened = item.name; open = item }) { ink ->
-                                    Column(Modifier.padding(vertical = (12 * scale).dp), verticalArrangement = Arrangement.spacedBy((4 * scale).dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy((4 * scale).dp)) {
                                         Text(item.row, color = ink, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
                                             fontWeight = FontWeight.SemiBold)
                                         item.sources.forEach { source ->

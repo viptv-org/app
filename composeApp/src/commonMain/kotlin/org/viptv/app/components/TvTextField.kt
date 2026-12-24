@@ -2,8 +2,6 @@ package org.viptv.app.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -63,8 +64,10 @@ internal fun TvTextField(
     placeholder: String = "",
     enabled: Boolean = true,
     invalid: Boolean = false,
+    problem: String? = null,
     secret: Boolean = false,
     numeric: Boolean = false,
+    autocomplete: String = if (secret) "current-password" else "off",
     imeAction: ImeAction = ImeAction.Done,
     submit: (() -> Unit)? = null,
     keepFocus: Boolean = false,
@@ -81,8 +84,7 @@ internal fun TvTextField(
     val target = requester ?: own
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    var focused by remember { mutableStateOf(false) }
     val radius = (20 * scale).dp
     val shape = RoundedCornerShape(radius)
     if (focusOnEnter) LaunchedEffect(Unit) {
@@ -96,7 +98,7 @@ internal fun TvTextField(
             Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body)
         }
         SearchTextField(value, { if (enabled) onValueChange(it) }, systemSearch,
-            Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp).focusRequester(target)
+            Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp).focusRequester(target).onFocusLook { focused = it }
                 .focusProperties { down?.let { this.down = it } }
                 // The D-pad leaves the field: the device IME owns editing keys while it is open, and a closed one must not trap the remote.
                 .onPreviewKeyEvent { event ->
@@ -116,6 +118,7 @@ internal fun TvTextField(
                 .semantics {
                     (label ?: placeholder).takeIf { it.isNotEmpty() }?.let { contentDescription = it }
                     if (!enabled) disabled()
+                    problem?.let { error(it) }
                 },
             label = label ?: placeholder,
             enabled = enabled || keepFocus,
@@ -134,18 +137,17 @@ internal fun TvTextField(
                 onDone = { submit?.invoke() }, onGo = { submit?.invoke() }, onNext = { submit?.invoke() },
                 onSearch = { submit?.invoke() }, onSend = { submit?.invoke() }),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            autocomplete = if (secret) "current-password" else "off",
+            autocomplete = autocomplete,
             onEscape = onEscape,
-            interactionSource = interaction,
             decorationBox = { input ->
                 Row(Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp)
-                    .graphicsLayer { alpha = if (enabled) 1f else .38f }
-                    .tvFocusOutline(focused, radius, scale)
+                    .tvFocusOutline(focused, radius, scale, alpha = tvControlAlpha(enabled, focused))
+                    .graphicsLayer { alpha = tvControlAlpha(enabled, focused) }
                     .clip(shape)
                     .background(Color.White.copy(alpha = .07f), shape)
                     .border((if (focused || invalid) 2 else 1).dp * scale,
                         when { invalid -> Palette.danger; focused -> Palette.text; else -> Color.White.copy(alpha = .14f) }, shape)
-                    .padding(horizontal = (28 * scale).dp),
+                    .padding(horizontal = (28 * scale).dp, vertical = (10 * scale).dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((16 * scale).dp)) {
                     Box(Modifier.weight(1f)) {

@@ -254,17 +254,17 @@ class TvCrashCardReachTest {
         closesOnlyTheCard(page)
     }
 
-    @Test fun retryLiesBetweenTheHomePageAndTheCard() = atEveryTextSize({ open() }) {
+    @Test fun retryLiesAboveTheCardAndTheHeaderOnHome() = atEveryTextSize({ open() }) {
         val page = focusedName()
         crashArrives()
         outage(true)
-        go(Key.DirectionUp)
-        assertTrue(focusedLabel().contains("Retry"), "Up from $page reaches Retry, focused ${focusedLabel()}")
-        goesTo(send, Key.DirectionUp, "Up from Retry reaches the card")
+        goesTo(send, Key.DirectionUp, "Up from $page reaches the card")
         assertEquals("Home", go(Key.DirectionUp), "Up from the card reaches the header")
+        assertEquals("Retry", go(Key.DirectionUp), "Up from the header reaches Retry")
+        assertEquals("Retry", go(Key.DirectionUp), "Up from Retry stays there")
+        assertEquals("Home", go(Key.DirectionDown), "Down from Retry reaches the header")
         goesTo(send, Key.DirectionDown, "Down from the header reaches the card")
         assertEquals(page, go(Key.DirectionDown), "Down from the card returns to $page")
-        go(Key.DirectionUp)
         go(Key.DirectionUp)
         closesOnlyTheCard(page)
     }
@@ -276,5 +276,17 @@ class TvCrashCardReachTest {
         goesTo(send, Key.DirectionUp, "Up reaches the card")
         go(Key.DirectionUp)
         assertTrue(focusedLabel().contains("Retry"), "Up from the card reaches Retry, focused ${focusedLabel()}")
+        goesTo(send, Key.DirectionDown, "Down from Retry returns to the card")
+    }
+
+    @Test fun theBannerAndTheCardShareNoSpace() = atEveryTextSize({ open() }) {
+        crashArrives()
+        val alone = requireNotNull(bounds("crash-report-prompt"))
+        outage(true)
+        val banner = requireNotNull(bounds("offline-banner"))
+        val card = requireNotNull(bounds("crash-report-prompt"))
+        assertTrue(card.top >= banner.bottom, "the card at $card starts below the banner at $banner")
+        outage(false)
+        assertEquals(alone, bounds("crash-report-prompt"), "the card returns to its place")
     }
 }

@@ -1,5 +1,6 @@
 package org.viptv.app.features.search
 
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
@@ -160,7 +161,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     suggestions.forEach { suggestion ->
                         var focused by remember { mutableStateOf(false) }
-                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusChanged { focused = it.isFocused }, scale, ring = false, cornerRadius = 28.dp * scale,
+                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusLook { focused = it }, scale, ring = false, cornerRadius = 28.dp * scale,
                             background = Color.White.copy(alpha = .09f), contentPadding = PaddingValues(horizontal = 22.dp * scale),
                             activate = { query(suggestion) }) { tint ->
                             Icon(Lucide.Search, null, Modifier.size(22.dp * scale), tint)
@@ -174,7 +175,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
             Spacer(Modifier.height(36.dp * scale))
             if (idle) TvSearchIdle(recentSearches, trendingSearches, idleRows, recentClear, scale, gutter, query, clearRecents, field)
             else LazyColumn(Modifier.weight(1f).bleedHorizontally(left = 0.dp, right = gutter)
-                .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sectionControlled = true, whenEmptied = field,
+                .onFocusChanged { resultsHaveFocus = it.hasFocus }, state = rows, sections = sectionScroll, whenEmptied = field,
                 verticalArrangement = Arrangement.spacedBy(36.dp * scale), contentPadding = PaddingValues(bottom = gutter)) {
                 if (busy && !hasResults && groups.none { it.message != null }) item { TvSearchLoading(scale) }
                 error?.let { message -> item { TvLoadFailure(message, retry, scale) } }
@@ -242,7 +243,7 @@ private fun ColumnScope.TvSearchIdle(recentSearches: List<String>, trendingSearc
     clearRecents: () -> Unit, field: FocusRequester) {
     val scope = rememberCoroutineScope()
     val trendingOffset = recentSearches.size
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = gutter), whenEmptied = field,
+    LazyColumn(Modifier.weight(1f), tvScale = scale, contentPadding = PaddingValues(bottom = gutter), whenEmptied = field,
         verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         if (recentSearches.isNotEmpty()) {
             item(key = "recent") {
@@ -282,7 +283,7 @@ private fun TvSearchSectionHeading(text: String, modifier: Modifier, scale: Floa
 private fun TvSearchTermRow(term: String, scale: Float, requester: FocusRequester, field: FocusRequester,
     modifier: Modifier, run: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusChanged { focused = it.isFocused }, scale, requester = requester,
+    TvAction(modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusLook { focused = it }, scale, requester = requester,
         background = Color.White.copy(alpha = .06f), cornerRadius = 12.dp * scale, left = field, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 32.dp * scale), activate = run) { tint ->
         Icon(Lucide.Search, null, Modifier.size(24.dp * scale), tint)

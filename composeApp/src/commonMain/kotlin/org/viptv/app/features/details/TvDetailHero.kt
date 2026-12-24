@@ -122,8 +122,8 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel },
                 scale = scale, primary = true, ring = false, requester = first, activate = play,
                 contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start) { tint ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale)) {
-                    Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp * scale)) {
+                    Row(Modifier.align(Alignment.CenterStart).padding(vertical = (if (actions.resumeProgress == null) 0 else 10).dp * scale), verticalAlignment = Alignment.CenterVertically) {
                         if (actions.playPending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = tint)
                         else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(24.dp * scale), tint)
                         Spacer(Modifier.width(12.dp * scale))
@@ -134,7 +134,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                         // Drawn, not a Material indicator: that one inflates its box to 24 and draws through the label.
                         DetailHeroResumeBar(
                             progress = progress,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 10.dp * scale).fillMaxWidth(),
+                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
                             trackColor = tint.copy(alpha = 0.2f),
                             fillColor = tint,
                             height = 4.dp * scale,

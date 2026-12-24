@@ -27,7 +27,6 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         resumeNavigation()
         return@run
     }
-    if (savedKids == null) scope.launch { readLastProfile() }
     val savedConnection = try { sessionStore.savedConnection() }
     catch (error: CancellationException) { throw error }
     catch (_: Exception) {
@@ -35,6 +34,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         if (generation == operation) updateState { next -> next.copy(error = "Your saved connection could not be read from secure storage. Choose a connection to continue.") }
         null
     }
+    if (savedConnection != SavedConnection.Local) readKidsLast(savedSession = savedConnection is SavedConnection.Remote)
     currentCoroutineContext().ensureActive()
     if (generation != operation) return@run
     if (savedConnection == SavedConnection.Local) {
@@ -44,7 +44,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         return@run
     }
     val saved = (savedConnection as? SavedConnection.Remote)?.session
-    if (saved == null) { savedKids = false; return@run }
+    if (saved == null) return@run
     savedServer = saved.origin
     val connect: suspend () -> RemoteConnection? = {
         try { remoteFactory(saved.origin, sessionStore) }
@@ -68,11 +68,14 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
 
 internal class PendingRestore(val remote: RemoteConnection, val result: Deferred<Result<Bootstrap>>)
 
-private fun ApplicationController.pendingRestore(remote: RemoteConnection) = PendingRestore(remote, scope.async {
-    try { Result.success(remote.restoreFromStore()) }
-    catch (error: CancellationException) { throw error }
-    catch (error: Exception) { Result.failure(error) }
-})
+private fun ApplicationController.pendingRestore(remote: RemoteConnection): PendingRestore {
+    updateServer = remote.origin
+    return PendingRestore(remote, scope.async {
+        try { Result.success(remote.restoreFromStore()) }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) { Result.failure(error) }
+    })
+}
 
 // The device refresh can't be cancelled without tearing a token rotation, so start-up stops waiting instead.
 private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection) {
@@ -181,7 +184,10 @@ internal fun ApplicationController.startOffline(pending: PendingRestore? = null)
     updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
     scope.launch {
         readLastProfile()?.let { last -> updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it } }
-        if (savedServer == null) savedServer = savedSession()?.origin
+        val session = savedSession()
+        if (savedServer == null) savedServer = session?.origin
+        if (offlineStart && updateServer == null) updateServer = savedServer
+        readKidsLast(savedSession = session != null)
     }
     reconnect(pending)
 }
@@ -390,6 +396,7 @@ private suspend fun ApplicationController.acceptSignIn(bootstrap: Bootstrap) {
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { }
     }
+    saveKidsLast(false)
     accept(bootstrap)
 }
 
@@ -406,6 +413,7 @@ internal fun ApplicationController.startLocal(path: String) {
         else if (!held.server.restricted) replaceWithLocal(path)
         return
     }
+    if (signInOnly) return
     val priorRemote = connection
     disconnect()
     run {
@@ -431,6 +439,7 @@ private fun ApplicationController.replaceWithLocal(path: String) {
         unfinished?.close(); opened?.close()
         val bootstrap = openLocalConnection(path)
         releaseHeldSession(localVault = true)
+        updateServer = null
         accept(bootstrap)
     }
 }
@@ -472,6 +481,7 @@ fun ApplicationController.disconnect() {
     val prior=local
     val priorJob = job
     generation++; priorJob?.cancel(); connection = null; local = null
+    updateServer = null
     localPersistenceWarning = null
     signInChallenge = null
     priorRemote?.close()
@@ -511,7 +521,7 @@ fun ApplicationController.signOut() = run {
         cancelDetailSourcePreview()
         cancelDiscoveryMediaTypesRefresh()
         resetLiveRequests()
-        connection = null
+        connection = null; updateServer = null
         device?.close(); local = null
         forgetAllDeviceMemory()
         mutable.value = ApplicationState()
@@ -562,37 +572,39 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)
-    // Lazily load below-the-fold home rows after first paint when booted via API v4.
-    val remote = connection
-    val profileId = value.selected
-    val nextOffset = remote?.v4NextRowOffset
-    if (local == null && remote != null && remote.v4Supported && profileId != null && nextOffset != null) {
-        homeRowsBelow = scope.launch {
-            try {
-                val more = remote.homeRowsV4(profileId, nextOffset)
-                if (connection !== remote || mutable.value.selectedProfile != profileId) return@launch
-                updateState { state ->
-                    val currentHome = state.home ?: return@updateState state
-                    val existing = currentHome.rows.mapTo(mutableSetOf()) { it.id }
-                    val appended = more.rows.filterNot { it.id in existing }
-                    if (appended.isEmpty()) state
-                    else state.copy(home = currentHome.copy(rows = currentHome.rows + appended, complete = more.complete))
-                }
-            } catch (error: CancellationException) { throw error }
-            catch (_: Exception) { }
-        }
-    }
+    loadRowsBelow(value)
     refreshCastSender()
+}
+
+private fun ApplicationController.loadRowsBelow(value: Bootstrap) {
+    val remote = connection ?: return
+    val profile = value.selected ?: return
+    val first = value.rowsBelow ?: return
+    fun current() = connection === remote && mutable.value.selectedProfile == profile
+    homeRowsBelow = scope.launch {
+        var offset: Int? = first
+        try {
+            while (offset != null) {
+                val below = remote.homeRowsV4(profile, offset)
+                if (!current()) break
+                updateState { state -> state.copy(home = state.home?.withRows(below)) }
+                offset = below.nextOffset
+            }
+        } catch (error: CancellationException) { throw error }
+        catch (_: Exception) { }
+        freshness.homeRead(whole = offset == null)
+    }
 }
 
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
 internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
-    loadedTitlesStay(value.revisions)
+    val stay = loadedTitlesStay(value.revisions)
     startSnapshot(value)
+    val home = homeReadAgain(value.home, value.homeWhole, stay)
     updateState { next -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
-        selectedProfile = value.selected ?: next.selectedProfile, home = value.home,
+        selectedProfile = value.selected ?: next.selectedProfile, home = home,
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
         manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
         accountAccess = null) }

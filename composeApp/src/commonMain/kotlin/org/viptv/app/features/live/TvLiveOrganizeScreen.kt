@@ -26,8 +26,6 @@ import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.frameDelay
-import org.viptv.app.components.tvRingReach
-import org.viptv.app.components.tvRingRoom
 import org.viptv.app.connection.*
 import org.viptv.app.state.LiveOrganizeState
 import org.viptv.app.theme.Palette
@@ -87,7 +85,6 @@ internal fun TvLiveOrganizeScreen(
             .closesOnBack(close = onClose),
     ) {
         val scale = maxWidth / 1920.dp
-        val reach = tvRingReach(scale)
         Column(
             Modifier
                 .fillMaxSize()
@@ -176,8 +173,9 @@ internal fun TvLiveOrganizeScreen(
 
             // Tab Body
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().tvRingRoom(reach, horizontal = false),
-                contentPadding = PaddingValues(top = reach, bottom = 48.dp * scale),
+                Modifier.weight(1f).fillMaxWidth(),
+                tvScale = scale,
+                contentPadding = PaddingValues(bottom = 48.dp * scale),
                 verticalArrangement = Arrangement.spacedBy(14.dp * scale),
             ) {
                 when (section) {

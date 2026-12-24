@@ -52,7 +52,7 @@ internal fun DesktopSignIn(
     code: SignInCodeChallenge? = null,
     errorCode: String? = null,
     passkey: NativePasskeySignIn? = null,
-    kept: ServerReturn? = null,
+    kept: ServerReturn? = null, canCreateAccount: Boolean = true,
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
@@ -93,13 +93,14 @@ internal fun DesktopSignIn(
                             if (passkey != null) SignInChoice(SignInMethod.Passkey, passkey.label, waiting = passkey.waiting) { passkeyFromChoice() }
                             SignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
                             SignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
-                            if (kept?.createAccount != false) SignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
+                            if (canCreateAccount) SignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
                                 if (server.isBlank()) serverFor = SignInMethod.Account
                                 else if (registerNative != null) step = SignInStep.Account
                                 else runCatching { openRegister(server) }
                             }
                             if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = kept == null, activate = local)
                             if (kept != null) SignInChoice(SignInMethod.Return, kept.label, last = true, activate = kept.back)
+                            EntryUpdate(Modifier.padding(top = 12.dp))
                         }
                         SignInStep.Password -> if (code != null) SignInPanel(440.dp, verticalPadding = 24.dp) {
                             SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Desktop)
