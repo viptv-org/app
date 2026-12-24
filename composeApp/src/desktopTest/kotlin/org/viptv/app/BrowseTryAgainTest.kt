@@ -232,6 +232,22 @@ class BrowseTryAgainTest {
         assertEquals(Screen.Movies, state.screen)
     }
 
+    @Test fun anAnswerThatBeatsThePlaceholdersStillBringsTheRemoteAlong() {
+        for (wait in 0..3) onTheRemote { paths, open ->
+            fail(paths, open)
+            for (fails in listOf(true, false)) {
+                server.failing = { fails && paths(it) }
+                press()
+                frames(wait)
+                clock.settle()
+                assertTrue(!state.busy, "the answer is not in after $wait frames")
+                until("the answer") { (retry() != null) == fails && !loading() }
+                frames(30)
+                on(if (fails) "Try again" else server.title("movie"), "with an answer after $wait frames")
+            }
+        }
+    }
+
     private fun RetryApp.leaveThePlaceholders(spot: String, leave: RetryApp.() -> Unit) {
         press()
         frames(10)

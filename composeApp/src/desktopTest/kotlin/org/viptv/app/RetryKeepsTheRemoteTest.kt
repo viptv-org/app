@@ -104,6 +104,20 @@ class RetryKeepsTheRemoteTest {
         assertEquals(listOf(label(checkNotNull(retry()))), focused())
     }
 
+    @Test fun anAnswerThatBeatsThePlaceholderStillBringsItAlong() {
+        for (wait in 0..3) everyPage { page ->
+            for (fails in listOf(true, false)) {
+                server.failing = { fails && it.startsWith(page.read) }
+                press()
+                frames(wait)
+                clock.settle()
+                assertTrue(page.name == "Search" || !state.busy, "the answer is not in after $wait frames")
+                if (fails) failed() else answered()
+                on(if (fails) label(checkNotNull(retry())) else page.lands, "with an answer after $wait frames")
+            }
+        }
+    }
+
     @Test fun theAnswerLeavesItWhereItWasMoved() = everyPage { page ->
         held {
             press()
