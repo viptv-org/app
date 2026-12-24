@@ -52,7 +52,7 @@ class TvDetailsFailureUiTest {
     }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
-        scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(merged = true) }
+        scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
 
     private fun label(node: SemanticsNode): String =
         node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
@@ -122,7 +122,8 @@ class TvDetailsFailureUiTest {
             val scene = surface.scene(deterministicImages) { surface.Themed { Page(null, {}) } }
             try {
                 scene.awaitRender(what = "${surface.name} full page failure") {
-                    control(scene, DetailTryAgain) != null && nodes(scene).any { label(it) == DetailUnavailableTitle }
+                    control(scene, DetailTryAgain) != null && nodes(scene).any { label(it) == DetailUnavailableTitle } &&
+                        focused(scene)?.let { label(it).contains(DetailTryAgain) } == true
                 }
                 sizes(scene, surface, FAILURE, failures)
                 val title = assertNotNull(nodes(scene).firstOrNull { label(it) == DetailUnavailableTitle })
