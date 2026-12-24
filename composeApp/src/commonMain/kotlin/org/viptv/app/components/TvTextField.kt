@@ -141,8 +141,8 @@ internal fun TvTextField(
             onEscape = onEscape,
             decorationBox = { input ->
                 Row(Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp)
-                    .graphicsLayer { alpha = if (enabled) 1f else .38f }
-                    .tvFocusOutline(focused, radius, scale)
+                    .tvFocusOutline(focused, radius, scale, alpha = tvControlAlpha(enabled, focused))
+                    .graphicsLayer { alpha = tvControlAlpha(enabled, focused) }
                     .clip(shape)
                     .background(Color.White.copy(alpha = .07f), shape)
                     .border((if (focused || invalid) 2 else 1).dp * scale,
