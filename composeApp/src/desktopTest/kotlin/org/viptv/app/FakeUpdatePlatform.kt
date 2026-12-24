@@ -24,6 +24,7 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override var lastCheckMillis: Long? = null
     val fetched = RecordedList<String>()
     var fetchFails = false
+    var fetchGate: CompletableDeferred<Unit>? = null
     val downloadOutcomes = ArrayDeque<Exception?>()
     var downloadGate: CompletableDeferred<Unit>? = null
     var downloads = 0
@@ -47,9 +48,11 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var reopenOpened = 0
     override var reopenStepDone = false
     override var reopenRoute: SavedReopenRoute? = null
+    override var leftInstall: LeftInstall? = null
 
     override suspend fun fetchFeed(url: String): String {
         fetched += url
+        fetchGate?.await()
         if (fetchFails) throw IllegalStateException("offline")
         return feed
     }

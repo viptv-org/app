@@ -1,6 +1,7 @@
 package org.viptv.app.updates
 
 import android.app.AppOpsManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Looper
@@ -226,6 +227,19 @@ class AndroidAppUpdateTest {
         assertEquals(SavedReopenRoute(1301, "{\"profile\":\"p1\"}"), platform().reopenRoute)
         platform().reopenRoute = null
         assertEquals(null, platform().reopenRoute)
+    }
+
+    @Test fun theInstallLeftForSettingsSurvivesTheProcessUntilItIsCleared() {
+        val feed = parseUpdateFeed("""{"version_code":1301,"version_name":"0.1.1301","url":"viptv-1301.apk","sha256":"${"ab".repeat(32)}","size":100}""",
+            "https://viptv.example/updates/android/update.json")
+        assertEquals(null, platform().leftInstall)
+        val left = LeftInstall(feed, "https://viptv.example/updates/android/update.json", 5)
+        platform().leftInstall = left
+        assertEquals(left, platform().leftInstall)
+        application.getSharedPreferences("viptv.updates", Context.MODE_PRIVATE).edit().putString("left_install", "{}").commit()
+        assertEquals(null, platform().leftInstall, "An unreadable record is no install")
+        platform().leftInstall = null
+        assertFalse(application.getSharedPreferences("viptv.updates", Context.MODE_PRIVATE).contains("left_install"))
     }
 
     @Test fun aPhoneNeverOffersTheReopenStep() {

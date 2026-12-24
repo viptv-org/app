@@ -33,6 +33,8 @@ class ApplicationModel : ViewModel() {
         if (BuildConfig.APP_UPDATES) updater = AppUpdater(AndroidAppUpdatePlatform(context), scope) {
             updateFeedUrl(controller.updateServerOrigin(), BuildConfig.UPDATE_FEED)
         }.apply { currentRoute = controller::reopenRoute }
+        // Android can start the app again under an open settings panel: the first window focus is the return.
+        updater?.leftFront()
         updater?.takeReopenRoute()?.let(controller::reopenAfterUpdate)
         controller.restore(localDatabase)
         watchNext = AndroidWatchNext.follow(controller, scope)
