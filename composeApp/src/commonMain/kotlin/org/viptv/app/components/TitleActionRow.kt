@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 
 // A title with its actions beside it keeps them beside only while the title's longest word still fits; otherwise
 // the title takes the full width and the actions move under it, wrapping onto more lines instead of being cut.
+// A title that truncates on one line gives the width it keeps beside the actions as titleMinWidth.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TitleActionRow(
@@ -23,6 +24,7 @@ internal fun TitleActionRow(
     modifier: Modifier = Modifier,
     spacing: Dp = 12.dp,
     stackedSpacing: Dp = 4.dp,
+    titleMinWidth: Dp? = null,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     actions: @Composable RowScope.() -> Unit,
 ) {
@@ -37,7 +39,8 @@ internal fun TitleActionRow(
             ) { actions() }
         }.single().measure(Constraints(maxWidth = full))
         val titleMeasurables = subcompose("title") { title() }
-        val titleMin = titleMeasurables.maxOfOrNull { it.minIntrinsicWidth(constraints.maxHeight) } ?: 0
+        val titleMin = titleMinWidth?.roundToPx()
+            ?: titleMeasurables.maxOfOrNull { it.minIntrinsicWidth(constraints.maxHeight) } ?: 0
         val beside = actionPlaceable.width == 0 || titleMin + gap + actionPlaceable.width <= full
         if (beside) {
             val titleMax = (full - actionPlaceable.width - if (actionPlaceable.width == 0) 0 else gap).coerceAtLeast(0)

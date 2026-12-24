@@ -22,6 +22,7 @@ import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TitleActionRow
+import org.viptv.app.components.textColumnWidth
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.theme.Palette
 
@@ -68,6 +69,7 @@ internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean
             modifier = Modifier.fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             spacing = 14.dp,
+            titleMinWidth = 80.dp,
             verticalAlignment = Alignment.CenterVertically,
             actions = {
                 rename?.let { DeviceInlineAction("Rename", Modifier.focusRequester(focus), click = it) }
@@ -82,7 +84,7 @@ internal fun DeviceInlineAction(label: String, modifier: Modifier = Modifier, da
     click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        OutlinedButton(click, modifier.heightIn(min = 32.dp).onFocusChanged { focused = it.isFocused }, enabled = enabled,
+        OutlinedButton(click, modifier.height(textColumnWidth(32.dp)).onFocusChanged { focused = it.isFocused }, enabled = enabled,
             contentPadding = PaddingValues(horizontal = 14.dp), shape = RoundedCornerShape(10.dp),
             border = BorderStroke(if (focused) 2.dp else 1.dp, Palette.text.copy(alpha = if (focused) .9f else .14f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) Palette.danger else Palette.text)) {
