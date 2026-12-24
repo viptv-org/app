@@ -18,18 +18,23 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
+import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.components.Motion
 import org.viptv.app.components.PageMessage
-import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFailureAction
+import org.viptv.app.components.TvFailureMessage
+import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.motionSpec
+import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.theme.Palette
 
-internal const val DetailTryAgain = "Try again"
 internal const val DetailGoBack = "Go back"
 internal const val DetailUnavailableTitle = "This title couldn’t load"
+private const val DetailUnavailableMessage = "The provider didn’t return this title’s details."
 
 @Composable
 internal fun rememberContentReveal(loaded: Boolean): State<Float> {
@@ -63,23 +68,14 @@ internal fun DetailBelowSkeleton(phone: Boolean, desktop: Boolean) {
 
 @Composable
 internal fun DetailInlineFailure(error: String?, retry: (() -> Unit)?, modifier: Modifier = Modifier,
-    television: Boolean = false, scale: Float = 1f, retryFocus: FocusRequester? = null) {
+    television: Boolean = false, scale: Float = 1f, requester: FocusRequester? = null) {
     if (television) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
-            error?.let { Text(it, color = Palette.danger, fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp) }
-            retry?.let { again ->
-                TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 260.dp * scale), scale, primary = true,
-                    requester = retryFocus, activate = again, cornerRadius = 36.dp * scale,
-                    contentPadding = PaddingValues(horizontal = 34.dp * scale)) { tint ->
-                    Text(DetailTryAgain, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
+        TvLoadFailure(error, retry, scale, modifier, requester = requester)
         return
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         error?.let { Text(it, color = Palette.danger) }
-        retry?.let { again -> Button(onClick = again) { Text(DetailTryAgain) } }
+        retry?.let { again -> Button(onClick = again) { Text(LOAD_RETRY) } }
     }
 }
 
@@ -93,10 +89,10 @@ internal fun DetailUnavailable(error: String?, back: (() -> Unit)?, retry: (() -
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(DetailUnavailableTitle, style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(12.dp))
-            Text(error ?: "The provider didn’t return this title’s details.", color = Palette.secondary)
+            Text(error ?: DetailUnavailableMessage, color = Palette.secondary)
             Spacer(Modifier.height(20.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                retry?.let { again -> Button(onClick = again) { Text(DetailTryAgain) } }
+                retry?.let { again -> Button(onClick = again) { Text(LOAD_RETRY) } }
                 back?.let { leave -> Button(onClick = leave) { Text(DetailGoBack) } }
             }
         }
@@ -106,28 +102,16 @@ internal fun DetailUnavailable(error: String?, back: (() -> Unit)?, retry: (() -
 @Composable
 private fun TvDetailUnavailable(error: String?, back: (() -> Unit)?, retry: (() -> Unit)?) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(30) { if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; withFrameNanos { } } }
+    LaunchedEffect(Unit) { repeat(TV_FOCUS_RETRY_FRAMES) { if (focus.requestPlacedFocus()) return@LaunchedEffect; withFrameNanos { } } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val s = maxWidth / 1920.dp
+        val scale = maxWidth / 1920.dp
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp * s)) {
-            Text(DetailUnavailableTitle, fontSize = (40 * s).sp, fontWeight = FontWeight.Bold)
-            Text(error ?: "The provider didn’t return this title’s details.", color = Palette.secondary,
-                fontSize = (24 * s).sp, lineHeight = (34 * s).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.widthIn(max = 900.dp * s))
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp * s)) {
-                retry?.let { again ->
-                    TvAction(Modifier.height(72.dp * s).width(300.dp * s), s, primary = true, ring = false,
-                        requester = focus, activate = again, contentPadding = PaddingValues(horizontal = 24.dp * s)) {
-                        Text(DetailTryAgain, color = it, fontSize = (24 * s).sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                back?.let { leave ->
-                    TvAction(Modifier.height(72.dp * s).width(300.dp * s), s, primary = retry == null, ring = false,
-                        requester = if (retry == null) focus else null, activate = leave, contentPadding = PaddingValues(horizontal = 24.dp * s)) {
-                        Text(DetailGoBack, color = it, fontSize = (24 * s).sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+            verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+            Text(DetailUnavailableTitle, fontSize = (40 * scale).sp, lineHeight = (46 * scale).sp, fontWeight = FontWeight.Bold)
+            TvFailureMessage(error ?: DetailUnavailableMessage, scale, Modifier.widthIn(max = 900.dp * scale), Palette.secondary, TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+                retry?.let { TvFailureAction(LOAD_RETRY, scale, requester = focus, activate = it) }
+                back?.let { TvFailureAction(DetailGoBack, scale, requester = focus.takeIf { retry == null }, activate = it) }
             }
         }
     }

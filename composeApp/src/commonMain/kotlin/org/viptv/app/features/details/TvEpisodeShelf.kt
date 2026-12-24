@@ -184,10 +184,6 @@ private fun TvEpisodePageFailure(scale: Float, message: String, retry: (() -> Un
     Column(Modifier.width(448.dp * scale).padding(end = 24.dp * scale), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         Text(message, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
             fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        retry?.let { again ->
-            TvAction(Modifier.heightIn(min = 60.dp * scale).width(180.dp * scale), scale, primary = true, activate = again) { tint ->
-                Text("Try again", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
-            }
-        }
+        retry?.let { TvFailureAction(LOAD_RETRY, scale, activate = it) }
     }
 }

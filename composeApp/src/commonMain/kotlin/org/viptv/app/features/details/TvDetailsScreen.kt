@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -23,7 +24,7 @@ import org.viptv.app.components.LandOnItem
 import org.viptv.app.features.settings.TvNoticeDialog
 import org.viptv.app.state.DetailSourcePreview
 
-internal enum class TvDetailRow { Hero, Episodes, Recommendations }
+internal enum class TvDetailRow { Hero, Failure, Episodes, Recommendations }
 
 private class TvDetailEntry(val first: Boolean) {
     var placed = first
@@ -80,7 +81,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         }
         fun index(row: TvDetailRow): Int = when (row) {
             TvDetailRow.Hero -> 0
-            TvDetailRow.Episodes -> 1
+            TvDetailRow.Failure, TvDetailRow.Episodes -> 1
             TvDetailRow.Recommendations -> if (detail.episodes.isEmpty()) 1 else 2
         }
         LandOnItem(scroll, if (focus?.related == true && extras.recommendations.isNotEmpty()) index(TvDetailRow.Recommendations) else null)
@@ -121,6 +122,17 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 if (activeRow == TvDetailRow.Recommendations) returnHero()
             }
         }
+        fun focusFailure() {
+            activeRow = TvDetailRow.Failure; episodeMode = false
+            sectionScroll.focus(index(TvDetailRow.Failure), force = true)
+            scope.launch {
+                repeat(TV_FOCUS_RETRY_FRAMES) {
+                    withFrameNanos { }
+                    if (activeRow != TvDetailRow.Failure || failureFocus.requestPlacedFocus()) return@launch
+                }
+                if (activeRow == TvDetailRow.Failure) returnHero()
+            }
+        }
         LaunchedEffect(card?.identity, shown, focus?.related) {
             if (!shown) { entry.placed = false; return@LaunchedEffect }
             val firstLook = !seen
@@ -157,10 +169,9 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             save = { save(detail.item) }, saved = saved,
                             trailer = { notice = "No trailer is available for this title." },
                             restart = playFromStart?.let { start -> { start(extras.resume ?: detail.item) } }, first = playFocus,
-                            down = failureFocus.takeIf { !busy && error != null },
-                            requestInitialFocus = requestInitialFocus && entry.first && activeRow == TvDetailRow.Hero,
+                            down = null, requestInitialFocus = requestInitialFocus && entry.first && activeRow == TvDetailRow.Hero,
                             downAction = when {
-                                !busy && error != null -> ({ failureFocus.requestFocus() })
+                                !busy && error != null -> if (retry == null) null else ({ focusFailure() })
                                 detail.episodes.isEmpty() -> null
                                 else -> ({ focusEpisodes() })
                             },
@@ -175,9 +186,10 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 }
                 when {
                     !busy && error != null -> item(key = "failure") {
-                        DetailInlineFailure(error, retry?.let { again -> { again(); runCatching { playFocus.requestFocus() } } },
-                            Modifier.padding(horizontal = 96.dp * scale, vertical = 32.dp * scale),
-                            television = true, scale = scale, retryFocus = failureFocus)
+                        DetailInlineFailure(error, retry?.let { again -> { playFocus.requestPlacedFocus(); returnHero(); again() } },
+                            Modifier.padding(horizontal = 96.dp * scale, vertical = 32.dp * scale).onPreviewKeyEvent {
+                                if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) { returnHero(); true } else false
+                            }, television = true, scale = scale, requester = failureFocus)
                     }
                     busy -> item(key = "skeleton") { TvDetailBelowSkeleton(scale) }
                     else -> {
