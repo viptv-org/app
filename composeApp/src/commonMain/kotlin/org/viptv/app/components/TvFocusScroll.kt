@@ -2,6 +2,7 @@
 
 package org.viptv.app.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusEventModifierNode
@@ -76,10 +78,10 @@ internal fun TvFocusScroll(
 
 @Composable
 internal fun TvScrollColumn(scale: Float, modifier: Modifier = Modifier, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-    content: @Composable ColumnScope.() -> Unit) {
+    state: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     val room = PaddingValues(vertical = tvRingReach(scale))
     TvFocusScroll(contentPadding = room) {
-        Column(modifier.tvRingRoom(tvRingReach(scale), horizontal = false).tvVerticalScroll().padding(room),
+        Column(modifier.tvRingRoom(tvRingReach(scale), horizontal = false).tvVerticalScroll(state).padding(room),
             verticalArrangement, content = content)
     }
 }

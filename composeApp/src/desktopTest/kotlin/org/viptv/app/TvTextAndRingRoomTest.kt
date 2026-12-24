@@ -84,6 +84,7 @@ class TvTextAndRingRoomTest {
         private val KEYBOARD_OPEN = TestSurface("tv-keyboard", 960, 300, 2f, FormFactor.Television)
         private const val TEXT_ROOM = 3f
         private const val RING_REACH = 14
+        private const val TOP = 1
         private const val BRIGHT = 128
         private const val RING = 8f
         private const val LEADING = 6f
@@ -93,6 +94,16 @@ class TvTextAndRingRoomTest {
 
         // A card's or profile's caption stands under its picture: the control has no edge there and its ring goes round the picture.
         private fun isCaption(lines: Rect, box: Rect) = lines.top - box.top >= box.width / 2
+
+        // The first row of a day takes its heading into its own box, so the ring starts below the box's top edge.
+        private fun underHeading(scene: TvPageScene, control: SemanticsNode): Boolean {
+            val own = TvPageScene.flatten(control)
+            val firstLine = own.mapNotNull { it.lines()?.top }.minOrNull() ?: return false
+            val inside = own.map { it.id }.toSet()
+            return scene.nodes().any { node ->
+                node.id !in inside && node.isShown() && node.lines()?.let { control.box().contains(it.center) && it.bottom <= firstLine } == true
+            }
+        }
 
         fun textProblems(scene: TvPageScene): List<String> = cutTexts(scene) + scene.controls().flatMap { control ->
             val box = control.box()
@@ -116,7 +127,8 @@ class TvTextAndRingRoomTest {
             if (!scene.focus(control)) return@mapNotNull null
             val focused = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
             val sides = scene.pixels().use { ring(it, focused.box()) }
-            if (sides.max() < 2 || sides.min() >= 2) null
+            val whole = if (underHeading(scene, focused)) sides.filterIndexed { side, _ -> side != TOP } else sides
+            if (sides.max() < 2 || whole.min() >= 2) null
             else "the ring of '${focused.label()}' at ${focused.box()} shows $sides of its four sides"
         }
 
