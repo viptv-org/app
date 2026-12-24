@@ -7,7 +7,7 @@ The web build gives every signed-in screen a path. `WebRoutes`
 | Screen | Path |
 |---|---|
 | Home | `/` |
-| Discover, Movies, Series, Anime | `/discover`, `/movies`, `/series`, `/anime` |
+| Discover, Movies, Series, Anime | `/discover`, `/movies`, `/series`, `/anime`; on another list than the page's usual one `?type=…&catalog=…&addon=…&connection=…&genre=…&q=…&extras=…&values=…` (`type` on Discover only) |
 | Live, Calendar, History, Downloads | `/live`, `/calendar`, `/history`, `/downloads` |
 | My List, Continue watching | `/my-list`, `/continue-watching` |
 | Search | `/search?q=<term>` |

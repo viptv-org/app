@@ -57,9 +57,9 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     val activate = if (row.id == CONTINUE_ROW) play else open
     val arrival = rememberTvContentArrival(row.state == RowState.READY)
     val cards = remember(row.cards) { row.cards.distinctBy(::cardLookupKey) }
-    val endCard = seeAllFor(row)
-    val endKey = seeAllKey(row.id)
     val trailing = if (appendError == null && more != null && (row.next_cursor != null || appending)) HOME_ROW_TRAILING else 0
+    val endCard = seeAllFor(row).takeIf { trailing == 0 }
+    val endKey = seeAllKey(row.id)
 
     var lastFocusedIndex by rememberSaveable(row.id) { mutableIntStateOf(0) }
     var lastFocusedKey by rememberSaveable(row.id) { mutableStateOf<String?>(null) }
@@ -109,6 +109,9 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
                             onUp = up, artworkWidth = (if (portrait) 255.2f else 422.4f).dp * scale,
                             info = open, logoAlpha = logoAlpha)
                     }
+                    if (appendError != null) item(key = "row-append", contentType = "failed") {
+                        TvRowMessageCard(scale) { loadPage.value?.invoke(row.id) }
+                    } else items(trailing, key = { "append-$it" }, contentType = { "skeleton" }) { TvHomeSkeletonCard(scale, portrait) }
                     if (endCard != null) item(key = endKey, contentType = "see-all") {
                         TvSeeAllCard(endCard, scale, { openSeeAll(endCard) }, Modifier
                             .then(if (resume != null && resumeSeeAll) Modifier.focusRequester(resume) else Modifier)
@@ -117,9 +120,6 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
                             focused = { lastFocusedIndex = cards.size; lastFocusedKey = endKey; focusedKey = endKey },
                             onUp = up)
                     }
-                    if (appendError != null) item(key = "row-append", contentType = "failed") {
-                        TvRowMessageCard(scale) { loadPage.value?.invoke(row.id) }
-                    } else items(trailing, key = { "append-$it" }, contentType = { "skeleton" }) { TvHomeSkeletonCard(scale, portrait) }
                 }
                 RowState.PENDING -> items(6, contentType = { "skeleton" }) { TvHomeSkeletonCard(scale, portrait) }
                 RowState.EMPTY, RowState.FAILED -> Unit

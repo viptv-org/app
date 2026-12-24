@@ -53,9 +53,18 @@ internal fun DiscoveryControls.typeControl(fallbackType: String? = null): QueryC
 
 internal fun mediaTypeLabel(kind: String): String = typeCopy(kind.trim()).first
 
-internal fun DiscoveryControls.selectedCatalog(query: BrowseQuery): DiscoveryCatalog? = catalogs.find {
-    it.id == query.catalog && it.connection_id == query.connection_id && it.type.equals(query.type, ignoreCase = true)
+internal fun DiscoveryControls.selectedCatalog(query: BrowseQuery): DiscoveryCatalog? {
+    val matches = catalogs.filter {
+        it.id == query.catalog && it.type.equals(query.type, ignoreCase = true) &&
+            (query.connection_id == null || it.connection_id == query.connection_id) &&
+            (query.addon_id == null || it.addon_id == query.addon_id)
+    }
+    return matches.find { it.connection_id == query.connection_id }
+        ?: matches.distinctBy { it.connection_id to it.addon_id }.singleOrNull()
 }
+
+internal fun BrowseQuery.from(source: DiscoveryCatalog): BrowseQuery =
+    copy(catalog = source.id, connection_id = source.connection_id, addon_id = source.addon_id)
 
 internal fun DiscoveryControls.catalogSelection(key: String, type: String? = null): DiscoveryCatalog? =
     catalogs.find { it.selectionKey() == key }
@@ -67,12 +76,12 @@ internal fun DiscoveryControls.missingRequired(query: BrowseQuery): List<String>
         .map { it.label }
 
 internal fun BrowseQuery.withDefaultCatalog(controls: DiscoveryControls): BrowseQuery {
-    if (catalog != null) return this
+    if (catalog != null) return controls.selectedCatalog(this)?.let(::from) ?: this
     val candidates = controls.catalogs.filter { it.type.equals(type, ignoreCase = true) }
     val first = candidates.firstOrNull { candidate -> candidate.controls.none { it.required } }
         ?: candidates.firstOrNull { candidate -> candidate.controls.none { it.required && it.defaultRequiredValue() == null } }
         ?: candidates.firstOrNull() ?: return this
-    return copy(catalog = first.id, connection_id = first.connection_id).withRequiredDefaults(first)
+    return from(first).withRequiredDefaults(first)
 }
 
 // Mirrors the host's Home add-on row titles (server/src/engine_v3/home_titles.rs): say the type, name the add-on only on a clash.
