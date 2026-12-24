@@ -11,6 +11,7 @@ import org.viptv.app.connection.SourcesOutcome
 import org.viptv.app.connection.discoverSources
 import org.viptv.app.connection.rankSources
 import org.viptv.app.connection.sources
+import org.viptv.app.features.details.shownCard
 import org.viptv.engine.wire.Card
 
 internal const val DETAIL_SOURCE_PREVIEW_DELAY_MILLIS = 400L
@@ -23,8 +24,8 @@ fun ApplicationController.previewDetailSources(card: Card) {
         return
     }
     val profile = mutable.value.selectedProfile ?: return
-    if (card.identity.episode != null && card.isFinished() && mutable.value.episodeListPending()) {
-        cancelDetailSourcePreview()
+    if (!mutable.value.mayPreviewSources(card)) {
+        withholdDetailSourcePreview()
         return
     }
     val target = resolveSourcePreviewTarget(card) ?: return
@@ -53,7 +54,8 @@ fun ApplicationController.previewDetailSources(card: Card) {
     updateState { it.copy(detailSourcePreview = DetailSourcePreview()) }
     session.job = scope.launch {
         withTimeoutOrNull(DETAIL_SOURCE_PREVIEW_DELAY_MILLIS) { session.wanted.await() }
-        discoverDetailSources(session, target, profile)
+        if (session.asked || mutable.value.mayPreviewSources(card)) discoverDetailSources(session, target, profile)
+        else if (sourcePreviewSession === session) withholdDetailSourcePreview()
     }.also { job -> job.invokeOnCompletion { session.end(PreviewEnd.Failed) } }
 }
 
@@ -62,11 +64,27 @@ fun ApplicationController.releaseDetailSourcePreview() {
 }
 
 fun ApplicationController.cancelDetailSourcePreview() {
-    val session = sourcePreviewSession ?: return
+    val session = sourcePreviewSession
+    if (session == null && mutable.value.detailSourcePreview == null) return
     sourcePreviewSession = null
-    session.adopted = false
-    session.job?.cancel()
+    session?.adopted = false
+    session?.job?.cancel()
     updateState { it.copy(detailSourcePreview = null) }
+}
+
+internal fun ApplicationState.mayPreviewSources(card: Card): Boolean {
+    val listed = detail?.takeUnless { detailShell }
+    if (card.identity.episode == null) return card.identity.kind != "series" || listed != null
+    val continuing = titleContinuing()
+    val finished = (listOfNotNull(card, detail?.item) + detail?.episodes.orEmpty() + continuing).any { it.isFinished() && sameTitle(it, card) }
+    if (listed != null) return !finished || sameTitle(shownCard(listed, continuing), card)
+    return !finished && sameTitle(continuing.firstOrNull { sameSeriesCard(it, card) } ?: card, card)
+}
+
+private fun ApplicationController.withholdDetailSourcePreview() {
+    if (sourcePreviewSession?.asked == true) return
+    cancelDetailSourcePreview()
+    updateState { if (it.detailShell && !it.detailsBusy()) it.copy(detailSourcePreview = DetailSourcePreview(settled = true, failed = true)) else it }
 }
 
 internal fun ApplicationController.adoptDetailSourcePreview(card: Card): DetailSourcePreview? {
@@ -91,9 +109,7 @@ internal fun ApplicationController.detailSourceSeed(card: Card): SourceStartSeed
 
 private fun ApplicationController.resolveSourcePreviewTarget(card: Card): Card? {
     if (card.identity.episode != null || card.identity.kind != "series") return card
-    val state = mutable.value
-    if (state.detailShell) return null
-    val detail = state.detail?.takeIf { it.item.identity == card.identity && it.item.provider_id == card.provider_id &&
+    val detail = mutable.value.detail?.takeIf { it.item.identity == card.identity && it.item.provider_id == card.provider_id &&
         it.item.metadata_origin == card.metadata_origin } ?: return null
     return try { sourceTarget(card, detail) } catch (_: LocalFailure) { null }
 }

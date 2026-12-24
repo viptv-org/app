@@ -621,8 +621,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
             controller::playTitle, television, tablet, browser, save = controller::toggleFavorite, saved = state.isSaved(state.detail?.item), open = controller::open, loadPage = controller::detailPage, playFromStart = controller::playTitleFromStart,
             chooseSource = controller::chooseSource,
             // A Calendar row's episode comes first: Details opened from it land on its season.
-            continuing = listOfNotNull(state.calendarEpisode) + state.home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards.orEmpty() +
-                state.continueWatching?.takeIf { it.profile == state.selectedProfile }?.cards.orEmpty(),
+            continuing = state.titleContinuing(),
             paging = state.screen == Screen.Details,
             // Back from a play tap's selector lands episodes on what is being continued; its failed read is the tap's own.
             playTap = state.playTapTitle != null,
