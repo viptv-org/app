@@ -1,6 +1,8 @@
 package org.viptv.app.features.live
 
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 
 internal class LiveControls(
     val visible: List<LiveChannel>,
@@ -19,9 +21,10 @@ internal fun rememberLiveControls(channels: List<LiveChannel>, groupLabels: Map<
     groupChanged: ((String?) -> Unit)?, group: String?, favoritesOnly: Boolean, favoritesFilter: (() -> Unit)?,
     selectedSource: String?, sourceChanged: ((String?) -> Unit)?, spread: LiveSpread,
     search: String, searchChanged: ((String) -> Unit)?,
-    recent: List<String>, recentChannels: List<LiveChannel>, recentWanted: () -> Unit): LiveControls {
+    recent: List<String>, recentChannels: List<LiveChannel>, recentWanted: () -> Unit,
+    startOver: Boolean = false): LiveControls {
     var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
-    var recentOnly by remember { mutableStateOf(false) }
+    var recentOnly by rememberSaveable(stateSaver = Saver<Boolean, Boolean>({ it }, { it && !startOver })) { mutableStateOf(false) }
     val chooseSource: ((String?) -> Unit)? = sourceChanged?.let { change -> { id -> category = AllGroups; recentOnly = false; change(id) } }
     val groups = liveCategoryChips(if (groupLabels.isNotEmpty()) groupLabels else categories.distinct().associateWith { it }, category, channels)
     val activeCategory = if (groupChanged != null) category else category.takeIf { it == AllGroups || it in groups } ?: AllGroups

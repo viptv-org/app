@@ -19,7 +19,7 @@ fun ImageComposeScene.renderUntil(timeout: Duration = WAIT_TIMEOUT, from: Long =
     val deadline = TimeSource.Monotonic.markNow() + timeout
     var frame = from
     while (true) {
-        render(frame++ * FRAME_NANOS).close()
+        renderFrame(frame++ * FRAME_NANOS)
         if (condition()) return frame
         if (deadline.hasPassedNow()) fail("the scene did not reach $what within $timeout")
         Thread.yield()
@@ -50,7 +50,7 @@ suspend fun ImageComposeScene.awaitRender(timeout: Duration = WAIT_TIMEOUT, from
     val deadline = TimeSource.Monotonic.markNow() + timeout
     var frame = from
     while (true) {
-        render(frame++ * FRAME_NANOS).close()
+        renderFrame(frame++ * FRAME_NANOS)
         if (condition()) return frame
         if (deadline.hasPassedNow()) fail("the scene did not reach $what within $timeout")
         delay(2)
@@ -62,10 +62,10 @@ suspend fun ImageComposeScene.renderFor(duration: Duration, from: Long = 0L): Lo
     val end = TimeSource.Monotonic.markNow() + duration
     var frame = from
     while (!end.hasPassedNow()) {
-        render(frame++ * FRAME_NANOS).close()
+        renderFrame(frame++ * FRAME_NANOS)
         delay(FRAME_NANOS / 1_000_000L)
     }
-    render(frame++ * FRAME_NANOS).close()
+    renderFrame(frame++ * FRAME_NANOS)
     return frame
 }
 
@@ -73,5 +73,5 @@ suspend fun ImageComposeScene.renderFor(duration: Duration, from: Long = 0L): Lo
 fun ImageComposeScene.renderSettlingFrame(timeNanos: Long, index: Int, count: Int) {
     // An input handler can write state before the scene reports an invalidation.
     Snapshot.sendApplyNotifications()
-    if (index == 0 || index == count - 1 || hasInvalidations()) render(timeNanos).close()
+    if (index == 0 || index == count - 1 || hasInvalidations()) renderFrame(timeNanos)
 }

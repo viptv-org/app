@@ -116,7 +116,7 @@ class AccessibilitySemanticsTest {
     }
 
     @Test fun tvCalendarDateChipsExposeTabRoleAndSelection() {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     TvCalendarScreen(days, emptyList(), {}, {})
@@ -134,7 +134,7 @@ class AccessibilitySemanticsTest {
 
     @Test fun theSheetCloseButtonsExposeA48dpButtonRole() {
         var closed = false
-        val phone = ImageComposeScene(390, 844, Density(1f)) {
+        val phone = uiScene(390, 844, Density(1f)) {
             ViptvTheme(false) { PhoneSheet(visible = true, title = "Seasons", dismiss = { closed = true }, touch = true) { Text("content") } }
         }
         try {
@@ -144,7 +144,7 @@ class AccessibilitySemanticsTest {
         } finally { phone.close() }
 
         val open = mutableStateOf(true)
-        val select = ImageComposeScene(390, 844, Density(1f)) {
+        val select = uiScene(390, 844, Density(1f)) {
             ViptvTheme(false) {
                 CompositionLocalProvider(LocalSelectPresentation provides SelectPresentation.Sheet) {
                     SearchableSelect("Type", listOf(SelectOption("series", "TV")), listOf("series"), {}, open = open)
@@ -159,7 +159,7 @@ class AccessibilitySemanticsTest {
     }
 
     @Test fun theSharedIconButtonCarriesItsLabelAndRole() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844, Density(1f)) {
             ViptvTheme(false) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     AccessibleIconButton(Lucide.X, "Clear text", {})
@@ -178,7 +178,7 @@ class AccessibilitySemanticsTest {
 
     @Test fun overlaysExposeTheirPaneTitle() {
         var closed = false
-        val phone = ImageComposeScene(390, 844, Density(1f)) {
+        val phone = uiScene(390, 844, Density(1f)) {
             ViptvTheme(false) { PhoneSheet(visible = true, title = "Seasons", dismiss = { closed = true }, touch = true) { Text("content") } }
         }
         try {
@@ -188,7 +188,7 @@ class AccessibilitySemanticsTest {
         } finally { phone.close() }
 
         val open = mutableStateOf(true)
-        val select = ImageComposeScene(390, 844, Density(1f)) {
+        val select = uiScene(390, 844, Density(1f)) {
             ViptvTheme(false) {
                 CompositionLocalProvider(LocalSelectPresentation provides SelectPresentation.Sheet) {
                     SearchableSelect("Type", listOf(SelectOption("series", "TV")), listOf("series"), {}, open = open)
@@ -241,7 +241,7 @@ class AccessibilitySemanticsTest {
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height, Density(1f)) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             App(providedController = controller, manageControllerLifecycle = false)

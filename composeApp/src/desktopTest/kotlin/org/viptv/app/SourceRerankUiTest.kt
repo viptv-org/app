@@ -5,12 +5,10 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.features.sources.SourcesScreen
@@ -31,11 +29,11 @@ class SourceRerankUiTest {
     private fun ranked(ids: List<String>, best: Int = 5) = ids.map(::row) to SourceGroups.of(ids.take(best), ids.first())
 
     private class Scene(width: Int, height: Int, television: Boolean, content: @Composable () -> Unit) : AutoCloseable {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
         private var frame = 0L
-        suspend fun settle(n: Int = 40) { repeat(n) { scene.render(frame++ * 16_666_667L).close(); delay(1) } }
+        suspend fun settle(n: Int = 40) { repeat(n) { scene.renderFrame(frame++ * 16_666_667L); delay(1) } }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun row(id: String) = nodes().single { it.config.contains(SemanticsActions.OnClick) && text(it).contains("Source $id") }

@@ -43,7 +43,7 @@ class SubtitleTimingPickerUiTest {
     @Test fun compactPickerKeepsDefaultOffAndManualControlsFreezeAcceptedTiming() {
         val session = session(true)
         var selectionCalls = 0
-        val scene = ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 720, Density(1f)) { ViptvTheme {
             PlaybackTrackPicker(tracks, { selectionCalls++ }, {}, false, {}, ProfilePreferences(), {}, {},
                 WindowInsets(0, 0, 0, 0), subtitleSync = session)
         } }
@@ -77,7 +77,7 @@ class SubtitleTimingPickerUiTest {
 
     @Test fun unavailableAudioOffersManualTimingWithoutOn() {
         val session = session(false)
-        val scene = ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 720, Density(1f)) { ViptvTheme {
             PlaybackTrackPicker(tracks, {}, {}, false, {}, ProfilePreferences(), {}, {},
                 WindowInsets(0, 0, 0, 0), subtitleSync = session)
         } }
@@ -98,7 +98,7 @@ class SubtitleTimingPickerUiTest {
         var dismiss: (() -> Unit)? = null
         var open by mutableStateOf(true)
         var closed = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             focusedManager = LocalFocusManager.current
             if (open) TvPlaybackTrackPicker(tracks, 1f, 1f, {}, { closed++; open = false },
                 dismissChanged = { dismiss = it }, subtitleSync = session)

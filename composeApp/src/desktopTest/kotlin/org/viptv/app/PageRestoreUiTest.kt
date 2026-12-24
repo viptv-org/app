@@ -351,7 +351,7 @@ class PageRestoreUiTest {
 
     private fun page(width: Int, height: Int, visiting: MutableState<Boolean>, television: Boolean = false,
         content: @Composable () -> Unit): ImageComposeScene =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        uiScene(width, height, Density(1f)) { ViptvTheme(television) {
             val routes = rememberSaveableStateHolder()
             if (visiting.value) routes.SaveableStateProvider("page") {
                 Box(Modifier.fillMaxSize().background(Palette.background)) { content() }

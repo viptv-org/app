@@ -29,7 +29,7 @@ class HomeResizeSpacingTest {
 
     @Test fun sameLayoutResizePreservesHeroKeyboardFocus() {
         var actualSize = IntSize.Zero
-        val scene = ImageComposeScene(1000, 632, Density(1f)) {
+        val scene = uiScene(1000, 632, Density(1f)) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().onSizeChanged { actualSize = it }) {
                     HomeScreen(PreviewData.home, false, {}, {}, desktopChrome = true, heroRotates = false)
@@ -52,7 +52,7 @@ class HomeResizeSpacingTest {
     }
 
     private fun assertResizedMatchesFresh(width: Int, browser: Boolean) {
-        fun scene(width: Int, height: Int, measured: (IntSize) -> Unit = {}) = ImageComposeScene(width, height, Density(1f)) {
+        fun scene(width: Int, height: Int, measured: (IntSize) -> Unit = {}) = uiScene(width, height, Density(1f)) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().onSizeChanged(measured)) {
                     HomeScreen(PreviewData.home, false, {}, {}, browser = browser, desktopChrome = !browser, heroRotates = false)
