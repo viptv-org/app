@@ -20,32 +20,44 @@ fun ApplicationController.browseFilter(id: String, value: String) {
         else -> prior.firstPage().copy(extras = if (value.isBlank()) prior.extras - id else prior.extras + (id to value),
             values = prior.values.filterNot { it.id == id })
     }
-    if (query != prior) run(pending = { it.awaitingBrowse() }) { loadBrowse(query) }
+    applyBrowse(query)
 }
 
 fun ApplicationController.browseSelections(id: String, values: List<String>) {
     val prior = mutable.value.browseQuery
-    if (prior.selections(id) == values) return
-    val query = prior.withSelections(id, values)
-    run(pending = { it.awaitingBrowse() }) { loadBrowse(query) }
+    applyBrowse(if (prior.selections(id) == values) prior else prior.withSelections(id, values))
 }
 
 fun ApplicationController.applyBrowse(query: BrowseQuery) {
-    if (query == mutable.value.browseQuery) return
-    run(pending = { it.awaitingBrowse() }) { loadBrowse(query.firstPage()) }
+    val state = mutable.value
+    val failed = state.error != null && state.browseCards.isEmpty()
+    if (query != state.browseQuery || failed) readBrowse(query)
 }
 
-fun ApplicationController.retryBrowse() = run { loadBrowse(mutable.value.browseQuery) }
+fun ApplicationController.retryBrowse() {
+    val state = mutable.value
+    if (state.busy) return
+    updateState { it.copy(browseControls = it.browseControls?.takeIf { controls -> controls.lists(it.browseQuery) }) }
+    readBrowse(browseAsked?.takeIf { it.first == state.screen }?.second ?: state.browseQuery)
+}
 
-fun ApplicationController.browseMore() = run {
-    val next = mutable.value.browseNext ?: return@run
-    val query = mutable.value.browseQuery
-    val skip = next.toIntOrNull()
-    loadBrowse(if (skip != null) query.copy(skip = skip, cursor = null) else query.copy(skip = 0, cursor = next), append = true)
+private fun DiscoveryControls.lists(query: BrowseQuery) = discovery.availability == "Available" && missingRequired(query).isEmpty()
+
+private fun ApplicationController.readBrowse(query: BrowseQuery) =
+    run(pending = { it.awaitingBrowse() }) { loadBrowse(query.firstPage()) }
+
+fun ApplicationController.browseMore() {
+    if (mutable.value.busy) return
+    run {
+        val next = mutable.value.browseNext ?: return@run
+        val query = mutable.value.browseQuery
+        val skip = next.toIntOrNull()
+        loadBrowse(if (skip != null) query.copy(skip = skip, cursor = null) else query.copy(skip = 0, cursor = next), append = true)
+    }
 }
 
 internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append: Boolean = false) {
-    if (!append) rememberNavigation(query)
+    if (!append) { browseAsked = mutable.value.screen to query; rememberNavigation(query) }
     val profile = requireNotNull(mutable.value.selectedProfile)
     val controls = if (mutable.value.browseQuery.type.equals(query.type, ignoreCase = true) && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
     // Fast 1-RTT API v4 Browse path: fetches controls (if ETag missed) + first page in ONE request!
