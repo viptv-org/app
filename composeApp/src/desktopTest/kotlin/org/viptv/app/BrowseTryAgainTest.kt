@@ -21,7 +21,7 @@ class BrowseTryAgainTest {
     @get:Rule val images = DeterministicImageLoaderRule()
 
     private val layouts = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone)
-    private val lists: (String) -> Boolean = { it.startsWith("GET /api/discover?") }
+    private val lists: (String) -> Boolean = { it.startsWith("GET /api/discover?") || it.contains("/browse?") }
     private val everything: (String) -> Boolean = { true }
 
     private fun everywhere(server: () -> RetryServer = { RetryServer() }, v4: Boolean = false, check: RetryApp.() -> Unit) {
@@ -124,7 +124,7 @@ class BrowseTryAgainTest {
                     assertNull(retry(), "Try again is still there in the first frame")
                 }
             }
-            val pages = asked.filter { it.contains("/browse?") || it.startsWith("GET /api/discover?") }
+            val pages = asked.filter(lists)
             assertEquals(1, pages.size, "asked $asked")
             assertTrue(pages.single().contains("addon_id=9") && pages.single().contains("catalog=popular"), "asked $asked")
             showing("movie")
@@ -168,7 +168,7 @@ class BrowseTryAgainTest {
     }
 
     private fun onTheRemote(check: RetryApp.(paths: (String) -> Boolean, open: RetryApp.() -> Unit) -> Unit) {
-        val opened = mapOf<String, RetryApp.() -> Unit>("opened elsewhere" to { controller.navigate(Screen.Movies) }, "opened from its tab" to { choose("Movies") })
+        val opened = mapOf<String, RetryApp.() -> Unit>("opened elsewhere" to { controller.navigate(Screen.Movies) }, "opened from its tab" to { controller.navigate(Screen.Live); choose("Movies") })
         val problems = mapOf("with filters" to lists, "without filters" to everything).flatMap { (failed, paths) ->
             opened.mapNotNull { (entry, open) ->
                 RetryApp(Surfaces.tv, images, density = 1f).use { app ->
