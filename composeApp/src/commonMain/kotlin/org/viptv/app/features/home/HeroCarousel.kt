@@ -1,9 +1,11 @@
 package org.viptv.app.features.home
 
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.images.ImagePriority
 import org.viptv.app.images.logoRequest
 import org.viptv.app.images.priority
@@ -59,41 +61,34 @@ private suspend fun awaitArtworkWait() {
 
 /** A slide's eight-second interval starts once its artwork has decoded, failed, or waited [HeroArtworkWaitMillis]. */
 @Composable
-internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false): HeroCarousel {
+internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false, covered: Boolean = false): HeroCarousel {
     var epoch by remember(scopeKey) { mutableIntStateOf(0) }
     if (parkAfterPass) {
-        LaunchedEffect(enabled) { if (enabled) epoch++ }
+        var rested by remember(scopeKey) { mutableStateOf(!enabled) }
+        LaunchedEffect(enabled) { if (enabled && rested) epoch++; rested = !enabled }
     }
-    var index by remember(scopeKey, epoch) { mutableIntStateOf(0) }
-    var anchor by remember(scopeKey, epoch) { mutableStateOf<Any?>(null) }
-    var parked by remember(scopeKey, epoch) { mutableStateOf(false) }
-    val anchored = anchor?.let { shown -> cards.indexOfFirst { org.viptv.app.connection.cardLookupKey(it) == shown }.takeIf { it >= 0 } }
-    val active = if (cards.isEmpty()) 0 else anchored ?: (index % cards.size)
+    var shown by rememberSaveable(scopeKey, epoch) { mutableStateOf<String?>(null) }
+    var parked by remember(scopeKey, epoch, covered) { mutableStateOf(false) }
+    val running = enabled && !covered
+    val active = cards.indexOfFirst { cardLookupKey(it) == shown }.coerceAtLeast(0)
     val card = cards.getOrNull(active)
-    val key = card?.let { org.viptv.app.connection.cardLookupKey(it) }
-    LaunchedEffect(key) { if (key != null) { anchor = key; index = active } }
+    val key = card?.let(::cardLookupKey)
+    LaunchedEffect(key, epoch) { if (key != null) shown = key }
     val artwork = card?.landscape ?: card?.poster
     var ready by remember(scopeKey, artwork) { mutableStateOf(artwork == null) }
     LaunchedEffect(scopeKey, artwork, ready) { if (!ready) { awaitArtworkWait(); ready = true } }
-    val progress = remember(scopeKey) { HeroProgress() }
+    val progress = remember(scopeKey, covered) { HeroProgress() }
     val context = LocalPlatformContext.current
     LaunchedEffect(progress, key) { progress.bind(key) }
-    LaunchedEffect(key, enabled, ready, cards.size, epoch) {
-        if (enabled && ready && cards.size > 1 && !parked) {
+    LaunchedEffect(key, running, ready, cards.size, epoch) {
+        if (running && ready && cards.size > 1 && !parked) {
             progress.run(key)
-            if (active + 1 < cards.size) {
-                val next = active + 1
-                anchor = org.viptv.app.connection.cardLookupKey(cards[next]); index = next
-            } else if (parkAfterPass) {
-                parked = true
-            } else {
-                val next = (active + 1) % cards.size
-                anchor = org.viptv.app.connection.cardLookupKey(cards[next]); index = next
-            }
+            if (parkAfterPass && active == cards.lastIndex) parked = true
+            else shown = cardLookupKey(cards[(active + 1) % cards.size])
         }
     }
-    LaunchedEffect(key, enabled, ready, cards.size) {
-        if (enabled && ready && cards.size > 1) {
+    LaunchedEffect(key, running, ready, cards.size) {
+        if (running && ready && cards.size > 1) {
             val next = cards[(active + 1) % cards.size]
             withTimeoutOrNull(6000) { coroutineScope {
                 listOfNotNull(
