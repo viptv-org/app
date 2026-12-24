@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import org.viptv.app.components.PageInUse
 import kotlin.concurrent.Volatile
 
 enum class UpdateSetting { InstallApps, ReopenAfterUpdate }
@@ -131,6 +132,7 @@ class AppUpdater(
     val hasBuiltInFeed: Boolean get() = feeds()?.builtIn != null
 
     var currentRoute: () -> String? = { null }
+    val page = PageInUse()
 
     init {
         scope.launch {
@@ -514,7 +516,11 @@ class AppUpdater(
 
     private fun acceptFound() {
         acceptWhenFound = false
-        if (status.offeredFeed == null) accept() else if (!playing) install()
+        when {
+            status.offeredFeed == null -> accept()
+            playing || page.now -> mutable.update { it.copy(asked = true) }
+            else -> install()
+        }
     }
 
     // Forgetting the last check makes the updated app check as soon as it starts.
@@ -529,7 +535,7 @@ class AppUpdater(
         platform.leftInstall = null
         oweCheck()
         val away = platform.nowMillis() - left.leftMillis
-        if (playing || left.feedUrl !in feeds.urls || left.feed.versionCode <= platform.installedVersionCode ||
+        if (playing || page.now || left.feedUrl !in feeds.urls || left.feed.versionCode <= platform.installedVersionCode ||
             away !in 0..UPDATE_RETURN_CHECK_INTERVAL_MILLIS || !platform.allows(UpdateSetting.InstallApps)) return false
         source = left.feedUrl
         status = UpdateStatus.NeedsSetting(left.feed, UpdateSetting.InstallApps, platform.hasSettingsScreen(UpdateSetting.InstallApps))
@@ -554,7 +560,7 @@ class AppUpdater(
         val hidden = feed.versionCode in mutable.value.snoozed
         platform.savedDownload = source?.let { SavedDownload(feed, it) }
         mutable.update { it.copy(status = UpdateStatus.Ready(feed), snoozed = it.snoozed - feed.versionCode) }
-        if (!hidden && !playing) install()
+        if (!hidden && !playing && !page.now) install()
     }
 
     private fun startDownload(wanted: UpdateFeed) {

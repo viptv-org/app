@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -171,6 +172,15 @@ internal class EntryScene(val app: EntryApp, val layout: EntryLayout) : AutoClos
         target.config[SemanticsActions.OnClick].action!!.invoke()
         frames()
     }
+
+    fun type(text: String) {
+        fun field() = nodes().first { it.config.contains(SemanticsActions.SetText) }
+        field().config[SemanticsActions.OnClick].action!!.invoke()
+        frames()
+        field().config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(text))
+        frames()
+    }
+    fun typed(text: String) = nodes().any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == text }
 
     fun key(key: Key) {
         val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))

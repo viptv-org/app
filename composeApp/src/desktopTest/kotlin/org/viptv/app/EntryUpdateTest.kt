@@ -150,6 +150,38 @@ class EntryUpdateTest {
         assertEquals(1302L, scene.platform.installs.single().versionCode)
     }
 
+    @Test fun updateRequiredInstallsABuildThatIsAlreadyDownloaded() = everyLayout { scene ->
+        scene.app.serverRefusesThisApp()
+        scene.platform.feed = feedJson(1301)
+        scene.platform.verified += 1301L
+        scene.app.signIn()
+        scene.frames()
+        scene.press("Update")
+        scene.until("the install") { scene.platform.installs.isNotEmpty() }
+        assertEquals(0, scene.platform.downloads, "${scene.layout}")
+    }
+
+    @Test fun anUpdateLeavesTheAccountBeingTypedAloneAndWaitsForInstall() = everyLayout { scene ->
+        if (scene.layout.television) return@everyLayout
+        val what = "${scene.layout}"
+        scene.platform.feed = feedJson(1301)
+        scene.press(check)
+        scene.until("the offer") { scene.shows("Update available") }
+        scene.platform.downloadGate = CompletableDeferred()
+        scene.press("Update")
+        scene.until("the download") { scene.shows("Downloading update") }
+        scene.press("Use a password")
+        scene.type("Livi")
+        scene.platform.downloadGate!!.complete(Unit)
+        scene.until("the finished download") { scene.updater.state.value.status is UpdateStatus.Ready }
+        scene.frames(20)
+        assertTrue(scene.platform.installs.isEmpty(), "$what: nothing installs while someone types")
+        assertTrue(scene.typed("Livi") && scene.shows("Update ready"), "$what: ${scene.texts()}")
+        scene.capture("password-update-ready")
+        scene.press("Install")
+        scene.until("the install") { scene.platform.installs.isNotEmpty() }
+    }
+
     @Test fun updateRequiredSaysWhenThereIsNothingNewerOrNoAnswer() = everyLayout { scene ->
         scene.app.serverRefusesThisApp()
         scene.app.signIn()
