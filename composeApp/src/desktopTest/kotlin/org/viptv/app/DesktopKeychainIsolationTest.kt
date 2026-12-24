@@ -106,6 +106,26 @@ class DesktopKeychainIsolationTest {
     }
 
     @Test
+    fun anotherServersSignInForgetsTheProfilesEvenWithALockedVault() = runBlocking {
+        val dir = Files.createTempDirectory("viptv-locked-vault-servers-")
+        fun openStore() = NativeRemoteSessionStore(
+            remembersNavigation = true,
+            preferencesFactory = { DesktopSessionPreferencesStore(dir.resolve("state")) },
+        ) { RecordingVault(failAll = true) }
+        try {
+            runCatching { openStore().save(SavedRemoteSession("https://home.example", "r1")) }
+            openStore().saveRecentSearches("p1", listOf("harbour"))
+            runCatching { openStore().save(SavedRemoteSession("https://home.example", "r2")) }
+            assertEquals(listOf("harbour"), openStore().recentSearches("p1"))
+
+            runCatching { openStore().save(SavedRemoteSession("https://away.example", "r3")) }
+            assertTrue(openStore().recentSearches("p1").isEmpty())
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun lockedOsVaultDoesNotRepeatKeychainAccessAcrossLoginNavigationSearchRefreshAndSignOut() = runBlocking {
         val dir = Files.createTempDirectory("viptv-locked-vault-")
         val vault = RecordingVault(failAll = true)
