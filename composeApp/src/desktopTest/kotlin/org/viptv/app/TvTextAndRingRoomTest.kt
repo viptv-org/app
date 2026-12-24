@@ -3,7 +3,11 @@
 package org.viptv.app
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -12,8 +16,11 @@ import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.TvPageScene.Companion.box
 import org.viptv.app.TvPageScene.Companion.isControl
+import org.viptv.app.TvPageScene.Companion.isShown
+import org.viptv.app.TvPageScene.Companion.isText
 import org.viptv.app.TvPageScene.Companion.label
 import org.viptv.app.TvPageScene.Companion.lines
+import org.viptv.app.TvPageScene.Companion.missingHeight
 import org.viptv.app.features.entry.loadAvatarCatalog
 import org.viptv.app.guardrails.TestTimeout
 
@@ -21,6 +28,8 @@ import org.viptv.app.guardrails.TestTimeout
 class TvTextAndRingRoomTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
+
+    private val entry get() = TvPages.catalog.filter { it.name in ENTRY }
 
     @Test fun textKeepsClearOfTheEdgeOnEveryCatalogPage() = check(TvPages.catalog, TEXT_SIZES, ::textProblems)
 
@@ -36,9 +45,24 @@ class TvTextAndRingRoomTest {
 
     @Test fun everyFocusedControlShowsItsWholeRingOnEverySetupState() = check(TvPages.setup, LARGE_TEXT, ::ringProblems)
 
+    @Test fun textsNeverLieOnTopOfEachOtherOnEverySetupPage() =
+        check(TvPages.setup + entry, TEXT_SIZES, ::overlaps)
+
+    @Test fun everySetupPageOpensWithItsFocusOnScreen() = check(TvPages.setup + entry, TEXT_SIZES, ::focusOutOfSight)
+
+    @Test fun aFocusedFieldKeepsItsLabelInSight() =
+        check(TvPages.setup + entry, listOf(TEXT_SIZES.last(), KEYBOARD_OPEN), ::labelsOutOfSight)
+
+    @Test fun aPlacedPageFitsTheScreenAtNormalText() =
+        check((TvPages.setup + entry).filter { it.name in ENTRY + PLACED }, TEXT_SIZES.take(1), ::scrollRoom)
+
+    @Test fun theSeekBarsRingKeepsClearOfTheTimes() =
+        check(TvPages.catalog.filter { it.name in setOf("player", "player-scrub") }, TEXT_SIZES, ::timesUnderTheRing)
+
     private fun check(pages: List<TvPage>, sizes: List<TestSurface>, find: (TvPageScene) -> List<String>) {
         runBlocking { loadAvatarCatalog() }
-        val problems = pages.filterNot { it.name in GUIDES }.flatMap { page ->
+        assertTrue(pages.isNotEmpty(), "no pages to look at")
+        val problems = pages.flatMap { page ->
             sizes.flatMap { surface ->
                 runCatching { TvPageScene(deterministicImages, surface, page).use(find) }.getOrElse { listOf("did not lay out: $it") }
                     .map { "${page.name} at text size ${surface.tvTextScale}: $it" }
@@ -50,18 +74,22 @@ class TvTextAndRingRoomTest {
     internal companion object {
         val TEXT_SIZES = listOf(1f, 1.3f, 2f).map { TestSurface("tv-text-$it", 960, 540, 2f, FormFactor.Television, tvTextScale = it) }
         private val LARGE_TEXT = TEXT_SIZES.filter { it.tvTextScale == 1.3f }
-        // The guide's rows have a fixed height and draw their focus inside the cell.
-        private val GUIDES = setOf("live", "live-filters", "live-notice")
+        private val ENTRY = setOf("splash", "signin", "signin-choice", "create-account-choice", "create-account-phone", "create-account-remote", "pairing", "profile-edit")
+        private val PLACED = setOf("splash-failed", "signin-other-server", "signin-code", "signin-password", "settings-addon-address")
+        private val KEYBOARD_OPEN = TestSurface("tv-keyboard", 960, 300, 2f, FormFactor.Television)
         private const val TEXT_ROOM = 3f
         private const val RING_REACH = 14
         private const val BRIGHT = 128
+        private const val RING = 8f
+        private const val LEADING = 6f
+        private val TIME = Regex("[−-]?\\d+:\\d{2}(:\\d{2})?")
 
         private fun texts(node: SemanticsNode): List<SemanticsNode> = node.children.filterNot { it.isControl() }.flatMap { listOf(it) + texts(it) }
 
         // A card's or profile's caption stands under its picture: the control has no edge there and its ring goes round the picture.
         private fun isCaption(lines: Rect, box: Rect) = lines.top - box.top >= box.width / 2
 
-        fun textProblems(scene: TvPageScene): List<String> = scene.controls().flatMap { control ->
+        fun textProblems(scene: TvPageScene): List<String> = cutTexts(scene) + scene.controls().flatMap { control ->
             val box = control.box()
             texts(control).mapNotNull { text ->
                 val lines = text.lines()?.takeUnless { isCaption(it, box) } ?: return@mapNotNull null
@@ -70,7 +98,14 @@ class TvTextAndRingRoomTest {
             }
         }
 
-        fun ringProblems(scene: TvPageScene): List<String> = scene.controls().map { it.id }.mapNotNull { id ->
+        private fun cutTexts(scene: TvPageScene): List<String> = scene.nodes().filter { it.isShown() && it.isText() && it.missingHeight() > 1f }
+            .map { "'${it.label()}' lacks ${it.missingHeight().roundToInt()} px of the height it needs" }
+
+        // The guide holds the focus itself and marks the cell inside its edge.
+        private fun isGuideCell(control: SemanticsNode) = generateSequence(control.parent) { it.parent }
+            .any { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && !it.config.contains(SemanticsActions.ScrollBy) }
+
+        fun ringProblems(scene: TvPageScene): List<String> = scene.controls().filterNot(::isGuideCell).map { it.id }.mapNotNull { id ->
             val control = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
             if (texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }) return@mapNotNull null
             if (!scene.focus(control)) return@mapNotNull null
@@ -78,6 +113,42 @@ class TvTextAndRingRoomTest {
             val sides = scene.pixels().use { ring(it, focused.box()) }
             if (sides.max() < 2 || sides.min() >= 2) null
             else "the ring of '${focused.label()}' at ${focused.box()} shows $sides of its four sides"
+        }
+
+        fun focusOutOfSight(scene: TvPageScene): List<String> {
+            if (scene.controls().isEmpty()) return emptyList()
+            val focused = scene.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: return listOf("nothing has focus")
+            return if (focused.boundsInRoot == focused.box()) emptyList() else listOf("'${focused.label()}' has focus and is cut off")
+        }
+
+        fun labelsOutOfSight(scene: TvPageScene): List<String> =
+            scene.nodes().filter { it.config.contains(SemanticsProperties.EditableText) }.map { it.id to it.label() }.mapNotNull { (id, label) ->
+                scene.nodes().firstOrNull { it.id == id }?.takeIf(scene::focus) ?: return@mapNotNull null
+                val title = scene.nodes().firstOrNull { it.isText() && it.label() == label } ?: return@mapNotNull null
+                if (title.isShown() && title.boundsInRoot.height >= title.size.height - 1f) null else "the label '$label' is out of sight"
+            }
+
+        fun scrollRoom(scene: TvPageScene): List<String> =
+            scene.nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() }
+                .filter { it > 0f }.map { "the page is ${it.roundToInt()} px too tall" }
+
+        fun overlaps(scene: TvPageScene): List<String> = scene.layers().flatMap { layer ->
+            val pieces = layer.filter { it.isShown() && (it.isText() || it.config.getOrNull(SemanticsProperties.Role) == Role.Image) }
+                .mapNotNull { node -> (if (node.isText()) node.lines() else node.boundsInRoot)?.let { node to it } }
+            pieces.flatMapIndexed { index, (one, first) ->
+                pieces.drop(index + 1).mapNotNull { (other, second) ->
+                    val shared = first.intersect(second)
+                    if (shared.width <= 1f || shared.height <= LEADING) null
+                    else "'${one.label()}' and '${other.label()}' share ${shared.width.roundToInt()}x${shared.height.roundToInt()}"
+                }
+            }
+        }
+
+        fun timesUnderTheRing(scene: TvPageScene): List<String> {
+            val bar = scene.nodes().single { it.config.contains(SemanticsActions.SetProgress) }.box().inflate(RING)
+            val times = scene.nodes().filter { it.isShown() && it.isText() && TIME.matches(it.label()) }
+            check(times.size >= 2) { "found ${times.map { it.label() }} for the two times" }
+            return times.filter { time -> time.lines()?.overlaps(bar) == true }.map { "'${it.label()}' at ${it.lines()} runs into the ring at $bar" }
         }
 
         // Bright pixels outside each side, left top right bottom: a side cut by a clip loses its own.

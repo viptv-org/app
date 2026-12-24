@@ -71,7 +71,9 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
         it.config.contains(SemanticsActions.OnClick) && it.semanticsLabel().startsWith(label)
     }
 
-    fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
+    fun layers(): List<List<SemanticsNode>> = scene.semanticsOwners.map { flatten(it.unmergedRootSemanticsNode) }
+
+    fun nodes(): List<SemanticsNode> = layers().flatten()
 
     fun controls(): List<SemanticsNode> = nodes().filter { it.isShown() && it.isControl() }
 
@@ -115,11 +117,17 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text })?.takeIf { it.isNotBlank() }
         } ?: config.getOrNull(SemanticsProperties.Role)?.toString() ?: "unlabelled"
 
-        // Where the visible glyph lines are, not the text's own box: that one can be as wide as its row.
-        fun SemanticsNode.lines(): Rect? {
+        private fun SemanticsNode.laidOut(): TextLayoutResult? {
             val layouts = mutableListOf<TextLayoutResult>()
             config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-            val laid = layouts.singleOrNull()?.takeIf { it.lineCount > 0 && it.layoutInput.text.isNotBlank() } ?: return null
+            return layouts.singleOrNull()?.takeIf { it.lineCount > 0 && it.layoutInput.text.isNotBlank() }
+        }
+
+        fun SemanticsNode.missingHeight(): Float = laidOut()?.let { it.multiParagraph.height - it.size.height } ?: 0f
+
+        // Where the visible glyph lines are, not the text's own box: that one can be as wide as its row.
+        fun SemanticsNode.lines(): Rect? {
+            val laid = laidOut() ?: return null
             val rows = 0 until laid.lineCount
             return Rect(rows.minOf(laid::getLineLeft), laid.getLineTop(0), rows.maxOf(laid::getLineRight), laid.getLineBottom(rows.last))
                 .translate(positionInRoot)

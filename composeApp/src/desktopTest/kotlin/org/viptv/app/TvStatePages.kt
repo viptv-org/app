@@ -53,6 +53,7 @@ internal object TvStatePages {
     const val SELECT_CHIP = "Genre"
     const val TOGGLE_CHIP = "Free only"
     const val ACTION_CHIP = "Organize"
+    private const val UNREACHABLE = "VIPTV can't reach your server. Check that this TV is connected to the internet and try again."
 
     private val profile = Profile("2", "Sam", null)
     private val locked = Profile("3", "Alex", null, locked = true)
@@ -225,6 +226,7 @@ internal object TvStatePages {
             }
         },
         TvStatePage("settings-source-form") { scale -> TvSourceIntegrationPage(keyed, false, null, {}, {}, scale, "Sam") },
+        TvStatePage("settings-addons-unpaired") { Settings(TvSettingsSection.Addons) },
         TvStatePage("settings-addon-address") { scale -> TvAddonEntryPage("", {}, false, null, scale, true, {}, {}) },
         TvStatePage("settings-addon-install") { scale ->
             TvAddonInstallConfirm(address = "https://addon.example.invalid/manifest.json", profileName = "Sam", local = false, busy = false, scale = scale,
@@ -265,6 +267,24 @@ internal object TvStatePages {
         TvStatePage("profile-setup") {
             ProfileSetupScreen(ProfileSetup(ProfileSetupPurpose.FirstProfile, "Sam", ProfileSetupStep.Avatar), false, null,
                 AvatarPickerLayout.Television, ProfileSetupActions({}, {}, {}, {}, {}))
+        },
+        TvStatePage("profile-setup-name") {
+            ProfileSetupScreen(ProfileSetup(ProfileSetupPurpose.FirstProfile, "Sam", ProfileSetupStep.Name), false, UNREACHABLE,
+                AvatarPickerLayout.Television, ProfileSetupActions({}, {}, {}, {}, {}, changeServer = {}))
+        },
+        TvStatePage("splash-failed") { TvSplash({}, UNREACHABLE, {}) },
+        TvStatePage("signin-other-server") { scale ->
+            TvSignInChoice(scale, local = {}, kept = ServerReturn(KeptServer("https://tv.example.invalid", device = false, restricted = false),
+                downloads = true, television = true) {}) {}
+        },
+        TvStatePage("profiles-change-server") {
+            ProfilesScreen(listOf(profile, locked), busy = false, error = null, local = true, managing = false, compact = false, desktop = false,
+                select = {}, edit = {}, manage = {}, done = {}, create = {}, television = true, changeServer = {})
+        },
+        TvStatePage("profile-pin-change-server") {
+            AboveChangeServer({}, true, remember { TvBannerFocus() }) {
+                ProfilePinScreen(locked, false, false, UNREACHABLE, {}, {}, television = true)
+            }
         },
     )
 }
