@@ -70,7 +70,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     LaunchedEffect(hasRows) {
         if (hasRows && !navEntry) gridFocus.claim()
     }
-    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage) {
+    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage, restore) {
         if (grid.focused) {
             grid.top = 0; grid.fullGuide = false
             visible.firstOrNull()?.let { grid.key = it.key() }

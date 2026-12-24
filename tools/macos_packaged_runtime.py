@@ -16,6 +16,22 @@ def bundle(app):
     return bundles[0]
 
 
+def licence_problems(manifest, runtime):
+    problems = []
+    components = manifest.get("components")
+    if not components:
+        return ["manifest has no component licence metadata"]
+    runtime = Path(runtime)
+    for component in components:
+        license_files = component.get("license_files") or []
+        if not license_files:
+            problems.append(f"component {component.get('name')!r} ships no licence text")
+        for name in license_files:
+            if not (runtime / name).is_file():
+                problems.append(f"component {component.get('name')!r} licence text {name} is missing")
+    return problems
+
+
 def extract(app, destination, packaging_input=None):
     app = bundle(app)
     jars = list(app.rglob("composeApp-desktop-*.jar"))

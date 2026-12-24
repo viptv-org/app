@@ -2,7 +2,7 @@
 
 Every library is built for the deployment floor in tools/macos-deployment-target.txt,
 so nothing in the bundled closure needs a newer macOS than the app declares. Needs
-Xcode command line tools plus meson, ninja, pkgconf, autoconf, automake and libtool.
+Xcode command line tools plus meson, ninja, pkgconf, autoconf, automake, libtool and gettext.
 """
 from pathlib import Path
 import argparse
@@ -54,6 +54,9 @@ SOURCES = [
     {"name": "dav1d", "label": "dav1d", "licence": "BSD 2-Clause License", "source": "https://code.videolan.org/videolan/dav1d", "version": "1.5.5", "filename": "dav1d-1.5.5.tar.xz",
      "url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz",
      "sha256": "ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e"},
+    {"name": "zvbi", "label": "zvbi", "licence": "GPL-2.0-or-later AND BSD-2-Clause AND LGPL-2.1-or-later AND MIT", "source": "https://github.com/zapping-vbi/zvbi", "version": "0.2.46", "filename": "zvbi-0.2.46.tar.gz",
+     "url": "https://github.com/zapping-vbi/zvbi/archive/refs/tags/v0.2.46.tar.gz",
+     "sha256": "817a26118e2654155ee761cd39414885986a4315fdb6617af5314090ddfffd10"},
     {"name": "openssl", "label": "OpenSSL", "licence": "Apache License 2.0", "source": "https://github.com/openssl/openssl", "version": "3.5.4", "filename": "openssl-3.5.4.tar.gz",
      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz",
      "sha256": "967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99"},
@@ -118,7 +121,7 @@ FFMPEG_OPTIONS = [
     "--disable-doc", "--disable-debug",
     "--disable-encoders", "--disable-muxers", "--disable-devices", "--disable-avdevice",
     "--enable-videotoolbox", "--enable-audiotoolbox",
-    "--enable-openssl", "--enable-libxml2", "--enable-libaribb24", "--enable-version3", "--enable-gpl",
+    "--enable-openssl", "--enable-libxml2", "--enable-libaribb24", "--enable-libzvbi", "--enable-version3", "--enable-gpl",
     "--enable-libzimg", "--enable-libdav1d", "--disable-libass",
     "--disable-xlib", "--disable-libxcb", "--disable-sdl2", "--disable-alsa", "--disable-libdrm",
     "--disable-vaapi", "--disable-vdpau", "--disable-vulkan",
@@ -201,18 +204,23 @@ def tool_env(prefix, target):
     env["PKG_CONFIG_PATH"] = pkgconfig
     brew = shutil.which("brew")
     if brew:
-        share = Path(subprocess.check_output([brew, "--prefix"], text=True).strip()) / "share/aclocal"
-        env["ACLOCAL_PATH"] = str(share)
+        homebrew = Path(subprocess.check_output([brew, "--prefix"], text=True).strip())
+        aclocal = [homebrew / "share/aclocal", homebrew / "opt/gettext/share/aclocal"]
+        env["ACLOCAL_PATH"] = os.pathsep.join(str(path) for path in aclocal if path.is_dir())
+        gettext_bin = homebrew / "opt/gettext/bin"
+        if gettext_bin.is_dir():
+            env["PATH"] = os.pathsep.join([str(gettext_bin), env.get("PATH", "")])
     return env
 
 
-def configure_build(ctx, source, options):
+def configure_build(ctx, source, options, env=None):
+    env = env or ctx["env"]
     build = ctx["work"] / (source.name + "-build")
     build.mkdir(parents=True, exist_ok=True)
     run([str(source / "configure"), f"--prefix={ctx['prefix']}", f"--libdir={ctx['prefix'] / 'lib'}", *options],
-        cwd=build, env=ctx["env"])
-    run(["make", f"-j{ctx['jobs']}"], cwd=build, env=ctx["env"])
-    run(["make", "install"], cwd=build, env=ctx["env"])
+        cwd=build, env=env)
+    run(["make", f"-j{ctx['jobs']}"], cwd=build, env=env)
+    run(["make", "install"], cwd=build, env=env)
 
 
 def meson_build(ctx, source, options):
@@ -336,6 +344,17 @@ def build_dav1d(ctx, source):
     ])
 
 
+def build_zvbi(ctx, source):
+    run(["sh", "autogen.sh"], cwd=source, env=ctx["env"])
+    env = dict(ctx["env"])
+    env["ac_cv_lib_png_png_destroy_write_struct"] = "no"
+    configure_build(ctx, source, [
+        "--enable-shared", "--disable-static", "--disable-v4l", "--disable-dvb", "--disable-bktr",
+        "--disable-proxy", "--disable-tests", "--disable-examples", "--without-doxygen", "--without-x",
+        "--disable-nls",
+    ], env=env)
+
+
 def build_libxml2(ctx, source):
     system_zlib(ctx)
     configure_build(ctx, source, [
@@ -403,6 +422,7 @@ BUILDERS = {
     "uchardet": build_uchardet,
     "zimg": build_zimg,
     "dav1d": build_dav1d,
+    "zvbi": build_zvbi,
     "openssl": build_openssl,
     "ffmpeg": build_ffmpeg,
     "libplacebo": build_libplacebo,
