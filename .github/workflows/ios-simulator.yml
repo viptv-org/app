@@ -68,10 +68,8 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
+      - name: Install Java
+        run: bash scripts/ci/install-java-macos.sh
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
