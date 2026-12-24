@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -42,13 +43,14 @@ internal class TvRowFocus(
 }
 
 @Composable
-internal fun rememberTvRowFocus(saveKey: Any?, items: List<String>): TvRowFocus {
+internal fun rememberTvRowFocus(saveKey: Any?, items: List<String>, empty: Boolean = false): TvRowFocus {
     val saved = rememberSaveable(saveKey, saver = SavedTvRowFocusSaver) { SavedTvRowFocus() }
     var liveKey by remember(saveKey) { mutableStateOf<String?>(null) }
     val resume = remember(saveKey) { FocusRequester() }
-    LaunchedEffect(items) {
+    val current = rememberUpdatedState(items)
+    LaunchedEffect(items, empty) {
         val lost = liveKey ?: return@LaunchedEffect
-        if (lost in items) return@LaunchedEffect
+        if (empty || items.isEmpty() || lost in items) return@LaunchedEffect
         liveKey = null
         repeat(30) {
             withFrameNanos { }
@@ -60,7 +62,7 @@ internal fun rememberTvRowFocus(saveKey: Any?, items: List<String>): TvRowFocus 
         resumeIndex = resumeIndex,
         inRow = liveKey != null,
         modifier = Modifier.focusRestorer(if (saved.key != null) resume else FocusRequester.Default).focusGroup()
-            .onFocusChanged { if (!it.hasFocus && liveKey?.let { key -> key in items } == true) liveKey = null },
+            .onFocusChanged { if (!it.hasFocus && liveKey?.let { key -> key in current.value } == true) liveKey = null },
         placeResume = { index -> if (index == resumeIndex) Modifier.focusRequester(resume) else Modifier },
         record = { key, index -> saved.key = key; saved.index = index; liveKey = key },
     )

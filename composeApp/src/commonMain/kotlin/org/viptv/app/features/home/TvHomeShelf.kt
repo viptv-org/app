@@ -59,7 +59,7 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     val endCard = seeAllFor(row).takeIf { trailing == 0 }
     val endKey = seeAllKey(row.id)
     val keys = remember(cards, endCard) { cards.map(::cardLookupKey) + listOfNotNull(endCard?.let { endKey }) }
-    val rowFocus = rememberTvRowFocus(row.id, keys)
+    val rowFocus = rememberTvRowFocus(row.id, keys, empty = cards.isEmpty())
     val resumeIndex = rowFocus.resumeIndex
     val resumeSeeAll = endCard != null && resumeIndex == cards.size
     FollowNewFirstCard(state, cards, rowFocus.inRow)

@@ -29,8 +29,9 @@ Only the latest section request runs, and scrolling never waits before moving fo
 Home retains saved card identity and list position when its route is recreated.
 `rememberTvRowFocus` keeps the card a row was left on, by key and index, so re-entry
 restores it after lazy disposal and falls back to the nearest position when a refresh
-removed it; Home shelves, Search title and channel rows, and Details related titles use
-it, and a Search row starts again from its first card for a new term. The outer Home
+removed it; an emptied row keeps its card too. Home shelves, Search title and channel
+rows, and Details related titles use it, and a Search row starts again from its first
+card for a new term. The outer Home
 column prepares one viewport of adjacent shelves in each direction without expanding
 the visible shelf slot. Section scrolling starts through Foundation without an extra
 frame delay. Billboard artwork
