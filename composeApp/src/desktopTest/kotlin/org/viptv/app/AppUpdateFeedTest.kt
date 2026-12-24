@@ -74,11 +74,13 @@ class AppUpdateFeedTest {
     }
 
     @Test fun theFeedLivesOnTheSignedInServerUnlessTheBuildOverridesIt() {
-        assertEquals("https://viptv.example/updates/android/update.json", updateFeedUrl("https://viptv.example/", null))
-        assertEquals("https://viptv.example/updates/android/update.json", updateFeedUrl("https://viptv.example", ""))
-        assertEquals("https://github.example/latest/update.json", updateFeedUrl("https://viptv.example", "https://github.example/latest/update.json"))
-        assertEquals("https://github.example/latest/update.json", updateFeedUrl(null, "https://github.example/latest/update.json"))
-        assertNull(updateFeedUrl(null, ""), "Local mode without an override has no feed")
+        val server = "https://viptv.example/updates/android/update.json"
+        val own = "https://releases.example/latest/update.json"
+        assertEquals(listOf(server), BuildFeeds().withServer("https://viptv.example/").urls)
+        assertEquals(listOf(server), BuildFeeds(override = "", builtIn = "").withServer("https://viptv.example").urls)
+        assertEquals(listOf(own), BuildFeeds(override = own).withServer("https://viptv.example").urls)
+        assertEquals(listOf(own), BuildFeeds(override = own).withServer(null).urls)
+        assertEquals(emptyList(), BuildFeeds().withServer(null).urls, "Local mode without a build address has no feed")
     }
 
     private val arm64Sha = "1a".repeat(32)

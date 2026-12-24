@@ -304,9 +304,13 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
     inputs.file(javaHome.map { file("$it/release") }).withPathSensitivity(PathSensitivity.NONE)
 }
 
-val desktopUpdateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEmpty()
-require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(desktopUpdateFeed)) {
-    "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
+val desktopUpdateFeeds = listOf("viptv.updateFeed" to "viptv.update.feed", "viptv.updateFallback" to "viptv.update.fallback")
+    .mapNotNull { (property, argument) ->
+        val address = providers.gradleProperty(property).orNull.orEmpty()
+        require(address.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(address)) {
+            "$property must be an https URL (plain http only on 127.0.0.1 or localhost)" }
+        address.takeIf(String::isNotEmpty)?.let { "-D$argument=$it" }
+    }
 
 val desktopHostOs = System.getProperty("os.name").orEmpty().lowercase()
 if (desktopHostOs.startsWith("linux")) {
@@ -346,7 +350,7 @@ compose.desktop {
         )
         if (desktopHostOs.startsWith("linux")) desktopJvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
         jvmArgs += desktopJvmArgs
-        if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
+        jvmArgs += desktopUpdateFeeds
         if (hostIsMacOs) jvmArgs += listOf("-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua", "-Dapple.awt.application.name=VIPTV")
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)

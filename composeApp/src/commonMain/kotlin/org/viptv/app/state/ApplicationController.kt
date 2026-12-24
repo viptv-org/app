@@ -1,6 +1,7 @@
 package org.viptv.app.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -47,9 +48,12 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var connection: RemoteConnection? = null
         set(value) {
             field = value
+            value?.let { updateServer = it.origin }
             value?.onClientUpdateRequired = { updateState { it.copy(updateRequired = true) } }
             value?.onBackendReachability = ::backendOutcome
         }
+    // Outlives the connection: a server that can't be reached or refuses this app is still the one it updates from.
+    internal var updateServer: String? by mutableStateOf(null)
     internal var browserOpen: (String) -> Unit = ::openAccountAuthorization
     internal var local: LocalConnection? = null
     internal var localPersistenceWarning: String? = null
