@@ -1106,4 +1106,143 @@ class AppUpdaterTest {
         updater.connectionChanged(); advanceUntilIdle()
         assertIs<UpdateStatus.Ready>(updater.state.value.status, "The session is restored after the first frame")
     }
+
+    private fun TestScope.closedByAndroidInSettings(platform: FakeUpdatePlatform, settingsScreen: Boolean = true) {
+        platform.permissionScreen = settingsScreen
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        if (settingsScreen) updater.openSettings()
+        updater.leftFront()
+        platform.setAllowed(UpdateSetting.InstallApps, true, reported = false)
+    }
+
+    private fun TestScope.startedAgain(platform: FakeUpdatePlatform, focused: Boolean = true, playing: Boolean = false,
+        server: String = "https://viptv.example"): AppUpdater {
+        var origin: String? = null
+        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        updater.leftFront()
+        updater.playingChanged(false); advanceUntilIdle()
+        if (focused) updater.returnedToFront()
+        if (playing) updater.playingChanged(true)
+        origin = server
+        updater.connectionChanged(); advanceUntilIdle()
+        return updater
+    }
+
+    private fun assertOfferedOnly(platform: FakeUpdatePlatform, updater: AppUpdater, installs: Int = 0, why: String) {
+        assertEquals(installs, platform.installs.size, why)
+        val ready = assertIs<UpdateStatus.Ready>(updater.state.value.status, why)
+        assertTrue(showUpdatePrompt(ready, true, updater.state.value.snoozed), why)
+    }
+
+    @Test fun theInstallContinuesOnceAfterAndroidClosedTheAppInSettings() = runTest {
+        for (settingsScreen in listOf(true, false)) {
+            val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+            closedByAndroidInSettings(platform, settingsScreen)
+            platform.now += 10 * 60_000L
+            platform.feed = feedJson(1302)
+            val updater = startedAgain(platform)
+            assertEquals(1301, assertIs<UpdateStatus.Installing>(updater.state.value.status).feed.versionCode)
+            assertEquals(1, platform.installs.size, "settings screen: $settingsScreen")
+            assertEquals(0, platform.downloads, "From the file on disk")
+            platform.feed = feedJson(1301)
+            assertOfferedOnly(platform, startedAgain(platform), installs = 1, why = "A second start only offers it")
+        }
+    }
+
+    @Test fun anInstallContinuedUnderAnOpenPanelWaitsForTheViewer() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(platform)
+        val updater = startedAgain(platform, focused = false)
+        assertEquals(SettingAnswer.Allowed, updater.step().answer, "Turned on")
+        assertTrue(platform.installs.isEmpty())
+        assertOfferedOnly(platform, startedAgain(platform), why = "Closed again before the return: not a second time")
+        updater.returnedToFront(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
+    }
+
+    @Test fun anInstallIsNotContinuedLateElsewhereOrWithoutTheSetting() = runTest {
+        val changes = mapOf<String, (FakeUpdatePlatform) -> Unit>(
+            "too late" to { it.now += 10 * 60_000L + 1 },
+            "the clock went back" to { it.now -= 1 },
+            "still off" to { it.setAllowed(UpdateSetting.InstallApps, false, reported = false) },
+        )
+        for ((why, change) in changes) {
+            val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+            closedByAndroidInSettings(platform)
+            change(platform)
+            assertOfferedOnly(platform, startedAgain(platform), why = why)
+        }
+        val elsewhere = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(elsewhere)
+        assertOfferedOnly(elsewhere, startedAgain(elsewhere, server = "https://other.example"), why = "another server")
+        val updated = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(updated)
+        updated.installedVersionCode = 1301
+        assertEquals(UpdateStatus.UpToDate, startedAgain(updated).state.value.status)
+        assertTrue(updated.installs.isEmpty())
+    }
+
+    @Test fun aContinuedInstallThatFailsSaysSo() = runTest {
+        val platform = FakeUpdatePlatform(splitFeedJson(1301)).apply {
+            supportedAbis = listOf("arm64-v8a"); verified += 1301; installAllowed = false
+        }
+        closedByAndroidInSettings(platform)
+        val updater = startedAgain(platform)
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        val failed = assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        assertTrue(failed.installAttempt)
+        assertEquals(arm64Sha, failed.feed?.sha256)
+    }
+
+    @Test fun anInstallPutOffAfterTheReturnIsNotContinued() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        updater.openSettings(); updater.leftFront()
+        updater.returnedToFront()
+        updater.later(); advanceUntilIdle()
+        platform.setAllowed(UpdateSetting.InstallApps, true, reported = false)
+        assertOfferedOnly(platform, startedAgain(platform), why = "Later was the last answer")
+    }
+
+    @Test fun anInstallIsNeverContinuedOverThePlayer() = runTest {
+        val platform = tvThatAsksFor(UpdateSetting.InstallApps)
+        closedByAndroidInSettings(platform)
+        val updater = startedAgain(platform, playing = true)
+        assertTrue(platform.installs.isEmpty())
+        updater.playingChanged(false); advanceUntilIdle()
+        assertOfferedOnly(platform, updater, why = "Offered when the player closes")
+    }
+
+    @Test fun aPlayerThatOpensStopsAnInstallThatIsStillWriting() = runTest {
+        val platform = downloaded(1301).apply { installGate = CompletableDeferred() }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        updater.playingChanged(true); advanceUntilIdle()
+        assertTrue(platform.installCancelled)
+        assertOfferedOnly(platform, updater, installs = 1, why = "Ready after playback")
+        updater.install(); advanceUntilIdle()
+        updater.foreground(playing = true); advanceUntilIdle()
+        assertIs<UpdateStatus.Installing>(updater.state.value.status, "An install chosen over the player goes on")
+    }
+
+    @Test fun aFailedInstallKeepsItsMessageWhenTheCheckFindsNothingNewer() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.now += hour
+        updater.connectionChanged(); advanceUntilIdle()
+        val fetched = platform.fetched.size
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        assertEquals(fetched + 1, platform.fetched.size, "The check that was put off")
+        assertTrue(assertIs<UpdateStatus.Failed>(updater.state.value.status).installAttempt)
+        platform.fetchFails = true
+        updater.checkNow(); advanceUntilIdle()
+        assertTrue(assertIs<UpdateStatus.Failed>(updater.state.value.status).installAttempt)
+    }
 }

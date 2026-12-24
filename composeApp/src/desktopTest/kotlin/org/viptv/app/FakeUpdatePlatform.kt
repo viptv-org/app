@@ -48,6 +48,7 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var reopenOpened = 0
     override var reopenStepDone = false
     override var reopenRoute: SavedReopenRoute? = null
+    override var leftInstall: LeftInstall? = null
 
     override suspend fun fetchFeed(url: String): String {
         fetched += url

@@ -236,6 +236,11 @@ APKs and `update.json` to the release, and build the app with
   the last check; while the app stays open, when the server changes and when
   the player closes, at most once an hour. Never while the player is open. **Check for updates** in
   Settings skips both limits.
+- Not while the Updating screen is up (`Installing`, `NeedsSetting`): that install
+  keeps its file and its screen. `AppUpdater.maybeCheck` is the one place that
+  decides it. A check that came due, a changed server and an answer that arrives
+  meanwhile are owed (`checkOwed`) and run when the screen goes away; the stored
+  check time is cleared, so the updated app checks at its first start.
 - Only a check that reached the feed starts the limits; a failed or
   offline check is retried on the next return. The time is stored, so the
   limit holds across restarts.
@@ -263,7 +268,8 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
 - Only a file whose size and SHA-256 match the feed is installed. A mismatch
   deletes it. The file is verified again right before installing.
 - Other versions' files are deleted when a new version is found, and all
-  files once the installed build is current.
+  files once the installed build is current or the server changes. The server
+  is unknown while a start restores the session; learning it keeps the files.
 
 ## Prompt and install
 
@@ -354,6 +360,11 @@ Both steps are one status, `NeedsSetting`, with one way to notice the answer:
 - Android 8.0 can't report the install setting, so only the return notices it there.
 - An install never starts while Settings covers VIPTV: the update would reopen the
   app over the panel.
+- Android 11 kills VIPTV when the install setting changes. `leftFront()` saves the
+  waiting install (`left_install`, written with `commit()`) and `returnedToFront()`
+  clears it. The next start takes the record once: with the setting on, the same
+  server, no open player and at most 10 minutes gone, it puts the step back and
+  continues from the file on disk; otherwise it checks and offers the update.
 
 ## After the update
 
