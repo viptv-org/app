@@ -55,6 +55,7 @@ import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.viptv.app.awaitState
 import org.viptv.app.WAIT_TIMEOUT
@@ -112,11 +113,12 @@ class DownloadControllerTest {
         }
         val app = ApplicationController(scope, saved, downloads = engine)
         app.restore()
-        val state = app.state.first { it.screen == Screen.Downloads }
+        val state = withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads } }
         assertTrue(state.offline)
         assertEquals(1, state.downloads.size)
         assertEquals("12", state.currentProfile?.id)
         assertTrue(requests.isEmpty())
+        assertNull(app.connection)
     }
 
     @Test fun offlineProgressOnADownloadSyncsWhenTheNetworkReturns() = runBlocking<Unit> {
