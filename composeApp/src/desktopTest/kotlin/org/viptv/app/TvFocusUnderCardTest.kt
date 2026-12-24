@@ -134,7 +134,7 @@ class TvFocusUnderCardTest {
             updater.foreground(playing = false)
             allowed = true
             frame = scene.renderUntil(from = frame, what = "the update card over ${page.name}") {
-                updateCard() != null && nodes(scene.semanticsOwners.size - 1).any { it.focused() }
+                updateCard() != null && nodes(owners().first()).any { it.focused() }
             }
             settle()
             return checkNotNull(updateCard())
