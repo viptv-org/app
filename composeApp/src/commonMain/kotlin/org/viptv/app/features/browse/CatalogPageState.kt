@@ -68,10 +68,10 @@ private fun removeAction(chip: AppliedChip) =
 @Composable
 internal fun CatalogPageState(state: CatalogState, activate: (CatalogAction) -> Unit, modifier: Modifier = Modifier,
     layout: PageStateLayout = PageStateLayout.Wide, scale: Float = 1f, focus: FocusRequester? = null,
-    enabled: Boolean = true) {
+    enabled: Boolean = true, requestFocus: Boolean = true) {
     PageState(icon = if (state.failure) Lucide.CloudOff else Lucide.Search, title = state.title, message = state.message,
         actions = state.actions.map { action ->
             PageStateAction(action.label, primary = action.primary, activate = { activate(action) })
         },
-        modifier = modifier, layout = layout, tile = false, scale = scale, focus = focus, enabled = enabled)
+        modifier = modifier, layout = layout, tile = false, scale = scale, focus = focus, enabled = enabled, requestFocus = requestFocus)
 }

@@ -93,6 +93,7 @@ internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOn
 private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore: PageRestoreState, claimOnEntry: Boolean, stayOnNav: Boolean,
     target: () -> Int?, shows: (Int) -> Boolean, land: (Int) -> Unit) {
     val latest = rememberUpdatedState(target)
+    val stays = rememberUpdatedState(stayOnNav)
     val input = LocalInputModeManager.current
     val tab = LocalTvTabFocus.current
     // The navigation's entry focus waits on this, so it must be in place before effects run.
@@ -125,7 +126,7 @@ private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore
                 snapshotFlow { itemCount() }.first { it > index }
                 land(index)
             }
-            if (stayOnNav) return@LaunchedEffect
+            if (stays.value) return@LaunchedEffect
             val claims = claimOnEntry || (restore.lastKey != null && input.inputMode == InputMode.Keyboard && restore.focusSource?.visible != false)
             if (!claims) return@LaunchedEffect
             input.requestInputMode(InputMode.Keyboard)
