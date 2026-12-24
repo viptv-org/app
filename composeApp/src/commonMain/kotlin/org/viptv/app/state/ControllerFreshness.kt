@@ -144,6 +144,9 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
     if (freshness.changed(observed)) refreshQuietly(owner, observed, detail = false) else freshness.adopt(observed)
 }
 
+private fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState = copy(
+    profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement, preferences = changed ?: preferences)
+
 private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, delta: V4SyncResult.LibraryDelta) {
     updateState { state ->
         val home = state.home?.let { snapshot ->
@@ -162,7 +165,7 @@ private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner,
             }
             snapshot.copy(rows = updatedRows)
         }
-        withUnsentFinishes(state.copy(home = home))
+        withUnsentFinishes(state.copy(home = home).withSettings(delta.preferences, delta.profileManagement))
     }
     val revLong = mutable.value.home?.revision ?: 0L
     updateLibrary(
@@ -186,10 +189,7 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, de
     val home = delta.home?.home
     if (delta.home != null) publishHome(home, stay, delta.home.rowsBelow == null)
     updateState { state ->
-        state.copy(
-            profiles = delta.profileManagement?.cards() ?: state.profiles,
-            profileManagement = delta.profileManagement ?: state.profileManagement,
-            preferences = delta.preferences ?: state.preferences,
+        state.withSettings(delta.preferences, delta.profileManagement).copy(
             discoveryMediaTypes = delta.discoverySummary?.mediaTypes?.takeIf { it.isNotEmpty() } ?: state.discoveryMediaTypes,
             policyRefreshNeeded = false,
         )
