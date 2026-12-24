@@ -44,10 +44,11 @@ fun ApplicationController.browseMore() = run {
     loadBrowse(if (skip != null) query.copy(skip = skip, cursor = null) else query.copy(skip = 0, cursor = next), append = true)
 }
 
-internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append: Boolean = false) {
+internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append: Boolean = false, inPlace: Boolean = false) {
     if (!append) rememberNavigation(query)
+    val rules = mutable.value.listingRules
     val profile = requireNotNull(mutable.value.selectedProfile)
-    val controls = if (mutable.value.browseQuery.type.equals(query.type, ignoreCase = true) && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
+    val controls = if (!mutable.value.outdated(mutable.value.screen) && mutable.value.browseQuery.type.equals(query.type, ignoreCase = true) && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
     // Fast 1-RTT API v4 Browse path: fetches controls (if ETag missed) + first page in ONE request!
     val remote = connection
     if (local == null && remote != null && remote.v4Supported && !append && controls == null && query.search == null) {
@@ -66,7 +67,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
             if (selected != query) rememberNavigation(selected)
             updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
                 browseCards = unified.page.cards.distinctBy(::cardLookupKey), browseNext = unified.page.next_cursor,
-                browseFor = next.screen, browseFailures = unified.page.failures, browsePageError = null) }
+                browseFor = next.screen, browseFailures = unified.page.failures, browsePageError = null).listed(next.screen, rules) }
             return
         }
     }
@@ -97,11 +98,12 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     val selected = scopedQuery.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
     if (!append && selected != query) rememberNavigation(selected)
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
-        browseCards = if (append) next.browseCards else emptyList(), browseNext = if (append) next.browseNext else null,
-        browseFailures = if (append) next.browseFailures else emptyList(), browsePageError = null) }
+        browseCards = if (append || inPlace) next.browseCards else emptyList(), browseNext = if (append || inPlace) next.browseNext else null,
+        browseFailures = if (append || inPlace) next.browseFailures else emptyList(), browsePageError = null) }
     val required = scoped.missingRequired(selected)
     if (required.isNotEmpty()) {
-        updateState { next -> next.copy(error = "Choose the required filters: ${required.joinToString()}.") }
+        updateState { next -> (if (append) next else next.copy(browseCards = emptyList(), browseNext = null, browseFailures = emptyList())
+            .listed(next.screen, rules)).copy(error = "Choose the required filters: ${required.joinToString()}.") }
         return
     }
     val read = try {
@@ -118,5 +120,5 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
         browseCards = ((if (append) next.browseCards else emptyList()) + read.cards).distinctBy(::cardLookupKey),
         browseNext = read.next_cursor, browseFor = if (append) next.browseFor else next.screen,
-        browseFailures = if (append) next.browseFailures else read.failures) }
+        browseFailures = if (append) next.browseFailures else read.failures).let { if (append) it else it.listed(it.screen, rules) } }
 }
