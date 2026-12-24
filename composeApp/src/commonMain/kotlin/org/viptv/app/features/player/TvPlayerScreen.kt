@@ -39,6 +39,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.app.components.LocalActivationKeys
 import org.viptv.app.components.TvBackdrop
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.tvBackdropSource
 import org.viptv.app.features.live.LiveSurf
@@ -219,7 +220,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                 state.reveal(); false
             } else false
         }
-    }.focusable()) {
+    }.getsFocusBack().focusable()) {
         val scale = maxWidth / 1920.dp
         val failureStyle = tvFailureStyle(scale)
         Box(Modifier.fillMaxSize().onGloballyPositioned { stage = it }) {

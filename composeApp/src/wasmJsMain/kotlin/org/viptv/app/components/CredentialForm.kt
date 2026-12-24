@@ -106,6 +106,7 @@ internal actual fun CredentialForm(
     val latestOnSecondary by rememberUpdatedState(onSecondary)
     val nodes = remember { CredentialFormNodes() }
     val listeners = remember { DomListeners() }
+    val covers = LocalScreenCovers.current
     var pendingStore by remember { mutableStateOf<Pair<String, String>?>(null) }
     val formHeight: Dp = ((inputHeight + noteHeight + 4) * fields.size + gap * (fields.size + 1) + errorHeight + buttonHeight).dp
 
@@ -203,6 +204,7 @@ internal actual fun CredentialForm(
         },
         modifier = modifier.nativeFormSlot(formHeight),
         update = { form ->
+            form.standsBehind(covers)
             fields.forEachIndexed { index, field ->
                 val input = nodes.inputs.getOrNull(index) ?: return@forEachIndexed
                 input.disabled = busy

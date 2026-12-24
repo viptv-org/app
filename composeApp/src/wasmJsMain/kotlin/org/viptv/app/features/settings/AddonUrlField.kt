@@ -8,7 +8,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.HtmlElementView
 import kotlinx.browser.document
 import org.viptv.app.components.DomListeners
+import org.viptv.app.components.LocalScreenCovers
 import org.viptv.app.components.nativeFormSlot
+import org.viptv.app.components.standsBehind
 import org.viptv.app.theme.LocalAccent
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.events.KeyboardEvent
@@ -19,6 +21,7 @@ internal actual fun AddonUrlField(state: TextFieldState, enabled: Boolean, modif
     val currentDismiss by rememberUpdatedState(dismiss)
     val accent by rememberUpdatedState("#" + (LocalAccent.current.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0'))
     val listeners = remember { DomListeners() }
+    val covers = LocalScreenCovers.current
     HtmlElementView(factory = {
         (document.createElement("input") as HTMLInputElement).apply {
             type = "url"
@@ -38,6 +41,7 @@ internal actual fun AddonUrlField(state: TextFieldState, enabled: Boolean, modif
             listeners.on(this, "blur") { style.borderColor = "#69696B" }
         }
     }, modifier = modifier.nativeFormSlot(56.dp), update = { input ->
+        input.standsBehind(covers)
         input.disabled = !enabled
         input.style.opacity = if (enabled) "1" else "0.5"
         // Never reset the native caret or composition when mirroring its own input event.

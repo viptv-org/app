@@ -408,7 +408,7 @@ private fun SelectPanel(options: List<SelectOption>, selected: List<String>, mul
             Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> { if (active in rows.indices) pick(rows[active]); true }
             else -> false
         }
-    }.then(if (searchFirst) Modifier else focus.requestFocusWhenPlaced().focusable())) {
+    }.then(if (searchFirst) Modifier else focus.requestFocusWhenPlaced().getsFocusBack().focusable())) {
         if (searchable) SelectField(query, searchPlaceholder, Lucide.Search, metrics, if (searchFirst) focus.requestFocusWhenPlaced() else Modifier) {
             query = it; active = 0
             scope.launch { list.scrollToItem(0) }

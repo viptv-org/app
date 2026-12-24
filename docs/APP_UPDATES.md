@@ -232,18 +232,20 @@ APKs and `update.json` to the release, and build the app with
 
 ## When the app checks
 
-- On launch and on every return to the app once 10 minutes have passed since
-  the last check; while the app stays open, when the server changes and when
-  the player closes, at most once an hour. Never while the player is open. **Check for updates** in
-  Settings skips both limits.
+- With a server, at every start, at once: that brings a downloaded build back
+  after a restart.
+- On every return to the running app once 10 minutes have passed since the last
+  check; while it stays open and when the player closes, at most once an hour;
+  when the server changes, at once. Never while the player is open. **Check for
+  updates** in Settings skips both limits.
 - Not while the Updating screen is up (`Installing`, `NeedsSetting`): that install
   keeps its file and its screen. `AppUpdater.maybeCheck` is the one place that
   decides it. A check that came due, a changed server and an answer that arrives
   meanwhile are owed (`checkOwed`) and run when the screen goes away; the stored
   check time is cleared, so the updated app checks at its first start.
 - Only a check that reached the feed starts the limits; a failed or
-  offline check is retried on the next return. The time is stored, so the
-  limit holds across restarts.
+  offline check is retried on the next return. The time is stored, but the
+  next start clears it when it learns the server, so it holds no check back.
 - A quiet check that fails keeps an update that is offered, downloading or
   downloaded.
 - No check downloads an APK, the hourly and return checks included.

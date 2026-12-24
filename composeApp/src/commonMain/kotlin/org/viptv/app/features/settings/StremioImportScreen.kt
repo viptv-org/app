@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
@@ -339,7 +340,7 @@ internal fun StremioImportScreen(session: StremioImportSession?, profileName: St
 }
 
 @Composable
-private fun StageHeading(focus: FocusRequester, text: String) = Text(text, Modifier.focusRequester(focus).focusable().semantics { heading() },
+private fun StageHeading(focus: FocusRequester, text: String) = Text(text, Modifier.focusRequester(focus).getsFocusBack().focusable().semantics { heading() },
     fontSize = 18.sp, fontWeight = FontWeight.Bold)
 
 @Composable
