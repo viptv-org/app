@@ -1,0 +1,56 @@
+# Desktop mpv runtime
+
+The desktop app loads one libmpv per platform from the checksummed runtime in
+`mpv-runtime/<os>-<arch>/`. `tools/build_mpv.py` hashes the manifest and every
+file, unzips the runtime into the app's cache on first play and loads only that
+copy. Each platform builds its own runtime from pinned upstream sources and
+checksummed packages:
+
+| Platform | Recipe | Extras |
+|---|---|---|
+| Windows x64 | `tools/build_mpv_windows.py` (MSYS2 UCRT64) | `tools/verify_mpv_windows_runtime.py`, `tools/check_windows_playback.py`, `tools/measure_windows_first_play.py` |
+| macOS | `tools/build_mpv_macos.py` | `tools/check_macos_runtime_components.py`, `tools/check_macos_playback.py` |
+| Linux x86-64 | `tools/build_linux_mpv_runtime.py` and `tools/linux-mpv/` | `tools/verify_linux_mpv_runtime.py` |
+
+`tools/mpv_runtime_components.py` is the one list of decoders, demuxers,
+protocols, filters, bitstream filters and hardware decoders every runtime must
+keep; each platform's check runs `ffmpeg -decoders` and friends against it.
+
+## Windows
+
+`platform-builds.yml` runs `python3 tools/build_mpv_windows.py --fingerprint`
+for the cache key and then builds the runtime when the key misses. The build
+needs gcc, binutils, nasm, pkgconf, meson, ninja, cmake, autoconf, automake,
+libtool, make and python from MSYS2 UCRT64. It reads only the pins in the script
+and writes `build/mpv-windows/prefix`, `build/mpv-windows/runtime` and
+`build/mpv-windows/tools` (`ffmpeg.exe`, `ffprobe.exe`, `mpv.exe`, never shipped).
+Set `VIPTV_MPV_RUNTIME_DIR=build/mpv-windows/runtime` to package it locally.
+
+The runtime is decode-only: FFmpeg is built without encoders, muxers, devices
+and autodetected libraries, and mpv without scripts, disc, device, curl and
+Vulkan/OpenGL/D3D11 render contexts. It keeps the hardware decoders (d3d11va,
+dxva2, d3d12va, NVDEC/CUVID), libdav1d, libass with DirectWrite fonts, zimg,
+libplacebo, libzvbi for teletext subtitles, SChannel TLS and the HLS/DASH
+demuxers. Vulkan and D3D11 render contexts need shaderc and SPIRV-Cross and are
+left for the GPU video path.
+Nine inputs are fetched as checksummed MSYS2 packages instead of built: zlib,
+winpthreads, libgcc, libstdc++, zimg (MSYS2's aclocal cannot regenerate its
+autotools build inside a relocated installation), libdovi (for libplacebo's
+Dolby Vision reshaping), libpng, the GNU gettext runtime and zvbi.
+`tools/windows-mpv/mpv.patch` compiles mpv's D3D11 helpers with `d3d-hwaccel`
+and settles the DXGI debug GUID with mingw-w64's `dxgidebug.h`.
+
+`verify_mpv_windows_runtime.py` fails on encoder, OCR, speech, disc, GLib or
+Vulkan DLLs, on a missing required library, on a DLL that belongs to no
+component, on a manifest checksum or licence text mismatch, and over the budget
+of 64 DLLs or 90 MiB unpacked. `verify_desktop.py` applies the same rules to the
+DLLs inside the built jar.
+
+`check_windows_playback.py` encodes synthetic H.264, HEVC 10-bit, AV1, AAC,
+E-AC-3, styled ASS and PGS fixtures with ffmpeg (plus HLS and DASH), then plays
+them from disk and over HTTP through the packaged app's own mpv smoke
+(`VIPTV_MPV_SMOKE_MEDIA`, `VIPTV_MPV_SMOKE_REPORT`), and probes HLS over HTTPS
+with the built `mpv.exe` to exercise SChannel. The smoke fails when any fixture
+errors or produces no picture frame, after writing every report line. The update path is covered
+by `measure_windows_first_play.py`: the runtime cache directory is named after
+the manifest hash, so a new runtime never reuses the previously extracted files.
