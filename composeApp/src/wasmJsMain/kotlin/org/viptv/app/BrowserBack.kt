@@ -7,6 +7,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.viptv.app.connection.offMainRemoteFactory
+import org.viptv.app.features.settings.DisplaySettings
 import org.viptv.app.player.rememberBrowserPictureInPicture
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
@@ -51,15 +52,17 @@ internal fun BrowserApp() {
         host = fullscreenHost,
     )
     CompositionLocalProvider(LocalBrowserPlayerFullscreenHost provides fullscreenHost, LocalOpenTitleInNewTab provides ::openTitleInNewTab) {
-        App(
-            browser = true,
-            providedController = controller,
-            entryBackChanged = back.routeBackChanged,
-            browserFullscreen = fullscreen.active,
-            toggleBrowserFullscreen = fullscreen.toggle,
-            browserPictureInPicture = pictureInPicture.active,
-            toggleBrowserPictureInPicture = pictureInPicture.toggle,
-        )
+        DisplaySettings {
+            App(
+                browser = true,
+                providedController = controller,
+                entryBackChanged = back.routeBackChanged,
+                browserFullscreen = fullscreen.active,
+                toggleBrowserFullscreen = fullscreen.toggle,
+                browserPictureInPicture = pictureInPicture.active,
+                toggleBrowserPictureInPicture = pictureInPicture.toggle,
+            )
+        }
     }
 }
 

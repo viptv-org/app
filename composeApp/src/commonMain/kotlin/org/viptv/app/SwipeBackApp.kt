@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import org.viptv.app.components.OpenPage
 import org.viptv.app.components.TakesSystemBack
 import org.viptv.app.connection.offMainRemoteFactory
+import org.viptv.app.features.settings.DisplaySettings
 import org.viptv.app.state.ApplicationController
 
 @Composable
@@ -19,6 +20,8 @@ internal fun SwipeBackApp(providedController: ApplicationController? = null, man
     val cast by controller.cast.state.collectAsState()
     // An enabled handler takes touches at the left edge from the page, so it is off where a swipe has nowhere to go.
     TakesSystemBack(OpenPage, back.canSwipeBack(state, cast.expanded), back::back)
-    App(browser = true, providedController = controller, manageControllerLifecycle = manageControllerLifecycle,
-        entryBackChanged = back.routeBackChanged)
+    DisplaySettings {
+        App(browser = true, providedController = controller, manageControllerLifecycle = manageControllerLifecycle,
+            entryBackChanged = back.routeBackChanged)
+    }
 }
