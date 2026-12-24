@@ -25,6 +25,7 @@ LINE = re.compile(r"VIPTV \{pos=(?P<pos>\S+)\} \{hw=(?P<hw>\S*)\} \{sub=\[(?P<su
 LOADED = re.compile(r"dyld\[\d+\]: (?:<[^>]+> )?(/\S+\.dylib)")
 # The mpv CLI links the engine objects directly; only the packaged app loads libmpv.2.dylib.
 CLI_UNLINKED = {"libmpv.2.dylib"}
+SMOKE_FIELD = re.compile(r"^([a-z]+)=(.*)$")
 
 TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 
@@ -33,6 +34,8 @@ CASES = (
     {"name": "dash-h264-aac", "path": "dash.mpd", "length": 3, "min_position": 1.5},
     {"name": "mkv-hevc-eac3-pgs", "path": "hevc-eac3-pgs.mkv", "extra_dir": True, "length": 3,
      "min_position": 1.5, "extra": ["--aid=1", "--sid=1"], "codec": "hdmv_pgs_subtitle"},
+    {"name": "mpegts-h264-dvb-teletext", "path": "teletext.ts", "extra_dir": True, "length": 2,
+     "min_position": 1.2, "extra": ["--sid=1"], "codec": "dvb_teletext"},
     {"name": "mp4-h264-polish-cp1250", "path": "h264-aac.mp4", "length": 3, "min_position": 1.5,
      "extra": ["--sub-file={fixtures}/polish-cp1250.srt"], "subtitle": "Za\u017c\u00f3\u0142\u0107"},
     {"name": "mp4-h264-cyrillic-cp1251", "path": "h264-aac.mp4", "length": 3, "min_position": 1.5,
@@ -117,6 +120,50 @@ def loaded_libraries(output):
     return [match.group(1) for match in LOADED.finditer(output)]
 
 
+def parse_smoke_report(text):
+    entries = {}
+    for line in text.splitlines():
+        fields = {}
+        for part in line.split("\t"):
+            match = SMOKE_FIELD.match(part)
+            if match:
+                fields[match.group(1)] = match.group(2)
+        if fields.get("media"):
+            entries[fields["media"]] = fields
+    return entries
+
+
+def run_packaged_smoke(app, work):
+    launcher = macos_packaged_runtime.bundle(app) / "Contents/MacOS/VIPTV"
+    if not launcher.is_file():
+        return [f"packaged launcher not found: {launcher}"]
+    media = EXTRA / "teletext.ts"
+    result, report = work / "smoke-result.txt", work / "smoke-report.txt"
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("DYLD_")}
+    environment["VIPTV_MPV_SMOKE_TEST"] = str(result)
+    environment["VIPTV_MPV_SMOKE_REPORT"] = str(report)
+    environment["VIPTV_MPV_SMOKE_MEDIA"] = str(media)
+    process = subprocess.run([str(launcher)], capture_output=True, text=True, timeout=180, env=environment)
+    if process.returncode != 0 or not result.is_file() or result.read_text().strip() != "verified-mpv-runtime":
+        tail = " | ".join((process.stdout + process.stderr).splitlines()[-6:])
+        return [f"packaged mpv smoke exited {process.returncode}: {tail}"]
+    entries = parse_smoke_report(report.read_text(encoding="utf-8", errors="replace") if report.is_file() else "")
+    entry = entries.get(str(media))
+    print(f"packaged-teletext-smoke: {entry}")
+    if entry is None:
+        return ["packaged mpv smoke wrote no teletext report line"]
+    problems = []
+    if entry.get("error"):
+        problems.append(f"teletext playback failed: {entry['error']}")
+    if entry.get("picture") != "true" or int(entry.get("frames", "0")) < 2:
+        problems.append(f"teletext produced no rendered picture (frames={entry.get('frames')}, picture={entry.get('picture')})")
+    if "dvb_teletext" not in entry.get("subcodec", ""):
+        problems.append(f"teletext track codec is {entry.get('subcodec')!r}")
+    if "h264" not in entry.get("vcodec", ""):
+        problems.append(f"video codec is {entry.get('vcodec')!r}")
+    return problems
+
+
 def run_case(mpv, runtime, case, base, trust):
     url = (f"https://127.0.0.1:{base}/{case['serve']}" if case.get("serve")
            else str((EXTRA if case.get("extra_dir") else FIXTURES) / case["path"]))
@@ -165,15 +212,18 @@ def main():
         raise SystemExit(f"mpv not found: {args.mpv}")
     work = Path(tempfile.mkdtemp(prefix="viptv-playback-"))
     runtime, bundled, expected = None, [], []
+    failures = []
     if args.app:
         runtime, manifest = macos_packaged_runtime.extract(args.app, work, packaging_input=args.packaging_input)
         bundled = sorted(path.name for path in runtime.glob("*.dylib"))
         expected = [name for name in bundled if name not in CLI_UNLINKED]
         print(f"extracted the packaged runtime from the app jar: {len(manifest['files'])} files equal to the packaging input, "
               f"{len(bundled)} dylibs")
+        for problem in macos_packaged_runtime.licence_problems(manifest, runtime):
+            failures.append(("runtime-licences", problem))
+            print(f"runtime-licences: {problem}")
     key, trust = certificate(work)
     server, port = serve(args.fixtures, key, trust)
-    failures = []
     try:
         for case in CASES:
             result = run_case(args.mpv, runtime, case, port, trust)
@@ -195,6 +245,9 @@ def main():
         if runtime is not None:
             print(f"mpv loaded {len(expected)} packaged runtime libraries from the extracted copy "
                   f"({', '.join(sorted(CLI_UNLINKED))} is loaded by the packaged app smoke)")
+            for problem in run_packaged_smoke(args.app, work):
+                failures.append(("packaged-app-teletext", problem))
+                print(f"  {problem}")
     finally:
         server.shutdown()
         shutil.rmtree(work, ignore_errors=True)
@@ -206,7 +259,7 @@ def main():
     if failures:
         print(f"FAIL: {len(failures)} playback problems")
         return 1
-    print("PASS: HLS over TLS 1.3, DASH, HEVC/E-AC-3/PGS, cp1250 and cp1251 subtitles, AV1 and the HDR tone map played")
+    print("PASS: HLS over TLS 1.3, DASH, HEVC/E-AC-3/PGS, DVB teletext, cp1250 and cp1251 subtitles, AV1 and the HDR tone map played")
     return 0
 
 
