@@ -3,7 +3,6 @@ package org.viptv.app.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -60,7 +59,7 @@ internal fun AccessibleIconButton(
 private fun AccessibleIconButtonFrame(label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean,
     iconSize: Dp, tint: Color, wash: Color?, pending: Boolean, icon: @Composable () -> Unit) {
     Box(
-        modifier.sizeIn(minWidth = IconButtonTouchTarget, minHeight = IconButtonTouchTarget)
+        modifier.minimumButtonSize(IconButtonTouchTarget)
             .then(if (wash == null) Modifier else Modifier.clip(CircleShape).background(wash, CircleShape))
             .pointerClickable(enabled = enabled, role = Role.Button, shape = CircleShape, onClick = onClick)
             .semantics { contentDescription = label },

@@ -57,7 +57,7 @@ fun UserInputRoot(report: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 internal fun InputPopup(onDismissRequest: () -> Unit, properties: PopupProperties = PopupProperties(focusable = true),
     alignment: Alignment = Alignment.TopStart, offset: IntOffset = IntOffset.Zero, content: @Composable () -> Unit) {
-    TakesBack(properties.focusable) {
+    TakesInput(properties.focusable) {
         Popup(alignment = alignment, offset = offset, onDismissRequest = onDismissRequest, properties = properties) {
             PopupContent(onDismissRequest, properties.focusable, content)
         }
@@ -67,12 +67,16 @@ internal fun InputPopup(onDismissRequest: () -> Unit, properties: PopupPropertie
 @Composable
 internal fun InputPopup(popupPositionProvider: PopupPositionProvider, onDismissRequest: () -> Unit,
     properties: PopupProperties = PopupProperties(focusable = true), content: @Composable () -> Unit) {
-    TakesBack(properties.focusable) {
+    TakesInput(properties.focusable) {
         Popup(popupPositionProvider = popupPositionProvider, onDismissRequest = onDismissRequest, properties = properties) {
             PopupContent(onDismissRequest, properties.focusable, content)
         }
     }
 }
+
+@Composable
+private fun TakesInput(takesInput: Boolean, window: @Composable () -> Unit) =
+    TakesRemote(takesInput) { TakesBack(takesInput, window) }
 
 // Off Android, Compose gives Back to every popup on screen: a label, or a menu that is already closing, would swallow it.
 @Composable
@@ -83,6 +87,7 @@ private fun TakesBack(takesBack: Boolean, window: @Composable () -> Unit) {
 
 @Composable
 private fun PopupContent(dismiss: () -> Unit, focusable: Boolean, content: @Composable () -> Unit) {
+    WindowInUse(focusable)
     PopupTouches(dismiss.takeIf { focusable })
     WindowContent(Modifier.closesOnBack(focusable, close = dismiss), content)
 }
@@ -91,7 +96,8 @@ private fun PopupContent(dismiss: () -> Unit, focusable: Boolean, content: @Comp
 internal fun InputMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier,
     shape: Shape = MenuDefaults.shape, containerColor: Color = MenuDefaults.containerColor, content: @Composable ColumnScope.() -> Unit) {
     val focusVisibility = LocalKeyboardFocusVisible.current
-    TakesBack(expanded) {
+    WindowInUse(expanded)
+    TakesInput(expanded) {
         DropdownMenu(expanded, onDismissRequest,
             modifier.closesOnBack(expanded, close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
             shape = shape, containerColor = containerColor) {
@@ -104,8 +110,11 @@ internal fun InputMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier
 @Composable
 internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), isPage: Boolean = false,
     content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, isPage, onDismissRequest), content)
+    WindowInUse()
+    TakesRemote {
+        Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+            WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, isPage, onDismissRequest), content)
+        }
     }
 }
 
@@ -114,9 +123,12 @@ internal fun InputAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Comp
     dismissButton: @Composable (() -> Unit)? = null, title: @Composable (() -> Unit)? = null, text: @Composable (() -> Unit)? = null,
     shape: Shape = AlertDialogDefaults.shape, containerColor: Color = AlertDialogDefaults.containerColor) {
     val focusVisibility = LocalKeyboardFocusVisible.current
-    AlertDialog(onDismissRequest, confirmButton,
-        modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
-        dismissButton, title = title, text = text, shape = shape, containerColor = containerColor)
+    WindowInUse()
+    TakesRemote {
+        AlertDialog(onDismissRequest, confirmButton,
+            modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
+            dismissButton, title = title, text = text, shape = shape, containerColor = containerColor)
+    }
 }
 
 @Composable

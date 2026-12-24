@@ -100,6 +100,11 @@ internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, erro
                         back?.let { BackControl(it, Modifier.align(Alignment.CenterStart)) }
                         Text("Devices & sessions", Modifier.align(Alignment.Center), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
+                } else if (back != null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        BackControl(back, desktop = true)
+                        SettingsPaneTitle("Devices & sessions")
+                    }
                 } else {
                     SettingsPaneTitle("Devices & sessions")
                 }

@@ -1,0 +1,272 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+
+package org.viptv.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.SlidersHorizontal
+import org.viptv.app.components.*
+import org.viptv.app.connection.*
+import org.viptv.app.features.browse.TvBrowseScreen
+import org.viptv.app.features.entry.*
+import org.viptv.app.features.details.EPISODE_JUMP_FIELD_LABEL
+import org.viptv.app.features.details.EPISODE_JUMP_GO
+import org.viptv.app.features.details.EpisodeJumpDialog
+import org.viptv.app.features.history.ResumePositionDialog
+import org.viptv.app.features.history.TvHistoryScreen
+import org.viptv.app.features.home.CardActions
+import org.viptv.app.features.home.CardMenu
+import org.viptv.app.features.live.*
+import org.viptv.app.features.player.*
+import org.viptv.app.features.search.TvSearchScreen
+import org.viptv.app.features.settings.*
+import org.viptv.app.features.sources.SourceDetailsPanel
+import org.viptv.app.player.PlaybackOffsets
+import org.viptv.app.player.SubtitleSyncSession
+import org.viptv.app.player.TimingOffsets
+import org.viptv.app.preview.PreviewLive
+import org.viptv.app.preview.PreviewTvLive
+import org.viptv.app.state.*
+import org.viptv.app.updates.UpdateNotice
+import org.viptv.engine.wire.AddonFailure
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.HistoryEntry
+import org.viptv.engine.wire.IntegrationConnection
+import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.SourceCandidate
+import org.viptv.engine.wire.SourcePresentation
+
+internal class TvStatePage(val name: String, val open: List<String> = emptyList(), val content: @Composable BoxScope.(scale: Float) -> Unit)
+
+internal object TvStatePages {
+    const val CHIPS = "filter-chips"
+    const val TEXT_CHIP = "Year"
+    const val SELECT_CHIP = "Genre"
+    const val TOGGLE_CHIP = "Free only"
+    const val ACTION_CHIP = "Organize"
+
+    private val profile = Profile("2", "Sam", null)
+    private val locked = Profile("3", "Alex", null, locked = true)
+    private val policy = KidsPolicy(enabled = true, max_age = 10)
+    private val server = ServerProfile("2", "Sam", kids = true, max_age = 10)
+    private val card = Card(MediaIdentity("tt-one", "movie", emptyList()), provider_id = "fixture", title = "The Glass Harbour", badges = emptyList())
+    private val episodes = (1L..4L).map { FakeDownloads.episode(1, it, series = "tt-series:$it") }
+    private val source = SourceCandidate("one", "addon:1", "Fixture 1080p", detail = "Fixture release", quality_height = 1080,
+        presentation = SourcePresentation(provider_name = "Fixture", source_id = "Fixture"))
+    private val addon = IntegrationConnection("addon:1", "stremio", "1", null, "Fixture add-on", true, 1, emptyList())
+    private val surf = LiveSurfChannel(org.viptv.engine.wire.LiveChannel("ch-1", "conn",
+        Card(MediaIdentity("ch-1", "channel", emptyList()), provider_id = "conn", title = "Harbour News", badges = emptyList()), group_name = "News"), 101)
+    private val skip = TvSkipRange(0, 30_000, TvSkipKind.Intro)
+    private val xtream = XtreamConnection(1, "Fixture lineup", XtreamScopes(true, true, true, true), true,
+        XtreamRefresh("succeeded", null, counts = XtreamRefreshCounts(1200, 300, 40)))
+    private val devices = AccountDevices(AccountIdentity("1", "viewer", "Viewer", "member"),
+        listOf(AccountDevice("tv", "This TV", "device", 1791982800, current = true, can_sign_out = false, client = "android-tv/1.42.0", can_rename = true),
+            AccountDevice("phone", "Phone", "device", 1791982800, current = false, can_sign_out = true, client = "android/1.42.0", can_rename = true)),
+        can_sign_out_all = true, can_sign_out_others = true)
+    private val keyed = SourceIntegrationSchema("fixture", "Fixture source", "Needs configuration", runtime_enabled = true,
+        credential_fields = listOf(SourceCredentialField("server", "Server"), SourceCredentialField("username", "Username")),
+        provider_choices = List(6) { SourceProviderChoice("p$it", "Provider $it") })
+    private val organize = LiveOrganizeState(
+        settings = LiveViewSettings(mode = "raw", activeLineupId = "one", combineSources = true, autoEpgHeal = false),
+        presets = listOf(LiveLineupPreset("one", "Fixture lineup", "US", "Every channel in order", channelCount = 477, categoryCount = 14)),
+        categories = listOf(LiveCategoryRuleItem("m3u:1", "First", "c1", "News", channelCount = 115),
+            LiveCategoryRuleItem("m3u:1", "First", "c2", "Sports", channelCount = 40)),
+        loaded = true)
+
+    private val genres = listOf("Action", "Comedy", "Drama").map { SelectOption(it.lowercase(), it) }
+
+    @Composable private fun requester() = remember { FocusRequester() }
+
+    @Composable private fun Organize() = TvLiveOrganizeScreen(organize, {}, {}, {}, { _, _, _ -> }, { _, _ -> }, { _, _, _ -> },
+        { _, _, _ -> }, {}, {}, {})
+
+    @Composable private fun Settings(section: TvSettingsSection,
+        profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)? = null,
+        tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)? = null,
+        page: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null) =
+        TvSettingsScreen(false, listOf(addon), setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, profile, initialSection = section,
+            account = TvAccountInfo("Viewer", "viewer", "member"), accountRequested = {}, profilePage = profilePage, tvDevices = tvDevices,
+            vodMatches = page.takeIf { section == TvSettingsSection.VodMatches },
+            gateways = page.takeIf { section == TvSettingsSection.Gateways },
+            sourceIntegrations = page.takeIf { section == TvSettingsSection.Sources })
+
+    val shell = listOf(
+        TvStatePage("profile-menu", listOf("Profile menu")) { TopNavigation(Screen.Home, true, {}, profile) },
+        TvStatePage("title-menu") { scale ->
+            Box(Modifier.align(Alignment.Center)) {
+                CardMenu(card, saved = false, removal = null, actions = CardActions(play = {}, toggleSave = {}, isSaved = { false }),
+                    onDismiss = {}, onPlay = {}, onInfo = {}, onToggleSave = {}, scale = scale, television = true)
+            }
+        },
+        TvStatePage("update-notice") { UpdateNotice("Update available", "VIPTV 2.0 is available.", "Update", "Later", {}, {}, true) },
+        TvStatePage("crash-notice") { CrashReportNotice(true, {}, {}) },
+        TvStatePage("removed-notice") { NoticeToast(AppNotice(REMOVED_FROM_MY_LIST, NoticeAction.Undo, 1L), true, false, {}, {}) },
+        TvStatePage("offline-banner") { TvOfflineBanner(OfflineStatus(OfflineCause.ServerUnreachable, retry = {}), null) },
+        TvStatePage("offline-page") { scale -> OfflinePage(OfflineStatus(OfflineCause.ServerUnreachable, retry = {}), PageStateLayout.Tv, {}, scale) },
+    )
+
+    val lists = listOf(
+        TvStatePage(CHIPS) { scale ->
+            CompositionLocalProvider(LocalTvScale provides scale) {
+                Box(Modifier.padding(start = 96.dp * scale, top = 200.dp * scale)) {
+                    FilterBar(Modifier, 0.dp, clear = {}) {
+                        item(key = "select") { SearchableSelect(SELECT_CHIP, genres, listOf("drama"), {}) }
+                        item(key = "text") { TextSelect(TEXT_CHIP, "1999", {}, number = true) }
+                        item(key = "toggle") { ToggleSelect(TOGGLE_CHIP, true, {}) }
+                        item(key = "action") { ActionChip(ACTION_CHIP, Lucide.SlidersHorizontal, {}) }
+                    }
+                }
+            }
+        },
+        TvStatePage("browse-filters", listOf("Catalog")) { TvBrowseScreen(TvCardFixtures.posters(), false, {}, controls = TvCardFixtures.controls) },
+        TvStatePage("browse-addon-failure") { TvBrowseScreen(TvCardFixtures.posters(), false, {}, controls = TvCardFixtures.controls,
+            failures = listOf(AddonFailure(1, "Fixture add-on", "timeout"))) },
+        TvStatePage("browse-failed") { TvBrowseScreen(emptyList(), false, {}, controls = TvCardFixtures.controls, error = "Can't load titles", retry = {}) },
+        TvStatePage("browse-page-error") { TvBrowseScreen(TvCardFixtures.posters().take(4), false, {}, controls = TvCardFixtures.controls,
+            more = {}, pageError = "Can't load more") },
+        TvStatePage("search-recents") { TvSearchScreen("", emptyList(), emptyList(), false, null, {}, {}, {},
+            recentSearches = listOf("harbour", "glass"), trendingSearches = listOf("lantern", "orchard")) },
+        TvStatePage("search-failed") { TvSearchScreen("harbour", emptyList(), emptyList(), false, "Can't search right now", {}, {}, {}, retry = {}) },
+        TvStatePage("history-rows") {
+            TvHistoryScreen(listOf(card, card.copy(identity = card.identity.copy(id = "second"), title = "The Long Orchard")).map {
+                HistoryDisplay(HistoryEntry(it, 1L), "Today", 12.0, 48.0, watched = false, resumeActive = true,
+                    completionOnly = false, watchDateKnown = true)
+            }, false, null, {}, {})
+        },
+        TvStatePage("source-details") { scale -> SourceDetailsPanel(source, true, scale) {} },
+        TvStatePage("source-details-long") { scale ->
+            SourceDetailsPanel(source.copy(detail = List(40) { "Line ${it + 1} of the add-on's own text" }.joinToString("\n")), true, scale) {}
+        },
+        TvStatePage("episode-jump", listOf(EPISODE_JUMP_FIELD_LABEL)) { scale -> EpisodeJumpDialog(scale, {}) { false } },
+        TvStatePage("episode-jump-error", listOf(EPISODE_JUMP_FIELD_LABEL, EPISODE_JUMP_GO)) { scale -> EpisodeJumpDialog(scale, {}) { false } },
+        TvStatePage("resume-position") { scale -> ResumePositionDialog(720, 2880.0, {}, {}, television = true, scale = scale) },
+    )
+
+    val live = listOf(
+        TvStatePage("live-filters") {
+            TvLiveScreen(PreviewTvLive.channels, PreviewLive.now, {}, PreviewTvLive.categories, groupChanged = {}, favoriteChanged = {},
+                favoritesFilter = {}, sources = mapOf("m3u:1" to "First", "m3u:2" to "Second"), selectedSource = "m3u:1", sourceChanged = {},
+                searchChanged = {}, organize = {})
+        },
+        TvStatePage("live-empty") { TvLiveScreen(emptyList(), PreviewLive.now, {}, emptyList(), sourceIntegrations = {}) },
+        TvStatePage("live-failed") { TvLiveScreen(emptyList(), PreviewLive.now, {}, emptyList(), noChannelsReason = "Can't load channels", noChannelsRetry = {}) },
+        TvStatePage("live-notice") { TvLiveScreen(PreviewTvLive.channels, PreviewLive.now, {}, PreviewTvLive.categories,
+            statusNotice = "The guide is out of date", noticeRetry = {}) },
+        TvStatePage("organize") { Organize() },
+        TvStatePage("organize-categories", listOf("Categories")) { Organize() },
+        TvStatePage("channel-banner") { scale ->
+            TvChannelBanner(surf, null, emptyList(), 1_796_869_800_000L, scale, Modifier.align(Alignment.BottomCenter))
+        },
+    )
+
+    val player = listOf(
+        TvStatePage("player-episodes") { scale -> TvPlayerEpisodePicker(episodes, scale, episodes[1], {}, {}) },
+        TvStatePage("player-next-episode") { scale -> TvNextEpisode(episodes[0], episodes[1], scale, {}, {}, reduceMotion = true) },
+        TvStatePage("player-still-watching") { scale -> TvStillWatching("The Glass Harbour", episodes[1], scale, {}, {}) },
+        TvStatePage("player-end") { scale -> PlaybackEndPanel(tvEndStyle(scale), card, {}, {}, {}) },
+        TvStatePage("player-failure") { scale ->
+            PlayerFailurePage(tvFailureStyle(scale), "Can’t play this title", primary = PlayerFailureAction("Try again", null, {}),
+                choose = chooseSourceAction {}, back = {})
+        },
+        TvStatePage("player-slate-notice") { scale -> TvSlateNotice("Fixture", scale, {}, {}, requester(), requester()) },
+        TvStatePage("player-audio-notice") { scale -> TvAudioNotice("This source has no audio.", scale, {}, requester()) },
+        TvStatePage("player-skipped") { scale -> TvSkippedNotice(skip, scale) {} },
+        TvStatePage("player-sync") { scale ->
+            PlaybackSyncOverlay(SyncKind.Audio, remember { PlaybackOffsets(TimingOffsets(audioUs = 300_000), SubtitleSyncSession()) }, {},
+                scale = scale, tv = true)
+        },
+    )
+
+    val settings = listOf(
+        TvStatePage("settings-profile") {
+            Settings(TvSettingsSection.Profile, profilePage = { first, sidebar, scale, _ ->
+                TvProfileSettingsPage(ProfilePageValues(profile = profile, local = false, kids = true, maxAge = 10, policy = policy,
+                    householdPinConfigured = true, householdUnlocked = true), false, null, 0L, null, ProfilePageActions(), scale, first, sidebar) {}
+            })
+        },
+        TvStatePage("settings-devices", listOf("Devices & sessions")) {
+            Settings(TvSettingsSection.Account, tvDevices = { first, sidebar, scale, back ->
+                TvAccountDevices(devices, false, null, {}, scale, first, sidebar, back)
+            })
+        },
+        TvStatePage("settings-vod") {
+            Settings(TvSettingsSection.VodMatches) { first, sidebar, scale ->
+                TvVodMatchesSettings(VodMatchesState(providers = listOf(VodMatchProvider(1, "Fixture")),
+                    rows = listOf(VodMatchRow("vod:1", 1, "movie", "The Glass Harbour", 2016)), loaded = true),
+                    scale, first, sidebar, {}, {}, {}, {}, {}, {}, {}, {}, {})
+            }
+        },
+        TvStatePage("settings-gateways") {
+            Settings(TvSettingsSection.Gateways) { first, sidebar, scale ->
+                TvGatewaySettings(GatewaySnapshot(listOf(Gateway("g1", "Fixture gateway", "https://gateway.example.invalid/", "namespace", 100, true, 3, can_manage = true))),
+                    mapOf("g1" to GatewayCheck(ready = true, version = 1, available = GatewayCapacity(4, 4, 4))),
+                    false, null, null, null, {}, {}, { _, _ -> }, scale, first, sidebar)
+            }
+        },
+        TvStatePage("settings-xtream") {
+            Settings(TvSettingsSection.Sources) { first, sidebar, scale ->
+                TvSourceIntegrations(SourceIntegrationSnapshot(listOf(keyed)), false, null, {}, { _, _, _ -> }, {}, scale, first, sidebar,
+                    profileName = "Sam", canManage = true, connections = listOf(xtream), defaultLive = 1, notice = null,
+                    xtreamCanManage = true, manageNote = "", createXtream = { _, _, _, _, _ -> }, updateXtream = { _, _, _ -> },
+                    replacePassword = { _, _ -> }, sync = {}, check = {}, setDefault = {}, removeXtream = {})
+            }
+        },
+        TvStatePage("settings-xtream-page") {
+            Settings(TvSettingsSection.Sources) { _, _, scale ->
+                TvXtreamPage(xtream, creating = false, defaultLive = false, busy = false, error = null, canManage = true, manageNote = "", scale = scale,
+                    close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+            }
+        },
+        TvStatePage("settings-source-form") { scale -> TvSourceIntegrationPage(keyed, false, null, {}, {}, scale, "Sam") },
+        TvStatePage("settings-addon-address") { scale -> TvAddonEntryPage("", {}, false, null, scale, true, {}, {}) },
+        TvStatePage("settings-addon-install") { scale ->
+            TvAddonInstallConfirm(address = "https://addon.example.invalid/manifest.json", profileName = "Sam", local = false, busy = false, scale = scale,
+                confirm = {}, cancel = {}, preview = AddonInstallPreview(address = "https://addon.example.invalid/manifest.json", name = "Fixture add-on"))
+        },
+        TvStatePage("settings-addon-manage") { scale ->
+            TvAddonManageDialog(addon, true, configurable = true, busy = false, scale = scale, toggle = {}, reconfigure = {}, remove = {}, dismiss = {},
+                reorderable = true, moveUp = {}, moveDown = {})
+        },
+        TvStatePage("settings-addon-remove") { scale -> TvAddonRemoveDialog(addon, false, false, false, scale, {}, {}) },
+        TvStatePage("settings-addon-configure") { scale ->
+            TvAddonConfigureDialog(AddonConfigureRequest("addon:1", "Fixture add-on", "https://addon.example.invalid/configure", 300), scale, {}, {})
+        },
+        TvStatePage("settings-choice") { scale -> TvSettingsChoiceDialog(TvSettingsChoice("Subtitle language", listOf("English", "French", "German"), "French") {}, scale) {} },
+        TvStatePage("settings-notice") { scale -> TvNoticeDialog(scale, "Notice", "Saved on this TV", onDismiss = {}) },
+        TvStatePage("settings-parent-pin") { scale -> TvParentPinDialog("save", false, false, null, {}, { _, _ -> }, scale = scale) },
+        TvStatePage("settings-kids-policy") { scale -> TvKidsPolicyDialog(server, policy, true, false, null, {}, {}, scale = scale) },
+        TvStatePage("settings-leave-pin") { scale -> TvLeavePinDialog("Sam", true, false, null, {}, { _, _ -> }, scale = scale) },
+        TvStatePage("settings-profile-name") { scale -> TvProfileNameDialog("Sam", true, false, null, {}, { _, _ -> }, scale = scale) },
+        TvStatePage("settings-maturity") { scale -> TvMaturityLimitDialog(policy, false, null, {}, { _, _, _ -> }, scale) },
+        TvStatePage("settings-delete-profile") { scale -> TvDeleteProfileDialog("Sam", true, false, null, {}, {}, scale = scale) },
+    )
+
+    val entry = listOf(
+        TvStatePage("signin-code") { scale -> TvSignInCodePanel(SignInCodeChallenge("viewer", false, null, 0, {}, {}, {}), scale) },
+        TvStatePage("signin-password") { scale -> TvPasswordPanel("https://tv.example.invalid", false, null, scale, { _, _, _ -> }, usePhone = {}) },
+        TvStatePage("signin-server") { scale -> TvServerAddressDialog("https://tv.example.invalid", null, scale, {}, {}, {}) },
+        TvStatePage("profile-rename") { scale ->
+            TvProfileEditDialog(TvProfileEditAction.Name, profile, false, {}, { _, _ -> }, { _, _ -> }, {}, scale = scale)
+        },
+        TvStatePage("profile-lock") { scale -> TvProfileLockDialog(profile, false, scale, {}, { _, _ -> }) },
+        TvStatePage("profile-add", listOf("Add a profile")) {
+            ProfilesScreen(listOf(profile), busy = false, error = null, local = true, managing = false, compact = false, desktop = false,
+                select = {}, edit = {}, manage = {}, done = {}, create = {}, television = true)
+        },
+        TvStatePage("profile-avatar-pin") { AvatarPicker(locked, false, AvatarPickerLayout.Television, {}, { _, _ -> }) },
+        TvStatePage("profile-avatar") { AvatarPicker(profile, false, AvatarPickerLayout.Television, {}, { _, _ -> }) },
+        TvStatePage("profile-setup") {
+            ProfileSetupScreen(ProfileSetup(ProfileSetupPurpose.FirstProfile, "Sam", ProfileSetupStep.Avatar), false, null,
+                AvatarPickerLayout.Television, ProfileSetupActions({}, {}, {}, {}, {}))
+        },
+    )
+}

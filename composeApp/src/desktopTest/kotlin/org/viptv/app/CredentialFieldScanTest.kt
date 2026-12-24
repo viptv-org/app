@@ -11,7 +11,7 @@ class CredentialFieldScanTest {
     private fun path(file: File) = file.relativeTo(root).invariantSeparatorsPath.substringAfter("org/viptv/app/")
 
     private val rawField = Regex("""(?<![A-Za-z0-9_.])(OutlinedTextField|BasicTextField|TextField|BasicSecureTextField|OutlinedSecureTextField|SecureTextField)\(""")
-    private val credential = Regex("""autocomplete = (if \(\w+\) )?"(username|current-password|new-password)"""")
+    private val credential = Regex("""autocomplete(: String)? = (if \(\w+\) )?"(username|current-password|new-password)"""")
 
     private val accountFields = setOf(
         "components/TvTextField.kt",

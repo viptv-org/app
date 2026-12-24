@@ -18,17 +18,18 @@ import kotlin.test.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppUpdaterTest {
     private val hour = UPDATE_CHECK_INTERVAL_MILLIS
+    private val leftFeedUrl = "https://viptv.example/updates/android/update.json"
 
     // Not backgroundScope: advanceUntilIdle does not run background work once the test body is idle.
     private fun TestScope.updater(platform: FakeUpdatePlatform, origin: String? = "https://viptv.example"): AppUpdater =
-        updater(platform) { updateFeedUrl(origin, null) }
+        updater(platform) { BuildFeeds().withServer(origin) }
 
     private fun downloaded(code: Long) = FakeUpdatePlatform(feedJson(code)).apply { verified += code }
 
-    private fun TestScope.updater(platform: FakeUpdatePlatform, feedUrl: () -> String?): AppUpdater {
+    private fun TestScope.updater(platform: FakeUpdatePlatform, feeds: () -> UpdateFeeds?): AppUpdater {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
         backgroundScope.coroutineContext[Job]!!.invokeOnCompletion { scope.cancel() }
-        return AppUpdater(platform, scope, feedUrl)
+        return AppUpdater(platform, scope, feeds)
     }
 
     @Test fun launchChecksTheServerAndOffersTheUpdateWithoutDownloadingIt() = runTest {
@@ -343,6 +344,19 @@ class AppUpdaterTest {
         assertEquals(2, platform.fetched.size)
         assertEquals(1, platform.downloads, "The viewer already chose Update")
         assertEquals(listOf(1301L), platform.installs.map { it.versionCode })
+    }
+
+    @Test fun updateNowWaitsForInstallWhenThePageIsInUseByTheTimeADownloadedBuildIsFound() = runTest {
+        for (inUse in listOf(false, true)) {
+            val platform = downloaded(1301).apply { fetchGate = CompletableDeferred() }
+            val updater = updater(platform)
+            updater.updateNow(); runCurrent()
+            if (inUse) updater.page.take()
+            platform.fetchGate!!.complete(Unit); advanceUntilIdle()
+            assertEquals(if (inUse) 0 else 1, platform.installs.size, "in use: $inUse")
+            assertTrue(updater.state.value.asked, "The viewer pressed Update, so the prompt may open")
+            if (inUse) assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        }
     }
 
     @Test fun installHandsTheVerifiedBuildToAndroid() = runTest {
@@ -830,7 +844,7 @@ class AppUpdaterTest {
     @Test fun switchingServersWithinTheHourDropsTheOldBuildAndChecksTheNewServerAtOnce() = runTest {
         val platform = FakeUpdatePlatform(feedJson(1301))
         var origin: String? = "https://viptv.example"
-        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        val updater = updater(platform) { BuildFeeds().withServer(origin) }
         updater.foreground(playing = false); advanceUntilIdle()
         assertIs<UpdateStatus.Available>(updater.state.value.status)
 
@@ -848,7 +862,7 @@ class AppUpdaterTest {
     @Test fun signingOutDropsTheDownloadAndOffersNothing() = runTest {
         val platform = FakeUpdatePlatform(feedJson(1301))
         var origin: String? = "https://viptv.example"
-        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        val updater = updater(platform) { BuildFeeds().withServer(origin) }
         updater.foreground(playing = false); advanceUntilIdle()
         updater.accept(); advanceUntilIdle()
         updater.install(); advanceUntilIdle()
@@ -896,6 +910,33 @@ class AppUpdaterTest {
         assertIs<UpdateStatus.Ready>(updater.state.value.status)
         assertTrue(platform.installs.isEmpty(), "A hidden download does not cover the app when it finishes")
         assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed), "Update ready asks to install")
+    }
+
+    @Test fun aDownloadThatFinishesWhileThePageIsInUseWaitsForInstall() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.accept(); runCurrent()
+        updater.page.take(); updater.page.take(); updater.page.release()
+        platform.downloadGate!!.complete(Unit); advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed), "Update ready asks to install")
+        updater.page.release(); advanceUntilIdle()
+        assertTrue(platform.installs.isEmpty(), "Nothing installs when the page is free again")
+        updater.install(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
+    }
+
+    @Test fun anInstallLeftBehindWaitsWhileThePageIsInUse() = runTest {
+        for (inUse in listOf(false, true)) {
+            val platform = downloaded(1301)
+            platform.leftInstall = LeftInstall(parseUpdateFeed(platform.feed, leftFeedUrl), leftFeedUrl, platform.now)
+            val updater = updater(platform) { UpdateFeeds(leftFeedUrl) }
+            if (inUse) updater.page.take()
+            updater.foreground(false); advanceUntilIdle()
+            assertEquals(if (inUse) 0 else 1, platform.installs.size, "in use: $inUse")
+            if (inUse) assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        }
     }
 
     @Test fun cancellingTheDownloadStopsItAndPutsTheVersionOff() = runTest {
@@ -1033,7 +1074,7 @@ class AppUpdaterTest {
     @Test fun aLostSessionLeavesTheInstallAlone() = runTest {
         val platform = downloaded(1301).apply { installGate = CompletableDeferred() }
         var origin: String? = "https://viptv.example"
-        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        val updater = updater(platform) { BuildFeeds().withServer(origin) }
         updater.foreground(false); advanceUntilIdle()
         updater.install(); advanceUntilIdle()
         val before = updater.state.value.status
@@ -1100,7 +1141,7 @@ class AppUpdaterTest {
     @Test fun aColdStartKeepsTheVerifiedDownload() = runTest {
         val platform = downloaded(1301)
         var origin: String? = null
-        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        val updater = updater(platform) { BuildFeeds().withServer(origin) }
         updater.playingChanged(false); advanceUntilIdle()
         origin = "https://viptv.example"
         updater.connectionChanged(); advanceUntilIdle()
@@ -1120,7 +1161,7 @@ class AppUpdaterTest {
     private fun TestScope.startedAgain(platform: FakeUpdatePlatform, focused: Boolean = true, playing: Boolean = false,
         server: String = "https://viptv.example"): AppUpdater {
         var origin: String? = null
-        val updater = updater(platform) { updateFeedUrl(origin, null) }
+        val updater = updater(platform) { BuildFeeds().withServer(origin) }
         updater.leftFront()
         updater.playingChanged(false); advanceUntilIdle()
         if (focused) updater.returnedToFront()

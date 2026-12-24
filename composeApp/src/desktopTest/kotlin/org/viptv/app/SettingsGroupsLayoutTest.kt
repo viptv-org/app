@@ -46,19 +46,19 @@ class SettingsGroupsLayoutTest {
         Layout(Kind.Phone, 390, devices = true, stremio = true, downloads = true, rows = listOf(
             SettingsGroup.Profile to profileRows,
             SettingsGroup.Playback to playbackRows,
-            SettingsGroup.Account to listOf("Account & security", "Household PIN", "Devices & sessions", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
+            SettingsGroup.Account to listOf("Account & security", "Household PIN", "Devices & sessions", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Change server", "Sign out", "Delete account"),
             SettingsGroup.ThisDevice to listOf("Display", "Downloads"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Tablet, 1000, devices = false, stremio = true, downloads = true, rows = listOf(
             SettingsGroup.Profile to profileRows,
             SettingsGroup.Playback to playbackRows,
-            SettingsGroup.Account to listOf("Account & security", "Household PIN", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
+            SettingsGroup.Account to listOf("Account & security", "Household PIN", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Change server", "Sign out", "Delete account"),
             SettingsGroup.ThisDevice to listOf("Display", "Downloads"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Desktop, 1440, devices = false, stremio = false, downloads = false, rows = listOf(
             SettingsGroup.Profile to listOf("Profile", "Parental controls"),
             SettingsGroup.Playback to playbackRows,
-            SettingsGroup.Account to listOf("Account & security", "Household PIN", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
+            SettingsGroup.Account to listOf("Account & security", "Household PIN", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Change server", "Sign out", "Delete account"),
             SettingsGroup.ThisDevice to listOf("Display"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Web, 1440, devices = true, stremio = true, downloads = false, rows = listOf(
@@ -70,7 +70,7 @@ class SettingsGroupsLayoutTest {
         Layout(Kind.Tv, 1920, devices = false, stremio = false, downloads = false, rows = listOf(
             SettingsGroup.Profile to listOf("Profile", "Switch profile", "Parental controls"),
             SettingsGroup.Playback to playbackRows,
-            SettingsGroup.Account to listOf("Account", "Add-ons", "Source integrations", "VOD matches", "Playback gateways", "Sign out"),
+            SettingsGroup.Account to listOf("Account", "Add-ons", "Source integrations", "VOD matches", "Playback gateways", "Change server", "Sign out"),
             SettingsGroup.ThisDevice to listOf("Display"),
             SettingsGroup.AboutHelp to listOf("About"))),
     )
@@ -132,14 +132,14 @@ class SettingsGroupsLayoutTest {
         }
     }
 
-    private fun scene(layout: Layout) = ImageComposeScene(layout.width, sceneHeight, Density(1f)) {
+    private fun scene(layout: Layout, changeServer: () -> Unit = {}) = ImageComposeScene(layout.width, sceneHeight, Density(1f)) {
         val downloads = if (layout.downloads) FakeDownloads().actions() else null
         ViptvTheme(layout.kind == Kind.Tv) { CompositionLocalProvider(LocalDownloadActions provides downloads) {
             Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 if (layout.kind == Kind.Tv) SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
                     profile = Profile("1", "Viewer", null), television = true,
                     tvPreferences = TvSettingsPreferences(), changeTvPreferences = { _, _ -> },
-                    tvProfilePage = { _, _, _, _ -> Text("profile page") })
+                    tvProfilePage = { _, _, _, _ -> Text("profile page") }, changeServer = changeServer)
                 else SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
                     profile = Profile("1", "Viewer", null),
                     account = { Text("account page") },
@@ -153,9 +153,23 @@ class SettingsGroupsLayoutTest {
                     sourceIntegrations = { _, _, _ -> Text("source integrations page") },
                     devices = if (layout.devices) ({ _, _ -> }) else null,
                     vodMatches = { _ -> Text("vod matches page") },
-                    desktop = layout.kind == Kind.Desktop, browser = layout.kind == Kind.Web)
+                    desktop = layout.kind == Kind.Desktop, browser = layout.kind == Kind.Web,
+                    changeServer = changeServer.takeIf { layout.kind != Kind.Web })
             }
         } }
+    }
+
+    @Test fun changeServerActsWithoutADialogOrASettingsPage() {
+        for (layout in layouts.filter { it.kind != Kind.Web }) {
+            var changed = 0
+            val scene = scene(layout) { changed++ }
+            try {
+                val row = render(scene).first { it.config.contains(SemanticsActions.OnClick) && rowOf(it) == "Change server" }
+                row.config[SemanticsActions.OnClick].action!!.invoke()
+                assertEquals(1, changed, "${layout.kind}: the row acts at once")
+                assertTrue(render(scene).any { rowOf(it) == "Sign out" }, "${layout.kind}: Settings stays as it is")
+            } finally { scene.close() }
+        }
     }
 
     private fun render(scene: ImageComposeScene): List<SemanticsNode> {

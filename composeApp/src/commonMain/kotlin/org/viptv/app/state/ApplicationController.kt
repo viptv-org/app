@@ -1,6 +1,7 @@
 package org.viptv.app.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -47,16 +48,23 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var connection: RemoteConnection? = null
         set(value) {
             field = value
+            value?.let { updateServer = it.origin }
             value?.onClientUpdateRequired = { updateState { it.copy(updateRequired = true) } }
             value?.onBackendReachability = ::backendOutcome
         }
+    // Outlives the connection: a server that can't be reached or refuses this app is still the one it updates from.
+    internal var updateServer: String? by mutableStateOf(null)
     internal var browserOpen: (String) -> Unit = ::openAccountAuthorization
     internal var local: LocalConnection? = null
     internal var localPersistenceWarning: String? = null
+    internal val heldSession = MutableStateFlow<HeldSession?>(null)
+    internal var savedServer: String? = null
+    internal var savedKids: Boolean? = null
     @Volatile internal var job: Job? = null
     internal val shownLists = ShownLists()
     @Volatile internal var generation = 0L
     internal var lastSearchedTerm: String? = null
+    internal var browseAsked: Pair<Screen, BrowseQuery>? = null
     internal val stillWatching = org.viptv.app.features.player.StillWatching()
     internal val playerIdle = org.viptv.app.features.player.PlayerIdle { clockMillis() }
     private val runGate = SynchronizedObject()
@@ -81,6 +89,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveFavoriteScope = 0L
     internal var detailPagingJob: Job? = null
     internal var libraryHydration: Job? = null
+    internal var homeRowsBelow: Job? = null
     internal var navigationSaveJob: Job? = null
     internal var navigationRestoreJob: Job? = null
     internal var rememberedNavigation: SavedNavigation? = null
@@ -193,6 +202,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playerVisitTracks: ServerTracks? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null
+    internal val downloadLimits = DownloadLimitRounds(freshness.time)
     internal var quietOwner: QuietOwner? = null
     internal var quietPending: QuietWork? = null
     internal var quietDetail = false

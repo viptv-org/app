@@ -10,7 +10,7 @@ fun ApplicationController.refreshParentControls() = run {
     parentRequest { remote ->
         if (mutable.value.policyRefreshNeeded) {
             val profile = mutable.value.selectedProfile
-            val snapshot = remote.bootstrap()
+            val snapshot = remote.bootstrapWholeHome()
             if (connection === remote && generation == operation && mutable.value.selectedProfile == profile)
                 refreshSnapshot(snapshot, busy = true)
             snapshot.profileManagement ?: remote.profileManagement()
@@ -108,7 +108,7 @@ fun ApplicationController.changeKidsPolicy(profile: String, policy: KidsPolicy) 
             }
             saved = remote.saveKidsPolicy(profile, policy)
             if (mutable.value.selectedProfile == profile) {
-                val snapshot = remote.bootstrap()
+                val snapshot = remote.bootstrapWholeHome()
                 if (connection === remote && generation == operation && mutable.value.selectedProfile == profile)
                     refreshSnapshot(snapshot, busy = true)
                 snapshot.profileManagement ?: remote.profileManagement()
@@ -198,10 +198,11 @@ internal suspend fun ApplicationController.invalidatePolicyContent() {
     liveGuideBatchJob?.cancelAndJoin(); liveGuideBatchJob = null
     cancelDiscoveryMediaTypesRefresh()
     cancelDetailPaging()
+    dropListedTitles()
     val current = mutable.value
     mutable.value = current.keepShell().copy(screen = Screen.Settings, selectedProfile = current.selectedProfile,
         profiles = current.profiles, profileManagement = current.profileManagement,
         parentSettings = current.parentSettings, parentControls = current.parentControls,
         parentTitles = current.parentTitles, parentSettingsSaved = current.parentSettingsSaved,
-        busy = true, policyRefreshNeeded = true, catalogDropped = true)
+        busy = true, policyRefreshNeeded = true, listingRules = current.listingRules)
 }

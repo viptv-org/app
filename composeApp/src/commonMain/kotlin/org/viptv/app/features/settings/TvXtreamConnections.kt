@@ -5,9 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,7 +28,7 @@ import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
-import org.viptv.app.components.TvFocusScroll
+import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
@@ -106,7 +104,7 @@ internal fun TvXtreamConnections(connections: List<XtreamConnection>?, defaultLi
         val list = connections
         if (list == null) {
             if (busy || error == null) Text(if (busy) "Loading connections…" else "Connections are not loaded.", color = Palette.secondary, fontSize = (22 * scale).sp)
-            TvAction(Modifier.heightIn(min = 72.dp * scale).width(240.dp * scale), scale, requester = first, left = sidebar,
+            TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 240.dp * scale), scale, requester = first, left = sidebar,
                 enabled = !busy, keepFocus = true, activate = request) { tint ->
                 Text("Retry", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
             }
@@ -227,10 +225,10 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                     Text("Operator migration required before this connection can be changed.", color = Palette.tertiary,
                         fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
                 if (!canManage) Text(manageNote, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+                error?.let { Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
                 Spacer(Modifier.height(20.dp * scale))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    TvFocusScroll(horizontal = false) {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
+                    TvScrollColumn(scale, Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp * scale)) {
                         when (mode) {
                             TvXtreamMode.Actions -> TvXtreamActions(requireNotNull(connection), defaultLive, editable, manageable, scale, initial,
                                 sync = { sync(requireNotNull(connection).id) },
@@ -257,7 +255,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                                         activate = { scopes = scopes.copy(filterAdult = !scopes.filterAdult) })
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                                    TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true,
+                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 280.dp * scale), scale, primary = true,
                                         enabled = valid && !busy, keepFocus = valid, activate = {
                                             val target = connection
                                             when {
@@ -269,7 +267,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                                         }) { tint ->
                                         Text(if (creating) "Add connection" else "Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
-                                    TvAction(Modifier.heightIn(min = 72.dp * scale).width(220.dp * scale), scale, enabled = !busy, keepFocus = true,
+                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, enabled = !busy, keepFocus = true,
                                         activate = { if (creating) close() else mode = TvXtreamMode.Actions }) { tint ->
                                         Text("Cancel", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
@@ -279,22 +277,20 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                                 Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.",
                                     color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                                    TvAction(Modifier.heightIn(min = 72.dp * scale).width(260.dp * scale), scale, requester = initial, enabled = !busy, keepFocus = true,
+                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 260.dp * scale), scale, requester = initial, enabled = !busy, keepFocus = true,
                                         activate = { remove(requireNotNull(connection).id) }) {
                                         Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), Palette.danger); Spacer(Modifier.width(12.dp * scale))
                                         Text("Remove", color = Palette.danger, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
-                                    TvAction(Modifier.heightIn(min = 72.dp * scale).width(220.dp * scale), scale, enabled = !busy, keepFocus = true,
+                                    TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, enabled = !busy, keepFocus = true,
                                         activate = { mode = TvXtreamMode.Actions }) { tint ->
                                         Text("Cancel", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
-                    error?.let { Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
+                    }
                 }
-            }
-        }
     }
 }
 
@@ -330,7 +326,7 @@ private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, 
             Text("Remove connection", color = Palette.danger, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
         }
         connection.refresh.error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
-        TvAction(Modifier.heightIn(min = 72.dp * scale).width(220.dp * scale), scale, activate = close) { tint ->
+        TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, activate = close) { tint ->
             Text("Back", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
         }
     }

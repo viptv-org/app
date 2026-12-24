@@ -36,8 +36,7 @@ import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
 import org.viptv.app.components.listPageState
-import org.viptv.app.components.tvRingReach
-import org.viptv.app.components.tvRingRoom
+import org.viptv.app.components.tvListItem
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -99,7 +98,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
         // onEnter also catches the restore's focus request; only a first visit sends it to the day rail.
-        Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (!returning) { if (days.isNotEmpty()) date.requestFocus() else if (controls) typeChip.requestFocus() } } }.focusGroup()) {
+        val rowLeft = focusedId != null && focusedId !in byId
+        Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (!returning && !(rowLeft && requestedFocusDirection == FocusDirection.Enter)) { if (days.isNotEmpty()) date.requestFocus() else if (controls) typeChip.requestFocus() } } }.focusGroup()) {
         val railY=if(controls)90.dp*scale else 8.dp*scale
         val contentY=if(controls)200.dp*scale else 118.dp*scale
         val dayScroll = rememberScrollState()
@@ -151,13 +151,12 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
         if (pageState == ListPageState.Empty && entries.isEmpty())
             CalendarStatus(available, manage, Modifier.fillMaxSize(), PageStateLayout.Tv, scale, pageFocus, enabled = !busy)
         else LazyColumn(Modifier.offset(96.dp * scale, contentY).width(1100.dp * scale)
-            .height((pageHeight - contentY).coerceAtLeast(0.dp)).tvRingRoom(tvRingReach(scale), horizontal = false), state = rows,
-            contentPadding = PaddingValues(vertical = tvRingReach(scale)), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
+            .height((pageHeight - contentY).coerceAtLeast(0.dp)), state = rows, tvScale = scale, verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
             notice?.let { message -> item(key = "notice") { Text(message, color = Palette.secondary, fontSize = (24 * scale).sp) } }
             itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                 TvCalendarRow(entry, scale, focused?.id == entry.id, rowFocus.getOrPut(entry.id) { FocusRequester() },
                     if (index == 0) date else null, preview, { focusRow(entry.id) }, { restore.mark(entry.id, index); choose(entry) },
-                    modifier = Modifier.pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
+                    modifier = Modifier.tvListItem(index).pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
             }
             if (pageState == ListPageState.Loading) item(key = "loading") { ReleaseRowSkeleton(false, scale = scale) }
             else if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }

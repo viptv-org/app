@@ -116,6 +116,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
     }
     val desktop = LocalPointerHover.current
     val television = !desktop && !LocalCardOverflow.current
+    val gapScale = if (television) scale else 1f
     val hover = remember { MutableInteractionSource() }
     val press = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -185,7 +186,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             if (showFocusOutline) org.viptv.app.components.FocusOutline(focused, cornerRadius, focusWidth, Modifier.matchParentSize())
         }
         if (showLabels) {
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(9.dp * gapScale))
             val title = remember(card.title, searchQuery) {
                 searchQuery?.takeIf { it.isNotBlank() }?.let { searchMatchHighlight(card.title, it) } ?: AnnotatedString(card.title)
             }
@@ -194,7 +195,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-            MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp), scale = labelScale.coerceAtLeast(1f), retry = !television)
+            MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = !television)
         if (menu) {
             val present: @Composable () -> Unit = {
                 CardMenu(card, saved, removal, actions,

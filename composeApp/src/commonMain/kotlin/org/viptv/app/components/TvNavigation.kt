@@ -56,17 +56,20 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
         val tabFocus = LocalTvTabFocus.current
         val initial = tabFocus?.tab ?: remember { FocusRequester() }
         val onARail = destinations.any { it.screen == selected }
+        val corner = LocalTvCorner.current
         Box(Modifier.fillMaxWidth().height(132.dp * scale).background(Scrim.tvTopBar))
         // Up from the page lands on the selected rail: Compose's 2D search would pick the left-most icon instead.
         Box(Modifier.fillMaxWidth().heightIn(min = 132.dp * scale).focusProperties {
             onEnter = {
                 when (requestedFocusDirection) {
                     FocusDirection.Right -> cancelFocusChange()
-                    FocusDirection.Up -> if (onARail) initial.requestPlacedFocus()
+                    FocusDirection.Up -> if (corner?.enter() != true && onARail) initial.requestPlacedFocus()
                     else -> Unit
                 }
             }
-        }.focusGroup()) {
+            onExit = { if (requestedFocusDirection == FocusDirection.Down) corner?.enter() }
+        }.onFocusChanged { tabFocus?.headerFocused = it.hasFocus }.focusGroup()) {
+        DisposableEffect(tabFocus) { onDispose { tabFocus?.headerFocused = false } }
         LaunchedEffect(selected) {
             val restoring = tabFocus?.restoring?.also { tabFocus.restoring = null }
             if (selected in listOf(Screen.Movies, Screen.Series, Screen.Anime, Screen.Live, Screen.Calendar, Screen.Library, Screen.History) &&
@@ -103,7 +106,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
         }
         // One focus target per item, chained left/right: Compose's 2D search would otherwise drop from the nav into a card below.
         val navFocus = remember(destinations.size) { List(destinations.size + 1) { androidx.compose.ui.focus.FocusRequester() } }
-        // The outage banner floats above the rail and never takes focus; Up is how the D-pad reaches its Retry.
+        // The outage banner sits above the rail and never takes focus; Up is how the D-pad reaches its Retry.
         val banner = LocalTvBannerFocus.current
         val topStop = banner?.requester ?: androidx.compose.ui.focus.FocusRequester.Cancel
         var bannerHadFocus by remember { mutableStateOf(false) }
@@ -113,6 +116,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
             } else snapshotFlow { banner.focused.value }.collect { bannerHadFocus = it }
         }
         val profileFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        val firstAction = remember { androidx.compose.ui.focus.FocusRequester() }
         val scrolls = rowWidth > rowAvailable
         val scrollState = rememberScrollState()
         val ringRoom = tvRingReach(scale)
@@ -152,9 +156,11 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
                 if (profile != null) ProfileAvatar(profile, TvBarAvatar * scale, TvBarAvatar * scale / 2)
                 else Icon(Lucide.UserRound, null, Modifier.size(glyph), tint = tint)
             }) { menu = true }
-            InputMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Switch profile") }, onClick = { menu = false; navigate(Screen.Profiles) })
-                DropdownMenuItem(text = { Text("Settings") }, onClick = { menu = false; navigate(Screen.Settings) })
+            val close = { menu = false; runCatching { profileFocus.requestFocus() } }
+            PopoverMenu(menu, { close() }, paneTitle = "Profile menu", scale = scale, television = true) {
+                profileMenuActions.forEachIndexed { index, action ->
+                    PopoverMenuItem(action.label, action.icon, requester = firstAction.takeIf { index == 0 }) { close(); navigate(action.destination) }
+                }
             }
         }
         }
@@ -178,6 +184,7 @@ private fun Modifier.edgeFade(state: ScrollState, width: Dp): Modifier =
             topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn)
     }
 private val TvBarNameMax = 240.dp
+private val TvBarLinePadding = 8.dp
 
 @Composable
 private fun TvBarItem(label: String, scale: Float, modifier: Modifier, selected: Boolean = false, description: String? = null,
@@ -194,7 +201,7 @@ private fun TvBarItem(label: String, scale: Float, modifier: Modifier, selected:
     }
     Box(modifier.then(if (selected) Modifier.width(IntrinsicSize.Max) else Modifier).heightIn(min = 56.dp * scale)
         .bringIntoViewRequester(inView).onSizeChanged { size = it }
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusLook { focused = it }
         .background(if (focused) Palette.raised else Color.Transparent, shape)
         .tvFocusOutline(focused, 8.dp * scale, scale, width = 3.dp)
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -203,10 +210,11 @@ private fun TvBarItem(label: String, scale: Float, modifier: Modifier, selected:
         .padding(horizontal = 18.dp * scale), contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TvBarLeadingGap * scale)) {
             leading?.invoke(color)
-            if (labelMax.isSpecified) Text(label, Modifier.widthIn(max = labelMax).readsInFull(focused), color = color,
+            val line = Modifier.padding(vertical = TvBarLinePadding * scale)
+            if (labelMax.isSpecified) Text(label, line.widthIn(max = labelMax).readsInFull(focused), color = color,
                 fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            else Text(label, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, color = color,
+            else Text(label, line, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, color = color,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
         }
         if (selected) Box(Modifier.align(Alignment.BottomCenter).offset(y = (-4).dp * scale)

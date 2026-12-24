@@ -42,7 +42,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val deviceLink by controller.deviceLink.collectAsState()
     val devicePlayback = rememberDevicePlaybackState()
     val watchOnTvState = LocalWatchOnTv.current ?: rememberWatchOnTvState()
-    val leave = { if (state.localMode) controller.leaveLocal() else controller.signOut() }
+    val leave = { if (state.localMode) controller.changeServer() else controller.signOut() }
     val remote = controller.connection.takeUnless { state.localMode }
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val accountScope = rememberCoroutineScope()
@@ -229,7 +229,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile, saveRow)
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
-            controller::refreshAccountDevices, deviceCommands, compact, if (compact) back else null,
+            controller::refreshAccountDevices, deviceCommands, compact, back,
             retryable = state.devicesRetryable) }) else null,
         addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
@@ -243,7 +243,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         setTrackingConsent = if (!state.localMode) controller::setAddonTrackingConsent else null,
         retryTrackingConsent = { addonId -> controller.retryMutation(addonTrackingTarget(addonId)) },
         stremioImport = if (stremioImportAvailable(state, television, desktop)) ({ compact, back, manageAddons ->
-            StremioImportRoute(state, controller, compact, if (compact) back else null, manageAddons) }) else null,
+            StremioImportRoute(state, controller, compact, back, manageAddons) }) else null,
         serverAddress = controller.connection?.accountDashboardUrl,
         tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let {
             TvAccountInfo(it.name, it.username, it.role, security = it.security,
@@ -286,7 +286,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         watchOnTvValue = watchOnTvValue(watchOnTvState.value),
         watchOnTvSettings = { compact, back -> WatchOnTvSettings(watchOnTvState, compact, back) },
         vodMatches = if (remote != null) ({ pageCompact -> VodMatchesRoute(state, controller, pageCompact) }) else null,
-        tvVodMatches = if (remote != null) ({ first, sidebar, scale -> TvVodMatchesRoute(state, controller, scale, first, sidebar) }) else null)
+        tvVodMatches = if (remote != null) ({ first, sidebar, scale -> TvVodMatchesRoute(state, controller, scale, first, sidebar) }) else null,
+        changeServer = controller::changeServer.takeIf { !browser && !state.localMode && (remote != null || state.offlineSession) })
     }
     }
 }

@@ -32,6 +32,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
     code: SignInCodeChallenge? = null,
     errorCode: String? = null,
     passkey: NativePasskeySignIn? = null,
+    kept: ServerReturn? = null,
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
@@ -42,8 +43,8 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
     var serverFor by remember { mutableStateOf<SignInMethod?>(null) }
     val passkeyFromChoice = { if (server.isBlank()) serverFor = SignInMethod.Passkey else passkey?.signIn?.invoke(server) }
     val back = { if (code != null) code.cancel() else step = SignInStep.Choice }
-    DisposableEffect(step, code != null) {
-        backChanged(if (step == SignInStep.Choice && code == null) null else back)
+    DisposableEffect(step, code != null, kept) {
+        backChanged(if (step == SignInStep.Choice && code == null) kept?.back else back)
         onDispose { backChanged(null) }
     }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).pageBottomClearance().padding(horizontal = 16.dp)) {
@@ -52,9 +53,9 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
         when (step) {
             SignInStep.Choice -> {
                 Spacer(Modifier.height(12.dp))
-                Text("Sign in to VIPTV", color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Text(if (kept != null) ANOTHER_SERVER_HEADING else "Sign in to VIPTV", color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
-                Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 15.sp, lineHeight = 22.sp)
+                Text(kept?.message ?: "Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 15.sp, lineHeight = 22.sp)
                 shownError?.let {
                     Spacer(Modifier.height(12.dp))
                     Text(it, color = Palette.danger, fontSize = 15.sp, lineHeight = 20.sp)
@@ -68,12 +69,14 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 if (passkey != null) MobileSignInChoice(SignInMethod.Passkey, passkey.label, waiting = passkey.waiting) { passkeyFromChoice() }
                 MobileSignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
                 MobileSignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
-                MobileSignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
+                if (kept?.createAccount != false) MobileSignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
                     if (server.isBlank()) serverFor = SignInMethod.Account
                     else if (registerNative != null) step = SignInStep.Account
                     else runCatching { openRegister(server) }
                 }
                 if (local != null) MobileSignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", activate = local)
+                if (kept != null) MobileSignInChoice(SignInMethod.Return, kept.label, activate = kept.back)
+                EntryUpdate(Modifier.padding(top = 8.dp))
             }
             SignInStep.Password -> if (code != null) {
                 Spacer(Modifier.height(16.dp))

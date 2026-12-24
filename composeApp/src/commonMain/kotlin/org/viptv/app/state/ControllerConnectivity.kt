@@ -16,6 +16,7 @@ internal const val OFFLINE_PAGE_NO_NETWORK = "You're offline"
 internal const val OFFLINE_PAGE_NO_SERVER = "Can't reach your server"
 internal const val OFFLINE_PAGE_MESSAGE = "This page needs your server. Your downloads still play."
 internal const val OFFLINE_RETRY = "Retry"
+const val CHANGE_SERVER = "Change server"
 internal const val OFFLINE_CHECKING = "Checking…"
 
 fun offlineMessage(cause: OfflineCause, downloads: Boolean = true): String = when (cause) {

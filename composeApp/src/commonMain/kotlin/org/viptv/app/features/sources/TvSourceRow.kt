@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
@@ -84,7 +85,7 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusProperties { if (up != null) this.up = up }
-            .onFocusChanged { if (focused != it.isFocused) focused = it.isFocused; if (it.isFocused) focusedSource(source.id) }
+            .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) focusedSource(source.id) }
             .tvHold(enabled = menu != null && enabled) { menuOpen = true }
             .pointerClickable(interaction, indication = null, enabled = enabled, onClick = { choose(source) })) {
             header?.let { SourceGroupHeader(it, (22 * scale).sp, Modifier.padding(start = 4.dp * scale, top = 14.dp * scale, bottom = 12.dp * scale), measured = headerMeasured) }

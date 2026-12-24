@@ -77,8 +77,8 @@ internal fun BoxScope.TvSlateNotice(provider: String?, scale: Float, configure: 
         Text(SLATE_NOTICE_TITLE, color = Palette.text, fontSize = (26 * scale).sp, lineHeight = (34 * scale).sp)
         Text(slateNoticeDetail(provider), color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.padding(top = 12.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
-            verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.padding(top = 12.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
+            verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             if (configure != null) TvAction(Modifier.heightIn(min = 64.dp * scale), scale, requester = configureRequester,
                 activate = configure, contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) { ink ->
                 Text("Configure source", color = ink, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)

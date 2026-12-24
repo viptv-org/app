@@ -42,10 +42,10 @@ internal fun TvWelcome(scale: Float, signIn: () -> Unit, local: (() -> Unit)?, e
         Text("Your shows, channels and progress. All in one place.", color = Palette.text, fontSize = (34 * scale).sp, lineHeight = (42 * scale).sp)
         Spacer(Modifier.height(68.dp * scale))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp * scale, Alignment.CenterHorizontally)) {
-            TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = if (retry == null) first else null, activate = signIn) {
+            TvAction(Modifier.widthIn(min = 360.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = if (retry == null) first else null, activate = signIn) {
                 Text("Sign in", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }
-            if (local != null) TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale), scale, activate = local) {
+            if (local != null) TvAction(Modifier.widthIn(min = 360.dp * scale).heightIn(min = 72.dp * scale), scale, activate = local) {
                 Text("Use without an account", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -55,8 +55,8 @@ internal fun TvWelcome(scale: Float, signIn: () -> Unit, local: (() -> Unit)?, e
             error?.let { message -> Text(message, color = Palette.danger, fontSize = (26 * scale).sp, lineHeight = (36 * scale).sp,
                 textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
-        Box(Modifier.fillMaxWidth().heightIn(min = 108.dp * scale), contentAlignment = Alignment.TopCenter) {
-            if (retry != null) TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = first, activate = retry) {
+        TvEntryActions(scale, Modifier.fillMaxWidth().heightIn(min = 108.dp * scale)) {
+            if (retry != null) TvAction(Modifier.widthIn(min = 360.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = first, activate = retry) {
                 Text("Try again", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }

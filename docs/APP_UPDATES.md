@@ -1,8 +1,9 @@
 # App updates
 
 The Android app (phone, tablet, Android TV, Fire TV) and the desktop app
-(Linux, Windows, macOS) update themselves from the server they are signed in
-to (app#64). A check fetches only `update.json`. A newer build raises
+(Linux, Windows, macOS) update themselves from their server, or from the address
+built into the app when the server gives no feed ([Which feed](#which-feed)). A
+check fetches only `update.json`. A newer build raises
 **Update available** with its size; nothing downloads until the viewer chooses
 **Update**. The download then shows its progress, is verified, and is handed to
 the platform's installer. On Android 12 and newer, once VIPTV is its own
@@ -114,15 +115,45 @@ GET <server origin>/updates/android/update.json
 - `min_supported_version_code` (optional): an installed build below it treats
   the update as required. The prompt says the version is no longer supported,
   and **Later** only hides it until the next return to the app.
-- The origin is the server the app is signed in to (`<server origin>`; for
-  now the KMP dev instance), so a future production server works unchanged.
-  In local mode there is no feed.
-- `-Pviptv.updateFeed=<url>` replaces the address at build time, e.g. a GitHub
-  Releases `latest/download/update.json` if the repository goes public, or a
-  loopback test feed. It must be `https`, or `http` on `127.0.0.1`/`localhost`.
 - A 404, or an HTML page (the backend serves the web app for unknown paths),
-  means the server publishes no updates. About then says so; nothing else
-  happens.
+  means that address publishes no updates.
+
+### Which feed
+
+`BuildFeeds.withServer` is the one place that decides the order, on Android and
+desktop:
+
+1. **The server's feed.** `ApplicationController.updateServerOrigin()` is the
+   server of the session, or without a session the one the viewer last tried:
+   the saved server a start could not reach, an expired session's server, or the
+   address of the last sign-in, pairing code included. **Change server** keeps the
+   old server's until another one is tried, and going back restores it. Signing
+   out, deleting the account and local mode forget it.
+2. **The address built into the app**, `-Pviptv.updateFallback=<url>`. It is asked
+   only when the server's feed is unreachable, missing or invalid, or there is no
+   server. A build without the property has only the server's feed.
+
+`-Pviptv.updateFeed=<url>` replaces the server's feed, e.g. with a loopback test
+feed. Both must be `https`, or `http` on `127.0.0.1`/`localhost`. Neither address
+is in this repository: whoever builds passes it.
+
+The built-in address must serve builds signed with the key of the build it goes
+into, or Android refuses them. Development builds and release builds use
+different keys, so each needs its own address. Desktop builds carry no such key:
+a desktop app installs what the feed of its server or its built-in address names.
+
+- A failed download asks the feeds again before each retry, and goes on from
+  another address that has the same or a newer version. When the retries run out,
+  or the file is damaged, that address is given up for this download.
+- An offered, downloading or downloaded update stays when another address
+  answers. Only the address it came from can take it back; another one can only
+  replace it with a newer build. It goes as soon as its address is no longer one
+  of the two, so a server the viewer left never installs anything.
+- `download.json` beside the file names the version and address of a finished
+  download, so a restart without a network still offers it.
+- While a start restores the session the feeds are unknown: nothing is checked and
+  nothing is deleted. An offline start opens Downloads first and reads the saved
+  server after that; learning it deletes nothing.
 
 ## What the server must serve
 
@@ -204,40 +235,46 @@ invocation. The key is never stored under `~/.android` or in build caches.
 Keep a private backup of the release keystore and retain it for future releases.
 A replacement key cannot update installations signed with this key.
 
-## Moving to GitHub Releases
+## GitHub Releases
 
-The feed format and `-Pviptv.updateFeed` already allow a GitHub Releases feed
-(`https://github.com/viptv-org/app/releases/latest/download/update.json`, whose
-`url` is the release asset's absolute download address). Delivery requires:
+`.github/workflows/release-feed.yml` runs when a release is published, a
+pre-release included. `scripts/ci/publish-release-feeds.sh` writes one feed per
+build in the release and uploads them to the release tagged `update-feed`, which
+holds nothing else, so their addresses never change:
 
-1. **Signing secrets.** The four repository secrets above must contain the
-   persistent release keystore and credentials. CI refuses missing credentials
-   or a certificate that differs from the pinned release identity.
-2. **Private build dependency.** Every Android build compiles the torrent
-   runtime from `viptv-org/playback-gateway` (`TORRENT_RUNTIME_REF`,
-   `tools/build_torrent_runtime.py`), which is private. CI needs read access
-   to it (a deploy key or token secret) or a published prebuilt runtime. The
-   alternative, `-Pviptv.torrentRuntime=false`, ships a build without native
-   torrents.
-3. **Private repositories.** While `viptv-org/app` is private, release assets
-   need authentication to download, which the app cannot provide, and Actions
-   minutes are capped. The repository has to be public (or the assets hosted
-   elsewhere) before devices can use such a feed.
+```
+<repository>/releases/download/update-feed/update-android.json
+<repository>/releases/download/update-feed/update-<slug>.json
+```
 
-Once these are solved: build the release in CI, run
-`tools/publish_android_update.py` with `--base-url` set to the release's
-download address and its `--split` arguments for the split APKs, attach the
-APKs and `update.json` to the release, and build the app with
-`-Pviptv.updateFeed` pointing at `latest/download/update.json`.
+`releases/latest/download/` skips pre-releases, so it can't be that address.
+
+- `tools/release_update_feeds.py` checks every file before anything is
+  published. An APK needs the pinned release key and the version of the
+  release's tag. The deb carries that version in its launcher options, the msi
+  and the dmg in their file names. A build that fails stops the run, and the
+  published feeds stay as they were.
+- The release needs a universal APK; single-ABI APKs next to it go into `apks`.
+  Installers are named by system: `linux-amd64`, `windows-x64`, `macos-arm64`,
+  `macos-x64`. Files of other clients are ignored.
+- An older release never replaces a newer feed, and a build that is missing from
+  a release keeps the feed it had.
+- Assets added after publishing need a manual run of the workflow with the
+  release's tag.
+- Keep the release the feeds name: they point at its files.
+
+`android-release.yml` and `platform-builds.yml` pass these addresses to their
+builds as `-Pviptv.updateFallback`. They serve builds with the release key only,
+so a build signed with another key needs another address.
 
 ## When the app checks
 
-- With a server, at every start, at once: that brings a downloaded build back
+- With a feed, at every start, at once: that brings a downloaded build back
   after a restart.
 - On every return to the running app once 10 minutes have passed since the last
   check; while it stays open and when the player closes, at most once an hour;
   when the server changes, at once. Never while the player is open. **Check for
-  updates** in Settings skips both limits.
+  updates** skips both limits.
 - Not while the Updating screen is up (`Installing`, `NeedsSetting`): that install
   keeps its file and its screen. `AppUpdater.maybeCheck` is the one place that
   decides it. A check that came due, a changed server and an answer that arrives
@@ -249,6 +286,8 @@ APKs and `update.json` to the release, and build the app with
 - A quiet check that fails keeps an update that is offered, downloading or
   downloaded.
 - No check downloads an APK, the hourly and return checks included.
+- A check that got no answer says **You're offline. Connect to the internet to
+  check for updates.** when Android has no network, else that the check failed.
 - The return-to-app check runs from the app's shared foreground hook
   (`ApplicationController.foregroundObserver`), which `MainActivity` installs
   on its own lifecycle: on each activity start, right after
@@ -256,8 +295,8 @@ APKs and `update.json` to the release, and build the app with
 
 ## Download
 
-Only after the viewer chooses **Update** (prompt, About, or the server's
-**Update required** notice).
+Only after the viewer chooses **Update** (prompt, About, the sign-in or startup
+screen, or the server's **Update required** notice).
 
 - Into app-private storage (`filesDir/updates`), as
   `viptv-<versionCode>-<sha prefix>.apk`, with a `.part` file while it runs.
@@ -269,9 +308,9 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
 - The download pauses while the player is open and continues when it closes.
 - Only a file whose size and SHA-256 match the feed is installed. A mismatch
   deletes it. The file is verified again right before installing.
-- Other versions' files are deleted when a new version is found, and all
-  files once the installed build is current or the server changes. The server
-  is unknown while a start restores the session; learning it keeps the files.
+- Other versions' files are deleted when a new version is found, and all files
+  once the installed build is current or their address is gone
+  ([Which feed](#which-feed)).
 
 ## Prompt and install
 
@@ -280,23 +319,29 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
 | A newer build is offered (`Available`) | **Update available** (**Update required** below `min_supported_version_code`) | `VIPTV {version} is available. The download is {size}.` | **Update** · **Later** |
 | Downloading after **Update** | **Downloading update** | `VIPTV {version}`, a progress bar, `{done} of {size}` and the percent | **Cancel** · **Hide** |
 | Download failed or damaged | **Couldn't download the update** | the failure line | **Try again** · **Later** |
-| Downloaded while hidden, or found already downloaded | **Update ready** | `VIPTV {version} is ready to install.` | **Install** · **Later** |
+| Downloaded while hidden or while the page was in use, or found already downloaded | **Update ready** | `VIPTV {version} is ready to install.` | **Install** · **Later** |
 | Android rejected the install | **Couldn't update VIPTV** | `Android didn't install the update.` | **Try again** · **Later** |
 
 - **Phone and tablet:** a banner at the bottom; it does not block the page.
+  `AppWithUpdates` puts one `KeyboardFocusVisibilityRoot` around the page and the
+  cards: without it a card's own `ViptvTheme` adds a full-screen one that takes
+  every touch.
   **TV:** a D-pad card in the top-right corner; the primary button takes focus
   after a short delay the first time the card appears, so a press meant for the
   page cannot start anything. Back is **Later**, or **Hide** while downloading.
 - **Update** shows the download in the same frame. When it finishes the install
-  starts at once, unless the viewer chose **Hide** (the prompt comes back as
-  **Update ready**) or the player is open.
+  starts at once, unless the viewer chose **Hide**, the player is open, or the
+  page is in use (`PageInUse`): a dialog, sheet, menu, focusable popup or
+  full-screen cover is open, or a text field has the focus. Then the prompt comes
+  back as **Update ready** and nothing installs until **Install**.
 - **Hide** closes the prompt and the download continues; About shows its
   progress. **Cancel** stops it, keeps the partial file for a later resume and
   puts that version off like **Later**.
 - **Later** downloads nothing and hides the prompt for that version until the
   app restarts. A newer build asks again; a required update asks again on
   every return.
-- Never over the player or the sign-in screens.
+- Never over the player. On the sign-in and startup screens only once the viewer
+  asked for the update there.
 - **Install** checks Android's "Install unknown apps" permission for VIPTV.
   Without it the Updating screen explains it and **Open settings** opens that
   screen. Where the screen does not exist (some Fire TV models), it gives the
@@ -313,6 +358,17 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
   VIPTV was in the background; a new Install starts a fresh session. Android
   itself refuses a lower `versionCode` and a different signing key. The app
   never offers the same or a lower `version_code`.
+
+## Sign-in and startup screens
+
+The first sign-in step, and the startup screen once it shows why it is stuck,
+have the same action as About: **Check for updates**, **Download update**,
+**Cancel download** or **Install update** (`features/entry/EntryUpdate.kt`).
+Phone, tablet and desktop show it under the other choices, TV in the row of
+buttons, or beside the choices when **Change server** opened them. A line under it says what the check found. It stays empty until the
+viewer checks or an update waits, and the prompt opens only after a press here.
+**Update** on the server's **Update required** notice answers in the notice
+alone. Without any feed address the action is hidden.
 
 ## Updating screen (app#139)
 
@@ -364,8 +420,8 @@ Both steps are one status, `NeedsSetting`, with one way to notice the answer:
   app over the panel.
 - Android 11 kills VIPTV when the install setting changes. `leftFront()` saves the
   waiting install (`left_install`, written with `commit()`) and `returnedToFront()`
-  clears it. The next start takes the record once: with the setting on, the same
-  server, no open player and at most 10 minutes gone, it puts the step back and
+  clears it. The next start takes the record once: with the setting on, its feed
+  still one of the app's, no open player and at most 10 minutes gone, it puts the step back and
   continues from the file on disk; otherwise it checks and offers the update.
 
 ## After the update
@@ -422,12 +478,17 @@ A server answers `409 client_update_required` when the app is too old for its
 catalog and playback APIs. That answer raises its own notice, separate from the
 feed: **Update required**, **Update VIPTV to use this server's current catalog
 and playback APIs.**, **Update** · **Not now**. It appears on every screen but
-the player, sign-in included, because a stale client often cannot get past the
-sign-in screen at all.
+the player, startup and sign-in included, because a stale client often cannot
+get past them at all.
 
 **Update** opens the in-app updater: `AppUpdater.updateNow()` installs the build
-it already downloaded, or checks the feed when it has none. A platform with no
-in-app delivery path offers **Not now** alone, and the web, which the server
+it already downloaded, or checks the feeds when it has none, going on to the
+built-in address when the server's own feed has nothing newer. The notice stays
+open for that check: it says **Checking for updates…**, why the check failed, or
+**No newer version of VIPTV is available yet. Try again later.**, with **Try
+again**. It goes when the download or the install takes over
+(`updates/ServerUpdateRequired.kt`). **Not now** during the check downloads
+nothing. A platform with no in-app delivery path offers **Not now** alone, and the web, which the server
 itself serves, reloads the page instead (`updates/AppUpdateReload.kt`).
 **Not now** hides the notice until the server refuses the build again.
 
@@ -460,7 +521,9 @@ policy, `AppUpdater` state machine, prompt) and
 `composeApp/src/androidMain/kotlin/org/viptv/app/updates/AndroidAppUpdatePlatform.kt`.
 The tests (desktopTest): `AppUpdateFeedTest` (the feed, the ABI map and
 the ABI choice), `AppUpdatePolicyTest`
-(check limits, retries, prompt rules), `AppUpdaterTest` (the state machine) and
+(check limits, retries, prompt rules), `AppUpdaterTest` (the state machine),
+`UpdateFeedFallbackTest` (the two addresses), `UpdateServerTest` (which server's
+feed), `EntryUpdateTest` (sign-in, startup and **Update required**) and
 `AppUpdateUiTest` (the real composition: banner, TV card, Updating screen,
 About row). `ServerUpdateRequiredTest` covers the notice a
 `client_update_required` answer raises. The Robolectric tests
@@ -478,7 +541,8 @@ The desktop app runs the same `AppUpdater` (prompt, About row, check limits,
 download, verification, the Updating screen) through
 `desktopMain/updates/DesktopAppUpdatePlatform.kt`. The build writes its
 version into the packaged launcher's options (`-Dviptv.version.code`,
-`-Dviptv.version.name`, and `-Dviptv.update.feed` from `-Pviptv.updateFeed`).
+`-Dviptv.version.name`, `-Dviptv.update.feed` from `-Pviptv.updateFeed` and
+`-Dviptv.update.fallback` from `-Pviptv.updateFallback`).
 A run without a packaged launcher (`./gradlew run`, tests) or from a location
 it cannot update has no updater and no About row.
 
@@ -489,7 +553,9 @@ GET <server origin>/updates/desktop/<slug>/update.json
 ```
 
 The Android schema plus a required `kind`, which must match how this copy is
-installed; another kind reads as invalid update information.
+installed; another kind reads as invalid update information. One build can be
+installed in more than one way, so `{slug}` in `-Pviptv.updateFallback` stands for
+this copy's `<slug>`.
 
 | Install | Detected by | `<slug>` | `kind` | Artifact |
 |---|---|---|---|---|

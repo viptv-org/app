@@ -22,21 +22,46 @@ class DesktopAppUpdatePlatformTest {
 
     @AfterTest fun clean() { scope.cancel(); temp.toFile().deleteRecursively() }
 
-    private fun updates(layout: DesktopInstall.LinuxArchive, code: Long = 1300, feedOverride: String? = null,
+    private fun updates(layout: DesktopInstall.LinuxArchive, code: Long = 1300, feedOverride: String? = null, feedFallback: String? = null,
         system: DesktopSystem = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile())),
         refreshLegacyDesktopEntry: () -> Unit = {}): DesktopUpdates {
-        val build = DesktopBuild(code, "0.1.$code", feedOverride)
+        val build = DesktopBuild(code, "0.1.$code", feedOverride, feedFallback)
         val context = DesktopInstallContext(system, host, files, scope, code, "0.1.$code")
         val platform = DesktopAppUpdatePlatform(build, layout, files, desktopInstaller(layout, context, 10_000),
             refreshLegacyDesktopEntry = refreshLegacyDesktopEntry)
-        return DesktopUpdates(AppUpdater(platform, scope) { platform.feedUrl("https://viptv.example") }, platform)
+        return DesktopUpdates(AppUpdater(platform, scope) { platform.buildFeeds.withServer("https://viptv.example") }, platform)
     }
 
     @Test fun theFeedComesFromTheServersDesktopPathOrTheBuildsOverride() {
         val layout = installedArchiveLayout(temp.resolve("app"), 1300)
-        assertEquals("https://viptv.example/updates/desktop/linux-x64/update.json", updates(layout).platform.feedUrl("https://viptv.example/"))
-        assertNull(updates(layout).platform.feedUrl(null))
-        assertEquals("http://127.0.0.1:8765/u.json", updates(layout, feedOverride = "http://127.0.0.1:8765/u.json").platform.feedUrl(null))
+        fun urls(server: String?, override: String? = null) = updates(layout, feedOverride = override).platform.buildFeeds.withServer(server).urls
+        assertEquals(listOf("https://viptv.example/updates/desktop/linux-x64/update.json"), urls("https://viptv.example/"))
+        assertEquals(emptyList(), urls(null))
+        assertEquals(listOf("http://127.0.0.1:8765/u.json"), urls(null, override = "http://127.0.0.1:8765/u.json"))
+    }
+
+    @Test fun theBuildsAddressNamesThisPackageAndComesAfterTheServer() {
+        val feeds = updates(installedArchiveLayout(temp.resolve("app"), 1300), feedFallback = "https://releases.example/update-{slug}.json").platform.buildFeeds
+        val own = "https://releases.example/update-linux-x64.json"
+        assertEquals(listOf("https://viptv.example/updates/desktop/linux-x64/update.json", own), feeds.withServer("https://viptv.example").urls)
+        assertEquals(listOf(own), feeds.withServer(null).urls)
+    }
+
+    @Test fun theAddressOfADownloadSurvivesARestartUntilTheDownloadGoes() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        fun platform() = updates(layout).platform
+        val feed = parseUpdateFeed(feedJson(1301), "https://releases.example/latest/update.json")
+        assertNull(platform().savedDownload)
+        val saved = SavedDownload(feed, "https://releases.example/latest/update.json")
+        platform().savedDownload = saved
+        platform().deleteDownloads(keep = feed)
+        assertEquals(saved, platform().savedDownload)
+        val record = files.directory.resolve("updates/download.json")
+        record.writeText("{")
+        assertNull(platform().savedDownload, "An unreadable record is no download")
+        platform().savedDownload = saved
+        platform().deleteDownloads(keep = null)
+        assertNull(platform().savedDownload)
     }
 
     @Test fun aFeedForAnotherPackageKindIsRejected() = runBlocking {

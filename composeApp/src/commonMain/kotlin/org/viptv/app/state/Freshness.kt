@@ -8,6 +8,10 @@ import kotlin.time.TimeSource
 
 typealias Revisions = Map<String, String>
 
+private val MOVES_NO_TITLE = setOf("library", "preferences", "profiles")
+
+private fun Revisions.listingRules(): Revisions = this - MOVES_NO_TITLE
+
 class Freshness(internal val time: TimeSource = TimeSource.Monotonic, private val idleAfter: Duration = IDLE) {
     private var foreground = true
     private var supported = true
@@ -16,6 +20,7 @@ class Freshness(internal val time: TimeSource = TimeSource.Monotonic, private va
     private var builtAt: TimeMark? = null
     private var lastInput = time.markNow()
     private var baseline: Revisions? = null
+    private var homeWhole = true
 
     fun foreground(value: Boolean) { foreground = value; if (!value) requested = null }
     fun active() = foreground
@@ -29,10 +34,13 @@ class Freshness(internal val time: TimeSource = TimeSource.Monotonic, private va
         revisions?.let(::adopt)
     }
     fun adopt(revisions: Revisions) { baseline = revisions }
+    fun homeRead(whole: Boolean) { homeWhole = whole }
     fun knownRevisions(): Revisions? = baseline
+    // The server answers with Home only when the app does not name the configuration it holds.
+    fun heldRevisions(): Revisions? = if (homeWhole) baseline else baseline?.minus("configuration")
 
     fun reset() {
-        supported = true; requested = null; finished = null; builtAt = null; baseline = null
+        supported = true; requested = null; finished = null; builtAt = null; baseline = null; homeWhole = true
         lastInput = time.markNow()
     }
 
@@ -42,10 +50,12 @@ class Freshness(internal val time: TimeSource = TimeSource.Monotonic, private va
         return since >= if (polling) POLL else EVENT_GAP
     }
 
-    fun changed(observed: Revisions): Boolean = baseline != observed
+    fun changed(observed: Revisions): Boolean = !homeWhole || baseline != observed
     fun libraryChanged(observed: Revisions): Boolean = moved(observed, "library")
     fun addonsChanged(observed: Revisions): Boolean = moved(observed, "addons")
     fun configurationChanged(observed: Revisions): Boolean = moved(observed, "configuration")
+    fun listingRules(): Revisions? = baseline?.listingRules()
+    fun titlesStay(observed: Revisions?): Boolean = baseline != null && observed?.listingRules() == listingRules()
     private fun moved(observed: Revisions, token: String) = baseline?.let { it[token] != observed[token] } ?: true
 
     fun homeStale(): Boolean = builtAt?.let { it.elapsedNow() >= HOME_MAX_AGE } ?: false

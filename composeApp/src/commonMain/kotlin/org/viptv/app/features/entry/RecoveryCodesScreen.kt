@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
@@ -31,6 +30,7 @@ import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.Brand
 import org.viptv.app.components.FileSaveAction
 import org.viptv.app.components.SAVE_AS_FILE_LABEL
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberRecoveryCodeSave
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusScroll
@@ -48,10 +48,10 @@ internal const val NEW_ACCOUNT_RECOVERY = "You need this code to get back into y
 
 @Composable
 internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String?, proceed: () -> Unit, signIn: () -> Unit,
-    television: Boolean = false, server: String? = null) {
+    television: Boolean = false, server: String? = null, signInLabel: String = "Return to sign in") {
     SecureWindow(readable = true)
-    var saved by remember(kit) { mutableStateOf(false) }
-    if (television) { TvRecoveryCodes(kit, busy, error, saved, { saved = it }, proceed, signIn); return }
+    var saved by remember(kit) { mutableStateOf(error != null) }
+    if (television) { TvRecoveryCodes(kit, busy, error, saved, { saved = it }, proceed, signIn, signInLabel); return }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Brand()
@@ -83,7 +83,7 @@ internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String
             Button(proceed, enabled = saved && kit != null && !busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Text(if (error == null) "Continue" else "Retry sign-in")
             }
-            if (error != null) TextButton(signIn, enabled = saved && !busy, modifier = Modifier.fillMaxWidth()) { Text("Return to sign in") }
+            if (error != null) TextButton(signIn, enabled = saved && !busy, modifier = Modifier.fillMaxWidth()) { Text(signInLabel) }
         }
     }
 }
@@ -91,7 +91,7 @@ internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String
 
 @Composable
 private fun TvRecoveryCodes(kit: RecoveryKit?, busy: Boolean, error: String?, saved: Boolean,
-    setSaved: (Boolean) -> Unit, proceed: () -> Unit, signIn: () -> Unit) {
+    setSaved: (Boolean) -> Unit, proceed: () -> Unit, signIn: () -> Unit, signInLabel: String) {
     val checkFocus = remember { FocusRequester() }
     val continueFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -130,7 +130,7 @@ private fun TvRecoveryCodes(kit: RecoveryKit?, busy: Boolean, error: String?, sa
                         if (error != null) TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 300.dp * scale).focusProperties { up = checkFocus },
                             scale, enabled = saved && !busy, keepFocus = true, contentPadding = PaddingValues(horizontal = 32.dp * scale, vertical = 14.dp * scale),
                             activate = signIn) { tint ->
-                            Text("Return to sign in", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
+                            Text(signInLabel, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -148,7 +148,7 @@ private fun TvRecoveryCheckbox(checked: Boolean, enabled: Boolean, scale: Float,
     val ink = if (focused && enabled) Palette.background else Palette.text
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).focusRequester(requester)
         .focusProperties { down?.let { this.down = it } }
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusLook { focused = it }
         .tvFocusOutline(focused && enabled, radius, scale)
         .clip(shape)
         .background(if (focused && enabled) Palette.text else Color.White.copy(alpha = .08f))

@@ -52,6 +52,7 @@ internal fun DesktopSignIn(
     code: SignInCodeChallenge? = null,
     errorCode: String? = null,
     passkey: NativePasskeySignIn? = null,
+    kept: ServerReturn? = null,
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
@@ -62,8 +63,8 @@ internal fun DesktopSignIn(
     var serverFor by remember { mutableStateOf<SignInMethod?>(null) }
     val passkeyFromChoice = { if (server.isBlank()) serverFor = SignInMethod.Passkey else passkey?.signIn?.invoke(server) }
     val back = { if (code != null) code.cancel() else step = SignInStep.Choice }
-    DisposableEffect(step, code != null) {
-        backChanged(if (step == SignInStep.Choice && code == null) null else back)
+    DisposableEffect(step, code != null, kept) {
+        backChanged(if (step == SignInStep.Choice && code == null) kept?.back else back)
         onDispose { backChanged(null) }
     }
     Box(Modifier.fillMaxSize()) {
@@ -79,9 +80,9 @@ internal fun DesktopSignIn(
                         SignInStep.Choice -> SignInPanel(480.dp) {
                             SignInBrand()
                             Spacer(Modifier.height(16.dp))
-                            Text("Sign in to VIPTV", color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Text(if (kept != null) ANOTHER_SERVER_HEADING else "Sign in to VIPTV", color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(9.dp))
-                            Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 14.sp)
+                            Text(kept?.message ?: "Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 14.sp)
                             shownError?.let {
                                 Spacer(Modifier.height(12.dp))
                                 Text(it, color = Palette.danger, fontSize = 14.sp, lineHeight = 20.sp)
@@ -92,12 +93,14 @@ internal fun DesktopSignIn(
                             if (passkey != null) SignInChoice(SignInMethod.Passkey, passkey.label, waiting = passkey.waiting) { passkeyFromChoice() }
                             SignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
                             SignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
-                            SignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
+                            if (kept?.createAccount != false) SignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
                                 if (server.isBlank()) serverFor = SignInMethod.Account
                                 else if (registerNative != null) step = SignInStep.Account
                                 else runCatching { openRegister(server) }
                             }
-                            if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = true, activate = local)
+                            if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = kept == null, activate = local)
+                            if (kept != null) SignInChoice(SignInMethod.Return, kept.label, last = true, activate = kept.back)
+                            EntryUpdate(Modifier.padding(top = 12.dp))
                         }
                         SignInStep.Password -> if (code != null) SignInPanel(440.dp, verticalPadding = 24.dp) {
                             SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Desktop)

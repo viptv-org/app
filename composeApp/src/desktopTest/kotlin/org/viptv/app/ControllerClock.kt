@@ -24,7 +24,8 @@ internal class ControllerClock : AutoCloseable {
     private val dispatcher = StandardTestDispatcher()
     private val scheduler = dispatcher.scheduler
     private val readsAway = AtomicInteger()
-    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val crashes = RecordedList<Throwable>()
+    val scope = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, crash -> crashes += crash })
     val now: Duration get() = scheduler.currentTime.milliseconds
 
     fun <T> act(action: suspend () -> T): T {
@@ -64,6 +65,7 @@ internal class ControllerClock : AutoCloseable {
     override fun close() {
         scope.cancel()
         until(what = "the end of the controller's work") { scope.coroutineContext.job.isCompleted }
+        crashes.firstOrNull()?.let { throw AssertionError("A controller coroutine crashed during this test: $it", it) }
     }
 
     fun waitingFor(device: LocalConnection): LocalConnection = Proxy.newProxyInstance(
