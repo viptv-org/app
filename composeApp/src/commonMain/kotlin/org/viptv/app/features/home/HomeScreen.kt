@@ -50,7 +50,8 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent)
             }
             val hero = carousel.card
-            if (hero != null) item(key = "hero") {
+            // Without a content type that changes with the size, a resize draws the hero at its old size for one frame.
+            if (hero != null) item(key = "hero", contentType = maxWidth to maxHeight) {
                 Box(Modifier.fillMaxWidth()) {
                     if (!television && !tablet && !(compact && !desktopChrome)) hero.landscape?.let { HomeBackdrop(it) }
                     Box(Modifier.padding(start = if (television || tablet) 0.dp else gutter, end = if (television || tablet) 0.dp else gutter, top = if (television || tablet || browser) 0.dp else 12.dp)) {
