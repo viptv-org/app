@@ -89,6 +89,7 @@ internal fun BehindCovers(covers: ScreenCovers, television: Boolean = false, con
 
 @Composable
 internal fun CoversScreen() {
+    WindowInUse()
     val covers = LocalScreenCovers.current ?: return
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current

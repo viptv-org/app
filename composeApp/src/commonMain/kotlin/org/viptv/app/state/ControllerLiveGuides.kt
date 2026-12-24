@@ -121,8 +121,11 @@ private fun ApplicationController.fetchLiveGuides(wanted: List<String>) {
             try { liveGuideBatch(context).guides(context.profile, wanted) }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
-                if (ownsLiveGuide(context)) run { throw error }
-                return@launch
+                if (error is RemoteFailure && error.sessionExpired && context.device == null) {
+                    if (ownsLiveGuide(context)) expireSession(context.remote, null)
+                    return@launch
+                }
+                unanswered(wanted, emptyList())
             }
         } finally {
             liveGuideInFlight.removeAll(wanted.toSet())

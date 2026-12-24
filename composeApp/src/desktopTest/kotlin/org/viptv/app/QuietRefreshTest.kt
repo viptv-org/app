@@ -359,6 +359,8 @@ class QuietRefreshTest {
                     "/api/bootstrap" -> json(bootstrap(addonHome(7, 1, 3), moved))
                     "/api/profiles/12/integrations" -> json(integrationsJson(1, 3))
                     "/api/addons" -> json(addonsJson(1, 3))
+                    "/api/discovery-controls" -> json(discoveryControlsJson("movie", "series", "anime"))
+                    "/api/discover" -> json(Json.encodeToString(org.viptv.engine.wire.CatalogPage(listOf(card("b2")), complete = true)))
                     else -> error("Unexpected $path")
                 }
             }
@@ -371,7 +373,7 @@ class QuietRefreshTest {
                 assertEquals(setOf("addon:1", "addon:3"), now.enabledAddonIds)
                 assertEquals(listOf("continue", "addon:1", "addon:3"), now.home?.rows?.map { it.id }, "Home has the new add-on's row, not the removed one's")
                 assertEquals(screen, now.screen); assertFalse(now.busy); assertNull(now.error)
-                if (screen == Screen.Discover) assertEquals(browsed, now.browseCards, "The Browse page on display is not emptied")
+                if (screen == Screen.Discover) assertEquals(listOf("b2"), now.browseCards.map { it.identity.id }, "The Browse page on display reads its titles again")
                 else assertEquals(emptyList(), now.browseCards, "Browse loads the new add-ons on its next entry")
             }
         }
@@ -387,6 +389,8 @@ class QuietRefreshTest {
                     "/api/bootstrap" -> json(bootstrap(addonHome(7, 1), moved))
                     "/api/profiles/12/integrations" -> json(integrationsJson(1))
                     "/api/addons" -> json(addonsJson(1))
+                    "/api/discovery-controls" -> json(discoveryControlsJson("movie", "series", "anime"))
+                    "/api/discover" -> json(Json.encodeToString(org.viptv.engine.wire.CatalogPage(listOf(card("b2")), complete = true)))
                     else -> error("Unexpected $path")
                 }
             }
@@ -399,7 +403,7 @@ class QuietRefreshTest {
                 assertEquals(setOf("addon:1"), now.enabledAddonIds)
                 assertEquals(listOf("continue", "addon:1"), now.home?.rows?.map { it.id }, "Home drops the disabled add-on's row")
                 assertEquals(screen, now.screen); assertFalse(now.busy); assertNull(now.error)
-                if (screen == Screen.Discover) assertEquals(browsed, now.browseCards, "The Browse page on display is not emptied")
+                if (screen == Screen.Discover) assertEquals(listOf("b2"), now.browseCards.map { it.identity.id }, "The Browse page on display reads its titles again")
                 else assertEquals(emptyList(), now.browseCards, "Browse loads the remaining add-ons on its next entry")
             }
         }
@@ -470,19 +474,20 @@ class QuietRefreshTest {
     @Test fun aRefreshKeepsTheTailOfARowTheViewerPaged() {
         val paged = shown.copy(rows = shown.rows.map { if (it.id == "top") it.copy(cards = (1..6).map { n -> card("c$n") }, next_cursor = "6") else it })
         val fresh = home(7, listOf(card("new")), catalog = listOf(card("c0"), card("c1")))
-        val merged = requireNotNull(mergeHome(paged, fresh))
+        val merged = requireNotNull(mergeHome(paged, fresh, keepLoaded = true))
         val top = merged.rows.single { it.id == "top" }
         assertEquals(listOf("c0", "c1", "c2", "c3", "c4", "c5", "c6"), top.cards.map { it.identity.id })
         assertEquals("6", top.next_cursor)
         assertEquals(listOf("new"), merged.rows.first().cards.map { it.identity.id }, "Continue Watching takes the fresh row")
         val full = paged.copy(rows = paged.rows.map { if (it.id == "top") it.copy(cards = (1..60).map { n -> card("c$n") }, next_cursor = null) else it })
-        val kept = requireNotNull(mergeHome(full, fresh)).rows.single { it.id == "top" }
+        val kept = requireNotNull(mergeHome(full, fresh, keepLoaded = true)).rows.single { it.id == "top" }
         assertEquals(listOf("c0") + (1..60).map { "c$it" }, kept.cards.map { it.identity.id }, "no shown title leaves a full row")
         assertNull(kept.next_cursor)
-        val unpaged = requireNotNull(mergeHome(shown, fresh))
+        val unpaged = requireNotNull(mergeHome(shown, fresh, keepLoaded = true))
         assertEquals(fresh.rows, unpaged.rows)
         val otherProfile = fresh.copy(scope = fresh.scope.copy(profile_id = "13"))
-        assertSame(otherProfile, mergeHome(paged, otherProfile))
+        assertSame(otherProfile, mergeHome(paged, otherProfile, keepLoaded = true))
+        assertEquals(fresh.rows, mergeHome(paged, fresh, keepLoaded = false)?.rows, "a tail the server no longer vouches for goes")
     }
 
     private fun sparse() = card("c1").copy(title = "The End of Oak Street", subtitle = "2026 · Action")
@@ -496,15 +501,17 @@ class QuietRefreshTest {
 
     @Test fun aRebuildKeepsTheArtworkHomeIsAlreadyShowing() {
         val fresh = home(7, listOf(card("new")), catalog = listOf(sparse(), card("c2")))
-        val merged = requireNotNull(mergeHome(withArtwork, fresh))
-        assertEquals(billboard, merged.hero, "the hero keeps the artwork it is showing")
-        assertEquals(billboard, merged.featured.first(), "the carousel keeps the slide's artwork")
-        assertEquals(billboard, merged.rows.single { it.id == "top" }.cards.first(), "a row keeps the art it shows")
-        val reshuffled = requireNotNull(mergeHome(withArtwork, fresh.copy(hero = card("other"), featured = listOf(card("other")))))
-        assertEquals(card("other"), reshuffled.hero, "a rebuild that picks a different title still swaps the billboard")
-        val reArt = requireNotNull(mergeHome(withArtwork, fresh.copy(hero = sparse().copy(logo = "https://art.example/new-logo.png"))))
-        assertEquals("https://art.example/new-logo.png", reArt.hero?.logo, "art a rebuild does bring wins")
-        assertEquals("https://art.example/landscape.jpg", reArt.hero?.landscape, "art the rebuild lacks is kept")
+        for (keepLoaded in listOf(true, false)) {
+            val merged = requireNotNull(mergeHome(withArtwork, fresh, keepLoaded))
+            assertEquals(billboard, merged.hero, "the hero keeps the artwork it is showing")
+            assertEquals(billboard, merged.featured.first(), "the carousel keeps the slide's artwork")
+            assertEquals(billboard, merged.rows.single { it.id == "top" }.cards.first(), "a row keeps the art it shows")
+            val reshuffled = requireNotNull(mergeHome(withArtwork, fresh.copy(hero = card("other"), featured = listOf(card("other"))), keepLoaded))
+            assertEquals(card("other"), reshuffled.hero, "a rebuild that picks a different title still swaps the billboard")
+            val reArt = requireNotNull(mergeHome(withArtwork, fresh.copy(hero = sparse().copy(logo = "https://art.example/new-logo.png")), keepLoaded))
+            assertEquals("https://art.example/new-logo.png", reArt.hero?.logo, "art a rebuild does bring wins")
+            assertEquals("https://art.example/landscape.jpg", reArt.hero?.landscape, "art the rebuild lacks is kept")
+        }
     }
 
     @Test fun aQuietRebuildNeverBlanksTheBillboard() = runBlocking<Unit> {

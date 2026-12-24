@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,7 @@ import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.*
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.UpdateVerificationException
 import java.io.File
 import kotlin.test.assertTrue
 
@@ -103,6 +105,7 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     val controller = ApplicationController(scope, NoSession,
         downloads = if (layout.kind != NoticeLayout.Kind.Touch) null else DownloadEngine(NoFiles,
             HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), network, scope, clock = { FakeDownloads.NOW }))
+    private lateinit var updates: FakeUpdatePlatform
     private var updater by mutableStateOf(newUpdater())
     private val updatePrompt = mutableStateOf(false)
     private var frame = 0L
@@ -118,8 +121,9 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
             }
         }
     }
-    private fun newUpdater() = AppUpdater(FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }, scope) {
-        "https://viptv.example/update.json"
+    private fun newUpdater(): AppUpdater {
+        updates = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
+        return AppUpdater(updates, scope) { "https://viptv.example/update.json" }
     }
 
     val screen get() = controller.state.value.screen
@@ -148,6 +152,16 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
         if (downloading) updater.accept()
         updatePrompt.value = true
     }
+    fun updateReady() { updates.verified += 1301; update(downloading = false) }
+    fun updateFailed() {
+        updates.downloadGate = null
+        updates.downloadOutcomes += UpdateVerificationException("damaged")
+        update(downloading = true)
+    }
+    fun updateDownloaded() { updates.downloadGate!!.complete(Unit) }
+    val installs get() = updates.installs.size
+    fun rolledBack() = updater.announceRolledBack("0.1.1301", 1301)
+    fun updateRequired(up: Boolean) { controller.mutable.value = controller.state.value.copy(updateRequired = up) }
     fun updateGone() { updatePrompt.value = false; updater = newUpdater() }
     fun updated() = updater.announceUpdated("0.1.1301")
     fun retrying(on: Boolean) { controller.mutable.value = controller.state.value.copy(offlineRetrying = on) }
@@ -173,6 +187,14 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
     fun scroll(by: Float, at: Offset = Offset(layout.width / 2f, layout.height / 2f)) =
         scene.sendPointerEvent(PointerEventType.Scroll, at, scrollDelta = Offset(0f, by), timeMillis = frame * 16)
+    fun tap(at: Offset) {
+        val mouse = layout.kind != NoticeLayout.Kind.Touch
+        for (type in listOf(PointerEventType.Press, PointerEventType.Release)) {
+            scene.sendPointerEvent(type, at, type = if (mouse) PointerType.Mouse else PointerType.Touch, timeMillis = frame * 16,
+                button = PointerButton.Primary.takeIf { mouse })
+            frames(1)
+        }
+    }
     fun drag(from: Offset, by: Float, letGo: Boolean = false) {
         fun touch(type: PointerEventType, y: Float) = scene.sendPointerEvent(type, Offset(from.x, y), type = PointerType.Touch, timeMillis = frame * 16)
         touch(PointerEventType.Press, from.y)

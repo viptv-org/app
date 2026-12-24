@@ -147,12 +147,14 @@ internal fun FocusLazyRow(
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }
         val pointer = if (LocalPointerHover.current && userScrollEnabled) Modifier.pointerRowScroll(state, reverseLayout, wheelScrollsRow) else Modifier
-        BoxWithConstraints(outer, propagateMinConstraints = true) {
-            val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-            FoundationLazyRow(anchored.then(pointer), state, paddedContent, reverseLayout, horizontalArrangement,
-                verticalAlignment, flingBehavior, userScrollEnabled) {
-                val scope = SizedLazyListScope(this, size)
-                content(scope)
+        CompositionLocalProvider(LocalTvListFocus provides rememberTvListFocus()) {
+            BoxWithConstraints(outer, propagateMinConstraints = true) {
+                val size = IntSize(constraints.maxWidth, constraints.maxHeight)
+                FoundationLazyRow(anchored.then(pointer), state, paddedContent, reverseLayout, horizontalArrangement,
+                    verticalAlignment, flingBehavior, userScrollEnabled) {
+                    val scope = SizedLazyListScope(this, size)
+                    content(scope)
+                }
             }
         }
     }
@@ -194,6 +196,7 @@ internal fun FocusLazyColumn(
     userScrollEnabled: Boolean = true,
     sectionControlled: Boolean = false,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
+    whenEmptied: FocusRequester? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val paddedContent = contentPadding.withPageBottomClearance()
@@ -203,9 +206,9 @@ internal fun FocusLazyColumn(
         val anchored = Modifier.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }.pageEdgeFades(state, topEdgeFade, false)
-        BoxWithConstraints(modifier, propagateMinConstraints = true) {
-            val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-            CompositionLocalProvider(LocalVerticalPage provides true) {
+        CompositionLocalProvider(LocalVerticalPage provides true, LocalTvListFocus provides rememberTvListFocus(whenEmptied)) {
+            BoxWithConstraints(modifier, propagateMinConstraints = true) {
+                val size = IntSize(constraints.maxWidth, constraints.maxHeight)
                 FoundationLazyColumn(anchored, state, paddedContent, reverseLayout, verticalArrangement,
                     horizontalAlignment, flingBehavior, userScrollEnabled) {
                     val scope = SizedLazyListScope(this, size)
@@ -242,7 +245,7 @@ internal fun FocusLazyVerticalGrid(
     observePhoneScroll(phoneScroll, state)
     DisposableEffect(focus) { onDispose { focus?.cancel() } }
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout) {
-        CompositionLocalProvider(LocalTvGridFocus provides focus, LocalVerticalPage provides true) {
+        CompositionLocalProvider(LocalTvGridFocus provides focus, LocalTvListFocus provides rememberTvListFocus(), LocalVerticalPage provides true) {
             val anchored = entered.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)

@@ -103,7 +103,7 @@ class PhoneMessagesTest {
         Message("a search without results", Screen.Search, listOf("No matching titles"), emptyList()) { it.copy(searchTerm = "harbour") },
         Message("an empty History", Screen.History, listOf("Nothing watched yet."), emptyList()) { it.copy(history = emptyList()) },
         Message("no downloads", Screen.Downloads, listOf("No downloads yet", "Download episodes"), listOf("Browse")) { it },
-        Message("a start that failed", Screen.Connect, listOf("The server took"), listOf("Try again", "Change connection")) {
+        Message("a start that failed", Screen.Connect, listOf("The server took"), listOf("Try again", "Change server")) {
             it.copy(startupRetryable = true, error = trouble, selectedProfile = null) },
     )
 

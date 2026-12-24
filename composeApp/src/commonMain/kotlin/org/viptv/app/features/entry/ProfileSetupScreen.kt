@@ -29,6 +29,7 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pageBottomClearance
+import org.viptv.app.state.CHANGE_SERVER
 import org.viptv.app.state.ProfileSetup
 import org.viptv.app.state.ProfileSetupStep
 import org.viptv.app.state.profileNameError
@@ -40,6 +41,7 @@ internal class ProfileSetupActions(
     val done: () -> Unit,
     val skip: () -> Unit,
     val back: () -> Unit,
+    val changeServer: (() -> Unit)? = null,
 )
 
 @Composable
@@ -68,7 +70,7 @@ internal fun ProfileSetupScreen(setup: ProfileSetup, saving: Boolean, error: Str
                 if (setup.canGoBack) BackControl(actions.back)
             }
             if (avatarStep) AvatarStep(setup, saving, error, layout, metrics, actions)
-            else NameStep(setup, error, layout, metrics, actions.next, actions.back.takeIf { setup.canGoBack })
+            else NameStep(setup, error, layout, metrics, actions.next, actions.back.takeIf { setup.canGoBack }, actions.changeServer)
         }
     }
 }
@@ -83,13 +85,14 @@ private fun SetupPanel(phone: Boolean, radius: Dp, contentPadding: PaddingValues
 
 @Composable
 private fun ColumnScope.NameStep(setup: ProfileSetup, error: String?, layout: AvatarPickerLayout, metrics: AvatarPickerMetrics,
-    next: (String) -> Unit, back: (() -> Unit)?) {
+    next: (String) -> Unit, back: (() -> Unit)?, changeServer: (() -> Unit)?) {
     var name by remember(setup.purpose, setup.profileId) { mutableStateOf(setup.name) }
     var edited by remember(setup.purpose, setup.profileId) { mutableStateOf(false) }
     val problem = profileNameError(name)
     val shown = problem?.takeIf { edited }
     val field = remember { FocusRequester() }
     val nextFocus = remember { FocusRequester() }
+    val serverFocus = remember { FocusRequester() }
     val tv = layout == AvatarPickerLayout.Television
     LaunchedEffect(Unit) { repeat(30) { if (runCatching { field.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; withFrameNanos { } } }
     val submit = { if (problem == null) next(name) else edited = true }
@@ -100,7 +103,7 @@ private fun ColumnScope.NameStep(setup: ProfileSetup, error: String?, layout: Av
         TvTextField(name, { name = it; edited = true }, metrics.scale,
             Modifier.fillMaxWidth().padding(top = metrics.gap * 1.25f),
             label = "Name", invalid = shown != null, imeAction = ImeAction.Next, submit = submit,
-            requester = field, down = nextFocus.takeIf { problem == null }, focusOnEnter = true, onEscape = back)
+            requester = field, down = if (problem == null) nextFocus else serverFocus.takeIf { changeServer != null }, focusOnEnter = true, onEscape = back)
         shown?.let { Text(it, Modifier.padding(top = metrics.gap / 3), color = Palette.danger, fontSize = metrics.body, lineHeight = metrics.body * 1.3f) }
     } else {
         AppTextField(name, { name = it; edited = true }, Modifier.fillMaxWidth().padding(top = metrics.gap * 1.5f).focusRequester(field),
@@ -113,6 +116,12 @@ private fun ColumnScope.NameStep(setup: ProfileSetup, error: String?, layout: Av
     PickerButton("Next", layout, metrics, enabled = problem == null,
         modifier = Modifier.fillMaxWidth().focusRequester(nextFocus).focusProperties { if (tv) up = field },
         primary = true, activate = submit)
+    if (changeServer == null) return
+    Spacer(Modifier.height(metrics.gap / 2))
+    if (tv) PickerButton(CHANGE_SERVER, layout, metrics, enabled = true,
+        modifier = Modifier.fillMaxWidth().focusRequester(serverFocus).focusProperties { up = if (problem == null) nextFocus else field },
+        activate = changeServer)
+    else ChangeServerButton(changeServer, Modifier.align(Alignment.CenterHorizontally))
 }
 
 @Composable
@@ -121,6 +130,8 @@ private fun ColumnScope.AvatarStep(setup: ProfileSetup, saving: Boolean, error: 
     val chosen = setup.avatarStyle?.let { style -> setup.avatarChoice?.let { AvatarPick(style, it) } }
     val skipFocus = remember { FocusRequester() }
     val doneFocus = remember { FocusRequester() }
+    val serverFocus = remember { FocusRequester() }
+    val changeServer = actions.changeServer.takeIf { error != null }
     var returnToChooser by remember { mutableStateOf<(() -> Unit)?>(null) }
     val footerKeys: (FocusRequester?, FocusRequester?) -> Modifier = { leftTarget, rightTarget ->
         Modifier.onPreviewKeyEvent { event ->
@@ -140,9 +151,13 @@ private fun ColumnScope.AvatarStep(setup: ProfileSetup, saving: Boolean, error: 
     error?.let { Text(it, Modifier.padding(top = metrics.gap / 2), color = Palette.danger, fontSize = metrics.body, lineHeight = metrics.body * 1.3f) }
     Row(Modifier.fillMaxWidth().padding(top = metrics.gap), horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.End),
         verticalAlignment = Alignment.CenterVertically) {
-        PickerButton("Skip", layout, metrics, enabled = !saving,
-            modifier = Modifier.focusRequester(skipFocus).then(footerKeys(null, doneFocus)), activate = actions.skip)
-        PickerButton(if (saving) "Saving…" else "Done", layout, metrics, enabled = !saving, primary = true,
+        changeServer?.let {
+            PickerButton(CHANGE_SERVER, layout, metrics, enabled = !saving,
+                modifier = Modifier.focusRequester(serverFocus).then(footerKeys(null, skipFocus)), activate = it)
+        }
+        PickerButton("Skip", layout, metrics, enabled = !saving, keepFocus = saving,
+            modifier = Modifier.focusRequester(skipFocus).then(footerKeys(serverFocus.takeIf { changeServer != null }, doneFocus)), activate = actions.skip)
+        PickerButton(if (saving) "Saving…" else "Done", layout, metrics, enabled = !saving, primary = true, keepFocus = saving,
             modifier = Modifier.focusRequester(doneFocus).then(footerKeys(skipFocus, null)), activate = actions.done)
     }
 }
