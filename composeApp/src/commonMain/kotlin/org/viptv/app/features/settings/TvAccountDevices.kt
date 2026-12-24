@@ -97,7 +97,7 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
         if (permissions?.signOutOthers == true) {
             Spacer(Modifier.height(8.dp * scale))
             val others = remember { FocusRequester() }
-            TvAction(Modifier.fillMaxWidth().height(80.dp * scale), scale, ring = false, left = sidebar, requester = others,
+            TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale), scale, ring = false, left = sidebar, requester = others,
                 background = TvRowFill, cornerRadius = 14.dp * scale, enabled = !busy, keepFocus = true,
                 contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start,
                 activate = { dialog = DeviceDialog.SignOutOthers }) { ink ->
@@ -157,7 +157,7 @@ private fun TvDeviceSkeleton(scale: Float) {
 private fun TvAccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean, scale: Float, requester: FocusRequester,
     left: FocusRequester, enabled: Boolean, open: () -> Unit) {
     var rowFocused by remember { mutableStateOf(false) }
-    TvAction(Modifier.fillMaxWidth().height(120.dp * scale), scale, ring = false, left = left, requester = requester,
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 120.dp * scale), scale, ring = false, left = left, requester = requester,
         background = TvRowFill, cornerRadius = 14.dp * scale, keepFocus = true, enabled = true, onFocusedChanged = { rowFocused = it },
         contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start,
         activate = { if (enabled) open() }) { ink ->

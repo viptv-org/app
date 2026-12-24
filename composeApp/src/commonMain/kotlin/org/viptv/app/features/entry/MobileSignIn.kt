@@ -32,7 +32,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
     code: SignInCodeChallenge? = null,
     errorCode: String? = null,
     passkey: NativePasskeySignIn? = null,
-    kept: ServerReturn? = null,
+    kept: ServerReturn? = null, canCreateAccount: Boolean = true,
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
@@ -69,7 +69,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 if (passkey != null) MobileSignInChoice(SignInMethod.Passkey, passkey.label, waiting = passkey.waiting) { passkeyFromChoice() }
                 MobileSignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
                 MobileSignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
-                if (kept?.createAccount != false) MobileSignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
+                if (canCreateAccount) MobileSignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
                     if (server.isBlank()) serverFor = SignInMethod.Account
                     else if (registerNative != null) step = SignInStep.Account
                     else runCatching { openRegister(server) }

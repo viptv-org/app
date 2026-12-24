@@ -39,7 +39,7 @@ internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: 
             FocusLazyRow(Modifier.fillMaxWidth().bleedHorizontally(if (bleed) gutter else 0.dp)
                 .then(if (tv) Modifier.focusRequester(row).focusGroup() else Modifier),
                 contentPadding = PaddingValues(horizontal = gutter),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp * if (tv) LocalTvScale.current else 1f), verticalAlignment = Alignment.CenterVertically,
                 wheelScrollsRow = true) {
                 content()
                 if (clear != null) item(key = "filter-bar:clear") {
@@ -53,7 +53,8 @@ internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: 
 
 @Composable
 internal fun FilterDivider() {
-    Box(Modifier.padding(horizontal = 4.dp).size(width = 1.dp, height = 20.dp).background(Hairline))
+    val scale = if (LocalTvFocusAnchoring.current) LocalTvScale.current else 1f
+    Box(Modifier.padding(horizontal = 4.dp * scale).size(width = 1.dp * scale, height = 20.dp * scale).background(Hairline))
 }
 
 private fun Choice.isAny() = value.isEmpty() || label.equals("Any", true)

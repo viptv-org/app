@@ -26,6 +26,7 @@ import org.viptv.app.components.ListPageState
 import org.viptv.app.components.claim
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.LocalTvScale
+import org.viptv.app.components.TvPageSideInset
 import org.viptv.app.components.TvRequestedFocus
 import org.viptv.app.features.home.TvCatalogCard
 import org.viptv.app.components.AutomaticPage
@@ -122,7 +123,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                         if (error != null) Text(error, color = Palette.danger, fontSize = (22 * scale).sp,
                             modifier = Modifier.padding(bottom = 12.dp * scale))
                         if (selected.isNotEmpty() && failures.isNotEmpty()) {
-                            AddonFailureNotice(failures, manageAddons, Modifier.padding(bottom = 20.dp * scale),
+                            AddonFailureNotice(failures, manageAddons, Modifier.padding(end = TvPageSideInset * scale, bottom = 20.dp * scale),
                                 television = true, scale = scale, focus = noticeFocus)
                         }
 

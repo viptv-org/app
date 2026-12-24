@@ -48,18 +48,30 @@ internal class WatchNextPublisher(private val controller: ApplicationController,
     private val io: CoroutineDispatcher = Dispatchers.IO, private val settleMillis: Long = 1_500L,
     private val retryDelays: List<Long> = listOf(2_000L, 10_000L)) {
 
-    suspend fun follow() = combine(controller.state, controller.inFront, controller::watchNextView).distinctUntilChanged().collectLatest { view ->
-        when (view) {
-            WatchNextView.Unchanged -> Unit
-            WatchNextView.Empty -> withContext(io) { shelf.clear() }
-            is WatchNextView.Titles -> publish(view)
+    suspend fun follow() {
+        var rewrites = shelf.rewrites
+        var published = rewrites
+        combine(controller.state, controller.inFront) { state, inFront ->
+            if (inFront) rewrites = shelf.rewrites
+            controller.watchNextView(state, inFront) to rewrites
+        }.distinctUntilChanged().collectLatest { (view, seen) ->
+            when (view) {
+                WatchNextView.Unchanged -> Unit
+                WatchNextView.Empty -> withContext(io) { shelf.clear() }
+                is WatchNextView.Titles -> publish(view, rewritten = seen != published)
+            }
+            published = seen
         }
     }
 
-    private suspend fun publish(view: WatchNextView.Titles) {
+    private suspend fun publish(view: WatchNextView.Titles, rewritten: Boolean) {
         withContext(io) { shelf.claim(view.owner) }
         if (controller.inFront.value) delay(settleMillis)
-        withTimeoutOrNull(5_000) { controller.progressJob?.join(); controller.continueVisibilityJob?.join() }
+        withTimeoutOrNull(5_000) {
+            // The check may have removed the row for a limit this app hasn't read yet.
+            if (rewritten) controller.quietJob?.join()
+            controller.progressJob?.join(); controller.continueVisibilityJob?.join()
+        }
         val titles = readTitles(view)?.take(HOME_CONTINUE_ROW_CAP) ?: return
         if (controller.homeScreenOwner() != view.owner) return
         withContext(io) { shelf.show(view.owner, titles) }

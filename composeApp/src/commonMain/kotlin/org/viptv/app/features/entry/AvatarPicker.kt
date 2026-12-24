@@ -62,6 +62,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.TvTextField
 import kotlin.math.abs
 
 @Composable
@@ -87,7 +88,10 @@ internal fun AvatarPicker(profile: Profile?, busy: Boolean, layout: AvatarPicker
                 }
                 AvatarChooser(profile?.avatarPick(), layout, metrics, enabled = !busy && (!needsPin || pin.length in 4..8),
                     pick = { choose(it, pin) }, focusOnOpen = layout != AvatarPickerLayout.Phone && !needsPin) {
-                    if (needsPin) AppTextField(pin, { if (it.length <= 8 && it.all(Char::isDigit)) pin = it },
+                    val change: (String) -> Unit = { next -> if (next.length <= 8 && next.all(Char::isDigit)) pin = next }
+                    if (needsPin && layout == AvatarPickerLayout.Television) TvTextField(pin, change, metrics.scale, Modifier.padding(top = metrics.gap).width(560.dp * metrics.scale),
+                        label = "Current PIN", secret = true, numeric = true, autocomplete = "one-time-code", requester = pinField)
+                    else if (needsPin) AppTextField(pin, change,
                         Modifier.padding(top = metrics.gap).focusRequester(pinField), label = "Current PIN",
                         visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code")
                 }
