@@ -22,6 +22,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.rememberTvDrawerMotion
 import org.viptv.app.components.tvBackdropBlur
+import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.player.*
 import org.viptv.app.theme.Palette
 
@@ -99,7 +100,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, size: Float, scale: F
                 if (openSettings != null && !showTiming) TvAction(Modifier.width(520.dp * scale).heightIn(min = 64.dp * scale), scale, activate = openSettings,
                     background = Color.Transparent, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 20.dp * scale)) { tint ->
                     Box(Modifier.width(40.dp * scale)) { Icon(Lucide.Settings, null, Modifier.size(24.dp * scale), tint) }
-                    Text(PLAYER_SETTINGS_LINK, Modifier.weight(1f), color = if (tint == Palette.text) Palette.body else tint,
+                    Text(PLAYER_SETTINGS_LINK, Modifier.weight(1f), color = tvSurfaceInk().body,
                         fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Medium)
                     Icon(Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
                 }
@@ -124,18 +125,19 @@ private fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester
     TvAction(Modifier.fillMaxWidth().heightIn(min = (64 * scale).dp).semantics { selectionState?.let { this.selected = it } }, scale, requester = requester, activate = choose,
         enabled = enabled, keepFocus = true,
         background = Color.Transparent, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 20.dp * scale)) { tint ->
+        val surface = tvSurfaceInk()
         Box(Modifier.width(40.dp * scale)) {
             when {
-                pending -> CircularProgressIndicator(Modifier.size(22.dp * scale), strokeWidth = 2.dp, color = Palette.text)
+                pending -> CircularProgressIndicator(Modifier.size(22.dp * scale), strokeWidth = 2.dp, color = surface.ink)
                 highlighted -> Icon(Lucide.Check, null, Modifier.size(24.dp * scale), tint)
             }
         }
-        Text(label, color = if (!highlighted && tint == Palette.text) Color(0xFFDAD8D3) else tint,
+        Text(label, color = if (!highlighted) surface.body else surface.ink,
             fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
         if (error != null) {
             Spacer(Modifier.width(16.dp * scale))
-            Text(error, color = Palette.danger, fontSize = (18 * scale).sp, lineHeight = (25 * scale).sp, maxLines = 1)
+            Text(error, color = surface.danger, fontSize = (18 * scale).sp, lineHeight = (25 * scale).sp, maxLines = 1)
         }
     }
 }

@@ -43,6 +43,7 @@ import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.theme.Palette
@@ -326,10 +327,11 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
                         Text("Replace", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     remove?.let { onRemove ->
-                        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, left = left, ring = false, enabled = enabled, keepFocus = true, activate = onRemove) { tint ->
-                            Icon(Lucide.Trash2, null, Modifier.size(24.dp * scale), tint = Palette.danger)
+                        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, left = left, ring = false, enabled = enabled, keepFocus = true, activate = onRemove) { _ ->
+                            val danger = tvSurfaceInk().danger
+                            Icon(Lucide.Trash2, null, Modifier.size(24.dp * scale), tint = danger)
                             Spacer(Modifier.width(12.dp * scale))
-                            Text("Remove", color = Palette.danger, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                            Text("Remove", color = danger, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -400,8 +402,9 @@ internal fun TvSourceRemoveConfirmation(schema: SourceIntegrationSchema, profile
                         Text("Cancel", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     TvAction(Modifier.widthIn(min = 260.dp * scale).heightIn(min = 72.dp * scale), scale, enabled = !busy, keepFocus = true, activate = confirm) {
-                        Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), Palette.danger); Spacer(Modifier.width(12.dp * scale))
-                        Text("Remove", color = Palette.danger, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
+                        val danger = tvSurfaceInk().danger
+                        Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), danger); Spacer(Modifier.width(12.dp * scale))
+                        Text("Remove", color = danger, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

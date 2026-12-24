@@ -36,6 +36,7 @@ import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvTabPage
+import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
 import org.viptv.app.components.ServerMessages
@@ -256,7 +257,7 @@ private fun TvLibraryHistoryRow(scale: Float, down: FocusRequester?, open: () ->
         cornerRadius = 16.dp * scale,
         contentPadding = PaddingValues(horizontal = 20.dp * scale, vertical = 10.dp * scale),
     ) { ink ->
-        val secondary = if (ink == Palette.background) Color(0xFF4A4945) else Palette.secondary
+        val secondary = tvSurfaceInk().secondary
         Icon(Lucide.History, null, Modifier.size(24.dp * scale), tint = ink)
         Spacer(Modifier.width(12.dp * scale))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {

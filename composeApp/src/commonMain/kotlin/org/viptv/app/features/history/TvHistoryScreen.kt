@@ -52,6 +52,7 @@ import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.components.TvSurfaceInk
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.tvListItem
@@ -181,6 +182,7 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
     modifier: Modifier = Modifier, open: (Card) -> Unit, correct: (HistoryCorrection) -> Unit,
     resumeAt: (HistoryDisplay) -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val surface = TvSurfaceInk(focused, Palette.accent)
     var menuOpen by remember { mutableStateOf(false) }
     var wasMenuOpen by remember { mutableStateOf(false) }
     var openingDialog by remember { mutableStateOf(false) }
@@ -229,17 +231,17 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                     Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
-                        color = if (focused) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = surface.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
-                        color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     entry.importedNote()?.let { note ->
                         Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
-                            color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (progress > 0.0 && progress < 1.0) {
                     Text("${(progress * 100).toInt()}% watched", fontSize = (22 * scale).sp,
-                        color = if (focused) Color(0xFF4A4945) else Palette.secondary)
+                        color = surface.secondary)
                 }
             }
             TvHistoryRowMenu(
