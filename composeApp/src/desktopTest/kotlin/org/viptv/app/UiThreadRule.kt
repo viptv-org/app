@@ -10,9 +10,8 @@ import org.junit.runners.model.Statement
 
 internal fun requireUiThread() = check(EventQueue.isDispatchThread()) { "render scenes from a test with UiThreadRule" }
 
-// A scene's own coroutines must resume on the Swing event thread; on the default Unconfined context a scroll timeout resumes on the timer thread.
+// Always posts to the Swing event thread, as a real window does: a coroutine resumed inline can land inside a layout pass, where a list scroll throws and kills the scene.
 internal object UiSceneDispatcher : CoroutineDispatcher() {
-    override fun isDispatchNeeded(context: CoroutineContext) = !EventQueue.isDispatchThread()
     override fun dispatch(context: CoroutineContext, block: Runnable) { EventQueue.invokeLater(block) }
 }
 
