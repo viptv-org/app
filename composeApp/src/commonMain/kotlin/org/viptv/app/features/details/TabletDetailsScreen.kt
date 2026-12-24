@@ -45,7 +45,7 @@ import org.viptv.app.connection.lastReleasedOrder
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = play, loadPage: (Long) -> Unit = {},
-    continuing: List<Card> = emptyList(), paging: Boolean = true, focus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
+    continuing: List<Card> = emptyList(), paging: Boolean = true, focus: DetailFocus? = null, retry: (() -> Unit)? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
     manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play,
     sourcePreview: DetailSourcePreview? = null) {
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
@@ -60,7 +60,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth < 800.dp) {
             DetailsScreen(detail, busy, error, back, play, save = save, saved = saved, open = open, loadPage = loadPage,
-                continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage,
+                continuing = continuing, paging = paging, focus = focus, retry = retry, pageError = pageError, retryPage = retryPage,
                 playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview,
                 manageAddons = manageAddons, failures = failures)
             return@BoxWithConstraints
@@ -142,7 +142,10 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                 }
                             }
                         }
-                        if (failures.isNotEmpty() && !busy) item(key = "addon-failure") {
+                        if (!busy && error != null) item(key = "failure") {
+                            DetailInlineFailure(error, retry, Modifier.padding(horizontal = 32.dp))
+                        }
+                        if (failures.isNotEmpty() && !busy && error == null) item(key = "addon-failure") {
                             AddonFailureNotice(failures, manageAddons, Modifier.padding(horizontal = 32.dp))
                         }
                         if (detail!!.recommendations.isNotEmpty()) item(key = "related") { RelatedTitles(detail.recommendations, open, gutter = 32.dp) }
@@ -151,7 +154,6 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                 BackControl(back, Modifier.offset(x = 24.dp, y = 36.dp), glass = true)
                 org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Header, Modifier.align(Alignment.TopEnd).offset(x = (-24).dp, y = 36.dp))
                 if (busy) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Palette.accent)
-                error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 72.dp, start = 32.dp, end = 32.dp), color = Palette.danger) }
             }
             selected?.let { season ->
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = episodesList, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 40.dp),
