@@ -1,6 +1,8 @@
 package org.viptv.app.updates
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,7 +17,10 @@ import android.util.Log
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 
 class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
@@ -53,30 +58,39 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     override fun deleteDownloads(keep: UpdateFeed?) = downloads.deleteDownloads(keep)
 
-    override fun canInstall(): Boolean = application.packageManager.canRequestPackageInstalls()
-
     // Android 10+ lets UpdateRelaunchReceiver reopen the app only while it holds the overlay permission.
     override val relaunchesAfterUpdate: Boolean
         get() = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(application)
 
-    private fun permissionIntent() = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + application.packageName))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    override fun allows(setting: UpdateSetting): Boolean = when (setting) {
+        UpdateSetting.InstallApps -> application.packageManager.canRequestPackageInstalls()
+        UpdateSetting.ReopenAfterUpdate -> relaunchesAfterUpdate
+    }
 
-    override fun hasInstallPermissionScreen(): Boolean = permissionIntent().resolveActivity(application.packageManager) != null
+    override fun allowedChanges(setting: UpdateSetting): Flow<Unit> = callbackFlow {
+        val ops = application.getSystemService(AppOpsManager::class.java)
+        val changed = AppOpsManager.OnOpChangedListener { _, _ -> trySend(Unit) }
+        AppOpsManager.permissionToOp(when (setting) {
+            UpdateSetting.InstallApps -> Manifest.permission.REQUEST_INSTALL_PACKAGES
+            UpdateSetting.ReopenAfterUpdate -> Manifest.permission.SYSTEM_ALERT_WINDOW
+        })?.let { ops.startWatchingMode(it, application.packageName, changed) }
+        awaitClose { ops.stopWatchingMode(changed) }
+    }
 
-    override fun openInstallPermissionScreen(): Boolean = try {
-        application.startActivity(permissionIntent()); true
-    } catch (_: RuntimeException) { false }
+    private fun settingsIntent(setting: UpdateSetting) = Intent(when (setting) {
+        UpdateSetting.InstallApps -> Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
+        UpdateSetting.ReopenAfterUpdate -> Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+    }, Uri.parse("package:" + application.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    private fun overlayIntent() = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + application.packageName))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private val television get() = application.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
+        Configuration.UI_MODE_TYPE_TELEVISION
 
-    override fun hasReopenPermissionScreen(): Boolean = Build.VERSION.SDK_INT >= 29 &&
-        application.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION &&
-        overlayIntent().resolveActivity(application.packageManager) != null
+    override fun hasSettingsScreen(setting: UpdateSetting): Boolean =
+        (setting == UpdateSetting.InstallApps || Build.VERSION.SDK_INT >= 29 && television) &&
+            settingsIntent(setting).resolveActivity(application.packageManager) != null
 
-    override fun openReopenPermissionScreen(): Boolean = try {
-        application.startActivity(overlayIntent()); true
+    override fun openSettingsScreen(setting: UpdateSetting): Boolean = try {
+        application.startActivity(settingsIntent(setting)); true
     } catch (_: RuntimeException) { false }
 
     override var reopenStepDone: Boolean

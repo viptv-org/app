@@ -4,12 +4,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
+
+enum class UpdateSetting { InstallApps, ReopenAfterUpdate }
+
+enum class SettingAnswer { Asking, StillOff, Allowed }
 
 sealed interface UpdateStatus {
     data object Unchecked : UpdateStatus
@@ -19,8 +27,8 @@ sealed interface UpdateStatus {
     data class Available(val feed: UpdateFeed) : UpdateStatus
     data class Downloading(val feed: UpdateFeed, val bytes: Long, val paused: Boolean = false) : UpdateStatus
     data class Ready(val feed: UpdateFeed) : UpdateStatus
-    data class NeedsPermission(val feed: UpdateFeed, val settingsScreen: Boolean) : UpdateStatus
-    data class NeedsReopenPermission(val feed: UpdateFeed) : UpdateStatus
+    data class NeedsSetting(val feed: UpdateFeed, val setting: UpdateSetting, val settingsScreen: Boolean = true,
+        val answer: SettingAnswer = SettingAnswer.Asking) : UpdateStatus
     data class Installing(val feed: UpdateFeed, val bytes: Long = 0, val committed: Boolean = false, val confirming: Boolean = false) : UpdateStatus
     data class Failed(val message: String, val feed: UpdateFeed? = null,
         val installAttempt: Boolean = false, val downloadAttempt: Boolean = false) : UpdateStatus
@@ -58,12 +66,11 @@ interface AppUpdatePlatform {
     suspend fun download(feed: UpdateFeed, progress: (bytes: Long) -> Unit)
     suspend fun hasVerifiedDownload(feed: UpdateFeed): Boolean
     fun deleteDownloads(keep: UpdateFeed?)
-    fun canInstall(): Boolean
-    fun hasInstallPermissionScreen(): Boolean
-    fun openInstallPermissionScreen(): Boolean
     val relaunchesAfterUpdate: Boolean
-    fun hasReopenPermissionScreen(): Boolean
-    fun openReopenPermissionScreen(): Boolean
+    fun allows(setting: UpdateSetting): Boolean
+    fun allowedChanges(setting: UpdateSetting): Flow<Unit>
+    fun hasSettingsScreen(setting: UpdateSetting): Boolean
+    fun openSettingsScreen(setting: UpdateSetting): Boolean
     var reopenStepDone: Boolean
     var reopenRoute: SavedReopenRoute?
     val installCopy: UpdateInstallCopy get() = AndroidInstallCopy
@@ -86,8 +93,7 @@ class AppUpdater(
     private var download: Job? = null
     // Read by progress callbacks on the download thread.
     @Volatile private var downloadGeneration = 0
-    private var awaitingPermission = false
-    private var awaitingReopen = false
+    private var inFront = true
     // Held for the session write: a return to the app must not hide the Updating screen mid-install.
     private var installing: Job? = null
     private var notice: Job? = null
@@ -105,6 +111,14 @@ class AppUpdater(
 
     var currentRoute: () -> String? = { null }
 
+    init {
+        scope.launch {
+            state.map { (it.status as? UpdateStatus.NeedsSetting)?.setting }.distinctUntilChanged().collectLatest { setting ->
+                if (setting != null) platform.allowedChanges(setting).collect { settingChanged() }
+            }
+        }
+    }
+
     fun takeReopenRoute(): String? {
         val saved = platform.reopenRoute ?: return null
         platform.reopenRoute = null
@@ -121,18 +135,30 @@ class AppUpdater(
         if (platform.returnCancelsInstall) {
             (status as? UpdateStatus.Installing)?.takeIf { it.confirming }?.let { status = UpdateStatus.Ready(it.feed) }
         }
-        returnedFromSettings()
         maybeCheck(manual = false, returning = true)
     }
 
-    // TV settings open as a translucent panel: the app resumes without starting again.
-    fun returnedFromSettings() {
-        if (awaitingPermission && status is UpdateStatus.NeedsPermission) {
-            if (platform.canInstall()) { awaitingPermission = false; install() }
+    fun leftFront() { inFront = false }
+
+    fun returnedToFront() {
+        val wasAway = !inFront
+        inFront = true
+        val step = status as? UpdateStatus.NeedsSetting ?: return
+        when {
+            platform.allows(step.setting) -> install()
+            !wasAway -> Unit
+            step.setting == UpdateSetting.InstallApps -> status = step.copy(answer = SettingAnswer.StillOff)
+            platform.reopenStepDone -> install()
         }
-        if (awaitingReopen) {
-            awaitingReopen = false
-            (status as? UpdateStatus.NeedsReopenPermission)?.let { startInstall(it.feed) }
+    }
+
+    // An install restarts the app over the settings screen the viewer may still be in.
+    private fun settingChanged() {
+        val step = status as? UpdateStatus.NeedsSetting ?: return
+        when {
+            !platform.allows(step.setting) -> if (step.answer == SettingAnswer.Allowed) status = step.copy(answer = SettingAnswer.Asking)
+            inFront -> install()
+            else -> status = step.copy(answer = SettingAnswer.Allowed)
         }
     }
 
@@ -156,8 +182,7 @@ class AppUpdater(
     private fun applyPlaying(playing: Boolean) {
         this.playing = playing
         val current = status
-        if (playing && current is UpdateStatus.NeedsReopenPermission) {
-            awaitingReopen = false
+        if (playing && current is UpdateStatus.NeedsSetting) {
             status = UpdateStatus.Ready(current.feed)
             return
         }
@@ -195,12 +220,15 @@ class AppUpdater(
     fun install() {
         val feed = status.offeredFeed ?: return
         mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode) }
-        if (!platform.canInstall()) {
-            status = UpdateStatus.NeedsPermission(feed, platform.hasInstallPermissionScreen())
+        if (!platform.allows(UpdateSetting.InstallApps)) {
+            val asked = (status as? UpdateStatus.NeedsSetting)?.setting == UpdateSetting.InstallApps
+            status = UpdateStatus.NeedsSetting(feed, UpdateSetting.InstallApps, platform.hasSettingsScreen(UpdateSetting.InstallApps),
+                if (asked) SettingAnswer.StillOff else SettingAnswer.Asking)
             return
         }
-        if (!playing && !platform.relaunchesAfterUpdate && !platform.reopenStepDone && platform.hasReopenPermissionScreen()) {
-            status = UpdateStatus.NeedsReopenPermission(feed)
+        if (!playing && !platform.allows(UpdateSetting.ReopenAfterUpdate) && !platform.reopenStepDone &&
+            platform.hasSettingsScreen(UpdateSetting.ReopenAfterUpdate)) {
+            status = UpdateStatus.NeedsSetting(feed, UpdateSetting.ReopenAfterUpdate)
             return
         }
         startInstall(feed)
@@ -217,16 +245,16 @@ class AppUpdater(
         return true
     }
 
-    fun openReopenSettings() {
-        val current = status as? UpdateStatus.NeedsReopenPermission ?: return
-        platform.reopenStepDone = true
-        if (platform.openReopenPermissionScreen()) awaitingReopen = true else startInstall(current.feed)
+    fun openSettings() {
+        val step = status as? UpdateStatus.NeedsSetting ?: return
+        if (step.setting == UpdateSetting.ReopenAfterUpdate) platform.reopenStepDone = true
+        if (step.settingsScreen && platform.openSettingsScreen(step.setting)) inFront = false else install()
     }
 
     fun skipReopen() {
-        val current = status as? UpdateStatus.NeedsReopenPermission ?: return
+        if ((status as? UpdateStatus.NeedsSetting)?.setting != UpdateSetting.ReopenAfterUpdate) return
         platform.reopenStepDone = true
-        startInstall(current.feed)
+        install()
     }
 
     private fun startInstall(feed: UpdateFeed) {
@@ -297,17 +325,11 @@ class AppUpdater(
 
     fun dismissPendingInstall() = later()
 
-    fun openPermissionSettings(): Boolean {
-        awaitingPermission = true
-        return platform.openInstallPermissionScreen()
-    }
-
     fun later() {
         val current = status
-        val feed = current.promptFeed ?: current.stepFeed ?: return
-        if (current.stepFeed != null) status = UpdateStatus.Ready(feed)
-        awaitingPermission = false
-        awaitingReopen = false
+        val step = current as? UpdateStatus.NeedsSetting
+        val feed = current.promptFeed ?: step?.feed ?: return
+        if (step != null) status = UpdateStatus.Ready(feed)
         mutable.update { it.copy(snoozed = it.snoozed + feed.versionCode) }
     }
 
@@ -322,8 +344,6 @@ class AppUpdater(
             check?.cancel(); check = null
             acceptWhenFound = false
             cancelDownload()
-            awaitingPermission = false
-            awaitingReopen = false
             platform.deleteDownloads(keep = null)
             platform.lastCheckMillis = null
             mutable.update { it.copy(status = UpdateStatus.Unchecked, lastCheckMillis = null, required = false, snoozed = emptySet()) }
@@ -440,16 +460,8 @@ class AppUpdater(
 val UpdateStatus.offeredFeed: UpdateFeed?
     get() = when (this) {
         is UpdateStatus.Ready -> feed
-        is UpdateStatus.NeedsPermission -> feed
-        is UpdateStatus.NeedsReopenPermission -> feed
+        is UpdateStatus.NeedsSetting -> feed
         is UpdateStatus.Failed -> feed?.takeIf { installAttempt }
-        else -> null
-    }
-
-private val UpdateStatus.stepFeed: UpdateFeed?
-    get() = when (this) {
-        is UpdateStatus.NeedsPermission -> feed
-        is UpdateStatus.NeedsReopenPermission -> feed
         else -> null
     }
 
@@ -470,14 +482,13 @@ val UpdateStatus.promptFeed: UpdateFeed?
     }
 
 private fun UpdateStatus.holdsOffer() = this is UpdateStatus.Available || this is UpdateStatus.Downloading ||
-    this is UpdateStatus.Ready || stepFeed != null || this is UpdateStatus.Installing
+    this is UpdateStatus.Ready || this is UpdateStatus.NeedsSetting || this is UpdateStatus.Installing
 
 private fun UpdateStatus.feedOrNull(): UpdateFeed? = when (this) {
     is UpdateStatus.Available -> feed
     is UpdateStatus.Downloading -> feed
     is UpdateStatus.Ready -> feed
-    is UpdateStatus.NeedsPermission -> feed
-    is UpdateStatus.NeedsReopenPermission -> feed
+    is UpdateStatus.NeedsSetting -> feed
     is UpdateStatus.Installing -> feed
     is UpdateStatus.Failed -> feed
     else -> null
