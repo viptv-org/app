@@ -228,7 +228,7 @@ class AppUpdater(
     fun checkNow() = maybeCheck(manual = true)
 
     fun updateNow() {
-        mutable.update { it.copy(snoozed = emptySet(), asked = true) }
+        mutable.update { it.copy(snoozed = emptySet()) }
         when {
             status.downloadableFeed != null -> accept()
             status.offeredFeed != null -> install()
@@ -251,7 +251,7 @@ class AppUpdater(
 
     fun install() {
         val feed = status.offeredFeed ?: return
-        mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode) }
+        mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode, asked = true) }
         if (!platform.allows(UpdateSetting.InstallApps)) {
             val asked = (status as? UpdateStatus.NeedsSetting)?.setting == UpdateSetting.InstallApps
             status = UpdateStatus.NeedsSetting(feed, UpdateSetting.InstallApps, platform.hasSettingsScreen(UpdateSetting.InstallApps),
@@ -374,7 +374,7 @@ class AppUpdater(
     private fun maybeCheck(manual: Boolean, returning: Boolean = false) {
         val feeds = feeds()
         if (feeds == null) {
-            if (manual) { checkOwed = true; mutable.update { it.copy(asked = true) } }
+            if (manual) { checkOwed = true; mutable.update { it.copy(asked = !acceptWhenFound) } }
             return
         }
         if (showUpdatingScreen(status)) {
@@ -382,8 +382,8 @@ class AppUpdater(
             return
         }
         useFeeds(feeds)
-        if (manual) mutable.update { it.copy(asked = true) }
-        if (continueLeftInstall(feeds)) return
+        if (manual) mutable.update { it.copy(asked = !acceptWhenFound) }
+        if (feeds.urls.isNotEmpty() && continueLeftInstall(feeds)) return
         if (check?.isActive == true) return
         if (feeds.urls.isEmpty()) {
             if (!status.holdsOffer()) status = UpdateStatus.NoServer
@@ -391,7 +391,7 @@ class AppUpdater(
             return
         }
         if (!updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual || checkOwed, returning)) return
-        if (!status.holdsOffer()) mutable.update { it.copy(status = UpdateStatus.Checking, asked = manual || checkOwed && it.asked) }
+        if (!status.holdsOffer()) mutable.update { it.copy(status = UpdateStatus.Checking, asked = if (manual) !acceptWhenFound else checkOwed && it.asked) }
         val generation = ++checkGeneration
         check = scope.launch {
             val answer = try {

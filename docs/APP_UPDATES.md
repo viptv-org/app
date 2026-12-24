@@ -352,9 +352,10 @@ The first sign-in step, and the startup screen once it shows why it is stuck,
 have the same action as About: **Check for updates**, **Download update**,
 **Cancel download** or **Install update** (`features/entry/EntryUpdate.kt`).
 Phone, tablet and desktop show it under the other choices, TV in the row of
-buttons. A line beside it says what the check found. It stays away until the
+buttons. A line under it says what the check found. It stays empty until the
 viewer checks or an update waits, and the prompt opens only after a press here.
-Without any feed address the action is hidden.
+**Update** on the server's **Update required** notice answers in the notice
+alone. Without any feed address the action is hidden.
 
 ## Updating screen (app#139)
 

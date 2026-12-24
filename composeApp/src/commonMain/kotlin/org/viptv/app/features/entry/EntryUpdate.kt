@@ -25,12 +25,11 @@ internal fun EntryUpdate(modifier: Modifier = Modifier) {
     val updater = LocalAppUpdater.current?.takeIf { it.hasFeed } ?: return
     val state by updater.state.collectAsState()
     Column(modifier.fillMaxWidth().testTag("entry-update"), horizontalAlignment = Alignment.CenterHorizontally) {
-        entryUpdateLine(state)?.let {
-            Text(it, color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
-        }
         TextButton(updater::settingsAction, enabled = state.status != UpdateStatus.Checking) {
             Text(updateActionLabel(state.status), color = if (updateActionProminent(state.status)) Palette.accent else Palette.secondary)
         }
+        // Drawn empty too: the control must not move when the answer arrives.
+        Text(entryUpdateLine(state).orEmpty(), color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -46,9 +45,7 @@ internal fun TvEntryActions(scale: Float, modifier: Modifier = Modifier, update:
                 Text(updateActionLabel(state.status), color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
-        state?.let(::entryUpdateLine)?.let {
-            Text(it, Modifier.padding(horizontal = 96.dp * scale), color = Palette.body, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp,
-                textAlign = TextAlign.Center)
-        }
+        if (state != null) Text(entryUpdateLine(state).orEmpty(), Modifier.padding(horizontal = 96.dp * scale).padding(bottom = 20.dp * scale),
+            color = Palette.body, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp, textAlign = TextAlign.Center)
     }
 }

@@ -148,13 +148,13 @@ class AboutUpdateLinesTest {
                 scene.click("Version")
                 assertTrue(scene.shows("Updates come from the server you are signed in to."))
                 assertEquals(builtIn != null, scene.shows("they come from an address built into this app"), "Build with $builtIn")
-                scene.capture(if (builtIn == null) "tv-about-build-without-address" else "tv-about-build")
+                scene.capture(if (builtIn == null) "tv-about-build-without-address" else "tv-about-build-with-address")
             }
             checkTv(builtIn = builtIn) { scene, _ ->
                 scene.click("Privacy")
                 assertTrue(scene.shows("This build has no analytics"))
                 assertEquals(builtIn != null, scene.shows("An update check can also go to the address built into this app"), "Privacy with $builtIn")
-                scene.capture(if (builtIn == null) "tv-about-privacy-without-address" else "tv-about-privacy")
+                scene.capture(if (builtIn == null) "tv-about-privacy-without-address" else "tv-about-privacy-with-address")
             }
         }
     }

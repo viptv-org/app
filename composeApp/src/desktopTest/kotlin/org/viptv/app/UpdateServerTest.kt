@@ -1,9 +1,10 @@
 package org.viptv.app
 
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.state.*
 import org.viptv.app.updates.*
+import java.io.IOException
 import kotlin.test.*
 
 class UpdateServerTest {
@@ -11,10 +12,14 @@ class UpdateServerTest {
     private val none = UpdateFeeds(null, BUILT_IN_FEED)
 
     @Test fun nothingIsKnownWhileTheAppStarts() = EntryApp(saved = true).use { h ->
-        h.answer = { awaitCancellation() }
+        val answered = CompletableDeferred<Unit>()
+        h.answer = { answered.await(); throw IOException("no route to host") }
         h.launch()
         assertTrue(h.state.starting)
         assertNull(h.feeds)
+        answered.complete(Unit)
+        h.clock.settle()
+        assertEquals(own, h.feeds)
     }
 
     @Test fun aSavedServerThatCannotBeReachedIsStillAsked() = EntryApp(saved = true).use { h ->

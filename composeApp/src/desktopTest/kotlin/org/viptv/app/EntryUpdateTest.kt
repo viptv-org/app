@@ -34,6 +34,7 @@ class EntryUpdateTest {
         assertTrue(scene.inside(scene.control(check)!!), what)
         assertFalse(scene.shows("Not checked yet"), "$what: a normal launch says nothing about updates")
         scene.capture("sign-in")
+        val place = scene.control(check)!!.boundsInWindow
         scene.platform.fetchGate = CompletableDeferred()
         scene.press(check)
         assertTrue(scene.shows("Checking for updates…"), what)
@@ -41,6 +42,7 @@ class EntryUpdateTest {
         scene.platform.fetchGate!!.complete(Unit)
         scene.until("the answer") { scene.shows("Up to date") }
         assertEquals(listOf(BUILT_IN_FEED), scene.platform.fetched.toList(), what)
+        assertEquals(place, scene.control(check)!!.boundsInWindow, "$what: the control stays where it was pressed")
         scene.capture("sign-in-up-to-date")
     }
 
@@ -125,7 +127,8 @@ class EntryUpdateTest {
         scene.capture("update-required")
         scene.platform.fetchGate = CompletableDeferred()
         scene.press("Update")
-        assertTrue(scene.shows("Update required") && scene.shows("Checking for updates…"), "${scene.layout}: the press is answered")
+        assertTrue(scene.shows("Update required"), "${scene.layout}: ${scene.texts()}")
+        assertEquals(1, scene.count("Checking for updates…"), "${scene.layout}: the notice answers the press, the page behind it says nothing")
         assertFalse(scene.offers("Update"))
         scene.capture("update-required-checking")
         scene.platform.downloadGate = CompletableDeferred()
@@ -153,10 +156,12 @@ class EntryUpdateTest {
         scene.frames()
         scene.press("Update")
         scene.until("the answer") { scene.shows("No newer version of VIPTV is available yet. Try again later.") }
+        assertFalse(scene.shows("Up to date"), "${scene.layout}: ${scene.texts()}")
         scene.capture("update-required-nothing-newer")
         scene.platform.fetchFails = true
         scene.press("Try again")
         scene.until("the failure") { scene.shows("Couldn't check for updates. Check your connection and try again.") }
+        assertEquals(1, scene.count("Couldn't check for updates."), "${scene.layout}: ${scene.texts()}")
         assertTrue(scene.offers("Try again") && scene.offers("Not now"), "${scene.layout}: ${scene.texts()}")
         scene.capture("update-required-no-answer")
         scene.press("Not now")
@@ -173,7 +178,8 @@ class EntryUpdateTest {
         scene.press("Not now")
         assertFalse(scene.shows("Update required"), "${scene.layout}: ${scene.texts()}")
         scene.platform.fetchGate!!.complete(Unit)
-        scene.until("the offer") { scene.shows("Update available") }
+        scene.until("the quiet offer") { scene.offers("Download update") }
+        assertFalse(scene.shows("Update available"), "${scene.layout}: ${scene.texts()}")
         assertEquals(0, scene.platform.downloads)
         assertTrue(scene.platform.installs.isEmpty())
     }
@@ -184,6 +190,7 @@ class EntryUpdateTest {
             scene.platform.feed = feedJson(1301)
             scene.app.launch()
             scene.until("the notice") { scene.shows("Update required") }
+            if (layout.television) scene.until("the remote on the notice") { scene.focused() == "Update" }
             scene.capture("startup-update-required")
             scene.press("Update")
             scene.until("the install") { scene.platform.installs.isNotEmpty() }

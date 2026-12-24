@@ -157,6 +157,7 @@ internal class EntryScene(val app: EntryApp, val layout: EntryLayout) : AutoClos
     private fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).distinct().joinToString(" ")
     fun texts() = nodes().map(::label).filter { it.isNotBlank() }.distinct()
+    fun count(text: String) = nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text } }
     fun shows(text: String) = nodes().any { text in label(it) }
     fun control(name: String) = nodes().lastOrNull { it.config.contains(SemanticsActions.OnClick) && label(it) == name }
     fun offers(name: String) = control(name)?.config?.contains(SemanticsProperties.Disabled) == false
