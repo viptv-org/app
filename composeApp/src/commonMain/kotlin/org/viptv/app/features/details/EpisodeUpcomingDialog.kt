@@ -1,9 +1,9 @@
 package org.viptv.app.features.details
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvNoticeDialog
 import org.viptv.engine.wire.Card

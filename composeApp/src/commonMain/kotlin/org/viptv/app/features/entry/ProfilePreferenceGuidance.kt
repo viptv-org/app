@@ -2,6 +2,7 @@ package org.viptv.app.features.entry
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.connection.Profile
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvConfirmDialog

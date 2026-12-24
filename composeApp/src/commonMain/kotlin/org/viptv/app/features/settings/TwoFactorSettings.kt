@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AuthCodeField
 import org.viptv.app.components.AuthCodeInput
 import org.viptv.app.components.Button

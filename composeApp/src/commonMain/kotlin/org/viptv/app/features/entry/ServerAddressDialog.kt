@@ -1,8 +1,8 @@
 package org.viptv.app.features.entry
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.TextButton
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR

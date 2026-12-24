@@ -1,7 +1,6 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -11,6 +10,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
 import org.viptv.app.components.LocalPointerHover

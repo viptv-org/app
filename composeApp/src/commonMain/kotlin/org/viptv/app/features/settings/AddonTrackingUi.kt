@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.Button
 import org.viptv.app.components.Checkbox
 import org.viptv.app.components.LocalPointerHover

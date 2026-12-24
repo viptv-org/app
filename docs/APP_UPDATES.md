@@ -280,16 +280,21 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
 | A newer build is offered (`Available`) | **Update available** (**Update required** below `min_supported_version_code`) | `VIPTV {version} is available. The download is {size}.` | **Update** · **Later** |
 | Downloading after **Update** | **Downloading update** | `VIPTV {version}`, a progress bar, `{done} of {size}` and the percent | **Cancel** · **Hide** |
 | Download failed or damaged | **Couldn't download the update** | the failure line | **Try again** · **Later** |
-| Downloaded while hidden, or found already downloaded | **Update ready** | `VIPTV {version} is ready to install.` | **Install** · **Later** |
+| Downloaded while hidden or while the page was in use, or found already downloaded | **Update ready** | `VIPTV {version} is ready to install.` | **Install** · **Later** |
 | Android rejected the install | **Couldn't update VIPTV** | `Android didn't install the update.` | **Try again** · **Later** |
 
 - **Phone and tablet:** a banner at the bottom; it does not block the page.
+  `AppWithUpdates` puts one `KeyboardFocusVisibilityRoot` around the page and the
+  cards: without it a card's own `ViptvTheme` adds a full-screen one that takes
+  every touch.
   **TV:** a D-pad card in the top-right corner; the primary button takes focus
   after a short delay the first time the card appears, so a press meant for the
   page cannot start anything. Back is **Later**, or **Hide** while downloading.
 - **Update** shows the download in the same frame. When it finishes the install
-  starts at once, unless the viewer chose **Hide** (the prompt comes back as
-  **Update ready**) or the player is open.
+  starts at once, unless the viewer chose **Hide**, the player is open, or the
+  page is in use (`PageInUse`): a dialog, sheet, menu, focusable popup or
+  full-screen cover is open, or a text field has the focus. Then the prompt comes
+  back as **Update ready** and nothing installs until **Install**.
 - **Hide** closes the prompt and the download continues; About shows its
   progress. **Cancel** stops it, keeps the partial file for a later resume and
   puts that version off like **Later**.

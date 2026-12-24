@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ScrollText
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.FocusLazyColumn
 import org.viptv.app.components.rememberPageListState

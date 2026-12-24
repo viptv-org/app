@@ -73,7 +73,7 @@ fun AppUpdater.settingsAction() {
 }
 
 @Composable
-fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
+internal fun PageUnderUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
     updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val covers = rememberScreenCovers()
     CompositionLocalProvider(LocalAppUpdater provides updater, LocalNoticeSpace provides rememberNoticeSpace(), LocalScreenCovers provides covers) {

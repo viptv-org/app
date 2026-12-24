@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.AlertDialog
 import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
