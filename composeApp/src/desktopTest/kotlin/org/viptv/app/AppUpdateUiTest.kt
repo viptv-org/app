@@ -101,9 +101,44 @@ class AppUpdateUiTest {
             assertTrue(scene.shows("Allow updates"), "The Updating screen explains the permission step")
             assertTrue(scene.shows("Allow VIPTV to install apps in the screen that opens, then come back to finish the update."))
             assertFalse(scene.shows("Update ready"), "The prompt is gone once Install was chosen")
+            scene.capture("phone-allow-updates")
             scene.clickContaining("Open settings")
             assertEquals(1, platform.permissionOpened)
-            scene.capture("phone-updating-permission")
+            updater.leftFront(); updater.returnedToFront(); scene.render()
+            assertTrue(scene.shows("Updates aren't allowed yet"), "Coming back without it is answered")
+            assertTrue(scene.clickable("Open settings") && scene.clickable("Later"))
+            scene.capture("phone-not-allowed-yet")
+        }
+    }
+
+    @Test fun theStepShowsItsAnswerOnEveryLayout() {
+        for ((name, width, height) in listOf(Triple("phone", 390, 844), Triple("tv", 1920, 1080))) for (setting in UpdateSetting.entries) {
+            if (name == "phone" && setting == UpdateSetting.ReopenAfterUpdate) continue
+            platform.installAllowed = setting != UpdateSetting.InstallApps
+            platform.relaunchesAfterUpdate = false
+            platform.reopenScreen = true
+            platform.reopenStepDone = false
+            updater.foreground(playing = false)
+            val television = name == "tv"
+            Scene(width, height) { ViptvTheme(television) { Updates(television) } }.use { scene ->
+                scene.render()
+                updater.install(); scene.render()
+                scene.capture("$name-$setting-asking")
+                scene.clickContaining("Open settings"); updater.leftFront()
+                platform.setAllowed(setting, true); scene.render()
+                assertTrue(scene.shows("Turned on") && scene.shows("Go back to continue the update."), "$name $setting")
+                assertTrue(scene.clickable("Continue") && scene.clickable("Later"))
+                assertFalse(scene.shows("Open settings"))
+                scene.capture("$name-$setting-turned-on")
+                platform.setAllowed(setting, false); scene.render()
+                assertTrue(scene.shows("Open settings"))
+                if (setting == UpdateSetting.InstallApps) {
+                    updater.returnedToFront(); scene.render()
+                    assertTrue(scene.shows("Updates aren't allowed yet"))
+                    scene.capture("$name-$setting-still-off")
+                }
+                updater.dismissPendingInstall()
+            }
         }
     }
 
@@ -175,8 +210,9 @@ class AppUpdateUiTest {
             scene.clickContaining("Install")
             scene.clickContaining("Open settings")
             assertEquals(1, platform.reopenOpened)
-            platform.relaunchesAfterUpdate = true
-            updater.foreground(playing = false); scene.render()
+            updater.leftFront()
+            platform.setAllowed(UpdateSetting.ReopenAfterUpdate, true)
+            updater.returnedToFront(); scene.render()
             assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
             assertTrue(scene.shows("VIPTV restarts by itself when the update is installed."))
             assertTrue(androidBack(), "Back is still taken by the Updating screen")
