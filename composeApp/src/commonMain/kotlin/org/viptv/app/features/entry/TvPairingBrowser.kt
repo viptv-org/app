@@ -26,8 +26,8 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun TvPairingBrowser(session: TvPairingSession?, scale: Float, first: FocusRequester, busy: Boolean = false, refresh: (() -> Unit)?, failed: Boolean = false) {
-    Column(Modifier.offset(1064.dp * scale, 250.dp * scale).width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
+internal fun TvPairingBrowser(session: TvPairingSession?, scale: Float, first: FocusRequester, modifier: Modifier, busy: Boolean = false, refresh: (() -> Unit)?, failed: Boolean = false) {
+    Column(modifier.width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
         Text("Use any browser", fontSize = (30 * scale).sp, lineHeight = (43.5f * scale).sp, fontWeight = FontWeight.Bold)
         TvPairingInstruction("1", "Go to", scale)
         Text(session?.browserAddress ?: if (busy) "Creating a code…" else "Your server", Modifier.padding(start = 62.dp * scale),
@@ -35,7 +35,8 @@ internal fun TvPairingBrowser(session: TvPairingSession?, scale: Float, first: F
         TvPairingInstruction("2", "Enter this code", scale)
         BoxWithConstraints(Modifier.padding(start = 62.dp * scale).width(640.dp * scale).heightIn(min = 120.dp * scale)
             .background(Color.White.copy(alpha = .08f), RoundedCornerShape(16.dp * scale))
-            .border(1.dp * scale, Color.White.copy(alpha = .12f), RoundedCornerShape(16.dp * scale)), contentAlignment = Alignment.Center) {
+            .border(1.dp * scale, Color.White.copy(alpha = .12f), RoundedCornerShape(16.dp * scale))
+            .padding(horizontal = 20.dp * scale), contentAlignment = Alignment.Center) {
             val code = session?.code ?: if (busy) "Waiting…" else "No code"
             // The code is one identifier, not prose: it shrinks to fit its box instead of splitting a character group.
             val full = (if (session == null) 36 else 72) * scale

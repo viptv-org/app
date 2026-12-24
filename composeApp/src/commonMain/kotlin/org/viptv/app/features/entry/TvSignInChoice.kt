@@ -17,6 +17,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import org.viptv.app.components.Brand
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvPlacedPage
 import org.viptv.app.components.readsInFull
 import org.viptv.app.resources.Res
 import org.viptv.app.theme.Palette
@@ -26,10 +27,10 @@ import com.composables.icons.lucide.*
 internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount: Boolean = true, kept: ServerReturn? = null, select: (TvSignInStep) -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    Box(Modifier.fillMaxSize()) {
-        Text(if (kept != null) ANOTHER_SERVER_HEADING else "Sign in to VIPTV", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp,
+    TvPlacedPage(scale) {
+        Text(if (kept != null) ANOTHER_SERVER_HEADING else "Sign in to VIPTV", Modifier.at(96), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp,
             letterSpacing = (-1.12f * scale).sp, fontWeight = FontWeight.Bold)
-        Column(Modifier.offset(96.dp * scale, 250.dp * scale).width(900.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Column(Modifier.at(250).width(900.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             val options = buildList {
                 add(Triple(TvSignInStep.Phone, "Use your phone", "Scan a QR code — quickest"))
                 add(Triple(TvSignInStep.Browser, "Use a browser", "Go to a web address and type a code"))
@@ -54,7 +55,7 @@ internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount
                 Icon(Lucide.Undo2, null, Modifier.size(32.dp * scale), it)
             }
         }
-        Column(Modifier.offset(1120.dp * scale, 250.dp * scale).width(704.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
+        Column(Modifier.at(250, x = 1120).width(704.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
             Box(Modifier.fillMaxWidth().height(396.dp * scale).clip(RoundedCornerShape(18.dp * scale))) {
                 AsyncImage(Res.getUri("files/entry/feature.jpg"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.6f)
                 Box(Modifier.align(Alignment.BottomStart).padding(32.dp * scale)) { Brand(64.dp * scale, (72 * scale).sp, 18.dp * scale, (-2.88f * scale).sp, (72 * scale).sp) }
