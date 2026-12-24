@@ -380,8 +380,8 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner,
 }
 
 private fun ApplicationState.refused(title: Card, error: RemoteFailure): ApplicationState {
-    val left = copy(detail = DetailSnapshot(item = title, episodes = emptyList()), detailShell = true, detailLoadingOffset = null,
-        sources = emptyList(), sourceProducers = emptyList(), sourceGroups = SourceGroups(), findingSources = false)
+    val left = withoutSourceList().copy(detail = DetailSnapshot(item = title, episodes = emptyList()), detailShell = true,
+        detailLoadingOffset = null, findingSources = false)
     return if (screen in DETAIL_SCREENS) left.copy(error = error.message, errorCode = error.code, detailRetryable = true) else left
 }
 
