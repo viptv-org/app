@@ -351,6 +351,7 @@ Both steps are one status, `NeedsSetting`, with one way to notice the answer:
 - Android TV opens both screens as a side panel. VIPTV pauses without stopping, and
   Android can recreate, start and resume it under the open panel, so neither
   `onStart` nor `onResume` alone means the viewer is back.
+- Android 8.0 can't report the install setting, so only the return notices it there.
 - An install never starts while Settings covers VIPTV: the update would reopen the
   app over the panel.
 

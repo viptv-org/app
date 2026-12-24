@@ -33,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.viptv.app.EngineRequests
 import org.viptv.app.RecordedList
@@ -264,7 +265,16 @@ class AndroidAppUpdateTest {
 
     @Test fun androidReportsTheReopenSettingWhileItIsWatched() = reportsWhileWatching(UpdateSetting.ReopenAfterUpdate)
 
-    @Test @Config(sdk = [26]) fun theOldestAndroidReportsBothSettings() = UpdateSetting.entries.forEach(::reportsWhileWatching)
+    @Test @Config(sdk = [28]) fun androidNineReportsTheInstallSetting() = reportsWhileWatching(UpdateSetting.InstallApps)
+
+    @Test @Config(sdk = [26]) fun withoutANameForTheInstallSettingTheWatchStaysQuiet() {
+        assertNull(AppOpsManager.permissionToOp(android.Manifest.permission.REQUEST_INSTALL_PACKAGES))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val watch = scope.launch { platform().allowedChanges(UpdateSetting.InstallApps).collect {} }
+        assertTrue(watch.isActive)
+        runBlocking { watch.cancelAndJoin() }
+        assertTrue(watch.isCancelled)
+    }
 
     @Test fun aRelativeRedirectOnLoopbackIsFollowedForTheFeed() {
         val platform = platform()
