@@ -212,7 +212,7 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     fun castMiniBounds() = nodes().firstOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the cast controller" }?.bounds
     fun tabTop() = nodes().first { it.config.getOrNull(SemanticsActions.OnClick) != null && (listOf(it) + it.children).any { node ->
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { label -> label.text == "Home" } } }.bounds.top
-    private fun SemanticsNode.says(label: String) =
+    private fun SemanticsNode.says(label: String): Boolean =
         config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label } ||
             config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } ||
             children.any { it.says(label) }
