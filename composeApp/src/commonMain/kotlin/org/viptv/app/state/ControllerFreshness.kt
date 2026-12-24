@@ -95,6 +95,7 @@ internal fun ApplicationController.requestQuiet(work: QuietWork, detail: Boolean
         var withDetail = detail
         while (next != null && current(owner)) {
             quietly(owner) { if (next == QuietWork.Check) checkRevisions(owner) else refreshQuietly(owner, null, withDetail) }
+            if (current(owner)) followDownloadLimits()
             if (current(owner)) quietly(owner) { queueDueNextEpisodes(owner) }
             next = quietPending; withDetail = quietDetail
             quietPending = null; quietDetail = false
