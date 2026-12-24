@@ -25,6 +25,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.LocalAppUpdater
+import org.viptv.app.updates.UpdateFeeds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,7 +37,7 @@ class AboutVersionPageTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val platform = FakeUpdatePlatform(feedJson(1301))
-    private val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/android/update.json" }
+    private val updater = AppUpdater(platform, scope) { UpdateFeeds("https://viptv.example/updates/android/update.json") }
 
     @After fun close() = scope.cancel()
 

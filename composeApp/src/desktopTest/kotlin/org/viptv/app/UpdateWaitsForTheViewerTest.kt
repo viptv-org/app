@@ -47,7 +47,7 @@ class UpdateWaitsForTheViewerTest {
 
     private inner class Stage(width: Int, height: Int, private val television: Boolean = false) : AutoCloseable {
         val platform = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
-        val updater = AppUpdater(platform, scope) { "https://viptv.example/update.json" }
+        val updater = AppUpdater(platform, scope) { UpdateFeeds("https://viptv.example/update.json") }
         val field = FocusRequester()
         val elsewhere = FocusRequester()
         var ask by mutableStateOf<(@Composable (dismiss: () -> Unit) -> Unit)?>(null)

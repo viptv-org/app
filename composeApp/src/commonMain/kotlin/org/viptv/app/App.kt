@@ -32,11 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.*
 import org.viptv.app.state.*
-import org.viptv.app.updates.AppUpdateRequiredNotice
-import org.viptv.app.updates.LocalAppUpdater
-import org.viptv.app.updates.appUpdateAction
-import org.viptv.app.updates.dismissUpdateRequired
-import org.viptv.app.updates.updateRequiredNoticeAllowed
+import org.viptv.app.updates.ServerUpdateRequired
 import org.viptv.app.connection.browserOrigin
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.entry.*
@@ -260,7 +256,8 @@ fun App(
             .onKeyEvent { event ->
                 if (!television || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) false
                 else if (corner?.besidePage == null && !tvBanner && notice?.action == null) false
-                else focusManager.moveFocus(FocusDirection.Up) || !tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader()
+                else focusManager.moveFocus(FocusDirection.Up) ||
+                    !bannerFocus.focused.value && (!tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader())
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
             .pointerInput(controller) { awaitPointerEventScope { observeViewerInput(controller::userActivity) } }
@@ -273,6 +270,7 @@ fun App(
                 DisposableEffect(controller, browser) { entryBackChanged(leave.takeIf { browser }); onDispose { entryBackChanged(null) } }
                 if (television) TvSplash(leave, reason, retry)
                 else StartupScreen(leave, reason, retry, label = if (browser) "Change connection" else CHANGE_SERVER)
+                ServerUpdateRequired(controller, television)
                 return@ScreenRoot
             }
             val compact = maxWidth < 640.dp && !television
@@ -377,7 +375,9 @@ fun App(
                     },
                     pictureInPicture = browser && browserPictureInPicture,
                     togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else null)
-                else -> Box(Modifier.fillMaxSize()) {
+                else -> org.viptv.app.components.BelowTvBanner(tvBanner, offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top),
+                    enter = { !tvTabFocus.headerFocused && corner?.enter() == true },
+                    leave = { tvTabFocus.tab.requestPlacedFocus() || corner?.enter() == true || tvTabFocus.enterPage() }) {
                   val prefs = watchOnTvState.value
                   val remoteTvName = watchOnTvState.selected?.name
                   val remote: (@Composable () -> Unit)? =
@@ -534,7 +534,6 @@ fun App(
                       .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
                       PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
                   }
-                  if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top))
                   notice?.let { shown ->
                       NoticeToast(shown, television, bottomBar, undo = controller::undoRemoval,
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
@@ -608,11 +607,7 @@ fun App(
             if (state.pendingCrashReport != null && showsCrashNotice(state.screen)) {
                 CrashReportNotice(television, controller::submitCrashReport, controller::discardCrashReport)
             }
-            if (state.updateRequired && controller.updateRequiredNoticeAllowed()) {
-                val update = appUpdateAction(LocalAppUpdater.current)
-                AppUpdateRequiredNotice(television, update?.let { act -> { controller.dismissUpdateRequired(); act() } },
-                    controller::dismissUpdateRequired)
-            }
+            ServerUpdateRequired(controller, television)
             state.householdPinTitle?.let { title ->
                 if (television) BoxWithConstraints(Modifier.fillMaxSize()) {
                     TvHouseholdPinDialog(title, state.busy, state.error, controller::cancelHouseholdPin,

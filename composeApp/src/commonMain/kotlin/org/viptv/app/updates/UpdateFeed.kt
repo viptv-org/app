@@ -27,9 +27,17 @@ data class UpdateApk(val url: String, val sha256: String, val size: Long)
 
 class UpdateFeedException(message: String, val missing: Boolean = false) : Exception(message)
 
-fun updateFeedUrl(serverOrigin: String?, override: String?, path: String = UPDATE_FEED_PATH): String? =
-    override?.trim()?.takeIf { it.isNotEmpty() } ?: serverOrigin?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
-        ?.let { "$it$path" }
+data class UpdateFeeds(val server: String?, val builtIn: String? = null) {
+    val urls: List<String> = listOfNotNull(server, builtIn).distinct()
+}
+
+data class BuildFeeds(val override: String? = null, val builtIn: String? = null, val path: String = UPDATE_FEED_PATH) {
+    fun withServer(origin: String?) = UpdateFeeds(
+        server = override.given() ?: origin?.trimEnd('/').given()?.let { it + path },
+        builtIn = builtIn.given())
+
+    private fun String?.given() = this?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 const val UPDATE_FEED_PATH = "/updates/android/update.json"
 

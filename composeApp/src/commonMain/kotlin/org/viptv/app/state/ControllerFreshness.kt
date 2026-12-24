@@ -5,6 +5,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.RowState
@@ -181,7 +182,8 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, de
     val libraryMoved = freshness.libraryChanged(delta.revisions)
     val addonsMoved = freshness.addonsChanged(delta.revisions)
     val configurationMoved = freshness.configurationChanged(delta.revisions)
-    if (delta.home != null) publishHome(delta.home)
+    val stay = loadedTitlesStay(delta.revisions)
+    if (delta.home != null) publishHome(delta.home, stay)
     updateState { state ->
         state.copy(
             profiles = delta.profileManagement?.cards() ?: state.profiles,
@@ -204,9 +206,13 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, de
         )
     }
     freshness.homeBuilt(delta.revisions)
-    if (libraryMoved) reloadVisibleLibrary(owner)
-    if (detail || (libraryMoved && mutable.value.screen in DETAIL_SCREENS)) reloadDetailQuietly(owner)
+    reloadOnDisplay(owner, libraryMoved, stay, detail)
     if (addonsMoved || configurationMoved) reloadAddonsQuietly(owner)
+}
+
+private suspend fun ApplicationController.reloadOnDisplay(owner: QuietOwner, libraryMoved: Boolean, stay: Boolean, detail: Boolean) {
+    if (!stay) reloadListOnDisplay(owner) else if (libraryMoved) reloadVisibleLibrary(owner)
+    if (detail || ((libraryMoved || !stay) && mutable.value.screen in DETAIL_SCREENS)) reloadDetailQuietly(owner, stay)
 }
 
 private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, observed: Revisions?, detail: Boolean) {
@@ -216,12 +222,13 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
     val configurationMoved = observed?.let(freshness::configurationChanged) ?: false
     if (addonsMoved || configurationMoved) addonOperation?.join()
     val device = owner.local
+    var stay = true
     if (device != null) {
         val home = device.refreshHome(owner.profile)
         val membership = device.libraryMembership(owner.profile)
         val cards = device.library(owner.profile)
         if (!current(owner)) return
-        publishHome(home)
+        publishHome(home, keepLoaded = true)
         updateLibrary(cards, membership = membership)
         freshness.homeBuilt(null)
     } else {
@@ -245,7 +252,8 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
         }
         val result = remote.bootstrap()
         if (!current(owner) || result.selected != owner.profile) return
-        publishHome(result.home)
+        stay = loadedTitlesStay(result.revisions ?: observed)
+        publishHome(result.home, stay)
         adoptContinuation(result.continuation)
         updateState { state ->
             state.copy(profiles = result.profiles, profileManagement = result.profileManagement ?: state.profileManagement,
@@ -254,23 +262,22 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
         result.library?.let { updateLibrary(it, membership = result.libraryMembership) }
         freshness.homeBuilt(result.revisions ?: observed)
     }
-    if (libraryMoved) reloadVisibleLibrary(owner)
-    if (detail || (libraryMoved && mutable.value.screen in DETAIL_SCREENS)) reloadDetailQuietly(owner)
+    reloadOnDisplay(owner, libraryMoved, stay, detail)
     if (addonsMoved || configurationMoved) reloadAddonsQuietly(owner)
 }
 
-private val DETAIL_SCREENS = setOf(Screen.Details, Screen.Sources)
+internal val DETAIL_SCREENS = setOf(Screen.Details, Screen.Sources)
 
-private fun ApplicationController.publishHome(fresh: HomeSnapshot?) {
+private fun ApplicationController.publishHome(fresh: HomeSnapshot?, keepLoaded: Boolean) {
     updateState { state ->
-        val merged = mergeHome(state.home, fresh) ?: return@updateState state
+        val merged = mergeHome(state.home, fresh, keepLoaded) ?: return@updateState state
         val ids = merged.rows.mapTo(mutableSetOf()) { it.id }
         withUnsentFinishes(state.copy(home = merged, homeRowBusy = state.homeRowBusy intersect ids,
             homeRowErrors = state.homeRowErrors.filterKeys { it in ids }))
     }
 }
 
-internal fun mergeHome(current: HomeSnapshot?, fresh: HomeSnapshot?): HomeSnapshot? {
+internal fun mergeHome(current: HomeSnapshot?, fresh: HomeSnapshot?, keepLoaded: Boolean): HomeSnapshot? {
     if (current == null || fresh == null || current.scope.owner() != fresh.scope.owner()) return fresh
     val shown = current.rows.associateBy { it.id }
     // A rebuild that returns no art must not blank the billboard: the hero would drop to its flat fill and lose its logo until the screen changes.
@@ -280,7 +287,7 @@ internal fun mergeHome(current: HomeSnapshot?, fresh: HomeSnapshot?): HomeSnapsh
         featured = fresh.featured.map { artworkOf(it, artwork[cardLookupKey(it)]) },
         rows = fresh.rows.map { row ->
             val old = shown[row.id]
-            if (old == null || row.state != RowState.READY || old.state != RowState.READY || row.pageQuery() == null ||
+            if (!keepLoaded || old == null || row.state != RowState.READY || old.state != RowState.READY || row.pageQuery() == null ||
                 row.browse != old.browse || old.cards.size <= row.cards.size) kept(row)
             else kept(row.copy(cards = (row.cards + old.cards).distinctBy(::cardLookupKey), next_cursor = old.next_cursor))
         })
@@ -308,8 +315,6 @@ private suspend fun ApplicationController.reloadVisibleLibrary(owner: QuietOwner
     }
 }
 
-private val BROWSE_SCREENS = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)
-
 private suspend fun ApplicationController.reloadAddonsQuietly(owner: QuietOwner) {
     val remote = owner.remote ?: return
     while (true) {
@@ -318,7 +323,7 @@ private suspend fun ApplicationController.reloadAddonsQuietly(owner: QuietOwner)
         val result = remote.addons(owner.profile)
         if (!current(owner)) return
         if (addonOperation !== followed) continue
-        val keepBrowse = mutable.value.screen in BROWSE_SCREENS
+        val keepBrowse = mutable.value.screen in BROWSE_LISTS
         publishAddons(result, keepBrowse = keepBrowse, refreshDiscovery = false)
         val version = beginDiscoveryMediaTypesRefresh()
         val controls = fetchDiscoveryControls(owner.local, remote, owner.profile)
@@ -329,17 +334,27 @@ private suspend fun ApplicationController.reloadAddonsQuietly(owner: QuietOwner)
     }
 }
 
-private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner) {
+private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner, stay: Boolean = true) {
     val shown = mutable.value.detail ?: return
     val played = mutable.value.sourceTitle?.identity?.episode
     val season = played?.let { coordinates -> shown.seasons.firstOrNull { it.season == coordinates.season } }
     val offset = season?.offset?.toInt()?.coerceIn(0, 10_000) ?: 0
     val limit = (season?.episode_count?.toInt() ?: 24).coerceIn(1, 96)
-    val fresh = owner.local?.detailPage(owner.profile, shown.item, offset, limit)
-        ?: requireNotNull(owner.remote).detail(shown.item, offset, limit)
+    val key = cardLookupKey(shown.item)
+    val fresh = try {
+        owner.local?.detailPage(owner.profile, shown.item, offset, limit)
+            ?: requireNotNull(owner.remote).detail(shown.item, offset, limit)
+    } catch (error: CancellationException) { throw error }
+    catch (error: Exception) {
+        if (!stay && current(owner)) updateState { state ->
+            val open = state.detail?.takeIf { cardLookupKey(it.item) == key } ?: return@updateState state
+            if (error is RemoteFailure && error.status == 403) state.refused(open.item, error)
+            else state.copy(detail = open.copy(recommendations = emptyList()))
+        }
+        throw error
+    }
     if (!current(owner)) return
     val shownNow = mutable.value.detail ?: return
-    val key = cardLookupKey(shown.item)
     if (cardLookupKey(shownNow.item) != key || cardLookupKey(fresh.item) != key) return
     val updated = fresh.episodes.associateBy(::cardLookupKey)
     updateState { state ->
@@ -359,8 +374,19 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner)
         val item = fresh.item.copy(landscape = fresh.item.landscape ?: loaded.item.landscape,
             poster = fresh.item.poster ?: loaded.item.poster, logo = fresh.item.logo ?: loaded.item.logo,
             progress = progress)
-        state.copy(detail = loaded.copy(item = item, episodes = loaded.episodes.map { updated[cardLookupKey(it)] ?: it }))
+        state.copy(detail = loaded.copy(item = item, episodes = loaded.episodes.map { updated[cardLookupKey(it)] ?: it },
+            recommendations = if (stay) loaded.recommendations else fresh.recommendations))
     }
+}
+
+private fun ApplicationState.refused(title: Card, error: RemoteFailure): ApplicationState {
+    val left = withoutSourceList().copy(detail = DetailSnapshot(item = title, episodes = emptyList()), detailShell = true,
+        detailLoadingOffset = null, findingSources = false)
+    return if (screen in DETAIL_SCREENS) left.copy(error = error.message, errorCode = error.code, detailRetryable = true) else left
+}
+
+internal fun ApplicationController.checkAfterRefusal(error: Exception) {
+    if (error is RemoteFailure && error.status == 403 && freshness.checkDue(polling = false)) requestQuiet(QuietWork.Check)
 }
 
 internal fun ApplicationState.continuingCards(): List<Card> =
