@@ -39,6 +39,7 @@ import org.viptv.app.components.ListPageState
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.frameDelay
 import org.viptv.app.connection.Profile
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.state.RowSeeAll
 import org.viptv.app.state.Screen
 import org.viptv.engine.wire.*
@@ -47,7 +48,7 @@ import org.viptv.engine.wire.*
 internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card) -> Unit, retry: () -> Unit,
     navigate: (Screen) -> Unit, profile: Profile?, summaryCards: Map<String, Card> = emptyMap(), slides: List<Card> = emptyList(), save: (Card) -> Unit = {}, saved: (Card) -> Boolean = { false }, backChanged: ((() -> Unit)?) -> Unit = {}, busy: Boolean = home == null, error: String? = null,
     moreRow: ((String) -> Unit)? = null, rowBusy: Set<String> = emptySet(), rowErrors: Map<String, String> = emptyMap(),
-    enrichSummary: (Card) -> Unit = {},
+    enrichSummary: (Card) -> Unit = {}, heroCovered: Boolean = false, heroShown: MutableState<String?>? = null,
     seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {},
     removeContinueWatching: ((Card) -> Unit)? = null) {
     val removal = remember(removeContinueWatching) { ContinueWatchingRemoval(removeContinueWatching) }
@@ -55,9 +56,13 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     val lastNavigation = remember { mutableStateOf<TimeMark?>(null) }
     val rapidNavigation = remember { mutableStateOf(false) }
     val quietForMillis = { lastNavigation.value?.elapsedNow()?.inWholeMilliseconds }
-    val focused = remember(home?.scope?.profile_id) { mutableStateOf<Card?>(null) }
     var activeRow by rememberSaveable(home?.scope?.profile_id) { mutableIntStateOf(-1) }
     var activeRowId by rememberSaveable(home?.scope?.profile_id) { mutableStateOf<String?>(null) }
+    var focusedRowId by rememberSaveable(home?.scope?.profile_id) { mutableStateOf<String?>(null) }
+    var focusedKey by rememberSaveable(home?.scope?.profile_id) { mutableStateOf<String?>(null) }
+    val focused = remember(home?.scope?.profile_id) {
+        mutableStateOf(home?.rows?.find { browsing && it.id == focusedRowId }?.cards?.find { cardLookupKey(it) == focusedKey })
+    }
     var heroFocusEpoch by remember(home?.scope?.profile_id) { mutableIntStateOf(0) }
     val firstCard = remember { FocusRequester() }; val playFocus = remember { FocusRequester() }
     val resumeShelf = remember { FocusRequester() }
@@ -176,7 +181,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             if (browsing) heroTimerEnabled = false
             else { frameDelay(450); heroTimerEnabled = true }
         }
-        val carousel = rememberHeroCarousel(featured, !browsing && heroTimerEnabled, home?.scope?.owner(), parkAfterPass = true)
+        val carousel = rememberHeroCarousel(featured, !browsing && heroTimerEnabled, home?.scope?.owner(), parkAfterPass = true, covered = heroCovered, kept = heroShown)
         val portraitSelection = { activeRow >= 0 && visibleRows.getOrNull(activeRow)?.id != "continue" }
         // The exact request the browse plane's SoftArtwork makes, so the settle swap finds it warm.
         val softPlane = remember(viewport, scale, density) {
@@ -189,7 +194,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         val selection = rememberTvBillboardSelection(focused, { browsing }, portraitSelection, quietForMillis, softArtwork = softPlane,
             motionBusy = { rows.isScrollInProgress || shelfStates.values.any { it.isScrollInProgress } },
             resolve = { summaryCards[it.identity.id] ?: it }, enrich = enrichSummary,
-            settleMillis = { if (rapidNavigation.value) 350L else 120L })
+            settleMillis = { if (rapidNavigation.value) 350L else 120L }, startSettled = restoreBrowsing)
         val settled = selection?.card
         val original = settled ?: carousel.card
         val card = original
@@ -237,7 +242,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                                 if (row.id == CONTINUE_ROW) removal.offer else LocalListRemoval.current) {
                                 TvHomeShelf(row, scale, if (index == firstReadyRow) firstCard else null, showFocus = true,
                                     up = if (index == 0) ::returnHero else null,
-                                    focus = { focused.value = it; enterRow(index) }, open, more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
+                                    focus = { focused.value = it; focusedRowId = row.id; focusedKey = cardLookupKey(it); enterRow(index) }, open, more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
                                     firstPlaced = { firstReadyAttached = true },
                                     resume = if (index == (if (browsing) activeRow else firstReadyRow)) resumeShelf else null,
                                     rowAlpha = alpha,

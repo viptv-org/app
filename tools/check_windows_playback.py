@@ -43,6 +43,7 @@ CASES = (
     {"name": "eac3", "media": "eac3.mkv", "vcodec": "h264", "acodec": "eac3"},
     {"name": "styled-ass", "media": "black-ass.mkv", "vcodec": "h264", "subcodec": "ass", "subtitle": "VIPTV ASS"},
     {"name": "pgs-subtitle", "media": "pgs.mkv", "vcodec": "h264", "subcodec": "hdmv_pgs_subtitle"},
+    {"name": "dvb-teletext", "media": "teletext.ts", "vcodec": "h264", "subcodec": "dvb_teletext"},
     {"name": "hls-over-http", "serve": "hls/index.m3u8", "vcodec": "h264", "acodec": "aac"},
     {"name": "dash-over-http", "serve": "dash/index.mpd", "vcodec": "h264", "acodec": "aac"},
 )
@@ -99,6 +100,7 @@ def make_fixtures(ffmpeg, directory):
            "-f", "sup", "-i", "captions.sup",
            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
            "-disposition:s:0", "default", "-t", "3")
+    make_playback_fixtures.teletext(ffmpeg, directory)
     (directory / "hls").mkdir(exist_ok=True)
     run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", "h264-aac.mp4",
          "-c", "copy", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
@@ -267,7 +269,7 @@ def main():
         raise SystemExit("ffmpeg with encoders is required to make the fixtures")
     work = Path(args.media or tempfile.mkdtemp(prefix="viptv-windows-media-"))
     work.mkdir(parents=True, exist_ok=True)
-    if args.media is None or not (work / "dash/index.mpd").is_file():
+    if args.media is None or not (work / "dash/index.mpd").is_file() or not (work / "teletext.ts").is_file():
         make_fixtures(args.ffmpeg, work)
     hardware, hardware_detail = hardware_device(args.ffmpeg)
     print(f"D3D11 video device: {'present' if hardware else 'absent'} ({hardware_detail})")

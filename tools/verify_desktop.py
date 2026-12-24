@@ -88,7 +88,7 @@ def main():
      receipt={'image':str(image),'launcher_sha256':sha(launcher.read_bytes()),'bundled_java_version':runtime['JAVA_VERSION'],'bundled_java_modules':runtime.get('MODULES'),'native_resource':native[0],'current_native_input_sha256':expected_hash,'mpv_runtime':mpv_seen[0],'launcher_jvm_sqlite_smoke_passed':True,'smoke_seconds':round(time.monotonic()-start,3),'physical_device_or_user_vault_access':False,'scope':'Executed current host platform only; does not qualify unavailable Windows/macOS runners or package-manager installation.'}
      mpv_result=Path(temporary)/'mpv-result.txt'
      mpv_env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)}
-     if system=='Linux':mpv_env['VIPTV_MPV_SMOKE_MEDIA']=str(root/'tools/linux-mpv/fixtures/h264-aac.mp4')
+     if system=='Linux':mpv_env['VIPTV_MPV_SMOKE_MEDIA']=f"{root/'tools/linux-mpv/fixtures/h264-aac.mp4'};{root/'tools/playback-fixtures/teletext.ts'}"
      mpv_started=time.monotonic()
      mpv_process=subprocess.run([str(launcher)],env=mpv_env,capture_output=True,text=True,timeout=60)
      receipt['mpv_first_play_seconds']=round(time.monotonic()-mpv_started,3)
