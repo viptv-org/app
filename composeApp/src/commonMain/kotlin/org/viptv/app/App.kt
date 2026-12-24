@@ -106,6 +106,8 @@ fun App(
     val deviceLink by controller.deviceLink.collectAsState()
     val systemSearch by controller.systemSearchRequest.collectAsState()
     val heldSession by controller.heldSession.collectAsState()
+    val kidsLast by controller.kidsLast.collectAsState()
+    val signInOnly = signInOnly(heldSession, kidsLast)
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
     val heroShown = rememberSaveable(state.selectedProfile) { mutableStateOf<String?>(null) }
@@ -309,7 +311,7 @@ fun App(
             BehindCovers(screenCovers, television) {
             when (contentScreen) {
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer.takeUnless { it.trimEnd('/') == heldSession?.server?.origin?.trimEnd('/') }.orEmpty(), state.busy, state.error,
-                    localDatabase?.takeUnless { heldSession?.server?.restricted == true }?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
+                    localDatabase?.takeUnless { signInOnly }?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
                     register = if (browser) ({ username, name, password -> controller.registerAccount(browserOrigin().orEmpty(), username, name, password) }) else null,
                     registerNative = if (state.registrationEnabled) controller::registerAccount else null,
@@ -328,7 +330,7 @@ fun App(
                         NativePasskeySignIn(state.busy && state.passkeySignIn) { controller.connectWithPasskey(it, authenticator) } },
                     code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
                         code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) },
-                    kept = kept)
+                    kept = kept, canCreateAccount = !signInOnly)
                 Screen.RecoveryCodes -> {
                     val sessionOver = browser || state.error == SIGN_IN_AGAIN
                     RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry,

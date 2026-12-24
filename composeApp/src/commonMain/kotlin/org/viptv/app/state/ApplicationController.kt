@@ -55,7 +55,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var localPersistenceWarning: String? = null
     internal val heldSession = MutableStateFlow<HeldSession?>(null)
     internal var savedServer: String? = null
-    internal var savedKids: Boolean? = null
+    internal val kidsLast = MutableStateFlow<Boolean?>(null)
     @Volatile internal var job: Job? = null
     internal val shownLists = ShownLists()
     @Volatile internal var generation = 0L

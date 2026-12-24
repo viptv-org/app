@@ -103,6 +103,7 @@ internal class OutageStore : RemoteSessionStore {
     var saved: SavedRemoteSession? = null
     var local = false
     var last: Profile? = null
+    var kidsLast: Boolean? = null
     override suspend fun savedConnection(): SavedConnection = when {
         local -> SavedConnection.Local
         else -> saved?.let { SavedConnection.Remote(it) } ?: SavedConnection.None
@@ -113,6 +114,8 @@ internal class OutageStore : RemoteSessionStore {
     override suspend fun clear() { saved = null; local = false; last = null }
     override suspend fun lastProfile() = last
     override suspend fun saveLastProfile(profile: Profile) { last = profile }
+    override suspend fun kidsProfileLast() = kidsLast
+    override suspend fun saveKidsProfileLast(kids: Boolean) { kidsLast = kids }
 }
 
 internal class OutageServers {
@@ -199,14 +202,14 @@ internal class OutageServers {
 }
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-internal class ServerOutageApp(val layout: WalkLayout, images: DeterministicImageLoaderRule, downloaded: Boolean = false, density: Float = 1f) : AutoCloseable {
+internal class ServerOutageApp(val layout: WalkLayout, images: DeterministicImageLoaderRule, downloaded: Boolean = false, density: Float = 1f,
+    val store: OutageStore = OutageStore()) : AutoCloseable {
     init { requireUiThread() }
 
     val clock = ControllerClock()
     val servers = OutageServers()
-    val store = OutageStore()
     val network = MutableStateFlow(DownloadNetwork.Unmetered)
-    val alex = Profile("p1", "Alex", null)
+    val alex = Profile("p1", "Alex", null, kids = false)
     val records = if (!downloaded) emptyList() else FakeDownloads.episode(1, 1).let { episode ->
         listOf(DownloadRecord(downloadId(alex.id, episode), alex.id, episode, "Severance", DownloadState.Completed, 1, 1,
             addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION))
