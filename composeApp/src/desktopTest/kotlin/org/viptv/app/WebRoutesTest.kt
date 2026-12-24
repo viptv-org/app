@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import org.viptv.app.connection.*
 import org.viptv.app.features.settings.SettingsRow
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.*
@@ -8,6 +9,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.MetadataOrigin
+import org.viptv.engine.wire.QueryValue
 import kotlin.test.*
 
 class WebRoutesTest {
@@ -25,7 +27,15 @@ class WebRoutesTest {
         TitleLink("anime", "名前 & ?#%", "simkl"),
     )
 
-    private fun every(): List<WebLocation> = pages.keys.map { WebLocation(it) } +
+    private val lists = listOf(
+        WebLocation(Screen.Movies, browse = BrowseQuery("movie", "top", addon_id = 2)),
+        WebLocation(Screen.Series, browse = BrowseQuery("series", "a&b=c d+e/é", "iptv:4", genre = "Sci-Fi & Fantasy", search = "50%")),
+        WebLocation(Screen.Discover, browse = BrowseQuery("documentary", "new", addon_id = 7, extras = mapOf("sort" to "a=b&c"),
+            values = listOf(QueryValue("genre", listOf("Drama, Comedy", "\"Mystery\""))))),
+        WebLocation(Screen.Discover, browse = BrowseQuery("series")),
+    )
+
+    private fun every(): List<WebLocation> = pages.keys.map { WebLocation(it) } + lists +
         listOf(WebLocation(Screen.Search), WebLocation(Screen.Search, search = "dune"), WebLocation(Screen.Search, search = "a&b=c d+e/é"),
             WebLocation(Screen.Settings)) +
         SettingsRow.entries.filterNot { it.dangerous }.map { WebLocation(Screen.Settings, settings = it.key) } +
@@ -48,6 +58,19 @@ class WebRoutesTest {
         assertEquals("/title/movie/tt0111161?provider=stremio", WebRoutes.path(WebLocation(Screen.Details, title = titles[0])))
         assertEquals("/watch/movie/tt0111161?provider=stremio", WebRoutes.path(WebLocation(Screen.Player, title = titles[0])))
         assertEquals(WebLocation(Screen.Search, search = "a b"), WebRoutes.parse("/search", "?q=a+b"))
+    }
+
+    @Test fun aPageOnItsUsualListKeepsAPlainAddress() {
+        val movies = ApplicationState(selectedProfile = "p1", screen = Screen.Movies, browseQuery = BrowseQuery("movie", "top", "addon:2", 2, skip = 24))
+        assertEquals("/movies?catalog=top&addon=2", movies.webPath(null))
+        val available = FeatureAvailability("Available")
+        val controls = DiscoveryControls("stremio", listOf("movie"), emptyList(), listOf(DiscoveryCatalog("top", "Top", "movie", "addon:2", 2),
+            DiscoveryCatalog("new", "New", "movie", "addon:2", 2)), available, available, available, available)
+        assertEquals("/movies", movies.copy(browseControls = controls).webPath(null))
+        assertEquals("/movies?catalog=new&addon=2", movies.copy(browseControls = controls, browseQuery = BrowseQuery("movie", "new", "addon:2", 2)).webPath(null))
+        assertEquals("/series", movies.copy(screen = Screen.Series).webPath(null), "a page still opening does not show the last page's list")
+        for (query in listOf("extras=%7B", "values=nope", "addon=x"))
+            assertEquals(WebLocation(Screen.Movies), WebRoutes.parse("/movies", query), query)
     }
 
     @Test fun theBackendServesTheAppForEveryRoute() {
