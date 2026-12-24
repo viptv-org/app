@@ -44,16 +44,16 @@ internal val LocalNoticeSpace = staticCompositionLocalOf<NoticeSpace?> { null }
 internal fun rememberNoticeSpace(): NoticeSpace = LocalNoticeSpace.current ?: remember { NoticeSpace() }
 
 internal class NoticeSpace {
-    private val docks = mutableMapOf<Modifier.Node, Dock>()
+    private val docks = mutableMapOf<Any, Dock>()
     private val notices = mutableSetOf<NoticePlaceNode>()
 
     // Not snapshot state: a write during placement would reach the notices one frame late.
-    fun dock(node: Modifier.Node, edge: DockEdge, layer: NoticeLayer, bounds: IntRect) {
+    fun dock(node: Any, edge: DockEdge, layer: NoticeLayer, bounds: IntRect) {
         val dock = Dock(edge, layer, bounds)
         if (docks.put(node, dock) != dock) moved(layer)
     }
 
-    fun undock(node: Modifier.Node) { docks.remove(node)?.let { moved(it.layer) } }
+    fun undock(node: Any) { docks.remove(node)?.let { moved(it.layer) } }
 
     fun follow(notice: NoticePlaceNode) { notices += notice }
     fun unfollow(notice: NoticePlaceNode) { notices -= notice; undock(notice) }

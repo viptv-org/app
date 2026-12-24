@@ -21,14 +21,14 @@ class NoticeAndDocksTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private enum class Surface(val show: NoticeStage.() -> Unit, val hide: NoticeStage.() -> Unit, val bounds: NoticeStage.() -> Rect?,
-        val card: Boolean = true, val popup: Boolean = false, val leavesIn: Int = 1, val on: Set<Kind> = Kind.entries.toSet(),
+        val card: Boolean = true, val delayed: Boolean = false, val leavesIn: Int = 1, val on: Set<Kind> = Kind.entries.toSet(),
         val screens: Set<Screen> = setOf(Screen.Home, Screen.Details)) {
         OfflineBanner({ banner(true) }, { banner(false) }, { bannerBounds() }, card = false),
         CastPlayer({ cast(true) }, { cast(false) }, { castMiniBounds() }, card = false, on = setOf(Kind.Touch, Kind.Web)),
-        UpdateAvailable({ update(downloading = false) }, { updateGone() }, { tagged("app-update-banner", "app-update-prompt") }, popup = true),
-        UpdateDownload({ update(downloading = true) }, { updateGone() }, { tagged("app-update-banner", "app-update-prompt") }, popup = true),
+        UpdateAvailable({ update(downloading = false) }, { updateGone() }, { tagged("app-update-banner", "app-update-prompt") }, delayed = true, leavesIn = 2),
+        UpdateDownload({ update(downloading = true) }, { updateGone() }, { tagged("app-update-banner", "app-update-prompt") }, delayed = true, leavesIn = 2),
         Updated({ updated() }, { updateGone() }, { tagged("app-updated-notice") }, leavesIn = 2),
-        Crash({ crash(true) }, { crash(false) }, { tagged("crash-report-banner", "crash-report-prompt") }, screens = setOf(Screen.Home)),
+        Crash({ crash(true) }, { crash(false) }, { tagged("crash-report-banner", "crash-report-prompt") }, delayed = true, leavesIn = 2, screens = setOf(Screen.Home)),
         CastMessage({ castTakenOver() }, { castMessageGone() }, { castToastBounds() }, on = setOf(Kind.Touch, Kind.Web)),
         FindingSource({ findingSource(true) }, { findingSource(false) }, { tagged("source-reuse-notice") }),
     }
@@ -88,7 +88,7 @@ class NoticeAndDocksTest {
 
     private fun NoticeStage.comesAndGoes(shown: List<Surface>, alone: Rect): List<String> {
         shown.forEach { it.show(this) }
-        frames(if (layout.kind == Kind.Television && shown.any { it.popup }) 2 else 1)
+        frames(if (layout.kind == Kind.Television && shown.any { it.delayed }) 2 else 1)
         val covered = problems(shown, notices[0]) + notices.drop(1).flatMap { notice(it); frames(1); problems(shown, it) }
         notice(notices[0]); frames(1)
         shown.forEach { it.hide(this) }; frames(shown.maxOfOrNull { it.leavesIn } ?: 1)

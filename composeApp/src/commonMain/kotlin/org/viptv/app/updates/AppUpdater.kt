@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import org.viptv.app.components.PageInUse
 import kotlin.concurrent.Volatile
 
 enum class UpdateSetting { InstallApps, ReopenAfterUpdate }
@@ -120,6 +121,7 @@ class AppUpdater(
     val installCopy: UpdateInstallCopy get() = platform.installCopy
 
     var currentRoute: () -> String? = { null }
+    val page = PageInUse()
 
     init {
         scope.launch {
@@ -436,7 +438,7 @@ class AppUpdater(
         platform.leftInstall = null
         oweCheck()
         val away = platform.nowMillis() - left.leftMillis
-        if (playing || left.feedUrl != url || left.feed.versionCode <= platform.installedVersionCode ||
+        if (playing || page.now || left.feedUrl != url || left.feed.versionCode <= platform.installedVersionCode ||
             away !in 0..UPDATE_RETURN_CHECK_INTERVAL_MILLIS || !platform.allows(UpdateSetting.InstallApps)) return false
         status = UpdateStatus.NeedsSetting(left.feed, UpdateSetting.InstallApps, platform.hasSettingsScreen(UpdateSetting.InstallApps))
         settingChanged()
@@ -460,7 +462,7 @@ class AppUpdater(
     private fun finishDownload(feed: UpdateFeed) {
         val hidden = feed.versionCode in mutable.value.snoozed
         mutable.update { it.copy(status = UpdateStatus.Ready(feed), snoozed = it.snoozed - feed.versionCode) }
-        if (!hidden && !playing) install()
+        if (!hidden && !playing && !page.now) install()
     }
 
     private fun startDownload(feed: UpdateFeed) {
