@@ -89,7 +89,7 @@ class HomeGenresAppUiTest {
             click("Comedy")
             until("filtered Browse") { controller.state.value.let { it.screen == Screen.Discover && !it.busy && it.browseCards.isNotEmpty() } }
             val state = controller.state.value
-            assertEquals(BrowseQuery("movie", "top", "addon:1", genre = "Comedy"), state.browseQuery)
+            assertEquals(BrowseQuery("movie", "top", "addon:1", 1, genre = "Comedy"), state.browseQuery)
             assertTrue(discover.isNotEmpty() && discover.all { it.parameters["genre"] == "Comedy" })
             until("the Browse grid") { nodes().any { text(it).contains(PreviewData.posters.first().title) || description(it).any { d -> d.contains(PreviewData.posters.first().title) } } }
             save("browse-comedy")
