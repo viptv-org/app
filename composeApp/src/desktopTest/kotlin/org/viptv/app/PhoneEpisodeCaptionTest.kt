@@ -7,14 +7,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -72,13 +70,13 @@ class PhoneEpisodeCaptionTest {
 
     private inner class Page(initial: DetailSnapshot) : AutoCloseable {
         var detail by mutableStateOf(initial)
-        private val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false, pointer = true) {
+        private val scene = uiScene(390, 844) { ViptvTheme(false, pointer = true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {})
             }
         } }
         private var frame = 0L
-        private suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        private suspend fun frames(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun settle(what: String, condition: () -> Boolean) { frames(); frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         suspend fun revealAllEpisodes() {
             val at = Offset(195f, 500f)

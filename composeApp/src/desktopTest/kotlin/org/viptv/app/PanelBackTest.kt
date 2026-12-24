@@ -8,7 +8,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
@@ -257,7 +256,7 @@ class PanelBackTest {
         private val system = DirectNavigationEventInput()
         private var focus: FocusManager? = null
         private var frame = 0L
-        private val scene = ImageComposeScene(if (panel.television) 1920 else 390, if (panel.television) 1080 else 844, Density(1f)) {
+        private val scene = uiScene(if (panel.television) 1920 else 390, if (panel.television) 1080 else 844, Density(1f)) {
             SystemBackInput(system)
             NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = { pageBacks++ })
             focus = LocalFocusManager.current
