@@ -134,7 +134,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
         claim(restore.focus)
     }
     AutomaticPage(shown.size, barBusy, moreAction) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { grid.scrollToItem(0) }) {
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         val hasFilters = saved && (snapshot == null || snapshot.hasFilterChips(query))
         val belowFilters = if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) action

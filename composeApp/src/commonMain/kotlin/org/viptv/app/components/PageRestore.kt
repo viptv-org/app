@@ -43,6 +43,11 @@ internal class PageRestoreState internal constructor() {
         lastIndex = index
     }
 
+    internal fun forget() {
+        lastKey = null
+        lastIndex = 0
+    }
+
     internal fun anchor(count: Int, keyAt: (Int) -> String): Int? {
         if (count <= 0) return null
         val key = lastKey ?: return null
