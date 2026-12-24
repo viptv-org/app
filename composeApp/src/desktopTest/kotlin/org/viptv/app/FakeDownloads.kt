@@ -2,6 +2,8 @@ package org.viptv.app
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.viptv.app.downloads.DownloadItem
+import org.viptv.app.downloads.DownloadOverview
+import org.viptv.app.downloads.DownloadShare
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadStorage
@@ -12,8 +14,9 @@ import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 
 class FakeDownloads(items: List<DownloadItem> = emptyList(), storage: DownloadStorage = DownloadStorage(12L * GIB, 31L * GIB),
-    settings: DownloadSettings = DownloadSettings(), evicted: Int = 0) : Downloads {
+    settings: DownloadSettings = DownloadSettings(), evicted: Int = 0, overview: DownloadOverview = DownloadOverview()) : Downloads {
     override val items = MutableStateFlow(items)
+    override val overview = MutableStateFlow(overview)
     override val storage = MutableStateFlow(storage)
     override val settings = MutableStateFlow(settings)
     override val evictionNotice = MutableStateFlow(evicted)
@@ -23,7 +26,18 @@ class FakeDownloads(items: List<DownloadItem> = emptyList(), storage: DownloadSt
     override fun pause(id: String) { calls += "pause:$id" }
     override fun resume(id: String) { calls += "resume:$id" }
     override fun cancel(id: String) { calls += "cancel:$id" }
-    override fun delete(id: String) { calls += "delete:$id"; items.value = items.value.filterNot { it.id == id } }
+    override fun delete(id: String) {
+        calls += "delete:$id"
+        items.value = items.value.filterNot { it.id == id }
+        overview.value = overview.value.copy(others = overview.value.others
+            .map { profile -> profile.copy(items = profile.items.filterNot { it.id == id }) }.filter { it.items.isNotEmpty() })
+    }
+    override fun deleteAll() {
+        calls += "deleteAll"
+        items.value = emptyList()
+        overview.value = overview.value.copy(others = emptyList(), all = DownloadShare(0, 0))
+    }
+    override fun deleteOtherServers() { calls += "deleteOtherServers"; overview.value = overview.value.copy(otherServers = null) }
     override fun keep(id: String, keep: Boolean) {
         calls += "keep:$id:$keep"
         items.value = items.value.map { if (it.id == id) it.copy(keep = keep) else it }

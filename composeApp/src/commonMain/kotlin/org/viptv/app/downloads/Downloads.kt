@@ -35,7 +35,17 @@ data class DownloadItem(
     val replacing: Boolean = false,
 )
 
-data class DownloadStorage(val usedBytes: Long, val freeBytes: Long)
+data class DownloadStorage(val usedBytes: Long, val freeBytes: Long, val capacityBytes: Long = usedBytes + freeBytes)
+
+data class DownloadShare(val count: Int, val bytes: Long)
+
+data class ProfileDownloads(val profileId: String, val name: String?, val items: List<DownloadItem>)
+
+data class DownloadOverview(
+    val others: List<ProfileDownloads> = emptyList(),
+    val all: DownloadShare = DownloadShare(0, 0),
+    val otherServers: DownloadShare? = null,
+)
 
 data class DownloadSettings(
     val wifiOnly: Boolean = true,
@@ -48,6 +58,7 @@ data class DownloadSettings(
 
 interface Downloads {
     val items: StateFlow<List<DownloadItem>>
+    val overview: StateFlow<DownloadOverview>
     val storage: StateFlow<DownloadStorage>
     val settings: StateFlow<DownloadSettings>
     val evictionNotice: StateFlow<Int>
@@ -56,6 +67,8 @@ interface Downloads {
     fun resume(id: String)
     fun cancel(id: String)
     fun delete(id: String)
+    fun deleteAll()
+    fun deleteOtherServers()
     fun keep(id: String, keep: Boolean)
     fun dismissEvictionNotice()
     fun localFile(id: String): String?

@@ -36,7 +36,7 @@ class ServerReturn(kept: KeptServer, downloads: Boolean, television: Boolean, va
     internal val message = listOfNotNull(
         if (kept.device) "Your profiles and progress stay on $here. Nothing changes until another server has signed you in."
         else "You stay signed in to ${kept.name ?: "your server"} until another server has signed you in.",
-        "Your downloads stay on $here.".takeIf { downloads }).joinToString(" ")
+        "Your downloads stay on $here for when you come back.".takeIf { downloads }).joinToString(" ")
 }
 
 @Composable

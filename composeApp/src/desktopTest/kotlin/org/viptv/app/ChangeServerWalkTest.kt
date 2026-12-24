@@ -80,7 +80,9 @@ class ChangeServerWalkTest {
                     app.until("the new server") { app.controller.connection?.origin == NEW_SERVER && app.state.selectedProfile == "n1" }
                     if (app.store.saved?.origin != NEW_SERVER) problems += "the new session is not saved"
                 }
-                if (app.engine?.records().orEmpty().map { it.id } != app.records.map { it.id }) problems += "the downloads are gone"
+                val elsewhere = app.engine?.overview?.value?.otherServers?.count ?: 0
+                if (app.state.downloads.isNotEmpty()) problems += "the new server lists the old server's downloads"
+                if (elsewhere != app.records.size) problems += "the downloads are gone"
             }
         } }
         return Walked(layout, from, outage, route, problems)
