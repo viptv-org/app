@@ -109,7 +109,7 @@ class TvBusyFocusTest {
     @Test fun accountRetryKeepsFocusWhileTheAccountLoads() = onEdt {
         var busy by mutableStateOf(false)
         val initial = FocusRequester()
-        Tv { TvSettingsAccount(false, null, 1f, initial, FocusRequester(), {}, null, null, busy, null, {}) }.use { tv ->
+        Tv { TvSettingsAccount(false, null, 1f, initial, FocusRequester(), {}, null, null, busy, null, {}, {}) }.use { tv ->
             tv.settle()
             tv.stays("Retry account", "Loading account…") { busy = true }
         }
