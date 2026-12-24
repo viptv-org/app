@@ -134,8 +134,9 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
             val fetched = try { liveGuideOf(context.remote, context.device, context.profile, channel) }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
-                if (error is RemoteFailure && error.status == 401 && ownsLive(context) && liveGuideRequest == request) {
-                    run { throw error }; return@launch
+                if (error is RemoteFailure && error.sessionExpired && context.device == null) {
+                    if (ownsLive(context) && liveGuideRequest == request) expireSession(context.remote, null)
+                    return@launch
                 }
                 if (error is RemoteFailure && error.channelNotFound) {
                     if (ownsLive(context) && generation == operation && liveGuideRequest == request) {
