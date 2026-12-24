@@ -167,6 +167,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path == "/api/account/devices" -> json(accountFixture)
             path == "/api/iptv/connections" -> json("""{"items":[{"id":1,"name":"Harbor TV"}]}""")
             path == "/api/iptv/matches" -> json("""{"items":[{"vod_id":"vod:1:1","provider_id":1,"type":"movie","name":"Quiet Orbit"},{"vod_id":"vod:1:2","provider_id":1,"type":"movie","name":"Paper Lantern"}]}""")
+            path == "/api/streams" -> json("""{"done":true,"streams":[{"id":"1","source_addon_id":"addon:7","name":"Harbor release","presentation":{"provider_name":"Harbor release"}},{"id":"2","source_addon_id":"addon:7","name":"Orbit release","presentation":{"provider_name":"Orbit release"}}]}""")
             path == "/api/auth/totp" -> json("""{"enabled":false}""")
             path == "/api/auth/me" -> json("""{"account":{"id":"1","username":"viewer","name":"Viewer","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_integrations":true,"manage_own_account":true}}""")
             else -> json("""{"error":"The server did not answer."}""", HttpStatusCode.NotFound)
@@ -218,7 +219,9 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).distinct().joinToString(" ")
     fun labels() = nodes().map(::label).filter(String::isNotBlank)
-    fun focused() = nodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.map(::label)
+    // Each window keeps a focus of its own, and a disabled control never looks focused.
+    fun focused() = scene.semanticsOwners.map { it.getAllSemanticsNodes(true) }.last { window -> window.any { it.config.contains(SemanticsActions.RequestFocus) } }
+        .filter { it.config.getOrNull(SemanticsProperties.Focused) == true && !it.config.contains(SemanticsProperties.Disabled) }.map(::label)
     fun shows(text: String) = labels().any { it.contains(text) }
 
     fun frames(count: Int = 1) = repeat(count) {

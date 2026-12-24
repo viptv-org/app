@@ -7,6 +7,7 @@ import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.features.home.CHOOSE_SOURCE_LABEL
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
+import org.viptv.app.state.chooseSource
 import org.viptv.app.state.navigate
 import org.viptv.app.state.open
 import org.viptv.app.state.openSettingsSection
@@ -39,6 +40,9 @@ class RetryKeepsTheRemoteTest {
         Page("Continue Watching", "GET /api/profiles/1/continue?", "Harbor Lights 1", "My List") { controller.navigate(Screen.ContinueWatching) },
         Page("History", "GET /api/profiles/1/history?", "Harbor Lights 1", "Clear history") { controller.navigate(Screen.History) },
         details("movie"), details("series"),
+        Page("Sources", "POST /api/streams?", "Harbor release", "Quality: All", move = { key(Key.DirectionUp); frames(10); on("Quality: All", "after moving") }) {
+            controller.chooseSource(server.card("movie", 0))
+        },
         settings("Profile", "GET /api/profiles?", "Name"),
         settings("Parental controls", "GET /api/profiles?", "parent PIN"),
         settings("VOD matches", "GET /api/iptv/matches?", "Quiet Orbit"),

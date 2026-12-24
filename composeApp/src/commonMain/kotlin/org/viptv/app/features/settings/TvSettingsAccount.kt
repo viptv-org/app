@@ -71,7 +71,7 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
             fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, color = Palette.danger)
         if (!local && retry != null && (missing || error != null || standIn.waiting)) {
             TvAction(standIn.watch().fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
-                requester = if (retryFirst) initial else null, enabled = !busy, keepFocus = true, activate = retry) {
+                requester = if (retryFirst) initial else null, enabled = !busy || standIn.waiting, keepFocus = true, activate = { if (!busy) retry() }) {
                 Text(if (busy) "Loading account…" else "Retry account",
                     fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold, color = it)
             }
