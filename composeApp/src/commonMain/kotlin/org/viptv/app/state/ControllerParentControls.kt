@@ -10,7 +10,7 @@ fun ApplicationController.refreshParentControls() = run {
     parentRequest { remote ->
         if (mutable.value.policyRefreshNeeded) {
             val profile = mutable.value.selectedProfile
-            val snapshot = remote.bootstrap()
+            val snapshot = remote.bootstrapWholeHome()
             if (connection === remote && generation == operation && mutable.value.selectedProfile == profile)
                 refreshSnapshot(snapshot, busy = true)
             snapshot.profileManagement ?: remote.profileManagement()
@@ -108,7 +108,7 @@ fun ApplicationController.changeKidsPolicy(profile: String, policy: KidsPolicy) 
             }
             saved = remote.saveKidsPolicy(profile, policy)
             if (mutable.value.selectedProfile == profile) {
-                val snapshot = remote.bootstrap()
+                val snapshot = remote.bootstrapWholeHome()
                 if (connection === remote && generation == operation && mutable.value.selectedProfile == profile)
                     refreshSnapshot(snapshot, busy = true)
                 snapshot.profileManagement ?: remote.profileManagement()

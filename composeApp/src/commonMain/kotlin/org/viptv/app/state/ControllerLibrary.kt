@@ -111,8 +111,9 @@ fun ApplicationController.clearHistory() = run {
     val profile=requireNotNull(mutable.value.selectedProfile)
     if (local != null) requireNotNull(local).clearHistory(profile) else requireNotNull(connection).clearHistory(profile)
     updateState { next -> next.copy(history=emptyList()) }
-    val updated=local?.bootstrap(profile) ?: requireNotNull(connection).bootstrap()
-    updateState { next -> next.copy(home=updated.home) }
+    val updated=local?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
+    val home = homeReadAgain(updated.home, updated.homeWhole, stay = true)
+    updateState { next -> next.copy(home = home) }
 }
 
 fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = run {
