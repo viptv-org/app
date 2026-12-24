@@ -46,6 +46,7 @@ class HomeHeroBackTest {
     private val onHome = ApplicationState(screen = Screen.Home, selectedProfile = PreviewData.profile.id, profiles = PreviewData.profiles,
         home = home(), detail = PreviewData.detail, localMode = true)
     private val onDetails = onHome.copy(screen = Screen.Details, titleVisit = 1)
+    private val inPlayer = onHome.copy(screen = Screen.Player, sourceTitle = PreviewData.hero)
     private val overHome = onHome.copy(screen = Screen.Sources, sourceTitle = PreviewData.hero, sources = PreviewData.sources, sourceReturnScreen = Screen.Home)
 
     @Test fun phone() = backKeepsTheTitle("phone")
@@ -59,6 +60,9 @@ class HomeHeroBackTest {
             app.showUntil(featured[1])
             app.leaveFor(onDetails)
             app.returnTo(onHome, "Back from Details")
+            app.showUntil(featured[1])
+            app.leaveFor(inPlayer)
+            app.returnTo(onHome, "Back from the player")
             app.leaveFor(overHome)
             app.returnTo(onHome, "Back from the sources")
             app.showUntil(featured[2])
