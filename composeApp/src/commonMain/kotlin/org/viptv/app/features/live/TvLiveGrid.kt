@@ -195,10 +195,11 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         verticalScrollAxisRange = ScrollAxisRange({ top.toFloat() }, { maxOf(0, rows.size - state.visible).toFloat() })
     }) {
         val gap = LiveGuideColumnGap
-        val channelWidth = liveGuideMetrics.channelWidth
+        val metrics = liveGuideMetrics
+        val channelWidth = metrics.channelWidth
         val unit = (maxWidth - channelWidth - gap) / LiveGridSpan
-        val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { LocalLiveGuideType.current.rulerLine.toDp() })
-        val fits = ((maxHeight - header + LiveGuideRowGap) / (LiveGuideRowHeight + LiveGuideRowGap)).toInt().coerceAtLeast(1)
+        val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { LocalLiveGuideType.current.rulerLine.toDp() } + LiveGuideHeaderPadding * 2)
+        val fits = ((maxHeight - header + LiveGuideRowGap) / (metrics.rowHeight + LiveGuideRowGap)).toInt().coerceAtLeast(1)
         SideEffect { state.visible = fits }
         val first = state.firstRow(rows, fits)
         val window = state.focus.window
@@ -224,7 +225,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                             val blocks = liveGridBlocks(channel.programs, 0, limit)
                             val focusedBlock = if (focusedRow && !state.focus.channel) state.focus.cell(blocks)?.block else null
                             Box {
-                                Row(Modifier.height(LiveGuideRowHeight)) {
+                                Row(Modifier.height(metrics.rowHeight)) {
                                     LiveGuideChannelCell(channel, when { onChannel && state.focused -> LiveGuideMark.Lit; focusedRow -> LiveGuideMark.Ringed; else -> LiveGuideMark.None },
                                         playing = channel.id == playing, numberWidth = numberWidth, onClick = {
                                             moveTo(index, state.focus.copy(channel = true)); requester.requestFocus(); activate(channel, null)
