@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
@@ -64,7 +63,7 @@ class SharpCatalogArtTest {
         }.build()
         SingletonImageLoader.setUnsafe(loader)
         try {
-            val scene = ImageComposeScene((PHONE_DP * DENSITY).toInt(), (852 * DENSITY).toInt(), Density(DENSITY)) {
+            val scene = uiScene((PHONE_DP * DENSITY).toInt(), (852 * DENSITY).toInt(), Density(DENSITY)) {
                 ViptvTheme(true) { Box(Modifier.fillMaxSize().background(Palette.background)) { content() } }
             }
             try { scene.awaitRender(what = "the poster request") { requested.keys.any { it.contains("simkl.in") } } } finally { scene.close() }

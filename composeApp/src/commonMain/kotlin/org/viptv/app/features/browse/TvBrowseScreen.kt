@@ -72,7 +72,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else gridFocus)
     PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
     AutomaticPage(selected.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { grid.scrollToItem(0) }) {
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         CompositionLocalProvider(LocalTvScale provides scale) {
             Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, top = 8.dp * scale)) {

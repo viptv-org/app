@@ -62,27 +62,29 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
     val visible = byDay[activeDay].orEmpty()
     val pageState = listPageState(visible.size, busy, error)
     val byId = remember(visible) { visible.associateBy { it.id } }
-    var focusedId by remember { mutableStateOf<String?>(null) }
-    val focused = byId[focusedId] ?: visible.firstOrNull()
     val date = remember { FocusRequester() }; val preview = remember { FocusRequester() }; val typeChip = remember { FocusRequester() }
-    val rowFocus = remember(activeDay) { mutableMapOf<String, FocusRequester>() }
-    val selectedRow = focused?.let { rowFocus.getOrPut(it.id) { FocusRequester() } }
     val rows = rememberPageListState()
     val returning = remember { restore.lastKey != null }
     val tabPage = rememberTvTabPage(Screen.Calendar, if (controls) typeChip else date)
     val noticeRow = if (notice != null) 1 else 0
     val anchored = restore.landing(visible.size) { visible[it].id }
+    var focusedId by remember { mutableStateOf<String?>(null) }
+    var landing by remember { mutableStateOf(returning) }
+    val focused = anchored?.takeIf { landing }?.let(visible::get) ?: byId[focusedId] ?: visible.firstOrNull()
+    val focusRow: (String?) -> Unit = { focusedId = it; landing = false }
+    val rowFocus = remember(activeDay) { mutableMapOf<String, FocusRequester>() }
+    val selectedRow = focused?.let { rowFocus.getOrPut(it.id) { FocusRequester() } }
     val shiftMonth: ((Int) -> Unit)? = if (!monthly) null else monthChanged?.let { onMonth ->
         { change ->
             if (change == 0 && month == 0) {
-                todayDay?.id?.let { chosen = it; focusedId = null; rows.requestScrollToItem(0) }
+                todayDay?.id?.let { chosen = it; focusRow(null); rows.requestScrollToItem(0) }
             } else {
                 onMonth(change)
             }
         }
     }
     PageRestore(rows, restore, claimOnEntry = returning, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(visible.size) { visible[it].id }?.plus(noticeRow) })
-    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { focusedId = null; rows.scrollToItem(0) }) {
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { focusRow(null); rows.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         val pageHeight = maxHeight
         if(controls)Box(Modifier.offset(96.dp*scale,8.dp*scale).width(1728.dp*scale).then(tabPage.topControls()).focusGroup()){
@@ -123,7 +125,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
                 TvAction(Modifier.heightIn(min = 64.dp * scale).focusProperties { if (selectedRow != null) down = selectedRow; if(controls)up=typeChip }, scale,
                     primary = activeDay == day.id, requester = if (activeDay == day.id) date else null,
                     selected = activeDay == day.id,
-                    activate = { chosen = day.id; focusedId = null; rows.requestScrollToItem(0) }, cornerRadius = 32.dp * scale,
+                    activate = { chosen = day.id; focusRow(null); rows.requestScrollToItem(0) }, cornerRadius = 32.dp * scale,
                     background = when {
                         activeDay == day.id -> Palette.raised
                         isToday -> Palette.accent.copy(alpha = 0.16f)
@@ -149,7 +151,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             notice?.let { message -> item(key = "notice") { Text(message, color = Palette.secondary, fontSize = (24 * scale).sp) } }
             itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                 TvCalendarRow(entry, scale, focused?.id == entry.id, rowFocus.getOrPut(entry.id) { FocusRequester() },
-                    if (index == 0) date else null, preview, { focusedId = entry.id }, { restore.mark(entry.id, index); choose(entry) },
+                    if (index == 0) date else null, preview, { focusRow(entry.id) }, { restore.mark(entry.id, index); choose(entry) },
                     modifier = Modifier.pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
             }
             if (pageState == ListPageState.Loading) item(key = "loading") { ReleaseRowSkeleton(false, scale = scale) }

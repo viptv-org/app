@@ -56,6 +56,11 @@ def main():
        manifest=json.loads(z.read(mpv_prefix+'manifest.json'));assert manifest==mpv_expected
        assert manifest['library'] in manifest['files'] and manifest['abi_major']==2
        for name,digest in manifest['files'].items():assert sha(z.read(mpv_prefix+name))==digest,'Packaged mpv native bytes differ from manifest'
+       if system=='Windows':
+        from verify_mpv_windows_runtime import manifest_problems
+        sizes={name:z.getinfo(mpv_prefix+name).file_size for name in manifest['files']}
+        issues=manifest_problems(manifest,sizes)
+        if issues:print('\n'.join(issues));raise SystemExit('Windows mpv runtime carries code the player never runs or exceeds the size budget')
        mpv_seen.append(manifest)
       if resource in z.namelist():native.append({'jar':str(p.relative_to(image)),'jar_sha256':h,'sha256':sha(z.read(resource))})
       if torrent_prefix+'worker.json' in z.namelist():
@@ -84,9 +89,12 @@ def main():
      mpv_result=Path(temporary)/'mpv-result.txt'
      mpv_env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)}
      if system=='Linux':mpv_env['VIPTV_MPV_SMOKE_MEDIA']=str(root/'tools/linux-mpv/fixtures/h264-aac.mp4')
+     mpv_started=time.monotonic()
      mpv_process=subprocess.run([str(launcher)],env=mpv_env,capture_output=True,text=True,timeout=60)
+     receipt['mpv_first_play_seconds']=round(time.monotonic()-mpv_started,3)
      if mpv_process.returncode or not mpv_result.is_file() or mpv_result.read_text()!='verified-mpv-runtime':print(mpv_process.stdout);print(mpv_process.stderr);raise SystemExit('Packaged mpv load/render/shutdown failed')
      receipt['mpv_runtime_lifecycle_passed']=True
+     print(f"mpv first play with a fresh cache: {receipt['mpv_first_play_seconds']}s")
      receipt['linux_x86_64_floor_and_baseline_passed']=system=='Linux'
      if system=='Darwin':
       for flag,expected in [(None,'verified-mac-now-playing'),('0','mac-now-playing-disabled')]:

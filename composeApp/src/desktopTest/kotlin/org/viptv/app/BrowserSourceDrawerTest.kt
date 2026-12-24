@@ -136,7 +136,7 @@ class BrowserSourceDrawerTest {
             controller.connection = remote
             controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = boot.selected ?: "2",
                 profiles = boot.profiles, home = boot.home, preferences = PreferencesSnapshot())
-            scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
+            scene = uiScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
                 val context = LocalPlatformContext.current
                 remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
                 window = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
@@ -151,7 +151,7 @@ class BrowserSourceDrawerTest {
         }
 
         val continueCard get() = controller.state.value.home!!.rows.single { it.id == "continue" }.cards.single()
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); tab.settle() }
+        fun frames(count: Int = 10) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); tab.settle() }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun until(what: String, condition: () -> Boolean) {
             val deadline = System.nanoTime() + 30_000_000_000L

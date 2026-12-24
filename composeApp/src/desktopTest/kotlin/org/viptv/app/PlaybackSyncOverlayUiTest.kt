@@ -22,7 +22,7 @@ class PlaybackSyncOverlayUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private var time = 0L
-    private fun ImageComposeScene.frame() { render(time).close(); time += 16_666_667L }
+    private fun ImageComposeScene.frame() { renderFrame(time); time += 16_666_667L }
     private fun ImageComposeScene.frames(millis: Long) = repeat((millis * 1_000_000L / 16_666_667L).toInt()) { frame() }
     private fun ImageComposeScene.until(condition: () -> Boolean) {
         repeat(600) { frame(); if (condition()) return }
@@ -45,7 +45,7 @@ class PlaybackSyncOverlayUiTest {
 
     @Test fun eachPressAppliesInTheSameFrameAndHoldingRepeats() {
         val offsets = offsets()
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme { PlaybackSyncOverlay(SyncKind.Audio, offsets, {}) } }
+        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme { PlaybackSyncOverlay(SyncKind.Audio, offsets, {}) } }
         try {
             scene.until { described(scene, "Later") != null }
             assertTrue(described(scene, "Later")!!.config[SemanticsActions.OnClick].action!!.invoke())
@@ -71,7 +71,7 @@ class PlaybackSyncOverlayUiTest {
     @Test fun itClosesItselfAfterFiveIdleSecondsAndInputKeepsItOpen() {
         val offsets = offsets()
         var open by mutableStateOf(true)
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
             if (open) PlaybackSyncOverlay(SyncKind.Subtitle, offsets, { open = false })
         } }
         try {
@@ -89,7 +89,7 @@ class PlaybackSyncOverlayUiTest {
 
     @Test fun tvLeftAndRightAdjustAndDownReachesReset() {
         val offsets = offsets(TimingOffsets(audioUs = 300_000))
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             PlaybackSyncOverlay(SyncKind.Audio, offsets, {}, tv = true)
         } }
         try {
@@ -116,7 +116,7 @@ class PlaybackSyncOverlayUiTest {
         val offsets = offsets(TimingOffsets(audioUs = 300_000))
         var subtitles by mutableStateOf(tracks)
         val opened = mutableListOf<SyncKind>()
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
             PlaybackTrackPicker(subtitles, {}, {}, true, {}, ProfilePreferences(), {}, {}, WindowInsets(0, 0, 0, 0),
                 offsets = offsets, openSync = { opened += it })
         } }
@@ -137,7 +137,7 @@ class PlaybackSyncOverlayUiTest {
     @Test fun tvSheetListsBothEntries() {
         val offsets = offsets()
         val opened = mutableListOf<SyncKind>()
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             TvPlaybackTrackPicker(tracks.copy(subtitles = listOf(PlaybackTrack(3, "English", true, "en"))), 1f, 1f, {}, {},
                 dismissChanged = {}, offsets = offsets, openSync = { opened += it })
         } }

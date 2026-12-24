@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Density
@@ -38,7 +37,7 @@ class BrowserDeviceCodeInputTest {
                 }
             }
         }
-        val scene = ImageComposeScene(800, 600, Density(1f)) {
+        val scene = uiScene(800, 600, Density(1f)) {
             CompositionLocalProvider(LocalDomTextHost provides host) {
                 ViptvTheme { DeviceCodeInput("", {}, {}, autofocus = false) }
             }
@@ -51,7 +50,7 @@ class BrowserDeviceCodeInputTest {
     }
     @Test fun allEightDigitsFitInsideTheCardContent() {
         for ((width, compact) in listOf(440 to false, 294 to true)) {
-            val scene = ImageComposeScene(width, 200, Density(1f)) {
+            val scene = uiScene(width, 200, Density(1f)) {
                 ViptvTheme { Box(Modifier.width(width.dp)) {
                     DeviceCodeInput("88888888", {}, {}, compact = compact, autofocus = false)
                 } }

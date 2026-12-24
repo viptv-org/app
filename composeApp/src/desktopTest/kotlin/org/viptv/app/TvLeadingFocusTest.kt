@@ -37,6 +37,7 @@ class TvLeadingFocusTest {
         private var frame = 0L
         suspend fun settle(n: Int = 70) { repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n); delay(1) } }
         suspend fun until(what: String, condition: () -> Boolean) { frame = scene.awaitRender(from = frame, what = what, condition = condition) }
+        fun <T> draw(read: (org.jetbrains.skia.Bitmap) -> T): T = scene.render(frame++ * 16_666_667L).use { image -> org.jetbrains.skia.Bitmap.makeFromImage(image).use(read) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: error("No focused item")
         fun tag() = focused().config.getOrNull(SemanticsProperties.TestTag)
@@ -98,6 +99,33 @@ class TvLeadingFocusTest {
                             assertTrue(((pixels.getColor(100, y) shr 16) and 255) < 20, "Blur leaks below fade mask at y=$y")
                         }
                     }
+                }
+            }
+        } finally { file.delete() }
+    }
+
+    @Test fun loadedArtworkIsBackInTheFirstFrame() = ui {
+        val file = java.io.File.createTempFile("tv-artwork-back", ".png")
+        val yellow = java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        yellow.createGraphics().apply { color = java.awt.Color.YELLOW; fillRect(0, 0, 64, 64); dispose() }
+        javax.imageio.ImageIO.write(yellow, "png", file)
+        val art = file.toPath().toUri().toString()
+        val card = homeFixture().hero!!.copy(poster = art, landscape = art)
+        try {
+            for (portrait in listOf(true, false)) {
+                var visiting by mutableStateOf(true)
+                Fixture(1920, 1080) {
+                    if (visiting) org.viptv.app.features.home.TvHomeBackdrop(card, browsing = true, portrait = portrait)
+                }.use { f ->
+                    fun colors() = f.draw { listOf(it.getColor(100, 100), it.getColor(1660, 300)) }
+                    f.settle(100)
+                    val left = colors()
+                    assertTrue(((left[1] shr 16) and 255) > 200, "Fixture artwork must have loaded")
+                    visiting = false
+                    f.settle(5)
+                    visiting = true
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                    assertEquals(left, colors(), "portrait=$portrait")
                 }
             }
         } finally { file.delete() }
