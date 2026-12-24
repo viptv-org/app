@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn as FoundationLazyColumn
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid as FoundationLazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,20 +37,16 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private fun Modifier.pageEdgeFades(top: Boolean, bottom: Boolean, bar: Dp): Modifier = when {
-    top && bottom -> scrollEdgeFade(ScrollEdge.Top)
-        .then(scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight))
-    top -> scrollEdgeFade(ScrollEdge.Top)
-    bottom -> scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight)
-    else -> this
-}
-
-// Derived so scrolling recomposes the page only when an edge starts or stops fading.
 @Composable
 private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom: Boolean): Modifier {
-    val backward = remember(state) { derivedStateOf { state.canScrollBackward } }.value
-    val forward = remember(state) { derivedStateOf { state.canScrollForward } }.value
-    return pageEdgeFades(top && backward, bottom && forward, BottomBarHeight + LocalBottomInset.current)
+    val bar = BottomBarHeight + LocalBottomInset.current
+    return when {
+        top && bottom -> scrollEdgeFade(ScrollEdge.Top) { state.canScrollBackward }
+            .then(scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight) { state.canScrollForward })
+        top -> scrollEdgeFade(ScrollEdge.Top) { state.canScrollBackward }
+        bottom -> scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight) { state.canScrollForward }
+        else -> this
+    }
 }
 
 @Composable
