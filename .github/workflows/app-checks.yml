@@ -394,6 +394,8 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -p 'test_publish_desktop_update.py'
       - name: Check the Android update publishing tool
         run: python3 -m unittest discover -s tools/tests -p 'test_publish_android_update.py'
+      - name: Check the release feed tool
+        run: python3 -m unittest discover -s tools/tests -p 'test_release_update_feeds.py'
       - name: Check the APK ABI guard
         run: python3 -m unittest discover -s tools/tests -p 'test_check_apk_abis.py'
       - name: Check the desktop installer verification tool
