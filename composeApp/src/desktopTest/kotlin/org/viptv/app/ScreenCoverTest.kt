@@ -236,9 +236,8 @@ class ScreenCoverTest {
         walk(Key.DirectionUp, "Home")
         walk(Key.DirectionRight, "Movies")
     }
-    private val settingsRow = Start("Privacy", live.copy(screen = Screen.Settings, settingsPage = SettingsPage("About"))) {
-        until("Settings") { "Privacy" in texts() && holdingFocus().isNotEmpty() }
-        walk(Key.DirectionRight, "Version")
+    private val settingsRow = Start("Privacy", live.copy(screen = Screen.Settings, settingsEntrySection = "About")) {
+        until("Settings") { holds("Version") }
         walk(Key.DirectionDown, "Privacy")
     }
     private val guideChannel = Start("Fixture News 3", live) {
