@@ -57,11 +57,11 @@ class StartupShellUiTest {
         }
         try {
             frames(scene, 0, scheduler)
-            val action = nodes(scene).single { text(it) == "Change connection" && it.config.contains(SemanticsActions.OnClick) }
+            val action = nodes(scene).single { text(it) == "Change server" && it.config.contains(SemanticsActions.OnClick) }
             assertFalse(action.config.contains(SemanticsProperties.Disabled))
             assertTrue(action.boundsInRoot.width > 0 && action.boundsInRoot.height > 0)
             assertTrue(nodes(scene).none { text(it).contains("Private cached title") })
-            assertNotNull(back)
+            assertNull(back, "Back leaves the app from the startup screen")
             System.getenv("VIPTV_STARTUP_CAPTURE_DIR")?.let { path ->
                 File(path).mkdirs()
                 scene.render(150_000_000L).use { image -> image.encodeToData()!!.use { File(path, "tv-safe-starting.png").writeBytes(it.bytes) } }
@@ -71,11 +71,10 @@ class StartupShellUiTest {
             assertEquals(Screen.Connect, controller.state.value.screen)
             assertFalse(controller.state.value.starting)
             assertNull(controller.state.value.home)
-            assertNull(back)
-            controller.mutable.value = starting()
+            requireNotNull(back) { "Back returns to the server that is still starting" }.invoke()
+            assertTrue(controller.state.value.starting)
             frames(scene, 20, scheduler)
-            requireNotNull(back).invoke()
-            assertEquals(Screen.Connect, controller.state.value.screen)
+            assertNull(back)
             assertNull(controller.state.value.home)
             firstClosed = true; scene.close()
             recreated = ImageComposeScene(1920, 1080, Density(1f), coroutineContext = dispatcher) {

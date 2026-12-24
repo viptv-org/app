@@ -42,7 +42,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val deviceLink by controller.deviceLink.collectAsState()
     val devicePlayback = rememberDevicePlaybackState()
     val watchOnTvState = LocalWatchOnTv.current ?: rememberWatchOnTvState()
-    val leave = { if (state.localMode) controller.leaveLocal() else controller.signOut() }
+    val leave = { if (state.localMode) controller.changeServer() else controller.signOut() }
     val remote = controller.connection.takeUnless { state.localMode }
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val accountScope = rememberCoroutineScope()
@@ -286,7 +286,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         watchOnTvValue = watchOnTvValue(watchOnTvState.value),
         watchOnTvSettings = { compact, back -> WatchOnTvSettings(watchOnTvState, compact, back) },
         vodMatches = if (remote != null) ({ pageCompact -> VodMatchesRoute(state, controller, pageCompact) }) else null,
-        tvVodMatches = if (remote != null) ({ first, sidebar, scale -> TvVodMatchesRoute(state, controller, scale, first, sidebar) }) else null)
+        tvVodMatches = if (remote != null) ({ first, sidebar, scale -> TvVodMatchesRoute(state, controller, scale, first, sidebar) }) else null,
+        changeServer = controller::changeServer.takeIf { !browser && !state.localMode && (remote != null || state.offlineSession) })
     }
     }
 }

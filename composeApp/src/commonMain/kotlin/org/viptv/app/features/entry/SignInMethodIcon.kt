@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import org.viptv.app.theme.Palette
 
-internal enum class SignInMethod { Browser, Passkey, Password, Device, Local, Account }
+internal enum class SignInMethod { Browser, Passkey, Password, Device, Local, Account, Return }
 
 @Composable
 internal fun SignInMethodIcon(method: SignInMethod, modifier: Modifier, waiting: Boolean = false) {
@@ -26,6 +26,7 @@ internal fun SignInMethodIcon(method: SignInMethod, modifier: Modifier, waiting:
         SignInMethod.Device -> Lucide.ScanQrCode
         SignInMethod.Local -> Lucide.UserRound
         SignInMethod.Account -> Lucide.UserPlus
+        SignInMethod.Return -> Lucide.Undo2
     }
     Icon(icon, null, modifier, tint = Palette.text)
 }
