@@ -21,10 +21,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-private enum class CardSurface(val file: String, val what: String, val tag: String, val title: String, val buttons: List<String>) {
+private enum class CardSurface(val file: String, val what: String, val tag: String, val metric: String, val buttons: List<String>) {
     UpdateCard("update-card", "the update card", "app-update-prompt", "Update available", listOf("Update", "Later")),
     UpdateRequired("update-required", "the update-required notice", "app-update-prompt", "Update required", listOf("Update", "Not now")),
-    CrashCard("crash-card", "the crash card", "crash-report-prompt", "VIPTV closed unexpectedly. Send a crash report?", listOf("Send report", "No")),
+    CrashCard("crash-card", "the crash card", "crash-report-prompt", "Send report", listOf("Send report", "No")),
     BothCards("both-cards", "both cards", "app-update-prompt", "Update available", listOf("Update", "Later")),
     Updating("updating", "the Updating screen", "app-updating", "Updating VIPTV to 0.1.1301…", emptyList()),
     Allowing("allowing-updates", "the Updating screen's permission step", "app-updating", "Allow updates", listOf("Open settings", "Later")),
@@ -132,8 +132,10 @@ class TvCardTextSizeTest {
             val button = scene.nodes.filter { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.holds(node.boundsInRoot) }
             assertTrue(button.isNotEmpty(), "${surface.what} at ${size.label} keeps '$label' inside its button")
         }
-        val title = assertNotNull(scene.textNode(surface.title), "${surface.what} at ${size.label} shows '${surface.title}'")
-        return title.boundsInRoot.height
+        val metric = assertNotNull(scene.textNode(surface.metric), "${surface.what} at ${size.label} shows '${surface.metric}'")
+        assertEquals(1, assertNotNull(metric.layout(), "${surface.what} at ${size.label} lays out '${surface.metric}'").lineCount,
+            "${surface.what} at ${size.label} keeps '${surface.metric}' on one line")
+        return metric.boundsInRoot.height
     }
 
     @Test fun everyCardAndTheUpdatingScreenFollowTheTvTextSize() {
@@ -176,10 +178,11 @@ class TvCardTextSizeTest {
                 val outcome = runCatching {
                     scene.show(surface)
                     scene.frames(30)
-                    val before = assertNotNull(scene.textNode(surface.title), "${surface.what} shows its title").boundsInRoot.height
+                    val before = assertNotNull(scene.textNode(surface.metric), "${surface.what} shows its title").boundsInRoot.height
                     scene.display.change(TvDisplayPreferences(textSize = SettingSize.Larger.label))
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                     scene.frames(1)
-                    val after = assertNotNull(scene.textNode(surface.title), "${surface.what} keeps its title").boundsInRoot.height
+                    val after = assertNotNull(scene.textNode(surface.metric), "${surface.what} keeps its title").boundsInRoot.height
                     assertTrue(after >= before * 1.2f, "${surface.what} grows in the frame the size changes: $before -> $after")
                     checkSurface(scene, surface, SettingSize.Larger)
                 }
