@@ -48,10 +48,7 @@ fun AppUpdating(updater: AppUpdater, television: Boolean, chrome: @Composable ()
             Box(Modifier.weight(1f)) {
                 when (status) {
                     is UpdateStatus.Installing -> InstallingScreen(updater, status, television)
-                    is UpdateStatus.NeedsPermission -> PermissionScreen(updater, status, television)
-                    is UpdateStatus.NeedsReopenPermission -> UpdatingLayout(television, "Let VIPTV reopen after updates", REOPEN_STEP,
-                        "The update continues when you come back.", fraction = null, percent = null, showBar = false,
-                        action = "Open settings", act = updater::openReopenSettings, secondary = "Skip", dismiss = updater::skipReopen)
+                    is UpdateStatus.NeedsSetting -> key(status.setting) { SettingScreen(updater, status, television) }
                     else -> Unit
                 }
             }
@@ -79,15 +76,27 @@ private fun InstallingScreen(updater: AppUpdater, status: UpdateStatus.Installin
 }
 
 @Composable
-private fun PermissionScreen(updater: AppUpdater, status: UpdateStatus.NeedsPermission, television: Boolean) {
-    val primary = if (status.settingsScreen) "Open settings" else "Try again"
-    val act: () -> Unit = {
-        if (status.settingsScreen) { if (!updater.openPermissionSettings()) updater.install() } else updater.install()
+private fun SettingScreen(updater: AppUpdater, status: UpdateStatus.NeedsSetting, television: Boolean) {
+    val reopen = status.setting == UpdateSetting.ReopenAfterUpdate
+    if (status.answer == SettingAnswer.Allowed) {
+        UpdatingLayout(television, "Turned on", "Go back to continue the update.",
+            if (reopen) "VIPTV opens by itself after each update." else "VIPTV can install its updates.",
+            fraction = null, percent = null, showBar = false,
+            action = "Continue", act = updater::install, dismiss = updater::dismissPendingInstall)
+        return
     }
-    UpdatingLayout(television, "Allow updates",
-        if (status.settingsScreen) PERMISSION_STEP else FIRE_TV_PERMISSION,
-        "The update continues by itself when you come back.", fraction = null, percent = null, showBar = false,
-        action = primary, act = act, dismiss = updater::dismissPendingInstall)
+    UpdatingLayout(television, when {
+        reopen -> "Let VIPTV reopen after updates"
+        status.answer == SettingAnswer.StillOff -> "Updates aren't allowed yet"
+        else -> "Allow updates"
+    }, when {
+        reopen -> REOPEN_STEP
+        status.settingsScreen -> PERMISSION_STEP
+        else -> FIRE_TV_PERMISSION
+    }, if (reopen) "The update continues when you come back." else "The update continues by itself when you come back.",
+        fraction = null, percent = null, showBar = false,
+        action = if (status.settingsScreen) "Open settings" else "Try again", act = updater::openSettings,
+        secondary = if (reopen) "Skip" else "Later", dismiss = if (reopen) updater::skipReopen else updater::dismissPendingInstall)
 }
 
 @Composable

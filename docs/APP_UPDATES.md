@@ -291,9 +291,8 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
 - Never over the player or the sign-in screens.
 - **Install** checks Android's "Install unknown apps" permission for VIPTV.
   Without it the Updating screen explains it and **Open settings** opens that
-  screen. Back in the app with the permission allowed, the install continues.
-  Where the screen does not exist (some Fire TV models), it gives the Fire TV
-  path and **Try again**.
+  screen. Where the screen does not exist (some Fire TV models), it gives the
+  Fire TV path and **Try again**. See [Settings steps](#settings-steps).
 - The APK goes to a `PackageInstaller` session. On Android 12 and newer the
   session asks for no user action and declares
   `UPDATE_PACKAGES_WITHOUT_USER_ACTION`; Android installs it silently when
@@ -318,8 +317,8 @@ session and a line that the app will restart. Nothing behind it can be touched.
 | State | Screen |
 |---|---|
 | The APK is written into the `PackageInstaller` session | Progress bar and percent, **Writing the update.** |
-| Android needs "Install unknown apps" (`NeedsPermission`) | **Allow updates**, the permission steps, **Open settings** (or **Try again** on Fire TV) · **Later**; no progress bar |
-| Once, on an Android 10+ TV that can't reopen VIPTV and has the overlay screen (`NeedsReopenPermission`) | **Let VIPTV reopen after updates**, **Open settings** · **Skip**; either is remembered (`reopen_step_done`) and continues the install, Back is Later |
+| Android needs "Install unknown apps" (`NeedsSetting`, `InstallApps`) | **Allow updates**, the permission steps, **Open settings** (or **Try again** on Fire TV) · **Later**; no progress bar |
+| Once, on an Android 10+ TV that can't reopen VIPTV and has the overlay screen (`NeedsSetting`, `ReopenAfterUpdate`) | **Let VIPTV reopen after updates**, **Open settings** · **Skip**; either is remembered (`reopen_step_done`) and continues the install, Back is Later |
 | The session is committed; Android installs silently or prepares to replace the process, and has not asked for confirmation | Indeterminate progress, no percent, **Installing the update.** |
 | Android reported `STATUS_PENDING_USER_ACTION` and its confirmation dialog is up | Indeterminate progress, no percent, **Confirm the update in the dialog Android is showing.** |
 | Install failed or the viewer cancelled | The screen goes away; a failure returns as the prompt with **Try again** · **Later**, a cancel acts as Later |
@@ -334,13 +333,26 @@ session and a line that the app will restart. Nothing behind it can be touched.
   holds "Display over other apps"). Otherwise phones say **VIPTV closes when
   the update is installed. Open it again from the notification or your
   apps.** and TVs say **… Open it again from your apps.**
-- Android TV opens both settings screens as a side panel over VIPTV, which pauses
-  without stopping, so `MainActivity.onResume` calls `returnedFromSettings` to
-  continue the install. The overlay panel lists every app rather than VIPTV's own
-  page. The reopen step never shows on phones, over the player, or where
+- The overlay panel lists every app rather than VIPTV's own page. The reopen step
+  never shows on phones, over the player, or where
   `ACTION_MANAGE_OVERLAY_PERMISSION` doesn't resolve (reportedly Fire OS 8).
 - A rebuild that finishes the install while the app is still running is Android
   replacing the process: the screen simply stays until the app returns.
+
+### Settings steps
+
+Both steps are one status, `NeedsSetting`, with one way to notice the answer:
+
+| Signal | Source | Effect |
+|---|---|---|
+| The setting changed | `allowedChanges`, an `AppOpsManager` watch that runs only while the step shows | In front: continue. Behind Settings: **Turned on**, **Continue** · **Later** |
+| VIPTV is in front again | `MainActivity.onWindowFocusChanged` | On: continue. Install setting still off: **Updates aren't allowed yet**. Reopen setting still off after **Open settings**: continue without it |
+
+- Android TV opens both screens as a side panel. VIPTV pauses without stopping, and
+  Android can recreate, start and resume it under the open panel, so neither
+  `onStart` nor `onResume` alone means the viewer is back.
+- An install never starts while Settings covers VIPTV: the update would reopen the
+  app over the panel.
 
 ## After the update
 
