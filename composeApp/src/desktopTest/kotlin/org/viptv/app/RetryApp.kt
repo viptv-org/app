@@ -77,9 +77,9 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var hold: CompletableDeferred<Unit>? = null
     var discovery = "Available"
     var size = 24
-    var search = listOf(found("addon:7", "movie"))
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
+    var search = listOf(found("addon:7", "movie"))
 
     fun card(type: String, index: Int) = Card(MediaIdentity("$type-$index", type, emptyList()), provider_id = "addon:7",
         title = "${names.getValue(type)} ${index + 1}", subtitle = if (type == "movie") "Movie" else "Series", badges = emptyList())
