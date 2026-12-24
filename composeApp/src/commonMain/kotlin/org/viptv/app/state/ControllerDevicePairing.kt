@@ -24,7 +24,7 @@ fun ApplicationController.startDevicePairing(origin: String) {
         var adopted = false
         fun active() = pairingGeneration == generation && mutable.value.screen == Screen.Connect
         try {
-            candidate = remoteFactory(origin, sessionStore)
+            candidate = remoteFactory(origin, signInStore())
             updateServer = candidate.origin
             val transport = candidate.devicePairing(::active)
             val challenge = transport.create(pairingCode?.takeIf { it.origin == candidate.origin }?.secret)
@@ -41,7 +41,9 @@ fun ApplicationController.startDevicePairing(origin: String) {
                         if (!active()) return@withTimeout
                         if (result != null) {
                             connection?.close(); connection = candidate; local?.close(); local = null
-                            adopted = true; pairingJob = null; pairingCode = null; accept(result)
+                            adopted = true
+                            releaseHeldSession()
+                            pairingJob = null; pairingCode = null; accept(result)
                             return@withTimeout
                         }
                         nextPoll = started.elapsedNow().inWholeMilliseconds + challenge.intervalSeconds * 1000

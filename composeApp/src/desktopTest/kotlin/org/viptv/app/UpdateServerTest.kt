@@ -10,6 +10,8 @@ import kotlin.test.*
 class UpdateServerTest {
     private val own = UpdateFeeds("$ENTRY_SERVER/updates/android/update.json", BUILT_IN_FEED)
     private val none = UpdateFeeds(null, BUILT_IN_FEED)
+    private val otherServer = "https://other.example"
+    private val others = UpdateFeeds("$otherServer/updates/android/update.json", BUILT_IN_FEED)
 
     @Test fun nothingIsKnownWhileTheAppStarts() = EntryApp(saved = true).use { h ->
         val answered = CompletableDeferred<Unit>()
@@ -41,8 +43,8 @@ class UpdateServerTest {
         assertNotNull(h.state.error)
         assertNull(h.controller.connection)
         assertEquals(own, h.feeds)
-        h.signIn("https://other.example")
-        assertEquals("https://other.example/updates/android/update.json", h.feeds?.server, "The last address typed is the one")
+        h.signIn(otherServer)
+        assertEquals(others, h.feeds, "The last address typed is the one")
     }
 
     @Test fun aServerThatRefusesThisAppLeavesItsFeed() = EntryApp().use { h ->
@@ -99,7 +101,7 @@ class UpdateServerTest {
     @Test fun leavingAServerForgetsItsFeed() {
         val leaves = mapOf<String, (EntryApp) -> Unit>(
             "sign out" to { it.controller.signOut() },
-            "Change connection" to { it.controller.disconnect() },
+            "the end of the connection" to { it.controller.disconnect() },
             "local mode" to { it.controller.useLocal("local.sqlite") })
         for ((what, leave) in leaves) EntryApp(saved = true).use { h ->
             h.serverIsBack()
@@ -112,8 +114,64 @@ class UpdateServerTest {
         EntryApp(saved = true).use { h ->
             h.launch()
             h.controller.disconnect()
-            assertEquals(none, h.feeds, "Change connection on the startup screen")
+            assertEquals(none, h.feeds, "the end of the connection on the startup screen")
         }
+    }
+
+    @Test fun changingServersAsksTheNewOne() = EntryApp(saved = true).use { h ->
+        h.serverIsBack()
+        h.launch()
+        h.controller.changeServer()
+        assertEquals(Screen.Connect, h.state.screen)
+        assertEquals(own, h.feeds, "No other server was tried yet")
+        h.signIn(otherServer)
+        assertEquals(otherServer, h.controller.connection?.origin)
+        assertNull(h.controller.heldSession.value)
+        assertEquals(others, h.feeds)
+    }
+
+    @Test fun goingBackAsksTheOldServerAgain() {
+        val starts = mapOf<String, () -> EntryApp>(
+            "signed in" to { EntryApp(saved = true).apply { serverIsBack(only = ENTRY_SERVER) } },
+            "startup screen" to { EntryApp(saved = true) },
+            "offline start" to { EntryApp(saved = true, network = DownloadNetwork.None) })
+        val tries = mapOf<String, (EntryApp) -> Unit>(
+            "password" to { it.signIn(otherServer) },
+            "code" to { it.controller.startDevicePairing(otherServer); it.clock.settle() })
+        for ((start, open) in starts) for ((way, attempt) in tries) open().use { h ->
+            val what = "$start, $way"
+            h.launch()
+            assertEquals(own, h.feeds, what)
+            h.controller.changeServer()
+            assertEquals(own, h.feeds, what)
+            attempt(h)
+            assertNotNull(h.state.error, what)
+            assertEquals(others, h.feeds, what)
+            h.controller.returnToServer()
+            h.clock.settle()
+            assertNull(h.controller.heldSession.value, what)
+            assertEquals(own, h.feeds, what)
+        }
+    }
+
+    @Test fun aServerGivenUpForThisDeviceIsForgotten() = EntryApp(saved = true).use { h ->
+        h.serverIsBack(only = ENTRY_SERVER)
+        h.launch()
+        h.controller.savedKids = false
+        h.controller.changeServer()
+        h.controller.useLocal(h.database)
+        h.clock.until("local mode") { h.state.localMode }
+        assertEquals(none, h.feeds)
+        h.controller.changeServer()
+        assertEquals(none, h.feeds)
+        h.signIn(otherServer)
+        assertEquals(others, h.feeds)
+        h.controller.returnToServer()
+        h.clock.settle()
+        assertTrue(h.state.localMode)
+        assertEquals(none, h.feeds)
+        h.controller.changeServer()
+        assertEquals(none, h.feeds)
     }
 
     @Test fun aDeletedAccountForgetsItsServersFeed() = EntryApp(saved = true).use { h ->

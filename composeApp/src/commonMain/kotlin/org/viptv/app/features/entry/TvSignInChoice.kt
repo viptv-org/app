@@ -23,11 +23,11 @@ import org.viptv.app.theme.Palette
 import com.composables.icons.lucide.*
 
 @Composable
-internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount: Boolean = true, select: (TvSignInStep) -> Unit) {
+internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount: Boolean = true, kept: ServerReturn? = null, select: (TvSignInStep) -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     Box(Modifier.fillMaxSize()) {
-        Text("Sign in to VIPTV", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp,
+        Text(if (kept != null) ANOTHER_SERVER_HEADING else "Sign in to VIPTV", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp,
             letterSpacing = (-1.12f * scale).sp, fontWeight = FontWeight.Bold)
         Column(Modifier.offset(96.dp * scale, 250.dp * scale).width(900.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             val options = buildList {
@@ -50,14 +50,18 @@ internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount
             if (local != null) TvEntryOption(scale, "Use without an account", "Everything stays on this TV", null, local) {
                 Icon(Lucide.UserRound, null, Modifier.size(32.dp * scale), it)
             }
+            if (kept != null) TvEntryOption(scale, kept.label, null, null, kept.back) {
+                Icon(Lucide.Undo2, null, Modifier.size(32.dp * scale), it)
+            }
         }
         Column(Modifier.offset(1120.dp * scale, 250.dp * scale).width(704.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
             Box(Modifier.fillMaxWidth().height(396.dp * scale).clip(RoundedCornerShape(18.dp * scale))) {
                 AsyncImage(Res.getUri("files/entry/feature.jpg"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.6f)
                 Box(Modifier.align(Alignment.BottomStart).padding(32.dp * scale)) { Brand(64.dp * scale, (72 * scale).sp, 18.dp * scale, (-2.88f * scale).sp, (72 * scale).sp) }
             }
-            Text("All of these reach the same VIPTV account. You can add more ways to sign in later from your phone or computer.",
+            Text(kept?.message ?: "All of these reach the same VIPTV account. You can add more ways to sign in later from your phone or computer.",
                 color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
+            if (kept != null) TvEntryActions(scale, centred = false)
         }
     }
 }

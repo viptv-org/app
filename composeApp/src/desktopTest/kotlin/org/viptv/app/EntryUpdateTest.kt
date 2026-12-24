@@ -65,7 +65,7 @@ class EntryUpdateTest {
     @Test fun theStartupScreenUpdatesWhileItsServerIsAway() = everyLayout(saved = true) { scene ->
         val what = "${scene.layout}"
         scene.serverIsAway()
-        assertTrue(scene.offers("Try again") && scene.offers("Change connection"), "$what: ${scene.texts()}")
+        assertTrue(scene.offers("Try again") && scene.offers("Change server"), "$what: ${scene.texts()}")
         assertTrue(scene.offers(check), what)
         assertTrue(scene.inside(scene.control(check)!!), what)
         scene.capture("startup")
@@ -77,6 +77,25 @@ class EntryUpdateTest {
         scene.press(check)
         scene.until("the offer") { scene.shows("Update available") }
         scene.capture("startup-update-available")
+        scene.press("Update")
+        scene.until("the install") { scene.platform.installs.isNotEmpty() }
+    }
+
+    @Test fun theSignInScreenOfAnotherServerUpdatesToo() = everyLayout(saved = true) { scene ->
+        val what = "${scene.layout}"
+        scene.serverIsAway()
+        scene.press("Change server")
+        scene.frames(20)
+        for (name in listOf("Back to watch.example", check)) {
+            assertTrue(scene.offers(name), "$what: no '$name' in ${scene.texts()}")
+            assertTrue(scene.inside(scene.control(name)!!), "$what: '$name' is cut off")
+        }
+        scene.capture("another-server")
+        scene.platform.feed = feedJson(1301)
+        scene.press(check)
+        scene.until("the offer") { scene.shows("Update available") }
+        assertEquals(listOf(ownFeed, BUILT_IN_FEED), scene.platform.fetched.toList(), what)
+        scene.capture("another-server-update-available")
         scene.press("Update")
         scene.until("the install") { scene.platform.installs.isNotEmpty() }
     }
@@ -253,6 +272,15 @@ class EntryUpdateTest {
             assertEquals("Try again", scene.focused())
             repeat(2) { scene.key(Key.DirectionRight) }
             assertEquals(check, scene.focused())
+            scene.key(Key.DirectionLeft)
+            scene.key(Key.Enter)
+            scene.frames(20)
+            val choice = scene.focused()
+            assertTrue(choice.orEmpty().startsWith("Use your phone"), "$choice")
+            scene.key(Key.DirectionRight)
+            assertEquals(check, scene.focused())
+            scene.key(Key.DirectionLeft)
+            assertNotEquals(check, scene.focused())
         }
     }
 

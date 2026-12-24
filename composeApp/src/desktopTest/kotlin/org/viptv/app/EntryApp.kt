@@ -72,7 +72,9 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
 
     fun launch() { controller.restore(database); clock.settle() }
     fun signIn(address: String = ENTRY_SERVER) { controller.connect(address, "viewer", "password"); clock.settle() }
-    fun serverIsBack() { answer = { request -> signedIn(request) } }
+    fun serverIsBack(only: String? = null) {
+        answer = { request -> if (only == null || only == "https://${request.url.host}") signedIn(request) else throw IOException("no route to host") }
+    }
     fun serverRefusesThisApp() {
         answer = { respond("""{"error":"Update","error_code":"client_update_required"}""", HttpStatusCode.Conflict, json) }
     }

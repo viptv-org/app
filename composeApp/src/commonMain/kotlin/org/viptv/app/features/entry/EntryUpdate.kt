@@ -34,10 +34,11 @@ internal fun EntryUpdate(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun TvEntryActions(scale: Float, modifier: Modifier = Modifier, update: Boolean = true, actions: @Composable RowScope.() -> Unit) {
+internal fun TvEntryActions(scale: Float, modifier: Modifier = Modifier, update: Boolean = true, centred: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {}) {
     val updater = LocalAppUpdater.current?.takeIf { update && it.hasFeed }
     val state = updater?.state?.collectAsState()?.value
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+    Column(modifier, horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start, verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             actions()
             if (updater != null && state != null) TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale).testTag("entry-update"), scale,
@@ -45,7 +46,7 @@ internal fun TvEntryActions(scale: Float, modifier: Modifier = Modifier, update:
                 Text(updateActionLabel(state.status), color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
-        if (state != null) Text(entryUpdateLine(state).orEmpty(), Modifier.padding(horizontal = 96.dp * scale).padding(bottom = 20.dp * scale),
-            color = Palette.body, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp, textAlign = TextAlign.Center)
+        if (state != null) Text(entryUpdateLine(state).orEmpty(), Modifier.padding(horizontal = if (centred) 96.dp * scale else 0.dp).padding(bottom = 20.dp * scale),
+            color = Palette.body, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp, textAlign = if (centred) TextAlign.Center else TextAlign.Start)
     }
 }

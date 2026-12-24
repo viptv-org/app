@@ -27,6 +27,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         resumeNavigation()
         return@run
     }
+    if (savedKids == null) scope.launch { readLastProfile() }
     val savedConnection = try { sessionStore.savedConnection() }
     catch (error: CancellationException) { throw error }
     catch (_: Exception) {
@@ -42,7 +43,9 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         resumeNavigation()
         return@run
     }
-    val saved = (savedConnection as? SavedConnection.Remote)?.session ?: return@run
+    val saved = (savedConnection as? SavedConnection.Remote)?.session
+    if (saved == null) { savedKids = false; return@run }
+    savedServer = saved.origin
     val connect: suspend () -> RemoteConnection? = {
         try { remoteFactory(saved.origin, sessionStore) }
         catch (_: IllegalArgumentException) {
@@ -149,7 +152,7 @@ private fun Exception.rejectsSavedSession(): Boolean =
 internal fun ApplicationController.reconnectDelay(failures: Int): Long =
     reconnectDelays[(failures - 1).coerceIn(0, reconnectDelays.lastIndex)]
 
-private fun ApplicationController.scheduleStartupRetry() {
+internal fun ApplicationController.scheduleStartupRetry() {
     startupRetryJob?.cancel()
     val failures = ++startupFailures
     val attempt = job
@@ -180,11 +183,14 @@ internal fun ApplicationController.startOffline(pending: PendingRestore? = null)
     offlineLanding = true
     updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
     scope.launch {
-        val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
-        if (last != null) updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
-        val saved = savedSession()?.origin
-        if (offlineStart && updateServer == null) updateServer = saved
+        readLastProfile()?.let { last -> updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it } }
+        if (savedServer == null) savedServer = savedSession()?.origin
+        if (offlineStart && updateServer == null) updateServer = savedServer
     }
+    reconnect(pending)
+}
+
+internal fun ApplicationController.reconnect(pending: PendingRestore? = null) {
     reconnectJob?.cancel()
     reconnectJob = scope.launch {
         var failures = 0
@@ -254,14 +260,13 @@ private suspend fun ApplicationController.savedSession(): SavedRemoteSession? =
     catch (error: CancellationException) { throw error }
     catch (_: Exception) { null }
 
-internal suspend fun ApplicationController.savedRemote(): RemoteConnection? {
-    return savedSession()?.let { session -> try { remoteFactory(session.origin, sessionStore) } catch (_: IllegalArgumentException) { null } }
-}
+internal suspend fun ApplicationController.savedRemote(): RemoteConnection? =
+    savedSession()?.let { session -> try { remoteFactory(session.origin, sessionStore) } catch (_: IllegalArgumentException) { null } }
 
-private val serverPages = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Search, Screen.Calendar,
+internal val serverPages = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Search, Screen.Calendar,
     Screen.Live, Screen.Library, Screen.ContinueWatching, Screen.History, Screen.Settings)
 
-private fun ApplicationController.stopReconnecting() {
+internal fun ApplicationController.stopReconnecting() {
     offlineStart = false
     offlineLanding = false
     reconnectJob?.cancel(); reconnectJob = null
@@ -323,7 +328,7 @@ private fun ApplicationController.establish(origin: String, quietWhen: (Exceptio
     connection = null; local = null
     run({ it.copy(passkeySignIn = passkey) }) {
         finishing?.join(); stopping?.join(); priorRemote?.retire(); priorLocal?.close()
-        val remote = remoteFactory(origin, sessionStore)
+        val remote = remoteFactory(origin, signInStore())
         connection = remote
         val bootstrap = try {
             signIn(remote)
@@ -348,7 +353,7 @@ fun ApplicationController.verifySignInCode(code: String) {
     if (mutable.value.busy) return
     run {
         updateState { it.copy(signInCode = it.signInCode?.copy(error = null)) }
-        val remote = remoteFactory(pending.origin, sessionStore)
+        val remote = remoteFactory(pending.origin, signInStore())
         connection = remote
         val bootstrap = try { remote.completeSignIn(pending.token, code) }
         catch (error: CancellationException) {
@@ -381,7 +386,8 @@ fun ApplicationController.cancelSignInCode() {
 
 private suspend fun ApplicationController.acceptSignIn(bootstrap: Bootstrap) {
     val remote = connection
-    if (remote == null || (!remote.persistedSession && remote.persistenceWarning == null)) {
+    if (heldSession.value != null) releaseHeldSession()
+    else if (remote == null || (!remote.persistedSession && remote.persistenceWarning == null)) {
         try { withNativeSessionStoreLock(sessionStore) {
             if (sessionStore.savedConnection() == SavedConnection.Local) sessionStore.clear()
         } }
@@ -398,6 +404,12 @@ data class SignInCodeState(val username: String, val error: String? = null, val 
 fun ApplicationController.useLocal(path: String) = startLocal(path)
 
 internal fun ApplicationController.startLocal(path: String) {
+    val held = heldSession.value
+    if (held != null) {
+        if (held.device != null) returnToServer()
+        else if (!held.server.restricted) replaceWithLocal(path)
+        return
+    }
     val priorRemote = connection
     disconnect()
     run {
@@ -409,7 +421,21 @@ internal fun ApplicationController.startLocal(path: String) {
         // Finish the connection choice before publishing Profiles, or a quick profile selection cancels its pending vault write.
         try { withNativeSessionStoreLock(sessionStore) { sessionStore.rememberLocalConnection() } }
         catch (error: CancellationException) { throw error }
-        catch (_: Exception) { localPersistenceWarning = "This connection could not be remembered. Choose local mode again after restarting." }
+        catch (_: Exception) { localPersistenceWarning = LOCAL_NOT_SAVED }
+        accept(bootstrap)
+    }
+}
+
+private fun ApplicationController.replaceWithLocal(path: String) {
+    cancelDevicePairing()
+    val unfinished = connection
+    val opened = local
+    connection = null; local = null
+    run {
+        unfinished?.close(); opened?.close()
+        val bootstrap = openLocalConnection(path)
+        releaseHeldSession(localVault = true)
+        updateServer = null
         accept(bootstrap)
     }
 }
@@ -427,18 +453,7 @@ private suspend fun ApplicationController.openLocalConnection(path: String): Boo
     return result
 }
 
-fun ApplicationController.leaveLocal() {
-    if (mutable.value.busy) return
-    run {
-        withNativeSessionStoreLock(sessionStore) {
-            if (sessionStore.savedConnection() == SavedConnection.Local) sessionStore.clear()
-        }
-        forgetAllDeviceMemory()
-        disconnect()
-    }
-}
-
-fun ApplicationController.disconnect() {
+internal fun ApplicationController.stopSessionWork(): List<Job> {
     stopReconnecting()
     discardStremioImport()
     cancelDevicePairing()
@@ -446,12 +461,18 @@ fun ApplicationController.disconnect() {
     calendarReread?.cancel(); calendarReread = null
     libraryHydration?.cancel(); resetLiveRequests()
     cancelDiscoveryMediaTypesRefresh()
-    quietJob?.cancel(); quietJob = null; freshness.reset()
+    quietJob?.cancel(); quietJob = null
     cancelDetailPaging()
     cancelSystemSearch()
-    val finishing=saveLeavingProgress()
-    val stopping = releasePlaybackSession()
+    val leaving = listOfNotNull(saveLeavingProgress(), releasePlaybackSession())
     cast.stop(); cast.attach(org.viptv.app.cast.NoCastSender)
+    return leaving
+}
+
+fun ApplicationController.disconnect() {
+    dropHeldSession()
+    val leaving = stopSessionWork()
+    freshness.reset()
     val priorRemote = connection
     val prior=local
     val priorJob = job
@@ -461,10 +482,10 @@ fun ApplicationController.disconnect() {
     signInChallenge = null
     priorRemote?.close()
     scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) {
-        withTimeoutOrNull(6_000) { priorJob?.join(); finishing?.join(); stopping?.join() }
+        withTimeoutOrNull(6_000) { priorJob?.join(); leaving.joinAll() }
         priorRemote?.close()
     } }
-    if(finishing!=null && prior!=null) scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { finishing.join(); prior.close() } } else prior?.close()
+    if (leaving.isNotEmpty() && prior != null) scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { leaving.joinAll(); prior.close() } } else prior?.close()
     cancelDetailSourcePreview()
     mutable.value = ApplicationState()
 }
@@ -534,7 +555,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     } else null
     val accepted = ApplicationState(screen = screen ?: if (value.selected == null) Screen.Profiles else Screen.Home, busy = busy,
         profiles = value.profiles, profileManagement = value.profileManagement, selectedProfile = value.selected, home = value.home,
-        localMode = local != null, sessionNotice = connection?.persistenceWarning,
+        localMode = local != null, sessionNotice = connection?.persistenceWarning ?: localPersistenceWarning,
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
         manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
         accountRole = connection?.accountRole ?: "member",
@@ -602,8 +623,12 @@ private fun ApplicationController.adoptSnapshot(value: Bootstrap) {
     discardReplacedStremioImport()
     value.library?.let { updateLibrary(it, membership = value.libraryMembership) }
     startLibraryImportRefresh(value.libraryImport)
-    if (value.library != null) return
-    val profile = value.selected ?: return
+    if (downloadEngine == null) mutable.value.lastProfileRecord?.let { profile -> scope.launch { saveLastProfile(profile) } }
+    if (value.library == null) readLibrary()
+}
+
+internal fun ApplicationController.readLibrary() {
+    val profile = mutable.value.selectedProfile ?: return
     val remote = connection
     val device = local
     libraryHydration = scope.launch {

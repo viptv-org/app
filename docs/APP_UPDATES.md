@@ -126,8 +126,9 @@ desktop:
 1. **The server's feed.** `ApplicationController.updateServerOrigin()` is the
    server of the session, or without a session the one the viewer last tried:
    the saved server a start could not reach, an expired session's server, or the
-   address of the last sign-in, pairing code included. Signing out, **Change
-   connection**, deleting the account and local mode forget it.
+   address of the last sign-in, pairing code included. **Change server** keeps the
+   old server's until another one is tried, and going back restores it. Signing
+   out, deleting the account and local mode forget it.
 2. **The address built into the app**, `-Pviptv.updateFallback=<url>`. It is asked
    only when the server's feed is unreachable, missing or invalid, or there is no
    server. A build without the property has only the server's feed.
@@ -151,7 +152,8 @@ a desktop app installs what the feed of its server or its built-in address names
 - `download.json` beside the file names the version and address of a finished
   download, so a restart without a network still offers it.
 - While a start restores the session the feeds are unknown: nothing is checked and
-  nothing is deleted.
+  nothing is deleted. An offline start opens Downloads first and reads the saved
+  server after that; learning it deletes nothing.
 
 ## What the server must serve
 
@@ -363,7 +365,7 @@ The first sign-in step, and the startup screen once it shows why it is stuck,
 have the same action as About: **Check for updates**, **Download update**,
 **Cancel download** or **Install update** (`features/entry/EntryUpdate.kt`).
 Phone, tablet and desktop show it under the other choices, TV in the row of
-buttons. A line under it says what the check found. It stays empty until the
+buttons, or beside the choices when **Change server** opened them. A line under it says what the check found. It stays empty until the
 viewer checks or an update waits, and the prompt opens only after a press here.
 **Update** on the server's **Update required** notice answers in the notice
 alone. Without any feed address the action is hidden.

@@ -101,6 +101,7 @@ fun App(
     val state by controller.state.collectAsState()
     val deviceLink by controller.deviceLink.collectAsState()
     val systemSearch by controller.systemSearchRequest.collectAsState()
+    val heldSession by controller.heldSession.collectAsState()
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
     val heroShown = rememberSaveable(state.selectedProfile) { mutableStateOf<String?>(null) }
@@ -159,13 +160,20 @@ fun App(
     val downloadIndex = downloadActions?.let { org.viptv.app.features.downloads.rememberDownloadIndex(it) } ?: emptyMap()
     val hasDownloads = downloadActions != null
     val serverDown = (hasDownloads && state.offline) || state.backendBannerShown
-    val offlineStatus = remember(controller, state.offlineCause, state.offlineRetrying, hasDownloads) {
-        org.viptv.app.components.OfflineStatus(state.offlineCause, state.offlineRetrying, controller::retryConnection, downloads = hasDownloads)
+    val changesServer = !browser && !localMode
+    val offlineStatus = remember(controller, state.offlineCause, state.offlineRetrying, hasDownloads, changesServer) {
+        org.viptv.app.components.OfflineStatus(state.offlineCause, state.offlineRetrying, controller::retryConnection, downloads = hasDownloads,
+            changeServer = controller::changeServer.takeIf { changesServer && state.offlineCause == OfflineCause.ServerUnreachable })
+    }
+    val kept = remember(controller, heldSession, hasDownloads, television) {
+        heldSession?.let { ServerReturn(it.server, hasDownloads, television, controller::returnToServer) }
     }
     val offlineSession = hasDownloads && state.offlineSession
     val offlinePage = offlineSession && state.offlinePage
     val offlineBanner = serverDown && !television && !offlinePage && offlineBannerScreen(state.screen)
     val tvBanner = serverDown && television && backendBannerScreen(state.screen)
+    val belowPage = offlineStatus.changeServer.takeIf { serverDown && state.screen in setOf(Screen.ProfilePin, Screen.ProfileEdit) }
+    val tvWayOut = tvBanner || television && belowPage != null
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeSpace = rememberNoticeSpace()
@@ -196,8 +204,8 @@ fun App(
     }
     var bannerHadFocus by remember { mutableStateOf(false) }
     var noticeHadFocus by remember { mutableStateOf(false) }
-    LaunchedEffect(tvBanner) {
-        if (tvBanner) {
+    LaunchedEffect(tvWayOut) {
+        if (tvWayOut) {
             snapshotFlow { bannerFocus.focused.value }.collect { if (it) bannerHadFocus = true }
             return@LaunchedEffect
         }
@@ -255,13 +263,10 @@ fun App(
             if (state.starting || unreachable) {
                 val reason = state.error?.takeIf { unreachable && !state.starting }
                 val retry = controller::retryStartup.takeIf { reason != null && !state.busy }
-                if (television) {
-                    DisposableEffect(controller) { entryBackChanged(controller::disconnect); onDispose { entryBackChanged(null) } }
-                    TvSplash(controller::disconnect, reason, retry)
-                } else {
-                    DisposableEffect(controller) { entryBackChanged(controller::disconnect); onDispose { entryBackChanged(null) } }
-                    StartupScreen(controller::disconnect, reason, retry)
-                }
+                val leave: () -> Unit = if (browser) controller::disconnect else controller::changeServer
+                DisposableEffect(controller, browser) { entryBackChanged(leave.takeIf { browser }); onDispose { entryBackChanged(null) } }
+                if (television) TvSplash(leave, reason, retry)
+                else StartupScreen(leave, reason, retry, label = if (browser) "Change connection" else CHANGE_SERVER)
                 ServerUpdateRequired(controller, television)
                 return@ScreenRoot
             }
@@ -300,7 +305,8 @@ fun App(
             val navigationScreen = if (contentScreen == Screen.ContinueWatching) Screen.Library else contentScreen
             BehindCovers(screenCovers, television) {
             when (contentScreen) {
-                Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer, state.busy, state.error, localDatabase?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
+                Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer.takeUnless { it.trimEnd('/') == heldSession?.server?.origin?.trimEnd('/') }.orEmpty(), state.busy, state.error,
+                    localDatabase?.takeUnless { heldSession?.server?.restricted == true }?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
                     register = if (browser) ({ username, name, password -> controller.registerAccount(browserOrigin().orEmpty(), username, name, password) }) else null,
                     registerNative = if (state.registrationEnabled) controller::registerAccount else null,
@@ -318,16 +324,23 @@ fun App(
                     nativePasskey = passkeyAuthenticator.takeIf { !browser && !television && it.available }?.let { authenticator ->
                         NativePasskeySignIn(state.busy && state.passkeySignIn) { controller.connectWithPasskey(it, authenticator) } },
                     code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
-                        code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) })
-                Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television,
-                    server = controller.connection?.origin)
+                        code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) },
+                    kept = kept)
+                Screen.RecoveryCodes -> {
+                    val sessionOver = browser || state.error == SIGN_IN_AGAIN
+                    RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry,
+                        if (sessionOver) controller::disconnect else controller::changeServer, television = television,
+                        server = controller.connection?.origin, signInLabel = if (sessionOver) "Return to sign in" else CHANGE_SERVER)
+                }
                 Screen.Profiles -> Box(Modifier.fillMaxSize()) {
                     val setup = state.profileSetup
                     if (setup != null) {
                         val target = profileMutationTarget(PROFILE_SETUP)
-                        val actions = remember(controller) { ProfileSetupActions(controller::nameProfileSetup,
+                        val leaves = changesServer && setup.purpose == ProfileSetupPurpose.FirstProfile
+                        val actions = remember(controller, leaves) { ProfileSetupActions(controller::nameProfileSetup,
                             { controller.pickProfileSetupAvatar(it.style, it.choice) }, { controller.finishProfileSetup() },
-                            { controller.finishProfileSetup(skip = true) }, controller::backProfileSetup) }
+                            { controller.finishProfileSetup(skip = true) }, controller::backProfileSetup,
+                            controller::changeServer.takeIf { leaves }) }
                         ProfileSetupScreen(setup, state.mutations.isPending(target), state.mutations.failure(target) ?: state.error,
                             if (television) AvatarPickerLayout.Television else if (compact) AvatarPickerLayout.Phone else AvatarPickerLayout.Desktop, actions,
                             backChanged = entryBackChanged)
@@ -338,17 +351,18 @@ fun App(
                         // The picker opened by Back from Home has no arrow: Back leaves the app.
                         back = if ((state.selectedProfile != null || state.offlinePicker) && !state.profilesFromHome) controller::navigateBack else null,
                         offline = state.offlinePicker, current = state.currentProfile?.id, addProfile = controller::beginAddProfile,
-                        askOwner = !state.localMode && state.profileManagement?.capabilities?.create?.let { it.availability != "Available" } == true)
+                        askOwner = !state.localMode && state.profileManagement?.capabilities?.create?.let { it.availability != "Available" } == true,
+                        changeServer = controller::changeServer.takeIf { changesServer && state.selectedProfile == null })
                 }
-                Screen.ProfilePin -> ProfilePinScreen(state.profiles.find { it.id == (state.leavePinFrom ?: state.profileToOpen) }, compact,
+                Screen.ProfilePin -> AboveChangeServer(belowPage, television, bannerFocus) { ProfilePinScreen(state.profiles.find { it.id == (state.leavePinFrom ?: state.profileToOpen) }, compact,
                     state.busy, state.error, controller::submitProfilePin, controller::navigateBack, television,
-                    leaving = state.leavePinFrom != null)
-                Screen.ProfileEdit -> ProfileEditScreen(state.profiles.find { it.id == state.profileToEdit }, state.profiles.size,
-                    state.busy, state.error, compact, controller::navigateBack, controller::renameProfile,
+                    leaving = state.leavePinFrom != null) }
+                Screen.ProfileEdit -> AboveChangeServer(belowPage, television, bannerFocus) { ProfileEditScreen(state.profiles.find { it.id == state.profileToEdit }, state.profiles.size,
+                    state.busy, state.profileEditFailure ?: state.error, compact, controller::navigateBack, controller::renameProfile,
                     controller::setProfilePin, controller::setProfileAvatar, controller::deleteProfile, television, entryBackChanged, pinAvailable = state.localMode,
                     editingCurrent = state.profileToEdit == state.selectedProfile, openSettings = controller::profileSettings,
                     language = state.preferences?.takeIf { state.profileToEdit == state.selectedProfile }?.preferences?.let { it.preferred_audio_language ?: "Original audio" },
-                    maturity = state.profileManagement?.profiles?.find { it.id == state.profileToEdit }?.let { if(it.kids)it.max_age?.let { age -> "Up to age $age" } ?: "Kids restrictions" else "No profile restriction" })
+                    maturity = state.profileManagement?.profiles?.find { it.id == state.profileToEdit }?.let { if(it.kids)it.max_age?.let { age -> "Up to age $age" } ?: "Kids restrictions" else "No profile restriction" }) }
                 Screen.Player -> PlayerRoute(state, controller, television, !browser && !television && !desktopChrome, browser, entryBackChanged,
                     fullscreen = if (desktopChrome) desktopFullscreen else browser && browserFullscreen,
                     toggleFullscreen = when {
@@ -421,7 +435,7 @@ fun App(
                                 routes.SaveableStateProvider(browsePageKey(state.selectedProfile, current)) {
                                     if (browser) org.viptv.app.features.browse.BrowserBrowseRoute(state, controller)
                                     else BrowseScreen(current, state.home, television, controller::open, state.browseCards, state.browseControls, state.browseQuery, state.busy, state.error, controller::browseFilter, if (state.browseNext != null) controller::browseMore else null,
-                                        multipleChanged = controller::browseSelections, browser = browser, applyQuery = controller::applyBrowse, pageError = state.browsePageError,
+                                        multipleChanged = controller::browseSelections, browser = browser, applyQuery = controller::applyBrowse, retry = controller::retryBrowse, pageError = state.browsePageError,
                                         failures = state.browseFailures, manageAddons = controller::openAddonsSettings)
                                 }
                             Screen.Search -> routes.SaveableStateProvider("${state.selectedProfile}:search") {
