@@ -642,7 +642,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             var latest: RankedSources? = null
             val activeSeed = seed.takeIf { activeReuse == null && !directPlay }
             val preview = activeSeed?.session?.takeIf { activeSeed.preview.settled || it.ranksWith(context) }
-            val clock = preview?.clock?.copy() ?: BestMatchClock()
+            val clock = preview?.clock?.copy() ?: BestMatchClock(freshness.time)
             var phase: String? = null
             lateinit var ranking: ProgressiveSourceRanking
 

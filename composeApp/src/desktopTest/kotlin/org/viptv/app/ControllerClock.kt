@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandler
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.timeSource
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.configureTransport
 import java.lang.reflect.InvocationTargetException
@@ -27,6 +28,7 @@ internal class ControllerClock : AutoCloseable {
     private val crashes = RecordedList<Throwable>()
     val scope = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, crash -> crashes += crash })
     val now: Duration get() = scheduler.currentTime.milliseconds
+    val timeSource: TimeSource get() = scheduler.timeSource
 
     fun <T> act(action: suspend () -> T): T {
         val result = scope.async { action() }
