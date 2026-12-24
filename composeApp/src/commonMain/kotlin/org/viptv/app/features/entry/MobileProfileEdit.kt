@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import com.composables.icons.lucide.*
 
@@ -113,7 +114,7 @@ private fun NameDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AppTextField(name, { if (it.length <= 64) name = it }, enabled = !busy, onEscape = close)
             if (profile.requiresLocalPin(pinAvailable)) PinField(pin, enabled = !busy, onEscape = close) { pin = it }
-            form.failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(form.failure)
         }
     }, confirmButton = { TextButton(onClick = { form.sent(); save(name, pin) }, enabled = !busy && name.isNotBlank() && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8)) { FormSaveLabel(form.pending, "Save") } },
         dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
@@ -130,7 +131,7 @@ private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, sav
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (profile?.locked == true) PinField(old, enabled = !busy, onEscape = close) { old = it }
             PinField(next, if (profile?.locked == true) "New PIN (blank removes lock)" else "New PIN", enabled = !busy, onEscape = close) { next = it }
-            form.failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(form.failure)
         }
     }, confirmButton = { TextButton(onClick = { form.sent(); save(old, next) },
         enabled = !busy && (profile?.locked != true || old.length in 4..8) && (next.isEmpty() && profile?.locked == true || next.length in 4..8)) { FormSaveLabel(form.pending, "Save") } },
@@ -147,7 +148,7 @@ private fun DeleteProfileDialog(profile: Profile?, busy: Boolean, pinAvailable: 
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("This permanently removes this profile’s watch history, favorites and preferences.")
             if (profile.requiresLocalPin(pinAvailable)) PinField(pin, enabled = !busy, onEscape = close) { pin = it }
-            form.failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(form.failure)
         } },
         confirmButton = { TextButton(onClick = { form.sent(); delete(pin) }, enabled = !busy && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8)) { FormSaveLabel(form.pending, "Delete", "Deleting…") } },
         dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })

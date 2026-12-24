@@ -25,8 +25,10 @@ import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.connection.Gateway
 import org.viptv.app.connection.GatewaySnapshot
+import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.LiveCategoryRuleItem
 import org.viptv.app.connection.Profile
+import org.viptv.app.connection.ServerProfile
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamRefresh
@@ -35,11 +37,13 @@ import org.viptv.app.features.entry.AvatarPickerLayout
 import org.viptv.app.features.entry.ProfileEditScreen
 import org.viptv.app.features.live.LiveOrganizeScreen
 import org.viptv.app.features.settings.GatewaySettings
+import org.viptv.app.features.settings.KidsPolicyDialog
 import org.viptv.app.features.settings.ProfileDialogs
 import org.viptv.app.features.settings.ProfileDialogsContent
 import org.viptv.app.features.settings.ProfilePageActions
 import org.viptv.app.features.settings.ProfilePageValues
 import org.viptv.app.features.settings.SourceIntegrationSettings
+import org.viptv.app.features.settings.TvKidsPolicyDialog
 import org.viptv.app.features.settings.TvProfileDialogsContent
 import org.viptv.app.features.settings.TvSourceIntegrations
 import org.viptv.app.features.settings.rememberProfileDialogs
@@ -55,10 +59,12 @@ import org.viptv.app.state.gatewayGrantTarget
 import org.viptv.app.state.gatewayTarget
 import org.viptv.app.state.liveCategoryCreateTarget
 import org.viptv.app.state.liveCategoryRenameTarget
+import org.viptv.app.state.preferenceTarget
 import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.state.xtreamFormTarget
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @TestTimeout(180)
@@ -164,6 +170,14 @@ class FormsWaitForAnswerTest {
         )
     }
 
+    private fun kidsPolicy(surface: TestSurface) = Form("the parental restrictions", surface, preferenceTarget("restrictions"), emptyList(),
+        mapOf(0 to "9"), "Save restrictions", "Saving…", listOf("9"), After.Stays) { answer ->
+        val child = ServerProfile("2", "Child", kids = true, max_age = 10)
+        val save: (KidsPolicy) -> Unit = { answer.send("${it.max_age}") }
+        if (surface.television) TvKidsPolicyDialog(child, parentKids(), true, false, answer.failure, {}, save, answer.busy, surface.widthDp / 1920f)
+        else KidsPolicyDialog(child, parentKids(), true, false, answer.failure, {}, save, answer.busy)
+    }
+
     private fun gatewayGrant(surface: TestSurface) = Form("a gateway grant", surface, gatewayTarget("g1", gatewayGrantTarget(9)), listOf("Access"),
         mapOf(0 to "9"), "Grant", "Granting…", listOf("9"), After.Emptied) { answer ->
         GatewaySettings(GatewaySnapshot(listOf(gateway), secret_storage_configured = true), emptyMap(), mapOf("g1" to emptyList()),
@@ -185,13 +199,15 @@ class FormsWaitForAnswerTest {
         )
     }
 
-    @Test fun tvFormsStayOpenUntilTheAnswer() = check(sources(Surfaces.tv) + profileEditor(Surfaces.tv) + profileSettings(Surfaces.tv))
+    @Test fun tvFormsStayOpenUntilTheAnswer() = check(sources(Surfaces.tv) + profileEditor(Surfaces.tv) +
+        profileSettings(Surfaces.tv) + kidsPolicy(Surfaces.tv))
 
     @Test fun phoneFormsStayOpenUntilTheAnswer() =
-        check(sources(Surfaces.phone) + profileEditor(Surfaces.phone) + profileSettings(Surfaces.phone) + gatewayGrant(Surfaces.phone))
+        check(sources(Surfaces.phone) + profileEditor(Surfaces.phone) + profileSettings(Surfaces.phone) + kidsPolicy(Surfaces.phone) +
+            gatewayGrant(Surfaces.phone))
 
     @Test fun desktopFormsStayOpenUntilTheAnswer() = check(sources(Surfaces.desktop1280) + profileEditor(Surfaces.desktop1280) +
-        gatewayGrant(Surfaces.desktop1280) + liveOrganizer(organizer))
+        profileSettings(Surfaces.desktop1280) + kidsPolicy(Surfaces.desktop1280) + gatewayGrant(Surfaces.desktop1280) + liveOrganizer(organizer))
 
     @Test fun aRefusedPinChangeOnTvGoesBackToTheCurrentPin() {
         val answer = Answer(profileMutationTarget(PROFILE_PIN))
@@ -208,6 +224,7 @@ class FormsWaitForAnswerTest {
             answer.refuse()
             scene.settle()
             assertEquals(1, scene.reasons(), "the reason is in the dialog once: ${scene.labels()}")
+            assertNull(scene.hiddenReason(), "the reason is on the screen")
             assertTrue(scene.labels().any { it == "Enter the current PIN" }, "the refused PIN is asked for again: ${scene.labels()}")
             assertTrue(scene.focused()?.config?.contains(SemanticsActions.SetText) == true, "the remote is on the PIN it is about")
             assertEquals(listOf("1111"), scene.values(listOf("1111")))
@@ -255,6 +272,7 @@ class FormsWaitForAnswerTest {
             answer.refuse()
             scene.settle()
             expect(scene.reasons() == 1, "the reason is shown ${scene.reasons()} times after a refusal")
+            scene.hiddenReason()?.let { expect(false, "the reason is not on the screen after a refusal: $it") }
             expect(scene.values(typed) == typed, "typed values became ${scene.values(typed)} after a refusal")
             expect(scene.button(form.press)?.config?.contains(SemanticsProperties.Disabled) == false, "the form cannot be sent again")
             if (form.surface.television) expect(scene.focused()?.id == button, "the remote is on \"${scene.focused()?.semanticsLabel()}\" after a refusal")
@@ -286,7 +304,13 @@ class FormsWaitForAnswerTest {
 
         fun settle() = SETTLE_STEPS.forEach { frame += it; scene.renderFrame(frame * FRAME_NANOS) }
         fun labels() = owners().flatten().map { it.semanticsLabel() }
-        fun reasons() = owners().first().let { top -> top.count { REASON in it.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") } }
+        private fun reasonLines() = owners().first().filter { REASON in it.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") }
+        fun reasons() = reasonLines().size
+        fun hiddenReason() = reasonLines().firstOrNull()?.let { line ->
+            val seen = line.boundsInRoot
+            "only $seen of ${line.size}".takeIf { seen.width < line.size.width - 1 || seen.height < line.size.height - 1 || line.size.height == 0 ||
+                seen.top < 0 || seen.bottom > surface.height }
+        }
         fun node(id: Int) = owners().firstNotNullOfOrNull { nodes -> nodes.firstOrNull { it.id == id } }
         fun focused() = owners().firstNotNullOfOrNull { nodes -> nodes.lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } }
         fun values(typed: List<String>) = owners().first().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }.let { shown ->

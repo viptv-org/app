@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.AppTextField
@@ -700,6 +701,7 @@ private fun CategoryRuleCard(
             }
             if (renaming) {
                 val form = rememberFormSave(liveCategoryRenameTarget(item.sourceId, item.categoryId))
+                val blocked = busy || form.pending
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -711,12 +713,12 @@ private fun CategoryRuleCard(
                         modifier = Modifier.weight(1f),
                         label = "Custom name",
                         placeholder = item.name,
-                        enabled = !busy,
+                        enabled = !blocked,
                     )
-                    TextButton(onClick = { form.sent(); onSaveRename() }, enabled = !busy) { FormSaveLabel(form.pending, "Save") }
-                    TextButton(onClick = onCancelRename, enabled = !busy) { Text("Cancel") }
+                    TextButton(onClick = { form.sent(); onSaveRename() }, enabled = !blocked) { FormSaveLabel(form.pending, "Save") }
+                    TextButton(onClick = onCancelRename, enabled = !blocked) { Text("Cancel") }
                 }
-                form.failure?.let { Text(it, color = Palette.danger, fontSize = 13.sp) }
+                FormFailure(form.failure, fontSize = 13.sp)
             }
         }
     }
@@ -732,6 +734,7 @@ private fun CustomCategoriesCard(
     onDelete: (Long) -> Unit,
 ) {
     val form = rememberFormSave(liveCategoryCreateTarget)
+    val blocked = busy || form.pending
     Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Custom Categories", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Palette.text)
@@ -747,11 +750,11 @@ private fun CustomCategoriesCard(
                     modifier = Modifier.weight(1f),
                     label = "New category name",
                     placeholder = "e.g. Weekend Sports",
-                    enabled = !busy,
+                    enabled = !blocked,
                 )
                 Button(
                     onClick = { form.sent(); onCreate() },
-                    enabled = !busy && draftName.isNotBlank(),
+                    enabled = !blocked && draftName.isNotBlank(),
                     shape = RoundedCornerShape(10.dp),
                 ) {
                     if (!form.pending) {
@@ -761,7 +764,7 @@ private fun CustomCategoriesCard(
                     FormSaveLabel(form.pending, "Add", "Adding…")
                 }
             }
-            form.failure?.let { Text(it, color = Palette.danger, fontSize = 13.sp) }
+            FormFailure(form.failure, fontSize = 13.sp)
             if (categories.isEmpty()) {
                 Text("No custom categories yet.", fontSize = 13.sp, color = Palette.tertiary)
             } else {

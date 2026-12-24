@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -102,7 +103,7 @@ fun ProfileEditScreen(
         InputAlertDialog(onDismissRequest = { if (!blocked) confirmingDelete = false },
             title = { Text("Delete ${profile?.name}?") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("This permanently removes this profile’s watch history, favorites and preferences.")
-                form.failure?.let { Text(it, color = Palette.danger) }
+                FormFailure(form.failure)
             } },
             confirmButton = { TextButton(onClick = { form.sent(); delete(oldPin) }, enabled = !blocked) { FormSaveLabel(form.pending, "Delete", "Deleting…") } },
             dismissButton = { TextButton(onClick = { confirmingDelete = false }, enabled = !blocked) { Text("Cancel") } })

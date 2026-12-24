@@ -1,17 +1,21 @@
 package org.viptv.app.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.CircleAlert
@@ -44,6 +49,15 @@ internal fun rememberFormSave(target: MutationTarget): FormSave {
     val mutations = LocalPendingMutation.current
     var sent by remember(target) { mutableStateOf(false) }
     return FormSave(mutations.isPending(target), mutations.failure(target).takeIf { sent }) { sent = true }
+}
+
+@Composable
+internal fun FormFailure(reason: String?, modifier: Modifier = Modifier, fontSize: TextUnit = TextUnit.Unspecified,
+    lineHeight: TextUnit = TextUnit.Unspecified) {
+    if (reason == null) return
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(reason) { withFrameNanos { }; view.bringIntoView() }
+    Text(reason, modifier.bringIntoViewRequester(view), color = Palette.danger, fontSize = fontSize, lineHeight = lineHeight)
 }
 
 @Composable

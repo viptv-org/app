@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.SecureWindow
@@ -207,7 +208,7 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
                 Button({ form.sent(); grantId?.let { id -> grant(id) { accountInput = "" } } },
                     enabled = !busy && grantId != null && !form.pending) { FormSaveLabel(form.pending, "Grant", "Granting…") }
             }
-            form.failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(form.failure)
         } },
         confirmButton = { TextButton(dismiss, enabled = !busy) { Text("Close") } })
     revoking?.let { id -> InputAlertDialog(onDismissRequest = { if (!busy) revoking = null }, containerColor = Palette.surface,
@@ -267,7 +268,7 @@ private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, canShare: 
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
             if (canShare) GatewayShareSwitch(shared, pending = false, enabled = !submitting) { shared = it }
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
             if (submitting) LinearProgressIndicator(Modifier.fillMaxWidth())
         } },
         confirmButton = { TextButton(::submit, enabled = valid && !submitting) { Text(if (existing == null) "Register" else "Replace") } },

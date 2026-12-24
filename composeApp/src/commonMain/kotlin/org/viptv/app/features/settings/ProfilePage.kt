@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
@@ -300,7 +301,7 @@ internal fun ProfileNameDialog(name: String, pinRequired: Boolean, busy: Boolean
             AppTextField(typed, { if (it.length <= 64) typed = it }, label = "Name",
                 enabled = !blocked, modifier = Modifier.fillMaxWidth(), onEscape = { if (!blocked) dismiss() })
             if (pinRequired) ProfilePinField("Current PIN", pin, { pin = it }, !blocked, onEscape = { if (!blocked) dismiss() })
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } },
         confirmButton = { TextButton({ if (!blocked && valid) save(typed, pin) }, enabled = !blocked && valid) {
             FormSaveLabel(pending, "Save")
@@ -321,7 +322,7 @@ internal fun ProfileLockDialog(locked: Boolean, pinRequired: Boolean, busy: Bool
             Text("Ask for a PIN before this profile opens.", color = Palette.secondary)
             if (needsOld) ProfilePinField("Current PIN", old, { old = it }, !blocked, onEscape = { if (!blocked) dismiss() })
             ProfilePinField(if (locked) "New PIN (blank removes the lock)" else "New PIN", next, { next = it }, !blocked, onEscape = { if (!blocked) dismiss() })
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } },
         confirmButton = { TextButton({ if (!blocked && valid) save(old, next) }, enabled = !blocked && valid) {
             FormSaveLabel(pending, if (locked && next.isEmpty()) "Remove PIN" else "Save PIN")
@@ -348,7 +349,7 @@ internal fun DeleteProfileDialog(name: String, pinRequired: Boolean, busy: Boole
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("This permanently removes this profile’s watch history, favorites and preferences.")
             if (pinRequired) ProfilePinField("Current PIN", pin, { pin = it }, !blocked, onEscape = { if (!blocked) dismiss() })
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } },
         confirmButton = { TextButton({ if (!blocked && valid) delete(pin) }, enabled = !blocked && valid) {
             FormSaveLabel(pending, "Delete profile", "Deleting…", Palette.danger)
@@ -363,7 +364,7 @@ internal fun MaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: Str
     var series by remember(policy) { mutableStateOf(policy.series_rating) }
     var unrated by remember(policy) { mutableStateOf(policy.allow_unrated) }
     InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text("Maturity limit") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Titles above this rating are hidden for this profile", color = Palette.secondary)
             if (policy.ratings.movie.isNotEmpty())
                 RatingChoices("Movies up to", policy.ratings.movie, movie, !busy) { movie = it }
@@ -377,7 +378,7 @@ internal fun MaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: Str
                 }
                 Switch(unrated, { unrated = it }, enabled = !busy)
             }
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } },
         confirmButton = { TextButton({ if (!busy) save(movie, series, unrated) }, enabled = !busy) { FormSaveLabel(pending, "Save") } },
         dismissButton = { TextButton(dismiss, enabled = !busy) { Text("Cancel") } })
@@ -391,7 +392,7 @@ internal fun HouseholdPinDialog(title: String, busy: Boolean, failure: String?, 
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(note, color = Palette.secondary)
             ProfilePinField("Household PIN", pin, { pin = it }, !busy)
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } },
         confirmButton = { TextButton({ if (!busy && pin.length in 4..8) submit(pin) }, enabled = !busy && pin.length in 4..8) {
             Text("Continue")

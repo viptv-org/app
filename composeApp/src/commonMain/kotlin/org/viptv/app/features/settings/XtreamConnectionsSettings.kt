@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.FieldAutofill
 import androidx.compose.foundation.layout.*
@@ -251,7 +252,7 @@ internal fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Bo
         }
     } else Text("The server address and username stay as they are. Saved credentials are never shown.",
         fontSize = 13.sp, lineHeight = 19.sp, color = Palette.secondary)
-    error?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = Palette.danger) }
+    FormFailure(error, fontSize = 13.sp, lineHeight = 19.sp)
 }
 
 private val xtreamScopeFields = listOf("enabled" to "Connection enabled", "live" to "Live TV",
