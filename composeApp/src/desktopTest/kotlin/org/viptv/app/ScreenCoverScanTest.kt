@@ -15,7 +15,7 @@ class ScreenCoverScanTest {
     private val hosts = listOf(
         Host("commonMain", "App.kt", covers = setOf("CastExpandedController", "TvRemoteOverlay"),
             leavesThePage = setOf("SourcesScreen", "BrowserSourceDrawer", "CastNoticeToast", "SourceReuseNotice", "CrashReportNotice",
-                "AppUpdateRequiredNotice", "TvHouseholdPinDialog", "HouseholdPinDialog")),
+                "ServerUpdateRequired", "TvHouseholdPinDialog", "HouseholdPinDialog")),
         Host("commonMain", "AppUpdatePrompt.kt", covers = setOf("AppUpdating"), leavesThePage = setOf("AppUpdatePrompt", "AppUpdateNotice")),
         Host("desktopMain", "DesktopShell.kt", covers = setOf("TvRemoteOverlay"), leavesThePage = emptySet()),
     )

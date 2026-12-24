@@ -52,6 +52,7 @@ import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.claim
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.components.tvHold
+import org.viptv.app.components.tvListItem
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.theme.Palette
@@ -123,7 +124,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                         is HistoryLine.Entry -> {
                             val key = cardLookupKey(line.display.entry.card)
                             TvHistoryRow(line.display, scale, localMode = localMode,
-                                modifier = Modifier.pageAnchor(restore, key, index, target = landing == index),
+                                modifier = Modifier.tvListItem(index).pageAnchor(restore, key, index, target = landing == index),
                                 open = { restore.mark(key, index); open(it) },
                                 correct = { correct(line.display, it) },
                                 resumeAt = { resuming = it })

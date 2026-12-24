@@ -68,11 +68,14 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
 
 internal class PendingRestore(val remote: RemoteConnection, val result: Deferred<Result<Bootstrap>>)
 
-private fun ApplicationController.pendingRestore(remote: RemoteConnection) = PendingRestore(remote, scope.async {
-    try { Result.success(remote.restoreFromStore()) }
-    catch (error: CancellationException) { throw error }
-    catch (error: Exception) { Result.failure(error) }
-})
+private fun ApplicationController.pendingRestore(remote: RemoteConnection): PendingRestore {
+    updateServer = remote.origin
+    return PendingRestore(remote, scope.async {
+        try { Result.success(remote.restoreFromStore()) }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) { Result.failure(error) }
+    })
+}
 
 // The device refresh can't be cancelled without tearing a token rotation, so start-up stops waiting instead.
 private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection) {
@@ -182,6 +185,7 @@ internal fun ApplicationController.startOffline(pending: PendingRestore? = null)
     scope.launch {
         readLastProfile()?.let { last -> updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it } }
         if (savedServer == null) savedServer = savedSession()?.origin
+        if (offlineStart && updateServer == null) updateServer = savedServer
     }
     reconnect(pending)
 }
@@ -431,6 +435,7 @@ private fun ApplicationController.replaceWithLocal(path: String) {
         unfinished?.close(); opened?.close()
         val bootstrap = openLocalConnection(path)
         releaseHeldSession(localVault = true)
+        updateServer = null
         accept(bootstrap)
     }
 }
@@ -472,6 +477,7 @@ fun ApplicationController.disconnect() {
     val prior=local
     val priorJob = job
     generation++; priorJob?.cancel(); connection = null; local = null
+    updateServer = null
     localPersistenceWarning = null
     signInChallenge = null
     priorRemote?.close()
@@ -511,7 +517,7 @@ fun ApplicationController.signOut() = run {
         cancelDetailSourcePreview()
         cancelDiscoveryMediaTypesRefresh()
         resetLiveRequests()
-        connection = null
+        connection = null; updateServer = null
         device?.close(); local = null
         forgetAllDeviceMemory()
         mutable.value = ApplicationState()
@@ -567,7 +573,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     val profileId = value.selected
     val nextOffset = remote?.v4NextRowOffset
     if (local == null && remote != null && remote.v4Supported && profileId != null && nextOffset != null) {
-        scope.launch {
+        homeRowsBelow = scope.launch {
             try {
                 val more = remote.homeRowsV4(profileId, nextOffset)
                 if (connection !== remote || mutable.value.selectedProfile != profileId) return@launch
@@ -588,6 +594,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
 internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
+    loadedTitlesStay(value.revisions)
     startSnapshot(value)
     updateState { next -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
@@ -603,6 +610,7 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
 
 private fun ApplicationController.startSnapshot(value: Bootstrap) {
     libraryHydration?.cancel()
+    homeRowsBelow?.cancel(); homeRowsBelow = null
     calendarReread?.cancel(); calendarReread = null
     resetLiveRequests()
     freshness.reset()

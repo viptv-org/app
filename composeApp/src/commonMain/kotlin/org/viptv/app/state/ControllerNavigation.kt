@@ -109,7 +109,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             liveSetupReturnFocus = restored.liveSetupReturnFocus && screen in listOf(Screen.Settings, Screen.Live),
             settingsReturnsToPlayer = playerVisit,
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
-            newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings })
+            newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings }).withoutOutdatedRows()
     }
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
@@ -118,11 +118,9 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
 // Back to a list screen restores its captured entry and skips the load that would reset filters, data and scroll.
 private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: BrowseQuery?, navigation: Long, restore: BackEntry?) {
     if (offlineStart) return
-    // Restrictions dropped the catalog, so a restored screen reads it again instead of drawing its old entry.
-    val skip = restore != null && screen in restoredListScreens && !mutable.value.catalogDropped
+    val skip = restore != null && screen in restoredListScreens
     if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) {
-        val query = browse ?: mutable.value.browseQuery.takeIf { restore != null }
-            ?: BrowseQuery(screen.browseType ?: mutable.value.defaultDiscoverType())
+        val query = browse ?: BrowseQuery(screen.browseType ?: mutable.value.defaultDiscoverType())
         readBrowse(query) { if (browse != null) it.awaitingList(screen, browse) else it.awaitingBrowseTab(screen, query) }
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
@@ -134,16 +132,19 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     if (!skip && screen == Screen.ContinueWatching) loadContinueWatching(navigation)
     if (!skip && screen == Screen.Calendar && connection != null) run { loadCalendar() }
     if (!skip && screen == Screen.History) loadHistory(navigation)
-    if (skip) resumeAwaitingList()
+    if (skip || screen == Screen.Search) resumeAwaitingList()
 }
 
 internal fun ApplicationController.loadHistory(navigation: Long = navigationGeneration) {
-    runPage {
-        progressJob?.join()
-        val profile = requireNotNull(mutable.value.selectedProfile)
-        val history = readCurrentPage(navigation) { local?.history(profile) ?: requireNotNull(connection).history(profile) } ?: return@runPage
-        updateState { it.copy(history = history) }
-    }
+    runPage { readHistory(navigation) }
+}
+
+internal suspend fun ApplicationController.readHistory(navigation: Long = navigationGeneration) {
+    progressJob?.join()
+    val profile = requireNotNull(mutable.value.selectedProfile)
+    val rules = mutable.value.listingRules
+    val history = readCurrentPage(navigation) { local?.history(profile) ?: requireNotNull(connection).history(profile) } ?: return
+    updateState { it.copy(history = history).listed(Screen.History, rules) }
 }
 
 fun ApplicationController.retryHistory() {
@@ -190,6 +191,7 @@ fun ApplicationController.backSources() {
             pendingAction = null, error = state.error.takeIf { awaitingTitle }, detailRetryable = if (awaitingTitle) state.detailRetryable else true)
     }
     resumeAwaitingList()
+    if (mutable.value.let { it.screen == Screen.Details && it.detailShell && it.playTapTitle == null }) retryDetails()
     rememberNavigation()
 }
 
