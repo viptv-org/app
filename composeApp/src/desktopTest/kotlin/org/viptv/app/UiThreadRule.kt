@@ -20,21 +20,25 @@ internal object UiSceneDispatcher : CoroutineDispatcher() {
 class UiThreadRule : TestRule {
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
-            // A Recomposer failure is reported by the next test's uncaught-exception handler; capture it so the test that raced composition fails.
-            val compositionLeaks = CopyOnWriteArrayList<Throwable>()
+            // Compose stops a scene whose coroutine throws and keeps drawing its last frame, so the test would fail on something else or not at all.
+            val uncaught = CopyOnWriteArrayList<Throwable>()
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-                if (throwable is IllegalStateException && throwable.message?.contains("Unsupported concurrent change during composition") == true) {
-                    compositionLeaks += throwable
-                }
+                uncaught += throwable
                 previous?.uncaughtException(thread, throwable)
             }
-            try {
+            val failure = try {
                 evaluateOnEventThread(base)
+                null
+            } catch (t: Throwable) {
+                t
             } finally {
                 Thread.setDefaultUncaughtExceptionHandler(previous)
             }
-            compositionLeaks.firstOrNull()?.let { throw AssertionError("A composition state change leaked to another coroutine during this test", it) }
+            val crash = uncaught.firstOrNull()
+            if (crash == null) failure?.let { throw it } else throw AssertionError("A coroutine crashed during this test: $crash", crash).apply {
+                (uncaught.drop(1) + listOfNotNull(failure)).forEach(::addSuppressed)
+            }
         }
 
         private fun evaluateOnEventThread(base: Statement) {
@@ -44,6 +48,7 @@ class UiThreadRule : TestRule {
             }
             var failure: Throwable? = null
             EventQueue.invokeAndWait { try { base.evaluate() } catch (t: Throwable) { failure = t } }
+            EventQueue.invokeAndWait {}
             failure?.let { throw it }
         }
     }
