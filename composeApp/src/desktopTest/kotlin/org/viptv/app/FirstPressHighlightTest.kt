@@ -37,10 +37,11 @@ import kotlin.test.assertEquals
 
 class FirstPressHighlightTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val surfaces = listOf(Surfaces.phone, Surfaces.desktop1280, Surfaces.tv)
 
     private class Highlight : IndicationNodeFactory {
-        val presses = mutableListOf<String>()
+        val presses = RecordedList<String>()
         override fun create(interactionSource: InteractionSource) = object : Modifier.Node() {
             override fun onAttach() {
                 coroutineScope.launch {
@@ -70,7 +71,7 @@ class FirstPressHighlightTest {
             ViptvTheme(surface.television, pointer = surface.pointer) {
                 CompositionLocalProvider(LocalIndication provides highlight) {
                     CompositionLocalProvider(LocalIndication provides focusLookIndication()) {
-                        Box(control.modifier(highlight).focusRequester(focus).size(80.dp))
+                        Box(Modifier.focusRequester(focus).then(control.modifier(highlight)).size(80.dp))
                     }
                 }
             }
