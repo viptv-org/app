@@ -16,6 +16,13 @@ This avoids Foundation's geometric Up search choosing the last column of an
 uncomposed row. Native scroll limits apply:
 short lists and trailing items do not gain artificial empty space.
 
+The adapters own the room a focused card needs. On TV `FocusLazyRow` takes the full width,
+and it and `FocusLazyVerticalGrid` widen their viewport and content padding by the same
+`tvRingReach`, so a lifted card or an outside ring is never cut and no card moves.
+`FocusScrollRow` does the same for a non-lazy row. Pass `tvScale` where `LocalTvScale` isn't
+provided, and don't add `tvRingRoom` to a row. A row's last card ends at the screen edge,
+so `focusLift` grows inward there. `TvFocusRingRoomTest` checks every TV row and grid.
+
 Home, Search and Details align entire sections through `TvSectionScroll`. Their outer
 columns disable descendant-driven positioning; nested rows install their own policy.
 Only the latest section request runs, and scrolling never waits before moving focus.
@@ -80,7 +87,7 @@ There are no horizontal lazy grids or staggered lazy grids in this source set.
 | `features/browse/TvBrowseScreen.kt` | LazyVerticalGrid | Shared TV policy; native defaults outside TV mode. |
 | `features/calendar/CalendarDates.kt` | horizontalScroll | Shared TV policy; native defaults outside TV mode. |
 | `features/calendar/CalendarScreen.kt` | LazyColumn | Shared TV policy; native defaults outside TV mode. |
-| `features/calendar/TvCalendarScreen.kt` | LazyColumn | Shared TV policy; native defaults outside TV mode. |
+| `features/calendar/TvCalendarScreen.kt` | LazyColumn, FocusScrollRow | Shared TV policy; native defaults outside TV mode. |
 | `features/details/BrowserDetailsDialog.kt` | LazyColumn | Shared TV policy; native defaults outside TV mode. |
 | `features/details/DetailSeasonPicker.kt` | LazyColumn | Shared TV policy; native defaults outside TV mode. |
 | `features/details/DetailSections.kt` | LazyRow | Shared TV policy; native defaults outside TV mode. |

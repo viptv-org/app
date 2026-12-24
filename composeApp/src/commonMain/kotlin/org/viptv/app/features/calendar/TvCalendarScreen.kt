@@ -5,7 +5,6 @@ import org.viptv.app.components.ReleaseRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,6 +21,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.FocusScrollRow
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.PageRestore
@@ -116,10 +116,10 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
         val railModifier = Modifier.offset(96.dp * scale, railY)
-            .then(if (monthly) Modifier.width(1728.dp * scale).horizontalScroll(dayScroll) else Modifier)
+            .then(if (monthly) Modifier.width(1728.dp * scale) else Modifier)
             .then(if (controls) Modifier else tabPage.topControls())
             .focusProperties { onEnter = { date.requestFocus() } }.focusGroup()
-        Row(railModifier, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+        val dayChips: @Composable RowScope.() -> Unit = {
             days.forEach { day ->
                 val isToday = day.label == CALENDAR_TODAY
                 val hasEntries = byDay[day.id]?.isNotEmpty() == true
@@ -144,6 +144,9 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
                 }
             }
         }
+        val dayGap = Arrangement.spacedBy(10.dp * scale)
+        if (monthly) FocusScrollRow(dayScroll, railModifier, dayGap, tvScale = scale, content = dayChips)
+        else Row(railModifier, dayGap, content = dayChips)
         val pageFocus = remember { FocusRequester() }
         if (pageState == ListPageState.Empty && entries.isEmpty())
             CalendarStatus(available, manage, Modifier.fillMaxSize(), PageStateLayout.Tv, scale, pageFocus, enabled = !busy)
