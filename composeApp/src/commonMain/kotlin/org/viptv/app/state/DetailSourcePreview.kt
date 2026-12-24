@@ -36,6 +36,7 @@ internal class DetailSourcePreviewSession(val key: String, val card: Card) {
     val clock = BestMatchClock()
     val wanted = CompletableDeferred<Unit>()
     val search = MutableStateFlow(PreviewSearch())
+    val asked: Boolean get() = adopted || wanted.isCompleted
 
     fun ranked(ranked: RankedSources, usable: Boolean) {
         clock.observe(ranked)

@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.aboveKeyboard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import org.viptv.app.theme.Palette
 @Composable
 internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolean, error: String?, dismiss: () -> Unit,
     save: (JsonObject) -> Unit) {
+    SecureWindow(dialog = true)
     val values = remember(schema.plugin_id) { mutableStateMapOf<String, String>() }
     var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
     var hideAdult by remember(schema.plugin_id) { mutableStateOf(true) }

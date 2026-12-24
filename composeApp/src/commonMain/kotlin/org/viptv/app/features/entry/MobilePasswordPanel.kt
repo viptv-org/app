@@ -19,6 +19,7 @@ import org.viptv.app.connection.openAccountAuthorization
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR
 import org.viptv.app.connection.remoteOriginOrNull
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 
@@ -28,6 +29,7 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     initialUsername: String = "",
     allSignInOptions: (() -> Unit)? = null, passkey: NativePasskeySignIn? = null, passkeyOnly: Boolean = false) {
+    SecureWindow()
     var server by remember { mutableStateOf(origin) }
     var email by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }

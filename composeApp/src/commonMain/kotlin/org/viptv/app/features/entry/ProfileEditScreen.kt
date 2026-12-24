@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.Profile
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Button
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.pageBottomClearance
@@ -34,6 +35,7 @@ fun ProfileEditScreen(
         MobileProfileEdit(profile, count, busy, error, back, rename, setPin, setAvatar, delete, pinAvailable = pinAvailable, editingCurrent = editingCurrent, openSettings = openSettings)
         return
     }
+    SecureWindow(secure = pinAvailable || profile.requiresLocalPin(pinAvailable))
     var guidance by remember(profile?.id) { mutableStateOf<Boolean?>(null) }
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
     var oldPin by remember(profile?.id) { mutableStateOf("") }

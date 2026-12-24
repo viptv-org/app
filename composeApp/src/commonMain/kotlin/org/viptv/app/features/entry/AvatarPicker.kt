@@ -59,12 +59,15 @@ import org.viptv.app.components.tvCardFocusOutline
 import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerSelectable
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import kotlin.math.abs
 
 @Composable
 internal fun AvatarPicker(profile: Profile?, busy: Boolean, layout: AvatarPickerLayout, dismiss: () -> Unit,
     choose: (AvatarPick, String) -> Unit, pinAvailable: Boolean = true) {
+    val needsPin = profile.requiresLocalPin(pinAvailable)
+    SecureWindow(secure = needsPin, dialog = true)
     InputDialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .75f)), contentAlignment = Alignment.Center) {
             val metrics = AvatarPickerMetrics.of(layout, maxWidth)
@@ -73,7 +76,6 @@ internal fun AvatarPicker(profile: Profile?, busy: Boolean, layout: AvatarPicker
                 .clip(RoundedCornerShape(if (phone) 0.dp else metrics.radius))
                 .background(Palette.surface).padding(metrics.padding)) {
                 var pin by remember(profile?.id) { mutableStateOf("") }
-                val needsPin = profile.requiresLocalPin(pinAvailable)
                 val pinField = remember { FocusRequester() }
                 if (layout == AvatarPickerLayout.Television && needsPin) LaunchedEffect(Unit) {
                     repeat(60) { if (runCatching { pinField.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; withFrameNanos { } }
