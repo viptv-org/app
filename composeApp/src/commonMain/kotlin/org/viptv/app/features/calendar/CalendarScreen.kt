@@ -41,6 +41,7 @@ import org.viptv.app.connection.calendarWindow
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.Button
+import org.viptv.app.components.buttonHeight
 import org.viptv.app.components.bleedHorizontally
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.PageRestore
@@ -53,6 +54,10 @@ import org.viptv.app.components.pageGutter
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.pageStateLayout
+import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.LocalBottomInset
+import org.viptv.app.components.ScrollAwayHeader
+import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.rememberListEntrance
 
 @Composable
@@ -168,23 +173,28 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         }
         val margin = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale
         val bottomMargin = pageBottomMargin(margin)
-        Column(Modifier.fillMaxSize().then(if (phone) Modifier.nestedScroll(header) else Modifier)
-            .padding(start = gutter, top = margin, end = gutter, bottom = bottomMargin.page), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
+        val message = pageState == ListPageState.Failed || pageState == ListPageState.Empty
+        val bars = LocalBottomClearance.current
+        val inset = LocalBottomInset.current
+        ScrollAwayHeader(modifier = Modifier.then(if (phone && !message) Modifier.nestedScroll(header) else Modifier).padding(bottom = bottomMargin.page), scrolls = message, header = {
+        Column(Modifier.padding(start = gutter, top = margin, end = gutter), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
             if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
             if (monthBar) CalendarMonthBar(month, requireNotNull(monthLabel), requireNotNull(shiftMonth), todayAway, gutter)
-            if (phone) Column(Modifier.bleedHorizontally(gutter).collapsing(header).padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
+            if (phone) Column(Modifier.bleedHorizontally(gutter).then(if (message) Modifier else Modifier.collapsing(header)).padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
             else pickers()
-            if (pageState == ListPageState.Failed) {
-                CalendarFailure(error ?: "", retry)
-                return@Column
+            if (pageState != ListPageState.Failed) {
+                error?.let { Text(it, color = Palette.danger) }
+                notice?.let { Text(it, color = Palette.secondary, fontSize = if (phone) 13.sp else 14.sp) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
             }
-            error?.let { Text(it, color = Palette.danger) }
-            notice?.let { Text(it, color = Palette.secondary, fontSize = if (phone) 13.sp else 14.sp) }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
-            if (pageState == ListPageState.Loading) ReleaseRowSkeleton(phone, Modifier.weight(1f))
-            else if (pageState == ListPageState.Empty) CalendarStatus(available, manage, Modifier.weight(1f),
+            Spacer(Modifier)
+        } }) {
+        Box(Modifier.padding(horizontal = gutter), propagateMinConstraints = true) {
+            if (pageState == ListPageState.Failed) Box(Modifier.bodyMessage(bars)) { CalendarFailure(error ?: "", retry) }
+            else if (pageState == ListPageState.Loading) ReleaseRowSkeleton(phone)
+            else if (pageState == ListPageState.Empty) CalendarStatus(available, manage, Modifier.bodyMessage(bars, PaddingValues(bottom = inset)),
                 pageStateLayout(television = false, compact = phone), enabled = !busy)
-            else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
+            else Row(horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
                 val dayHeading = days.firstOrNull { sideBySideGrid && it.id == selected }
                 PageRestore(list, restore, target = {
                     if (agendaMode) markedLine.takeIf { it >= 0 } else markedEntry.takeIf { it >= 0 }?.plus(if (dayHeading != null) 1 else 0)
@@ -233,6 +243,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                         colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) { Text("View details", fontSize = (26 * scale).sp) }
                 }
             }
+        }
         }
     }
 }
@@ -298,7 +309,7 @@ private fun CalendarFailure(reason: String, retry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(CALENDAR_FAILED_TITLE, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(reason, color = Palette.secondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
-        Button(onClick = retry, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp),
+        Button(onClick = retry, shape = RoundedCornerShape(12.dp), modifier = Modifier.buttonHeight(46.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) { Text(CALENDAR_RETRY) }
     }
 }

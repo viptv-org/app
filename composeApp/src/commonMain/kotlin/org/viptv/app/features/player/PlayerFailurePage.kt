@@ -27,6 +27,8 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
+import org.viptv.app.components.ButtonLabel
+import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
@@ -92,7 +94,6 @@ internal data class PlayerFailureStyle(
     val titleHeight: Dp? = null,
     val textSize: TextUnit,
     val textLine: TextUnit,
-    val textLines: Int = Int.MAX_VALUE,
     val gap: Dp,
     val actionTop: Dp = 0.dp,
     val actionGap: Dp,
@@ -113,7 +114,7 @@ internal data class PlayerFailureStyle(
 )
 
 internal val PhoneFailureStyle = PlayerFailureStyle(PlayerFailureLayout.Phone, scrim = .8f, icon = 32.dp,
-    titleSize = 22.sp, titleLine = 28.sp, textSize = 13.sp, textLine = 19.sp, textLines = 3,
+    titleSize = 22.sp, titleLine = 28.sp, textSize = 13.sp, textLine = 19.sp,
     gap = 16.dp, actionGap = 10.dp, actionHeight = 44.dp, actionText = 14.sp, actionLine = 20.sp,
     actionIcon = 18.dp, actionIconGap = 8.dp, actionPadding = 16.dp, maxWidth = 650.dp, corner = 12.dp,
     header = true, backInRow = false)
@@ -131,6 +132,8 @@ internal fun tvFailureStyle(scale: Float) = PlayerFailureStyle(PlayerFailureLayo
     actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = TvActionPadding * scale,
     actionShadow = 50.dp * scale, actionLift = 18.dp * scale, maxWidth = 1400.dp * scale, corner = 12.dp * scale)
 
+private val FailureHeaderHeight = 56.dp
+
 @Composable
 internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, failure: PlaybackFailure? = null,
     source: String? = null, positionMillis: Long = 0, live: Boolean = false, description: String? = null,
@@ -138,8 +141,9 @@ internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, fail
     title: Card? = null, insets: WindowInsets = WindowInsets(0, 0, 0, 0)) {
     val initial = remember { FocusRequester() }
     val reveal = if (style.layout == PlayerFailureLayout.Tv) 1f else rememberArriveFade()
-    Box(Modifier.fillMaxSize().alpha(reveal).background(Color.Black.copy(alpha = style.scrim)).windowInsetsPadding(insets)) {
-        if (style.header && back != null) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+    val header = style.header && back != null
+    Column(Modifier.fillMaxSize().alpha(reveal).background(Color.Black.copy(alpha = style.scrim)).windowInsetsPadding(insets)) {
+        if (header) Row(Modifier.fillMaxWidth().heightIn(min = FailureHeaderHeight).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             BackControl(back, Modifier.then(if (primary == null && choose == null) Modifier.focusRequester(initial) else Modifier))
             Column(Modifier.weight(1f)) {
@@ -147,7 +151,7 @@ internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, fail
                 title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
-        Column(Modifier.align(Alignment.Center).widthIn(max = style.maxWidth).padding(horizontal = 24.dp)
+        PageMessage(restsIn = PaddingValues(bottom = if (header) FailureHeaderHeight else 0.dp), scrolls = style.layout != PlayerFailureLayout.Tv) { Column(Modifier.widthIn(max = style.maxWidth).padding(horizontal = 24.dp)
             .semantics { liveRegion = LiveRegionMode.Assertive },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(style.gap)) {
             FailureAlert(style)
@@ -156,9 +160,9 @@ internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, fail
                 fontSize = style.titleSize, lineHeight = style.titleLine, letterSpacing = style.titleTracking,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(description ?: failureDescription(failure, source, positionMillis, live), fontSize = style.textSize, lineHeight = style.textLine, color = Palette.secondary,
-                textAlign = TextAlign.Center, maxLines = style.textLines, overflow = TextOverflow.Ellipsis)
+                textAlign = TextAlign.Center)
             FailureActions(style, primary, choose, back, initial)
-        }
+        } }
     }
     if (primary != null || choose != null || back != null) LaunchedEffect(Unit) { initial.requestFocus() }
 }
@@ -195,8 +199,8 @@ private fun FailureAction(style: PlayerFailureStyle, kind: FailureActionKind, ac
     val size = Modifier.heightIn(min = style.actionHeight).then(width?.let { Modifier.widthIn(min = it) } ?: Modifier)
     val ink: @Composable (Color) -> Unit = { color ->
         action.icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
-        Text(action.label, color = color, fontSize = style.actionText, lineHeight = style.actionLine,
-            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine,
+            maxLines = if (style.layout == PlayerFailureLayout.Tv) 1 else Int.MAX_VALUE)
     }
     if (style.layout == PlayerFailureLayout.Tv) {
         val modifier = size.then(style.actionShadow?.let { radius ->
