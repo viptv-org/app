@@ -18,7 +18,7 @@ class EntryUpdateTest {
     private val check = "Check for updates"
 
     private fun everyLayout(saved: Boolean = false, build: BuildFeeds = BuildFeeds(builtIn = BUILT_IN_FEED), test: (EntryScene) -> Unit) {
-        for (layout in EntryLayout.entries) EntryScene(EntryApp(saved = saved, build = build), layout).use { scene ->
+        for (layout in EntryLayout.entries) EntryScene(EntryApp(saved = saved, build = build), layout, deterministicImages).use { scene ->
             scene.app.launch()
             scene.until("the first screen") { !scene.app.state.starting }
             scene.frames()
@@ -133,8 +133,12 @@ class EntryUpdateTest {
         scene.capture("update-required-checking")
         scene.platform.downloadGate = CompletableDeferred()
         scene.platform.fetchGate!!.complete(Unit)
-        scene.until("the download") { scene.shows("Downloading update") }
-        assertFalse(scene.shows("Update required"), "${scene.layout}: ${scene.texts()}")
+        scene.until("the download", step = 1) { scene.shows("Downloading update") }
+        repeat(20) {
+            assertFalse(scene.shows("Update required"), "${scene.layout}: ${scene.texts()}")
+            assertFalse(scene.app.state.updateRequired && it > 1, "${scene.layout}: the notice is answered")
+            scene.frames(1)
+        }
         scene.platform.downloadGate!!.complete(Unit)
         scene.until("the install") { scene.platform.installs.isNotEmpty() }
     }
@@ -217,7 +221,7 @@ class EntryUpdateTest {
     }
 
     @Test fun aServerThatRefusesTheAppAtStartupStillLeadsToTheUpdate() {
-        for (layout in EntryLayout.entries) EntryScene(EntryApp(saved = true), layout).use { scene ->
+        for (layout in EntryLayout.entries) EntryScene(EntryApp(saved = true), layout, deterministicImages).use { scene ->
             scene.app.serverRefusesThisApp()
             scene.platform.feed = feedJson(1301)
             scene.app.launch()
@@ -230,7 +234,7 @@ class EntryUpdateTest {
     }
 
     @Test fun theRemoteReachesTheUpdateAndComesBack() {
-        EntryScene(EntryApp(), EntryLayout.Tv).use { scene ->
+        EntryScene(EntryApp(), EntryLayout.Tv, deterministicImages).use { scene ->
             scene.app.launch()
             scene.frames(20)
             assertEquals("Sign in", scene.focused())
@@ -242,7 +246,7 @@ class EntryUpdateTest {
             scene.key(Key.DirectionUp)
             assertTrue(scene.focused() in listOf("Sign in", "Use without an account"), scene.focused())
         }
-        EntryScene(EntryApp(saved = true), EntryLayout.Tv).use { scene ->
+        EntryScene(EntryApp(saved = true), EntryLayout.Tv, deterministicImages).use { scene ->
             scene.app.launch()
             scene.until("the reason") { scene.offers("Try again") }
             scene.frames(20)
@@ -266,7 +270,7 @@ class EntryUpdateTest {
         assertFalse(scene.shows("1301"), "${scene.layout}: ${scene.texts()}")
     }
 
-    @Test fun localModeAsksTheBuildsAddress() = EntryScene(EntryApp(), EntryLayout.Phone).use { scene ->
+    @Test fun localModeAsksTheBuildsAddress() = EntryScene(EntryApp(), EntryLayout.Phone, deterministicImages).use { scene ->
         scene.app.launch()
         scene.app.controller.useLocal(scene.app.database)
         scene.until("local mode") { scene.app.state.localMode }

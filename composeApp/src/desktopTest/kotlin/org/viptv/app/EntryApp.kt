@@ -124,7 +124,8 @@ internal enum class EntryLayout(val width: Int, val height: Int, val density: Fl
 }
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-internal class EntryScene(val app: EntryApp, val layout: EntryLayout) : AutoCloseable {
+internal class EntryScene(val app: EntryApp, val layout: EntryLayout, images: DeterministicImageLoaderRule) : AutoCloseable {
+    init { requireUiThread() }
     val platform = FakeUpdatePlatform(feedJson(1300))
     val updater = AppUpdater(platform, app.clock.scope) { app.feeds }
     private var focus: FocusManager? = null
@@ -144,10 +145,10 @@ internal class EntryScene(val app: EntryApp, val layout: EntryLayout) : AutoClos
     fun feedOf(url: String, answer: () -> String) { platform.answers[url] = answer }
     fun frames(count: Int = 8) = repeat(count) { app.clock.settle(); scene.renderFrame(frame++ * FRAME_NANOS) }
 
-    fun until(what: String, condition: () -> Boolean) {
+    fun until(what: String, step: Int = 2, condition: () -> Boolean) {
         val end = app.clock.now + 30.seconds
         while (true) {
-            frames(2)
+            frames(step)
             if (condition()) return
             check(app.clock.now < end) { "$layout: timed out waiting for $what: ${texts()}" }
             app.clock.pass(FRAME * 4)
