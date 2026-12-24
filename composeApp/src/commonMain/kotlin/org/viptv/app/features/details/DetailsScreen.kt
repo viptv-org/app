@@ -22,10 +22,8 @@ import org.viptv.app.state.TitleContinuation
 import org.viptv.app.state.resolveSeriesEpisodesContinuation
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
-import org.viptv.app.components.Button
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.AddonFailureNotice
-import org.viptv.app.components.PageMessage
 import org.viptv.app.components.PinnedHeaderSurface
 import org.viptv.app.components.LandOnItem
 import org.viptv.app.components.listItemEntrance
@@ -215,20 +213,6 @@ internal fun detailExtras(detail: DetailSnapshot?, continuing: List<Card>, nowMi
         remaining = resume?.takeIf(::resuming)?.let(::remainingMinutesLabel), recommendations = detail.recommendations)
 }
 
-
-@Composable
-private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Unit)?) {
-    PageMessage(restsIn = PaddingValues(0.dp)) { Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-        Text("This title couldn’t load", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(12.dp))
-        Text(error ?: "The provider didn’t return this title’s details.", color = Palette.secondary)
-        Spacer(Modifier.height(20.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            retry?.let { again -> Button(onClick = again) { Text("Try again") } }
-            Button(onClick = back) { Text("Go back") }
-        }
-    } }
-}
 
 @Composable
 private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?,
