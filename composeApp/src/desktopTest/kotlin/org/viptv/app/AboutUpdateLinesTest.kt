@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Rule
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.TvAboutSettings
@@ -25,6 +26,8 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.LocalAppUpdater
+import org.viptv.app.updates.UpdateFeeds
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -50,6 +53,11 @@ class AboutUpdateLinesTest {
             }
             render()
         }
+        fun capture(name: String) {
+            val folder = System.getenv("VIPTV_UPDATE_CAPTURE_DIR") ?: return
+            File(folder).mkdirs()
+            scene.render(frame++ * 16_666_667L).use { File(folder, "$name.png").writeBytes(it.encodeToData(EncodedImageFormat.PNG)!!.bytes) }
+        }
         override fun close() = scene.close()
     }
 
@@ -64,7 +72,7 @@ class AboutUpdateLinesTest {
     private fun checkPages(layout: Page, configure: (FakeUpdatePlatform) -> Unit = {}, check: (Scene, AppUpdater) -> Unit) {
         val platform = FakeUpdatePlatform(feedJson(1300)).also(configure)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/android/update.json" }
+        val updater = AppUpdater(platform, scope) { UpdateFeeds("https://viptv.example/updates/android/update.json") }
         try {
             Scene(layout.width, 2600) {
                 ViptvTheme(pointer = layout.desktop) {
@@ -85,10 +93,10 @@ class AboutUpdateLinesTest {
         }
     }
 
-    private fun checkTv(configure: (FakeUpdatePlatform) -> Unit = {}, check: (Scene, AppUpdater) -> Unit) {
+    private fun checkTv(configure: (FakeUpdatePlatform) -> Unit = {}, builtIn: String? = null, check: (Scene, AppUpdater) -> Unit) {
         val platform = FakeUpdatePlatform(feedJson(1300)).also(configure)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/android/update.json" }
+        val updater = AppUpdater(platform, scope) { UpdateFeeds("https://viptv.example/updates/android/update.json", builtIn) }
         try {
             Scene(1920, 1080) {
                 ViptvTheme(television = true) {
@@ -132,5 +140,22 @@ class AboutUpdateLinesTest {
         }
         pages.forEach { checkPages(it, configure = fiveMinutesAgo, check = check) }
         checkTv(configure = fiveMinutesAgo, check = check)
+    }
+
+    @Test fun theTvPanelsMentionTheBuildsAddressOnlyWhenThereIsOne() {
+        for (builtIn in listOf(null, "https://releases.example/latest/update.json")) {
+            checkTv(builtIn = builtIn) { scene, _ ->
+                scene.click("Version")
+                assertTrue(scene.shows("Updates come from the server you are signed in to."))
+                assertEquals(builtIn != null, scene.shows("they come from an address built into this app"), "Build with $builtIn")
+                scene.capture(if (builtIn == null) "tv-about-build-without-address" else "tv-about-build")
+            }
+            checkTv(builtIn = builtIn) { scene, _ ->
+                scene.click("Privacy")
+                assertTrue(scene.shows("This build has no analytics"))
+                assertEquals(builtIn != null, scene.shows("An update check can also go to the address built into this app"), "Privacy with $builtIn")
+                scene.capture(if (builtIn == null) "tv-about-privacy-without-address" else "tv-about-privacy")
+            }
+        }
     }
 }
