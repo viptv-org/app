@@ -402,6 +402,49 @@ class LiveOrganizeTest {
         }
     }
 
+    @Test fun aCategoryFormClosesOnTheAnswerAndKeepsTheReasonOfARefusal() = runTest {
+        var refused = true
+        val writes = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val key = "${request.method.value} ${request.url.encodedPath}"
+            if (request.method != HttpMethod.Get) {
+                writes += key
+                if (refused) error("refused")
+            }
+            when (key) {
+                "POST /api/iptv/live/custom-categories" -> """{"id":8,"name":"News Mix","sort_order":0,"channel_count":0}"""
+                "PUT /api/iptv/live/categories" ->
+                    """{"items":[{"source_id":"xtream:1","source_name":"Alpha","category_id":"c1","name":"US Sports","custom_name":"Live Sports","channel_count":115,"is_adult":false,"hidden":false,"sort_order":1}]}"""
+                else -> error("no reload")
+            }
+        }
+        try {
+            var closed = 0
+            val rename = liveCategoryRenameTarget("xtream:1", "c1")
+            val save = {
+                f.controller.createLiveCustomCategory("News Mix") { closed++ }
+                f.controller.renameLiveCategory("xtream:1", "c1", "Live Sports") { closed++ }
+            }
+            save()
+            assertTrue(f.controller.state.value.mutations.isPending(liveCategoryCreateTarget), "the form is pending in the frame of the press")
+            assertTrue(f.controller.state.value.mutations.isPending(rename), "the form is pending in the frame of the press")
+            advanceUntilIdle()
+            assertEquals(0, closed, "a refused form stays open")
+            assertNotNull(f.controller.state.value.mutations.failure(liveCategoryCreateTarget))
+            assertNotNull(f.controller.state.value.mutations.failure(rename))
+            assertNull(f.controller.state.value.liveOrganize.error, "the form shows the reason, so the page does not repeat it")
+            refused = false
+            save()
+            advanceUntilIdle()
+            assertEquals(2, closed, "each saved form closes once, also when the reload after it fails")
+            assertNull(f.controller.state.value.mutations.failure(liveCategoryCreateTarget))
+            assertNull(f.controller.state.value.mutations.failure(rename))
+            assertEquals(4, writes.size)
+        } finally {
+            f.close()
+        }
+    }
+
     @Test fun unknownSettingsDefaultToTheBackendDefaults() {
         assertEquals(LiveViewSettings(mode = "raw", activeLineupId = null, combineSources = true, autoEpgHeal = true), LiveOrganizeState().settings)
     }

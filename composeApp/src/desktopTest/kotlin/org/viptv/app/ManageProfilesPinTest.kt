@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -23,6 +24,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
@@ -91,6 +95,37 @@ class ManageProfilesPinTest {
         }
     }
 
+    @Test fun theNameDialogStaysUnderTheHouseholdPinStepUntilTheNameIsSaved() {
+        for (television in listOf(false, true)) Host(compact = !television, width = if (television) 1920 else 390,
+            height = if (television) 1080 else 844, television = television).use { host ->
+            val at = if (television) "TV" else "phone"
+            host.waitFor({ host.shows("Edit profile") }, "the editor draws on $at")
+            host.click("Name")
+            host.waitFor({ host.hasText("Save") }, "the name dialog opens on $at")
+            host.type("Renamed")
+            host.click("Save")
+            host.waitFor({ host.shows("Change this profile’s name") }, "the household PIN step opens on $at")
+            host.type("0000")
+            host.click("Continue")
+            host.waitFor({ host.shows("Incorrect PIN. Try again.") }, "a wrong PIN is refused on $at")
+            assertEquals("Renamed", host.typed().first(), "the typed name waits under the PIN step on $at")
+
+            host.click("Cancel")
+            host.waitFor({ !host.shows("Change this profile’s name") }, "the PIN step closes on $at")
+            assertEquals(listOf("Renamed"), host.typed(), "the name dialog is still open with its name on $at")
+            assertFalse(host.shows("Incorrect PIN. Try again."), "the refused PIN leaves nothing behind in the name dialog on $at")
+            if (television) host.waitFor({ host.focusedIn("Renamed", "Save") }, "the remote is back in the name dialog")
+
+            host.click("Save")
+            host.waitFor({ host.shows("Change this profile’s name") }, "the household PIN step opens again on $at")
+            host.type("4821")
+            host.click("Continue")
+            host.waitFor({ host.controller.state.value.screen == Screen.Profiles }, "the saved name leaves the editor on $at")
+            host.waitFor({ host.typed().isEmpty() }, "no dialog is left on $at")
+            assertEquals(listOf("POST /api/parent/unlock", "POST /api/parent/unlock", "PATCH /api/profiles/1"), host.writes.toList())
+        }
+    }
+
     private object NoSavedSession : RemoteSessionStore {
         override suspend fun read(): SavedRemoteSession? = null
         override suspend fun save(session: SavedRemoteSession) = Unit
@@ -106,6 +141,8 @@ class ManageProfilesPinTest {
             val method = request.method.value
             if (path == "/api/parent/unlock" || (path.startsWith("/api/profiles") && method != "GET"))
                 writes += "$method $path"
+            if (path == "/api/parent/unlock" && "0000" in (request.body as TextContent).text)
+                return@MockEngine respond("""{"error":"Incorrect parent PIN","error_code":"parent_pin_invalid"}""", HttpStatusCode.Forbidden, json)
             val body = when {
                 path == "/api/parent/unlock" -> { unlocked = true; "{}" }
                 path == "/api/profiles" && method == "GET" ->
@@ -133,8 +170,8 @@ class ManageProfilesPinTest {
         private val scene = ImageComposeScene(width, height, Density(1f)) {
             val state by controller.state.collectAsState()
             ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                Box(Modifier.fillMaxSize()) {
-                    ProfileEditScreen(state.profiles.firstOrNull { it.id == state.profileToEdit }, state.profiles.size,
+                CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(state.mutations)) { Box(Modifier.fillMaxSize()) {
+                    if (state.screen == Screen.ProfileEdit) ProfileEditScreen(state.profiles.firstOrNull { it.id == state.profileToEdit }, state.profiles.size,
                         state.busy, state.error, compact, {}, controller::renameProfile, controller::setProfilePin,
                         controller::setProfileAvatar, controller::deleteProfile, television = television, pinAvailable = false)
                     state.householdPinTitle?.let { title ->
@@ -144,7 +181,7 @@ class ManageProfilesPinTest {
                         } else HouseholdPinDialog(title, state.busy, state.error, controller::cancelHouseholdPin,
                             controller::submitHouseholdPin)
                     }
-                }
+                } }
             } }
         }
 
@@ -160,6 +197,9 @@ class ManageProfilesPinTest {
         }
         fun shows(value: String) = texts().any { it == value || it.startsWith("$value ") }
         fun hasText(value: String) = nodes().any { it.config.contains(SemanticsActions.SetText) }
+        fun typed(): List<String> = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
+        fun focusedIn(vararg labels: String) = nodes().any { node -> node.config.getOrNull(SemanticsProperties.Focused) == true &&
+            (node.config.getOrNull(SemanticsProperties.EditableText)?.text ?: node.semanticsLabel()) in labels }
         fun waitFor(condition: () -> Boolean, what: String) {
             frame = scene.renderUntil(from = frame, what = "$what: ${texts()}", condition = condition)
         }
@@ -170,7 +210,7 @@ class ManageProfilesPinTest {
         }
         fun click(label: String) {
             frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
-                nodes().firstOrNull { node ->
+                nodes().lastOrNull { node ->
                     val held = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
                     (held == label || held.startsWith("$label ")) && node.config.contains(SemanticsActions.OnClick)
                 }

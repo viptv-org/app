@@ -186,8 +186,47 @@ class XtreamConnectionsTest {
             controller.createXtreamConnection("Garage", "https://garage.example", "viewer", "wrong", XtreamScopes())
             controller.job!!.join()
             assertEquals("The provider rejected this login. Check the username, password and subscription.",
-                controller.state.value.error)
+                controller.state.value.mutations.failure(xtreamFormTarget(null)))
+            assertNull(controller.state.value.error, "the form shows the reason, so the page does not repeat it")
             assertNull(controller.state.value.xtreamConnections)
+        } finally { remote.close() }
+    }
+
+    @Test fun aFormClosesOnTheAnswerAndNotOnARefusalOrTheReloads() = runBlocking {
+        val log = EngineRequests<Sent>()
+        var refused = true
+        val remote = RemoteConnection("https://watch.example", store, client(log) { request ->
+            when {
+                request.method != HttpMethod.Get && refused -> respond("""{"error":"Refused"}""", HttpStatusCode.UnprocessableEntity,
+                    headersOf(HttpHeaders.ContentType, "application/json"))
+                request.method == HttpMethod.Post -> json(xtreamCreated)
+                request.method == HttpMethod.Patch || request.method == HttpMethod.Put -> json(xtreamRecord(1, "Den"))
+                else -> respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }, browserMode = true)
+        val controller = ApplicationController(this, store)
+        controller.connection = remote
+        controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
+        val sentWhenClosed = mutableListOf<Int>()
+        val close = { sentWhenClosed += log.size }
+        val forms = listOf<Pair<MutationTarget, () -> Unit>>(
+            xtreamFormTarget(null) to { controller.createXtreamConnection("Garage", "https://garage.example", "viewer", "fixture-password", XtreamScopes(), close) },
+            xtreamFormTarget(1) to { controller.updateXtreamConnection(1, "Den", XtreamScopes(), close) },
+            xtreamFormTarget(1) to { controller.replaceXtreamPassword(1, "fixture-password", close) })
+        try {
+            for ((target, save) in forms) {
+                save(); controller.job!!.join()
+                assertNotNull(controller.state.value.mutations.failure(target), "a refusal leaves its reason for the form")
+            }
+            assertTrue(sentWhenClosed.isEmpty(), "a refused form stays open")
+            refused = false
+            for ((_, save) in forms) {
+                val before = log.size
+                save(); controller.job!!.join()
+                assertEquals(before + 1, sentWhenClosed.last(), "the form closes on its own answer, not on the reloads after it")
+            }
+            assertEquals(forms.size, sentWhenClosed.size, "each saved form closes once")
+            while (true) { val running = controller.quietJob ?: break; running.join(); if (controller.quietJob === running) break }
         } finally { remote.close() }
     }
 
