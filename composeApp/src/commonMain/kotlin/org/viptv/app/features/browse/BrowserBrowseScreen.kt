@@ -44,6 +44,7 @@ import org.viptv.app.state.applyBrowse
 import org.viptv.app.state.browseFilter
 import org.viptv.app.state.browseMore
 import org.viptv.app.state.browseSelections
+import org.viptv.app.state.browseType
 import org.viptv.app.state.open
 import org.viptv.app.state.openAddonsSettings
 import org.viptv.app.state.retryBrowse
@@ -61,12 +62,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 
 @Composable
 internal fun BrowserBrowseRoute(state: ApplicationState, controller: ApplicationController) {
-    val expectedType = when (state.screen) {
-        Screen.Movies -> "movie"
-        Screen.Series -> "series"
-        Screen.Anime -> "anime"
-        else -> null
-    }
+    val expectedType = state.screen.browseType
     val cards = remember(state.browseCards, state.screen, state.browseQuery.type) {
         val distinct = state.browseCards.distinctBy(::cardLookupKey)
         if (expectedType == null || state.browseQuery.type.equals(expectedType, ignoreCase = true)) distinct

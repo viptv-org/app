@@ -69,7 +69,7 @@ class MyListSeeAllTest {
         assertEquals(seeAll(20), state(20).rowSeeAll(row), "20 saved titles and a row of 12")
         assertNull(state(12).rowSeeAll(row), "the row is the whole list")
         assertNull(state(0).rowSeeAll(myListRow(emptyList())), "an empty list")
-        assertNull(state(20).rowSeeAll(row.copy(id = "addon:1")), "only My List and Continue Watching carry the card")
+        assertNull(state(20).rowSeeAll(row.copy(id = "addon:1")), "a row that opens no list has nothing to see all of")
     }
 
     @Test fun theCardOpensThePagedListAndBackReturnsHome() = runBlocking<Unit> {

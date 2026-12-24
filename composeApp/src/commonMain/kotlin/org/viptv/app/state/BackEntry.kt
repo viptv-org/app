@@ -82,8 +82,7 @@ internal fun ApplicationState.captureBackEntry(screen: Screen): BackEntry {
     )
 }
 
-internal fun ApplicationState.restoreBackEntry(entry: BackEntry): ApplicationState = copy(
-    browseQuery = entry.browse ?: browseQuery,
+internal fun ApplicationState.restoreBackEntry(entry: BackEntry): ApplicationState = returningToList(entry).copy(
     searchTerm = entry.searchTerm,
     searchFilters = entry.searchFilters,
     libraryQuery = entry.library ?: libraryQuery,
@@ -95,6 +94,9 @@ internal fun ApplicationState.restoreBackEntry(entry: BackEntry): ApplicationSta
     liveQuery = entry.liveQuery,
     liveFavoritesOnly = entry.liveFavoritesOnly,
 )
+
+private fun ApplicationState.returningToList(entry: BackEntry): ApplicationState =
+    if (entry.screen in BROWSE_LISTS && entry.browse != null) awaitingList(entry.screen, entry.browse) else this
 
 internal val restoredListScreens = setOf(
     Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Library,
