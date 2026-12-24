@@ -29,12 +29,18 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.jetbrains.skia.EncodedImageFormat
+import org.viptv.app.connection.FeatureAvailability
+import org.viptv.app.connection.ParentAccess
+import org.viptv.app.connection.ProfileCapabilities
+import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedConnection
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.ServerProfile
 import org.viptv.app.connection.deviceCapability
 import org.viptv.app.downloads.*
 import org.viptv.app.state.*
@@ -86,11 +92,14 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
     }
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
+    private val available = FeatureAvailability("Available")
+    private val ownProfile = ProfileManagement(listOf(ServerProfile("1", "Viewer", kids = false)),
+        ProfileCapabilities(available, available, available, available, available, available), ParentAccess(pin_configured = false, unlocked = true, restricted = false))
 
     private fun MockRequestHandleScope.signedIn(request: HttpRequestData) = when (request.url.encodedPath) {
         "/api/auth/device/login", "/api/auth/device/refresh" ->
             respond("""{"access_token":"a1","refresh_token":"r1","session_id":"s1"}""", HttpStatusCode.OK, json)
-        "/api/bootstrap" -> respond("""{"identity":{"profiles":[{"id":"1","name":"Viewer"}],"profile_id":"1"},"home":null}""", HttpStatusCode.OK, json)
+        "/api/bootstrap" -> respond("""{"identity":{"profile_id":"1"},"profile_management":${Json.encodeToString(ownProfile)},"home":null}""", HttpStatusCode.OK, json)
         "/api/auth/device/code" -> respond("""{"device_code":"d1","user_code":"ABCD-0001","verification_uri":"$ENTRY_SERVER/device",""" +
             """"verification_uri_complete":"$ENTRY_SERVER/device?code=ABCD-0001","expires_in":600,"interval":5}""", HttpStatusCode.OK, json)
         "/api/auth/device/token" -> respond("""{"error":"authorization_pending"}""", HttpStatusCode.BadRequest, json)

@@ -61,6 +61,7 @@ class TvParentalDialogsTest {
         fun dialog(): List<SemanticsNode> = owners().drop(1).flatMap { it.getAllSemanticsNodes(true) }
         fun dialogOpen() = owners().size > 1
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+            .ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
         fun dialogTexts() = dialog().map(::text)
         fun title() = dialog().firstOrNull { text(it).isNotEmpty() && !it.config.contains(SemanticsActions.OnClick) }
         fun focusedText() = (dialog().ifEmpty { nodes() })

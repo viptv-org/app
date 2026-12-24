@@ -55,11 +55,14 @@ class HomeScreenTitleTest {
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val home = codec.encodeToString(HomeSnapshot(Scope("viptv:remote", "a1", "p1", 1), 1, rows = emptyList(), complete = true))
     private var gone = false
+    private var forbidden = false
 
     private fun client() = HttpClient(MockEngine { request ->
         val path = request.url.encodedPath
         if (gone && path.startsWith("/api/meta/")) return@MockEngine respond("""{"error":"This title is no longer available."}""",
             HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+        if (forbidden && path.startsWith("/api/meta/")) return@MockEngine respond("""{"error":"Forbidden"}""",
+            HttpStatusCode.Forbidden, headersOf(HttpHeaders.ContentType, "application/json"))
         val body = when {
             path == "/api/auth/device/refresh" -> """{"access_token":"a2","refresh_token":"r2"}"""
             path == "/api/bootstrap" -> """{"identity":{"profiles":[{"id":"p1","name":"Member"}],"profile_id":"p1"},"home":$home}"""
@@ -123,6 +126,21 @@ class HomeScreenTitleTest {
             app.started()
             awaitState(what = "the error") { app.state.value.let { it.screen == Screen.Details && !it.busy && it.error != null } }
             assertEquals("This title is no longer available.", app.state.value.error)
+            app.backLeadsHome()
+        } finally { app.disconnect() }
+    }
+
+    @Test fun aCardTheProfileMayNoLongerWatchShowsTheRefusalAndNothingToPlay() = runBlocking<Unit> {
+        forbidden = true
+        val app = launch(this)
+        try {
+            app.openHomeScreenTitle(owner, card)
+            app.started()
+            awaitState(what = "the refusal") { app.state.value.let { it.screen == Screen.Details && !it.busy && it.error != null } }
+            val state = app.state.value
+            assertTrue(state.detailShell, "the title shows no episodes and nothing to play")
+            assertTrue(state.detail?.episodes.isNullOrEmpty())
+            assertNull(state.playback)
             app.backLeadsHome()
         } finally { app.disconnect() }
     }

@@ -12,7 +12,7 @@ fun ApplicationController.recoverAccount(origin: String, username: String, code:
     accountEntry(origin, username, null, password, code)
 
 private fun ApplicationController.accountEntry(origin: String, username: String, name: String?, password: String, code: String?) {
-    if (mutable.value.busy || mutable.value.recoveryKit != null || heldSession.value?.server?.restricted == true) return
+    if (mutable.value.busy || mutable.value.recoveryKit != null || signInOnly) return
     run {
         if (!validAccountUsername(username)) throw LocalFailure("Use a username with letters, numbers, dots, hyphens, underscores or @.")
         if (!validNewPassword(password)) throw LocalFailure("Choose a longer password, within the server’s password limit.")
@@ -30,6 +30,7 @@ private fun ApplicationController.accountEntry(origin: String, username: String,
                 else remote.recoverAccount(username, code, password)
             if (!browser) passwordSaver.accepted(TypedPassword(username.trim(), password), formOpen = true)
             releaseHeldSession()
+            saveKidsLast(false)
             if (connection === remote && generation == owner) mutable.value = ApplicationState(
                 screen = Screen.RecoveryCodes, recoveryKit = kit, busy = true,
                 profileSetup = name?.let { ProfileSetup(ProfileSetupPurpose.FirstProfile, it.trim()) })

@@ -92,14 +92,14 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
             }
         }
         if (below != null) Row(Modifier.align(Alignment.TopCenter).padding(top = 780.dp * scale), horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-            if (local) TvAction(Modifier.width(300.dp * scale).heightIn(min = 72.dp * scale).focusProperties { up = leftTile ?: first }, scale,
+            if (local) TvAction(Modifier.widthIn(min = 300.dp * scale).heightIn(min = 72.dp * scale).focusProperties { up = leftTile ?: first }, scale,
                 requester = manageFocus, activate = if (managing) done else manage, enabled = !busy, keepFocus = true, background = Color.White.copy(alpha = .16f)) {
                 Icon(Lucide.Pencil, null, Modifier.size(28.dp * scale), it); Spacer(Modifier.width(12.dp * scale))
                 Text(if (managing) "Done" else "Manage profiles", color = it, fontSize = (26 * scale).sp,
                     lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
             changeServer?.let { change ->
-                TvAction(Modifier.width(300.dp * scale).heightIn(min = 72.dp * scale).focusProperties { up = leftTile ?: first }
+                TvAction(Modifier.widthIn(min = 300.dp * scale).heightIn(min = 72.dp * scale).focusProperties { up = leftTile ?: first }
                     .onFocusChanged { onServer = it.isFocused }, scale,
                     requester = serverFocus, activate = change, background = Color.White.copy(alpha = .16f)) {
                     Text(CHANGE_SERVER, color = it, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)

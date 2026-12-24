@@ -86,7 +86,7 @@ internal fun AppTextField(
             label = label?.let { text -> { Text(text) } }, placeholder = placeholder?.let { text -> { Text(text) } },
             leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText, isError = isError,
             visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-            singleLine = true, shape = shape, colors = colors)
+            singleLine = true, shape = shape, colors = colors.withFocusLookCaret(), interactionSource = rememberFocusLookInteractions())
         return
     }
     val interaction = remember { MutableInteractionSource() }
@@ -148,7 +148,7 @@ internal fun AppBasicTextField(
     if (host == null) {
         BasicTextField(value, onValueChange, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions, singleLine = true, visualTransformation = visualTransformation,
-            interactionSource = interactionSource, cursorBrush = cursorBrush, decorationBox = decorationBox)
+            interactionSource = interactionSource, cursorBrush = cursorBrush.asCaret(), decorationBox = decorationBox)
         return
     }
     val spec = DomTextSpec(value, onValueChange, label, null, enabled, visualTransformation is PasswordVisualTransformation,

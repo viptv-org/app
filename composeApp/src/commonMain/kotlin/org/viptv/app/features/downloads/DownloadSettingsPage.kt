@@ -13,10 +13,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pointerClickable
 import androidx.compose.material3.Icon
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.pageBottomClearance
@@ -79,7 +81,8 @@ private fun DescribedRow(label: String, description: String, value: String, choo
             Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(description, color = Palette.secondary, fontSize = 13.sp)
         }
-        Text(value, color = Palette.secondary, fontSize = 14.sp, maxLines = 1)
+        Text(value, Modifier.widthIn(max = 190.dp).allowsTruncation("download setting value beside its chevron"), color = Palette.secondary,
+            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +44,7 @@ import org.viptv.app.components.ListRemoval
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.hoverFill
 import org.viptv.app.components.motionSpec
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pressScale
 import org.viptv.app.components.rememberEnterLeaveMotion
@@ -99,7 +99,7 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
         .tvBackdropBlur(30.dp * scale)
         .clip(menuShape)
         .background(Color(0xFF242428).copy(alpha = .97f))
-        .border(1.dp, Color.White.copy(alpha = .14f), menuShape)
+        .border(metrics.hairline, Color.White.copy(alpha = .14f), menuShape)
         .semantics { contentDescription = "${card.title} actions" }
         .padding(if (television) metrics.outerPadding else 5.dp * scale)) {
         MenuItem(if (previous) RESUME_PREVIOUS_LABEL else if (card.isResuming()) "Resume" else "Play",
@@ -137,7 +137,7 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
 private fun MenuDivider(metrics: MenuMetrics) {
     val scale = metrics.scale
     Box(Modifier.padding(horizontal = if (metrics.television) metrics.dividerHorizontal else 6.dp * scale,
-        vertical = if (metrics.television) metrics.dividerVertical else 4.dp * scale).fillMaxWidth().height(1.dp)
+        vertical = if (metrics.television) metrics.dividerVertical else 4.dp * scale).fillMaxWidth().height(metrics.hairline)
         .background(Color.White.copy(alpha = .08f)))
 }
 
@@ -150,8 +150,8 @@ private fun MenuItem(label: String, icon: ImageVector, dismiss: () -> Unit, acti
     val shape = RoundedCornerShape(tv?.rowRadius ?: (6.dp * scale))
     Row(Modifier.fillMaxWidth().then(if (tv == null) Modifier.height(34.dp * scale) else Modifier.heightIn(min = tv.rowMinHeight))
         .pressScale(interaction, Motion.row)
-        .onFocusChanged { focused = it.isFocused }
-        .then(if (tv != null) Modifier.tvFocusOutline(focused, tv.rowRadius, 1f, darkGap = tv.focusGap, width = tv.focusRing)
+        .onFocusLook { focused = it }
+        .then(if (tv != null) Modifier.tvFocusOutline(focused, tv.rowRadius, tv.scale, darkGap = tv.focusGap, width = tv.focusRing)
             else Modifier.insetFocusOutline(focused, 6.dp * scale, width = 2.dp))
         .clip(shape)
         .background(hoverFill(interaction, Color.Transparent, Color.White.copy(alpha = .12f)))

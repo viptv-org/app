@@ -36,9 +36,7 @@ import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
 import org.viptv.app.components.listPageState
-import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvListItem
-import org.viptv.app.components.tvRingRoom
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -153,8 +151,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
         if (pageState == ListPageState.Empty && entries.isEmpty())
             CalendarStatus(available, manage, Modifier.fillMaxSize(), PageStateLayout.Tv, scale, pageFocus, enabled = !busy)
         else LazyColumn(Modifier.offset(96.dp * scale, contentY).width(1100.dp * scale)
-            .height((pageHeight - contentY).coerceAtLeast(0.dp)).tvRingRoom(tvRingReach(scale), horizontal = false), state = rows,
-            contentPadding = PaddingValues(vertical = tvRingReach(scale)), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
+            .height((pageHeight - contentY).coerceAtLeast(0.dp)), state = rows, tvScale = scale, verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
             notice?.let { message -> item(key = "notice") { Text(message, color = Palette.secondary, fontSize = (24 * scale).sp) } }
             itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                 TvCalendarRow(entry, scale, focused?.id == entry.id, rowFocus.getOrPut(entry.id) { FocusRequester() },

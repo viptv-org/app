@@ -155,11 +155,11 @@ private fun TvUpdating(title: String, body: String, detail: String, fraction: Fl
                     Spacer(Modifier.height(48.dp * scale))
                     TvFocusColumn(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale, Alignment.CenterHorizontally)) {
-                            TvAction(Modifier.width(320.dp * scale).heightIn(min = 80.dp * scale), scale, requester = first, activate = act) {
+                            TvAction(Modifier.widthIn(min = 320.dp * scale).heightIn(min = 80.dp * scale), scale, requester = first, activate = act) {
                                 Text(action, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                             }
                             dismiss?.let { leave ->
-                                TvAction(Modifier.width(200.dp * scale).heightIn(min = 80.dp * scale), scale, activate = leave) {
+                                TvAction(Modifier.widthIn(min = 200.dp * scale).heightIn(min = 80.dp * scale), scale, activate = leave) {
                                     Text(secondary, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                 }
                             }

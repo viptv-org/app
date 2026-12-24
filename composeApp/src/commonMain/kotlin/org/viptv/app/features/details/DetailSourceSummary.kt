@@ -57,11 +57,11 @@ internal fun DetailSourceSummary(preview: DetailSourcePreview?, open: () -> Unit
         when {
             facts != null -> {
                 SourceQualityBadge(facts.quality)
-                Text("${facts.provider} · ${facts.count}", fontSize = 13.sp, lineHeight = 18.sp,
+                Text("${facts.provider} · ${facts.count}", Modifier.weight(1f, fill = false), fontSize = 13.sp, lineHeight = 18.sp,
                     color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            preview?.failed == true -> Text(SOURCES_UNAVAILABLE_LABEL, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
-            preview?.settled == true -> Text(SOURCES_EMPTY_LABEL, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+            preview?.failed == true -> Text(SOURCES_UNAVAILABLE_LABEL, Modifier.weight(1f, fill = false), fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+            preview?.settled == true -> Text(SOURCES_EMPTY_LABEL, Modifier.weight(1f, fill = false), fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
             else -> {
                 SkeletonBlock(38.dp, 17.dp)
                 SkeletonBlock(142.dp, 14.dp)

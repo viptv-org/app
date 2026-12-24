@@ -120,7 +120,7 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
     val remote = owner.remote ?: return freshness.unsupported()
     if (remote.v4Supported) {
         val syncResult = try {
-            remote.syncV4(owner.profile, freshness.knownRevisions())
+            remote.syncV4(owner.profile, freshness.heldRevisions())
         } finally {
             if (current(owner)) freshness.checkFinished()
         }
@@ -144,6 +144,9 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
     if (freshness.changed(observed)) refreshQuietly(owner, observed, detail = false) else freshness.adopt(observed)
 }
 
+private fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState = copy(
+    profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement, preferences = changed ?: preferences)
+
 private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, delta: V4SyncResult.LibraryDelta) {
     updateState { state ->
         val home = state.home?.let { snapshot ->
@@ -162,7 +165,7 @@ private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner,
             }
             snapshot.copy(rows = updatedRows)
         }
-        withUnsentFinishes(state.copy(home = home))
+        withUnsentFinishes(state.copy(home = home).withSettings(delta.preferences, delta.profileManagement))
     }
     val revLong = mutable.value.home?.revision ?: 0L
     updateLibrary(
@@ -183,19 +186,17 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, de
     val addonsMoved = freshness.addonsChanged(delta.revisions)
     val configurationMoved = freshness.configurationChanged(delta.revisions)
     val stay = loadedTitlesStay(delta.revisions)
-    if (delta.home != null) publishHome(delta.home, stay)
+    val home = delta.home?.home
+    if (delta.home != null) publishHome(home, stay, delta.home.rowsBelow == null)
     updateState { state ->
-        state.copy(
-            profiles = delta.profileManagement?.cards() ?: state.profiles,
-            profileManagement = delta.profileManagement ?: state.profileManagement,
-            preferences = delta.preferences ?: state.preferences,
+        state.withSettings(delta.preferences, delta.profileManagement).copy(
             discoveryMediaTypes = delta.discoverySummary?.mediaTypes?.takeIf { it.isNotEmpty() } ?: state.discoveryMediaTypes,
             policyRefreshNeeded = false,
         )
     }
-    val favCards = delta.home?.rows?.find { it.id == "favorites" }?.cards
+    val favCards = home?.rows?.find { it.id == "favorites" }?.cards
     if (favCards != null && delta.savedIds != null) {
-        val revLong = delta.home.revision
+        val revLong = home.revision
         updateLibrary(
             favCards,
             membership = org.viptv.engine.wire.LibraryMembershipSnapshot(
@@ -234,7 +235,7 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
     } else {
         val remote = requireNotNull(owner.remote)
         if (remote.v4Supported) {
-            when (val syncResult = remote.syncV4(owner.profile, freshness.knownRevisions())) {
+            when (val syncResult = remote.syncV4(owner.profile, freshness.heldRevisions())) {
                 is V4SyncResult.Unchanged -> {
                     if (detail) reloadDetailQuietly(owner)
                     return
@@ -250,10 +251,10 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
                 }
             }
         }
-        val result = remote.bootstrap()
+        val result = remote.bootstrapWholeHome()
         if (!current(owner) || result.selected != owner.profile) return
         stay = loadedTitlesStay(result.revisions ?: observed)
-        publishHome(result.home, stay)
+        publishHome(result.home, stay, result.homeWhole)
         adoptContinuation(result.continuation)
         updateState { state ->
             state.copy(profiles = result.profiles, profileManagement = result.profileManagement ?: state.profileManagement,
@@ -268,9 +269,23 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
 
 internal val DETAIL_SCREENS = setOf(Screen.Details, Screen.Sources)
 
-private fun ApplicationController.publishHome(fresh: HomeSnapshot?, keepLoaded: Boolean) {
+internal fun HomeSnapshot.keepingRowsOf(shown: HomeSnapshot?): HomeSnapshot {
+    if (shown == null || shown.scope.owner() != scope.owner()) return this
+    val read = rows.mapTo(mutableSetOf()) { it.id }
+    return copy(rows = rows + shown.rows.filterNot { it.id in read })
+}
+
+internal fun ApplicationController.homeReadAgain(home: HomeSnapshot?, whole: Boolean, stay: Boolean): HomeSnapshot? {
+    if (home == null) return null
+    homeRowsBelow?.cancel(); homeRowsBelow = null
+    freshness.homeRead(whole)
+    return if (stay && !whole) home.keepingRowsOf(mutable.value.home) else home
+}
+
+private fun ApplicationController.publishHome(fresh: HomeSnapshot?, keepLoaded: Boolean, whole: Boolean = true) {
+    val read = homeReadAgain(fresh, whole, keepLoaded)
     updateState { state ->
-        val merged = mergeHome(state.home, fresh, keepLoaded) ?: return@updateState state
+        val merged = mergeHome(state.home, read, keepLoaded) ?: return@updateState state
         val ids = merged.rows.mapTo(mutableSetOf()) { it.id }
         withUnsentFinishes(state.copy(home = merged, homeRowBusy = state.homeRowBusy intersect ids,
             homeRowErrors = state.homeRowErrors.filterKeys { it in ids }))

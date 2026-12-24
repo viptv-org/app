@@ -30,6 +30,5 @@ internal suspend fun ApplicationController.forgetProfileMemory(profile: String) 
 
 internal suspend fun ApplicationController.forgetAllDeviceMemory() {
     profileMemories().forEach { it.clear() }
-    savedKids = false
     sessionStore.clearDeviceMemory()
 }

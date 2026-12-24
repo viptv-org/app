@@ -76,7 +76,7 @@ internal fun PopoverMenu(
     val washBrush = wash?.let { with(density) { Brush.verticalGradient(listOf(it.copy(alpha = .24f), Color.Transparent), endY = (88 * scale).dp.toPx()) } }
     // A closing menu keeps drawing its exit but must not hold the keyboard: the control it opened from owns the next Back.
     InputPopup(onDismissRequest = onDismissRequest,
-        popupPositionProvider = remember(density, beside) { PopoverMenuPosition(density, beside) },
+        popupPositionProvider = remember(density, beside, scale) { PopoverMenuPosition(density, beside, if (television) scale else 1f) },
         properties = PopupProperties(focusable = expanded)) {
         CompositionLocalProvider(LocalMenuMetrics provides metrics) {
         val menuFocus = LocalFocusManager.current
@@ -100,19 +100,20 @@ internal fun PopoverMenu(
             .clip(menuShape)
             .background(Palette.surface)
             .then(if (washBrush == null) Modifier else Modifier.background(washBrush, menuShape))
-            .border(1.dp, Hairline, menuShape)
-            .then(if (paneTitle == null) Modifier else Modifier.semantics { this.paneTitle = paneTitle })) {
+            .border(metrics.hairline, Hairline, menuShape)
+            .then(if (paneTitle == null) Modifier else Modifier.semantics { this.paneTitle = paneTitle })
+            .padding(vertical = metrics.ringRoom)) {
             content()
         }
         }
     }
 }
 
-private class PopoverMenuPosition(private val density: Density, private val beside: Boolean) : PopupPositionProvider {
+private class PopoverMenuPosition(private val density: Density, private val beside: Boolean, private val scale: Float) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection,
         popupContentSize: IntSize): IntOffset {
-        val offset = with(density) { 6.dp.roundToPx() }
-        val margin = with(density) { 4.dp.roundToPx() }
+        val offset = with(density) { (6.dp * scale).roundToPx() }
+        val margin = with(density) { (4.dp * scale).roundToPx() }
         if (beside) {
             val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right + offset else anchorBounds.left - offset - popupContentSize.width
             val y = (anchorBounds.bottom - popupContentSize.height).coerceIn(margin, maxOf(margin, windowSize.height - margin - popupContentSize.height))
@@ -144,7 +145,9 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
     val active = enabled && (interaction.pointerHovered() || (focused && isKeyboardFocusVisible()) || pressed)
     val fill by animateColorAsState(if (active) Palette.raised else Color.Transparent, responseSpec(), label = "Popover row fill")
     val shape = RoundedCornerShape(metrics.rowRadius)
-    Box(Modifier.padding(horizontal = metrics.outerPadding).fillMaxWidth().heightIn(min = metrics.rowMinHeight).pressScale(interaction, Motion.row).clip(shape).background(fill)
+    Box(Modifier.padding(horizontal = metrics.outerPadding).fillMaxWidth().heightIn(min = metrics.rowMinHeight).pressScale(interaction, Motion.row)
+        .then(if (metrics.television) Modifier.tvFocusOutline(focused && isKeyboardFocusVisible(), metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing) else Modifier)
+        .clip(shape).background(fill)
         .then(if (requester == null || !enabled) Modifier else requester.requestFocusWhenPlaced())
         .pointerClickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick, shape = shape, hover = null)) {
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = metrics.rowPaddingH, vertical = metrics.rowPaddingV),
@@ -157,13 +160,12 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
                 note?.let { Text(it, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
-        if (metrics.television) Modifier.tvFocusOutline(focused, metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing)
-        else FocusOutline(focused, metrics.rowRadius, 2.dp, Modifier.matchParentSize())
+        if (!metrics.television) FocusOutline(focused, metrics.rowRadius, 2.dp, Modifier.matchParentSize())
     }
 }
 
 @Composable
 internal fun PopoverMenuDivider() {
     val metrics = LocalMenuMetrics.current
-    Box(Modifier.padding(horizontal = metrics.dividerHorizontal, vertical = metrics.dividerVertical).fillMaxWidth().height(1.dp).background(Hairline))
+    Box(Modifier.padding(horizontal = metrics.dividerHorizontal, vertical = metrics.dividerVertical).fillMaxWidth().height(metrics.hairline).background(Hairline))
 }
