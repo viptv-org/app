@@ -27,7 +27,6 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         resumeNavigation()
         return@run
     }
-    if (savedKids == null) scope.launch { readLastProfile() }
     val savedConnection = try { sessionStore.savedConnection() }
     catch (error: CancellationException) { throw error }
     catch (_: Exception) {
@@ -35,6 +34,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         if (generation == operation) updateState { next -> next.copy(error = "Your saved connection could not be read from secure storage. Choose a connection to continue.") }
         null
     }
+    if (savedConnection != SavedConnection.Local) readKidsLast(savedSession = savedConnection is SavedConnection.Remote)
     currentCoroutineContext().ensureActive()
     if (generation != operation) return@run
     if (savedConnection == SavedConnection.Local) {
@@ -44,7 +44,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
         return@run
     }
     val saved = (savedConnection as? SavedConnection.Remote)?.session
-    if (saved == null) { savedKids = false; return@run }
+    if (saved == null) return@run
     savedServer = saved.origin
     val connect: suspend () -> RemoteConnection? = {
         try { remoteFactory(saved.origin, sessionStore) }
@@ -184,8 +184,10 @@ internal fun ApplicationController.startOffline(pending: PendingRestore? = null)
     updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
     scope.launch {
         readLastProfile()?.let { last -> updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it } }
-        if (savedServer == null) savedServer = savedSession()?.origin
+        val session = savedSession()
+        if (savedServer == null) savedServer = session?.origin
         if (offlineStart && updateServer == null) updateServer = savedServer
+        readKidsLast(savedSession = session != null)
     }
     reconnect(pending)
 }
@@ -394,6 +396,7 @@ private suspend fun ApplicationController.acceptSignIn(bootstrap: Bootstrap) {
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { }
     }
+    saveKidsLast(false)
     accept(bootstrap)
 }
 
@@ -410,6 +413,7 @@ internal fun ApplicationController.startLocal(path: String) {
         else if (!held.server.restricted) replaceWithLocal(path)
         return
     }
+    if (signInOnly) return
     val priorRemote = connection
     disconnect()
     run {

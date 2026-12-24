@@ -131,6 +131,17 @@ class DesktopNavigationRestoreTest {
         assertNull(NativeRemoteSessionStore { vault }.lastProfile())
     }
 
+    @Test fun whetherAKidsProfileWasLastSurvivesTheEndOfTheSession() = runBlocking<Unit> {
+        val vault = Vault()
+        val store = NativeRemoteSessionStore { vault }
+        assertNull(store.kidsProfileLast())
+        for (kids in listOf(true, false)) {
+            store.saveKidsProfileLast(kids)
+            store.clear(); store.clearDeviceMemory()
+            assertEquals(kids, NativeRemoteSessionStore { vault }.kidsProfileLast())
+        }
+    }
+
     @Test fun localProfileReopensOnTheBrowseScreenAfterItIsChosen() = runBlocking<Unit> {
         val directory = Files.createTempDirectory("viptv-navigation-local-")
         val path = directory.resolve("local.sqlite").toString()

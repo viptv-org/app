@@ -3,6 +3,8 @@ package org.viptv.app.state
 import kotlinx.serialization.Serializable
 import org.viptv.engine.wire.Card
 
+internal const val ON_THIS_DEVICE = "local"
+
 @Serializable
 data class HomeScreenOwner(val server: String, val account: String, val profile: String)
 
@@ -10,7 +12,7 @@ internal class HomeScreenTitle(val owner: HomeScreenOwner, val card: Card)
 
 internal fun ApplicationController.homeScreenOwner(state: ApplicationState = mutable.value): HomeScreenOwner? {
     val profile = state.selectedProfile ?: return null
-    val server = connection?.origin ?: if (local != null) "local" else return null
+    val server = connection?.origin ?: if (local != null) ON_THIS_DEVICE else return null
     return HomeScreenOwner(server, state.home?.scope?.account_id ?: return null, profile)
 }
 
