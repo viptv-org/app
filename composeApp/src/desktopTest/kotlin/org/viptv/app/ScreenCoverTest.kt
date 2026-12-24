@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.Rule
 import org.viptv.app.cast.*
 import org.viptv.app.connection.*
+import org.viptv.app.features.settings.DeviceRecordStore
 import org.viptv.app.features.remote.VizioRemoteEngine
 import org.viptv.app.features.settings.LocalWatchOnTv
 import org.viptv.app.features.settings.VizioTv
