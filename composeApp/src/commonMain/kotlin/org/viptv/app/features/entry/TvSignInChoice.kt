@@ -62,6 +62,7 @@ internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount
             }
             Text(kept?.message ?: "All of these reach the same VIPTV account. You can add more ways to sign in later from your phone or computer.",
                 color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
+            if (kept != null) TvEntryActions(scale, centred = false)
         }
     }
 }

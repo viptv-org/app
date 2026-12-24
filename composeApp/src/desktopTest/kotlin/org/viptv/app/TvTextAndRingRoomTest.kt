@@ -53,6 +53,11 @@ class TvTextAndRingRoomTest {
     @Test fun aFocusedFieldKeepsItsLabelInSight() =
         check(TvPages.setup + entry, listOf(TEXT_SIZES.last(), KEYBOARD_OPEN), ::labelsOutOfSight)
 
+    @Test fun aFocusedFieldKeepsItsLabelInSightWhenTheKeyboardOpens() =
+        check(TvPages.setup + entry, TEXT_SIZES.take(1)) { scene ->
+            labelsOutOfSight(scene) { listOf(TEXT_SIZES.first(), KEYBOARD_OPEN).forEach { scene.resize(it.heightDp) } }
+        }
+
     @Test fun aPlacedPageFitsTheScreenAtNormalText() =
         check((TvPages.setup + entry).filter { it.name in ENTRY + PLACED }, TEXT_SIZES.take(1), ::scrollRoom)
 
@@ -121,9 +126,10 @@ class TvTextAndRingRoomTest {
             return if (focused.boundsInRoot == focused.box()) emptyList() else listOf("'${focused.label()}' has focus and is cut off")
         }
 
-        fun labelsOutOfSight(scene: TvPageScene): List<String> =
+        fun labelsOutOfSight(scene: TvPageScene, focused: () -> Unit = {}): List<String> =
             scene.nodes().filter { it.config.contains(SemanticsProperties.EditableText) }.map { it.id to it.label() }.mapNotNull { (id, label) ->
                 scene.nodes().firstOrNull { it.id == id }?.takeIf(scene::focus) ?: return@mapNotNull null
+                focused()
                 val title = scene.nodes().firstOrNull { it.isText() && it.label() == label } ?: return@mapNotNull null
                 if (title.isShown() && title.boundsInRoot.height >= title.size.height - 1f) null else "the label '$label' is out of sight"
             }

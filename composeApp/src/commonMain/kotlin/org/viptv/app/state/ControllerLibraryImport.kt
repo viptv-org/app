@@ -20,9 +20,10 @@ internal fun ApplicationController.startLibraryImportRefresh(initial: LibraryImp
                 val updated = remote.libraryImportStatus(profile)
                 status = updated
                 if (!updated.running) {
-                    val fresh = remote.bootstrap()
+                    val fresh = remote.bootstrapWholeHome()
                     if (!ownsScope()) return@launch
-                    updateState { next -> next.copy(home = fresh.home ?: next.home) }
+                    val home = homeReadAgain(fresh.home, fresh.homeWhole, stay = true)
+                    updateState { next -> next.copy(home = home ?: next.home) }
                     adoptContinuation(fresh.continuation)
                     fresh.library?.let { cards -> updateLibrary(cards, membership = fresh.libraryMembership) }
                     return@launch

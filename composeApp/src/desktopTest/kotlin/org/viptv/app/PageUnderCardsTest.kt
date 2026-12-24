@@ -34,6 +34,7 @@ import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.UpdateFeeds
 import org.viptv.app.updates.UpdateVerificationException
 import kotlin.test.*
 
@@ -93,7 +94,7 @@ class PageUnderCardsTest {
 
     private inner class Page(val width: Int, val height: Int, val touch: Boolean) : AutoCloseable {
         val platform = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
-        val updater = AppUpdater(platform, scope) { "https://viptv.example/update.json" }
+        val updater = AppUpdater(platform, scope) { UpdateFeeds("https://viptv.example/update.json") }
         var taps = 0
         var ringShown = true
         private var frame = 0L

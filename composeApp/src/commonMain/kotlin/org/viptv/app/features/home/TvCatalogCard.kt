@@ -269,13 +269,16 @@ private fun CardPlayBadge(focus: State<Boolean>, showFocus: Boolean, scale: Floa
 private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, scale: Float) {
     val hasMeta = states.metaText != null || states.metaLabel != null || states.certification != null
     TvCardName(card.title, focus, scale, meta = if (!hasMeta) null else ({
-        states.metaText?.let {
-            Text(it, Modifier.weight(1f, fill = false).readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        states.metaLabel?.let {
-            Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                color = Palette.secondary, maxLines = 1)
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+            states.metaText?.let {
+                Text(it, Modifier.weight(1f, fill = false).readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                    color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            states.metaLabel?.let {
+                Text(it, Modifier.readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                    color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         states.certification?.let { TvMediaBadge(it, scale) }
     }))

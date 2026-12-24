@@ -19,16 +19,18 @@ fun ApplicationController.refresh() = run {
     progressJob?.join()
     val profile = mutable.value.selectedProfile
     val device = local
-    val result = device?.bootstrap(profile) ?: requireNotNull(connection).bootstrap()
+    val result = device?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     val refreshed = if (profile != null && result.selected == profile && device != null)
         result.copy(home = device.refreshHome(profile)) else result
     currentCoroutineContext().ensureActive()
     if (refreshed.selected != profile) accept(refreshed, busy = true)
     else if (mutable.value.screen == Screen.Home) refreshSnapshot(refreshed, busy = true, refreshDiscovery = true)
     else {
-        updateState { it.copy(home = refreshed.home, homeRowBusy = emptySet(), homeRowErrors = emptyMap()) }
+        val home = homeReadAgain(refreshed.home, refreshed.homeWhole, loadedTitlesStay(refreshed.revisions))
+        updateState { it.copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap()) }
         adoptContinuation(refreshed.continuation)
         freshness.homeBuilt(refreshed.revisions)
+        mutable.value.screen.let { if (mutable.value.outdated(it)) reloadInPlace(it) }
     }
 }
 
@@ -52,7 +54,8 @@ fun ApplicationController.homeRowPage(rowId: String) {
     val device = local
     val homeScope = home.scope.owner()
     val operation = generation
-    fun current() = generation == operation && mutable.value.screen == Screen.Home &&
+    val rules = mutable.value.listingRules
+    fun current() = generation == operation && mutable.value.listingRules == rules && mutable.value.screen == Screen.Home &&
         mutable.value.selectedProfile == profile && mutable.value.home?.scope?.owner() == homeScope &&
         connection === remote && local === device
     updateState { it.copy(homeRowBusy = it.homeRowBusy + rowId, homeRowErrors = it.homeRowErrors - rowId) }
@@ -72,7 +75,7 @@ fun ApplicationController.homeRowPage(rowId: String) {
             val next = if (more) advancedCursor(page.next_cursor, cursor) else null
             val whole = page.next_cursor == null && known.size == merged.size
             updateState { state ->
-                val home = state.home ?: return@updateState state
+                val home = state.home?.takeIf { state.listingRules == rules } ?: return@updateState state
                 state.copy(wholeLists = if (whole) state.wholeLists + listOfNotNull(target.browse) else state.wholeLists,
                     home = home.copy(rows = home.rows.map { row ->
                     if (row.id == rowId) row.copy(cards = merged, next_cursor = next,
@@ -89,7 +92,7 @@ fun ApplicationController.homeRowPage(rowId: String) {
             }
         } finally {
             updateState { state ->
-                if (rowId in state.homeRowBusy && state.home?.scope?.owner() == homeScope)
+                if (rowId in state.homeRowBusy && state.listingRules == rules && state.home?.scope?.owner() == homeScope)
                     state.copy(homeRowBusy = state.homeRowBusy - rowId) else state
             }
         }
@@ -179,48 +182,53 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
             results = if (keepShown) state.results else emptyList(), searchRows = if (keepShown) state.searchRows else emptyList())
     }
     rememberNavigation()
-    run {
-        val operation = generation
-        val profile = mutable.value.selectedProfile
-        val remote = connection
-        val device = local
-        fun session() = generation == operation && mutable.value.searchTerm == term &&
-            mutable.value.selectedProfile == profile && connection === remote && local === device
-        fun onSearch() = session() && mutable.value.screen == Screen.Search
-        delay(300)
-        lastSearchedTerm = term
-        try {
-            when {
-                term.isBlank() -> if (session()) updateState { it.copy(results = emptyList(), searchRows = emptyList()) }
-                remote != null -> if (session()) searchRemote(remote, term, ::session)
-                device != null -> if (session()) searchLocal(device, requireNotNull(profile), term, ::session)
-            }
-        } catch (error: CancellationException) { throw error }
-        catch (error: Exception) {
-            if (error is RemoteFailure && error.status == 401 && device == null) throw error
-            if (onSearch()) updateState { it.copy(error = searchFailure(error), errorCode = (error as? RemoteFailure)?.code) }
+    run { readSearch(term) }
+}
+
+internal suspend fun ApplicationController.readSearch(term: String, inPlace: Boolean = false) {
+    val operation = generation
+    val rules = mutable.value.listingRules
+    val profile = mutable.value.selectedProfile
+    val remote = connection
+    val device = local
+    fun session() = generation == operation && mutable.value.searchTerm == term &&
+        mutable.value.selectedProfile == profile && connection === remote && local === device
+    fun onSearch() = session() && mutable.value.screen == Screen.Search
+    if (!inPlace) delay(300)
+    lastSearchedTerm = term
+    try {
+        when {
+            term.isBlank() -> if (session()) updateState { it.copy(results = emptyList(), searchRows = emptyList()) }
+            remote != null -> if (session()) searchRemote(remote, term, inPlace, ::session)
+            device != null -> if (session()) searchLocal(device, requireNotNull(profile), term, ::session)
         }
+        if (session()) updateState { it.listed(Screen.Search, rules) }
+    } catch (error: CancellationException) { throw error }
+    catch (error: Exception) {
+        if (error is RemoteFailure && error.status == 401 && device == null) throw error
+        if (onSearch()) updateState { it.copy(error = searchFailure(error), errorCode = (error as? RemoteFailure)?.code) }
     }
 }
 
-private suspend fun ApplicationController.searchRemote(remote: RemoteConnection, term: String, session: () -> Boolean) {
+private suspend fun ApplicationController.searchRemote(remote: RemoteConnection, term: String, inPlace: Boolean, session: () -> Boolean) {
+    var found = emptyList<SearchResultRow>()
     val streamed = withTimeoutOrNull(searchStreamTimeoutMillis) {
         remote.searchStreamResults(term) { event ->
             if (!session()) return@searchStreamResults
             when (event) {
-                is SearchStreamEvent.Plan -> updateState { it.copy(searchRows = event.rows) }
-                is SearchStreamEvent.Row -> updateState { state ->
-                    val rows = state.searchRows.map { if (it.id == event.row.id) event.row else it }
-                    state.copy(searchRows = rows, results = rows.flatMap { it.cards })
+                is SearchStreamEvent.Plan -> { found = event.rows; if (!inPlace) updateState { it.copy(searchRows = event.rows) } }
+                is SearchStreamEvent.Row -> {
+                    found = found.map { if (it.id == event.row.id) event.row else it }
+                    if (!inPlace) updateState { state -> state.copy(searchRows = found, results = found.flatMap { it.cards }) }
                 }
             }
         }
     }
-    if (streamed == null) {
-        if (session() && mutable.value.screen == Screen.Search) updateState { it.copy(error = SEARCH_TIMEOUT_MESSAGE) }
+    if (streamed == null) throw LocalFailure(SEARCH_TIMEOUT_MESSAGE)
+    if (streamed) {
+        if (inPlace && session()) updateState { state -> state.copy(searchRows = found, results = found.flatMap { it.cards }) }
         return
     }
-    if (streamed) return
     val grouped = remote.searchResults(term)
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else remote.search(term).cards
     if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
@@ -272,7 +280,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     val remote = connection
     var deferredRecs = false
     val read = try {
-        readCurrentPage(navigation) {
+        readCurrentPage(navigation) { underCurrentRules {
             val onDevice = device?.detail(profile, card)
             if (onDevice != null) DetailRead(onDevice)
             else if (remote != null && remote.v4Supported) {
@@ -280,8 +288,9 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
                 deferredRecs = res.recommendationsDeferred
                 res.detail
             } else requireNotNull(remote).detailRead(card)
-        } ?: return
+        } } ?: return
     } catch (error: RemoteFailure) {
+        checkAfterRefusal(error)
         val unresolved = error.titleNeedsSearch ?: throw error
         if (navigationGeneration == navigation) openTitleSearch(unresolved, after = job)
         return
@@ -294,10 +303,11 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     rememberNavigation()
     // Load external recommendations asynchronously so opening a movie/show never blocks on Simkl/discovery.
     if (deferredRecs && device == null && remote != null) {
+        val rules = mutable.value.listingRules
         scope.launch {
             try {
                 val recs = remote.detailRecommendationsV4(profile, card)
-                if (navigationGeneration != navigation || connection !== remote || recs.isEmpty()) return@launch
+                if (navigationGeneration != navigation || connection !== remote || mutable.value.listingRules != rules || recs.isEmpty()) return@launch
                 updateState { state ->
                     val current = state.detail ?: return@updateState state
                     if (current.recommendations.isNotEmpty()) state
@@ -420,6 +430,7 @@ private const val DETAILS_TIMEOUT = "Your server took too long to show this titl
 private fun ApplicationController.resolveFailed(error: Exception, remote: RemoteConnection?, device: LocalConnection?, onSelector: Boolean) {
     clearPendingAction()
     if (error is RemoteFailure && error.sessionExpired && device == null) { expireSession(remote, device); return }
+    checkAfterRefusal(error)
     val unresolved = (error as? RemoteFailure)?.titleNeedsSearch
     if (unresolved != null) { openTitleSearch(unresolved); return }
     val message = failureMessage(error)

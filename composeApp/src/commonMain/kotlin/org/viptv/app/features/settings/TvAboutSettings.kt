@@ -78,9 +78,11 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
     works: List<LicenceWork>, notices: LicenceNotices, openDashboard: (() -> Unit)?, dismiss: () -> Unit) {
     when (panel) {
         TvAboutPanel.Build -> AboutDialogFrame("Build", scale, dismiss) {
-            val updates = LocalAppUpdater.current?.state?.collectAsState()?.value
+            val updater = LocalAppUpdater.current
+            val updates = updater?.state?.collectAsState()?.value
             AboutParagraph("VIPTV ${BuildVersion.display(updates?.versionName)}", scale)
-            AboutParagraph(if (updates != null) "Updates come from the server you are signed in to. VIPTV checks when you open the app or come back to it, never while you watch. When a new build is out it asks first and downloads it only after you choose Update."
+            val fallback = if (updater?.hasBuiltInFeed == true) " Without a server, or when it can’t be reached or publishes no updates, they come from an address built into this app." else ""
+            AboutParagraph(if (updates != null) "Updates come from the server you are signed in to.$fallback VIPTV checks when you open the app or come back to it, never while you watch. When a new build is out it asks first and downloads it only after you choose Update."
                 else "Experimental native build. There is no update check in this build: updates are installed with a new build.",
                 scale, Palette.secondary)
             AboutParagraph("The application is licensed under the GNU General Public License v2. The bundled notices are listed under Open-source licences.",
@@ -121,7 +123,8 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
                 else "Profiles, My List and viewing progress are stored on the server you signed in to.", scale)
             AboutParagraph("Add-on credentials and signed-in sessions are kept in this device’s secret store. Artwork is downloaded from the metadata sources your add-ons use and cached on this device.",
                 scale, Palette.secondary)
-            AboutParagraph("This build has no analytics, advertising or crash reporting. Nothing about how you watch leaves the app except the requests your add-ons and signed-in server need.",
+            val updateCheck = if (LocalAppUpdater.current?.hasBuiltInFeed == true) " An update check can also go to the address built into this app, and says nothing about what you watch." else ""
+            AboutParagraph("This build has no analytics, advertising or crash reporting. Nothing about how you watch leaves the app except the requests your add-ons and signed-in server need.$updateCheck",
                 scale, Palette.secondary)
         }
         TvAboutPanel.Licences -> TvLicencePanel(works, notices, scale, dismiss)

@@ -26,15 +26,18 @@ private fun ShownList.sameList(other: ShownList): Boolean = profile == other.pro
 }
 
 internal class ShownLists {
-    private val lists = atomic(emptyList<ShownList>())
-    fun remember(list: ShownList) = lists.update { all ->
-        val kept = all.filterNot { it.sameList(list) }
-        listOf(list) + kept.filter { it.profile == list.profile }.take(SHOWN_LISTS_PER_PROFILE - 1) + kept.filter { it.profile != list.profile }
+    private data class Remembered(val list: ShownList, val rules: Revisions?)
+    private val lists = atomic(emptyList<Remembered>())
+    fun remember(list: ShownList, rules: Revisions?) = lists.update { all ->
+        val (own, others) = all.filterNot { it.list.sameList(list) }.partition { it.list.profile == list.profile }
+        listOf(Remembered(list, rules)) + own.take(SHOWN_LISTS_PER_PROFILE - 1) + others
     }
-    fun of(profile: String?): List<ShownList> = lists.value.filter { it.profile == profile }
+    fun of(profile: String?, rules: Revisions?): List<ShownList> =
+        lists.value.filter { it.list.profile == profile && it.rules == rules }.map { it.list }
+    fun clear() { lists.value = emptyList() }
 }
 
-internal fun ApplicationState.listAwaiting(screen: Screen): Boolean = when (screen) {
+internal fun ApplicationState.listAwaiting(screen: Screen): Boolean = outdated(screen) || when (screen) {
     Screen.Live -> liveAwaiting
     Screen.Library -> libraryPage?.query?.sameList(libraryQuery) != true
     in BROWSE_LISTS -> browseFor != screen
@@ -81,20 +84,24 @@ private fun ApplicationState.withShownRows(shown: List<ShownList>): ApplicationS
 }
 
 internal fun ApplicationController.rememberShownList() {
-    mutable.value.shownList()?.let(shownLists::remember)
+    mutable.value.shownList()?.let { shownLists.remember(it, freshness.listingRules()) }
 }
 
 // A list whose load was cancelled by leaving it shows rows that match its filter and reloads in place on every way back.
 internal fun ApplicationController.resumeAwaitingList() {
     val state = mutable.value
     val screen = state.screen
-    if (!state.listAwaiting(screen) || job?.isActive == true) return
-    val shown = shownLists.of(state.selectedProfile)
-    updateState { if (it.screen == screen) it.withShownRows(shown) else it }
+    if (!state.listAwaiting(screen) || (job?.isActive == true && !state.outdated(screen))) return
+    val shown = shownLists.of(state.selectedProfile, freshness.listingRules())
+    updateState { if (it.screen == screen) it.withoutOutdatedRows().withShownRows(shown) else it }
     when (screen) {
         Screen.Live -> run { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
         Screen.Library -> run { loadLibraryPage() }
-        in BROWSE_LISTS -> run { loadBrowse(mutable.value.browseQuery) }
+        in BROWSE_LISTS -> run { loadBrowse(mutable.value.browseQuery.firstPage()) }
+        Screen.Calendar -> if (connection != null) run { loadCalendar() }
+        Screen.History -> loadHistory()
+        Screen.ContinueWatching -> loadContinueWatching()
+        Screen.Search -> { loadTrendingSearches(); retrySearch() }
         else -> Unit
     }
 }

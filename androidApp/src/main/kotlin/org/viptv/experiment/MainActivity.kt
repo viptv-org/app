@@ -87,7 +87,8 @@ open class MainActivity : ComponentActivity() {
                 // Not while starting: the restored session is unknown and About would flash "Sign in to a server".
                 LaunchedEffect(state.starting, state.localMode, controller.updateServerOrigin()) { if (!state.starting) updater.connectionChanged() }
             }
-            val updateBack = updater?.state?.collectAsState()?.value?.let { updatingBack(it.status) } ?: UpdatingBack.Page
+            val updates = updater?.state?.collectAsState()?.value
+            val updateBack = updates?.let { updatingBack(it.status) } ?: UpdatingBack.Page
             BackHandler(enabled = updateBack != UpdatingBack.Page || entryBack != null || state.systemBackStaysInApp()) {
                 if (!pageTakesBackKey()) when (updateBack) {
                     UpdatingBack.Ignored -> Unit
@@ -95,7 +96,7 @@ open class MainActivity : ComponentActivity() {
                     UpdatingBack.Page -> entryBack?.invoke() ?: controller.navigateSystemBack()
                 }
             }
-            AppWithUpdates(updater, tv, promptAllowed = controller.updatePromptAllowed()) {
+            AppWithUpdates(updater, tv, promptAllowed = controller.updatePromptAllowed(updates?.asked == true)) {
                 App(television = tv, localDatabase = filesDir.resolve("local.sqlite").absolutePath, providedController = controller,
                     manageControllerLifecycle = false, entryBackChanged = { entryBack = it }, defaultServer = BuildConfig.DEFAULT_SERVER)
             }

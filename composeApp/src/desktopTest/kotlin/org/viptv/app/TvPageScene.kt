@@ -4,8 +4,13 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -15,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.theme.LocalTvTextScale
@@ -37,8 +43,11 @@ internal class PlacedControl(val what: String, val box: Rect)
 
 internal class TvPageScene(images: DeterministicImageLoaderRule, private val surface: TestSurface, private val page: TvPage) : AutoCloseable {
     private var frame = 0L
+    private var height by mutableStateOf(surface.heightDp)
     private val scene: ImageComposeScene = uiScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
-        CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) { page.content(surface) }
+        CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
+            Box(Modifier.fillMaxWidth().height(height.dp)) { page.content(surface) }
+        }
     }
 
     init {
@@ -82,6 +91,8 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
         if (taken) settle()
         return taken
     }
+
+    fun resize(heightDp: Int) { height = heightDp; settle() }
 
     fun capture(name: String, directoryVariable: String) = scene.capture(directoryVariable, surface, name, ++frame * FRAME_NANOS)
 
