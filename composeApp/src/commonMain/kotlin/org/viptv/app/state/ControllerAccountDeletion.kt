@@ -53,5 +53,6 @@ private suspend fun ApplicationController.clearDeletedSession(remote: RemoteConn
     connection = null; updateServer = null
     remote.close()
     forgetAllDeviceMemory()
+    saveKidsLast(false)
     mutable.value = ApplicationState(error = "Your account was deleted.")
 }

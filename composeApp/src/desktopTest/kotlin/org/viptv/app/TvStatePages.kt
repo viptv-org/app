@@ -18,6 +18,10 @@ import org.viptv.app.components.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.browse.TvBrowseScreen
 import org.viptv.app.features.entry.*
+import org.viptv.app.features.details.EPISODE_JUMP_FIELD_LABEL
+import org.viptv.app.features.details.EPISODE_JUMP_GO
+import org.viptv.app.features.details.EpisodeJumpDialog
+import org.viptv.app.features.history.ResumePositionDialog
 import org.viptv.app.features.history.TvHistoryScreen
 import org.viptv.app.features.home.CardActions
 import org.viptv.app.features.home.CardMenu
@@ -51,6 +55,7 @@ internal object TvStatePages {
     const val ACTION_CHIP = "Organize"
 
     private val profile = Profile("2", "Sam", null)
+    private val locked = Profile("3", "Alex", null, locked = true)
     private val policy = KidsPolicy(enabled = true, max_age = 10)
     private val server = ServerProfile("2", "Sam", kids = true, max_age = 10)
     private val card = Card(MediaIdentity("tt-one", "movie", emptyList()), provider_id = "fixture", title = "The Glass Harbour", badges = emptyList())
@@ -132,10 +137,18 @@ internal object TvStatePages {
             recentSearches = listOf("harbour", "glass"), trendingSearches = listOf("lantern", "orchard")) },
         TvStatePage("search-failed") { TvSearchScreen("harbour", emptyList(), emptyList(), false, "Can't search right now", {}, {}, {}, retry = {}) },
         TvStatePage("history-rows") {
-            TvHistoryScreen(listOf(HistoryDisplay(HistoryEntry(card, 1L), "Today", 12.0, 48.0, watched = false, resumeActive = true,
-                completionOnly = false, watchDateKnown = true)), false, null, {}, {})
+            TvHistoryScreen(listOf(card, card.copy(identity = card.identity.copy(id = "second"), title = "The Long Orchard")).map {
+                HistoryDisplay(HistoryEntry(it, 1L), "Today", 12.0, 48.0, watched = false, resumeActive = true,
+                    completionOnly = false, watchDateKnown = true)
+            }, false, null, {}, {})
         },
         TvStatePage("source-details") { scale -> SourceDetailsPanel(source, true, scale) {} },
+        TvStatePage("source-details-long") { scale ->
+            SourceDetailsPanel(source.copy(detail = List(40) { "Line ${it + 1} of the add-on's own text" }.joinToString("\n")), true, scale) {}
+        },
+        TvStatePage("episode-jump", listOf(EPISODE_JUMP_FIELD_LABEL)) { scale -> EpisodeJumpDialog(scale, {}) { false } },
+        TvStatePage("episode-jump-error", listOf(EPISODE_JUMP_FIELD_LABEL, EPISODE_JUMP_GO)) { scale -> EpisodeJumpDialog(scale, {}) { false } },
+        TvStatePage("resume-position") { scale -> ResumePositionDialog(720, 2880.0, {}, {}, television = true, scale = scale) },
     )
 
     val live = listOf(
@@ -207,9 +220,11 @@ internal object TvStatePages {
                     replacePassword = { _, _ -> }, sync = {}, check = {}, setDefault = {}, removeXtream = {})
             }
         },
-        TvStatePage("settings-xtream-page") { scale ->
-            TvXtreamPage(xtream, creating = false, defaultLive = false, busy = false, error = null, canManage = true, manageNote = "", scale = scale,
-                close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+        TvStatePage("settings-xtream-page") {
+            Settings(TvSettingsSection.Sources) { _, _, scale ->
+                TvXtreamPage(xtream, creating = false, defaultLive = false, busy = false, error = null, canManage = true, manageNote = "", scale = scale,
+                    close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+            }
         },
         TvStatePage("settings-source-form") { scale -> TvSourceIntegrationPage(keyed, false, null, {}, {}, scale, "Sam") },
         TvStatePage("settings-addon-address") { scale -> TvAddonEntryPage("", {}, false, null, scale, true, {}, {}) },
@@ -243,6 +258,11 @@ internal object TvStatePages {
             TvProfileEditDialog(TvProfileEditAction.Name, profile, false, {}, { _, _ -> }, { _, _ -> }, {}, scale = scale)
         },
         TvStatePage("profile-lock") { scale -> TvProfileLockDialog(profile, false, scale, {}, { _, _ -> }) },
+        TvStatePage("profile-add", listOf("Add a profile")) {
+            ProfilesScreen(listOf(profile), busy = false, error = null, local = true, managing = false, compact = false, desktop = false,
+                select = {}, edit = {}, manage = {}, done = {}, create = {}, television = true)
+        },
+        TvStatePage("profile-avatar-pin") { AvatarPicker(locked, false, AvatarPickerLayout.Television, {}, { _, _ -> }) },
         TvStatePage("profile-avatar") { AvatarPicker(profile, false, AvatarPickerLayout.Television, {}, { _, _ -> }) },
         TvStatePage("profile-setup") {
             ProfileSetupScreen(ProfileSetup(ProfileSetupPurpose.FirstProfile, "Sam", ProfileSetupStep.Avatar), false, null,

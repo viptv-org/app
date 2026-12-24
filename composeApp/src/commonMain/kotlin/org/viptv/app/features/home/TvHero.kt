@@ -61,7 +61,7 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
         Spacer(Modifier.height(28.dp * scale))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             // The hero's leading edge dead-ends Left: geometric search would otherwise reach the profile avatar in the nav.
-            val playModifier = Modifier.anchor("play", 0).width(220.dp * scale).heightIn(min = 72.dp * scale)
+            val playModifier = Modifier.anchor("play", 0).widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale)
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel }
                 .tvHold(enabled = chooseSource != null, onHold = { chooseSource?.invoke(presented) })
             TvAction(playModifier, scale, ring = false,

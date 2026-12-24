@@ -51,7 +51,7 @@ internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, reques
                             .focusProperties { right = content }.onFocusLook { focused = it }
                             .background(if (highlighted) Palette.text else if (section == selected) Color(0xFF333333) else Color.Transparent, RoundedCornerShape(12.dp * scale))
                             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(12.dp * scale)) { select(section) }
-                            .padding(horizontal = 24.dp * scale), verticalAlignment = Alignment.CenterVertically,
+                            .padding(horizontal = 24.dp * scale, vertical = 10.dp * scale), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                             val tint = if (highlighted) Palette.background else if (section.dangerous) Palette.danger else if (section == selected) Palette.text else Palette.secondary
                             Icon(section.icon, null, Modifier.size(28.dp * scale), tint)

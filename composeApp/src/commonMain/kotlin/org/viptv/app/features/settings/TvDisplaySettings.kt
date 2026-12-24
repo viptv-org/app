@@ -101,7 +101,7 @@ private fun TvDisplayAccentRow(prefs: TvDisplayPreferences, scale: Float, reques
         .background(if (focused) Palette.text else Color(0xFF191919), RoundedCornerShape(14.dp * scale))
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(14.dp * scale)) {
             change(nextAccent(prefs)) }
-        .padding(horizontal = 28.dp * scale), verticalAlignment = Alignment.CenterVertically) {
+        .padding(horizontal = 28.dp * scale, vertical = 10.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
             Text("Accent colour", color = color, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
             Text("Progress bars, marks and toggles", color = if (focused) Color(0xFF4A4945) else Palette.secondary,

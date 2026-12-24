@@ -79,8 +79,8 @@ private fun RowScope.Segment(label: String, selected: Boolean, tv: Boolean, scal
             .onFocusLook { focused = it } else Modifier)
         .pointerSelectable(selected, role = Role.Tab, shape = shape, onClick = onClick)
         .padding(vertical = track)
-        .then(if (tv) Modifier.tvFocusOutline(focused, height / 2 - track, scale) else Modifier)
-        .clip(shape).background(fill).padding(horizontal = inset),
+        .then(if (tv) Modifier.tvFocusOutline(focused, height, scale) else Modifier)
+        .clip(shape).background(fill).padding(horizontal = inset, vertical = if (tv) 8.dp * scale else 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Text(label, color = ink, fontSize = if (tv) (22 * scale).sp else 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, softWrap = false)

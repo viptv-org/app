@@ -5,10 +5,8 @@ import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -35,7 +33,7 @@ import io.ktor.http.URLBuilder
 import org.viptv.app.components.Brand
 import org.viptv.app.components.CredentialRules
 import org.viptv.app.components.TvAction
-import org.viptv.app.components.TvFocusScroll
+import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.TvTextField
 import org.viptv.app.connection.DEVICE_PAIRING_EXPIRED_MESSAGE
 import org.viptv.app.connection.DevicePairingDisplay
@@ -117,7 +115,7 @@ private fun TvCreateAccountPhoneBoard(scale: Float, session: TvPairingSession?, 
         Text("Create account", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (56 * scale).sp,
             lineHeight = (64.4f * scale).sp, letterSpacing = (-1.12f * scale).sp, fontWeight = FontWeight.Bold)
         changeServer?.let {
-            TvAction(Modifier.offset(1404.dp * scale, 96.dp * scale).size(420.dp * scale, 72.dp * scale), scale, activate = it) { tint ->
+            TvAction(Modifier.align(Alignment.TopEnd).padding(top = 96.dp * scale, end = 96.dp * scale).widthIn(min = 420.dp * scale).heightIn(min = 72.dp * scale), scale, activate = it) { tint ->
                 Icon(Lucide.Server, null, Modifier.size(26.dp * scale), tint)
                 Spacer(Modifier.width(12.dp * scale))
                 Text("Use another server", color = tint, fontSize = (24 * scale).sp)
@@ -160,7 +158,7 @@ private fun TvCreateAccountPhoneBoard(scale: Float, session: TvPairingSession?, 
                     }
                 }
             }
-            TvAction(Modifier.width(420.dp * scale).heightIn(min = 72.dp * scale), scale, requester = if (refresh == null) first else null,
+            TvAction(Modifier.widthIn(min = 420.dp * scale).heightIn(min = 72.dp * scale), scale, requester = if (refresh == null) first else null,
                 activate = useRemote, contentPadding = PaddingValues(horizontal = 28.dp * scale, vertical = 12.dp * scale)) { tint ->
                 Icon(Lucide.Tv, null, Modifier.size(26.dp * scale), tint); Spacer(Modifier.width(12.dp * scale))
                 Text("Use the remote", color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Bold)
@@ -242,24 +240,22 @@ internal fun TvCreateAccountRemote(origin: String, busy: Boolean, error: String?
             fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
         Spacer(Modifier.height(24.dp * scale))
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(56.dp * scale)) {
-            TvFocusScroll(horizontal = false) {
-                Column(Modifier.weight(1.85f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
-                    TvAccountInput("Username", username, { username = it.take(320) }, scale, enabled = !busy,
-                        error = if (taken) USERNAME_TAKEN else userRule.error, hint = if (taken) null else userRule.hint,
-                        imeAction = ImeAction.Next, submit = { nameField.requestFocus() }, requester = usernameField,
-                        focusOnEnter = !serverDialog, down = nameField)
-                    TvAccountInput("Display name", displayName, { displayName = it.take(160) }, scale, enabled = !busy,
-                        error = nameRule.error, hint = nameRule.hint,
-                        imeAction = ImeAction.Next, submit = { passwordField.requestFocus() }, requester = nameField, down = passwordField)
-                    TvAccountInput("Password", password, { password = it.take(512) }, scale, enabled = !busy, secret = !visible,
-                        error = passwordRule.error, hint = passwordRule.hint,
-                        imeAction = ImeAction.Next, submit = { confirmField.requestFocus() }, requester = passwordField, down = confirmField)
-                    TvAccountInput("Confirm password", confirmation, { confirmation = it.take(512) }, scale, enabled = !busy, secret = !visible,
-                        error = confirmRule.error, hint = null,
-                        imeAction = ImeAction.Done, submit = submit, requester = confirmField, down = createButton)
-                }
+            TvScrollColumn(scale, Modifier.weight(1.85f), Arrangement.spacedBy(14.dp * scale)) {
+                TvAccountInput("Username", username, { username = it.take(320) }, scale, enabled = !busy,
+                    error = if (taken) USERNAME_TAKEN else userRule.error, hint = if (taken) null else userRule.hint,
+                    imeAction = ImeAction.Next, submit = { nameField.requestFocus() }, requester = usernameField,
+                    focusOnEnter = !serverDialog, down = nameField)
+                TvAccountInput("Display name", displayName, { displayName = it.take(160) }, scale, enabled = !busy,
+                    error = nameRule.error, hint = nameRule.hint,
+                    imeAction = ImeAction.Next, submit = { passwordField.requestFocus() }, requester = nameField, down = passwordField)
+                TvAccountInput("Password", password, { password = it.take(512) }, scale, enabled = !busy, secret = !visible,
+                    error = passwordRule.error, hint = passwordRule.hint,
+                    imeAction = ImeAction.Next, submit = { confirmField.requestFocus() }, requester = passwordField, down = confirmField)
+                TvAccountInput("Confirm password", confirmation, { confirmation = it.take(512) }, scale, enabled = !busy, secret = !visible,
+                    error = confirmRule.error, hint = null,
+                    imeAction = ImeAction.Done, submit = submit, requester = confirmField, down = createButton)
             }
-            Column(Modifier.width(520.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+            TvScrollColumn(scale, Modifier.width(520.dp * scale), Arrangement.spacedBy(16.dp * scale)) {
                 TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, primary = true, requester = createButton,
                     enabled = valid, keepFocus = true, activate = submit, contentPadding = PaddingValues(horizontal = 28.dp * scale, vertical = 12.dp * scale)) { tint ->
                     Icon(Lucide.ArrowRight, null, Modifier.size(26.dp * scale), tint); Spacer(Modifier.width(12.dp * scale))
