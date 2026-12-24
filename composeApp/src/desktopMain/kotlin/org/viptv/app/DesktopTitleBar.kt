@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.Font
+import org.viptv.app.components.fieldGetsFocusBack
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.features.search.SEARCH_PLACEHOLDER
 import org.viptv.app.resources.Res
@@ -140,7 +141,7 @@ internal fun DesktopTitleBar(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     DesktopChromeIcon(ChromeIcon.Search, Palette.text, Modifier.size(16.dp))
                     BasicTextField(query, { query = it; if (it.isNotEmpty()) navigate(Screen.Search); search(it) },
-                        Modifier.weight(1f).focusRequester(searchFocus)
+                        Modifier.weight(1f).fieldGetsFocusBack().focusRequester(searchFocus)
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                                     Key.Enter, Key.NumPadEnter -> { submit(); true }

@@ -41,6 +41,11 @@ whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
 - `:composeApp:testAndroidHostTest` (Robolectric) when `androidMain` changes;
   `:androidApp:assembleDebug -Pviptv.abis=x86_64` when `androidApp/` changes.
 - Compose "LayoutNode not found in RectList" is a known flake: rerun that class alone.
+- A full-screen cover calls `CoversScreen()` and the page it hides sits in `BehindCovers`
+  (`components/ScreenCover.kt`), so no field behind it keeps the keyboard; `ScreenCoverScanTest`
+  lists everything drawn over a page. A control outside the `pointer*` modifiers puts
+  `getsFocusBack()` in front of its focus target, a text field `fieldGetsFocusBack()`: the
+  focus returns to it when the cover goes away.
 - Every desktop test fails after 60 s with a thread dump in
   `composeApp/build/reports/test-guardrails/timeouts`; give a slow class
   `@TestTimeout(seconds)`. A test that leaves `ApplicationController` coroutines

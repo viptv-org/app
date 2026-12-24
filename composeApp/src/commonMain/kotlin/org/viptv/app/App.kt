@@ -173,6 +173,7 @@ fun App(
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeSpace = rememberNoticeSpace()
+    val screenCovers = rememberScreenCovers()
     val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
@@ -217,7 +218,8 @@ fun App(
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
         LocalPlayerSession provides playerSession,
         LocalDownloadsShown provides (downloadActions != null),
-        LocalNoticeSpace provides noticeSpace) {
+        LocalNoticeSpace provides noticeSpace,
+        LocalScreenCovers provides screenCovers) {
     org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
         ScreenRoot(television, surface == InputSurface.Touch, fullBleed = playerDrawsEdgeToEdge(contentScreen, television), modifier = Modifier.fillMaxSize()
@@ -281,6 +283,7 @@ fun App(
             val continueRowSize = state.home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards?.size
             LaunchedEffect(state.selectedProfile, state.home?.scope, state.home?.revision, continueRowSize) { controller.checkContinueWatching() }
             val navigationScreen = if (contentScreen == Screen.ContinueWatching) Screen.Library else contentScreen
+            BehindCovers(screenCovers, television) {
             when (contentScreen) {
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer, state.busy, state.error, localDatabase?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
@@ -503,6 +506,7 @@ fun App(
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
                   }
                 }
+            }
             }
             if (expandedCast != null) org.viptv.app.cast.CastExpandedController(expandedCast, controller.cast, controller::castChannel, castState.onTvChannel)
             var castSourceDrawerOpen by remember { mutableStateOf(false) }
