@@ -1,11 +1,8 @@
 package org.viptv.app
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.viptv.app.cast.CastTarget
 import org.viptv.app.connection.*
@@ -72,49 +69,47 @@ class BackToSourceListTest {
         override suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) = Unit
     }
 
-    private fun flow(downloads: ((LocalSetupFixture) -> DownloadEngine)? = null, block: suspend (ApplicationController, Device) -> Unit) = runBlocking<Unit> {
+    private fun flow(block: (ApplicationController, Device, ControllerClock) -> Unit) {
         val fixture = LocalSetupFixture()
         val device = Device(fixture)
-        val engine = downloads?.invoke(fixture)
-        val controller = if (engine == null) fixture.controller { device }
-            else ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = engine)
+        val controller = fixture.controller { device }
         controller.local = device
         controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "owner", localMode = true,
             detail = DetailSnapshot(movie, episodes = emptyList()), detailReturnScreen = Screen.Home,
             preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
-        try { block(controller, device) } finally { fixture.close(controller) }
+        try { block(controller, device, fixture.clock) } finally { fixture.close(controller) }
     }
 
-    private suspend fun ApplicationController.playFromPicker(source: SourceCandidate) {
+    private fun ApplicationController.playFromPicker(clock: ControllerClock, source: SourceCandidate) {
         chooseSource(movie)
-        awaitState(what = "the source list") {
+        clock.until(what = "the source list") {
             state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() && sources.any { it.label == source.label } }
         }
         playSource(state.value.sources.first { it.label == source.label })
-        awaitState(what = "playback from the picker") {
+        clock.until(what = "playback from the picker") {
             state.value.run { screen == Screen.Player && playback != null && playerReturn == Screen.Sources }
         }
-        settleJob()
+        settleJob(clock)
     }
 
-    private suspend fun ApplicationController.settleJob() {
+    private fun ApplicationController.settleJob(clock: ControllerClock) {
         while (true) {
             val job = job ?: return
-            job.join()
+            clock.until(what = "the controller's job to finish") { job.isCompleted }
             if (this.job === job) return
         }
     }
 
-    private suspend fun ApplicationController.castHere(source: SourceCandidate) {
-        ApplicationCastHost(this).playHere(CastTarget(movie, source = source), positionMillis = 0L)
-        awaitState(what = "the cast source playing here") {
+    private fun ApplicationController.castHere(clock: ControllerClock, source: SourceCandidate) {
+        clock.act { ApplicationCastHost(this@castHere).playHere(CastTarget(movie, source = source), positionMillis = 0L) }
+        clock.until(what = "the cast source playing here") {
             state.value.run { screen == Screen.Player && playback != null && playingSource?.let { release(it) } == release(source) }
         }
-        settleJob()
+        settleJob(clock)
     }
 
-    private suspend fun ApplicationController.keptAfterClosedPicker(device: Device, rows: List<SourceCandidate>): List<SourceCandidate> {
-        castHere(this@BackToSourceListTest.cast)
+    private fun ApplicationController.keptAfterClosedPicker(clock: ControllerClock, device: Device, rows: List<SourceCandidate>): List<SourceCandidate> {
+        castHere(clock, this@BackToSourceListTest.cast)
         val pickerGate = CompletableDeferred<Unit>()
         device.onSources = { _, publish ->
             publish(SourcesOutcome(rows))
@@ -122,7 +117,7 @@ class BackToSourceListTest {
             SourcesOutcome(rows).also(publish)
         }
         chooseAnotherSource()
-        awaitState(what = "the in-player search") {
+        clock.until(what = "the in-player search") {
             state.value.run { playerSources && findingSources && rows.all { row -> sources.any { it.label == row.label } } }
         }
         closePlayerSources()
@@ -130,10 +125,10 @@ class BackToSourceListTest {
         return state.value.sources
     }
 
-    @Test fun playHereAfterCastSearchesOnArrivalAndKeepsTheCastRow() = flow { controller, device ->
+    @Test fun playHereAfterCastSearchesOnArrivalAndKeepsTheCastRow() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
-        controller.castHere(cast)
+        controller.playFromPicker(clock, plain)
+        controller.castHere(clock, cast)
         assertEquals(listOf(release(cast)), controller.state.value.sources.map(::release))
         assertFalse(controller.state.value.sourceListComplete())
 
@@ -145,7 +140,7 @@ class BackToSourceListTest {
         }
         val callsBefore = device.calls
         controller.closePlayer()
-        awaitState(what = "the arrival search publishing rows") {
+        clock.until(what = "the arrival search publishing rows") {
             controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == plain.label } }
         }
         val during = controller.state.value
@@ -156,7 +151,7 @@ class BackToSourceListTest {
         assertEquals(callsBefore + 1, device.calls)
 
         gate.complete(Unit)
-        awaitState(what = "the finished arrival search") {
+        clock.until(what = "the finished arrival search") {
             controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() }
         }
         assertEquals(setOf(release(cast), release(plain), release(best)), controller.state.value.sources.map(::release).toSet())
@@ -164,10 +159,10 @@ class BackToSourceListTest {
         assertNull(controller.state.value.error)
     }
 
-    @Test fun aPickerClosedWhileItsSearchRunsStillSearchesOnArrivalWithTheRowsItKept() = flow { controller, device ->
+    @Test fun aPickerClosedWhileItsSearchRunsStillSearchesOnArrivalWithTheRowsItKept() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
-        val kept = controller.keptAfterClosedPicker(device, rows)
+        controller.playFromPicker(clock, plain)
+        val kept = controller.keptAfterClosedPicker(clock, device, rows)
         assertEquals(setOf(release(cast), release(plain), release(best)), kept.map(::release).toSet())
         val oldPlain = kept.first { it.label == plain.label }.id
         val oldBest = kept.first { it.label == best.label }.id
@@ -181,7 +176,7 @@ class BackToSourceListTest {
         }
         val callsBefore = device.calls
         controller.closePlayer()
-        awaitState(what = "the arrival search after the closed picker") {
+        clock.until(what = "the arrival search after the closed picker") {
             controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == best.label && it.id != oldBest } }
         }
         val during = controller.state.value
@@ -190,7 +185,7 @@ class BackToSourceListTest {
         assertEquals(callsBefore + 1, device.calls)
 
         gate.complete(Unit)
-        awaitState(what = "the finished arrival search") {
+        clock.until(what = "the finished arrival search") {
             controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() }
         }
         val listed = controller.state.value.sources
@@ -200,10 +195,10 @@ class BackToSourceListTest {
         assertNotEquals(oldBest, listed.first { it.label == best.label }.id, "the best row is replaced by its fresh grant")
     }
 
-    @Test fun foundAgainReplacesKeptRowsAndDropsDeadRowsWhenTheSearchFinishes() = flow { controller, device ->
+    @Test fun foundAgainReplacesKeptRowsAndDropsDeadRowsWhenTheSearchFinishes() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
-        val kept = controller.keptAfterClosedPicker(device, rows + dead)
+        controller.playFromPicker(clock, plain)
+        val kept = controller.keptAfterClosedPicker(clock, device, rows + dead)
         assertEquals(setOf(release(cast), release(plain), release(best), release(dead)), kept.map(::release).toSet())
         assertFalse(controller.state.value.sourceListComplete())
 
@@ -216,7 +211,7 @@ class BackToSourceListTest {
             SourcesOutcome(listOf(plain, best, castAgain)).also(publish)
         }
         controller.closePlayer()
-        awaitState(what = "the arrival search replacing rows") {
+        clock.until(what = "the arrival search replacing rows") {
             controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == plain.label && it.id != oldPlain } }
         }
         val during = controller.state.value
@@ -224,7 +219,7 @@ class BackToSourceListTest {
         noDuplicates(during.sources, "during the replacement search")
 
         gate.complete(Unit)
-        awaitState(what = "the finished replacement search") {
+        clock.until(what = "the finished replacement search") {
             controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() }
         }
         val listed = controller.state.value.sources
@@ -234,10 +229,10 @@ class BackToSourceListTest {
         assertTrue(listed.any { it.sameReleaseAs(cast) && it.id != cast.id }, "a kept row found again uses its fresh grant")
     }
 
-    @Test fun aFailedArrivalSearchKeepsAllTheRowsItHad() = flow { controller, device ->
+    @Test fun aFailedArrivalSearchKeepsAllTheRowsItHad() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
-        val kept = controller.keptAfterClosedPicker(device, rows + dead)
+        controller.playFromPicker(clock, plain)
+        val kept = controller.keptAfterClosedPicker(clock, device, rows + dead)
         assertEquals(setOf(release(cast), release(plain), release(best), release(dead)), kept.map(::release).toSet())
 
         val gate = CompletableDeferred<Unit>()
@@ -247,11 +242,11 @@ class BackToSourceListTest {
             throw LocalFailure("Couldn’t load sources.")
         }
         controller.closePlayer()
-        awaitState(what = "the arrival search starting") {
+        clock.until(what = "the arrival search starting") {
             controller.state.value.run { screen == Screen.Sources && findingSources }
         }
         gate.complete(Unit)
-        awaitState(what = "the failed arrival search") {
+        clock.until(what = "the failed arrival search") {
             controller.state.value.run { screen == Screen.Sources && !findingSources && error != null }
         }
         val failed = controller.state.value
@@ -260,15 +255,15 @@ class BackToSourceListTest {
         assertFalse(failed.sourceListComplete())
     }
 
-    @Test fun tryAgainReplacesRowsAndDropsDeadRows() = flow { controller, device ->
+    @Test fun tryAgainReplacesRowsAndDropsDeadRows() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
-        val kept = controller.keptAfterClosedPicker(device, rows + dead)
+        controller.playFromPicker(clock, plain)
+        val kept = controller.keptAfterClosedPicker(clock, device, rows + dead)
         val oldPlain = kept.first { it.label == plain.label }.id
 
         device.onSources = { _, publish -> throw LocalFailure("Couldn’t load sources.") }
         controller.closePlayer()
-        awaitState(what = "the failed arrival search") {
+        clock.until(what = "the failed arrival search") {
             controller.state.value.run { screen == Screen.Sources && !findingSources && error != null }
         }
         assertEquals(setOf(release(cast), release(plain), release(best), release(dead)), controller.state.value.sources.map(::release).toSet())
@@ -281,7 +276,7 @@ class BackToSourceListTest {
         }
         val callsBefore = device.calls
         controller.retrySources()
-        awaitState(what = "Try again replacing rows") {
+        clock.until(what = "Try again replacing rows") {
             controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == plain.label && it.id != oldPlain } }
         }
         val during = controller.state.value
@@ -289,7 +284,7 @@ class BackToSourceListTest {
         noDuplicates(during.sources, "during Try again")
 
         gate.complete(Unit)
-        awaitState(what = "Try again finishing") {
+        clock.until(what = "Try again finishing") {
             controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() }
         }
         val listed = controller.state.value.sources
@@ -298,16 +293,16 @@ class BackToSourceListTest {
         assertEquals(callsBefore + 1, device.calls)
     }
 
-    @Test fun failedRowMarksFollowTheFreshGrant() = flow { controller, device ->
+    @Test fun failedRowMarksFollowTheFreshGrant() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
-        val kept = controller.keptAfterClosedPicker(device, rows)
+        controller.playFromPicker(clock, plain)
+        val kept = controller.keptAfterClosedPicker(clock, device, rows)
         val oldBest = kept.first { it.label == best.label }.id
         controller.updateState { it.copy(failedOpens = listOf(oldBest), openFailure = OpenFailure(oldBest, "Couldn’t open it.")) }
 
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
         controller.chooseAnotherSource()
-        awaitState(what = "the in-player search replacing the failed row") {
+        clock.until(what = "the in-player search replacing the failed row") {
             controller.state.value.run { playerSources && !findingSources && sourceListComplete() && sources.any { it.label == best.label && it.id != oldBest } }
         }
         val listed = controller.state.value
@@ -318,16 +313,16 @@ class BackToSourceListTest {
         assertTrue(newBest in listed.failedSources())
     }
 
-    @Test fun anArrivalSearchDropsDeadRowsButKeepsFailedMarks() = flow { controller, device ->
+    @Test fun anArrivalSearchDropsDeadRowsButKeepsFailedMarks() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
-        val kept = controller.keptAfterClosedPicker(device, rows + dead)
+        controller.playFromPicker(clock, plain)
+        val kept = controller.keptAfterClosedPicker(clock, device, rows + dead)
         val oldBest = kept.first { it.label == best.label }.id
         controller.updateState { it.copy(failedOpens = listOf(oldBest)) }
 
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
         controller.closePlayer()
-        awaitState(what = "the arrival search") {
+        clock.until(what = "the arrival search") {
             controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() && sources.any { it.label == best.label && it.id != oldBest } }
         }
         val listed = controller.state.value
@@ -337,15 +332,15 @@ class BackToSourceListTest {
         assertTrue(listed.sources.none { it.label == dead.label }, "the dead row leaves on arrival")
     }
 
-    @Test fun aPlayingRowFoundAgainIsListedOnceInThePlayerPicker() = flow { controller, device ->
+    @Test fun aPlayingRowFoundAgainIsListedOnceInThePlayerPicker() = flow { controller, device, clock ->
         ApplicationCastHost(controller).playHere(CastTarget(movie, source = cast), positionMillis = 0L)
-        awaitState(what = "the cast source playing here") {
+        clock.until(what = "the cast source playing here") {
             controller.state.value.run { screen == Screen.Player && playback != null && playingSource?.id == cast.id }
         }
-        controller.settleJob()
+        controller.settleJob(clock)
         device.onSources = { _, publish -> SourcesOutcome(listOf(plain, best, castAgain)).also(publish) }
         controller.chooseAnotherSource()
-        awaitState(what = "the in-player search") {
+        clock.until(what = "the in-player search") {
             controller.state.value.run { playerSources && !findingSources && sourceListComplete() && sources.any { it.label == plain.label } }
         }
         val listed = controller.state.value
@@ -362,74 +357,84 @@ class BackToSourceListTest {
             source = SourceCandidate("saved", "addon:saved", "Saved 1080p", quality_height = 1080), addedAtMillis = 1)
         files.write(record.fileName, ByteArray(10))
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
+        val fixture = LocalSetupFixture()
+        val clock = fixture.clock
         val network = MutableStateFlow(DownloadNetwork.Unmetered)
-        val client = HttpClient(MockEngine { respond("{}") })
-        flow(downloads = { fixture ->
-            DownloadEngine(files, client, network, fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
-        }) { controller, device ->
-            try {
-                controller.mutable.value = controller.state.value.copy(
-                    preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
-                controller.bestMatchGraceMillis = 100
-                val discoveryGate = CompletableDeferred<Unit>()
-                device.onSources = { _, publish ->
-                    discoveryGate.await()
-                    SourcesOutcome(rows).also(publish)
-                }
-                controller.playTitle(movie)
-                awaitState(what = "the instant best match copy playing") {
-                    controller.state.value.run { screen == Screen.Player && playback != null && playingSource?.id == "saved" }
-                }
-                assertEquals(Screen.Sources, controller.state.value.playerReturn)
-                assertEquals(listOf("saved"), controller.state.value.sources.map { it.id })
-                assertFalse(controller.state.value.sourceListComplete())
+        val client = clock.server { respond("{}") }
+        val device = Device(fixture)
+        val engine = DownloadEngine(files, client, network, fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
+        val controller = fixture.controller(downloads = engine) { device }
+        controller.local = device
+        controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "owner", localMode = true,
+            detail = DetailSnapshot(movie, episodes = emptyList()), detailReturnScreen = Screen.Home,
+            preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
+        try {
+            controller.mutable.value = controller.state.value.copy(
+                preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
+            controller.bestMatchGraceMillis = 100
+            val discoveryGate = CompletableDeferred<Unit>()
+            device.onSources = { _, publish ->
+                discoveryGate.await()
+                SourcesOutcome(rows).also(publish)
+            }
+            controller.playTitle(movie)
+            clock.until(what = "the instant best match copy playing") {
+                controller.state.value.run { screen == Screen.Player && playback != null && playingSource?.id == "saved" }
+            }
+            assertEquals(Screen.Sources, controller.state.value.playerReturn)
+            assertEquals(listOf("saved"), controller.state.value.sources.map { it.id })
+            assertFalse(controller.state.value.sourceListComplete())
 
-                device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-                val callsBefore = device.calls
-                discoveryGate.complete(Unit)
-                controller.closePlayer()
-                awaitState(what = "the arrival search after the best match copy") {
-                    controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() && sources.any { it.label == best.label } }
-                }
-                val listed = controller.state.value.sources
-                assertEquals(setOf("saved-1080p", release(plain), release(best)), listed.map { if (it.id == "saved") "saved-1080p" else release(it) }.toSet())
-                noDuplicates(listed, "after the best match copy arrival")
-                assertNull(controller.state.value.error)
-                assertEquals(callsBefore + 1, device.calls)
-            } finally { client.close() }
-        }
+            device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
+            val callsBefore = device.calls
+            discoveryGate.complete(Unit)
+            controller.closePlayer()
+            clock.until(what = "the arrival search after the best match copy") {
+                controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() && sources.any { it.label == best.label } }
+            }
+            val listed = controller.state.value.sources
+            assertEquals(setOf("saved-1080p", release(plain), release(best)), listed.map { if (it.id == "saved") "saved-1080p" else release(it) }.toSet())
+            noDuplicates(listed, "after the best match copy arrival")
+            assertNull(controller.state.value.error)
+            assertEquals(callsBefore + 1, device.calls)
+        } finally { client.close(); fixture.close(controller) }
     }
 
     @Test fun offlineKeepsTheKnownRowsAndReportsNoFailure() {
+        val fixture = LocalSetupFixture()
+        val clock = fixture.clock
         val network = MutableStateFlow(DownloadNetwork.None)
-        val client = HttpClient(MockEngine { respond("{}") })
-        flow(downloads = { fixture ->
-            DownloadEngine(MemoryFiles(), client, network, fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
-        }) { controller, device ->
-            try {
-                device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-                controller.playFromPicker(plain)
-                controller.castHere(cast)
-                val callsBefore = device.calls
-                controller.closePlayer()
-                awaitState(what = "the source page after Back") { controller.state.value.screen == Screen.Sources }
-                assertHolds(300.milliseconds, "no offline search") { device.calls == callsBefore }
-                val state = controller.state.value
-                assertEquals(listOf(release(cast)), state.sources.map(::release), "the known rows stay offline")
-                assertNull(state.error, "offline reports no failure")
-                assertFalse(state.findingSources)
-                assertNull(state.playback)
-            } finally { client.close() }
-        }
+        val client = clock.server { respond("{}") }
+        val device = Device(fixture)
+        val engine = DownloadEngine(MemoryFiles(), client, network, fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
+        val controller = fixture.controller(downloads = engine) { device }
+        controller.local = device
+        controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "owner", localMode = true,
+            detail = DetailSnapshot(movie, episodes = emptyList()), detailReturnScreen = Screen.Home,
+            preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
+        try {
+            device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
+            controller.playFromPicker(clock, plain)
+            controller.castHere(clock, cast)
+            val callsBefore = device.calls
+            controller.closePlayer()
+            clock.until(what = "the source page after Back") { controller.state.value.screen == Screen.Sources }
+            clock.holds(300.milliseconds, "no offline search") { device.calls == callsBefore }
+            val state = controller.state.value
+            assertEquals(listOf(release(cast)), state.sources.map(::release), "the known rows stay offline")
+            assertNull(state.error, "offline reports no failure")
+            assertFalse(state.findingSources)
+            assertNull(state.playback)
+        } finally { client.close(); fixture.close(controller) }
     }
 
-    @Test fun aCompleteListOpensWithoutANewSearch() = flow { controller, device ->
+    @Test fun aCompleteListOpensWithoutANewSearch() = flow { controller, device, clock ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
-        controller.playFromPicker(plain)
+        controller.playFromPicker(clock, plain)
         val callsBefore = device.calls
         controller.closePlayer()
-        awaitState(what = "the source page after Back") { controller.state.value.screen == Screen.Sources }
-        assertHolds(300.milliseconds, "no new search for a complete list") { device.calls == callsBefore }
+        clock.until(what = "the source page after Back") { controller.state.value.screen == Screen.Sources }
+        clock.holds(300.milliseconds, "no new search for a complete list") { device.calls == callsBefore }
         assertTrue(controller.state.value.sourceListComplete())
         assertEquals(setOf(release(plain), release(best)), controller.state.value.sources.map(::release).toSet())
         noDuplicates(controller.state.value.sources, "on a complete list")
