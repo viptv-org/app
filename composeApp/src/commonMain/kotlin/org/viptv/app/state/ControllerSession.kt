@@ -7,6 +7,7 @@ import org.viptv.app.connection.*
 fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) = run(quiet = quiet) {
     startupDatabase = localDatabase
     if (offlineAtStart()) {
+        updateServer = savedSession()?.origin
         startOffline()
         return@run
     }
@@ -65,11 +66,14 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
 
 internal class PendingRestore(val remote: RemoteConnection, val result: Deferred<Result<Bootstrap>>)
 
-private fun ApplicationController.pendingRestore(remote: RemoteConnection) = PendingRestore(remote, scope.async {
-    try { Result.success(remote.restoreFromStore()) }
-    catch (error: CancellationException) { throw error }
-    catch (error: Exception) { Result.failure(error) }
-})
+private fun ApplicationController.pendingRestore(remote: RemoteConnection): PendingRestore {
+    updateServer = remote.origin
+    return PendingRestore(remote, scope.async {
+        try { Result.success(remote.restoreFromStore()) }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) { Result.failure(error) }
+    })
+}
 
 // The device refresh can't be cancelled without tearing a token rotation, so start-up stops waiting instead.
 private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection) {
@@ -244,11 +248,13 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
     return true
 }
 
+private suspend fun ApplicationController.savedSession(): SavedRemoteSession? =
+    try { (sessionStore.savedConnection() as? SavedConnection.Remote)?.session }
+    catch (error: CancellationException) { throw error }
+    catch (_: Exception) { null }
+
 internal suspend fun ApplicationController.savedRemote(): RemoteConnection? {
-    val saved = try { (sessionStore.savedConnection() as? SavedConnection.Remote)?.session }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { null }
-    return saved?.let { session -> try { remoteFactory(session.origin, sessionStore) } catch (_: IllegalArgumentException) { null } }
+    return savedSession()?.let { session -> try { remoteFactory(session.origin, sessionStore) } catch (_: IllegalArgumentException) { null } }
 }
 
 private val serverPages = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Search, Screen.Calendar,
@@ -449,6 +455,7 @@ fun ApplicationController.disconnect() {
     val prior=local
     val priorJob = job
     generation++; priorJob?.cancel(); connection = null; local = null
+    updateServer = null
     localPersistenceWarning = null
     signInChallenge = null
     priorRemote?.close()
@@ -488,7 +495,7 @@ fun ApplicationController.signOut() = run {
         cancelDetailSourcePreview()
         cancelDiscoveryMediaTypesRefresh()
         resetLiveRequests()
-        connection = null
+        connection = null; updateServer = null
         device?.close(); local = null
         forgetAllDeviceMemory()
         mutable.value = ApplicationState()

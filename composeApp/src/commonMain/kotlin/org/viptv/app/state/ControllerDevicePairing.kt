@@ -25,6 +25,7 @@ fun ApplicationController.startDevicePairing(origin: String) {
         fun active() = pairingGeneration == generation && mutable.value.screen == Screen.Connect
         try {
             candidate = remoteFactory(origin, sessionStore)
+            updateServer = candidate.origin
             val transport = candidate.devicePairing(::active)
             val challenge = transport.create(pairingCode?.takeIf { it.origin == candidate.origin }?.secret)
             pairingCode = PairingCode(candidate.origin, challenge.secret)

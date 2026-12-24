@@ -37,6 +37,7 @@ import org.viptv.app.state.*
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
 import org.viptv.app.updates.InstallResult
+import org.viptv.app.updates.UpdateFeeds
 import org.viptv.engine.wire.*
 import kotlin.test.*
 
@@ -112,7 +113,7 @@ class ScreenCoverTest {
             clock.server { respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json")) }, browserMode = false)
         val controller = ApplicationController(clock.scope, NoSession).also { it.connection = remote; it.mutable.value = start }
         val updates = FakeUpdatePlatform(feedJson(1301)).apply { verified += 1301 }
-        val updater = AppUpdater(updates, clock.scope) { "https://viptv.example/updates/android/update.json" }
+        val updater = AppUpdater(updates, clock.scope) { UpdateFeeds("https://viptv.example/updates/android/update.json") }
         val keyboard = Keyboard()
         var promptAllowed by mutableStateOf(false)
         lateinit var focus: FocusManager

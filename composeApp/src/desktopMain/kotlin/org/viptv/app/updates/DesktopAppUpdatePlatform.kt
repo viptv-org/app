@@ -6,12 +6,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.refreshLegacyLinuxDesktopEntry
 
-internal data class DesktopBuild(val versionCode: Long, val versionName: String, val feedOverride: String?) {
+internal data class DesktopBuild(val versionCode: Long, val versionName: String, val feedOverride: String?, val feedFallback: String? = null) {
     companion object {
         fun current(): DesktopBuild? {
             val code = System.getProperty("viptv.version.code")?.toLongOrNull() ?: return null
             return DesktopBuild(code, desktopBuildVersionName() ?: code.toString(),
-                System.getProperty("viptv.update.feed")?.takeIf { it.isNotBlank() })
+                System.getProperty("viptv.update.feed"), System.getProperty("viptv.update.fallback"))
         }
     }
 }
@@ -44,6 +44,7 @@ internal class DesktopAppUpdatePlatform(
     override suspend fun download(feed: UpdateFeed, progress: (bytes: Long) -> Unit) = downloads.download(feed, progress)
     override suspend fun hasVerifiedDownload(feed: UpdateFeed) = downloads.hasVerifiedDownload(feed)
     override fun deleteDownloads(keep: UpdateFeed?) = downloads.deleteDownloads(keep)
+    override var savedDownload by downloads::saved
 
     override val relaunchesAfterUpdate get() = install.relaunches
     override fun allows(setting: UpdateSetting) = true
@@ -70,7 +71,7 @@ internal class DesktopAppUpdatePlatform(
     override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) =
         installer.install(downloads.requireVerified(feed), feed, progress, result)
 
-    fun feedUrl(serverOrigin: String?): String? = updateFeedUrl(serverOrigin, build.feedOverride, desktopUpdateFeedPath(install.slug))
+    val buildFeeds = BuildFeeds(build.feedOverride, build.feedFallback?.replace("{slug}", install.slug), desktopUpdateFeedPath(install.slug))
 
     fun started(updater: AppUpdater, rolledBack: String? = System.getenv(ROLLED_BACK_ENV)) {
         val pending = files.pending
@@ -100,7 +101,7 @@ internal fun desktopUpdates(
     scope: CoroutineScope,
     dataDirectory: File,
     host: DesktopUpdateHost,
-    serverOrigin: () -> String?,
+    feeds: (BuildFeeds) -> UpdateFeeds?,
     build: DesktopBuild? = DesktopBuild.current(),
     appPath: String? = System.getProperty("jpackage.app-path"),
 ): DesktopUpdates? {
@@ -110,6 +111,6 @@ internal fun desktopUpdates(
     val context = DesktopInstallContext(JvmDesktopSystem(File(dataDirectory, "update.log")), host, files, scope,
         build.versionCode, build.versionName)
     val platform = DesktopAppUpdatePlatform(build, install, files, desktopInstaller(install, context))
-    val updater = AppUpdater(platform, scope) { platform.feedUrl(serverOrigin()) }
+    val updater = AppUpdater(platform, scope) { feeds(platform.buildFeeds) }
     return DesktopUpdates(updater, platform)
 }
