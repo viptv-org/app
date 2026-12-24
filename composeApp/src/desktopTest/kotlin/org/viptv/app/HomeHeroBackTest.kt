@@ -89,7 +89,7 @@ class HomeHeroBackTest {
         }
         fun frames(count: Int = 6) = repeat(count) { scene.renderFrame(time); time += FRAME_NANOS }
         try {
-            val deadline = System.nanoTime() + WAIT_NANOS
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (shown?.card != featured[1] && System.nanoTime() < deadline) { scene.renderFrame(time); time += STEP_NANOS }
             assertEquals(featured[1], shown?.card, "the pass reaches the second title")
             onHero = false; frames()
@@ -127,23 +127,29 @@ class HomeHeroBackTest {
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
             .filter { text -> featured.any { it.title == text } }.distinct()
 
-        private fun pass() { pumpSceneEvents(); scene.renderSettlingFrame(time, 1, 3); time += STEP_NANOS; Thread.sleep(20) }
+        private inline fun play(done: (Long) -> Boolean) {
+            val from = time
+            val started = System.nanoTime()
+            while (!done(time - from)) {
+                time = from + (System.nanoTime() - started) * SPEED
+                pumpSceneEvents()
+                scene.renderSettlingFrame(time, 1, 3)
+            }
+        }
 
         private fun expect(title: String, what: String) {
             if (shown() != listOf(title)) failures += "$what shows ${shown()}, not $title"
         }
 
         fun showUntil(card: Card) {
-            val deadline = System.nanoTime() + WAIT_NANOS
-            while (shown() != listOf(card.title) && System.nanoTime() < deadline) pass()
+            play { shown() == listOf(card.title) || it > WAIT_TIMEOUT.inWholeNanoseconds * SPEED }
             expect(card.title, "the pass")
         }
 
         fun leaveFor(state: ApplicationState) {
             left = shown().single()
             controller.mutable.value = state
-            val until = System.nanoTime() + AWAY_NANOS
-            while (System.nanoTime() < until) pass()
+            play { it > AWAY_NANOS }
         }
 
         fun returnTo(state: ApplicationState, what: String, title: String = left) {
@@ -162,7 +168,7 @@ class HomeHeroBackTest {
 
     private companion object {
         const val STEP_NANOS = 1_000_000_000L
-        const val WAIT_NANOS = 10_000_000_000L
-        const val AWAY_NANOS = 1_200_000_000L
+        const val AWAY_NANOS = 24_000_000_000L
+        const val SPEED = 20
     }
 }
