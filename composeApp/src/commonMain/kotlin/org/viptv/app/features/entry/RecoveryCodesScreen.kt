@@ -42,7 +42,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
-import org.viptv.app.components.Checkbox
+import org.viptv.app.components.CheckboxRow
 
 internal const val NEW_ACCOUNT_RECOVERY = "You need this code to get back into your account if you forget your password. It's shown only once."
 
@@ -74,8 +74,7 @@ internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String
             }
             rememberRecoveryCodeSave(kit?.codes, server)?.let { saveFile -> SaveRecoveryCodeFile(saveFile) }
             if (kit?.recovered == true) Text("This code is shown only now. VIPTV does not save a copy on this device.", color = Palette.secondary)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(saved, { saved = it }, enabled = !busy)
+            CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy) {
                 Text("I saved my recovery code")
             }
             error?.let { Text(it, color = Palette.danger) }
