@@ -24,6 +24,7 @@ import org.viptv.app.ControllerClock
 import org.viptv.app.EngineRequests
 import org.viptv.app.FakeDownloads
 import org.viptv.app.MemoryDownloadFiles
+import org.viptv.app.connection.DeviceCapability
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
@@ -109,7 +110,7 @@ class DownloadServerTest {
                     if (network.value == DownloadNetwork.None) throw IOException("offline")
                     server.answer(this, request)
                 }, browserMode = false)
-            })
+            }).also { it.capability = { DeviceCapability() } }
 
         fun does(action: ApplicationController.() -> Unit) = clock.act { controller.action() }
         fun signsIn(origin: String) { does { connect(origin, "viewer", "password") }; clock.pass(1.seconds); assertEquals("12", state.selectedProfile) }
