@@ -26,13 +26,15 @@ import org.viptv.app.components.LocalBarsFadeContent
 import org.viptv.app.components.ScrollEdge
 import org.viptv.app.components.ScrollEdgeFade
 import org.viptv.app.components.pageGutter
+import org.viptv.app.components.paneFitsBesideList
+import org.viptv.app.components.textChromeWidth
 
 @Composable
 internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>, enabledAddonIds: Set<String>, busy: Boolean,
     error: String?, sessionNotice: String?, install: (String) -> Unit, toggle: (String, Boolean) -> Unit,
     remove: (String) -> Unit, profiles: () -> Unit, leave: () -> Unit, profile: Profile? = null,
     leaveSettings: () -> Unit = {}, television: Boolean = false, initialSection: String? = null, initialLeave: Boolean = false, account: (@Composable () -> Unit)? = null, sourceIntegrations: (@Composable (androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, Float) -> Unit)? = null, preferences: (@Composable () -> Unit)? = null, gateways: (@Composable (androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, Float) -> Unit)? = null,
-    devices: (@Composable (Boolean, () -> Unit) -> Unit)? = null, addonsRequested: (() -> Unit)? = null,
+    devices: (@Composable (Boolean, (() -> Unit)?) -> Unit)? = null, addonsRequested: (() -> Unit)? = null,
     tvPreferences: TvSettingsPreferences? = null, changeTvPreferences: ((TvSettingsPreferences, String) -> Unit)? = null,
     serverAddress: String? = null,
     tvAccount: TvAccountInfo? = null, accountRequested: (() -> Unit)? = null, adminSettingsRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
@@ -46,7 +48,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     preferencesError: String? = null, retryPreferences: (() -> Unit)? = null,
     sectionPreferences: (@Composable (String, Boolean) -> Unit)? = null,
     installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null,
-    stremioImport: (@Composable (Boolean, () -> Unit, () -> Unit) -> Unit)? = null,
+    stremioImport: (@Composable (Boolean, (() -> Unit)?, () -> Unit) -> Unit)? = null,
     addDevice: (@Composable (Boolean, () -> Unit) -> Unit)? = null,
     page: SettingsPage? = null, pageChanged: ((SettingsPage) -> Unit)? = null,
     returnToPlayer: (() -> Unit)? = null,
@@ -105,6 +107,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     val show: (SettingsPage) -> Unit = pageChanged ?: { localPage = it }
     var leaving by remember { mutableStateOf(initialLeave) }
     val listState = rememberPageListState()
+    val sidebarListState = rememberPageListState()
     var addonsRequestedOnce by remember { mutableStateOf(false) }
     LaunchedEffect(section) { accountAccessRequested?.invoke() }
     LaunchedEffect(Unit) { addonsRequested?.invoke(); addonsRequestedOnce = true }
@@ -119,6 +122,14 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
             desktop -> SettingsLayout.Desktop
             else -> SettingsLayout.Tablet
         }
+        val gutter = if (webAccount) pageGutter(television = false, tablet = false, browser = browser, maxWidth) else 0.dp
+        val listWidth = when {
+            compact -> 0.dp
+            webAccount -> 240.dp + 48.dp
+            else -> textChromeWidth(layout.railMetrics().width)
+        }
+        val onePane = !compact && !paneFitsBesideList(maxWidth - gutter * 2, listWidth)
+        val solo = compact || onePane
         val rows = availableRows(parental != null, stremioImport != null, preferences != null || sectionPreferences != null,
             account != null, devices != null, addDevice != null, information = true,
             householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
@@ -126,9 +137,9 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
             gateways = gateways != null, vodMatches = vodMatches != null,
             watchOnTv = watchOnTv, downloads = downloads != null)
         val root = initialSection.takeIf { returnToPlayer != null }
-        val shown = current.laidOut(compact, root)
+        val shown = current.laidOut(solo, root)
         SideEffect { if (savedPage != shown) show(shown) }
-        val open: (String?) -> Unit = { show(SettingsPage(it).laidOut(compact, root)) }
+        val open: (String?) -> Unit = { show(SettingsPage(it).laidOut(solo, root)) }
         val back: () -> Unit = {
             val parent = shown.parent()
             when {
@@ -137,20 +148,25 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                 else -> show(SettingsPage())
             }
         }
-        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; licenceSection -> SettingsRow.About.key; else -> section }
+        val sidebarSection = if (onePane) "" else when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; licenceSection -> SettingsRow.About.key; else -> section }
         val backLabel = if (returnToPlayer != null && section == root) "Back to player" else null
         val paneStyle = if (!compact && !webAccount) layout.paneStyle() else null
         CompositionLocalProvider(LocalSettingsPaneStyle provides paneStyle) {
-        Row(Modifier.fillMaxSize().then(if (webAccount) Modifier.padding(horizontal = pageGutter(television = false, tablet = false, browser = browser, maxWidth), vertical = 32.dp) else Modifier)) {
+        Row(Modifier.fillMaxSize().then(if (webAccount) Modifier.padding(horizontal = gutter, vertical = 32.dp) else Modifier)) {
             if (webAccount) {
-                AccountSettingsSidebar(sidebarSection, profile, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }); Spacer(Modifier.width(48.dp))
-            } else if (!compact) SettingsSidebar(sidebarSection, profile, layout, settingsSections(rows), local, profiles, { open(it) }, { leaving = true })
-            Box(Modifier.weight(1f, fill = !webAccount).then(if (webAccount) Modifier.widthIn(max = 760.dp) else Modifier)) {
+                if (!onePane || section == null) {
+                    AccountSettingsSidebar(sidebarSection, profile, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }, fullWidth = onePane)
+                }
+                if (!onePane) Spacer(Modifier.width(48.dp))
+            } else if (!compact && (!onePane || section == null)) {
+                SettingsSidebar(sidebarSection, profile, layout, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }, fullWidth = onePane, listState = sidebarListState)
+            }
+            if (!(onePane && section == null)) Box(Modifier.weight(1f, fill = !webAccount || onePane).then(if (webAccount) Modifier.widthIn(max = 760.dp) else Modifier)) {
                 when {
                     compact && section == null -> PhoneSettings(profile, addons.size, local, sessionNotice, profiles,
                         { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState, accountNote = accountNote, display = { open(displaySection) })
                     (section ?: "Add-ons") == "Add-ons" -> AddonSettings(local, addons, enabledAddonIds, busy, error,
-                        sessionNotice, install, toggle, remove, if (compact) back else null,
+                        sessionNotice, install, toggle, remove, if (compact || onePane) back else null,
                         managementAvailable = addonsManageable,
                         profileChangesAvailable = addonsProfileChangesAvailable, inventoryLoaded = addonsLoaded,
                         logos = addonLogos,
@@ -169,47 +185,47 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                         profileId = profile?.id,
                         useDetailsSheet = layout == SettingsLayout.Phone || layout == SettingsLayout.Tablet)
                     section == "Profile" && profileTitles != null -> SettingsDetailContent(compact, profileTitlesBack ?: back) { profileTitles(compact) }
-                    section == "Profile" && profilePage != null -> SettingsDetailContent(compact, back, title = "Profile") { profilePage(layout) }
-                    section == "Parental controls" && parental != null -> SettingsDetailContent(compact, parentalBack ?: back, title = if (parentalBack == null) "Parental controls" else null, content = parental)
-                    section == "Account" && account != null -> SettingsDetailContent(compact, back, title = accountSecurityTitle, content = account)
-                    section == newRecoveryCodeSection && recoveryCode != null -> SettingsDetailContent(compact, recoveryCodeBack ?: back, title = saveRecoveryCodeTitle) { recoveryCode(compact) }
-                    section == "Password" && password != null -> SettingsDetailContent(compact, { open("Account") }, title = "Change password") {
+                    section == "Profile" && profilePage != null -> SettingsDetailContent(compact, back, title = "Profile", backBar = onePane) { profilePage(layout) }
+                    section == "Parental controls" && parental != null -> SettingsDetailContent(compact, parentalBack ?: back, title = if (parentalBack == null) "Parental controls" else null, backBar = onePane && parentalBack == null, content = parental)
+                    section == "Account" && account != null -> SettingsDetailContent(compact, back, title = accountSecurityTitle, backBar = onePane, content = account)
+                    section == newRecoveryCodeSection && recoveryCode != null -> SettingsDetailContent(compact, recoveryCodeBack ?: back, title = saveRecoveryCodeTitle, backBar = onePane) { recoveryCode(compact) }
+                    section == "Password" && password != null -> SettingsDetailContent(compact, { open("Account") }, title = "Change password", backBar = onePane) {
                         password { open("Account") }
                     }
-                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, { open("Account") }, title = passkeysSection) { passkeys(compact) }
-                    section == "Household PIN" && householdPin != null -> SettingsDetailContent(compact, back, title = "Household PIN", content = householdPin)
-                    section == "Delete account" && deleteAccount != null -> SettingsDetailContent(compact, back, title = "Delete account") {
-                        val cancel: () -> Unit = if (compact) back else ({ open("Account") })
+                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, { open("Account") }, title = passkeysSection, backBar = onePane) { passkeys(compact) }
+                    section == "Household PIN" && householdPin != null -> SettingsDetailContent(compact, back, title = "Household PIN", backBar = onePane, content = householdPin)
+                    section == "Delete account" && deleteAccount != null -> SettingsDetailContent(compact, back, title = "Delete account", backBar = onePane) {
+                        val cancel: () -> Unit = if (compact || onePane) back else ({ open("Account") })
                         deleteAccount(cancel)
                     }
-                    section == "Source integrations" && phoneSourceIntegrations != null -> SettingsDetailContent(compact, back, title = "Source integrations") {
+                    section == "Source integrations" && phoneSourceIntegrations != null -> SettingsDetailContent(compact, back, title = "Source integrations", backBar = onePane) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance()) {
                             phoneSourceIntegrations.invoke()
                         }
                     }
-                    section == "VOD matches" && vodMatches != null -> SettingsDetailContent(compact, back, title = "VOD matches") { vodMatches(compact) }
-                    section == "Gateways" && phoneGateways != null -> SettingsDetailContent(compact, back, title = "Playback gateways") {
+                    section == "VOD matches" && vodMatches != null -> SettingsDetailContent(compact, back, title = "VOD matches", backBar = onePane) { vodMatches(compact) }
+                    section == "Gateways" && phoneGateways != null -> SettingsDetailContent(compact, back, title = "Playback gateways", backBar = onePane) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance()) {
                             phoneGateways.invoke()
                         }
                     }
-                    section == "Devices" && devices != null -> devices(compact) { if (compact) back() else open("Account") }
+                    section == "Devices" && devices != null -> devices(compact, if (compact || onePane) back else null)
                     section == stremioImportSection && stremioImport != null -> Box(if (!compact && !webAccount) Modifier.padding(32.dp) else Modifier) {
-                        stremioImport(compact, { if (compact) back() else open("Account") }) { open("Add-ons") }
+                        stremioImport(compact, if (compact || onePane) ({ back() }) else null) { open("Add-ons") }
                     }
-                    section in listOf("Playback", "Subtitles & audio") && (preferences != null || sectionPreferences != null) -> SettingsDetailContent(compact, back, title = requireNotNull(section), backLabel = backLabel) {
+                    section in listOf("Playback", "Subtitles & audio") && (preferences != null || sectionPreferences != null) -> SettingsDetailContent(compact, back, title = requireNotNull(section), backLabel = backLabel, backBar = onePane) {
                         if (sectionPreferences != null) sectionPreferences(requireNotNull(section), compact) else preferences?.invoke()
                     }
-                    section == addDeviceSection && addDevice != null -> SettingsDetailContent(compact, back) { addDevice(compact) { leaving = true } }
-                    section == downloadsSection && downloads != null -> SettingsDetailContent(compact, back, title = downloadsSection) {
+                    section == addDeviceSection && addDevice != null -> SettingsDetailContent(compact, back, backBar = onePane) { addDevice(compact) { leaving = true } }
+                    section == downloadsSection && downloads != null -> SettingsDetailContent(compact, back, title = downloadsSection, backBar = onePane) {
                         org.viptv.app.features.downloads.DownloadSettingsPage(downloads, compact)
                     }
-                    section == displaySection -> SettingsDetailContent(compact, back, title = displaySection) { DisplaySettingsPage(compact) }
-                    section == "Watch on TV" && watchOnTvSettings != null -> SettingsDetailContent(compact, back, title = "Watch on TV") { watchOnTvSettings.invoke(compact, back) }
-                    section in listOf("Help", "About") -> SettingsDetailContent(compact, back, title = if (section == "About") "About VIPTV" else "Help") {
+                    section == displaySection -> SettingsDetailContent(compact, back, title = displaySection, backBar = onePane) { DisplaySettingsPage(compact) }
+                    section == "Watch on TV" && watchOnTvSettings != null -> SettingsDetailContent(compact, back, title = "Watch on TV", backBar = onePane) { watchOnTvSettings.invoke(compact, back) }
+                    section in listOf("Help", "About") -> SettingsDetailContent(compact, back, title = if (section == "About") "About VIPTV" else "Help", backBar = onePane) {
                         SettingsInformation(requireNotNull(section), local, serverAddress, compact, openSection = { open(it) })
                     }
-                    section == licenceSection -> SettingsDetailContent(compact, { open("About") }, title = licenceSection) {
+                    section == licenceSection -> SettingsDetailContent(compact, { open("About") }, title = licenceSection, backBar = onePane) {
                         LicenceListPage(compact) { open("About") }
                     }
                 }
@@ -242,7 +258,8 @@ internal fun SettingsPageHeader(compact: Boolean, back: () -> Unit, title: Strin
 }
 
 @Composable
-private fun SettingsDetailContent(compact: Boolean, back: () -> Unit, title: String? = null, backLabel: String? = null, content: @Composable () -> Unit) {
+private fun SettingsDetailContent(compact: Boolean, back: () -> Unit, title: String? = null, backLabel: String? = null,
+    backBar: Boolean = false, content: @Composable () -> Unit) {
     val scrolled = remember { mutableStateOf(false) }
     val connection = remember {
         object : NestedScrollConnection {
@@ -257,8 +274,10 @@ private fun SettingsDetailContent(compact: Boolean, back: () -> Unit, title: Str
         }
     }
     Column(Modifier.fillMaxSize()) {
-        if (title != null) SettingsPageHeader(compact, back, title, backLabel)
-        else if (compact || backLabel != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = if (compact) 16.dp else 0.dp),
+        if (title != null && compact) SettingsPageHeader(true, back, title, backLabel)
+        else if (title != null && backLabel != null) SettingsPageHeader(false, back, title, backLabel)
+        else if (compact || backLabel != null || backBar) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .padding(horizontal = if (compact) 16.dp else if (backBar) settingsPaneHorizontalPadding(compact) else 0.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BackControl(back, label = backLabel, desktop = !compact)
         }

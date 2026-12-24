@@ -21,8 +21,10 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.ProfileAvatar
 import org.viptv.app.components.textChromeWidth
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
+import androidx.compose.foundation.lazy.LazyListState
 
 // T3Settings (tablet) and D3SetGeneral (desktop) draw different rails: 360 / 40 with 15 labels against 260 / 28 with 14.
 internal data class SettingsRailMetrics(
@@ -44,12 +46,14 @@ internal fun SettingsLayout.railMetrics(): SettingsRailMetrics = when (this) {
 
 @Composable
 internal fun SettingsSidebar(selected: String, profile: Profile?, layout: SettingsLayout, sections: List<SettingsSection>,
-    local: Boolean, profiles: () -> Unit, select: (String) -> Unit, signOut: () -> Unit) {
+    local: Boolean, profiles: () -> Unit, select: (String) -> Unit, signOut: () -> Unit, fullWidth: Boolean = false,
+    listState: LazyListState = rememberPageListState()) {
     val metrics = layout.railMetrics()
-    LazyColumn(Modifier.width(textChromeWidth(metrics.width)).fillMaxHeight().background(Palette.surface)
+    LazyColumn(Modifier.then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.width(textChromeWidth(metrics.width))).fillMaxHeight().background(Palette.surface)
         .drawBehind {
             drawRect(Color.White.copy(alpha = .06f), Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
         },
+        state = listState,
         contentPadding = PaddingValues(horizontal = metrics.horizontal, vertical = metrics.vertical),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
