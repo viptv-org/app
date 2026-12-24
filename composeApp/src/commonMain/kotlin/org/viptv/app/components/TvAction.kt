@@ -46,9 +46,9 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val shape = if (round) CircleShape else RoundedCornerShape(cornerRadius)
-    val light = enabled && focused
-    val fill by animateColorAsState(when { enabled && pressed -> Palette.body; light -> Palette.text; else -> background }, tween(150), label = "TV action fill")
-    val ink by animateColorAsState(if (light || enabled && pressed) Palette.background else Palette.text, tween(150), label = "TV action content")
+    val shown = tvControlAlpha(enabled, focused)
+    val fill by animateColorAsState(when { enabled && pressed -> Palette.body; focused -> Palette.text; else -> background }, tween(150), label = "TV action fill")
+    val ink by animateColorAsState(if (focused || enabled && pressed) Palette.background else Palette.text, tween(150), label = "TV action content")
     val click = if (selected == null) Modifier.pointerClickable(enabled = enabled || keepFocus, interactionSource = interactions, indication = null, onClick = { if (enabled) activate() }, shape = shape)
         else Modifier.pointerSelectable(selected, interactions, null, enabled || keepFocus, Role.Tab, shape) { if (enabled) activate() }
     Row(modifier.then(column.position).focusRequester(target)
@@ -58,8 +58,8 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
         }
         .onFocusLook { if (focused != it) { focused = it; onFocusedChanged?.invoke(it) } }
         // Ring before the clip/layer: inside them the part outside the button bounds is clipped away.
-        .then(if (ring) Modifier.tvFocusOutline(light, cornerRadius, scale) else Modifier)
-        .graphicsLayer { alpha = if (enabled) 1f else .38f; this.shape = shape; shadowElevation = if (light) 24.dp.toPx() * scale else 0f }
+        .then(if (ring) Modifier.tvFocusOutline(focused, cornerRadius, scale, alpha = shown) else Modifier)
+        .graphicsLayer { alpha = shown; this.shape = shape; shadowElevation = if (enabled && focused) 24.dp.toPx() * scale else 0f }
         .clip(shape).background(fill)
         .then(click)
         .then(if (keepFocus && !enabled) Modifier.semantics { disabled() } else Modifier).padding(contentPadding),
