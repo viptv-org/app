@@ -17,7 +17,7 @@ data class DiscoveryControls(val provider_id: String, val media_types: List<Stri
     val discovery: FeatureAvailability, val search: FeatureAvailability,
     val filters: FeatureAvailability, val calendar: FeatureAvailability)
 @Serializable
-data class BrowseQuery(val type: String, val catalog: String? = null, val connection_id: String? = null,
+data class BrowseQuery(val type: String, val catalog: String? = null, val connection_id: String? = null, val addon_id: Long? = null,
     val skip: Int = 0, val search: String? = null, val genre: String? = null, val extras: Map<String, String> = emptyMap(),
     val values: List<QueryValue> = emptyList(), val cursor: String? = null)
 
@@ -29,7 +29,7 @@ internal suspend fun RemoteConnection.browse(query: BrowseQuery, controls: Disco
     query.catalog?.let { params["catalog"] = it }
     query.search?.let { params["search"] = it }
     query.genre?.let { params["genre"] = it }
-    controls?.selectedCatalog(query)?.addon_id?.let { params["addon_id"] = it.toString() }
+    (query.addon_id ?: controls?.selectedCatalog(query)?.addon_id)?.let { params["addon_id"] = it.toString() }
     if (query.extras.isNotEmpty()) params["extras"] = Json.encodeToString(query.extras)
     if (query.values.isNotEmpty()) params["values"] = Json.encodeToString(query.values)
     val element = call("/api/discover?" + params.entries.joinToString("&") { "${it.key}=${it.value.encodeURLParameter()}" })
@@ -40,7 +40,7 @@ internal data class HomeRowPageQuery(val type: String, val catalog: String, val 
     val addonId: Long?, val values: List<QueryValue>) {
     // The local engine rejects catalog values without the connection they belong to.
     fun browseQuery(skip: Int): BrowseQuery = BrowseQuery(type = type, catalog = catalog, connection_id = connectionId,
-        skip = skip, values = values.takeIf { connectionId != null }.orEmpty())
+        addon_id = addonId, skip = skip, values = values.takeIf { connectionId != null || addonId != null }.orEmpty())
 }
 
 private val rowIdentityKeys = setOf("type", "catalog", "connection_id", "addon_id")

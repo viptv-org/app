@@ -120,13 +120,8 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     if (offlineStart) return
     val skip = restore != null && screen in restoredListScreens
     if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) {
-        val query = browse ?: BrowseQuery(when (screen) {
-                Screen.Series -> "series"
-                Screen.Anime -> "anime"
-                Screen.Movies -> "movie"
-                else -> mutable.value.defaultDiscoverType()
-            })
-        run(pending = { if (browse != null && browse != it.browseQuery) it.awaitingBrowse() else it.awaitingBrowseTab(screen, query.type) }) { loadBrowse(query) }
+        val query = browse ?: BrowseQuery(screen.browseType ?: mutable.value.defaultDiscoverType())
+        run(pending = { if (browse != null) it.awaitingList(screen, browse) else it.awaitingBrowseTab(screen, query) }) { loadBrowse(query) }
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()

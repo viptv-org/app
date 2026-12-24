@@ -34,7 +34,7 @@ fun ApplicationController.refresh() = run {
     }
 }
 
-private const val HOME_ROW_LIMIT = 240
+private const val HOME_ROW_LIMIT = 60
 
 fun ApplicationController.homeRowPage(rowId: String) {
     val home = mutable.value.home ?: return
@@ -69,11 +69,15 @@ fun ApplicationController.homeRowPage(rowId: String) {
             if (!current()) return@launch
             val loaded = mutable.value.home ?: return@launch
             val target = loaded.rows.find { it.id == rowId } ?: return@launch
-            val merged = (target.cards + page.cards).distinctBy(::cardLookupKey).take(HOME_ROW_LIMIT)
-            val next = if (merged.size > target.cards.size) advancedCursor(page.next_cursor, cursor) else null
+            val known = (target.cards + page.cards).distinctBy(::cardLookupKey)
+            val merged = known.take(HOME_ROW_LIMIT)
+            val more = known.size > target.cards.size && known.size < HOME_ROW_LIMIT
+            val next = if (more) advancedCursor(page.next_cursor, cursor) else null
+            val whole = page.next_cursor == null && known.size == merged.size
             updateState { state ->
                 val home = state.home?.takeIf { state.listingRules == rules } ?: return@updateState state
-                state.copy(home = home.copy(rows = home.rows.map { row ->
+                state.copy(wholeLists = if (whole) state.wholeLists + listOfNotNull(target.browse) else state.wholeLists,
+                    home = home.copy(rows = home.rows.map { row ->
                     if (row.id == rowId) row.copy(cards = merged, next_cursor = next,
                         state = if (merged.isEmpty()) RowState.EMPTY else RowState.READY) else row }))
             }

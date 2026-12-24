@@ -48,7 +48,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     if (!append) rememberNavigation(query)
     val rules = mutable.value.listingRules
     val profile = requireNotNull(mutable.value.selectedProfile)
-    val controls = if (!mutable.value.outdated(mutable.value.screen) && mutable.value.browseQuery.type.equals(query.type, ignoreCase = true) && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
+    val controls = mutable.value.let { state -> state.browseControls.takeIf { !state.outdated(state.screen) && state.sharesControls(query) } }
     // Fast 1-RTT API v4 Browse path: fetches controls (if ETag missed) + first page in ONE request!
     val remote = connection
     if (local == null && remote != null && remote.v4Supported && !append && controls == null && query.search == null) {
@@ -63,7 +63,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
                     error = ServerMessages.human(scoped.discovery.message, "Configure a browsing integration for this profile.")) }
                 return
             }
-            val selected = query.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
+            val selected = query.resolved(scoped)
             if (selected != query) rememberNavigation(selected)
             updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
                 browseCards = unified.page.cards.distinctBy(::cardLookupKey), browseNext = unified.page.next_cursor,
@@ -95,7 +95,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     val scopedQuery: BrowseQuery = if (priorTimeframe != null && timeframe != null && timeframe.choices.none { it.value == priorTimeframe })
         resolvedQuery.copy(extras = resolvedQuery.extras - "timeframe" + listOfNotNull(timeframe.choices.firstOrNull()?.let { "timeframe" to it.value }).toMap())
     else resolvedQuery
-    val selected = scopedQuery.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
+    val selected = scopedQuery.resolved(scoped)
     if (!append && selected != query) rememberNavigation(selected)
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
         browseCards = if (append || inPlace) next.browseCards else emptyList(), browseNext = if (append || inPlace) next.browseNext else null,

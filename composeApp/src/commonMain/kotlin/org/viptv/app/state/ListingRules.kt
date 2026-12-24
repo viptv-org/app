@@ -35,7 +35,7 @@ private fun ApplicationState.underNewRules(): ApplicationState {
     val titleOpen = screen in DETAIL_SCREENS || screen == Screen.Player || settingsReturnsToPlayer
     return (LISTS - shown).fold(this) { state, list -> state.withoutRows(list) }.copy(
         listingRules = listingRules + 1, library = emptyList(), trendingSearches = emptyList(),
-        homeRowBusy = emptySet(), homeRowErrors = emptyMap(),
+        homeRowBusy = emptySet(), homeRowErrors = emptyMap(), wholeLists = emptySet(),
         detail = detail.takeIf { titleOpen }, detailShell = detailShell && titleOpen,
         detailHistory = detailHistory.map { it.copy(detail = DetailSnapshot(item = it.detail.item, episodes = emptyList()), shell = true) })
 }

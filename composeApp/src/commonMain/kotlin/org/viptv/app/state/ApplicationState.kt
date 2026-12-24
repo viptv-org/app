@@ -3,6 +3,7 @@ package org.viptv.app.state
 import org.viptv.app.components.NextEpisodes
 import org.viptv.app.connection.*
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.engine.wire.HomeBrowseAction
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.AddonFailure
 import org.viptv.engine.wire.Card
@@ -85,6 +86,7 @@ data class ApplicationState(
     val summaryCards: Map<String, Card> = emptyMap(),
     val homeRowBusy: Set<String> = emptySet(),
     val homeRowErrors: Map<String, String> = emptyMap(),
+    val wholeLists: Set<HomeBrowseAction> = emptySet(),
     val continueWatching: ContinueWatchingList? = null,
     // The page's own first load; an unrelated action's failure stays in `error` and never becomes this page state.
     val continueWatchingError: String? = null,
@@ -272,6 +274,14 @@ internal val ApplicationState.availableDiscoveryTypes: List<String>
         discoveryMediaTypes?.forEach(::add)
         home?.rows.orEmpty().forEach { row -> row.pageQuery()?.type?.let(::add) }
         return result
+    }
+
+internal val Screen.browseType: String?
+    get() = when (this) {
+        Screen.Movies -> "movie"
+        Screen.Series -> "series"
+        Screen.Anime -> "anime"
+        else -> null
     }
 
 internal fun ApplicationState.defaultDiscoverType(): String =

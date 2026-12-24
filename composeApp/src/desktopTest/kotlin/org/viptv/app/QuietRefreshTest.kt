@@ -479,6 +479,10 @@ class QuietRefreshTest {
         assertEquals(listOf("c0", "c1", "c2", "c3", "c4", "c5", "c6"), top.cards.map { it.identity.id })
         assertEquals("6", top.next_cursor)
         assertEquals(listOf("new"), merged.rows.first().cards.map { it.identity.id }, "Continue Watching takes the fresh row")
+        val full = paged.copy(rows = paged.rows.map { if (it.id == "top") it.copy(cards = (1..60).map { n -> card("c$n") }, next_cursor = null) else it })
+        val kept = requireNotNull(mergeHome(full, fresh, keepLoaded = true)).rows.single { it.id == "top" }
+        assertEquals(listOf("c0") + (1..60).map { "c$it" }, kept.cards.map { it.identity.id }, "no shown title leaves a full row")
+        assertNull(kept.next_cursor)
         val unpaged = requireNotNull(mergeHome(shown, fresh, keepLoaded = true))
         assertEquals(fresh.rows, unpaged.rows)
         val otherProfile = fresh.copy(scope = fresh.scope.copy(profile_id = "13"))

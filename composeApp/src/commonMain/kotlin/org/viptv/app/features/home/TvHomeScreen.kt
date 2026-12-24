@@ -80,6 +80,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     val visibleRows = remember(home?.rows) {
         home?.rows.orEmpty().filter { it.state == RowState.PENDING || (it.state == RowState.READY && it.cards.isNotEmpty()) }
     }
+    val restoreShelf = remember(home?.scope?.profile_id) { restoreBrowsing && visibleRows.isNotEmpty() }
     // Row fades read browsing/activeRow here: inside the LazyColumn item scope they recompose every visible shelf per focus move.
     val rowAlphas = remember(visibleRows) { mutableMapOf<String, androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>() }
     val rowFade = motionSpec<Float>(tween(200))
@@ -102,8 +103,8 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         while (!runCatching { requester.requestFocus() }.getOrDefault(false)) withFrameNanos { }
         true
     } ?: false
-    LaunchedEffect(restoreBrowsing) {
-        if (restoreBrowsing && visibleRows.isNotEmpty()) {
+    LaunchedEffect(restoreShelf) {
+        if (restoreShelf) {
             val target = activeRowId?.let { id -> visibleRows.indexOfFirst { it.id == id } }
                 ?.takeIf { it >= 0 } ?: activeRow.coerceIn(visibleRows.indices)
             activeRow = target
@@ -119,7 +120,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         sectionScroll.focus(index)
     }
     LaunchedEffect(home?.scope?.profile_id, visibleRows.getOrNull(firstReadyRow)?.id, featured.isEmpty(), error) {
-        if (!initialShelfFocusClaimed && featured.isEmpty() && home?.complete == true && error == null && firstReadyRow >= 0) {
+        if (!restoreShelf && !initialShelfFocusClaimed && featured.isEmpty() && home?.complete == true && error == null && firstReadyRow >= 0) {
             rows.requestScrollToItem(firstReadyRow)
             initialShelfFocusClaimed = focusWhenPlaced(firstCard) { firstReadyAttached }
         }

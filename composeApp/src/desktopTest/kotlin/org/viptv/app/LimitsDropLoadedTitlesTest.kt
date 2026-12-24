@@ -248,6 +248,20 @@ class LimitsDropLoadedTitlesTest {
         }
     }
 
+    @Test fun aRowWhoseListGrowsUnderTheNewLimitOffersTheRestAgain() {
+        for (v4 in listOf(false, true)) viewer(v4 = v4) {
+            fun seeAll() = state.rowSeeAll(state.home!!.rows.single { it.id == "top" })
+            loadsTheHomeRowsSecondPage()
+            assertNull(seeAll(), "v4=$v4: the row holds its whole list")
+            server.revisions = base + ("policy" to "moved")
+            server.home = home(7, cards("kids", "teen")); server.page = (1..70).map { card("more$it") }
+            checks()
+            does { homeRowPage("top") }
+            assertEquals(60, controller.top()?.size, "v4=$v4")
+            assertNotNull(seeAll(), "v4=$v4: the row stops short of the longer list")
+        }
+    }
+
     @Test fun theListOnScreenReadsItsTitlesAgainInPlace() {
         for (list in lists) viewer {
             opens(list)
