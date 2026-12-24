@@ -43,16 +43,19 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.Choice
 import org.viptv.engine.wire.ControlKind
+import org.viptv.engine.wire.HomeBrowseAction
+import org.viptv.engine.wire.HomeBrowseTarget
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.QueryControl
+import org.viptv.engine.wire.QueryValue
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-internal class RetryServer(private val catalogs: List<String> = listOf("popular")) {
+internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     val asked = EngineRequests<String>()
     var failing: (asked: String) -> Boolean = { false }
     var hold: CompletableDeferred<Unit>? = null
@@ -66,13 +69,16 @@ internal class RetryServer(private val catalogs: List<String> = listOf("popular"
 
     fun title(type: String) = "${names.getValue(type)} 1"
 
-    fun home() = HomeSnapshot(Scope("viptv:remote", "account", "1", 1), 1, rows = listOf(HomeRow(id = "addon:7:movie:popular",
-        title = "Popular", provider_id = "addon:7", state = RowState.READY, cards = List(12) { card("movie", it) })), complete = true, featured = emptyList())
+    fun home() = HomeSnapshot(Scope("viptv:remote", "account", "1", 1), 1, rows = addons.map { addon ->
+        HomeRow(id = "addon:$addon:movie:popular", title = "Popular", provider_id = "addon:$addon", state = RowState.READY, next_cursor = "12",
+            browse = HomeBrowseAction(HomeBrowseTarget.DISCOVER, mapOf("type" to "movie", "catalog" to "popular", "addon_id" to "$addon").map { (id, value) -> QueryValue(id, listOf(value)) }),
+            cards = List(12) { card("movie", it) })
+    }, complete = true, featured = emptyList())
 
     private fun controls(type: String) = FeatureAvailability("Available").let { available ->
-        DiscoveryControls("stremio", names.keys.toList(), emptyList(), catalogs.map { catalog ->
-            DiscoveryCatalog(catalog, catalog.replaceFirstChar(Char::uppercase), type, "addon:7", 7L,
-                listOf(QueryControl("genre", "Genre", ControlKind.SINGLECHOICE, false, listOf("Comedy", "Drama").map { Choice(it, it) })), "Fixture add-on")
+        DiscoveryControls("stremio", names.keys.toList(), emptyList(), addons.map { addon ->
+            DiscoveryCatalog("popular", "Popular", type, "addon:$addon", addon,
+                listOf(QueryControl("genre", "Genre", ControlKind.SINGLECHOICE, false, listOf("Comedy", "Drama").map { Choice(it, it) })), "Add-on $addon")
         }, discovery = FeatureAvailability(discovery, "Browsing is not set up yet.".takeIf { discovery != "Available" }),
             search = available, filters = available, calendar = available)
     }

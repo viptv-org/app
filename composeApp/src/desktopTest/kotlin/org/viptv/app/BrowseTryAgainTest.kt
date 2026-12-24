@@ -7,6 +7,9 @@ import org.viptv.app.state.Screen
 import org.viptv.app.state.applyBrowse
 import org.viptv.app.state.browseFilter
 import org.viptv.app.state.navigate
+import org.viptv.app.state.navigateBack
+import org.viptv.app.state.retryBrowse
+import org.viptv.app.state.rowSeeAll
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -104,6 +107,43 @@ class BrowseTryAgainTest {
         assertTrue(asked.isNotEmpty() && asked.all { it.contains("genre=Comedy") }, "asked $asked")
         showing("movie")
         assertEquals("Comedy", state.browseQuery.genre)
+    }
+
+    private fun RetryApp.seeAll(addon: Long) {
+        val list = checkNotNull(state.rowSeeAll(state.home!!.rows.single { it.provider_id == "addon:$addon" }))
+        controller.navigate(list.screen, browse = list.browse)
+    }
+
+    @Test fun aListOpenedFromAHomeRowReadsThatListAgain() {
+        for (v4 in listOf(false, true)) for (paths in listOf(lists, everything)) everywhere(server = { RetryServer(addons = listOf(7L, 9L)) }, v4 = v4) {
+            fail(paths) { seeAll(9L) }
+            val asked = askedBy {
+                held {
+                    press(times = 2) { clock.settle() }
+                    frames()
+                    assertNull(retry(), "Try again is still there in the first frame")
+                }
+            }
+            val pages = asked.filter { it.contains("/browse?") || it.startsWith("GET /api/discover?") }
+            assertEquals(1, pages.size, "asked $asked")
+            assertTrue(pages.single().contains("addon_id=9") && pages.single().contains("catalog=popular"), "asked $asked")
+            showing("movie")
+            assertEquals(9L, state.browseQuery.addon_id)
+        }
+    }
+
+    @Test fun aListLeftWithBackIsNotTheOneReadAgain() = everywhere(server = { RetryServer(addons = listOf(7L, 9L)) }) {
+        seeAll(7L)
+        showing("movie")
+        controller.navigate(Screen.Home)
+        seeAll(9L)
+        showing("movie")
+        controller.navigateBack()
+        controller.navigateBack()
+        clock.settle()
+        assertEquals(7L, state.browseQuery.addon_id)
+        val asked = askedBy { controller.retryBrowse() }
+        assertTrue(asked.isNotEmpty() && asked.all { it.contains("addon_id=7") }, "asked $asked")
     }
 
     @Test fun goingBackToTheListTheFailedPageStillNamesReadsIt() = everywhere {
