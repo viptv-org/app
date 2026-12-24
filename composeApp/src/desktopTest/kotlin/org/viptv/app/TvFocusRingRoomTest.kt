@@ -52,6 +52,7 @@ import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.TvVodMatchesSettings
 import org.viptv.app.state.LiveOrganizeState
+import org.viptv.app.state.RowSeeAll
 import org.viptv.app.state.Screen
 import org.viptv.app.state.VodMatchProvider
 import org.viptv.app.state.VodMatchesState
@@ -87,10 +88,10 @@ class TvFocusRingRoomTest {
         show.copy(title = "Part $number", identity = MediaIdentity("episode-$number", "series", emptyList(), EpisodeCoordinates("aired", 1, number.toLong())))
     }
 
-    private fun home(id: String, heading: String, count: Int): @Composable () -> Unit = {
+    private fun home(id: String, heading: String, count: Int, seeAll: RowSeeAll? = null): @Composable () -> Unit = {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
             TvHomeShelf(HomeRow(id = id, title = heading, provider_id = "fixture", state = RowState.READY, cards = cards(count)), .5f,
-                remember { FocusRequester() }, up = {}, focus = {}, open = {}, modifier = Modifier.padding(bottom = 24.dp))
+                remember { FocusRequester() }, up = {}, focus = {}, open = {}, modifier = Modifier.padding(bottom = 24.dp), seeAllFor = { seeAll })
         }
     }
 
@@ -100,10 +101,14 @@ class TvFocusRingRoomTest {
     }
 
     private fun mediaRows(count: Int): List<Case> {
-        fun end(first: Float, width: Float, gap: Float) = minOf(1920f, first + width * count + gap * (count - 1))
+        fun end(first: Float, width: Float, gap: Float, stops: Int = count) = minOf(1920f, first + width * stops + gap * (stops - 1))
         return listOf(
             Case("continue-watching", title(1), Art.Wide, 96f, end(96f, 422f, 20f), content = home("continue", "Continue Watching", count)),
             Case("my-list-row", title(1), Art.Portrait, 96f, end(96f, 255f, 16f), content = home("my-list", "My List", count)),
+            Case("continue-watching-see-all", title(1), Art.Wide, 96f, end(96f, 422f, 20f, count + 1),
+                content = home("continue", "Continue Watching", count, RowSeeAll(Screen.ContinueWatching, "Continue Watching", "Everything in progress"))),
+            Case("catalog-row-see-all", title(1), Art.Portrait, 96f, end(96f, 255f, 16f, count + 1),
+                content = home("popular", "Popular Movies", count, RowSeeAll(Screen.Movies, "Popular Movies", "Browse and filter"))),
             Case("related", title(1), Art.Portrait, 96f, end(96f, 232f, 16f)) {
                 TvRecommendationShelf(show, cards(count), .5f, open = {}, focused = {})
             },
