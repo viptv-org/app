@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,18 +75,20 @@ internal fun Modifier.pageAnchor(restore: PageRestoreState, key: String, index: 
 
 @Composable
 internal fun PageRestore(grid: LazyGridState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
-    RestorePage(grid, { grid.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, grid::landOnItem)
+    RestorePage(grid, { grid.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, grid::landOnItem,
+        { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 && grid.layoutInfo.totalItemsCount == 0 })
 }
 
 @Composable
 internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
-    RestorePage(list, { list.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, list::landOnItem)
+    RestorePage(list, { list.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, list::landOnItem,
+        { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 && list.layoutInfo.totalItemsCount == 0 })
 }
 
 // Runs once per visit: the page leaves composition on the way to Details.
 @Composable
 private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore: PageRestoreState, claimOnEntry: Boolean, stayOnNav: Boolean,
-    target: () -> Int?, land: (Int) -> Unit) {
+    target: () -> Int?, land: (Int) -> Unit, unplaced: () -> Boolean) {
     val latest = rememberUpdatedState(target)
     val input = LocalInputModeManager.current
     val tab = LocalTvTabFocus.current
@@ -94,6 +97,11 @@ private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore
         CompletableDeferred<Boolean>().also { if (tab != null && !stayOnNav && restore.lastKey != null) tab.restoring = it }
     }
     val restoring = remember(restore) { claimOnEntry || restore.lastKey != null }
+    val composed = rememberSaveable { mutableStateOf(false) }
+    val fresh = !composed.value
+    SideEffect { composed.value = true }
+    // A row first composed below a landed page has no position of its own yet; land it before its first layout or its first frame shows the start.
+    if (restoring && fresh) Snapshot.withoutReadObservation { if (unplaced()) target() else null }?.let(land)
     val scope = rememberCoroutineScope()
     val placing = remember(restore) { mutableStateOf<Job?>(null) }
     DisposableEffect(restore) {
