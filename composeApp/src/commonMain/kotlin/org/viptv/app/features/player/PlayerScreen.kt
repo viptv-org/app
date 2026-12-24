@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.ProfilePreferences
 import com.composables.icons.lucide.*
@@ -653,7 +654,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
                 .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
-                .then(if (desktopShortcuts) Modifier.focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.focusable() else Modifier)
+                .then(if (desktopShortcuts) Modifier.focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.getsFocusBack().focusable() else Modifier)
                 .then(if (pointerHover) Modifier.pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.BrandMark
+import org.viptv.app.components.CoversScreen
 import org.viptv.app.components.DockEdge
 import org.viptv.app.components.NoticeGutter
 import org.viptv.app.components.NoticeLayer
@@ -42,6 +43,7 @@ fun AppUpdating(updater: AppUpdater, television: Boolean, chrome: @Composable ()
     val state by updater.state.collectAsState()
     val status = state.status
     if (!showUpdatingScreen(status)) return
+    CoversScreen()
     ViptvTheme(television) {
         Column(Modifier.fillMaxSize()) {
             chrome()

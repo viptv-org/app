@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.viptv.app.components.LocalBottomClearance
-import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.components.ScrollAwayHeader
 import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.PageRestore
@@ -53,9 +52,8 @@ import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
-import org.viptv.app.features.home.CarouselArrow
+import org.viptv.app.features.home.CarouselArrows
 import org.viptv.app.features.home.MediaCard
-import org.viptv.app.features.home.carouselPageTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.IntegrationConnection
@@ -193,7 +191,6 @@ private fun SearchCarouselRow(group: SearchGroup, term: String, phone: Boolean, 
     }
     val row = rememberPageListState()
     val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReducedMotion.current
     val cardWidth = if (phone) 112 else if (tablet) 164 else 176
     val cardGap = if (phone) 12.dp else 14.dp
     PageRestore(row, restore, target = { anchoredRow.takeIf { it >= 0 } })
@@ -207,20 +204,7 @@ private fun SearchCarouselRow(group: SearchGroup, term: String, phone: Boolean, 
                 letterSpacing = (if (tablet) -0.2f else -0.18f).sp,
                 fontWeight = FontWeight.SemiBold)
             if (!phone && group.cards.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CarouselArrow(false, row.canScrollBackward) {
-                        scope.launch {
-                            val target = carouselPageTarget(row.layoutInfo, forward = false)
-                            if (reduceMotion) row.scrollToItem(target) else row.animateScrollToItem(target)
-                        }
-                    }
-                    CarouselArrow(true, row.canScrollForward) {
-                        scope.launch {
-                            val target = carouselPageTarget(row.layoutInfo, forward = true)
-                            if (reduceMotion) row.scrollToItem(target) else row.animateScrollToItem(target)
-                        }
-                    }
-                }
+                CarouselArrows(row)
             }
         }
         group.message?.let { message ->

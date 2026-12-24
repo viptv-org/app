@@ -47,6 +47,7 @@ import org.viptv.app.components.PopoverMenu
 import org.viptv.app.components.PopoverMenuDivider
 import org.viptv.app.components.PopoverMenuItem
 import org.viptv.app.components.claim
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.tvHold
 import org.viptv.app.state.liveFavoriteTarget
 import org.viptv.app.theme.Palette
@@ -106,7 +107,7 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
     Box(modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused }.background(if (video == null) Color.Black else Color.Transparent)
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = resume, shape = shape)
         .onPreviewKeyEvent { event -> if (event.key in TvGuideOk) { if (event.type == KeyEventType.KeyDown) resume(); true } else false }
-        .focusable()) {
+        .getsFocusBack().focusable()) {
         video?.invoke(Modifier.fillMaxSize())
         val type = LocalLiveGuideType.current
         val tv = type == LiveGuideType.Tv
@@ -208,7 +209,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                 okPressed = false
                 rows.getOrNull(state.row(rows))?.let { menuChannel = it }
             }
-            .onPreviewKeyEvent(::handle).focusable()
+            .onPreviewKeyEvent(::handle).getsFocusBack().focusable()
             .semantics { onClick { if (rows.isEmpty()) false else { activate(rows[row], if (state.focus.channel) null else state.focus.cell(liveGridBlocks(rows[row].programs, 0, limit))?.block); true } }
                 contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.name,
                 (target.block as? LiveGridProgramme)?.program?.title ?: if (target.block != null) "Live" else null).joinToString(", ") } ?: "Guide" }) {
