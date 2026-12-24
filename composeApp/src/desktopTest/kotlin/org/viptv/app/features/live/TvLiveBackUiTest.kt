@@ -24,11 +24,14 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.FRAME_NANOS
 import org.viptv.app.Surfaces
 import org.viptv.app.UiThreadRule
+import org.viptv.app.renderFrame
+import org.viptv.app.uiScene
 import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.TvNavigation
 import org.viptv.app.components.TvTabFocus
@@ -62,7 +65,7 @@ class TvLiveBackUiTest {
         private var frame = 0L
         private val tabs = TvTabFocus()
         private lateinit var focus: FocusManager
-        private val scene = Surfaces.tv.scene(deterministicImages) {
+        private val scene = uiScene(Surfaces.tv.width, Surfaces.tv.height, Density(Surfaces.tv.density)) {
             Surfaces.tv.Themed {
                 focus = LocalFocusManager.current
                 val routes = rememberSaveableStateHolder()
@@ -83,7 +86,7 @@ class TvLiveBackUiTest {
 
         init { frames(40) }
 
-        fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
+        fun frames(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
         private fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.filter { it.layoutInfo.isPlaced }
         private fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")

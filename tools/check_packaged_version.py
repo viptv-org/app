@@ -10,12 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 INSTALLERS = {'.deb': 'viptv-experiment_0.1.{}_amd64.deb', '.msi': 'VIPTV-0.1.{}.msi', '.dmg': 'VIPTV-1.0.{}.dmg'}
 
 
-def commit(root):
+def commit(root, ref='HEAD'):
     def git(*arguments):
         return subprocess.check_output(['git', *arguments], cwd=root, text=True).strip()
     if git('rev-parse', '--is-shallow-repository') != 'false':
         raise ValueError('The checkout is shallow, so its commit count is not the version: set fetch-depth: 0 on actions/checkout')
-    return int(git('rev-list', '--count', 'HEAD')), git('rev-parse', '--short=7', 'HEAD')
+    return int(git('rev-list', '--count', ref)), git('rev-parse', '--short=7', f'{ref}^{{commit}}')
 
 
 def only(paths, what):

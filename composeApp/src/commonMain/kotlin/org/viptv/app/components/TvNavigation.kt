@@ -56,17 +56,20 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
         val tabFocus = LocalTvTabFocus.current
         val initial = tabFocus?.tab ?: remember { FocusRequester() }
         val onARail = destinations.any { it.screen == selected }
+        val corner = LocalTvCorner.current
         Box(Modifier.fillMaxWidth().height(132.dp * scale).background(Scrim.tvTopBar))
         // Up from the page lands on the selected rail: Compose's 2D search would pick the left-most icon instead.
         Box(Modifier.fillMaxWidth().heightIn(min = 132.dp * scale).focusProperties {
             onEnter = {
                 when (requestedFocusDirection) {
                     FocusDirection.Right -> cancelFocusChange()
-                    FocusDirection.Up -> if (onARail) initial.requestPlacedFocus()
+                    FocusDirection.Up -> if (corner?.enter() != true && onARail) initial.requestPlacedFocus()
                     else -> Unit
                 }
             }
-        }.focusGroup()) {
+            onExit = { if (requestedFocusDirection == FocusDirection.Down) corner?.enter() }
+        }.onFocusChanged { tabFocus?.headerFocused = it.hasFocus }.focusGroup()) {
+        DisposableEffect(tabFocus) { onDispose { tabFocus?.headerFocused = false } }
         LaunchedEffect(selected) {
             val restoring = tabFocus?.restoring?.also { tabFocus.restoring = null }
             if (selected in listOf(Screen.Movies, Screen.Series, Screen.Anime, Screen.Live, Screen.Calendar, Screen.Library, Screen.History) &&

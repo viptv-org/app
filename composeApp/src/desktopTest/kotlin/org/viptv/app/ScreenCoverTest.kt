@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.Rule
 import org.viptv.app.cast.*
 import org.viptv.app.connection.*
+import org.viptv.app.crash.CrashReport
 import org.viptv.app.features.remote.VizioRemoteEngine
 import org.viptv.app.features.settings.DeviceRecordStore
 import org.viptv.app.features.settings.LocalWatchOnTv
@@ -232,6 +233,7 @@ class ScreenCoverTest {
         walk(Key.DirectionDown, "Fixture Film 11")
         press(Key.DirectionRight)
     }
+    private val homeCardWithACrashCard = Start(homeCard.name, tvHome.copy(pendingCrashReport = CrashReport()), homeCard.reach)
     private val topBarTab = Start("Movies", tvHome) {
         until("Home") { "Row 1" in texts() }
         walk(Key.DirectionUp, "Home")
@@ -370,6 +372,22 @@ class ScreenCoverTest {
     }
 
     @Test fun theRemoteIsBackOnAHomeCardAfterTheUpdatingScreen() = backOnItsControl(homeCard)
+
+    @Test fun theRemoteIsBackOnAHomeCardAfterTheUpdatingScreenWithACrashCardUp() = backOnItsControl(homeCardWithACrashCard)
+
+    @Test fun aCrashCardBehindTheUpdatingScreenIsOutOfReach() = tvRemote(homeCardWithACrashCard) {
+        updates.installGate = CompletableDeferred()
+        promptAllowed = true
+        until("the update prompt") { holds("Install") }
+        press(Key.Enter)
+        until("the Updating screen") { updatingShown }
+        settle()
+        for (key in listOf(null, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.Enter)) {
+            if (key != null) press(key)
+            assertFalse(holds("Send report"), "$key behind the Updating screen: ${holdingFocus()}")
+        }
+        assertNotNull(controller.state.value.pendingCrashReport, "OK on the Updating screen answers no crash card")
+    }
 
     @Test fun theRemoteIsBackOnATopBarTabAfterTheUpdatingScreen() = backOnItsControl(topBarTab)
 

@@ -161,7 +161,7 @@ class BrowserSourceDrawerTest {
         }
         fun bounds(node: SemanticsNode) = node.boundsInRoot.let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) }
         fun pane(name: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == name }
-        fun episodeRow(episode: String) = nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == episode } }
+        fun episodeRow(episode: String) = nodes().firstOrNull { node -> node.layoutInfo.isPlaced && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == episode } }
         fun episodeTops() = all.filter { it.first == 2L }.mapNotNull { (s, e) -> episodeRow("Episode $s-$e")?.let { "Episode $s-$e" to bounds(it).top } }.toMap()
         fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
         fun focusedText() = focused()?.let(::text)
