@@ -315,39 +315,41 @@ class TvLeadingFocusTest {
             assertEquals("3:3", f.tag())
         }
     }
-    private suspend fun staysWholeWhenThePageGetsShorter(items: Int, kind: String, page: @Composable (Modifier, @Composable (Int) -> Unit) -> Unit) {
-        val target = FocusRequester()
-        for (index in listOf(items - 1, items - 2, items / 2, 0)) {
+    private suspend fun staysWholeWhenThePageGetsShorter(kind: String, rows: Int, page: @Composable (Modifier, @Composable (Int) -> Unit) -> Unit) {
+        for (row in listOf(0, rows / 2, rows - 2, rows - 1)) {
+            val first = FocusRequester()
             var height by mutableStateOf(400.dp)
             Fixture { Box(Modifier.height(height).fillMaxWidth()) {
                 page(Modifier.fillMaxSize()) { i ->
-                    Box(Modifier.width(200.dp).height(80.dp).testTag("$i").then(if (i == index) Modifier.focusRequester(target) else Modifier).focusable())
+                    Box(Modifier.width(200.dp).height(80.dp).testTag("$i").then(if (i == 0) Modifier.focusRequester(first) else Modifier).focusable())
                 }
             } }.use { f ->
-                f.settle(); target.requestFocus(); f.settle()
-                val before = f.focused().boundsInRoot.top
+                f.settle(); first.requestFocus(); f.settle(10)
+                repeat(row) { f.press(Key.DirectionDown); f.settle(10) }
+                f.settle()
+                val item = f.tag()
+                val before = f.focused().positionInRoot.y
                 for (next in listOf(260.dp, 400.dp)) {
                     height = next
                     f.settle()
-                    val item = f.focused()
-                    assertEquals("$index", item.config.getOrNull(SemanticsProperties.TestTag), "$kind keeps the focus")
-                    val top = item.positionInRoot.y
-                    assertTrue(top >= -1f && top + 80f <= next.value + 1f, "$kind item $index lies at $top in a page of $next")
+                    assertEquals(item, f.tag(), "$kind row $row keeps the focus")
+                    val top = f.focused().positionInRoot.y
+                    assertTrue(top >= -1f && top + 80f <= next.value + 1f, "$kind row $row lies at $top in a page of $next")
                 }
-                near(before, f.focused().boundsInRoot.top, "$kind item $index goes back to its place")
+                near(before, f.focused().positionInRoot.y, "$kind row $row goes back to its place")
             }
         }
     }
 
     @Test fun theFocusedItemStaysWholeWhenThePageGetsShorter() = ui {
-        staysWholeWhenThePageGetsShorter(12, "list") { modifier, cell ->
+        staysWholeWhenThePageGetsShorter("list", 12) { modifier, cell ->
             FocusLazyColumn(modifier, contentPadding = PaddingValues(top = 32.dp, bottom = 24.dp)) { items(12) { cell(it) } }
         }
-        staysWholeWhenThePageGetsShorter(30, "grid") { modifier, cell ->
+        staysWholeWhenThePageGetsShorter("grid", 10) { modifier, cell ->
             FocusLazyVerticalGrid(GridCells.Fixed(3), modifier, contentPadding = PaddingValues(24.dp)) { items(30) { Box(Modifier.tvGridItem(it)) { cell(it) } } }
         }
-        staysWholeWhenThePageGetsShorter(12, "column") { modifier, cell -> TvFocusColumn(modifier) { repeat(12) { cell(it) } } }
-        staysWholeWhenThePageGetsShorter(8, "sections") { modifier, cell ->
+        staysWholeWhenThePageGetsShorter("column", 12) { modifier, cell -> TvFocusColumn(modifier) { repeat(12) { cell(it) } } }
+        staysWholeWhenThePageGetsShorter("sections", 8) { modifier, cell ->
             val rows = rememberLazyListState()
             val sections = rememberTvSectionScroll(rows)
             FocusLazyColumn(modifier, state = rows, sections = sections, contentPadding = PaddingValues(bottom = 48.dp)) {

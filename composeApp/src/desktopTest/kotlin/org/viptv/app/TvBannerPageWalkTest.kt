@@ -76,7 +76,7 @@ class TvBannerPageWalkTest {
             complete = true, controls = listOf(genre), availability = Availability.AVAILABLE)),
         "Continue watching" to base.copy(screen = Screen.ContinueWatching, continueWatching = ContinueWatchingList("1", films.take(20), null)),
         "History" to base.copy(screen = Screen.History, history = films.take(15).map { HistoryDisplay(HistoryEntry(it, 1), "Today") }),
-        "Settings" to base.copy(screen = Screen.Settings),
+        "Settings" to base.copy(screen = Screen.Settings, parentSettings = parentFixture()),
         "A film" to base.copy(screen = Screen.Details, detail = DetailSnapshot(item = films[0], episodes = emptyList(), recommendations = films.drop(1).take(8))),
         "A series" to base.copy(screen = Screen.Details, detail = DetailSnapshot(item = card("series", 1), episodes = episodes)),
     )
