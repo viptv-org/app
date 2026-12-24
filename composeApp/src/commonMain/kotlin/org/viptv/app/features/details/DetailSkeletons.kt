@@ -5,11 +5,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,9 +55,16 @@ internal fun DetailBelowSkeleton(phone: Boolean, desktop: Boolean) {
 
 @Composable
 internal fun DetailInlineFailure(error: String?, retry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    var retrying by remember(error, retry) { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         error?.let { Text(it, color = Palette.danger) }
-        retry?.let { again -> Button(onClick = again) { Text("Try again") } }
+        retry?.let { again -> Button(onClick = { if (!retrying) { retrying = true; again() } }, enabled = !retrying) {
+            if (retrying) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = Palette.background, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Checking…")
+            } else Text("Try again")
+        } }
     }
 }
 
