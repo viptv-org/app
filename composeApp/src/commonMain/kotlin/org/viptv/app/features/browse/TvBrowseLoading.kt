@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.FocusOutline
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.rememberTvLoadingShimmer
 
 @Composable
@@ -29,7 +30,7 @@ internal fun TvBrowseLoading(scale: Float, remote: Modifier? = null) {
 @Composable
 private fun RemoteTile(modifier: Modifier, scale: Float) {
     var focused by remember { mutableStateOf(false) }
-    Box(Modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Loading catalog" }.then(modifier).focusable()) {
+    Box(Modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Loading catalog" }.then(modifier).getsFocusBack().focusable()) {
         FocusOutline(focused, 12.dp * scale, 3.dp * scale, Modifier.matchParentSize())
     }
 }

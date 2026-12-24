@@ -138,6 +138,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     val scene: ImageComposeScene
 
     init {
+        requireUiThread()
         controller.capability = { clock.away { deviceCapability() } }
         val boot = clock.act { remote.bootstrap() }
         remote.v4Supported = v4

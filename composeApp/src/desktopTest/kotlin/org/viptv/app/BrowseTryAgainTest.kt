@@ -198,7 +198,23 @@ class BrowseTryAgainTest {
         assertEquals(asked.distinct(), asked, "a second press asked again")
         showing("movie")
         frames(30)
-        assertTrue(focused().single().contains(server.title("movie")), "the remote is on ${focused()}")
+        assertEquals(listOf("${server.title("movie")}, Movie"), focused())
+    }
+
+    @Test fun theRemoteLandsOnTheFirstTitleOfAFilterThatFailed() = RetryApp(Surfaces.tv, images, density = 1f).use { app ->
+        with(app) {
+            controller.navigate(Screen.Movies)
+            showing("movie")
+            frames(20)
+            repeat(3) { key(Key.DirectionDown); frames(20) }
+            assertEquals(listOf("Harbor Lights 22, Movie"), focused())
+            fail(everything) { controller.browseFilter("genre", "Comedy") }
+            assertEquals(listOf("Try again"), focused())
+            press()
+            showing("movie")
+            frames(30)
+            assertEquals(listOf("${server.title("movie")}, Movie"), focused())
+        }
     }
 
     @Test fun theRemoteReturnsToTryAgainAfterAnotherFailure() = onTheRemote { paths, open ->
