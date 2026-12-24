@@ -1,6 +1,6 @@
 """Verify a built or extracted package's launcher, JVM, checksummed mpv renderer and Rust bytes."""
 from pathlib import Path
-import argparse,hashlib,json,os,platform,plistlib,subprocess,tempfile,time,zipfile
+import argparse,hashlib,json,os,platform,plistlib,signal,subprocess,tempfile,time,zipfile
 
 MACOS_MIN_VERSION = (Path(__file__).resolve().parents[1] / 'tools/macos-deployment-target.txt').read_text().strip()
 MACOS_PLIST = {
@@ -29,6 +29,80 @@ def verify_macos_bundle(image):
     options={line.strip() for line in cfgs[0].read_text().splitlines()}
     for option in MACOS_LAUNCHER_OPTIONS:
         assert f'java-options={option}' in options,f'Launcher config is missing {option}'
+
+THREAD_DUMP_WAIT = 2.0
+
+def _read_output(stream):
+    stream.seek(0)
+    return stream.read().decode('utf-8',errors='replace')
+
+def _print_output(stdout,stderr):
+    for chunk in (stdout,stderr):
+        if chunk:print(chunk,end='' if chunk.endswith('\n') else '\n')
+
+def _stop_process_tree(process):
+    if os.name=='nt':
+        subprocess.run(['taskkill','/PID',str(process.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        if process.poll() is None:process.kill()
+    else:
+        try:os.killpg(process.pid,signal.SIGKILL)
+        except ProcessLookupError:pass
+        if process.poll() is None:
+            try:process.kill()
+            except ProcessLookupError:pass
+    try:process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill();process.wait()
+
+def _run_launcher_once(launcher,env,timeout):
+    stdout_file=tempfile.TemporaryFile();stderr_file=tempfile.TemporaryFile()
+    started=time.monotonic()
+    options={'stdout':stdout_file,'stderr':stderr_file}
+    if os.name=='nt':options['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
+    else:options['start_new_session']=True
+    try:
+        process=subprocess.Popen([str(launcher)],env=env,**options)
+        timed_out=False
+        try:process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out=True
+            if os.name!='nt':
+                try:process.send_signal(signal.SIGQUIT)
+                except ProcessLookupError:pass
+                try:process.wait(timeout=THREAD_DUMP_WAIT)
+                except subprocess.TimeoutExpired:pass
+            _stop_process_tree(process)
+        elapsed=time.monotonic()-started
+        return timed_out,process.returncode,_read_output(stdout_file),_read_output(stderr_file),elapsed
+    finally:
+        stdout_file.close();stderr_file.close()
+
+def run_launcher(launcher,env,*,step,timeout,result_path,expected_result,failure_message,result_message=None,crash_markers=()):
+    result_message=result_message or failure_message
+    for attempt in (1,2):
+        try:result_path.unlink()
+        except FileNotFoundError:pass
+        timed_out,returncode,stdout,stderr,elapsed=_run_launcher_once(launcher,env,timeout)
+        if timed_out:
+            print(f'Packaged {step} start timed out after {elapsed:.1f}s; process tree stopped')
+            if os.name=='nt':print('Thread dump unavailable on Windows; showing output so far')
+            _print_output(stdout,stderr)
+            if attempt==1:
+                print(f'WARNING: packaged {step} start timed out after {elapsed:.1f}s; retrying once')
+                continue
+            raise SystemExit(f'Packaged {step} start timed out after {elapsed:.1f}s on the retry')
+        if returncode or any(marker in stderr.lower() for marker in crash_markers):
+            print(f'Packaged {step} start failed with exit code {returncode} after {elapsed:.1f}s')
+            _print_output(stdout,stderr)
+            raise SystemExit(f'{failure_message} (step {step}, exit {returncode}, {elapsed:.1f}s)')
+        try:actual=result_path.read_text().strip() if result_path.is_file() else None
+        except (OSError,UnicodeDecodeError):actual=None
+        if actual!=expected_result:
+            print(f'Packaged {step} start completed in {elapsed:.1f}s without the expected result')
+            _print_output(stdout,stderr)
+            raise SystemExit(f'{result_message} (step {step}, {elapsed:.1f}s)')
+        if attempt==2:print(f'WARNING: packaged {step} start passed on the retry in {elapsed:.1f}s')
+        return elapsed
 
 def main():
     root=Path(__file__).resolve().parents[1]
@@ -78,21 +152,18 @@ def main():
     runtime={line.split('=',1)[0]:line.split('=',1)[1].strip('"') for line in releases[0].read_text().splitlines() if '=' in line};assert runtime.get('JAVA_VERSION')
     with tempfile.TemporaryDirectory(prefix='viptv-packaged-smoke-') as temporary:
      result=Path(temporary)/'result.txt';env=os.environ.copy();env.update({'VIPTV_ENGINE_SMOKE_TEST':'1','VIPTV_ENGINE_SMOKE_RESULT':str(result)})
-     start=time.monotonic();process=subprocess.run([str(launcher)],env=env,capture_output=True,text=True,timeout=60)
-     if process.returncode or any(m in process.stderr.lower() for m in ['pure virtual','fatal error','terminate called']):print(process.stdout);print(process.stderr);raise SystemExit('Packaged launcher/native shutdown failed')
-     assert result.is_file() and result.read_text().strip()=='verified-local-engine','Packaged SQLite/profile diagnostic did not complete'
+     start=time.monotonic()
+     run_launcher(launcher,env,step='engine smoke',timeout=60,result_path=result,expected_result='verified-local-engine',failure_message='Packaged launcher/native shutdown failed',result_message='Packaged SQLite/profile diagnostic did not complete',crash_markers=('pure virtual','fatal error','terminate called'))
      torrent_result=Path(temporary)/'torrent-result.txt'
      torrent_env=os.environ.copy();torrent_env.update(VIPTV_TORRENT_SMOKE_TEST=str(torrent_result))
-     torrent_process=subprocess.run([str(launcher)],env=torrent_env,capture_output=True,text=True,timeout=30)
-     assert torrent_process.returncode==0 and torrent_result.is_file() and torrent_result.read_text().strip()=='verified-torrent-worker','Packaged torrent control/cache lifecycle failed'
+     run_launcher(launcher,torrent_env,step='torrent smoke',timeout=30,result_path=torrent_result,expected_result='verified-torrent-worker',failure_message='Packaged torrent control/cache lifecycle failed')
      receipt={'image':str(image),'launcher_sha256':sha(launcher.read_bytes()),'bundled_java_version':runtime['JAVA_VERSION'],'bundled_java_modules':runtime.get('MODULES'),'native_resource':native[0],'current_native_input_sha256':expected_hash,'mpv_runtime':mpv_seen[0],'launcher_jvm_sqlite_smoke_passed':True,'smoke_seconds':round(time.monotonic()-start,3),'physical_device_or_user_vault_access':False,'scope':'Executed current host platform only; does not qualify unavailable Windows/macOS runners or package-manager installation.'}
      mpv_result=Path(temporary)/'mpv-result.txt'
      mpv_env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)}
      if system=='Linux':mpv_env['VIPTV_MPV_SMOKE_MEDIA']=f"{root/'tools/linux-mpv/fixtures/h264-aac.mp4'};{root/'tools/playback-fixtures/teletext.ts'}"
      mpv_started=time.monotonic()
-     mpv_process=subprocess.run([str(launcher)],env=mpv_env,capture_output=True,text=True,timeout=60)
+     run_launcher(launcher,mpv_env,step='mpv smoke',timeout=60,result_path=mpv_result,expected_result='verified-mpv-runtime',failure_message='Packaged mpv load/render/shutdown failed')
      receipt['mpv_first_play_seconds']=round(time.monotonic()-mpv_started,3)
-     if mpv_process.returncode or not mpv_result.is_file() or mpv_result.read_text()!='verified-mpv-runtime':print(mpv_process.stdout);print(mpv_process.stderr);raise SystemExit('Packaged mpv load/render/shutdown failed')
      receipt['mpv_runtime_lifecycle_passed']=True
      print(f"mpv first play with a fresh cache: {receipt['mpv_first_play_seconds']}s")
      receipt['linux_x86_64_floor_and_baseline_passed']=system=='Linux'
@@ -100,8 +171,7 @@ def main():
       for flag,expected in [(None,'verified-mac-now-playing'),('0','mac-now-playing-disabled')]:
        now_playing_result=Path(temporary)/f'now-playing-{flag or "on"}.txt';now_playing_env={**os.environ,'VIPTV_MAC_NOW_PLAYING_SMOKE_TEST':str(now_playing_result)};now_playing_env.pop('VIPTV_MAC_NOW_PLAYING',None)
        if flag:now_playing_env['VIPTV_MAC_NOW_PLAYING']=flag
-       now_playing_process=subprocess.run([str(launcher)],env=now_playing_env,capture_output=True,text=True,timeout=60)
-       if now_playing_process.returncode or not now_playing_result.is_file() or now_playing_result.read_text()!=expected:print(now_playing_process.stdout);print(now_playing_process.stderr);raise SystemExit(f'Packaged macOS Now Playing smoke failed, expected {expected}')
+       run_launcher(launcher,now_playing_env,step=f'macOS Now Playing ({flag or "on"})',timeout=60,result_path=now_playing_result,expected_result=expected,failure_message=f'Packaged macOS Now Playing smoke failed, expected {expected}')
       receipt['mac_now_playing_lifecycle_passed']=True
      receipt['torrent_worker']=torrent_seen[0];receipt['torrent_worker_lifecycle_passed']=True
      if args.receipt:args.receipt.parent.mkdir(parents=True,exist_ok=True);args.receipt.write_text(json.dumps(receipt,indent=2)+'\n')

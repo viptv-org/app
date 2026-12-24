@@ -408,6 +408,8 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_runtime_components.py'
       - name: Check the macOS packaged runtime tooling
         run: python3 -m unittest discover -s tools/tests -p 'test_macos_packaged_runtime.py'
+      - name: Check the desktop package verification tool
+        run: python3 -m unittest discover -s tools/tests -p 'test_verify_desktop.py'
       - name: Prepare exact native cache identity
         id: selection
         run: python3 scripts/ci/desktop-regression.py prepare-natives --output "$RUNNER_TEMP/natives"
