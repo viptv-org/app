@@ -16,8 +16,8 @@ import org.viptv.app.state.reopenRoute
 import org.viptv.app.state.restore
 import org.viptv.app.updates.AndroidAppUpdatePlatform
 import org.viptv.app.updates.AppUpdater
-import org.viptv.app.updates.updateFeedUrl
-import org.viptv.app.updates.updateServerOrigin
+import org.viptv.app.updates.BuildFeeds
+import org.viptv.app.updates.updateFeeds
 import org.viptv.app.watchnext.AndroidWatchNext
 
 class ApplicationModel : ViewModel() {
@@ -31,7 +31,7 @@ class ApplicationModel : ViewModel() {
         if (started) return
         started = true
         if (BuildConfig.APP_UPDATES) updater = AppUpdater(AndroidAppUpdatePlatform(context), scope) {
-            updateFeedUrl(controller.updateServerOrigin(), BuildConfig.UPDATE_FEED)
+            controller.updateFeeds(BuildFeeds(BuildConfig.UPDATE_FEED, BuildConfig.UPDATE_FALLBACK))
         }.apply { currentRoute = controller::reopenRoute }
         // Android can start the app again under an open settings panel: the first window focus is the return.
         updater?.leftFront()

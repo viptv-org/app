@@ -24,10 +24,13 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override var lastCheckMillis: Long? = null
     val fetched = RecordedList<String>()
     var fetchFails = false
+    val answers = mutableMapOf<String, () -> String>()
     var fetchGate: CompletableDeferred<Unit>? = null
     val downloadOutcomes = ArrayDeque<Exception?>()
     var downloadGate: CompletableDeferred<Unit>? = null
     var downloads = 0
+    val downloaded = RecordedList<String>()
+    var unreachableFiles: (String) -> Boolean = { false }
     val verified = mutableSetOf<Long>()
     val kept = RecordedList<UpdateFeed?>()
     var installAllowed = true
@@ -49,17 +52,21 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override var reopenStepDone = false
     override var reopenRoute: SavedReopenRoute? = null
     override var leftInstall: LeftInstall? = null
+    override var savedDownload: SavedDownload? = null
+    override var offline = false
 
     override suspend fun fetchFeed(url: String): String {
         fetched += url
         fetchGate?.await()
         if (fetchFails) throw IllegalStateException("offline")
-        return feed
+        return (answers[url] ?: return feed)()
     }
     override suspend fun download(feed: UpdateFeed, progress: (Long) -> Unit) {
         downloads++
+        downloaded += feed.url
         progress(50)
         downloadGate?.await()
+        if (unreachableFiles(feed.url)) throw IllegalStateException("unreachable")
         downloadOutcomes.removeFirstOrNull()?.let { throw it }
         verified += feed.versionCode
         progress(feed.size)

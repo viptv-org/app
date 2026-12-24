@@ -43,6 +43,7 @@ data class AppUpdateState(
     val lastCheckMillis: Long? = null,
     val snoozed: Set<Long> = emptySet(),
     val required: Boolean = false,
+    val asked: Boolean = false,
     val updatedTo: String? = null,
     val rolledBackFrom: String? = null,
 )
@@ -60,6 +61,9 @@ data class SavedReopenRoute(val versionCode: Long, val route: String)
 
 @Serializable
 data class LeftInstall(val feed: UpdateFeed, val feedUrl: String, val leftMillis: Long)
+
+@Serializable
+data class SavedDownload(val feed: UpdateFeed, val feedUrl: String)
 
 interface AppUpdatePlatform {
     val installedVersionCode: Long
@@ -81,6 +85,10 @@ interface AppUpdatePlatform {
     var leftInstall: LeftInstall?
         get() = null
         set(_) = Unit
+    var savedDownload: SavedDownload?
+        get() = null
+        set(_) = Unit
+    val offline: Boolean get() = false
     val installCopy: UpdateInstallCopy get() = AndroidInstallCopy
     val returnCancelsInstall: Boolean get() = true
     suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit = {}, confirming: () -> Unit = {}, result: (InstallResult) -> Unit)
@@ -89,7 +97,7 @@ interface AppUpdatePlatform {
 class AppUpdater(
     private val platform: AppUpdatePlatform,
     private val scope: CoroutineScope,
-    private val feedUrl: () -> String?,
+    private val feeds: () -> UpdateFeeds?,
 ) {
     private val mutable = MutableStateFlow(AppUpdateState(platform.installedVersionName, platform.installedVersionCode,
         lastCheckMillis = platform.lastCheckMillis))
@@ -106,8 +114,9 @@ class AppUpdater(
     private var installing: Job? = null
     private var notice: Job? = null
     private var checkGeneration = 0
-    private var knownUrl: String? = null
-    private var urlKnown = false
+    private var knownFeeds: UpdateFeeds? = null
+    // The feed address the held update came from.
+    private var source: String? = null
     private var acceptWhenFound = false
     private var checkOwed = false
     // Android 11 closes the app when the viewer turns the install setting on.
@@ -119,6 +128,8 @@ class AppUpdater(
 
     val relaunchesAfterUpdate: Boolean get() = platform.relaunchesAfterUpdate
     val installCopy: UpdateInstallCopy get() = platform.installCopy
+    val hasFeed: Boolean get() = feeds()?.urls?.isNotEmpty() == true
+    val hasBuiltInFeed: Boolean get() = feeds()?.builtIn != null
 
     var currentRoute: () -> String? = { null }
     val page = PageInUse()
@@ -158,7 +169,7 @@ class AppUpdater(
     fun leftFront() {
         inFront = false
         val step = (status as? UpdateStatus.NeedsSetting)?.takeIf { it.setting == UpdateSetting.InstallApps } ?: return
-        platform.leftInstall = knownUrl?.let { LeftInstall(step.feed, it, platform.nowMillis()) }
+        platform.leftInstall = source?.let { LeftInstall(step.feed, it, platform.nowMillis()) }
     }
 
     fun returnedToFront() {
@@ -230,7 +241,7 @@ class AppUpdater(
 
     fun accept() {
         val feed = status.downloadableFeed ?: return
-        mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode) }
+        mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode, asked = true) }
         startDownload(feed)
     }
 
@@ -242,7 +253,7 @@ class AppUpdater(
 
     fun install() {
         val feed = status.offeredFeed ?: return
-        mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode) }
+        mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode, asked = true) }
         if (!platform.allows(UpdateSetting.InstallApps)) {
             val asked = (status as? UpdateStatus.NeedsSetting)?.setting == UpdateSetting.InstallApps
             status = UpdateStatus.NeedsSetting(feed, UpdateSetting.InstallApps, platform.hasSettingsScreen(UpdateSetting.InstallApps),
@@ -354,6 +365,7 @@ class AppUpdater(
     fun dismissPendingInstall() = later()
 
     fun later() {
+        acceptWhenFound = false
         val current = status
         val step = current as? UpdateStatus.NeedsSetting
         val feed = current.promptFeed ?: step?.feed ?: return
@@ -362,48 +374,42 @@ class AppUpdater(
     }
 
     private fun maybeCheck(manual: Boolean, returning: Boolean = false) {
-        val url = feedUrl()
-        if (showUpdatingScreen(status)) {
-            if (url != knownUrl || updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual, returning)) oweCheck()
+        val feeds = feeds()
+        if (feeds == null) {
+            if (manual) { checkOwed = true; mutable.update { it.copy(asked = !acceptWhenFound) } }
             return
         }
-        if (!urlKnown) {
-            urlKnown = true
-            knownUrl = url
-        } else if (url != knownUrl) {
-            // A session that is still being restored has no server yet: the files are from the last run.
-            val restored = knownUrl == null
-            knownUrl = url
-            checkGeneration++
-            check?.cancel(); check = null
-            acceptWhenFound = false
-            cancelDownload()
-            if (!restored) platform.deleteDownloads(keep = null)
-            platform.lastCheckMillis = null
-            mutable.update { it.copy(status = UpdateStatus.Unchecked, lastCheckMillis = null, required = false, snoozed = emptySet()) }
+        if (showUpdatingScreen(status)) {
+            if (feeds != knownFeeds || updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual, returning)) oweCheck()
+            return
         }
-        if (url != null && continueLeftInstall(url)) return
+        useFeeds(feeds)
+        if (manual) mutable.update { it.copy(asked = !acceptWhenFound) }
+        if (feeds.urls.isNotEmpty() && continueLeftInstall(feeds)) return
         if (check?.isActive == true) return
-        if (url == null) {
+        if (feeds.urls.isEmpty()) {
             if (!status.holdsOffer()) status = UpdateStatus.NoServer
             acceptWhenFound = false
             return
         }
         if (!updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual || checkOwed, returning)) return
-        if (!status.holdsOffer()) status = UpdateStatus.Checking
+        if (!status.holdsOffer()) mutable.update { it.copy(status = UpdateStatus.Checking, asked = if (manual) !acceptWhenFound else checkOwed && it.asked) }
         val generation = ++checkGeneration
         check = scope.launch {
-            val decision = try {
-                decideUpdate(parseUpdateFeed(platform.fetchFeed(url), url).forAbis(platform.supportedAbis), platform.installedVersionCode)
+            val answer = try {
+                firstAnswer(feeds.urls) { it is UpdateDecision.Available || !acceptWhenFound }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                val saved = savedUpdate(feeds)
                 if (generation == checkGeneration) {
+                    if (saved != null) hold(saved)
+                    else if (status == UpdateStatus.Checking) status = UpdateStatus.Failed(checkFailure(error, feeds))
                     acceptWhenFound = false
-                    if (status == UpdateStatus.Checking) status = UpdateStatus.Failed(checkFailure(error))
                 }
                 return@launch
             }
+            val saved = savedUpdate(feeds)?.takeIf { it.feedUrl != answer.url }
             if (generation != checkGeneration) return@launch
             if (showUpdatingScreen(status)) { oweCheck(); return@launch }
             checkOwed = false
@@ -411,18 +417,109 @@ class AppUpdater(
             val checked = platform.nowMillis()
             platform.lastCheckMillis = checked
             mutable.update { it.copy(lastCheckMillis = checked) }
-            when (decision) {
-                UpdateDecision.UpToDate -> {
-                    acceptWhenFound = false
-                    cancelDownload()
-                    platform.deleteDownloads(keep = null)
-                    mutable.update { it.copy(status = UpdateStatus.UpToDate, required = false) }
-                }
-                is UpdateDecision.Available -> {
-                    mutable.update { it.copy(required = decision.required) }
-                    offer(decision.feed)
-                }
+            adopt(answer, saved, feeds)
+        }
+    }
+
+    private fun useFeeds(feeds: UpdateFeeds) {
+        val previous = knownFeeds
+        knownFeeds = feeds
+        if (previous == null || previous == feeds) return
+        checkGeneration++
+        check?.cancel(); check = null
+        platform.lastCheckMillis = null
+        mutable.update { it.copy(lastCheckMillis = null, asked = false) }
+        if (source in feeds.urls) return
+        source = null
+        acceptWhenFound = false
+        cancelDownload()
+        if (previous.urls.any { it !in feeds.urls }) discardDownloads(keep = null)
+        mutable.update { it.copy(status = UpdateStatus.Unchecked, required = false, snoozed = emptySet()) }
+    }
+
+    private class FeedAnswer(val url: String, val decision: UpdateDecision)
+
+    private suspend fun firstAnswer(urls: List<String>, enough: (UpdateDecision) -> Boolean = { true }): FeedAnswer {
+        var first: FeedAnswer? = null
+        var failure: Exception? = null
+        for (url in urls) {
+            try {
+                val feed = parseUpdateFeed(platform.fetchFeed(url), url).forAbis(platform.supportedAbis)
+                val answer = FeedAnswer(url, decideUpdate(feed, platform.installedVersionCode))
+                if (enough(answer.decision)) return answer
+                if (first == null) first = answer
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failure = error
             }
+        }
+        return first ?: throw failure ?: IllegalStateException("No update feed")
+    }
+
+    private suspend fun savedUpdate(feeds: UpdateFeeds): SavedDownload? {
+        if (status.holdsOffer()) return null
+        val saved = platform.savedDownload?.takeIf {
+            it.feedUrl in feeds.urls && it.feed.versionCode > platform.installedVersionCode
+        } ?: return null
+        return saved.takeIf { platform.hasVerifiedDownload(it.feed) && !status.holdsOffer() }
+    }
+
+    private fun hold(saved: SavedDownload) {
+        source = saved.feedUrl
+        val required = (decideUpdate(saved.feed, platform.installedVersionCode) as? UpdateDecision.Available)?.required == true
+        mutable.update { it.copy(status = UpdateStatus.Ready(saved.feed), required = it.required || required) }
+        if (acceptWhenFound) acceptFound()
+    }
+
+    private suspend fun adopt(answer: FeedAnswer, saved: SavedDownload?, feeds: UpdateFeeds) {
+        val decision = answer.decision
+        if (saved != null && keepsHeld(saved.feed, taken = true, saved.feedUrl, answer, feeds)) hold(saved)
+        else {
+            val held = status.feedOrNull()?.takeIf { status.holdsOffer() }
+            if (held == null || !keepsHeld(held, taken = status !is UpdateStatus.Available, source, answer, feeds)) {
+                when (decision) {
+                    UpdateDecision.UpToDate -> {
+                        source = null
+                        cancelDownload()
+                        discardDownloads(keep = null)
+                        mutable.update { it.copy(status = UpdateStatus.UpToDate, required = false) }
+                    }
+                    is UpdateDecision.Available -> {
+                        mutable.update { it.copy(required = decision.required) }
+                        offer(answer.url, decision.feed)
+                    }
+                }
+                acceptWhenFound = false
+                return
+            }
+            if (acceptWhenFound) acceptFound()
+        }
+        acceptWhenFound = false
+        if (decision is UpdateDecision.Available && decision.required) mutable.update { it.copy(required = true) }
+    }
+
+    // Only the address an update came from can take it back; another one can replace it with a newer build.
+    private fun keepsHeld(held: UpdateFeed, taken: Boolean, source: String?, answer: FeedAnswer, feeds: UpdateFeeds): Boolean {
+        if (source == null || source == answer.url) return false
+        return when (val decision = answer.decision) {
+            is UpdateDecision.Available -> decision.feed.versionCode < held.versionCode ||
+                decision.feed.versionCode == held.versionCode && taken
+            UpdateDecision.UpToDate -> taken || feeds.urls.indexOf(answer.url) > feeds.urls.indexOf(source)
+        }
+    }
+
+    private fun discardDownloads(keep: UpdateFeed?) {
+        platform.deleteDownloads(keep)
+        if (platform.savedDownload?.feed != keep) platform.savedDownload = null
+    }
+
+    private fun acceptFound() {
+        acceptWhenFound = false
+        when {
+            status.offeredFeed == null -> accept()
+            playing || page.now -> mutable.update { it.copy(asked = true) }
+            else -> install()
         }
     }
 
@@ -432,72 +529,92 @@ class AppUpdater(
         platform.lastCheckMillis = null
     }
 
-    private fun continueLeftInstall(url: String): Boolean {
+    private fun continueLeftInstall(feeds: UpdateFeeds): Boolean {
         val left = leftBehind ?: return false
         leftBehind = null
         platform.leftInstall = null
         oweCheck()
         val away = platform.nowMillis() - left.leftMillis
-        if (playing || page.now || left.feedUrl != url || left.feed.versionCode <= platform.installedVersionCode ||
+        if (playing || page.now || left.feedUrl !in feeds.urls || left.feed.versionCode <= platform.installedVersionCode ||
             away !in 0..UPDATE_RETURN_CHECK_INTERVAL_MILLIS || !platform.allows(UpdateSetting.InstallApps)) return false
+        source = left.feedUrl
         status = UpdateStatus.NeedsSetting(left.feed, UpdateSetting.InstallApps, platform.hasSettingsScreen(UpdateSetting.InstallApps))
         settingChanged()
         return true
     }
 
-    private suspend fun offer(feed: UpdateFeed) {
-        val accepting = acceptWhenFound
-        acceptWhenFound = false
+    private suspend fun offer(url: String, feed: UpdateFeed) {
         val current = status
-        if (current.holdsOffer() && current.feedOrNull() == feed) {
-            if (accepting) accept()
-            return
+        source = url
+        if (!current.holdsOffer() || current.feedOrNull() != feed) {
+            cancelDownload()
+            discardDownloads(keep = feed)
+            val downloaded = platform.hasVerifiedDownload(feed)
+            if (downloaded) platform.savedDownload = SavedDownload(feed, url)
+            status = if (downloaded) UpdateStatus.Ready(feed) else UpdateStatus.Available(feed)
         }
-        cancelDownload()
-        platform.deleteDownloads(keep = feed)
-        status = if (platform.hasVerifiedDownload(feed)) UpdateStatus.Ready(feed) else UpdateStatus.Available(feed)
-        if (accepting) accept()
+        if (acceptWhenFound) acceptFound()
     }
 
     private fun finishDownload(feed: UpdateFeed) {
         val hidden = feed.versionCode in mutable.value.snoozed
+        platform.savedDownload = source?.let { SavedDownload(feed, it) }
         mutable.update { it.copy(status = UpdateStatus.Ready(feed), snoozed = it.snoozed - feed.versionCode) }
         if (!hidden && !playing && !page.now) install()
     }
 
-    private fun startDownload(feed: UpdateFeed) {
+    private fun startDownload(wanted: UpdateFeed) {
         cancelDownload()
-        if (playing) { status = UpdateStatus.Downloading(feed, 0, paused = true); return }
+        if (playing) { status = UpdateStatus.Downloading(wanted, 0, paused = true); return }
         val generation = ++downloadGeneration
-        status = UpdateStatus.Downloading(feed, 0)
+        status = UpdateStatus.Downloading(wanted, 0)
         download = scope.launch {
+            var feed = wanted
             var attempt = 0
+            val givenUp = mutableSetOf<String>()
             while (true) {
-                try {
-                    platform.download(feed) { bytes ->
-                        if (generation == downloadGeneration) mutable.update { state ->
-                            val shown = state.status
-                            if (shown is UpdateStatus.Downloading && shown.feed == feed) state.copy(status = shown.copy(bytes = bytes)) else state
-                        }
-                    }
+                val failure = try {
+                    fetchUpdate(feed, generation)
                     if (generation == downloadGeneration) finishDownload(feed)
                     return@launch
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: UpdateVerificationException) {
-                    status = UpdateStatus.Failed(DOWNLOAD_DAMAGED_MESSAGE, feed, downloadAttempt = true)
+                } catch (error: Exception) {
+                    error
+                }
+                val damaged = failure is UpdateVerificationException
+                val wait = if (damaged) null else downloadRetryDelayMillis(++attempt)
+                if (wait == null) { source?.let(givenUp::add); attempt = 0 } else delay(wait)
+                val next = elsewhere(feed, givenUp)
+                if (generation != downloadGeneration) return@launch
+                if (next != null) {
+                    source = next.feedUrl
+                    feed = next.feed
+                    discardDownloads(keep = feed)
+                    status = UpdateStatus.Downloading(feed, 0)
+                } else if (wait == null) {
+                    status = UpdateStatus.Failed(if (damaged) DOWNLOAD_DAMAGED_MESSAGE else DOWNLOAD_FAILED_MESSAGE, feed, downloadAttempt = true)
                     return@launch
-                } catch (_: Exception) {
-                    attempt++
-                    val wait = downloadRetryDelayMillis(attempt)
-                    if (wait == null) {
-                        status = UpdateStatus.Failed(DOWNLOAD_FAILED_MESSAGE, feed, downloadAttempt = true)
-                        return@launch
-                    }
-                    delay(wait)
                 }
             }
         }
+    }
+
+    private suspend fun fetchUpdate(feed: UpdateFeed, generation: Int) = platform.download(feed) { bytes ->
+        if (generation == downloadGeneration) mutable.update { state ->
+            val shown = state.status
+            if (shown is UpdateStatus.Downloading && shown.feed == feed) state.copy(status = shown.copy(bytes = bytes)) else state
+        }
+    }
+
+    private suspend fun elsewhere(feed: UpdateFeed, givenUp: Set<String>): SavedDownload? {
+        val urls = knownFeeds?.urls.orEmpty()
+        if (urls.none { it != source }) return null
+        val answer = try { firstAnswer(urls - givenUp) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { return null }
+        val found = (answer.decision as? UpdateDecision.Available)?.feed ?: return null
+        return if (answer.url != source && found.versionCode >= feed.versionCode) SavedDownload(found, answer.url) else null
     }
 
     private fun cancelDownload() {
@@ -506,9 +623,12 @@ class AppUpdater(
         download = null
     }
 
-    private fun checkFailure(error: Exception) = when (error) {
-        is UpdateFeedException -> if (error.missing) "This server doesn't publish app updates." else "The server's update information is invalid."
-        else -> "Couldn't check for updates. Check your connection and try again."
+    private fun checkFailure(error: Exception, feeds: UpdateFeeds) = when {
+        error !is UpdateFeedException -> if (platform.offline) "You're offline. Connect to the internet to check for updates."
+            else "Couldn't check for updates. Check your connection and try again."
+        feeds.builtIn != null -> "Couldn't check for updates. Try again later."
+        error.missing -> "This server doesn't publish app updates."
+        else -> "The server's update information is invalid."
     }
 }
 
