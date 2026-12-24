@@ -7,7 +7,6 @@ import okio.Path
 import okio.Path.Companion.toPath
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSLog
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
 
@@ -23,4 +22,4 @@ internal actual val nestedLazyPrefetch: Boolean = true
 
 internal actual fun imageMemoryCacheBytes(): Long = DefaultImageMemoryCacheBytes
 
-internal actual fun logImageFailure(line: String) { NSLog("%@", line) }
+internal actual fun logImageFailure(line: String) = println(line)
