@@ -2,10 +2,16 @@ package org.viptv.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
@@ -50,6 +56,12 @@ class ScreenCoverTest {
         connections = listOf(IntegrationConnection("m3u:1", "m3u", "7", name = "IPTV", enabled = true, revision = 1, capabilities = emptyList())))
     private val live = ApplicationState(screen = Screen.Live, selectedProfile = "2", profiles = PreviewData.profiles, home = PreviewData.home,
         accountAccess = AccountAccess("owner", true), livePage = livePage, preferences = PreferencesSnapshot(preferences = ProfilePreferences()))
+    private fun film(number: Int) = Card(MediaIdentity("film-$number", "movie", emptyList()), provider_id = "fixture", title = "Fixture Film $number",
+        badges = emptyList())
+    private fun home(first: Int) = HomeSnapshot(Scope("server", "owner", "2", 1), 1, hero = film(first), featured = listOf(film(first)),
+        rows = listOf(first, first + 10).map { from -> HomeRow(id = "row-$from", title = "Row $from", provider_id = "addon:1", state = RowState.READY,
+            cards = (from..from + 5).map(::film)) }, complete = true)
+    private val tvHome = live.copy(screen = Screen.Home, home = home(1))
     private val livingRoom = VizioTv("Living Room", "https://192.168.1.20:7345", "V4K55X-0804")
 
     private object NoSession : RemoteSessionStore {
@@ -92,15 +104,16 @@ class ScreenCoverTest {
         }
     }
 
-    private inner class Page(val layout: Layout, private val titleBar: Boolean = false,
+    private inner class Page(val layout: Layout, private val titleBar: Boolean = false, start: ApplicationState = live,
         content: @Composable (Page) -> Unit) : AutoCloseable {
         val clock = ControllerClock()
         private val remote = RemoteConnection("https://watch.example", NoSession,
             clock.server { respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json")) }, browserMode = false)
-        val controller = ApplicationController(clock.scope, NoSession).also { it.connection = remote; it.mutable.value = live }
+        val controller = ApplicationController(clock.scope, NoSession).also { it.connection = remote; it.mutable.value = start }
         val updates = FakeUpdatePlatform(feedJson(1301)).apply { verified += 1301 }
         val updater = AppUpdater(updates, clock.scope) { "https://viptv.example/updates/android/update.json" }
         val keyboard = Keyboard()
+        var promptAllowed by mutableStateOf(false)
         lateinit var focus: FocusManager
         private var frame = 0L
         private val scene = uiScene(layout.width, layout.height) {
@@ -129,6 +142,25 @@ class ScreenCoverTest {
         fun clickField() = checkNotNull(edit()[SemanticsActions.OnClick].action)()
         fun pickField(what: String) = until(what) { if (!focused) focusField(); focused && keyboard.sessions == 1 }
         fun type(value: String) = checkNotNull(edit()[SemanticsActions.SetText].action)(AnnotatedString(value))
+
+        fun holdingFocus(): List<String> = nodes().filter { it.hasFocus() }.map { node ->
+            (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
+        }
+        fun holds(name: String) = holdingFocus().any { name in it }
+        fun press(key: Key) {
+            val taken = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+            scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+            val direction = mapOf(Key.DirectionUp to FocusDirection.Up, Key.DirectionDown to FocusDirection.Down,
+                Key.DirectionLeft to FocusDirection.Left, Key.DirectionRight to FocusDirection.Right,
+                Key.Tab to FocusDirection.Next)[key]
+            if (!taken && direction != null) focus.moveFocus(direction)
+            settle()
+        }
+        fun walk(key: Key, to: String) {
+            repeat(MOST_PRESSES) { if (holds(to)) return; press(key) }
+            fail("$layout: $key never reached $to, focus: ${holdingFocus()}, page: ${texts()}")
+        }
 
         fun update() { updater.install(); clock.settle() }
         fun cast() { assertTrue(controller.cast.cast(CastTarget(channels.first().card, channelId = "ch-1"))) }
@@ -187,6 +219,67 @@ class ScreenCoverTest {
             it.clock.settle()
         }
 
+    private class Start(val name: String, val state: ApplicationState, val reach: Page.() -> Unit)
+
+    private fun starts() = listOf(
+        Start("Fixture Film 14", tvHome) {
+            until("Home") { "Row 1" in texts() }
+            walk(Key.DirectionDown, "Fixture Film 11")
+            repeat(3) { press(Key.DirectionRight) }
+        },
+        Start("Movies", tvHome) {
+            until("Home") { "Row 1" in texts() }
+            walk(Key.DirectionUp, "Home")
+            walk(Key.DirectionRight, "Movies")
+        },
+        Start("Privacy", live.copy(screen = Screen.Settings, settingsPage = SettingsPage("About"))) {
+            until("Settings") { "Privacy" in texts() && holdingFocus().isNotEmpty() }
+            walk(Key.DirectionRight, "Version")
+            walk(Key.DirectionDown, "Privacy")
+        },
+        Start("Fixture News 3", live) {
+            until("Live") { described("1, Fixture News 1") || holdingFocus().isNotEmpty() }
+            walk(Key.DirectionDown, "Fixture News 3")
+        },
+    )
+
+    private enum class WayOut { Later, Skip, CancelledInstall }
+
+    private fun Page.updateFromThePrompt(way: WayOut) {
+        updates.installAllowed = way != WayOut.Later
+        updates.relaunchesAfterUpdate = way != WayOut.Skip
+        updates.reopenScreen = way == WayOut.Skip
+        val gate = CompletableDeferred<Unit>().also { updates.installGate = it }
+        promptAllowed = true
+        until("the update prompt") { holds("Install") }
+        press(Key.Enter)
+        until("the Updating screen") { updatingShown }
+        if (way != WayOut.CancelledInstall) {
+            val leave = way.name
+            until("the step's buttons") { holds("Open settings") }
+            walk(Key.DirectionRight, leave)
+            press(Key.Enter)
+        }
+        promptAllowed = false
+        if (way != WayOut.Later) {
+            until("the install") { updates.installResult != null }
+            updates.installResult!!(InstallResult.Cancelled)
+            gate.complete(Unit)
+        }
+        until("the page without the Updating screen") { !updatingShown }
+        settle()
+    }
+
+    private fun tvRemote(start: Start, check: Page.() -> Unit) = Page(Layout.Tv, start = start.state) { page ->
+        AppWithUpdates(page.updater, television = true, promptAllowed = page.promptAllowed) { LiveApp(Layout.Tv, page.controller) }
+    }.use { page ->
+        page.updater.foreground(playing = false)
+        page.clock.settle()
+        start.reach(page)
+        page.until(start.name) { page.holds(start.name) }
+        page.check()
+    }
+
     private fun updatingLayouts() = listOf(
         updating(Layout.Phone) { LiveApp(Layout.Phone, it) },
         updating(Layout.Tv) { LiveApp(Layout.Tv, it) },
@@ -234,5 +327,52 @@ class ScreenCoverTest {
         page.covered("the TV remote", raise = { click("TV remote") }, lower = { click("Close remote") }, titleBarInUse = true) { page.described("Close remote") }
     }
 
-    private companion object { const val SETTLE_FRAMES = 12 }
+    @Test fun theRemoteIsBackOnItsControlAfterTheUpdatingScreen() {
+        val lost = mutableListOf<String>()
+        for (start in starts()) for (way in WayOut.entries) tvRemote(start) {
+            val screen = controller.state.value.screen
+            updateFromThePrompt(way)
+            val landed = holdingFocus()
+            if (landed.size != 1 || start.name !in landed.single()) lost += "${start.name} after $way: $landed"
+            assertEquals(screen, controller.state.value.screen, "$way on ${start.name} opens nothing behind the Updating screen")
+        }
+        assertEquals(emptyList(), lost, "the control the remote was on has the focus again, without a key press")
+    }
+
+    @Test fun theRemoteIsOnThePageWhenItsControlWentAwayBehindTheUpdatingScreen() = tvRemote(starts().first()) {
+        updates.installGate = CompletableDeferred()
+        update()
+        until("the Updating screen") { updatingShown }
+        settle()
+        controller.mutable.value = controller.state.value.copy(home = home(31))
+        until("the new Home") { "Row 31" in texts() }
+        updates.installResult!!(InstallResult.Cancelled)
+        updates.installGate!!.complete(Unit)
+        until("the page without the Updating screen") { !updatingShown }
+        settle()
+        assertTrue(holdingFocus().singleOrNull()?.isNotBlank() == true, "the remote is on a control of the new page: ${holdingFocus()}")
+    }
+
+    @Test fun theKeyboardIsBackOnItsControlOnDesktop() = Page(Layout.Desktop, start = tvHome) { page ->
+        AppWithUpdates(page.updater, television = false, promptAllowed = false) { LiveDesktop(page.controller) }
+    }.use { page ->
+        page.updater.foreground(playing = false)
+        page.clock.settle()
+        page.until("Home") { "Row 1" in page.texts() }
+        page.walk(Key.Tab, "Movies")
+        page.updates.installAllowed = false
+        page.update()
+        page.until("the Updating screen") { page.updatingShown }
+        page.settle()
+        assertFalse(page.holds("Movies"))
+        page.updater.dismissPendingInstall()
+        page.until("the page without the Updating screen") { !page.updatingShown }
+        page.settle()
+        assertTrue(page.holds("Movies"), "focus after the Updating screen: ${page.holdingFocus()}")
+    }
+
+    private companion object {
+        const val SETTLE_FRAMES = 12
+        const val MOST_PRESSES = 20
+    }
 }

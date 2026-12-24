@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.BehindCovers
 import org.viptv.app.components.LocalScreenCovers
@@ -75,7 +76,8 @@ internal fun DesktopShell(
                 if (state.screen != Screen.Player || !controls.fullscreen) {
                     titleBarArea {
                         DesktopTitleBar(state, mac, controller::navigate, controller::search,
-                            { menuOpen = !menuOpen }, controls.minimize, controls.maximize, controls.close, Modifier,
+                            { menuOpen = !menuOpen }, controls.minimize, controls.maximize, controls.close,
+                            Modifier.onFocusChanged { covers.focusBesides = it.hasFocus },
                             back = if (globalBack.canGoBack(state)) globalBack::back else null,
                             forward = if (globalBack.canGoForward(state)) globalBack::forward else null,
                             remote = if (remoteTv != null) ({ remoteOpen = !remoteOpen }) else null,

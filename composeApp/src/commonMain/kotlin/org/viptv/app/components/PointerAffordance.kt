@@ -50,8 +50,8 @@ fun Modifier.handCursor(): Modifier = pointerHoverIcon(PointerIcon.Hand)
 fun Modifier.pointerClickable(enabled: Boolean = true, onClickLabel: String? = null, role: Role? = null,
     interactionSource: MutableInteractionSource? = null, shape: Shape? = null, hover: Color? = HoverFill.wash,
     onClick: () -> Unit): Modifier =
-    if (shape == null) cursorIf(enabled).clickable(enabled, onClickLabel, role, interactionSource, onClick).minimumTapTarget()
-    else cursorIf(enabled).clickable(interactionSource, ShapedHighlight(shape, hover, null, useLocalIndication = true), enabled, onClickLabel, role, onClick).minimumTapTarget()
+    if (shape == null) control(enabled).clickable(enabled, onClickLabel, role, interactionSource, onClick).minimumTapTarget()
+    else control(enabled).clickable(interactionSource, ShapedHighlight(shape, hover, null, useLocalIndication = true), enabled, onClickLabel, role, onClick).minimumTapTarget()
 
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.pointerClickable(interactionSource: MutableInteractionSource?, indication: Indication?,
@@ -59,7 +59,7 @@ fun Modifier.pointerClickable(interactionSource: MutableInteractionSource?, indi
     shape: Shape? = null, hover: Color? = HoverFill.wash,
     longClickLabel: String? = null, onLongClick: (() -> Unit)? = null, onDoubleClick: (() -> Unit)? = null,
     onClick: () -> Unit): Modifier {
-    val cursor = cursorIf(enabled)
+    val cursor = control(enabled)
     val shown = shaped(indication, shape, hover)
     return when {
         onLongClick != null || onDoubleClick != null -> cursor.combinedClickable(enabled = enabled,
@@ -72,23 +72,23 @@ fun Modifier.pointerClickable(interactionSource: MutableInteractionSource?, indi
 
 fun Modifier.pointerSelectable(selected: Boolean, enabled: Boolean = true, role: Role? = null,
     shape: Shape? = null, hover: Color? = HoverFill.wash, onClick: () -> Unit): Modifier =
-    if (shape == null) cursorIf(enabled).selectable(selected, enabled = enabled, role = role, onClick = onClick).minimumTapTarget()
-    else cursorIf(enabled).selectable(selected, null, ShapedHighlight(shape, hover, null, useLocalIndication = true), enabled, role, onClick).minimumTapTarget()
+    if (shape == null) control(enabled).selectable(selected, enabled = enabled, role = role, onClick = onClick).minimumTapTarget()
+    else control(enabled).selectable(selected, null, ShapedHighlight(shape, hover, null, useLocalIndication = true), enabled, role, onClick).minimumTapTarget()
 
 fun Modifier.pointerSelectable(selected: Boolean, interactionSource: MutableInteractionSource?, indication: Indication?,
     enabled: Boolean = true, role: Role? = null, shape: Shape? = null, hover: Color? = HoverFill.wash,
     onClick: () -> Unit): Modifier =
-    cursorIf(enabled).selectable(selected, interactionSource, shaped(indication, shape, hover), enabled, role, onClick).minimumTapTarget()
+    control(enabled).selectable(selected, interactionSource, shaped(indication, shape, hover), enabled, role, onClick).minimumTapTarget()
 
 fun Modifier.pointerToggleable(value: Boolean, enabled: Boolean = true, role: Role? = null,
     shape: Shape? = null, hover: Color? = HoverFill.wash, onValueChange: (Boolean) -> Unit): Modifier =
-    if (shape == null) cursorIf(enabled).toggleable(value, enabled = enabled, role = role, onValueChange = onValueChange).minimumTapTarget()
-    else cursorIf(enabled).toggleable(value, null, ShapedHighlight(shape, hover, null, useLocalIndication = true), enabled, role, onValueChange).minimumTapTarget()
+    if (shape == null) control(enabled).toggleable(value, enabled = enabled, role = role, onValueChange = onValueChange).minimumTapTarget()
+    else control(enabled).toggleable(value, null, ShapedHighlight(shape, hover, null, useLocalIndication = true), enabled, role, onValueChange).minimumTapTarget()
 
 fun Modifier.pointerToggleable(value: Boolean, interactionSource: MutableInteractionSource?, indication: Indication?,
     enabled: Boolean = true, role: Role? = null, shape: Shape? = null, hover: Color? = HoverFill.wash,
     onValueChange: (Boolean) -> Unit): Modifier =
-    cursorIf(enabled).toggleable(value, interactionSource, shaped(indication, shape, hover), enabled, role, onValueChange).minimumTapTarget()
+    control(enabled).toggleable(value, interactionSource, shaped(indication, shape, hover), enabled, role, onValueChange).minimumTapTarget()
 
 private fun shaped(indication: Indication?, shape: Shape?, hover: Color?): Indication? =
     if (shape == null) indication else ShapedHighlight(shape, hover, indication, useLocalIndication = false)
@@ -197,7 +197,9 @@ private class WithoutFocus(source: InteractionSource) : InteractionSource {
 }
 
 // A disabled control keeps the default arrow: the hand promises a click that will not happen.
-internal fun Modifier.cursorIf(enabled: Boolean): Modifier = if (enabled) handCursor() else this
+private fun Modifier.cursorIf(enabled: Boolean): Modifier = if (enabled) handCursor() else this
+
+internal fun Modifier.control(enabled: Boolean): Modifier = getsFocusBack().cursorIf(enabled)
 
 @Composable
 fun InteractionSource.pointerHovered(): Boolean {

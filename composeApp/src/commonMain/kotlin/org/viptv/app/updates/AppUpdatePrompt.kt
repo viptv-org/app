@@ -78,7 +78,7 @@ fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boo
     val covers = rememberScreenCovers()
     CompositionLocalProvider(LocalAppUpdater provides updater, LocalNoticeSpace provides rememberNoticeSpace(), LocalScreenCovers provides covers) {
         Box(Modifier.fillMaxSize()) {
-            BehindCovers(covers, content)
+            BehindCovers(covers, television, content)
             if (updater != null) {
                 AppUpdatePrompt(updater, television, promptAllowed)
                 AppUpdating(updater, television, updatingChrome)
