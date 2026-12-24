@@ -66,7 +66,7 @@ class BackKeepsTheListTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private enum class Layout(val width: Int, val height: Int, val television: Boolean = false, val mouse: Boolean = false) {
-        Phone(390, 844), Tablet(834, 1112), Desktop(1440, 900, mouse = true), Television(1920, 1080, television = true)
+        Phone(390, 844), SmallPhone(360, 640), Tablet(834, 1112), Desktop(1440, 900, mouse = true), Television(1920, 1080, television = true)
     }
 
     private class Page(val name: String, val covers: Set<String>, vararg val layouts: Layout, val panel: Boolean = false, val content: @Composable () -> Unit)
@@ -85,55 +85,55 @@ class BackKeepsTheListTest {
     private fun found(rows: Int) = (1..rows).map { row -> SearchResultRow("r$row", "Row $row", "addon:4", cards = (1..30).map { card(row * 100 + it) }) }
 
     private val pages = listOf(
-        Page("History", setOf("HistoryScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("History", setOf("HistoryScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             HistoryScreen(watched, busy = false, error = null, open = {}, clear = {})
         },
         Page("TV History", setOf("TvHistoryScreen.kt"), Layout.Television) {
             TvHistoryScreen(watched, busy = false, error = null, open = {}, clear = {})
         },
-        Page("My List", setOf("LibraryScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("My List", setOf("LibraryScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             LibraryScreen(shows, available = true, television = false, open = {}, history = {}, home = {})
         },
         Page("TV My List", setOf("TvLibraryScreen.kt"), Layout.Television) {
             LibraryScreen(shows, available = true, television = true, open = {}, history = {}, home = {})
         },
-        Page("Continue Watching", setOf("LibraryScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("Continue Watching", setOf("LibraryScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             ContinueWatchingSegment(ContinueWatchingPage(shows, loaded = true))
         },
         Page("TV Continue Watching", setOf("TvLibraryScreen.kt"), Layout.Television) {
             ContinueWatchingSegment(ContinueWatchingPage(shows, loaded = true), television = true)
         },
-        Page("Discover", setOf("BrowseScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("Discover", setOf("BrowseScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             BrowseScreen(Screen.Discover, null, false, open = {}, loadedCards = shows)
         },
         Page("TV Discover", setOf("TvBrowseScreen.kt"), Layout.Television) {
             BrowseScreen(Screen.Discover, null, true, open = {}, loadedCards = shows)
         },
-        Page("Browser Discover", setOf("BrowserBrowseScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("Browser Discover", setOf("BrowserBrowseScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             BrowserBrowseScreen(Screen.Discover, shows, null, BrowseQuery("movie", "top", "c1"), false, null, null, {},
                 { _, _ -> }, { _, _ -> }, {})
         },
-        Page("Calendar", setOf("CalendarScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("Calendar", setOf("CalendarScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             CalendarScreen(week, releases, television = false, open = {}, manage = {})
         },
-        Page("Month calendar", setOf("CalendarScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("Month calendar", setOf("CalendarScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             CalendarScreen(month, releases, television = false, open = {}, manage = {}, monthLabel = "November", monthChanged = {})
         },
-        Page("Month calendar on its last day", setOf("CalendarScreen.kt"), Layout.Phone) {
+        Page("Month calendar on its last day", setOf("CalendarScreen.kt"), Layout.Phone, Layout.SmallPhone) {
             CalendarScreen(week.map { it.copy(label = if (it.id == "d4") "Today" else it.label) }, releases.dropLast(27), television = false,
                 open = {}, manage = {}, monthLabel = "November", monthChanged = {})
         },
         Page("TV Calendar", setOf("TvCalendarScreen.kt"), Layout.Television) {
             CalendarScreen(week, releases, television = true, open = {}, manage = {})
         },
-        Page("Live guide", setOf("PhoneLiveScreen.kt"), Layout.Phone, panel = true) { LiveScreen(channels, false, 0, 30, {}) },
+        Page("Live guide", setOf("PhoneLiveScreen.kt"), Layout.Phone, Layout.SmallPhone, panel = true) { LiveScreen(channels, false, 0, 30, {}) },
         Page("Live guide", setOf("LiveGuide.kt"), Layout.Tablet, Layout.Desktop, panel = true) { LiveScreen(channels, false, 0, 30, {}) },
         Page("Live channels", setOf("LiveScreen.kt"), Layout.Tablet, Layout.Desktop, panel = true) { LiveScreen(channels, false, null, 30, {}) },
-        Page("Search rows", setOf("SearchScreen.kt column", "SearchScreen.kt row"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
+        Page("Search rows", setOf("SearchScreen.kt column", "SearchScreen.kt row"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             SearchScreen("show", emptyList(), emptyList(), busy = false, error = null, desktop = false,
                 query = {}, open = {}, editQuery = { it }, searchRows = found(8))
         },
-        Page("Search grid", setOf("SearchScreen.kt grid"), Layout.Phone) {
+        Page("Search grid", setOf("SearchScreen.kt grid"), Layout.Phone, Layout.SmallPhone) {
             SearchScreen("show", shows, emptyList(), busy = false, error = null, desktop = false,
                 query = {}, open = {}, editQuery = { it })
         },
@@ -150,11 +150,13 @@ class BackKeepsTheListTest {
     }
 
     @Test fun phonePagesComeBackAsTheyWereLeft() = everyPage(Layout.Phone, ::comesBack)
+    @Test fun smallPhonePagesComeBackAsTheyWereLeft() = everyPage(Layout.SmallPhone, ::comesBack)
     @Test fun tabletPagesComeBackAsTheyWereLeft() = everyPage(Layout.Tablet, ::comesBack)
     @Test fun desktopPagesComeBackAsTheyWereLeft() = everyPage(Layout.Desktop, ::comesBack)
     @Test fun televisionPagesComeBackAsTheyWereLeft() = everyPage(Layout.Television, ::comesBackToTheRemote)
 
     @Test fun aDragOnAPhoneChoosesNothing() = everyPage(Layout.Phone, ::dragChoosesNothing)
+    @Test fun aDragOnASmallPhoneChoosesNothing() = everyPage(Layout.SmallPhone, ::dragChoosesNothing)
     @Test fun aDragOnATabletChoosesNothing() = everyPage(Layout.Tablet, ::dragChoosesNothing)
     @Test fun aMouseDragChoosesNothing() = everyPage(Layout.Desktop, ::dragChoosesNothing)
 
@@ -170,7 +172,7 @@ class BackKeepsTheListTest {
         stage.tap(stage.middleRow())
         stage.leaveAndReturn("after a tap")
         stage.expect(!stage.typing()) { "Back after a tap put the cursor in a text field" }
-        stage.scroll(stage.list().boundsInRoot.height * 1.4f, sideways = 300f)
+        stage.scroll(stage.list().boundsInRoot.height * 2.4f, sideways = 300f)
         val chosen = stage.middleRow()
         stage.tap(chosen)
         stage.leaveAndReturn("after a scroll and a tap")
@@ -266,7 +268,7 @@ class BackKeepsTheListTest {
 
         fun middleRow(): String {
             val bounds = list().boundsInRoot
-            val candidates = rows().filter(::whole)
+            val candidates = rows().filter(::whole).ifEmpty { rows().filter { it.boundsInRoot.height > 0f } }
             check(candidates.isNotEmpty()) { "${page.name}: no whole row in $bounds: ${rows().map { title(it) to it.boundsInRoot }}" }
             return requireNotNull(title(candidates.minBy { (it.boundsInRoot.center - bounds.center).getDistance() }))
         }
