@@ -155,7 +155,7 @@ class TvCrashCardReachTest {
         val failures = mutableListOf<String>()
         sections.forEachIndexed { index, section ->
             if (index > 0) assertEquals(section, go(Key.DirectionDown), "the rail walks to $section")
-            if (section == "Switch profile" || section == "Sign out") return@forEachIndexed
+            if (section in listOf("Switch profile", "Change server", "Sign out")) return@forEachIndexed
             go(Key.Enter)
             go(Key.DirectionRight)
             if (focusedName() !in sections) runCatching {

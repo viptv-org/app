@@ -51,6 +51,7 @@ internal fun WideProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit, add: () -> Unit,
     unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary,
+    changeServer: (() -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val verticalPad = if (maxHeight < 640.dp) 28.dp else 48.dp
@@ -94,8 +95,11 @@ internal fun WideProfiles(
                         if (local) AddProfileTile(canAdd = !busy && profiles.size < ProfileLimit, add = add)
                     }
                     Spacer(Modifier.height(40.dp))
-                    if (local) ManageProfilesButton(if (managing) "Done" else "Manage profiles", enabled = !busy,
-                        run = if (managing) done else manage)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (local) ManageProfilesButton(if (managing) "Done" else "Manage profiles", enabled = !busy,
+                            run = if (managing) done else manage)
+                        changeServer?.let { ChangeServerButton(it) }
+                    }
                     error?.let { Text(it, Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
                 }
             }

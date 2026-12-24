@@ -30,6 +30,7 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.ChevronLeft
 import androidx.compose.material3.Icon
 import org.viptv.app.components.dashedOutline
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.TextButton
@@ -40,6 +41,7 @@ internal fun MobileProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit,
     back: (() -> Unit)? = null, add: () -> Unit, unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary,
+    changeServer: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp)) {
@@ -66,6 +68,7 @@ internal fun MobileProfiles(
             }
             if (local) item(key = "add") { AddProfileTile(busy, canAdd = profiles.size < ProfileLimit, add) }
         }
+        changeServer?.let { ChangeServerButton(it, Modifier.align(Alignment.CenterHorizontally).pageBottomClearance().padding(vertical = 12.dp)) }
     }
 }
 

@@ -349,9 +349,9 @@ internal fun AvatarTile(uri: String?, label: String, marked: Boolean, enabled: B
 
 @Composable
 internal fun PickerButton(label: String, layout: AvatarPickerLayout, metrics: AvatarPickerMetrics, enabled: Boolean,
-    modifier: Modifier = Modifier, primary: Boolean = false, activate: () -> Unit) {
+    modifier: Modifier = Modifier, primary: Boolean = false, keepFocus: Boolean = false, activate: () -> Unit) {
     if (layout == AvatarPickerLayout.Television) TvAction(modifier.heightIn(min = 64.dp * metrics.scale).widthIn(min = 180.dp * metrics.scale),
-        metrics.scale, primary = primary, enabled = enabled, activate = activate,
+        metrics.scale, primary = primary, enabled = enabled, keepFocus = keepFocus, activate = activate,
         contentPadding = PaddingValues(horizontal = 28.dp * metrics.scale, vertical = 12.dp * metrics.scale)) {
         Text(label, color = it, fontSize = metrics.body, lineHeight = metrics.body * 1.25f, fontWeight = FontWeight.Bold)
     } else if (primary) org.viptv.app.components.Button(activate, modifier.heightIn(min = 44.dp), enabled = enabled) {

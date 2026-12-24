@@ -1,0 +1,91 @@
+package org.viptv.app
+
+import org.junit.Rule
+import org.viptv.app.connection.AccountIdentity
+import org.viptv.app.guardrails.TestTimeout
+import org.viptv.app.state.Screen
+import org.viptv.app.state.chooseSource
+import org.viptv.app.state.navigate
+import org.viptv.app.state.open
+import org.viptv.app.state.openSettingsSection
+import org.viptv.app.state.refresh
+import org.viptv.app.state.search
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+
+@TestTimeout(300)
+class EveryRetryAsksAgainTest {
+    @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val images = DeterministicImageLoaderRule()
+
+    private val layouts = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone)
+
+    private val losesTheRemote = setOf("Search", "History", "Details", "Settings Profile", "Settings Parental controls")
+
+    private inner class Page(val name: String, val fails: (String) -> Boolean = { true }, val on: List<TestSurface> = layouts,
+        val open: RetryApp.() -> Unit)
+
+    private fun settings(section: String, on: List<TestSurface> = layouts) = Page("Settings $section", on = on) {
+        controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true)
+        controller.openSettingsSection(section)
+    }
+
+    private fun browse(screen: Screen) = Page("$screen", fails = { it.startsWith("GET /api/discover?") }) { controller.navigate(screen) }
+
+    private fun RetryApp.asksAgain(page: Page): List<String> = buildList {
+        val remoteStays = surface.television && page.name !in losesTheRemote
+        server.failing = page.fails
+        page.open(this@asksAgain)
+        try {
+            until("Try again") { retry() != null && !state.busy }
+            frames(20)
+            reachRetry()
+            capture("${page.name} 1 error")
+            val before = server.asked.size
+            held {
+                press()
+                frames()
+                capture("${page.name} 2 pressed")
+                if (retry() != null) add("Try again still takes a press in the first frame")
+                clock.pass(400.milliseconds)
+                if (server.asked.size == before) add("sends nothing")
+                frames(20)
+                if (remoteStays && focused().isEmpty()) add("the remote is on nothing while it loads")
+            }
+            until("Try again after another failure") { retry() != null && !state.busy }
+            frames(20)
+            if (remoteStays && focused().isEmpty()) add("the remote is on nothing after the answer")
+        } catch (missing: IllegalStateException) { add("${missing.message}") }
+    }
+
+    private fun check(vararg pages: Page) {
+        val problems = pages.flatMap { page ->
+            page.on.flatMap { surface ->
+                RetryApp(surface, images, density = 1f).use { app -> app.asksAgain(page).map { "${page.name} on $surface: $it" } }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+    }
+
+    @Test fun homeAndBrowse() = check(
+        Page("Home") { controller.mutable.value = state.copy(home = null); controller.refresh() },
+        Page("Movies filters") { controller.navigate(Screen.Movies) },
+        browse(Screen.Movies), browse(Screen.Series), browse(Screen.Anime), browse(Screen.Discover))
+
+    @Test fun searchMyListHistoryCalendarAndLive() = check(
+        Page("Search") { controller.navigate(Screen.Search); controller.search("harbor") },
+        Page("My List") { controller.navigate(Screen.Library) },
+        Page("Continue Watching") { controller.navigate(Screen.ContinueWatching) },
+        Page("History") { controller.navigate(Screen.History) },
+        Page("Calendar") { controller.navigate(Screen.Calendar) },
+        Page("Live") { controller.navigate(Screen.Live) })
+
+    @Test fun detailsAndSources() = check(
+        Page("Details") { controller.open(server.card("movie", 0)) },
+        Page("Sources") { controller.chooseSource(server.card("movie", 0)) })
+
+    @Test fun settingsPages() = check(
+        settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
+        settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"), settings("Gateways", on = layouts - Surfaces.tv))
+}
