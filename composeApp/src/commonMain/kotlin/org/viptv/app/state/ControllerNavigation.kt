@@ -111,6 +111,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
             newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings }).withoutOutdatedRows()
     }
+    if (restore != null) browseAsked = null
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
 }

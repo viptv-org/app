@@ -313,6 +313,26 @@ class LimitsDropLoadedTitlesTest {
         awaits("Movies loads once the server answers") { it.browseCards.ids() == listOf("kids") }
     }
 
+    @Test fun aFilterThatFailedIsStillTheOneTryAgainReads() {
+        for (v4 in listOf(false, true)) viewer(v4 = v4) {
+            opens(lists.first { it.screen == Screen.Movies })
+            server.listsFail = true
+            does { browseFilter("genre", "Comedy") }
+            awaits("v4=$v4: the filter fails") { it.error != null && !it.busy }
+            server.limitLowered()
+            checks()
+            assertEquals(emptyList(), state.browseCards, "v4=$v4")
+            assertNotNull(state.error, "v4=$v4: the page still says what went wrong")
+            assertNotNull(state.browseControls, "v4=$v4: the page keeps its filters")
+
+            server.listsFail = false
+            does { retryBrowse() }
+            awaits("v4=$v4: the filter is read again") { it.browseCards.ids() == listOf("kids") }
+            assertEquals("Comedy", state.browseQuery.genre, "v4=$v4")
+            assertNull(state.error, "v4=$v4")
+        }
+    }
+
     @Test fun suggestedSearchesComeFromTheTitlesStillAllowed() = viewer {
         loadsTheHomeRowsSecondPage()
         does { navigate(Screen.Search) }

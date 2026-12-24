@@ -64,7 +64,7 @@ internal suspend fun <T> ApplicationController.underCurrentRules(read: suspend (
 }
 
 internal suspend fun ApplicationController.reloadListOnDisplay(owner: QuietOwner) {
-    while (current(owner) && mutable.value.run { outdated(screen) }) {
+    while (current(owner) && mutable.value.run { outdated(screen) && !(screen in BROWSE_LISTS && browseFailed()) }) {
         val viewers = job?.takeIf { it.isActive }
         if (viewers != null) { viewers.join(); continue }
         val screen = mutable.value.screen
@@ -78,7 +78,7 @@ internal suspend fun ApplicationController.reloadListOnDisplay(owner: QuietOwner
 internal suspend fun ApplicationController.reloadInPlace(screen: Screen) {
     try {
         when (screen) {
-            in BROWSE_LISTS -> loadBrowse(mutable.value.browseQuery.firstPage(), inPlace = true)
+            in BROWSE_LISTS -> loadBrowse(askedBrowse().firstPage(), inPlace = true)
             Screen.Library -> {
                 loadLibraryPage()
                 if (mutable.value.continueWatching != null) readContinueWatching()
