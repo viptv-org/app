@@ -38,11 +38,16 @@ class TvTextAndRingRoomTest {
 
     @Test fun everyFocusedControlShowsItsWholeRingOnEverySetupState() = check(TvPages.setup, LARGE_TEXT, ::ringProblems)
 
+    @Test fun everyRowOfTheProfileMenuDrawsARing() = check(TvPages.browsing.filter { it.name == PROFILE_MENU }, TEXT_SIZES) { scene ->
+        val rings = rings(scene)
+        rings.filter { it.sides.min() < 2 }.map { "'${it.label}' shows ${it.sides}" } + listOfNotNull("only ${rings.size} rows".takeIf { rings.size < 2 })
+    }
+
     @Test fun theRemoteStaysInTheWindowOnTopOfEveryState() {
         val walked = mutableListOf<String>()
         check(TvPages.browsing + TvPages.watching + TvPages.setup, listOf(SMALL)) { scene ->
             val opened = scene.focusedInEachWindow()
-            val top = opened.indexOfLast { it != null }
+            val top = scene.windowWithTheFocus()
             if (top < 1) return@check emptyList()
             walked += scene.name
             WALK.mapNotNull { key ->
@@ -51,7 +56,7 @@ class TvTextAndRingRoomTest {
                 if (now.size < opened.size || (now.take(top) == opened.take(top) && now[top] != null)) null else "$key took the focus from $opened to $now"
             }
         }
-        assertTrue("profile-menu" in walked, "the profile menu is a window over the page: $walked")
+        assertTrue(PROFILE_MENU in walked, "the profile menu is a window over the page: $walked")
     }
 
     private fun check(pages: List<TvPage>, sizes: List<TestSurface>, find: (TvPageScene) -> List<String>) {
@@ -73,6 +78,7 @@ class TvTextAndRingRoomTest {
             listOf(Key.DirectionLeft, Key.DirectionRight)
         // The guide's rows have a fixed height and draw their focus inside the cell.
         private val GUIDES = setOf("live", "live-filters", "live-notice")
+        private const val PROFILE_MENU = "profile-menu"
         private const val TEXT_ROOM = 3f
         private const val RING_REACH = 14
         private const val TOP = 1
@@ -102,15 +108,26 @@ class TvTextAndRingRoomTest {
             }
         }
 
-        fun ringProblems(scene: TvPageScene): List<String> = scene.reachable().map { it.id }.mapNotNull { id ->
-            val control = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
-            if (texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }) return@mapNotNull null
+        private class Ring(val label: String, val box: Rect, val sides: List<Int>, val counted: List<Int>)
+
+        private fun rings(scene: TvPageScene, skipped: (SemanticsNode) -> Boolean = { false }): List<Ring> = scene.reachable().map { it.id }.mapNotNull { id ->
+            val control = scene.controls().firstOrNull { it.id == id }?.takeUnless(skipped) ?: return@mapNotNull null
             if (!scene.focus(control)) return@mapNotNull null
             val focused = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
             val sides = scene.pixels().use { ring(it, focused.box()) }
-            val whole = if (underHeading(scene, focused)) sides.filterIndexed { side, _ -> side != TOP } else sides
-            if (sides.max() < 2 || whole.min() >= 2) null
-            else "the ring of '${focused.label()}' at ${focused.box()} shows $sides of its four sides"
+            Ring(focused.label(), focused.box(), sides, if (underHeading(scene, focused)) sides.filterIndexed { side, _ -> side != TOP } else sides)
+        }
+
+        fun ringProblems(scene: TvPageScene): List<String> {
+            val windowOnTop = scene.windowWithTheFocus() > 0
+            val asked = scene.reachable().size
+            var cards = 0
+            val rings = rings(scene) { control ->
+                texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }.also { if (it) cards++ }
+            }
+            return rings.filter { it.sides.max() >= 2 && it.counted.min() < 2 }
+                .map { "the ring of '${it.label}' at ${it.box} shows ${it.sides} of its four sides" } +
+                listOfNotNull("no control of the open window was looked at".takeIf { windowOnTop && rings.isEmpty() && (asked == 0 || cards < asked) })
         }
 
         // Bright pixels outside each side, left top right bottom: a side cut by a clip loses its own.

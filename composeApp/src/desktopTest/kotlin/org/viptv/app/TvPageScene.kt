@@ -82,8 +82,9 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
     fun controls(): List<SemanticsNode> = nodes().filter { it.isShown() && it.isControl() }
 
     // RequestFocus also answers on a page under an open menu, where the remote can't go.
-    fun reachable(): List<SemanticsNode> = windows().let { all -> all.drop(focusedInEachWindow().indexOfLast { it != null }.coerceAtLeast(0)) }
-        .flatten().filter { it.isShown() && it.isControl() }
+    fun reachable(): List<SemanticsNode> = windows().drop(windowWithTheFocus().coerceAtLeast(0)).flatten().filter { it.isShown() && it.isControl() }
+
+    fun windowWithTheFocus(): Int = focusedInEachWindow().indexOfLast { it != null }
 
     fun focusedInEachWindow(): List<String?> = windows().map { window ->
         window.firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let { "'${it.label()}' #${it.id}" }
