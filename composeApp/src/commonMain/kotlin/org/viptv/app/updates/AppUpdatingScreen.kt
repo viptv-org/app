@@ -21,6 +21,7 @@ import org.viptv.app.components.BrandMark
 import org.viptv.app.components.DockEdge
 import org.viptv.app.components.NoticeGutter
 import org.viptv.app.components.NoticeLayer
+import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusColumn
@@ -99,8 +100,8 @@ private fun UpdatingLayout(television: Boolean, title: String, body: String, det
 @Composable
 private fun PhoneUpdating(title: String, body: String, detail: String, fraction: Float?, percent: String?, showBar: Boolean,
     action: String?, act: (() -> Unit)?, secondary: String, dismiss: (() -> Unit)?) {
-    UpdatingSurface(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp)) {
-        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+    UpdatingSurface(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+        PageMessage(restsIn = PaddingValues(0.dp)) { Column(Modifier.padding(32.dp).widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             BrandMark(56.dp)
             Text(title, style = MaterialTheme.typography.headlineSmall, color = Palette.text, textAlign = TextAlign.Center)
@@ -108,12 +109,12 @@ private fun PhoneUpdating(title: String, body: String, detail: String, fraction:
             if (showBar) Progress(fraction, percent, height = 6.dp)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.tertiary, textAlign = TextAlign.Center)
             if (act != null && action != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
                     dismiss?.let { TextButton(it) { Text(secondary, color = Palette.secondary) } }
                     TextButton(act) { Text(action, color = Palette.accent, fontWeight = FontWeight.SemiBold) }
                 }
             }
-        }
+        } }
     }
 }
 

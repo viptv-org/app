@@ -15,18 +15,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -46,7 +40,6 @@ import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.SourcesOutcome
-import org.viptv.app.connection.configureTransport
 import org.viptv.app.connection.interimSourceGroups
 import org.viptv.app.connection.openPlayback
 import org.viptv.app.features.details.DetailsScreen
@@ -112,21 +105,21 @@ class DetailsPlayResumeTest {
         metadata = CardMetadata(year = 2025, runtime_minutes = 100),
     )
 
-    private suspend fun settle(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
+    private fun settle(clock: ControllerClock, controller: ApplicationController) {
         while (true) {
-            controller.sourceDetailJob?.join()
+            controller.sourceDetailJob?.let { read -> clock.until(what = "the source detail read") { read.isCompleted } }
             val job = controller.job ?: break
-            job.join()
+            clock.until(what = "the controller's job") { job.isCompleted }
             if (controller.job === job && controller.sourceDetailJob?.isActive != true) break
         }
     }
 
-    private suspend fun settleQuiet(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
+    private fun settleQuiet(clock: ControllerClock, controller: ApplicationController) {
         while (true) {
-            controller.progressJob?.join()
-            val quiet = controller.quietJob ?: return@withTimeout
-            quiet.join()
-            if (controller.quietJob === quiet && controller.progressJob?.isActive != true) return@withTimeout
+            controller.progressJob?.let { progress -> clock.until(what = "the progress write") { progress.isCompleted } }
+            val quiet = controller.quietJob ?: return
+            clock.until(what = "the quiet refresh") { quiet.isCompleted }
+            if (controller.quietJob === quiet && controller.progressJob?.isActive != true) return
         }
     }
 
@@ -139,8 +132,9 @@ class DetailsPlayResumeTest {
     private fun SemanticsNode.described(): List<String> =
         config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
 
-    @Test fun playStartsQuietlyInBestMatchModeWhileChooseSourceOpensPicker() = runBlocking<Unit> {
+    @Test fun playStartsQuietlyInBestMatchModeWhileChooseSourceOpensPicker() {
         val fixture = LocalSetupFixture()
+        val clock = fixture.clock
         val discoveryGate = CompletableDeferred<Unit>()
         val opened = RecordedList<String>()
         val best = SourceCandidate("best-1080", "addon:best", "Best 1080p", quality_height = 1080,
@@ -177,7 +171,7 @@ class DetailsPlayResumeTest {
         try {
             discoveryGate.complete(Unit)
             controller.chooseSource(movie)
-            settle(controller)
+            settle(clock, controller)
             assertEquals(Screen.Sources, controller.state.value.screen, "Sources button opens the source picker")
             assertTrue(opened.isEmpty(), "Sources button never auto-starts playback")
 
@@ -199,7 +193,7 @@ class DetailsPlayResumeTest {
             assertTrue(controller.state.value.findingSources)
 
             hold.complete(Unit)
-            settle(controller)
+            settle(clock, controller)
             assertEquals(Screen.Player, controller.state.value.screen)
             assertEquals(listOf("best-1080"), opened)
         } finally {
@@ -207,13 +201,15 @@ class DetailsPlayResumeTest {
         }
     }
 
-    @Test fun moviePlaybackReturnUpdatesPlayButtonToResumeAndReusesJustPlayedSource() = runBlocking<Unit> {
+    @Test fun moviePlaybackReturnUpdatesPlayButtonToResumeAndReusesJustPlayedSource() {
         val streamRequests = EngineRequests<JsonObject>()
         var streamJob = 0
         var savedProgress: Double? = null
         val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+        val fixture = LocalSetupFixture()
+        val clock = fixture.clock
 
-        val client = HttpClient(MockEngine { request ->
+        val client = clock.server { request ->
             val path = request.url.encodedPath
             when {
                 path == "/api/bootstrap" -> {
@@ -281,9 +277,8 @@ class DetailsPlayResumeTest {
                 path.startsWith("/api/subtitles") -> respond("""{"scope":{"account_id":"1","profile_id":"1","kind":"subtitles","revision":1},"candidates":[],"complete":true}""", headers = jsonHeaders)
                 else -> respond("""{}""", headers = jsonHeaders)
             }
-        }) { configureTransport() }
+        }
 
-        val fixture = LocalSetupFixture()
         val remote = RemoteConnection("https://watch.example", sessionStore, client, browserMode = false)
         val controller = ApplicationController(fixture.scope, fixture.store, bestMatchNoticeMillis = 1)
         controller.connection = remote
@@ -294,7 +289,7 @@ class DetailsPlayResumeTest {
         controller.sourceMemory = SourceMemoryBook(MemoryStore())
         controller.capability = { DeviceCapability(maxHeight = 1080) }
         try {
-            val boot = remote.bootstrap()
+            val boot = clock.act { remote.bootstrap() }
             controller.mutable.value = ApplicationState(
                 screen = Screen.Details,
                 selectedProfile = "1",
@@ -304,9 +299,9 @@ class DetailsPlayResumeTest {
             )
 
             controller.chooseSource(movie)
-            settle(controller)
+            settle(clock, controller)
             controller.playSource(controller.state.value.sources.first { it.id == "chosen-1080" })
-            settle(controller)
+            settle(clock, controller)
             val input = assertNotNull(controller.state.value.playback)
             controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
             controller.observePlaybackFor(input, PlayerFact.Progress(2_700_000, 6_000_000))
@@ -317,7 +312,7 @@ class DetailsPlayResumeTest {
             assertEquals(0.45, controller.state.value.detail?.item?.progress ?: 0.0, 0.001,
                 "movie progress updates immediately on return before quiet refresh completes")
 
-            settleQuiet(controller)
+            settleQuiet(clock, controller)
             assertEquals(0.45, controller.state.value.detail?.item?.progress ?: 0.0, 0.001,
                 "movie progress stays populated after reloadDetailQuietly")
 
@@ -369,7 +364,7 @@ class DetailsPlayResumeTest {
             }
 
             controller.playTitle(controller.state.value.detail!!.item)
-            settle(controller)
+            settle(clock, controller)
             assertEquals(Screen.Player, controller.state.value.screen)
             assertEquals("reused-1080", controller.state.value.playingSource?.id)
             assertEquals(2, streamRequests.size)
@@ -382,7 +377,7 @@ class DetailsPlayResumeTest {
             controller.observePlaybackFor(resumed, PlayerFact.Status("Ended"))
             controller.closePlayer()
             controller.backSources()
-            settleQuiet(controller)
+            settleQuiet(clock, controller)
             assertNull(controller.state.value.detail?.item?.progress, "completed movie clears resume progress")
         } finally {
             remote.close()
@@ -390,8 +385,9 @@ class DetailsPlayResumeTest {
         }
     }
 
-    @Test fun automaticBestMatchPlaybackIsRememberedForTitleReuseWithoutOverwritingCrossTitleManual() = runBlocking<Unit> {
+    @Test fun automaticBestMatchPlaybackIsRememberedForTitleReuseWithoutOverwritingCrossTitleManual() {
         val fixture = LocalSetupFixture()
+        val clock = fixture.clock
         val best = SourceCandidate("best-1", "addon:best", "Best 1080p", quality_height = 1080,
             audio_languages = listOf("en"), presentation = SourcePresentation(provider_name = "Best", source_id = "best"))
         val other = SourceCandidate("other-1", "addon:other", "Other 4K", quality_height = 2160,
@@ -439,7 +435,7 @@ class DetailsPlayResumeTest {
         )
         try {
             controller.playTitle(movie)
-            settle(controller)
+            settle(clock, controller)
             assertEquals(Screen.Player, controller.state.value.screen)
             assertEquals(listOf("best-1"), opened)
             controller.observePlaybackFor(controller.state.value.playback, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
@@ -454,7 +450,7 @@ class DetailsPlayResumeTest {
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")),
             )
             controller.playTitle(movie)
-            settle(controller)
+            settle(clock, controller)
             assertEquals(Screen.Player, controller.state.value.screen)
             assertEquals("addon:best", capturedContext?.reuse?.title?.providerId)
             assertEquals(listOf("best-1", "best-1"), opened)

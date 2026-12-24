@@ -3,10 +3,11 @@ package org.viptv.app.features.live
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import org.viptv.app.components.isKeyboardFocusVisible
 
 @Composable
-internal fun LiveProgramCell(program: LiveProgram, modifier: Modifier, focus: () -> Unit, activate: () -> Unit, selected: Boolean = false, onNow: Boolean = true) {
+internal fun LiveProgramCell(program: LiveProgram, modifier: Modifier, activate: () -> Unit, selected: Boolean = false, onNow: Boolean = true) {
     var focused by remember { mutableStateOf(false) }
-    val mark = when { focused -> LiveGuideMark.Lit; selected -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
-    LiveGuideProgrammeBlock(program, mark, onNow, modifier.onFocusChanged { focused = it.isFocused; if (it.isFocused) focus() }, onClick = activate)
+    val mark = when { focused && isKeyboardFocusVisible() -> LiveGuideMark.Lit; selected -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
+    LiveGuideProgrammeBlock(program, mark, onNow, modifier.onFocusChanged { focused = it.isFocused }, onClick = activate)
 }

@@ -25,6 +25,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.Button
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.AddonFailureNotice
+import org.viptv.app.components.PageMessage
 import org.viptv.app.components.PinnedHeaderSurface
 import org.viptv.app.components.LandOnItem
 import org.viptv.app.components.listItemEntrance
@@ -62,8 +63,8 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         DetailUnavailable(error, back, retry)
         return
     }
-    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
-    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview, page = browserPage); return }
+    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, retry = retry, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
+    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, retry = retry, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview, page = browserPage); return }
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
@@ -217,17 +218,16 @@ internal fun detailExtras(detail: DetailSnapshot?, continuing: List<Card>, nowMi
 
 @Composable
 private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Unit)?) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
-        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+    PageMessage(restsIn = PaddingValues(0.dp)) { Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
         Text("This title couldn’t load", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(12.dp))
         Text(error ?: "The provider didn’t return this title’s details.", color = Palette.secondary)
         Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             retry?.let { again -> Button(onClick = again) { Text("Try again") } }
             Button(onClick = back) { Text("Go back") }
         }
-    }
+    } }
 }
 
 @Composable

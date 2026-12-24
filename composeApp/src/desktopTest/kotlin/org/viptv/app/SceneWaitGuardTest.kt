@@ -17,17 +17,22 @@ class SceneWaitGuardTest {
     private val literalDeadline = Regex("""nanoTime\(\) \+ ([\d_]+)L?""")
     private val provesAbsence = Regex("""assertFailsWith|assertNull\(withTimeoutOrNull""")
 
-    private fun offenders(roots: List<File> = listOf(root), rule: (text: String, line: String) -> Boolean): List<String> {
+    private fun sources(roots: List<File> = listOf(root)): List<File> {
         assertTrue(roots.all { it.isDirectory }, "run from composeApp: ${File(".").absolutePath}")
-        return roots.asSequence().flatMap { it.walkTopDown() }.filter { it.extension == "kt" && it.name != "SceneWaitGuardTest.kt" }.flatMap { file ->
-            val text = file.readText()
-            text.lines().mapIndexedNotNull { index, line -> "${file.path}:${index + 1}: ${line.trim()}".takeIf { rule(text, line) } }
-        }.sorted().toList()
+        return roots.asSequence().flatMap { it.walkTopDown() }
+            .filter { it.extension == "kt" && it.name != "SceneWaitGuardTest.kt" && it.name != SceneHelperFile }.toList()
     }
 
+    private fun offenders(files: List<File> = sources(), rule: (text: String, line: String) -> Boolean): List<String> =
+        files.flatMap { file ->
+            val text = file.readText()
+            text.lines().mapIndexedNotNull { index, line -> "${file.path}:${index + 1}: ${line.trim()}".takeIf { rule(text, line) } }
+        }.sorted()
+
     @Test fun sceneTestsWaitForWhatTheyAssertInsteadOfSleeping() {
-        val found = offenders { text, line ->
-            ("ImageComposeScene" + "(") in text && !fakeLatency.containsMatchIn(line) &&
+        val sceneFiles = sources().filter { buildsScene(it.readText()) }
+        val found = offenders(sceneFiles) { _, line ->
+            !fakeLatency.containsMatchIn(line) &&
                 sleep.findAll(line).any { it.groupValues[1].replace("_", "").toLong() >= 10 }
         }
         assertEquals(emptyList(), found, "Wait with scene.awaitRender/renderUntil on the condition the test asserts; " +
@@ -41,7 +46,7 @@ class SceneWaitGuardTest {
 
     @Test fun waitsNeverUndercutTheSharedDeadline() {
         val limit = WAIT_TIMEOUT.inWholeMilliseconds
-        val found = offenders(hostRoots) { _, line ->
+        val found = offenders(sources(hostRoots)) { _, line ->
             !provesAbsence.containsMatchIn(line) && (
                 literalTimeout.findAll(line).any { it.groupValues[1].replace("_", "").toLong() < limit } ||
                     literalDeadline.findAll(line).any { it.groupValues[1].replace("_", "").toLong() / 1_000_000 in 1_000 until limit })
@@ -51,13 +56,13 @@ class SceneWaitGuardTest {
     }
 
     @Test fun pollingGoesThroughTheSharedDeadline() {
-        val found = offenders(hostRoots) { _, line -> pollLoop.containsMatchIn(line) }
+        val found = offenders(sources(hostRoots)) { _, line -> pollLoop.containsMatchIn(line) }
         assertEquals(emptyList(), found, "Poll with awaitState so every wait shares WAIT_TIMEOUT")
     }
 
     private fun clickHelpersThatDoNotWait(): List<String> {
         val files = root.walkTopDown().filter {
-            it.extension == "kt" && it.name != "SceneWaitGuardTest.kt" && it.name != "RenderUntil.kt"
+            it.extension == "kt" && it.name != "SceneWaitGuardTest.kt" && it.name != "RenderUntil.kt" && it.name != SceneHelperFile
         }
         return files.toList().flatMap { file ->
             val text = file.readText()

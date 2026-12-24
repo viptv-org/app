@@ -13,7 +13,6 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.compose.LocalPlatformContext
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
@@ -27,6 +26,8 @@ import org.junit.Rule
 import java.io.File
 import java.time.Instant
 import kotlin.test.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class, InternalComposeUiApi::class)
 class CaughtUpNextEpisodeTest {
@@ -93,10 +94,10 @@ class CaughtUpNextEpisodeTest {
     }
 
     private inner class Shell(val television: Boolean) : AutoCloseable {
-        private val jobs = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        private val client = HttpClient(MockEngine { request -> fakeHost(request) }) { configureTransport() }
+        val clock = ControllerClock()
+        private val client = clock.server { request -> fakeHost(request) }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val controller = ApplicationController(jobs, store)
+        val controller = ApplicationController(clock.scope, store)
         private val captureDir = System.getenv("VIPTV_CAUGHT_UP_CAPTURE_DIR")?.let(::File)
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
@@ -104,7 +105,8 @@ class CaughtUpNextEpisodeTest {
         val scene: ImageComposeScene
 
         init {
-            val boot = runBlocking { remote.bootstrap() }
+            controller.capability = { clock.away { deviceCapability() } }
+            val boot = clock.act { remote.bootstrap() }
             controller.connection = remote
             controller.accept(boot)
             val density = if (captureDir != null) 2f else 1f
@@ -124,8 +126,14 @@ class CaughtUpNextEpisodeTest {
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
         }.filter { it.isNotBlank() }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what" }; frames(2) }
+            var waited = Duration.ZERO
+            while (true) {
+                frames(2)
+                if (condition()) return
+                check(waited < WAIT_TIMEOUT) { "timed out waiting for $what" }
+                clock.pass(16.milliseconds)
+                waited += 16.milliseconds
+            }
         }
         fun save(name: String) {
             val dir = captureDir ?: return
@@ -133,7 +141,7 @@ class CaughtUpNextEpisodeTest {
             scene.render(frame++ * 16_666_667L).use { image -> image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) } }
         }
         override fun close() {
-            scene.close(); controller.job?.cancel(); jobs.cancel(); remote.close()
+            scene.close(); controller.job?.cancel(); clock.close(); remote.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }
@@ -154,7 +162,7 @@ class CaughtUpNextEpisodeTest {
     @Test fun thePageNamesTheDatedAndUndatedNextEpisodesAndLeavesTheRestAlone() {
         Shell(television = false).use { app ->
             app.until("Home") { app.labels().any { it.contains("Dated Finale") } }
-            app.controller.navigate(Screen.ContinueWatching)
+            app.clock.act { app.controller.navigate(Screen.ContinueWatching) }
             app.until("the Continue Watching page") {
                 app.controller.state.value.continueWatching?.cards?.size == 3 && !app.controller.state.value.busy
             }

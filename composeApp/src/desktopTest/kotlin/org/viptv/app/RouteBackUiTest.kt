@@ -19,7 +19,7 @@ class RouteBackUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private var frame = 0L
-    private fun ImageComposeScene.frames(count: Int = 16) = repeat(count) { render(frame++ * 16_666_667L).close() }
+    private fun ImageComposeScene.frames(count: Int = 16) = repeat(count) { renderFrame(frame++ * 16_666_667L) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun ImageComposeScene.nodes() = semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
@@ -37,7 +37,7 @@ class RouteBackUiTest {
         val facts = MutableSharedFlow<PlayerFact>(replay = 1)
         facts.tryEmit(PlayerFact.Tracks(PlaybackTracks(audio = listOf(PlaybackTrack(1, "English · 5.1", true, "en")),
             subtitles = listOf(PlaybackTrack(3, "Spanish", false, "es")))))
-        val scene = ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 720, Density(1f)) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, { closed++ }, title = org.viptv.engine.wire.Card(org.viptv.engine.wire.MediaIdentity("m", "movie", emptyList()),
                 provider_id = "metadata", title = "Movie", badges = emptyList()), preview = PlayerFact.Progress(842_000, 3_132_000),
                 phone = false, externalFacts = facts, backChanged = { routeBack = it })
@@ -56,7 +56,7 @@ class RouteBackUiTest {
 
     @Test fun browserBackLeavesTheCreateAccountAndRecoveryFormsForSignIn() {
         var routeBack: (() -> Unit)? = null
-        val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 800, Density(1f)) { ViptvTheme {
             ConnectScreen(browser = true, origin = "https://watch.example", busy = false, error = null, local = null, connect = { _, _, _ -> },
                 backChanged = { routeBack = it }, register = { _, _, _ -> }, recover = { _, _, _ -> })
         } }

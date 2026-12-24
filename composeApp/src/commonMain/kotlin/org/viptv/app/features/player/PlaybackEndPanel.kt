@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCcw
 import org.viptv.app.components.Button
+import org.viptv.app.components.ButtonLabel
+import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
@@ -143,12 +145,15 @@ internal fun PlaybackEndPanel(
 ) {
     val initial = remember { FocusRequester() }
     val reveal = if (style.layout == PlaybackEndLayout.Tv) 1f else rememberArriveFade()
-    Box(
+    val television = style.layout == PlaybackEndLayout.Tv
+    PageMessage(
         Modifier.fillMaxSize().testTag(PlaybackEndPanelTag).alpha(reveal)
             .background(Color.Black.copy(alpha = style.scrim)).windowInsetsPadding(insets),
+        restsIn = PaddingValues(0.dp),
+        scrolls = !television,
     ) {
         Column(
-            Modifier.align(Alignment.Center).widthIn(max = style.maxWidth).padding(horizontal = 24.dp),
+            Modifier.widthIn(max = style.maxWidth).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(style.gap),
         ) {
@@ -168,7 +173,7 @@ internal fun PlaybackEndPanel(
                     letterSpacing = style.titleTracking,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = if (television) 2 else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -179,7 +184,7 @@ internal fun PlaybackEndPanel(
                     lineHeight = style.subtitleLine,
                     color = Palette.secondary,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = if (television) 1 else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -220,15 +225,8 @@ private fun PlaybackEndAction(
     val size = Modifier.heightIn(min = style.actionHeight)
     val ink: @Composable (Color) -> Unit = { color ->
         icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
-        Text(
-            label,
-            color = color,
-            fontSize = style.actionText,
-            lineHeight = style.actionLine,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        ButtonLabel(label, color, style.actionText, lineHeight = style.actionLine,
+            maxLines = if (style.layout == PlaybackEndLayout.Tv) 1 else Int.MAX_VALUE)
     }
     if (style.layout == PlaybackEndLayout.Tv) {
         val modifier = size.then(style.actionShadow?.let { radius ->
