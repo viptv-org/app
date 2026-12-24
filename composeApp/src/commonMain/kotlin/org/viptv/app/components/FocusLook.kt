@@ -98,9 +98,17 @@ private class FocusLookIndicationNode(private val source: InteractionSource, pri
     private var attached: DelegatableNode? = null
 
     override fun onAttach() {
-        val look = FocusLookInteractions(currentValueOf(LocalKeyboardFocusVisible))
+        val remote = currentValueOf(LocalKeyboardFocusVisible)
+        if (!remote.alwaysVisible) {
+            attached = delegate(shown.create(source))
+            return
+        }
+        // The press that creates this node follows at once: a merged flow would start listening after it.
+        val look = MutableInteractionSource()
+        val focus = FocusLook(remote)
         attached = delegate(shown.create(look))
-        coroutineScope.launch { source.interactions.collect { look.emit(it) } }
+        coroutineScope.launch { source.interactions.collect { if (!focus.keeps(it)) look.emit(it) } }
+        coroutineScope.launch { focus.shown.collect { look.emit(it) } }
     }
 
     override fun onDetach() {
@@ -109,24 +117,19 @@ private class FocusLookIndicationNode(private val source: InteractionSource, pri
     }
 }
 
-private class FocusLookInteractions(remote: KeyboardFocusVisibility) : MutableInteractionSource {
-    private val others = MutableInteractionSource()
+private class FocusLook(private val remote: KeyboardFocusVisibility) {
     private var focus by mutableStateOf<FocusInteraction.Focus?>(null)
 
-    override val interactions: Flow<Interaction> = merge(others.interactions, flow {
+    val shown: Flow<Interaction> = flow {
         var shown: FocusInteraction.Focus? = null
         snapshotFlow { focus.takeIf { remote.holdsRemote } }.collect { next ->
             shown?.let { emit(FocusInteraction.Unfocus(it)) }
             next?.let { emit(it) }
             shown = next
         }
-    })
+    }
 
-    override suspend fun emit(interaction: Interaction) { if (!keepsFocus(interaction)) others.emit(interaction) }
-
-    override fun tryEmit(interaction: Interaction): Boolean = keepsFocus(interaction) || others.tryEmit(interaction)
-
-    private fun keepsFocus(interaction: Interaction): Boolean {
+    fun keeps(interaction: Interaction): Boolean {
         when (interaction) {
             is FocusInteraction.Focus -> focus = interaction
             is FocusInteraction.Unfocus -> if (focus === interaction.focus) focus = null
@@ -134,4 +137,15 @@ private class FocusLookInteractions(remote: KeyboardFocusVisibility) : MutableIn
         }
         return true
     }
+}
+
+private class FocusLookInteractions(remote: KeyboardFocusVisibility) : MutableInteractionSource {
+    private val focus = FocusLook(remote)
+    private val others = MutableInteractionSource()
+
+    override val interactions: Flow<Interaction> = merge(others.interactions, focus.shown)
+
+    override suspend fun emit(interaction: Interaction) { if (!focus.keeps(interaction)) others.emit(interaction) }
+
+    override fun tryEmit(interaction: Interaction): Boolean = focus.keeps(interaction) || others.tryEmit(interaction)
 }
