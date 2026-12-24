@@ -78,12 +78,14 @@ class SettingsMovedWithTheLibraryTest {
     private val preferences = "preferences" to Json.encodeToJsonElement(newPreferences)
     private val household = "profile_management" to Json.encodeToJsonElement(newHousehold)
 
+    private fun ApplicationState.continueWatching() = home!!.rows.single { it.id == "continue" }.cards.single().title
+
     @Test fun changedPreferencesArriveWithOrWithoutAChangedLibrary() {
         for (moved in listOf(setOf("preferences"), setOf("library", "preferences"))) {
             val state = afterACheck(moved, mapOf(preferences))
             assertEquals(newPreferences, state.preferences, "$moved")
             assertEquals(oldHousehold, state.profileManagement, "$moved")
-            assertEquals(if ("library" in moved) "after" else "before", state.home!!.rows.single().cards.single().title, "$moved")
+            assertEquals(if ("library" in moved) "after" else "before", state.continueWatching(), "$moved")
         }
     }
 
@@ -100,6 +102,6 @@ class SettingsMovedWithTheLibraryTest {
         val state = afterACheck(setOf("library", "preferences", "profiles"), mapOf(preferences, household))
         assertEquals(newPreferences, state.preferences)
         assertEquals(newHousehold, state.profileManagement)
-        assertEquals("after", state.home!!.rows.single().cards.single().title)
+        assertEquals("after", state.continueWatching())
     }
 }
