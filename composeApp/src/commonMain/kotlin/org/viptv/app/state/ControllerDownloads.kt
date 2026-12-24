@@ -18,8 +18,8 @@ import org.viptv.engine.wire.SourceCandidate
 
 private const val DOWNLOAD_PLAYBACK_PREFIX = "download:"
 private const val DOWNLOAD_GONE = "This download is no longer on this device."
-private const val EPISODE_PAGE_LIMIT = 128
-private const val EPISODE_PAGE_COUNT = 40
+internal const val EPISODE_PAGE_LIMIT = 128
+internal const val EPISODE_PAGE_COUNT = 40
 private const val REMOTE_CHECK_LIMIT = 3
 
 val ApplicationController.downloads: Downloads? get() = downloadEngine
@@ -30,6 +30,9 @@ internal fun ApplicationController.startDownloads() {
     engine.subtitleFetcher = RemoteDownloadSubtitles(this)
     engine.segmentFetcher = RemoteDownloadSegments(this)
     engine.languages = { profile -> mutable.value.takeIf { it.selectedProfile == profile }?.preferences?.let { DownloadLanguages(it.preferences) } }
+    engine.viewer = { mutable.value.currentProfile?.id ?: mutable.value.selectedProfile }
+    scope.launch { mutable.map { it.currentProfile?.id ?: it.selectedProfile }.distinctUntilChanged().collect { engine.viewerChanged() } }
+    scope.launch { watchDownloadLimits() }
     scope.launch { mutable.map { it.selectedProfile to it.preferences?.preferences }.distinctUntilChanged().collect { engine.wakeUp() } }
     scope.launch {
         mutable.collect { state ->
@@ -88,7 +91,7 @@ private fun ApplicationController.checkServer() {
 
 internal fun ApplicationController.offlineAtStart(): Boolean {
     val engine = downloadEngine ?: return false
-    return engine.network.value == DownloadNetwork.None && engine.records().isNotEmpty()
+    return engine.network.value == DownloadNetwork.None && engine.holdsDownloads
 }
 
 fun ApplicationController.downloadTitle(card: Card, source: SourceCandidate? = null) {
@@ -569,7 +572,11 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val profile = record.profileId
         val context = controller.rankingContext(profile, record.card)
-        val outcome = remote.sources(record.card, SourceReuseContext(), context.device)
+        val outcome = try { remote.sources(record.card, SourceReuseContext(), context.device) }
+            catch (error: RemoteFailure) {
+                if (error.refusesTitle) controller.downloadRefused(record)
+                throw error
+            }
         val ranked = remote.rankSources(profile, outcome.candidates, context)
         val pinned = record.source?.takeIf { record.pinned }
         if (pinned != null) {
