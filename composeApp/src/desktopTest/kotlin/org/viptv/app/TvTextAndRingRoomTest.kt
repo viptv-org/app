@@ -3,6 +3,7 @@
 package org.viptv.app
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -37,6 +38,22 @@ class TvTextAndRingRoomTest {
 
     @Test fun everyFocusedControlShowsItsWholeRingOnEverySetupState() = check(TvPages.setup, LARGE_TEXT, ::ringProblems)
 
+    @Test fun theRemoteStaysInTheWindowOnTopOfEveryState() {
+        val walked = mutableListOf<String>()
+        check(TvPages.browsing + TvPages.watching + TvPages.setup, listOf(SMALL)) { scene ->
+            val opened = scene.focusedInEachWindow()
+            val top = opened.indexOfLast { it != null }
+            if (top < 1) return@check emptyList()
+            walked += scene.name
+            WALK.mapNotNull { key ->
+                scene.press(key)
+                val now = scene.focusedInEachWindow()
+                if (now.size < opened.size || (now.take(top) == opened.take(top) && now[top] != null)) null else "$key took the focus from $opened to $now"
+            }
+        }
+        assertTrue("profile-menu" in walked, "the profile menu is a window over the page: $walked")
+    }
+
     private fun check(pages: List<TvPage>, sizes: List<TestSurface>, find: (TvPageScene) -> List<String>) {
         runBlocking { loadAvatarCatalog() }
         val problems = pages.filterNot { it.name in GUIDES }.flatMap { page ->
@@ -51,6 +68,9 @@ class TvTextAndRingRoomTest {
     internal companion object {
         val TEXT_SIZES = listOf(1f, 1.3f, 2f).map { TestSurface("tv-text-$it", 960, 540, 2f, FormFactor.Television, tvTextScale = it) }
         private val LARGE_TEXT = TEXT_SIZES.filter { it.tvTextScale == 1.3f }
+        private val SMALL = TestSurface("tv-1x", 960, 540, 1f, FormFactor.Television)
+        private val WALK = listOf(Key.DirectionLeft, Key.DirectionRight) + List(6) { Key.DirectionDown } + List(8) { Key.DirectionUp } +
+            listOf(Key.DirectionLeft, Key.DirectionRight)
         // The guide's rows have a fixed height and draw their focus inside the cell.
         private val GUIDES = setOf("live", "live-filters", "live-notice")
         private const val TEXT_ROOM = 3f
@@ -82,7 +102,7 @@ class TvTextAndRingRoomTest {
             }
         }
 
-        fun ringProblems(scene: TvPageScene): List<String> = scene.controls().map { it.id }.mapNotNull { id ->
+        fun ringProblems(scene: TvPageScene): List<String> = scene.reachable().map { it.id }.mapNotNull { id ->
             val control = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
             if (texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }) return@mapNotNull null
             if (!scene.focus(control)) return@mapNotNull null
