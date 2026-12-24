@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,18 +80,18 @@ internal fun Modifier.pageAnchor(restore: PageRestoreState, key: String, index: 
 
 @Composable
 internal fun PageRestore(grid: LazyGridState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
-    RestorePage(grid, { grid.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, grid::landOnItem)
+    RestorePage(grid, { grid.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, grid::shows, grid::landOnItem)
 }
 
 @Composable
 internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
-    RestorePage(list, { list.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, list::landOnItem)
+    RestorePage(list, { list.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, list::shows, list::landOnItem)
 }
 
 // Runs once per visit: the page leaves composition on the way to Details.
 @Composable
 private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore: PageRestoreState, claimOnEntry: Boolean, stayOnNav: Boolean,
-    target: () -> Int?, land: (Int) -> Unit) {
+    target: () -> Int?, shows: (Int) -> Boolean, land: (Int) -> Unit) {
     val latest = rememberUpdatedState(target)
     val input = LocalInputModeManager.current
     val tab = LocalTvTabFocus.current
@@ -99,6 +100,9 @@ private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore
         CompletableDeferred<Boolean>().also { if (tab != null && !stayOnNav && restore.lastKey != null) tab.restoring = it }
     }
     val restoring = remember(restore) { claimOnEntry || restore.lastKey != null }
+    val leftOffScreen = rememberSaveable(saver = Saver<Boolean, Boolean>({ latest.value()?.let(shows) == false }, { it })) { false }
+    // A frame lays out twice at most: a page that lands only after its first layout leaves none for the rows it composes there.
+    remember(restore) { if (restoring && leftOffScreen) Snapshot.withoutReadObservation(target)?.let(land) }
     val scope = rememberCoroutineScope()
     val placing = remember(restore) { mutableStateOf<Job?>(null) }
     DisposableEffect(restore) {
