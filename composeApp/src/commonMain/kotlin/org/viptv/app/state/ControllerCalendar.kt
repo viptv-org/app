@@ -42,7 +42,7 @@ fun ApplicationController.calendarFilter(filter: CalendarFilter) {
     updateState { next -> next.copy(calendarFilter = filter) }
 }
 
-internal suspend fun ApplicationController.loadCalendar() {
+internal suspend fun ApplicationController.loadCalendar(inPlace: Boolean = false) {
     calendarReread?.cancel(); calendarReread = null
     val remote = connection ?: return
     val state = mutable.value
@@ -50,7 +50,8 @@ internal suspend fun ApplicationController.loadCalendar() {
         else calendarMonthWindow(state.calendarMonth)
     val profile = state.selectedProfile
     val operation = generation
-    updateState { current ->
+    val rules = state.listingRules
+    if (!inPlace) updateState { current ->
         current.copy(
             calendarDays = window.days,
             calendarMonthLabel = window.monthLabel,
@@ -65,18 +66,18 @@ internal suspend fun ApplicationController.loadCalendar() {
             context.ensureActive()
             if (generation != operation || connection !== remote || mutable.value.selectedProfile != profile ||
                 mutable.value.screen != Screen.Calendar) throw CancellationException("Calendar changed")
-            updateState { next -> next.copy(calendarEntries = entries) }
+            if (!inPlace) updateState { next -> next.copy(calendarEntries = entries) }
         }
         context.ensureActive()
         if (generation != operation) return
-        updateState { next -> next.copy(calendarSources = read.sources) }
+        updateState { next -> next.copy(calendarEntries = read.entries, calendarSources = read.sources).listed(Screen.Calendar, rules) }
         read.refreshAfterMillis?.let {
             rereadCalendar(CalendarRequest(remote, profile, state.calendarType, state.calendarWeek, state.calendarMonth, state.calendarUseWeek, window), it)
         }
     } catch (error: RemoteFailure) {
         if (error.status != 422) throw error
         currentCoroutineContext().ensureActive()
-        if (generation == operation) updateState { next -> next.copy(calendarEntries = emptyList(), calendarAvailable = false) }
+        if (generation == operation) updateState { next -> next.copy(calendarEntries = emptyList(), calendarAvailable = false).listed(Screen.Calendar, rules) }
     }
 }
 

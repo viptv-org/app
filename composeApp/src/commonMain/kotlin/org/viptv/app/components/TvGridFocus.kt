@@ -110,7 +110,7 @@ internal fun Modifier.tvGridItem(index: Int): Modifier {
         grid.register(index, item)
         onDispose { grid.unregister(index, item) }
     }
-    return focusRequester(item.focus).bringIntoViewRequester(item.reveal)
+    return tvListItem(index).focusRequester(item.focus).bringIntoViewRequester(item.reveal)
         .onSizeChanged { grid.measured(index, item, it) }
         .onFocusChanged { grid.focusChanged(index, it.isFocused) }
         .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && grid.move(index, it.key) }

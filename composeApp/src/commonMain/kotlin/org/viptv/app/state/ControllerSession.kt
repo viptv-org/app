@@ -544,7 +544,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     val profileId = value.selected
     val nextOffset = remote?.v4NextRowOffset
     if (local == null && remote != null && remote.v4Supported && profileId != null && nextOffset != null) {
-        scope.launch {
+        homeRowsBelow = scope.launch {
             try {
                 val more = remote.homeRowsV4(profileId, nextOffset)
                 if (connection !== remote || mutable.value.selectedProfile != profileId) return@launch
@@ -565,6 +565,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
 internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
+    loadedTitlesStay(value.revisions)
     startSnapshot(value)
     updateState { next -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
@@ -580,6 +581,7 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
 
 private fun ApplicationController.startSnapshot(value: Bootstrap) {
     libraryHydration?.cancel()
+    homeRowsBelow?.cancel(); homeRowsBelow = null
     calendarReread?.cancel(); calendarReread = null
     resetLiveRequests()
     freshness.reset()
