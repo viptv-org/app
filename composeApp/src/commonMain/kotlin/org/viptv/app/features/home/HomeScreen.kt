@@ -44,15 +44,13 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
         val scale = if (television) maxWidth / 1920.dp else 1f
         val gutter = pageGutter(television, tablet, browser, maxWidth)
         val viewportHeight = maxHeight
-        // Without a content type that changes with it, a resize draws the hero and the rows at the old size for one frame.
-        val pageSize = maxWidth to maxHeight
         var focused by remember(home?.scope?.owner()) { mutableStateOf<Card?>(null) }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
             if (busy && home != null) item(key = "refreshing") {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent)
             }
             val hero = carousel.card
-            if (hero != null) item(key = "hero", contentType = pageSize) {
+            if (hero != null) item(key = "hero", contentType = "hero") {
                 Box(Modifier.fillMaxWidth()) {
                     if (!television && !tablet && !(compact && !desktopChrome)) hero.landscape?.let { HomeBackdrop(it) }
                     Box(Modifier.padding(start = if (television || tablet) 0.dp else gutter, end = if (television || tablet) 0.dp else gutter, top = if (television || tablet || browser) 0.dp else 12.dp)) {
@@ -68,7 +66,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                 val visibleRows = home.rows.filter {
                     it.state == RowState.PENDING || (it.state == RowState.READY && it.cards.isNotEmpty())
                 }
-                items(visibleRows, key = { it.id }, contentType = { (if (it.id == CONTINUE_ROW) "continue" else "catalog") to pageSize }) { row ->
+                items(visibleRows, key = { it.id }, contentType = { if (it.id == CONTINUE_ROW) "continue" else "catalog" }) { row ->
                     CompositionLocalProvider(LocalListRemoval provides if (row.id == CONTINUE_ROW) removal.offer else LocalListRemoval.current) {
                         HomeCatalogRow(row, compact, television, Modifier,
                             { focused = it }, open, scale, tablet, browser, play, gutter = gutter, seeAllFor = seeAllFor, openSeeAll = openSeeAll,

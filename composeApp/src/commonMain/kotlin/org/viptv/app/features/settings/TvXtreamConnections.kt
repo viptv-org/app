@@ -3,7 +3,6 @@ package org.viptv.app.features.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.FocusLazyColumn
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TvAction
@@ -112,7 +112,7 @@ internal fun TvXtreamConnections(connections: List<XtreamConnection>?, defaultLi
             }
         } else {
             CompositionLocalProvider(LocalTvColumnFocus provides null) {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f).tvRingRoom(tvRingReach(scale), horizontal = false),
+                FocusLazyColumn(Modifier.fillMaxWidth().weight(1f).tvRingRoom(tvRingReach(scale), horizontal = false), topEdgeFade = false,
                     contentPadding = PaddingValues(top = tvRingReach(scale), bottom = TvXtreamListBottom * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     itemsIndexed(list, key = { _, connection -> connection.id }) { index, connection ->
