@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.settings.TvDialogAction
 import org.viptv.app.features.settings.TvDialogPanel
@@ -101,7 +101,7 @@ private fun EpisodeJumpField(text: String, failed: Boolean, scale: Float, stop: 
     Column(verticalArrangement = Arrangement.spacedBy((8 * scale).dp)) {
         Text(EPISODE_JUMP_FIELD_LABEL, color = if (failed) Palette.danger else Palette.secondary, fontSize = (22 * scale).sp)
         Box(Modifier.fillMaxWidth().heightIn(min = (88 * scale).dp).tvDialogFocusWatch(stop)
-            .focusRequester(stop.requester).onFocusChanged { focused = it.isFocused }
+            .focusRequester(stop.requester).onFocusLook { focused = it }
             .semantics(mergeDescendants = true) { contentDescription = EPISODE_JUMP_FIELD_LABEL }
             .border(if (focused) (2 * scale).dp else (1 * scale).dp, borderColor, shape)
             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = activate)

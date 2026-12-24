@@ -157,7 +157,7 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
                 note?.let { Text(it, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
-        if (metrics.television) Modifier.tvFocusOutline(focused, metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing)
+        if (metrics.television) Modifier.tvFocusOutline(focused && isKeyboardFocusVisible(), metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing)
         else FocusOutline(focused, metrics.rowRadius, 2.dp, Modifier.matchParentSize())
     }
 }

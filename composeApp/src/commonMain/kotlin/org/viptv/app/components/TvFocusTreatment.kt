@@ -159,7 +159,7 @@ private class InsetFocusOutlineNode(
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (keyboardOnly && !currentValueOf(LocalKeyboardFocusVisible).visible) return
+        if (keyboardOnly && !currentValueOf(LocalKeyboardFocusVisible).drawn) return
         val w = width.toPx()
         val g = darkGap.toPx()
         val r = radius.toPx()

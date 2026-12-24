@@ -24,7 +24,7 @@ import org.viptv.app.state.CHANGE_SERVER
 import org.viptv.app.state.KeptServer
 import org.viptv.app.theme.Palette
 
-internal const val ANOTHER_SERVER_HEADING = "Sign in to another server"
+const val ANOTHER_SERVER_HEADING = "Sign in to another server"
 
 class ServerReturn(kept: KeptServer, downloads: Boolean, television: Boolean, val back: () -> Unit) {
     private val here = if (television) "this TV" else "this device"

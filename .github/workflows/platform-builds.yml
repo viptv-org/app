@@ -45,9 +45,13 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-java@v6
+        if: runner.os != 'macOS'
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install Java
+        if: runner.os == 'macOS'
+        run: bash scripts/ci/install-java-macos.sh
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
