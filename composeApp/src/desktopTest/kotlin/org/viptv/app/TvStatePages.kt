@@ -137,8 +137,10 @@ internal object TvStatePages {
             recentSearches = listOf("harbour", "glass"), trendingSearches = listOf("lantern", "orchard")) },
         TvStatePage("search-failed") { TvSearchScreen("harbour", emptyList(), emptyList(), false, "Can't search right now", {}, {}, {}, retry = {}) },
         TvStatePage("history-rows") {
-            TvHistoryScreen(listOf(HistoryDisplay(HistoryEntry(card, 1L), "Today", 12.0, 48.0, watched = false, resumeActive = true,
-                completionOnly = false, watchDateKnown = true)), false, null, {}, {})
+            TvHistoryScreen(listOf(card, card.copy(identity = card.identity.copy(id = "second"), title = "The Long Orchard")).map {
+                HistoryDisplay(HistoryEntry(it, 1L), "Today", 12.0, 48.0, watched = false, resumeActive = true,
+                    completionOnly = false, watchDateKnown = true)
+            }, false, null, {}, {})
         },
         TvStatePage("source-details") { scale -> SourceDetailsPanel(source, true, scale) {} },
         TvStatePage("source-details-long") { scale ->
