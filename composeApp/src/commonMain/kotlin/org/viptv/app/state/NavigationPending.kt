@@ -1,5 +1,10 @@
 package org.viptv.app.state
 
+import org.viptv.app.connection.BrowseQuery
+import org.viptv.app.connection.DiscoveryControls
+import org.viptv.app.connection.firstPage
+import org.viptv.app.connection.withDefaultCatalog
+import org.viptv.app.connection.withRequiredDefaults
 import org.viptv.app.features.library.sameList
 import org.viptv.engine.wire.LibraryQuery
 import org.viptv.engine.wire.LiveQuery
@@ -7,8 +12,21 @@ import org.viptv.engine.wire.LiveQuery
 internal fun ApplicationState.awaitingBrowse(): ApplicationState =
     copy(browseCards = emptyList(), browseNext = null, browseFailures = emptyList(), browsePageError = null, browseFor = null)
 
-internal fun ApplicationState.awaitingBrowseTab(tab: Screen, type: String): ApplicationState =
-    if (browseFor == tab && browseQuery.type.equals(type, ignoreCase = true)) this else awaitingBrowse()
+internal fun ApplicationState.sharesControls(query: BrowseQuery): Boolean =
+    browseQuery.type.equals(query.type, ignoreCase = true) && browseQuery.genre == query.genre
+
+internal fun BrowseQuery.resolved(controls: DiscoveryControls?): BrowseQuery =
+    if (controls == null) this else withDefaultCatalog(controls).withRequiredDefaults(controls)
+
+internal fun ApplicationState.awaitingList(page: Screen, query: BrowseQuery): ApplicationState {
+    val controls = browseControls?.takeIf { sharesControls(query) }
+    val list = query.firstPage().resolved(controls)
+    return if (browseFor == page && browseQuery.firstPage() == list) this
+    else awaitingBrowse().copy(browseQuery = list, browseControls = controls)
+}
+
+internal fun ApplicationState.awaitingBrowseTab(tab: Screen, query: BrowseQuery): ApplicationState =
+    if (browseQuery.type.equals(query.type, ignoreCase = true)) awaitingList(tab, query) else awaitingBrowse()
 
 internal fun ApplicationState.awaitingLive(query: LiveQuery): ApplicationState =
     copy(liveQuery = query, livePage = livePage?.copy(channels = emptyList(), next_cursor = null), livePageError = null, liveAwaiting = true)
@@ -22,4 +40,4 @@ internal fun ApplicationState.awaitingLibrary(query: LibraryQuery): ApplicationS
 
 internal fun ApplicationState.enteringHome(profile: String): ApplicationState =
     copy(screen = Screen.Home, home = null, profileToOpen = profile, homeGenres = null, homeRowBusy = emptySet(),
-        homeRowErrors = emptyMap(), error = null, addonsLoaded = false, addonTracking = emptyMap())
+        homeRowErrors = emptyMap(), wholeLists = emptySet(), error = null, addonsLoaded = false, addonTracking = emptyMap())
