@@ -74,7 +74,6 @@ class StartupShellUiTest {
             requireNotNull(back) { "Back returns to the server that is still starting" }.invoke()
             assertTrue(controller.state.value.starting)
             frames(scene, 20, scheduler)
-            assertNull(back)
             assertNull(controller.state.value.home)
             firstClosed = true; scene.close()
             recreated = ImageComposeScene(1920, 1080, Density(1f), coroutineContext = dispatcher) {

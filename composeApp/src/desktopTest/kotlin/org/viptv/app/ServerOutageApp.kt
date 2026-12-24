@@ -157,7 +157,7 @@ internal class OutageServers {
         "/api/auth/device/token" -> if (approves) respond(tokens(request.url.host).toString(), HttpStatusCode.OK, json)
             else respond("""{"error":"authorization_pending"}""", HttpStatusCode.BadRequest, json)
         "/api/bootstrap" -> respond(bootstrap(request.url.host), HttpStatusCode.OK, json)
-        "/api/health", "/api/auth/logout" -> respond("{}", HttpStatusCode.OK, json)
+        "/api/health", "/api/auth/logout", "/api/auth/profile" -> respond("{}", HttpStatusCode.OK, json)
         else -> respond("""{"error":"not in this fixture"}""", HttpStatusCode.NotFound, json)
     }
 
@@ -197,6 +197,8 @@ internal class OutageServers {
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 internal class ServerOutageApp(val layout: WalkLayout, downloaded: Boolean = false, density: Float = 1f) : AutoCloseable {
+    init { requireUiThread() }
+
     val clock = ControllerClock()
     val servers = OutageServers()
     val store = OutageStore()

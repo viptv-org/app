@@ -35,6 +35,7 @@ class ServerChangeFocusTest {
         assertTrue(page.isNotEmpty() && page != OFFLINE_RETRY && page != CHANGE_SERVER, "the banner does not take the focus: $page")
         assertTrue(app.reaches(CHANGE_SERVER))
         app.servers.outage = null
+        app.controller.refresh()
         app.until("the banner to leave") { !app.shows(CHANGE_SERVER) }
         app.frames(20)
         assertNotNull(app.focused(), "the page has the focus again")
