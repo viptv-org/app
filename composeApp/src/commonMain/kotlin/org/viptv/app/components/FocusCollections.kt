@@ -105,8 +105,10 @@ internal fun FocusLazyRow(
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }
         val pointer = if (LocalPointerHover.current && userScrollEnabled) Modifier.pointerRowScroll(state, reverseLayout, wheelScrollsRow) else Modifier
-        FoundationLazyRow(anchored.then(pointer), state, contentPadding, reverseLayout, horizontalArrangement,
-            verticalAlignment, flingBehavior, userScrollEnabled, content = content)
+        CompositionLocalProvider(LocalTvListFocus provides rememberTvListFocus()) {
+            FoundationLazyRow(anchored.then(pointer), state, contentPadding, reverseLayout, horizontalArrangement,
+                verticalAlignment, flingBehavior, userScrollEnabled, content = content)
+        }
     }
 }
 
@@ -122,6 +124,7 @@ internal fun FocusLazyColumn(
     userScrollEnabled: Boolean = true,
     sectionControlled: Boolean = false,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
+    whenEmptied: FocusRequester? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val paddedContent = contentPadding.withPageBottomClearance()
@@ -131,7 +134,7 @@ internal fun FocusLazyColumn(
         val anchored = modifier.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }.pageEdgeFades(state, topEdgeFade, false)
-        CompositionLocalProvider(LocalVerticalPage provides true) {
+        CompositionLocalProvider(LocalVerticalPage provides true, LocalTvListFocus provides rememberTvListFocus(whenEmptied)) {
             FoundationLazyColumn(anchored, state, paddedContent, reverseLayout, verticalArrangement,
                 horizontalAlignment, flingBehavior, userScrollEnabled, content = content)
         }
@@ -162,7 +165,7 @@ internal fun FocusLazyVerticalGrid(
     observePhoneScroll(phoneScroll, state)
     DisposableEffect(focus) { onDispose { focus?.cancel() } }
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout) {
-        CompositionLocalProvider(LocalTvGridFocus provides focus, LocalVerticalPage provides true) {
+        CompositionLocalProvider(LocalTvGridFocus provides focus, LocalTvListFocus provides rememberTvListFocus(), LocalVerticalPage provides true) {
             val anchored = entered.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
