@@ -69,7 +69,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
     val noticeRow = if (notice != null) 1 else 0
     val anchored = restore.landing(visible.size) { visible[it].id }
     var focusedId by remember { mutableStateOf<String?>(null) }
-    var landing by remember { mutableStateOf(returning && !tabPage.enteredFromNav) }
+    var landing by remember { mutableStateOf(returning) }
     val focused = anchored?.takeIf { landing }?.let(visible::get) ?: byId[focusedId] ?: visible.firstOrNull()
     val focusRow: (String?) -> Unit = { focusedId = it; landing = false }
     val rowFocus = remember(activeDay) { mutableMapOf<String, FocusRequester>() }
@@ -84,7 +84,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
         }
     }
     PageRestore(rows, restore, claimOnEntry = returning, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(visible.size) { visible[it].id }?.plus(noticeRow) })
-    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { focusRow(null); rows.scrollToItem(0) }) {
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { focusRow(null); rows.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         val pageHeight = maxHeight
         if(controls)Box(Modifier.offset(96.dp*scale,8.dp*scale).width(1728.dp*scale).then(tabPage.topControls()).focusGroup()){

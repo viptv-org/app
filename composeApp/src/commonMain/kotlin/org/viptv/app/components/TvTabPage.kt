@@ -75,8 +75,8 @@ internal fun rememberTvTabPage(screen: Screen, top: FocusRequester): TvTabPage {
     return page
 }
 
-internal fun Modifier.tvTabPage(page: TvTabPage, toTop: suspend () -> Unit): Modifier = if (!page.active) this else {
-    page.toTop = toTop
+internal fun Modifier.tvTabPage(page: TvTabPage, restore: PageRestoreState, toTop: suspend () -> Unit): Modifier = if (!page.active) this else {
+    page.toTop = { toTop(); restore.forget() }
     focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Down) page.top.requestPlacedFocus() } }
         .onFocusChanged { page.pageFocus(it.hasFocus) }
         .focusGroup()
