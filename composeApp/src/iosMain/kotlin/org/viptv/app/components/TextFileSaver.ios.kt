@@ -19,11 +19,16 @@ import platform.Foundation.writeToFile
 import platform.UIKit.*
 import platform.darwin.NSObject
 
-@Composable
-internal actual fun rememberPlatformTextFileSaver(): TextFileSaver? = remember {
-    val exporter = TextFileExporter()
-    TextFileSaver { name, text, finished -> exporter.save(name, text, finished) }
+internal object TextFileExport {
+    var exporter: TextFileExporter = TextFileExporter()
 }
+
+internal fun platformTextFileSaver(): TextFileSaver = TextFileSaver { name, text, finished ->
+    TextFileExport.exporter.save(name, text, finished)
+}
+
+@Composable
+internal actual fun rememberPlatformTextFileSaver(): TextFileSaver? = remember { platformTextFileSaver() }
 
 internal class TextFileExporter(
     private val directory: String = NSTemporaryDirectory(),
@@ -35,9 +40,18 @@ internal class TextFileExporter(
     private var session: Session? = null
     private var retainedDelegate: Any? = null
 
+    init {
+        remove(path(RECOVERY_CODE_FILE_NAME))
+    }
+
+    private fun path(name: String): String = directory.trimEnd('/') + "/" + name
+
     fun save(name: String, text: String, finished: () -> Unit) {
-        session?.end?.invoke()
-        val path = directory.trimEnd('/') + "/" + name
+        if (session != null) {
+            finished()
+            return
+        }
+        val path = path(name)
         val bytes = text.encodeToByteArray()
         val data = bytes.usePinned { pinned -> NSData.create(bytes = if (bytes.isEmpty()) null else pinned.addressOf(0), length = bytes.size.toULong()) }
         if (!write(path, data, NSDataWritingFileProtectionComplete)) {
@@ -86,8 +100,13 @@ internal class DocumentExportDelegate(private val onEnd: () -> Unit) : NSObject(
     override fun presentationControllerDidDismiss(presentationController: UIPresentationController) = onEnd()
 }
 
+internal fun blocksPresentation(presented: UIViewController?, beingDismissed: (UIViewController) -> Boolean = { it.beingDismissed }): Boolean =
+    presented != null && !beingDismissed(presented)
+
 private fun presentDocument(host: UIViewController, url: NSURL, onEnd: () -> Unit): Any? {
-    if (host.presentedViewController != null) return null
+    if (blocksPresentation(host.presentedViewController)) return null
+    val path = url.path ?: return null
+    if (!NSFileManager.defaultManager.fileExistsAtPath(path)) return null
     val picker = UIDocumentPickerViewController(forExportingURLs = listOf(url), asCopy = true)
     val delegate = DocumentExportDelegate(onEnd)
     picker.delegate = delegate
@@ -108,12 +127,5 @@ private fun documentPresenter(): UIViewController? {
         .sortedBy { if (it.activationState == UISceneActivationStateForegroundActive) 0 else 1 }
     val windows = scenes.flatMap { it.windows.filterIsInstance<UIWindow>() }
     val window = windows.firstOrNull { it.keyWindow } ?: windows.firstOrNull { !it.hidden } ?: application.keyWindow
-    return window?.rootViewController?.let { topViewController(it) }
-}
-
-internal fun topViewController(root: UIViewController, presented: (UIViewController) -> UIViewController? = { it.presentedViewController }): UIViewController {
-    var current = root
-    while (true) {
-        current = presented(current) ?: return current
-    }
+    return window?.rootViewController
 }
