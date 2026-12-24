@@ -70,7 +70,6 @@ internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             spacing = 14.dp,
             titleMinWidth = 80.dp,
-            verticalAlignment = Alignment.CenterVertically,
             actions = {
                 rename?.let { DeviceInlineAction("Rename", Modifier.focusRequester(focus), click = it) }
                 signOut?.let { DeviceInlineAction("Sign out", if (rename == null) Modifier.focusRequester(focus) else Modifier, danger = true, click = it) }

@@ -25,7 +25,6 @@ internal fun TitleActionRow(
     spacing: Dp = 12.dp,
     stackedSpacing: Dp = 4.dp,
     titleMinWidth: Dp? = null,
-    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     actions: @Composable RowScope.() -> Unit,
 ) {
     SubcomposeLayout(modifier) { constraints ->
@@ -39,18 +38,19 @@ internal fun TitleActionRow(
             ) { actions() }
         }.single().measure(Constraints(maxWidth = full))
         val titleMeasurables = subcompose("title") { title() }
+        val titleHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
         val titleMin = titleMinWidth?.roundToPx()
-            ?: titleMeasurables.maxOfOrNull { it.minIntrinsicWidth(constraints.maxHeight) } ?: 0
+            ?: titleMeasurables.maxOfOrNull { it.minIntrinsicWidth(titleHeight) } ?: 0
         val beside = actionPlaceable.width == 0 || titleMin + gap + actionPlaceable.width <= full
         if (beside) {
             val titleMax = (full - actionPlaceable.width - if (actionPlaceable.width == 0) 0 else gap).coerceAtLeast(0)
             val titles = titleMeasurables.map { it.measure(Constraints(maxWidth = titleMax)) }
             val titleWidth = titles.maxOfOrNull { it.width } ?: 0
             val height = maxOf(titles.maxOfOrNull { it.height } ?: 0, actionPlaceable.height)
-            val width = titleWidth + if (actionPlaceable.width == 0) 0 else gap + actionPlaceable.width
-            layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
+            val width = constraints.constrainWidth(titleWidth + if (actionPlaceable.width == 0) 0 else gap + actionPlaceable.width)
+            layout(width, constraints.constrainHeight(height)) {
                 titles.forEach { it.placeRelative(0, (height - it.height) / 2) }
-                if (actionPlaceable.width > 0) actionPlaceable.placeRelative(full - actionPlaceable.width, (height - actionPlaceable.height) / 2)
+                if (actionPlaceable.width > 0) actionPlaceable.placeRelative(width - actionPlaceable.width, (height - actionPlaceable.height) / 2)
             }
         } else {
             val titles = titleMeasurables.map { it.measure(Constraints(maxWidth = full)) }
