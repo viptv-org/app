@@ -14,6 +14,9 @@ class GlobalBack(private val controller: ApplicationController) {
 
     fun canGoBack(state: ApplicationState): Boolean = controller.cast.state.value.expanded || routeBack != null || state.canNavigateBack()
 
+    fun canSwipeBack(state: ApplicationState, castExpanded: Boolean): Boolean = !state.starting &&
+        (castExpanded || routeBack != null || state.screen != Screen.Home && state.canNavigateBack())
+
     fun canGoForward(state: ApplicationState): Boolean = state.navForward.isNotEmpty()
 
     fun back() {

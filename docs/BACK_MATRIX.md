@@ -12,22 +12,31 @@ web build) and the browser history bridge (`BrowserBackHistory`).
 | Layout | Back inputs | Where it is wired |
 |---|---|---|
 | Phone, tablet | Android Back gesture/button; the page's back arrow | `MainActivity` `BackHandler`, route `entryBackChanged` |
+| iPhone, iPad | Swipe from the left edge, VoiceOver's two-finger escape, Escape on a keyboard; the page's back control | `SwipeBackApp`, used by `iosMain/MainViewController.kt` |
 | TV | Remote Back | Compose key handlers, then `MainActivity` `BackHandler` |
 | Desktop | Title-bar Back chevron, Escape, mouse Back button (Forward chevron, mouse Forward) | `desktopMain/Main.kt` |
 | Browser | Browser Back/Forward (and the mouse buttons, which drive them), Escape, the page's back arrow | `wasmJsMain/BrowserBack.kt`, `BrowserBackHistory` |
 
 Rules: an open overlay or panel closes before the screen goes back;
-nested pages go up one level at a time; otherwise Back pops the
-screen-to-screen history (`navBack`); a page with no history goes to its
+nested pages go up one level at a time (Settings pages opened from
+Account or About return there: `SettingsPage.parent()`); otherwise Back pops
+the screen-to-screen history (`navBack`); a page with no history goes to its
 parent (Profiles for its PIN and editor, Home for the rest). On Android
 and TV, Back on Home opens the profile picker first, and Back on that
 picker leaves the app — no Home↔Profiles bounce (app#109). Connect and
 the first Profiles choice are roots: Back there belongs to the
 platform.
 
+On iPhone and iPad the edge swipe does what the page's own back control
+does. It is off on root pages: Home (with or without history), the first
+Connect step, the startup screen, recovery codes and the first Profiles
+choice. There the page gets the touches at its left edge. With the
+keyboard up, a swipe hides the keyboard first.
+
 Panels, menus and dialogs close through the navigation event dispatcher
 (`Modifier.closesOnBack`): one press closes the top one, and letting the
-key go does nothing. The player's own panels keep the player's order.
+key go does nothing. A Material dialog is an `InputAlertDialog`: a bare
+`AlertDialog` ignores a swipe. The player's own panels keep the player's order.
 In the browser, a Back that closes a panel leaves the page, its address
 and Forward as they were, on Home too. A jump of several entries closes
 one panel per entry and goes back that many pages less. The Details
@@ -45,6 +54,9 @@ differ only in which in-page arrows they show, and the arrows now call
 
 Tests: `BackMatrixTest` (every screen, Android/TV Back (`navigateSystemBack`) and `navigateBack`),
 `BackArrowsUiTest` (phone arrows = Android Back = `navigateBack`),
+`SwipeBackPagesTest` (every screen: an edge swipe = the page's back control,
+off on root pages, on phone and tablet sizes),
+`PanelBackTest` (every panel, menu and dialog: a swipe closes the top one),
 `DesktopBackInputsTest` (Escape, focused controls and dialogs keep theirs,
 mouse buttons, route step first), `BrowserBackHistoryTest` (browser
 Back/Forward over a fake session history), `RouteBackUiTest` (player menu

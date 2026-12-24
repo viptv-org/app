@@ -19,7 +19,7 @@ fun MainViewController() = run {
         CompositionLocalProvider(LocalPlayerSessions provides { controller, scope ->
             scope.launch { controller.state.collect { PlayerWindow.fullScreen = it.screen == Screen.Player } }
             PlayerSession(controller, IosPlayback, scope)
-        }) { App(browser = true) }
+        }) { SwipeBackApp() }
     }.apply {
         val background = Palette.background
         view.backgroundColor = UIColor(

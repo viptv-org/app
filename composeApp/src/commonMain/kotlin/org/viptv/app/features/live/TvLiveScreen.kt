@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CompletableDeferred
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.PageRestoreState
@@ -57,7 +58,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     grid.preferred = restore.lastKey ?: (playing?.id ?: recent.firstOrNull())?.let { id -> visible.find { it.id == id }?.key() }
     grid.key?.let { key -> SideEffect { restore.mark(key, visible.indexOfFirst { it.key() == key }.coerceAtLeast(0)) } }
     val gridFocus = remember { FocusRequester() }
-    val tab = LocalTvTabFocus.current?.tab
+    val tabFocus = LocalTvTabFocus.current
+    val tab = tabFocus?.tab
     var navEntry by remember { mutableStateOf(tabPage.enteredFromNav) }
     val searchField = remember { FocusRequester() }; val watchFocus = remember { FocusRequester() }; val tileFocus = remember { FocusRequester() }
     val previewFocus = remember { FocusRequester() }
@@ -67,8 +69,11 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val chipsOnly = spread.showsChannelRows()
     val minute = now ?: 0
     val hasRows = visible.isNotEmpty()
+    // The navigation's entry focus waits on this, so it must be in place before effects run.
+    val landed = remember { CompletableDeferred<Boolean>().also { if (hasRows && !navEntry) tabFocus?.restoring = it } }
+    DisposableEffect(landed) { onDispose { if (tabFocus?.restoring === landed) tabFocus.restoring = null } }
     LaunchedEffect(hasRows) {
-        if (hasRows && !navEntry) gridFocus.claim()
+        if (hasRows && !navEntry) try { landed.complete(gridFocus.claim()) } finally { landed.complete(false) }
     }
     BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage, restore) {
         if (grid.focused) {
