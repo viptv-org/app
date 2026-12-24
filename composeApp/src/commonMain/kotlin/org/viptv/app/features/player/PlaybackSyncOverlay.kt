@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
@@ -34,6 +33,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.getsFocusBack
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.tvFocusOutline
@@ -91,7 +91,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                 if (value != 0L && value == remembered) Text(SYNC_SAVED, fontSize = small.sp, lineHeight = (small * 1.3f).sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = Palette.secondary)
             }
-            Row(Modifier.focusRequester(adjuster).onFocusChanged { adjusterFocused = it.isFocused }
+            Row(Modifier.focusRequester(adjuster).onFocusLook { adjusterFocused = it }
                 .tvFocusOutline(adjusterFocused && tv, 28.dp * scale, scale, width = 3.dp)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -108,7 +108,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                     fontSize = text.sp, lineHeight = (text * 1.25f).sp, fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1)
                 SyncStepButton(Lucide.Plus, "Later", scale, tv) { press(1) }
             }
-            Text("Reset", Modifier.focusRequester(reset).onFocusChanged { resetFocused = it.isFocused }
+            Text("Reset", Modifier.focusRequester(reset).onFocusLook { resetFocused = it }
                 .tvFocusOutline(resetFocused && tv, 20.dp * scale, scale, width = 3.dp)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

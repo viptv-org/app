@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.textColumnWidth
 import org.viptv.app.connection.calendarClock
@@ -28,7 +29,7 @@ import org.viptv.app.theme.Palette
 internal fun TvCalendarRow(entry: CalendarEntry, scale: Float, selected: Boolean, first: FocusRequester?, up: FocusRequester?, right: FocusRequester,
     focus: () -> Unit, open: () -> Unit, modifier: Modifier = Modifier, nowMillis: Long = calendarClock().millis) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(modifier.fillMaxWidth().heightIn(min = 132.dp * scale).onFocusChanged { focused = it.isFocused; if (it.isFocused) focus() }
+    TvAction(modifier.fillMaxWidth().heightIn(min = 132.dp * scale).onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) focus() }
         .focusProperties { if (up != null) this.up = up; this.right = right }, scale, primary = selected, requester = first, activate = open,
         background = Color.White.copy(alpha = .06f), cornerRadius = 18.dp * scale, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 28.dp * scale)) { color ->

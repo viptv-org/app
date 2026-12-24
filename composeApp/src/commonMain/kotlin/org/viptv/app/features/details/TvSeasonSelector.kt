@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 
@@ -58,7 +59,7 @@ internal fun TvSeasonSelector(seasons: List<Long?>, active: Long?, scale: Float,
                         var focused by remember { mutableStateOf(false) }
                         Box(Modifier.heightIn(min = 52.dp * scale)
                             .then(if (season == active) Modifier.focusRequester(seasonFocus) else Modifier)
-                            .onFocusChanged { focused = it.isFocused; if (it.isFocused) entered() }
+                            .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) entered() }
                             .onPreviewKeyEvent(keys).clip(RoundedCornerShape(26.dp * scale))
                             .background(if (focused) Palette.text else if (active == season) Palette.text.copy(alpha = .16f) else Color.Transparent)
                             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(26.dp * scale)) { select(season) }
@@ -74,7 +75,7 @@ internal fun TvSeasonSelector(seasons: List<Long?>, active: Long?, scale: Float,
                         var focused by remember { mutableStateOf(false) }
                         Box(Modifier.heightIn(min = 52.dp * scale)
                             .then(if (jumpFocus != null) Modifier.focusRequester(jumpFocus) else Modifier)
-                            .onFocusChanged { focused = it.isFocused; if (it.isFocused) entered() }
+                            .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) entered() }
                             .onPreviewKeyEvent(keys).clip(RoundedCornerShape(26.dp * scale))
                             .background(if (focused) Palette.text else Palette.text.copy(alpha = .08f))
                             .semantics(mergeDescendants = true) { contentDescription = EPISODE_JUMP_CHIP_DESCRIPTION }

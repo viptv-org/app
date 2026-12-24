@@ -7,7 +7,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
@@ -17,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.settings.TvNoticeDialog
@@ -74,7 +74,7 @@ internal fun TvPinScreen(profile: Profile?, pin: String, busy: Boolean, error: S
             var forgotFocused by remember { mutableStateOf(false) }
             Text("Forgot PIN?", Modifier
                 .focusRequester(recovery)
-                .onFocusChanged { forgotFocused = it.isFocused }
+                .onFocusLook { forgotFocused = it }
                 .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !busy) { forgot = true },
                 fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
                 color = if (forgotFocused) Palette.text else Palette.secondary)
