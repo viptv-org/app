@@ -26,6 +26,7 @@ import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.Checkbox
+import org.viptv.app.components.CheckboxRow
 import org.viptv.app.components.FilterChip
 
 internal val stremioPreviewLabels = listOf("source_items" to "Source library records", "favorites_to_add" to "My List additions",
@@ -88,10 +89,10 @@ internal fun StremioSummary(counts: Map<String, Int>, labels: List<Pair<String, 
 @Composable
 internal fun StremioCheckRow(label: String, checked: Boolean, enabled: Boolean, description: String? = null,
     supporting: String? = null, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().pointerToggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = change)
-        .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-        .padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, null, enabled = enabled)
+    CheckboxRow(checked, change, Modifier.fillMaxWidth()
+        .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+        enabled = enabled, contentPadding = PaddingValues(vertical = 4.dp)) {
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, fontSize = 14.sp)
             supporting?.let { Text(it, fontSize = 13.sp, color = Palette.secondary) }

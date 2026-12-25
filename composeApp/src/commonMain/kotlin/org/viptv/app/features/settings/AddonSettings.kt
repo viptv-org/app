@@ -63,6 +63,7 @@ internal fun AddonSettings(
     retryConfigure: () -> Unit,
     profileChangesAvailable: Boolean,
     inventoryLoaded: Boolean,
+    retryInventory: () -> Unit,
     reorder: ((List<String>) -> Unit)?,
     addonTracking: Map<String, AddonTrackingStatus>,
     previewAddon: (suspend (String) -> AddonInstallPreview?)?,
@@ -295,7 +296,10 @@ internal fun AddonSettings(
                     if (!inventoryLoaded && error == null) ListRowSkeleton(rows = 3, artwork = 40.dp, artworkRatio = 1f)
                     else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     settingsGateMessage(managementAvailable, addonManagementUnavailable, error)?.let { (text, failure) ->
-                        Text(text, color = if (failure) Palette.danger else Palette.secondary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(text, Modifier.weight(1f, fill = false), color = if (failure) Palette.danger else Palette.secondary)
+                            if (failure) TextButton(retryInventory, enabled = !busy) { Text("Retry") }
+                        }
                     }
                     configureFailure?.let { (_, message) ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

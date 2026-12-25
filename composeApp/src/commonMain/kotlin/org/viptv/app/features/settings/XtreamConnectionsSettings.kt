@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.Button
 import org.viptv.app.components.BackControl
-import org.viptv.app.components.Checkbox
+import org.viptv.app.components.CheckboxRow
 import org.viptv.app.components.FocusLazyColumn
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.InputAlertDialog
@@ -229,14 +229,14 @@ internal fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Bo
     if (mode != XtreamFormMode.Password) {
         Text("Available content", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
         xtreamScopeFields.forEach { (key, label) ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(draft.scopes.flag(key), { on -> draft.scopes = draft.scopes.with(key, on) }, enabled = !busy)
+            CheckboxRow(draft.scopes.flag(key), { on -> draft.scopes = draft.scopes.with(key, on) },
+                Modifier.fillMaxWidth(), enabled = !busy, boxModifier = Modifier.minimumInteractiveComponentSize()) {
                 Spacer(Modifier.width(8.dp))
                 Text(label, fontSize = 15.sp)
             }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(draft.scopes.filterAdult, { on -> draft.scopes = draft.scopes.copy(filterAdult = on) }, enabled = !busy)
+        CheckboxRow(draft.scopes.filterAdult, { on -> draft.scopes = draft.scopes.copy(filterAdult = on) },
+            Modifier.fillMaxWidth(), enabled = !busy, boxModifier = Modifier.minimumInteractiveComponentSize()) {
             Spacer(Modifier.width(8.dp))
             Column {
                 Text("Hide adult / XXX content", fontSize = 15.sp)
