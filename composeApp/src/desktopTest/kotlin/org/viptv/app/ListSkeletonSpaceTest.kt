@@ -3,6 +3,8 @@
 package org.viptv.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -12,14 +14,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Rule
+import org.viptv.app.components.ChipSkeleton
 import org.viptv.app.components.LOADING_PLACEHOLDER_TAG
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.PosterSkeleton
 import org.viptv.app.components.ReleaseRowSkeleton
+import org.viptv.app.components.ShelfSkeleton
+import org.viptv.app.components.SkeletonCard
 
 class ListSkeletonSpaceTest {
     @get:Rule val uiThread = UiThreadRule()
@@ -31,6 +37,10 @@ class ListSkeletonSpaceTest {
         "rows of text" to { ListRowSkeleton(rows = 6) },
         "poster grid" to { PosterSkeleton(phone = false) },
         "releases" to { ReleaseRowSkeleton(phone = false) },
+        "rows on cards" to { ListRowSkeleton(rows = 6, artwork = 48.dp, artworkRatio = 1f,
+            card = SkeletonCard(12.dp, PaddingValues(16.dp), 84.dp)) },
+        "shelves" to { Column { repeat(2) { ShelfSkeleton(156.dp, 16.dp, 20.sp, 24.sp) } } },
+        "chips" to { ChipSkeleton(List(12) { 120.dp }, 36.dp, 18.dp) },
     )
 
     @Test fun placeholdersNeverOverlapInAShortPage() {

@@ -214,10 +214,16 @@ internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, 
 
 private val OnLightSecondary = Color(0xFF4A4945)
 
+internal fun chipHeight(presentation: SelectPresentation, scale: Float): Dp = when (presentation) {
+    SelectPresentation.Panel -> 56.dp * scale
+    SelectPresentation.Sheet -> 44.dp
+    SelectPresentation.Popover -> 40.dp
+}
+
 private class ChipMetrics(val presentation: SelectPresentation, val scale: Float) {
     val tv = presentation == SelectPresentation.Panel
     private val sheet = presentation == SelectPresentation.Sheet
-    val height: Dp = when { tv -> 56.dp * scale; sheet -> 44.dp; else -> 40.dp }
+    val height: Dp = chipHeight(presentation, scale)
     val textSize = when { tv -> (22 * scale).sp; sheet -> 14.sp; else -> 13.sp }
     val icon: Dp = if (tv) 22.dp * scale else 14.dp
     val corner: Dp = height / 2

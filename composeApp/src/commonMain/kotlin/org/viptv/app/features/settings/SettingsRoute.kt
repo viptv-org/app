@@ -1,6 +1,5 @@
 package org.viptv.app.features.settings
 
-import org.viptv.app.components.ListRowSkeleton
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
@@ -317,9 +316,7 @@ internal fun stremioImportAvailable(state: ApplicationState, television: Boolean
 private fun VodMatchesRoute(state: ApplicationState, controller: ApplicationController, compact: Boolean = false) {
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
-    val page = state.vodMatches
-    if (page == null) ListRowSkeleton(rows = 6, artwork = 48.dp, artworkRatio = 2f / 3f)
-    else VodMatchesSettings(page, controller::updateVodMatchProvider, controller::updateVodMatchType,
+    VodMatchesSettings(state.vodMatches ?: VodMatchesState(), controller::updateVodMatchProvider, controller::updateVodMatchType,
         controller::searchVodMatches, controller::loadMoreVodMatches, controller::refreshVodMatches,
         controller::openVodMatchForm, controller::closeVodMatchForm, controller::changeVodMatchMetadata,
         controller::saveVodMatch, compact = compact, canManage = state.managesOwnIntegrations)
@@ -330,9 +327,7 @@ private fun TvVodMatchesRoute(state: ApplicationState, controller: ApplicationCo
     first: FocusRequester, sidebar: FocusRequester) {
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
-    val page = state.vodMatches
-    if (page == null) ListRowSkeleton(rows = 6, artwork = 72.dp * scale, artworkRatio = 2f / 3f, gap = 12.dp * scale, scale = scale)
-    else TvVodMatchesSettings(page, scale, first, sidebar, controller::updateVodMatchProvider,
+    TvVodMatchesSettings(state.vodMatches ?: VodMatchesState(), scale, first, sidebar, controller::updateVodMatchProvider,
         controller::updateVodMatchType, controller::searchVodMatches, controller::openVodMatchForm,
         controller::loadMoreVodMatches, controller::refreshVodMatches, controller::closeVodMatchForm,
         controller::changeVodMatchMetadata, controller::saveVodMatch, canManage = state.managesOwnIntegrations)

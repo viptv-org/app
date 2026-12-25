@@ -3,6 +3,7 @@ package org.viptv.app.features.settings
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
@@ -75,9 +76,10 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
         }
         val operationMessage = gatewayCodeMessage(errorCode) ?: error
         operationMessage?.let { Text(it, color = Palette.danger) }
-        if (snapshot == null && busy && loadError == null) ListRowSkeleton(rows = 2)
         if (loadError == null) settingsGateMessage(canManage, readOnlyNote, null)?.let { Text(it.text, color = Palette.secondary) }
         if (canManage) Button({ registering = true }, enabled = secretStorageConfigured && !busy) { Text("Register gateway") }
+        if (snapshot == null && busy && loadError == null) ListRowSkeleton(rows = 2, gap = 12.dp,
+            card = SkeletonCard(14.dp, PaddingValues(16.dp), height = if (compact) 346.dp else 258.dp, alignment = Alignment.Top))
         snapshot?.items.orEmpty().forEach { gateway ->
             GatewayCard(gateway, checks[gateway.id], busy,
                 { check(gateway.id) }, { setEnabled(gateway.id, it) },

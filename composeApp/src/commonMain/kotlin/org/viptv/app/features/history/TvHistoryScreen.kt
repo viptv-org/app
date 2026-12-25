@@ -5,6 +5,8 @@ import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pageRow
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SkeletonCard
+import org.viptv.app.components.TextLineSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
@@ -111,7 +113,12 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 }
             }
             Spacer(Modifier.height(32.dp * scale))
-            if (pageState == ListPageState.Loading) ListRowSkeleton(artwork = 232.dp * scale, artworkRatio = 232f / 124f, gap = 12.dp * scale, scale = scale)
+            if (pageState == ListPageState.Loading) Column {
+                TextLineSkeleton(140.dp * scale, (24 * scale).sp, Modifier.padding(vertical = 16.dp * scale))
+                ListRowSkeleton(artwork = 232.dp * scale, artworkRatio = 232f / 124f, gap = 12.dp * scale, scale = scale,
+                    artworkGap = 24.dp * scale, artworkRadius = 10.dp * scale,
+                    card = SkeletonCard(16.dp * scale, PaddingValues(12.dp * scale), 148.dp * scale, Color.White.copy(alpha = .06f)))
+            }
             else if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
             if (pageState == ListPageState.Failed) TvLoadFailure(error.orEmpty(), retry, scale, Modifier.padding(top = 96.dp * scale),
                 title = "Couldn’t load history", requester = if (!attached) first else null)

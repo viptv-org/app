@@ -19,7 +19,10 @@ import org.viptv.app.features.continuewatching.ContinueWatchingPage
 import org.viptv.app.features.history.HistoryScreen
 import org.viptv.app.features.history.TvHistoryScreen
 import org.viptv.app.features.home.HomeScreen
+import org.viptv.app.features.library.ContinueWatchingSection
 import org.viptv.app.features.library.LibraryScreen
+import org.viptv.app.features.library.MyListSegment
+import org.viptv.app.features.library.TvLibraryScreen
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveScreen
 import org.viptv.app.features.live.LiveSpread
@@ -78,10 +81,11 @@ class PagePlaceholderPlacementTest {
                 complete = true, availability = Availability.AVAILABLE, controls = listOf(kinds)).takeIf { !loading })
     }
 
-    @Test fun continueWatching() = rowsLandOnTheirPlaceholders("continue", continuing.first().title,
-        surfaces = everyLayout.filterNot { it.television }) { _, loading ->
-        ContinueWatchingSegment(if (loading) ContinueWatchingPage(emptyList(), loaded = false, busy = true)
-            else ContinueWatchingPage(continuing, loaded = true))
+    @Test fun continueWatching() = rowsLandOnTheirPlaceholders("continue", continuing.first().title) { surface, loading ->
+        val page = if (loading) ContinueWatchingPage(emptyList(), loaded = false, busy = true) else ContinueWatchingPage(continuing, loaded = true)
+        if (surface.television) TvLibraryScreen(emptyList(), true, {}, {}, segment = MyListSegment.Continue,
+            continueWatching = ContinueWatchingSection(page, {}, null, {}, null, {}))
+        else ContinueWatchingSegment(page)
     }
 
     @Test fun history() = rowsLandOnTheirPlaceholders("history", first) { surface, loading ->
@@ -117,10 +121,10 @@ class PagePlaceholderPlacementTest {
         else BrowseScreen(Screen.Movies, null, surface.television, {}, cards, filters, busy = loading)
     }
 
-    private fun rowsLandOnTheirPlaceholders(name: String, first: String, surfaces: List<TestSurface> = everyLayout,
+    private fun rowsLandOnTheirPlaceholders(name: String, first: String,
         page: @Composable (TestSurface, Boolean) -> Unit) {
-        val failures = surfaces.mapNotNull { surface -> runCatching { land(surface, name, first, page) }.fold({ it }, { "$surface: ${it.message}" }) }
-        assertTrue(failures.isEmpty(), failures.joinToString("\n", "$name on ${failures.size} of ${surfaces.size} layouts:\n"))
+        val failures = everyLayout.mapNotNull { surface -> runCatching { land(surface, name, first, page) }.fold({ it }, { "$surface: ${it.message}" }) }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n", "$name on ${failures.size} of ${everyLayout.size} layouts:\n"))
     }
 
     private fun land(surface: TestSurface, name: String, first: String, page: @Composable (TestSurface, Boolean) -> Unit): String? {

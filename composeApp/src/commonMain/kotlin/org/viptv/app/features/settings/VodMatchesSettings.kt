@@ -6,18 +6,23 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SelectOption
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageRow
 import org.viptv.app.state.VodMatchRow
 import org.viptv.app.state.VodMatchesState
 import org.viptv.app.theme.Palette
+
+private val VodMatchSkeleton = SkeletonCard(12.dp, PaddingValues(16.dp), height = 162.dp, alignment = Alignment.Top)
 
 private val vodMatchTypeOptions = listOf(SelectOption("movie", "Movies"), SelectOption("series", "Series"))
 
@@ -28,6 +33,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
     closeForm: () -> Unit, changeMetadata: (String) -> Unit, save: () -> Unit, compact: Boolean = false, canManage: Boolean = true) {
     val providers = remember(state.providers) { state.providers.map { SelectOption(it.id.toString(), it.name) } }
     val pane = settingsPanePadding(compact)
+    val waiting = !state.loaded && state.error == null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pane,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -43,7 +49,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                         { ids -> typeChanged(ids.firstOrNull()) }, anyLabel = "All types")
                 }
                 AppTextField(state.query, { search(it.take(128)) }, label = "Search titles", modifier = Modifier.fillMaxWidth())
-                if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.loading && !waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.error?.let { Text(it, color = Palette.danger) }
                 state.notice?.let { Text(it, color = Palette.secondary) }
             }
@@ -57,6 +63,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                     else "No unmatched titles.", color = Palette.secondary)
             }
         }
+        if (waiting) item(key = "loading") { ListRowSkeleton(gap = 12.dp, card = VodMatchSkeleton) }
         items(state.rows, key = { it.vodId }) { row ->
             VodMatchCard(row, state.providerName(row.providerId), state.saving || !canManage) { openForm(row) }
         }

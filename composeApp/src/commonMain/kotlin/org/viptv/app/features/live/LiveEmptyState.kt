@@ -1,8 +1,6 @@
 package org.viptv.app.features.live
 
-import org.viptv.app.components.ListsLoading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
@@ -16,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -31,7 +28,6 @@ import org.viptv.app.components.ServerMessages
 import org.viptv.app.components.TvAction
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
-import org.viptv.app.components.loadingRow
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pageGutter
 import org.viptv.app.components.PageMessage
@@ -40,7 +36,6 @@ import org.viptv.app.components.PageState
 import org.viptv.app.components.PageStateAction
 import org.viptv.app.components.pageStateLayout
 import org.viptv.app.components.ScrollAwayHeader
-import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.connection.AccountAccess
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Availability
@@ -292,34 +287,4 @@ private fun LiveEmptyCopy(television: Boolean, scale: Float, compact: Boolean, h
             }
         }
     }
-}
-
-@Composable
-internal fun LiveChannelSkeletons(television: Boolean, scale: Float, compact: Boolean) {
-    val shimmer = rememberTvLoadingShimmer(scale)
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = ListsLoading },
-        verticalArrangement = Arrangement.spacedBy(if (television) 8.dp * scale else 0.dp)) {
-        repeat(6) {
-            if (television) {
-                Row(Modifier.loadingRow().fillMaxWidth().height(72.dp * scale).clip(RoundedCornerShape(10.dp * scale))
-                    .background(Palette.surface).then(shimmer).padding(horizontal = 18.dp * scale),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-                    LiveSkeletonBar(50.dp * scale, 24.dp * scale)
-                    LiveSkeletonBar(300.dp * scale, 24.dp * scale)
-                }
-            } else Row(Modifier.loadingRow().fillMaxWidth().height(72.dp).padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.width(64.dp).height(48.dp).clip(RoundedCornerShape(10.dp)).background(Palette.surface).then(shimmer))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiveSkeletonBar(if (compact) 150.dp else 220.dp, 12.dp)
-                    LiveSkeletonBar(if (compact) 96.dp else 160.dp, 10.dp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LiveSkeletonBar(width: Dp, height: Dp) {
-    Box(Modifier.width(width).height(height).clip(RoundedCornerShape(height / 2)).background(Color.White.copy(alpha = .10f)))
 }

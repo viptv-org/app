@@ -13,12 +13,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.ListSkeletonTile
+import org.viptv.app.components.SkeletonCard
+import org.viptv.app.components.cutOffBelow
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.readsInFull
@@ -56,8 +60,15 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
         } else if (error != null) {
             Text(gatewayCodeMessage(errorCode) ?: error, color = Palette.danger, fontSize = (22 * scale).sp)
         } else if (loading) {
-            ListRowSkeleton(Modifier.padding(horizontal = 28.dp * scale).padding(top = 28.dp * scale), rows = 2, artwork = 28.dp * scale,
-                artworkRatio = 1f, gap = 128.dp * scale, scale = scale)
+            Column(Modifier.cutOffBelow().padding(top = 12.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                repeat(2) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+                        ListRowSkeleton(rows = 1, artwork = 28.dp * scale, artworkRatio = 1f, scale = scale, artworkGap = 24.dp * scale,
+                            card = SkeletonCard(14.dp * scale, PaddingValues(horizontal = 28.dp * scale), height = 96.dp * scale, color = Color(0xFF191919)))
+                        ListSkeletonTile(Modifier.fillMaxWidth().height(72.dp * scale), radius = 14.dp * scale)
+                    }
+                }
+            }
         } else if (items.isEmpty()) {
             Text("No gateways are configured for your account.", color = Palette.secondary, fontSize = (22 * scale).sp)
         } else if (readOnlyNote != null) {

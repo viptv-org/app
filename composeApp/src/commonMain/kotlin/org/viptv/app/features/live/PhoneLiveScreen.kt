@@ -68,6 +68,11 @@ import org.viptv.app.components.motionSpec
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberListEntrance
+import org.viptv.app.components.FilterBarSkeleton
+import org.viptv.app.components.ListSkeletonTile
+import org.viptv.app.components.ListsLoading
+import org.viptv.app.components.cutOffBelow
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.pageRow
 import org.viptv.app.theme.Palette
 import kotlin.math.ceil
@@ -149,6 +154,7 @@ internal fun PhoneLiveScreen(
     val tune: (LiveChannel) -> Unit = { channel -> if (channel.id == playing?.id) resume() else watch(channel) }
     val chipsOnly = spread.showsChannelRows()
     val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
+    val awaited = visible.isEmpty() && (spread.awaitsChannels(busy) || typing)
     val organizeForBar = organize.takeIf { !chipsOnly || spread == LiveSpread.NoChannels }
     val listState = rememberPageListState()
     val horizontalScroll = rememberScrollState()
@@ -182,8 +188,10 @@ internal fun PhoneLiveScreen(
                 guidesWanted(currentVisible.subList(from, to))
             }
         }
+        val searchAwaited = !searchable && draft != null && spread == LiveSpread.Loading
         val filters: @Composable (Modifier) -> Unit = { modifier ->
-            LiveFilters(if (chipsOnly) emptyMap() else controls.groupChoices, controls.chosenGroup.takeUnless { chipsOnly }, controls.chooseGroup,
+            if (spread == LiveSpread.Loading && (sourceChanged == null || sources.size < 2)) Box(modifier) { FilterBarSkeleton(gutter) }
+            else LiveFilters(if (chipsOnly) emptyMap() else controls.groupChoices, controls.chosenGroup.takeUnless { chipsOnly }, controls.chooseGroup,
                 favoritesOnly, controls.favourites, controls.reset, sources, selectedSource, controls.chooseSource,
                 organize = organizeForBar, modifier = modifier, gutter = gutter)
         }
@@ -196,10 +204,12 @@ internal fun PhoneLiveScreen(
             if (landscape) {
                 Row(Modifier.fillMaxWidth().padding(start = gutter), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (searchable) LiveSearchField(draft, Modifier.width(260.dp))
+                    else if (searchAwaited) LiveSearchSkeleton(Modifier.width(260.dp))
                     filters(Modifier.weight(1f))
                 }
             } else {
                 if (searchable) Box(Modifier.fillMaxWidth().padding(horizontal = gutter)) { LiveSearchField(draft) }
+                else if (searchAwaited) LiveSearchSkeleton(Modifier.padding(horizontal = gutter))
                 filters(Modifier.padding(horizontal = gutter))
             }
             statusNotice?.let { message ->
@@ -207,6 +217,9 @@ internal fun PhoneLiveScreen(
                     Text(message, Modifier.weight(1f), color = Palette.secondary, fontSize = 13.sp)
                     noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
                 }
+            }
+            if (awaited && !fullGuide) Box(Modifier.padding(horizontal = gutter)) {
+                LivePreviewSkeleton(if (landscape) LivePanelLayout.Strip else LivePanelLayout.Stacked)
             }
             if (visible.isNotEmpty()) {
                 if (fullGuide) TextButton(onClick = { fullGuide = false }, Modifier.padding(horizontal = gutter / 2)) { Text("Show preview") }
@@ -223,8 +236,9 @@ internal fun PhoneLiveScreen(
             }
         } }) {
             when {
-                visible.isEmpty() && (spread.awaitsChannels(busy) || typing) ->
-                    Box(Modifier.bodyHeight { it }.padding(horizontal = gutter)) { LiveChannelSkeletons(false, 1f, compact = true) }
+                awaited -> Box(Modifier.bodyHeight { it }) {
+                    PhoneGuideSkeleton(if (landscape) PhoneGuideLandscapeColumnWidth else PhoneGuideColumnWidth)
+                }
                 visible.isEmpty() && spread == LiveSpread.NoChannels ->
                     Box(Modifier.bodyMessage(bars).padding(horizontal = gutter)) {
                         LiveNoChannels(false, 1f, compact = true, noChannelsReason, noChannelsRetry, sourceIntegrations)
@@ -315,10 +329,33 @@ private fun phoneGuideBlockHeight(): Dp {
 }
 
 @Composable
+private fun phoneGuideNameHeight(): Dp = with(LocalDensity.current) { PhoneGuideNameLine.toDp() } + PhoneGuideNamePadding * 2
+
+@Composable
+private fun PhoneGuideSkeleton(columnWidth: Dp) {
+    val nameHeight = phoneGuideNameHeight()
+    val blockHeight = phoneGuideBlockHeight()
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.cutOffBelow().padding(top = phoneGuideRulerHeight()),
+        verticalArrangement = Arrangement.spacedBy(PhoneGuideGap)) {
+        repeat(6) {
+            Row(Modifier.loadingRow().fillMaxWidth().height(nameHeight + blockHeight), horizontalArrangement = Arrangement.spacedBy(PhoneGuideGap)) {
+                ListSkeletonTile(Modifier.width(columnWidth).fillMaxHeight(), radius = 10.dp)
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.height(nameHeight).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
+                        ListSkeletonTile(Modifier.width(110.dp).height(11.dp), radius = 4.dp)
+                    }
+                    ListSkeletonTile(Modifier.fillMaxWidth().height(blockHeight), radius = 10.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun Modifier.phoneGuideHeight(page: ScrollState, list: LazyListState, viewport: Dp, rows: Int): Modifier {
     val bars = LocalBottomClearance.current
     val ruler = phoneGuideRulerHeight()
-    val row = phoneGuideBlockHeight() + with(LocalDensity.current) { PhoneGuideNameLine.toDp() } + PhoneGuideNamePadding * 2 + PhoneGuideGap
+    val row = phoneGuideBlockHeight() + phoneGuideNameHeight() + PhoneGuideGap
     val scrolledBesideHeader by remember(page, list) {
         derivedStateOf { (page.maxValue == 0 || page.maxValue == Int.MAX_VALUE) && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) }
     }

@@ -36,7 +36,7 @@ class ListPageStatesScanTest {
     @Test fun listSkeletonsComeFromTheSharedShapes() {
         for (page in listPages) {
             val text = source(page)
-            val drawsSkeleton = listOf("PosterSkeleton(", "ReleaseRowSkeleton(", "ListSkeletonTile(").any(text::contains)
+            val drawsSkeleton = listOf("PosterSkeleton(", "ReleaseRowSkeleton(", "ListSkeletonTile(", "ShelfSkeleton(").any(text::contains)
             if (!drawsSkeleton) continue
             assertTrue(text.contains("ListPageState.Loading"), "$page draws its skeleton for ListPageState.Loading")
         }

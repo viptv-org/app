@@ -201,7 +201,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val metrics = liveGuideMetrics
         val channelWidth = metrics.channelWidth
         val unit = (maxWidth - channelWidth - gap) / LiveGridSpan
-        val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { LocalLiveGuideType.current.rulerLine.toDp() } + LiveGuideHeaderPadding * 2)
+        val header = liveGuideHeaderHeight()
         val fits = ((maxHeight - header + LiveGuideRowGap) / (metrics.rowHeight + LiveGuideRowGap)).toInt().coerceAtLeast(1)
         SideEffect { state.visible = fits }
         val first = state.firstRow(rows, fits)

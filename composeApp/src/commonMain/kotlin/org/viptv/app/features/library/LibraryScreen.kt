@@ -210,7 +210,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                     }
                     }
                 }) {
-                    if (pageState == ListPageState.Loading) Box(Modifier.padding(top = 10.dp)) {
+                    if (pageState == ListPageState.Loading) Box(Modifier.padding(top = if (saved) 10.dp else 18.dp)) {
                         if (saved) PosterSkeleton(phone, gap = if (phone) 10.dp else 12.dp, verticalGap = 10.dp)
                         else ContinueWatchingSkeleton(continueColumns, continueGap)
                     } else if (message) Box(Modifier.bodyMessage(bars, restsIn).padding(top = 10.dp), contentAlignment = Alignment.TopCenter) {

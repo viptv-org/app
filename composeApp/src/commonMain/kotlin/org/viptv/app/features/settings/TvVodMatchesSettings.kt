@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.LocalTvColumnFocus
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
@@ -45,6 +47,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     var openedRow by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
+    val waiting = !state.loaded && state.error == null
     LaunchedEffect(state.loaded) {
         if (!state.loaded || entered) return@LaunchedEffect
         val target = if (state.rows.isEmpty()) searchChip else initial
@@ -77,7 +80,10 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), tvScale = scale,
                     contentPadding = PaddingValues(bottom = 72.dp * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-                    if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (waiting) item(key = "loading") {
+                        ListRowSkeleton(rows = 6, gap = 12.dp * scale, scale = scale, card = SkeletonCard(12.dp * scale,
+                            PaddingValues(horizontal = 24.dp * scale), height = 112.dp * scale, color = Color(0xFF191919)))
+                    } else if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     state.error?.let { message ->
                         item(key = "error") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {

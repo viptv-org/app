@@ -37,6 +37,7 @@ import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvTabPage
+import org.viptv.app.components.FilterBarSkeleton
 import org.viptv.app.state.Screen
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.catalogSource
@@ -102,7 +103,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                                 else -> gridFocus
                             })
                     }
-                }
+                } else if (pageState == ListPageState.Loading) FilterBarSkeleton()
                 Spacer(Modifier.height(64.dp * scale))
                 if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) {
                     val catalogState = if (pageState == ListPageState.Failed) catalogFailureState(label, error, otherCatalog = false)

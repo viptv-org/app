@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +52,7 @@ import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.ListSkeletonTile
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.ListsLoading
 import org.viptv.app.components.TvCardName
 import org.viptv.app.components.LIST_TITLES
@@ -257,15 +259,17 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
 @Composable
 private fun TvContinueWatchingSkeleton(scale: Float, modifier: Modifier) {
     val resting = remember { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().clipToBounds().clearAndSetSemantics { contentDescription = ListsLoading }
+    Column(modifier.fillMaxWidth().clipToBounds().semantics { contentDescription = ListsLoading }
         .padding(top = 8.dp * scale).wrapContentHeight(Alignment.Top, unbounded = true),
         verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
         repeat(3) {
             Row(horizontalArrangement = Arrangement.spacedBy(CONTINUE_GAP.dp * scale)) {
                 repeat(CONTINUE_COLUMNS) {
-                    Column(Modifier.width(CONTINUE_CARD_WIDTH.dp * scale)) {
+                    Column(Modifier.loadingRow().width(CONTINUE_CARD_WIDTH.dp * scale)) {
                         ListSkeletonTile(Modifier.fillMaxWidth().aspectRatio(16f / 9), radius = 10.dp * scale)
-                        TvCardName("", resting, scale) { Text("", fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp) }
+                        Box(Modifier.clearAndSetSemantics {}) {
+                            TvCardName("", resting, scale) { Text("", fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp) }
+                        }
                     }
                 }
             }
