@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.features.home.CHOOSE_SOURCE_LABEL
@@ -19,14 +20,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @TestTimeout(300)
-class RetryKeepsTheRemoteTest {
+@RunWith(CaseRunner::class)
+internal class RetryKeepsTheRemoteTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
 
-    private inner class Page(val name: String, val read: String, val lands: String, val elsewhere: String,
-        val move: RetryApp.() -> Unit = { moveTo(elsewhere) }, val open: RetryApp.() -> Unit)
+    inner class Page(val name: String, val read: String, val lands: String, val elsewhere: String,
+        val move: RetryApp.() -> Unit = { moveTo(elsewhere) }, val open: RetryApp.() -> Unit) {
+        override fun toString() = name
+    }
 
-    private fun settings(section: String, read: String, lands: String, known: ProfileManagement? = null) = Page(section, read, lands, "Display") {
+    private fun settings(section: String, read: String, lands: String, known: ProfileManagement? = null, name: String = section) = Page(name, read, lands, "Display") {
         controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true,
             parentSettings = known)
         controller.openSettingsSection(section)
@@ -48,23 +52,15 @@ class RetryKeepsTheRemoteTest {
         },
         settings("Profile", "GET /api/profiles?", "Name"),
         settings("Parental controls", "GET /api/profiles?", "parent PIN"),
-        settings("Parental controls", "GET /api/profiles?", "parent PIN", known = parentFixture()),
+        settings("Parental controls", "GET /api/profiles?", "parent PIN", known = parentFixture(), name = "Parental controls of a known household"),
         settings("VOD matches", "GET /api/iptv/matches?", "Quiet Orbit"),
         settings("Account", "GET /api/auth/me?", "Devices & sessions"))
 
-    private fun everyPage(check: RetryApp.(Page) -> Unit) {
-        val problems = pages.mapNotNull { page ->
-            RetryApp(Surfaces.tv, images, density = 1f).use { app ->
-                try {
-                    app.frames(10)
-                    app.fail(page.read, page.open)
-                    app.reachRetry()
-                    app.check(page)
-                    null
-                } catch (problem: Throwable) { "${page.name}: ${problem.message}" }
-            }
-        }
-        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+    private fun failedOn(page: Page, check: RetryApp.() -> Unit) = RetryApp(Surfaces.tv, images, density = 1f).use { app ->
+        app.frames(10)
+        app.fail(page.read, page.open)
+        app.reachRetry()
+        app.check()
     }
 
     private fun RetryApp.fail(read: String, open: RetryApp.() -> Unit) {
@@ -96,7 +92,7 @@ class RetryKeepsTheRemoteTest {
         on(spot, "after moving")
     }
 
-    @Test fun itWaitsOnThePageAndLandsOnTheFirstItem() = everyPage { page ->
+    @Test @Each("pages") fun itWaitsOnThePageAndLandsOnTheFirstItem(page: Page) = failedOn(page) {
         val before = server.asked.size
         held {
             press()
@@ -114,15 +110,15 @@ class RetryKeepsTheRemoteTest {
         on(page.lands, "after the answer")
     }
 
-    @Test fun anotherFailureBringsItBackToTryAgain() = everyPage { page ->
+    @Test @Each("pages") fun anotherFailureBringsItBackToTryAgain(page: Page) = failedOn(page) {
         server.failing = { it.startsWith(page.read) }
         held { press(); frames(4) }
         failed()
         assertEquals(listOf(label(checkNotNull(retry()))), focused())
     }
 
-    @Test fun anAnswerThatBeatsThePlaceholderStillBringsItAlong() {
-        for (wait in 0..3) everyPage { page ->
+    @Test @Each("pages") fun anAnswerThatBeatsThePlaceholderStillBringsItAlong(page: Page) {
+        for (wait in 0..3) failedOn(page) {
             for (fails in listOf(true, false)) {
                 server.failing = { fails && it.startsWith(page.read) }
                 press()
@@ -135,7 +131,7 @@ class RetryKeepsTheRemoteTest {
         }
     }
 
-    @Test fun theAnswerLeavesItWhereItWasMoved() = everyPage { page ->
+    @Test @Each("pages") fun theAnswerLeavesItWhereItWasMoved(page: Page) = failedOn(page) {
         held {
             press()
             frames(10)
@@ -145,7 +141,7 @@ class RetryKeepsTheRemoteTest {
         on(page.elsewhere, "after the answer")
     }
 
-    @Test fun anotherFailureLeavesItWhereItWasMoved() = everyPage { page ->
+    @Test @Each("pages") fun anotherFailureLeavesItWhereItWasMoved(page: Page) = failedOn(page) {
         held {
             press()
             frames(10)
