@@ -14,17 +14,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.viptv.app.components.ArtWatchedBadge
-import org.viptv.app.components.GoneArtwork
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.allowsTruncation
-import org.viptv.app.components.isGoneArtwork
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -46,9 +43,7 @@ internal fun DesktopEpisodeRow(episode: Card, play: (Card) -> Unit, browser: Boo
         Text(number, Modifier.width(if (browser) 28.dp else 32.dp),
             fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary, textAlign = TextAlign.Center)
         Box(Modifier.width(if (browser) 170.dp else 220.dp).aspectRatio(16f / 9).clip(RoundedCornerShape(8.dp)).background(Palette.surface)) {
-            val art = episode.landscape ?: episode.poster
-            if (art != null && !GoneArtwork.contains(art)) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                onError = { error -> if (error.result.throwable.isGoneArtwork()) GoneArtwork.record(art) })
+            CardPicture(episode, null)
             EpisodeFillerTag(episode)
             if (watched) ArtWatchedBadge(Modifier.matchParentSize())
             if (episode.isPlayPending()) {

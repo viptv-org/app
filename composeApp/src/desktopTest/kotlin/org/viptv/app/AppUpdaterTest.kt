@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.launch
 import org.viptv.app.updates.*
+import java.io.IOException
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -985,6 +986,22 @@ class AppUpdaterTest {
         platform.installFailure = null
         updater.accept(); advanceUntilIdle()
         assertEquals(1, platform.downloads)
+    }
+
+    @Test fun anInstallThatCannotSaveItsStateShowsTheNormalFailureCard() = runTest {
+        val platform = downloaded(1301).apply {
+            installFailure = IOException("No space left on device")
+            reopenRoute = SavedReopenRoute(1299, "settings")
+        }
+        val updater = updater(platform).apply { currentRoute = { "settings" } }
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        val failed = assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        assertEquals(platform.installCopy.failure, failed.message)
+        assertTrue(failed.installAttempt)
+        assertEquals(1301, failed.feed?.versionCode)
+        assertNull(platform.reopenRoute)
+        assertTrue(showUpdatePrompt(failed, true, updater.state.value.snoozed))
     }
 
     @Test fun downloadSizesReadInMegabytes() {

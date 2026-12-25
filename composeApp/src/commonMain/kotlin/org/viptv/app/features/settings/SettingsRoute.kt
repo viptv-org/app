@@ -109,7 +109,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             onRenameCategory = controller::renameLiveCategory,
             onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
             onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
-            onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
+            onCreateCustomCategory = { name, saved -> controller.createLiveCustomCategory(name, onSaved = saved) },
             onDeleteCustomCategory = controller::deleteLiveCustomCategory,
             onStartHealthCheck = { controller.startLiveHealthCheck() },
             onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
@@ -193,16 +193,13 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 organizeOpen = true
                 controller.loadLiveOrganize()
             }) else null
-            val configurePending: (String) -> Boolean = { plugin -> state.mutations.isPending(sourceIntegrationConfigureTarget(plugin)) }
-            val configureError: (String) -> String? = { plugin -> state.mutations.failure(sourceIntegrationConfigureTarget(plugin)) }
             if (television) TvSourceIntegrations(state.sourceIntegrations, state.sourceIntegrationsLoaded, state.busy, state.sourceIntegrationError,
                 refreshSources, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
                 scale, first, sidebar, profileName, integrationWrites,
                 !state.localMode, state.xtreamConnections, state.xtreamConnectionsError, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
                 controller::createXtreamConnection, controller::updateXtreamConnection, controller::replaceXtreamPassword,
                 controller::syncXtreamConnection, controller::checkXtreamConnection, controller::setXtreamDefaultLive,
-                controller::deleteXtreamConnection, onOpenLiveOrganize = openOrganize,
-                configurePending = configurePending, configureError = configureError)
+                controller::deleteXtreamConnection, onOpenLiveOrganize = openOrganize)
             else SourceIntegrationSettings(state.sourceIntegrations, state.sourceIntegrationsLoaded, state.busy, state.sourceIntegrationError,
                 !state.localMode, state.xtreamConnections, state.xtreamConnectionsError, refreshSources, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
                 television = false, profileName = profileName, origin = origin, tvScale = scale, first = first, left = sidebar,
@@ -212,7 +209,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 updateXtream = controller::updateXtreamConnection, replaceXtreamPassword = controller::replaceXtreamPassword,
                 syncXtream = controller::syncXtreamConnection, checkXtream = controller::checkXtreamConnection,
                 setXtreamDefault = controller::setXtreamDefaultLive, removeXtream = controller::deleteXtreamConnection,
-                onOpenLiveOrganize = openOrganize, configurePending = configurePending, configureError = configureError) },
+                onOpenLiveOrganize = openOrganize) },
         gateways = if (!state.localMode) ({ first, sidebar, scale -> GatewaySettings(
             state.gateways, state.gatewayChecks, state.gatewayGrants, state.busy, state.error, state.errorCode, state.gatewaysError,
             controller.connection?.takeUnless { state.localMode },
@@ -236,7 +233,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
         reorderAddons = if (state.addonsReorderable) controller::reorderAddons else null,
-        addonsLoaded = state.addonsLoaded,
+        addonsLoaded = state.addonsLoaded, retryAddons = controller::refreshAddons,
         addonLogos = state.addonLogos,
         addonTracking = state.addonTracking,
         previewAddon = if (!state.localMode) controller::previewAddon else null,

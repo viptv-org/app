@@ -13,9 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import org.viptv.app.components.ArtFailure
-import org.viptv.app.components.GoneArtwork
-import org.viptv.app.components.retryAfterFailure
+import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.rememberPictureChoice
 import org.viptv.app.features.home.BufferedArtwork
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
@@ -30,31 +29,22 @@ internal fun TvDetailBackdrop(card: Card?, scale: Float, scrollPixels: () -> Flo
             .offset { IntOffset(0, -scrollPixels().roundToInt()) }.testTag(TV_DETAIL_BACKDROP_TAG).graphicsLayer {
                 compositingStrategy = CompositingStrategy.Offscreen
             }) {
-            val landscape = card?.landscape?.takeIf { it.isNotBlank() }
-            val poster = card?.poster?.takeIf { it.isNotBlank() }
-            // A card's landscape can be a dead link, so fall back to the poster once the landscape's retries run out.
-            val primary = landscape ?: poster
-            val fallback = if (landscape != null) poster?.takeIf { it != landscape } else null
-            val art = remember(card?.identity) { ArtFailure(primary) }
-            val attempt = art.retryAfterFailure()
-            val drawn = if (fallback != null && art.settled) fallback else primary
-            val posterOnly = drawn != null && (landscape == null || (fallback != null && art.settled))
-            if (drawn != null && !GoneArtwork.contains(drawn)) {
-                if (posterOnly) {
+            val choice = rememberPictureChoice(card, PictureFrame.Backdrop)
+            choice.art?.let { art ->
+                if (art.poster) {
                     Box(Modifier.align(Alignment.CenterEnd)
                         .padding(end = 128.dp * scale, top = 80.dp * scale, bottom = 180.dp * scale)
                         .width(360.dp * scale).aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(16.dp * scale)).background(Palette.surface)) {
-                        key(attempt) {
-                            BufferedArtwork(drawn, Modifier.fillMaxSize(),
-                                onReady = { art.ready() }, onError = { _, throwable -> art.fail(throwable, drawn) })
+                        key(choice.attempt) {
+                            BufferedArtwork(art.url, Modifier.fillMaxSize(), onReady = { choice.ready() }, onError = choice::fail)
                         }
                     }
                 } else {
-                    key(attempt) {
-                        BufferedArtwork(drawn, Modifier.fillMaxSize(),
+                    key(choice.attempt) {
+                        BufferedArtwork(art.url, Modifier.fillMaxSize(),
                             if (card?.identity?.kind == "series") BiasAlignment(.2f, -.6f) else BiasAlignment(0f, -.4f),
-                            onReady = { art.ready() }, onError = { _, throwable -> art.fail(throwable, drawn) })
+                            onReady = { choice.ready() }, onError = choice::fail)
                     }
                     Box(Modifier.fillMaxSize().background(Scrim.tvDetailWide))
                     Box(Modifier.offset(y = 600.dp * scale).fillMaxWidth().height(480.dp * scale).background(Scrim.tvDetailTall))

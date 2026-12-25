@@ -1,10 +1,12 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,7 +53,7 @@ internal fun ParentPinDialog(mode: String, configured: Boolean, busy: Boolean, f
                     if (mismatch) Modifier.semantics { error("PINs do not match") } else Modifier, mismatch, onEscape = { if (!busy) dismiss() })
                 Text(if (mismatch) "PINs do not match." else "Use 4 to 8 digits. Keep your parent PIN private.", color = if (mismatch) Palette.danger else Palette.secondary)
             }
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } },
         confirmButton = { TextButton({ if (!blocked && valid) submit(current, if (changesPin) next else "") }, enabled = !blocked && valid) {
             if (pending) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Saving…") }
@@ -90,7 +92,7 @@ internal fun LeavePinDialog(profileName: String, configured: Boolean, busy: Bool
             ParentPinField("Confirm new PIN", confirmation, { confirmation = it }, !busy,
                 if (mismatch) Modifier.semantics { error("PINs do not match") } else Modifier, mismatch, onEscape = { if (!busy) dismiss() })
             Text(if (mismatch) "PINs do not match." else "Use 4 to 8 digits.", color = if (mismatch) Palette.danger else Palette.secondary)
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } },
         confirmButton = { TextButton({ if (!blocked && canSave) submit(current, next) }, enabled = !blocked && canSave) {
             if (pending) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Saving…") } else Text("Save PIN")
@@ -118,7 +120,7 @@ internal fun KidsPolicyDialog(profile: ServerProfile, policy: KidsPolicy, pinCon
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { withFrameNanos { }; first.requestFocus() }
     InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Restrictions for ${profile.name}") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Kids restrictions")
                 Switch(enabled, { enabled = it }, enabled = !busy && pinConfigured)
@@ -141,7 +143,7 @@ internal fun KidsPolicyDialog(profile: ServerProfile, policy: KidsPolicy, pinCon
                 }
                 Switch(unrated, { unrated = it }, enabled = editable)
             }
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
         } }, confirmButton = { TextButton({
             if (valid && !blocked) save(KidsPolicy(enabled, requireNotNull(parsed), movie, series, unrated))
         }, enabled = valid && !blocked) {

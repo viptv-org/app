@@ -17,17 +17,18 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputPopup
-import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
+import org.viptv.app.components.TvTitledScroll
 import org.viptv.app.components.readsInFull
-import org.viptv.app.components.tvVerticalScroll
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamScopes
+import org.viptv.app.state.sourceIntegrationConfigureTarget
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -35,10 +36,10 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
     retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit,
     scale: Float, first: FocusRequester, sidebar: FocusRequester, profileName: String?, canManage: Boolean,
     serverMode: Boolean, connections: List<XtreamConnection>?, connectionsError: String?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
-    createXtream: (String, String, String, String, XtreamScopes) -> Unit,
-    updateXtream: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit,
+    createXtream: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit,
+    updateXtream: (Long, String, XtreamScopes, () -> Unit) -> Unit, replacePassword: (Long, String, () -> Unit) -> Unit,
     sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
-    onOpenLiveOrganize: (() -> Unit)? = null, configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
+    onOpenLiveOrganize: (() -> Unit)? = null) {
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
     var editingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
@@ -50,16 +51,14 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
     val open = openId?.let { id -> connections?.find { it.id == id } }
     LaunchedEffect(connections, openId) { if (openId != null && connections != null && open == null) openId = null }
     if (creating || open != null) {
-        TvXtreamPage(open, creating, defaultLive == open?.id, busy, error, xtreamCanManage, manageNote.orEmpty(), scale,
+        TvXtreamPage(open, creating, defaultLive == open?.id, busy, null, xtreamCanManage, manageNote.orEmpty(), scale,
             close = { creating = false; openId = null }, create = createXtream, update = updateXtream,
             replacePassword = replacePassword, sync = sync, setDefault = setDefault,
             remove = { id -> removeXtream(id); creating = false; openId = null })
         return
     }
     val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
-    org.viptv.app.components.TvFocusScroll(horizontal = false) {
-    Column(Modifier.fillMaxSize().tvVerticalScroll(),
-        verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+    TvTitledScroll(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp * scale)) {
         Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
         if (!serverMode) {
             Text("This device keeps its sources locally.", color = Palette.secondary, fontSize = (22 * scale).sp)
@@ -134,15 +133,12 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
         TvSourceIntegrationList(snapshot.copy(schemas = sources), loaded, reading, error, retry, { editingSource = it }, { deletingSource = it },
             scale, first = if (serverMode) null else first, left = sidebar, profileName = profileName, canManage = canManage, showHeading = false)
     }
-    }
     editingSource?.let { schema ->
-        val saving = configurePending(schema.plugin_id)
-        val failure = configureError(schema.plugin_id)
-        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
-        InputPopup(onDismissRequest = { if (!saving) editingSource = null }) {
+        val form = rememberFormSave(sourceIntegrationConfigureTarget(schema.plugin_id))
+        InputPopup(onDismissRequest = { if (!form.pending) editingSource = null }) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
-                TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editingSource = null }, { configuration ->
-                    attempted = true
+                TvSourceIntegrationPage(schema, form.pending, form.failure, { if (!form.pending) editingSource = null }, { configuration ->
+                    form.sent()
                     configure(schema.plugin_id, configuration) {
                         if (editingSource?.plugin_id == schema.plugin_id) editingSource = null
                     }

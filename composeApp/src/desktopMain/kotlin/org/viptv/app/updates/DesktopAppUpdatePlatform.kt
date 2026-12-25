@@ -1,6 +1,7 @@
 package org.viptv.app.updates
 
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -19,7 +20,7 @@ internal data class DesktopBuild(val versionCode: Long, val versionName: String,
 internal class DesktopAppUpdatePlatform(
     private val build: DesktopBuild,
     val install: DesktopInstall,
-    private val files: DesktopUpdateFiles,
+    private val files: UpdateStateStore,
     private val installer: DesktopInstaller,
     private val refreshLegacyDesktopEntry: () -> Unit = ::refreshLegacyLinuxDesktopEntry,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -32,7 +33,7 @@ internal class DesktopAppUpdatePlatform(
 
     override var lastCheckMillis: Long?
         get() = files.read("last_check")?.toLongOrNull()
-        set(value) = files.write("last_check", value?.toString())
+        set(value) = rememberState { files.write("last_check", value?.toString()) }
 
     override suspend fun fetchFeed(url: String): String {
         val text = downloads.fetchFeed(url)
@@ -60,13 +61,17 @@ internal class DesktopAppUpdatePlatform(
             val route = files.read("reopen_route") ?: return null
             return SavedReopenRoute(files.read("reopen_route_version")?.toLongOrNull() ?: -1, route)
         }
-        set(value) {
+        set(value) = rememberState {
             files.write("reopen_route_version", value?.versionCode?.toString())
             files.write("reopen_route", value?.route)
         }
 
     override val installCopy get() = install.copy
     override val returnCancelsInstall get() = false
+
+    private inline fun rememberState(write: () -> Unit) {
+        try { write() } catch (_: IOException) { }
+    }
 
     override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) =
         installer.install(downloads.requireVerified(feed), feed, progress, result)

@@ -69,12 +69,13 @@ fun ApplicationController.loadGatewayGrants(id: String) = run {
     publishGatewayGrants(remote, id)
 }
 
-fun ApplicationController.grantGatewayAccess(id: String, accountId: Long) =
+fun ApplicationController.grantGatewayAccess(id: String, accountId: Long, onSaved: () -> Unit = {}) =
     mutate(gatewayTarget(id, gatewayGrantTarget(accountId)),
         optimistic = { state -> state.copy(gatewayGrants = state.gatewayGrants + (id to (state.gatewayGrants[id].orEmpty() + accountId))) },
         revert = { it.copy(gatewayGrants = it.gatewayGrants + (id to it.gatewayGrants[id].orEmpty().filterNot { grant -> grant == accountId })) }) {
         val remote = requireNotNull(connection)
         remote.grantGateway(id, accountId)
+        onSaved()
         publishGatewayGrants(remote, id)
     }
 
