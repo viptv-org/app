@@ -29,7 +29,7 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
     var pinMode by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
     var leavePinFor by remember { mutableStateOf<ServerProfile?>(null) }
-    LaunchedEffect(Unit) { load() }
+    val loading = readsParentControls(busy, load)
     LaunchedEffect(saved) { pinMode = null; editing = null; leavePinFor = null }
     // The page also re-enters composition when the approved-titles page closes, and that removal drops focus.
     LaunchedEffect(snapshot != null) {
@@ -65,7 +65,7 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
                 Text("Profile restrictions", color = Palette.text, fontSize = (30 * scale).sp, lineHeight = (38 * scale).sp)
                 current.profiles.forEach { profile ->
                     val profileControls = controls[profile.id]
-                    TvSettingsRow(profile.name, subtitle = kidsSummary(profile, profileControls?.policy),
+                    TvSettingsRow(profile.name, subtitle = kidsSummary(profile, profileControls?.policy, loading),
                         scale = scale, left = sidebar, value = "Edit") {
                         if (profileControls?.policy == null) load() else editing = profile
                     }
@@ -74,7 +74,7 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
                         scale = scale, left = sidebar) { titles(profile.id) }
                     if (current.profilePinAvailable) TvSettingsRow(
                         if (profileControls?.leavePin != false) "Change leave PIN" else "Set leave PIN",
-                        subtitle = leavePinSummary(profileControls?.leavePin),
+                        subtitle = leavePinSummary(profileControls?.leavePin, loading),
                         scale = scale, left = sidebar) { leavePinFor = profile }
                 }
             }

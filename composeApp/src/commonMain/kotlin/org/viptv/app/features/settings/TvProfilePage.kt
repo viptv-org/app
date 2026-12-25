@@ -58,20 +58,22 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
             TvSettingsRow("Kids profile",
                 if (values.limitsKnown) "Limits titles, search and Live for this profile." else limitsUnknownNote(values),
                 scale, checked = values.kids, left = sidebar, requester = kidsRow) {
-                if (values.limitsKnown) openDialog(kidsRow) { dialogs.toggleKids(values, actions) } else openParental()
+                if (values.limitsKnown) openDialog(kidsRow) { dialogs.toggleKids(values, actions) }
+                else if (!values.limitsLoading) openParental()
             }
             Spacer(Modifier.height(8.dp * scale))
             TvSettingsRow("Maturity limit",
                 if (values.limitsKnown) "Titles above this rating are hidden for this profile" else limitsUnknownNote(values),
                 scale, value = maturityLimitValue(values), left = sidebar, requester = maturityRow) {
-                if (values.limitsKnown) openDialog(maturityRow) { dialogs.maturity = true } else openParental()
+                if (values.limitsKnown) openDialog(maturityRow) { dialogs.maturity = true }
+                else if (!values.limitsLoading) openParental()
             }
             if (values.kids) {
                 Spacer(Modifier.height(8.dp * scale))
                 TvSettingsRow("Approved titles",
                     if (values.limitsKnown) "Only these titles show in the kids library" else limitsUnknownNote(values),
                     scale, value = approvedTitlesValue(values), left = sidebar) {
-                    if (values.limitsKnown) actions.approvedTitles() else openParental()
+                    if (values.limitsKnown) actions.approvedTitles() else if (!values.limitsLoading) openParental()
                 }
             }
         }

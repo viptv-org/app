@@ -22,6 +22,7 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
@@ -180,7 +181,6 @@ internal fun TvAddonInstallConfirm(
                     color = Palette.tertiary,
                 )
                 if (previewing) Text("Checking add-on\u2026", fontSize = (24 * scale).sp, color = Palette.secondary)
-                else if (installing) Text("Installing\u2026", fontSize = (24 * scale).sp, color = Palette.secondary)
                 previewError?.let {
                     Text(
                         it,
@@ -199,11 +199,7 @@ internal fun TvAddonInstallConfirm(
                         enabled = canConfirm,
                         keepFocus = true,
                         activate = { confirmWithConsent?.invoke(null) ?: confirm() },
-                    ) { tint ->
-                        Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint)
-                        Spacer(Modifier.width(12.dp * scale))
-                        Text("Install", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
-                    }
+                    ) { tint -> TvInstallLabel(installing, scale, tint) }
                     TvAction(
                         Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale),
                         scale,
@@ -221,6 +217,15 @@ internal fun TvAddonInstallConfirm(
             runCatching { if (previewReady) initial.requestFocus() else cancelFocus.requestFocus() }
         }
     }
+}
+
+@Composable
+internal fun TvInstallLabel(installing: Boolean, scale: Float, tint: Color) {
+    if (installing) MutationSpinner(28.dp, scale = scale, strokeWidth = 3.dp, color = tint)
+    else Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint)
+    Spacer(Modifier.width(12.dp * scale))
+    Text(if (installing) "Installing\u2026" else "Install", color = tint, fontSize = (26 * scale).sp,
+        lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable

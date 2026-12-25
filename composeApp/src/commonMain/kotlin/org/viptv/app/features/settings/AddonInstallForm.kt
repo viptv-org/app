@@ -12,8 +12,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
+import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.LocalPendingMutation
-import org.viptv.app.components.MutationSpinner
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.state.ADDON_INSTALL_TARGET
 import org.viptv.app.state.MutationKind
@@ -56,11 +56,7 @@ internal fun AddonInstallForm(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background),
             ) {
-                if (progress != null) {
-                    MutationSpinner(16.dp, color = Palette.background)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(progress ?: "Install")
+                FormSaveLabel(progress != null, "Install", progress.orEmpty())
             }
         }
         if (trackingPreview != null) {

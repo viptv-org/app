@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.ApplicationController
@@ -19,29 +20,52 @@ class SettingsProgressLabelsTest {
 
     private val writing = Regex("\\b(?!Loading|Getting|Reading|Waiting|Refreshing)[A-Z][a-z]+ing\\b[^.]*…")
 
+    private val failing = Regex("[Tt]ry again|[Cc]ould not|(?<!Pairing )[Uu]navailable")
+
     private fun SettingsReadsPage.writes() = labels().filter(writing::containsMatchIn)
+
+    private fun SettingsReadsPage.installButtons() = nodes().filter { it.config.contains(SemanticsActions.OnClick) }.map(::label)
+        .filter { it == "Install" || it == "Installing…" }
 
     private fun SettingsReadsPage.installs() = server.asked.snapshot().count { it == "POST $ADDONS" }
 
     @Test fun aPageThatOnlyLoadsNamesNoWrite() = onEverySettingsLayout { surface ->
         val named = listOf("Add-ons", "Profile", "Parental controls")
-        val loading = mutableSetOf<String>()
-        SettingsReadsPage(surface, images, named.first(), SettingsReadsServer().apply { holdEverything() }).use { page ->
-            reportSettingsProblems((named + settingsPages(surface, SettingsPageKind.Reads)).distinct().mapNotNull { name ->
-                if (name != named.first()) {
-                    page.server.holdEverything()
-                    page.open(name)
+        val kidsNotes = mapOf("Profile" to "Open Parental controls to try again.", "Parental controls" to "limits unavailable")
+        val households = listOf(
+            Triple("grown-up", kidsHousehold.copy(profiles = kidsHousehold.profiles.map { it.copy(kids = false) }), kidsNotes - "Parental controls"),
+            Triple("kids", kidsHousehold, kidsNotes))
+        reportSettingsProblems(households.flatMap { (whose, household, notes) ->
+            val pages = if (household == kidsHousehold) named - "Add-ons" else (named + settingsPages(surface, SettingsPageKind.Reads)).distinct()
+            SettingsReadsPage(surface, images, pages.first(), SettingsReadsServer().apply { holdEverything() }).use { page ->
+                page.controller.mutable.value = page.state.copy(profileManagement = household, parentSettings = household)
+                pages.flatMap { name ->
+                    if (name != pages.first()) {
+                        page.server.holdEverything()
+                        page.open(name)
+                    }
+                    val writes = mutableSetOf<String>()
+                    val failures = mutableSetOf<String>()
+                    if (name !in named) page.frames(20)
+                    repeat(if (name in named) 20 else 1) {
+                        page.frames(0)
+                        writes += page.writes()
+                        failures += page.labels().filter(failing::containsMatchIn)
+                    }
+                    val loading = page.state.busy
+                    if (name in named) page.capture("loading-$whose-${name.lowercase().replace(' ', '-')}")
+                    page.server.releaseEverything()
+                    page.settled()
+                    if (name in notes) page.capture("failed-$whose-${name.lowercase().replace(' ', '-')}")
+                    listOfNotNull(
+                        "$name is not loading".takeIf { name in named && !loading },
+                        "$name says $writes while it only loads".takeIf { writes.isNotEmpty() },
+                        "$name says $failures before anything failed".takeIf { failures.isNotEmpty() },
+                        "$name hides that the read failed".takeIf { notes[name]?.let(page::shows) == false },
+                    ).map { "$whose: $it" }
                 }
-                page.frames(20)
-                if (page.state.busy) loading += name
-                if (name in named) page.capture("loading-${name.lowercase().replace(' ', '-')}")
-                val writes = page.writes()
-                page.server.releaseEverything()
-                page.settled()
-                "$name says $writes while it only loads".takeIf { writes.isNotEmpty() }
-            })
-        }
-        assertTrue(loading.containsAll(named), "only $loading were loading, not all of $named")
+            }
+        })
     }
 
     @Test fun installingIsSaidOnlyWhileAnAddonIsBeingInstalled() = onEverySettingsLayout { surface ->
@@ -80,7 +104,7 @@ class SettingsProgressLabelsTest {
             page.until("the install to reach the server") { page.installs() > 0 }
             page.frames(20)
             page.capture("form-while-the-add-on-installs")
-            assertTrue(page.shows("Installing…"), "the add-on is still being installed: ${page.labels()}")
+            assertEquals(setOf("Installing…"), page.installButtons().toSet(), "the button says that the add-on is being installed")
 
             page.server.release(ADDONS)
             page.until("the new add-on") { page.state.addons.any { it.name == "Willow Lane" } && page.writes().isEmpty() }
