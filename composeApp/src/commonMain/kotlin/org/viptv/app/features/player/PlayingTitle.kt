@@ -12,6 +12,7 @@ import org.viptv.app.state.downloadedEpisodes
 import org.viptv.app.state.isLiveCard
 import org.viptv.app.state.liveSurfChannels
 import org.viptv.app.state.loadLiveSurfGuides
+import org.viptv.app.state.summaryCards
 import org.viptv.engine.wire.Card
 
 internal class PlayingTitle(val card: Card?, val show: String?, val episodes: List<Card>, val next: Card?)

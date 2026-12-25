@@ -2,12 +2,10 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.Job
 import org.viptv.app.connection.RemoteConnection
-import kotlin.concurrent.Volatile
 
 internal class PageRead(val connection: RemoteConnection?, val profile: String?) {
     var job: Job? = null
-    var asked: Any? = null
-    @Volatile var answered = false
+    var asked: ListQuestion? = null
 }
 
 internal fun ApplicationController.pageRead(page: String): PageRead? =
@@ -24,7 +22,7 @@ internal fun ApplicationController.runOnce(page: String, operation: suspend () -
 
 internal fun ApplicationController.readList(list: Screen, pending: (ApplicationState) -> ApplicationState = { it }, operation: suspend () -> Unit) {
     val read = PageRead(connection, mutable.value.selectedProfile)
-    run(pending) { operation(); read.answered = true }
+    run({ pending(it).askingAgain(list) }, operation = operation)
     read.asked = mutable.value.asks(list)
     read.job = job
     pageReads[list.name] = read

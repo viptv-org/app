@@ -23,7 +23,7 @@ class DetailNavigationTest {
 
     @Test fun sourceBackReturnsToLiveWithoutStartingAnotherCatalogRequest() {
         val controller = journey(ApplicationState(screen = Screen.Sources, sourceReturnScreen = Screen.Live,
-            busy = true, findingSources = true)) { c ->
+            busy = true, findingSources = true).answering(Screen.Live)) { c ->
             c.navigateBack()
             assertEquals(Screen.Live, c.state.value.screen)
             assertFalse(c.state.value.busy)

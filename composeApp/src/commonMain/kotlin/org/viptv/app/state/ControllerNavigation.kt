@@ -109,7 +109,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             liveSetupReturnFocus = restored.liveSetupReturnFocus && screen in listOf(Screen.Settings, Screen.Live),
             settingsReturnsToPlayer = playerVisit,
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
-            newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings }).withoutOutdatedRows()
+            newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings }).withOwnRows()
     }
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
@@ -130,7 +130,7 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     if (screen == Screen.Settings && connection?.browserSession != true) refreshAddons()
     if (!skip && screen == Screen.Library) readList(screen) { loadLibraryPage() }
     if (!skip && screen == Screen.ContinueWatching) loadContinueWatching(navigation)
-    if (!skip && screen == Screen.Calendar && connection != null) readList(screen) { loadCalendar() }
+    if (!skip && screen == Screen.Calendar) askCalendar()
     if (!skip && screen == Screen.History) loadHistory(navigation)
     if (skip || screen == Screen.Search) resumeAwaitingList()
 }

@@ -280,6 +280,7 @@ class PlaybackLeaseTest {
         }
         controller.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "profile",
             livePage = LivePage(channels = listOf(channel), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), preferences = PreferencesSnapshot())
+            .answering(Screen.Live)
         try {
             controller.playLive("channel-1"); runCurrent()
             assertEquals(listOf("channel-1"), controller.sourceMemory.recentChannels("profile"), "a tuned channel joins the profile's Recent")

@@ -90,7 +90,7 @@ class LiveCategorySelectionTest {
         }) { configureTransport() }
         val controller = ApplicationController(scope, store).also {
             it.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
-            it.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "1", accountAccess = AccountAccess("owner", true), livePage = page(connections, null, null))
+            it.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "1", accountAccess = AccountAccess("owner", true), livePage = page(connections, null, null)).answering(Screen.Live)
         }
         fun settle() = runBlocking { withTimeout(5.seconds) { controller.job?.join() } }
         fun close() { scope.cancel(); client.close() }

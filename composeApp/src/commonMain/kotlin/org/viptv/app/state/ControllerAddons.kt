@@ -37,9 +37,7 @@ internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrows
         enabledAddonIds = result.enabled, profileConfiguration = result.profileConfiguration,
         configurableAddons = result.configurable, addonsReorderable = result.reorderable,
         browseControls = state.browseControls.takeIf { keepBrowse },
-        discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse },
-        browseCards = if (keepBrowse) state.browseCards else emptyList(),
-        browseNext = state.browseNext.takeIf { keepBrowse }) }
+        discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse }).let { if (keepBrowse) it else it.awaitingBrowse() } }
     leaveAnimeIfUnavailable()
     if (refreshDiscovery) mutable.value.selectedProfile?.let { startDiscoveryMediaTypesRefresh(it) }
 }
