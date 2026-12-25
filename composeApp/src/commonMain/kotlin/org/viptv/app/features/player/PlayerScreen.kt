@@ -211,7 +211,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val next = tvExtras.nextEpisode.takeIf { chrome.showsNext }
     val seriesEpisode = chrome.showsEpisodes && title?.identity?.episode != null
     val episodeTitle = phone && seriesEpisode
-    val skips = remember(tvExtras.skips, duration) { tvExtras.skips.within(duration) }
+    val fileLength = duration
+    val skips = remember(tvExtras.skips, fileLength) { tvExtras.skips.within(fileLength) }
     val activeSkip = if (chrome.showsTimeline) skips.firstOrNull { position in it.startMillis until it.endMillis } else null
     val playNext = { next?.let { playEpisode?.invoke(it) }; Unit }
     val openEpisodes = if (seriesEpisode) ({ episodesOpen = true; interaction++; Unit }) else null
@@ -361,7 +362,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false) }
     val nothingFollows = !hasNextEpisode && !nextEpisodeLoading
     LaunchedEffect(rendering, position, skips, tvExtras.skipIntros, tvExtras.skipCredits, nothingFollows, paused) {
-        val due = autoSkip.due(rendering, position, skips) { it.skipsItself(tvExtras.skipIntros, tvExtras.skipCredits, duration, nothingFollows) }
+        val due = autoSkip.due(rendering, position, skips) { it.skipsItself(tvExtras.skipIntros, tvExtras.skipCredits, fileLength, nothingFollows) }
         if (due != null && !paused && seekTarget == null) { seekTo(due.endMillis, reveal = false, automatic = true); autoSkip.skipped(due) }
     }
     LaunchedEffect(autoSkip.notice) { if (autoSkip.notice != null) { frameDelay(skippedNoticeMillis); autoSkip.notice = null } }

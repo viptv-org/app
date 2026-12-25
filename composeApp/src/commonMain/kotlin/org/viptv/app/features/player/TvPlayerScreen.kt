@@ -125,7 +125,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     LaunchedEffect(externalFacts, state) { externalFacts.collect { noteSlate(it); state.observe(it) } }
     LaunchedEffect(state.scrubSteps) { if (state.scrubSteps > 0 && state.scrub != null) { frameDelay(ScrubCommitMillis); state.commit(previewCommand) } }
     LaunchedEffect(state.controlError) { state.controlError?.let { frameDelay(playbackControlErrorVisibleMillis); state.controlError = null } }
-    val skips = remember(extras.skips, state.duration) { extras.skips.within(state.duration) }
+    val fileLength = state.duration
+    val skips = remember(extras.skips, fileLength) { extras.skips.within(fileLength) }
     val activeSkip = skips.firstOrNull { state.position in it.startMillis until it.endMillis }
     val skipActive = (activeSkip != null || state.autoSkip.notice != null) && !state.visible
     val audioPrompt = audioNotice?.takeIf { !stopped }
@@ -162,7 +163,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }
     val nothingFollows = !hasNextEpisode && !nextEpisodeLoading
     LaunchedEffect(rendering, state.position, skips, extras.skipIntros, extras.skipCredits, nothingFollows, paused) {
-        if (!paused) state.autoSkip(rendering, skips, { it.skipsItself(extras.skipIntros, extras.skipCredits, state.duration, nothingFollows) }, previewCommand)
+        if (!paused) state.autoSkip(rendering, skips, { it.skipsItself(extras.skipIntros, extras.skipCredits, fileLength, nothingFollows) }, previewCommand)
     }
     val skippedNotice = state.autoSkip.notice
     LaunchedEffect(skippedNotice) { if (skippedNotice != null) { frameDelay(skippedNoticeMillis); state.autoSkip.notice = null } }
