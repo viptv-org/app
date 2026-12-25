@@ -202,9 +202,9 @@ class RemoteV4Test {
     @Test
     fun continueHasMoreIsKeptForEachProfile() = runBlocking {
         var current = "5"
-        val hasMore = mapOf("5" to true, "6" to false)
+        val hasMore = mutableMapOf("5" to true, "6" to false)
         val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
-        fun bootJson(profile: String, more: Boolean) = buildJsonObject {
+        fun bootJson(profile: String, more: Boolean?) = buildJsonObject {
             put("contract_version", 4)
             put("identity", buildJsonObject {
                 put("profile_id", profile)
@@ -215,7 +215,7 @@ class RemoteV4Test {
             })
             put("saved_ids", JsonArray(emptyList()))
             put("origins", JsonArray(emptyList()))
-            put("continue_has_more", more)
+            if (more != null) put("continue_has_more", more)
         }.toString()
         val client = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
@@ -224,7 +224,7 @@ class RemoteV4Test {
                     current = body.getValue("profile_id").jsonPrimitive.content
                     respond("{}", HttpStatusCode.OK, jsonHeaders)
                 }
-                "/api/v4/boot" -> respond(bootJson(current, hasMore.getValue(current)), HttpStatusCode.OK, jsonHeaders)
+                "/api/v4/boot" -> respond(bootJson(current, hasMore[current]), HttpStatusCode.OK, jsonHeaders)
                 else -> respond("{}", HttpStatusCode.NotFound, jsonHeaders)
             }
         }) { configureTransport() }
@@ -237,6 +237,10 @@ class RemoteV4Test {
             remote.bootstrap()
             assertEquals(false, remote.v4ContinueHasMore["6"])
             assertEquals(true, remote.v4ContinueHasMore["5"], "the other profile keeps its own answer")
+            hasMore.remove("6")
+            remote.bootstrap()
+            assertNull(remote.v4ContinueHasMore["6"], "a boot without the flag clears that profile's entry")
+            assertEquals(true, remote.v4ContinueHasMore["5"], "and leaves the other profile's entry")
             remote.switchProfile("5")
             remote.bootstrap()
             assertEquals(true, remote.v4ContinueHasMore["5"])

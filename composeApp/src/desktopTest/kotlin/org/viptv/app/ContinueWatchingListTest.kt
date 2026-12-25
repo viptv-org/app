@@ -253,6 +253,24 @@ class ContinueWatchingListTest {
         }
     }
 
+    @Test fun aPageReadFromAnOlderHomeIsReadAgainWhenHomeMoves() = runBlocking<Unit> {
+        SwitchableContinueHost(mapOf("1" to 30)).use { host ->
+            val controller = switchable(host)
+            controller.mutable.value = controller.state.value.copy(screen = Screen.ContinueWatching)
+            host.hold = CompletableDeferred()
+            controller.loadContinueWatching()
+            until("the page read started") { host.reads.toList() == listOf("1") }
+            controller.mutable.value = controller.state.value.copy(home = host.home("1").copy(revision = 2))
+            host.hold!!.complete(Unit)
+            host.hold = null
+            until("the page answer") { controller.state.value.continueWatching != null && !controller.state.value.busy }
+
+            controller.checkContinueWatching()
+            until("the list read for the newer Home") { host.reads.size == 2 }
+            assertEquals(listOf("1", "1"), host.reads.toList(), "the old answer was not stamped as checked for the new revision")
+        }
+    }
+
     @Test fun aRefreshKeepsPagesPastTheServerCeiling() {
         val shown = ContinueWatchingList("1", (1..130).map(::card), next = "130")
         val page = ContinuationPage(Scope("viptv:remote", "account", "1", 2), 2, (2..101).map(ContinueWatchingHost::continueEntry), "100", false)
