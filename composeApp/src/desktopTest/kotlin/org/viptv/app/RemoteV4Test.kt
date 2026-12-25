@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import org.viptv.app.components.ShowBackgroundMemory
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Card
 import kotlin.test.*
@@ -159,7 +160,7 @@ class RemoteV4Test {
             """{"identity":{"id":"tt1:3:9","kind":"series","episode":{"season":3,"episode":9}},"provider_id":"stremio","title":"Episode 9"}"""
         ).jsonObject
         val card = Json { ignoreUnknownKeys = true }.decodeFromJsonElement<Card>(
-            hydrateV4CardJson(compact, emptyList())
+            hydrateV4CardJson(compact, emptyList(), ShowBackgroundMemory())
         )
         assertEquals("aired", card.identity.episode?.order)
         assertEquals(3L, card.identity.episode?.season)

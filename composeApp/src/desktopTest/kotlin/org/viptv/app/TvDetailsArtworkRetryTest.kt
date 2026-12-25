@@ -20,6 +20,7 @@ import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.ART_ATTEMPTS
 import org.viptv.app.components.GoneArtwork
+import org.viptv.app.components.ShowBackgrounds
 import org.viptv.app.features.details.DesktopEpisodeRow
 import org.viptv.app.features.details.DetailEpisodeCard
 import org.viptv.app.features.details.TvDetailBackdrop
@@ -80,6 +81,18 @@ class TvDetailsArtworkRetryTest {
             render(400, 400, "the poster fallback", until = { art.paths["/poster.png"] != null }) { TvDetailBackdrop(card, 1f) { 0f } }
             assertEquals(1, art.paths["/landscape.png"] ?: 0, "a missing backdrop is not retried: ${art.paths}")
             assertEquals(1, art.paths["/poster.png"] ?: 0, "the poster is the fallback: ${art.paths}")
+        }
+    }
+
+    @Test fun aBackdropThatIsMissingGivesWayToTheShowsBackgroundBeforeThePoster() = runBlocking {
+        withFakeArtwork(failFirst = mapOf("/landscape.png" to 99), failStatus = 404) { art ->
+            val card = art.card(title = "Quiet Orchard", landscape = art.url("landscape"), poster = art.url("poster"))
+            ShowBackgrounds.learn(card.identity.id, art.url("background"))
+            render(400, 400, "the show's background", hold = 1.seconds, until = { art.paths["/background.png"] != null }) { TvDetailBackdrop(card, 1f) { 0f } }
+            assertEquals(1, art.paths["/landscape.png"] ?: 0, "a missing backdrop is not retried: ${art.paths}")
+            assertEquals(1, art.paths["/background.png"] ?: 0, "the show's background is the fallback: ${art.paths}")
+            assertNull(art.paths["/poster.png"], "the poster waits behind the background: ${art.paths}")
+            assertFalse(GoneArtwork.contains(art.url("background")), "the still's 404 is not held against the background")
         }
     }
 

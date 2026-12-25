@@ -11,15 +11,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.DropdownMenuItem
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.InputAlertDialog
@@ -48,7 +47,7 @@ internal fun HistoryRow(display: HistoryDisplay, phone: Boolean, open: (Card) ->
         horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(if (phone) artworkBesideText(136.dp) else 160.dp).aspectRatio(16f / 9)
             .clip(RoundedCornerShape(8.dp)).background(Palette.raised)) {
-            AsyncImage(card.landscape ?: card.poster, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            CardPicture(card, card.title)
             if (progress > 0.0) LinearProgressIndicator(progress = { progress.toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
                 color = Palette.accent, trackColor = Palette.raised)

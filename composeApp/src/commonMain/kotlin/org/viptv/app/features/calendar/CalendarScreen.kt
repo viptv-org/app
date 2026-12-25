@@ -1,5 +1,6 @@
 package org.viptv.app.features.calendar
 
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.withFrameTimeoutOrNull
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -28,12 +29,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.viptv.app.connection.CalendarClock
 import org.viptv.app.connection.calendarClock
 import org.viptv.app.connection.calendarMonthWindow
@@ -236,7 +235,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 }
                 if (television && focused != null) Column(Modifier.width(584.dp * scale), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                     val entry = requireNotNull(focused)
-                    AsyncImage(entry.card.landscape ?: entry.card.poster, entry.card.title, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(16.dp * scale)), contentScale = ContentScale.Crop)
+                    CardPicture(entry.card, entry.card.title, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(16.dp * scale)))
                     Text(entry.card.title, fontSize = (36 * scale).sp, fontWeight = FontWeight.Bold)
                     entry.description?.ifBlank { null }?.let { Text(it, fontSize = (24 * scale).sp, color = Palette.body) }
                     Button(onClick = { choose(entry) }, shape = RoundedCornerShape(12.dp * scale), modifier = Modifier.height(72.dp * scale),

@@ -12,12 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import org.viptv.app.components.CardPicture
+import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
@@ -37,8 +37,8 @@ internal fun TvCalendarRow(entry: CalendarEntry, scale: Float, selected: Boolean
         Text(entry.time, Modifier.width(textColumnWidth(120.dp * scale)), color = color, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp,
             fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(28.dp * scale))
-        AsyncImage(entry.card.poster ?: entry.card.landscape, entry.card.title, Modifier.size(72.dp * scale, 108.dp * scale)
-            .clip(RoundedCornerShape(8.dp * scale)), contentScale = ContentScale.Crop)
+        CardPicture(entry.card, entry.card.title, Modifier.size(72.dp * scale, 108.dp * scale).clip(RoundedCornerShape(8.dp * scale)),
+            PictureFrame.PosterThumbnail)
         Spacer(Modifier.width(28.dp * scale))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
             Text(entry.card.title, Modifier.readsInFull(focused), color = color, fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp, fontWeight = FontWeight.Bold,
