@@ -18,8 +18,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 internal data class SearchText(val field: TextFieldValue, val value: String, val systemSearch: Long = 0, val unanswered: List<String> = emptyList()) {
     private fun core() = FieldText(field, value, unanswered)
 
-    fun typed(next: TextFieldValue): SearchText {
-        val next = core().edit(next)
+    fun typed(next: TextFieldValue, limit: FieldLimit = FieldLimit.None): SearchText {
+        val next = core().edit(next, limit)
         return copy(field = next.field, unanswered = next.typed)
     }
 
@@ -51,20 +51,21 @@ internal fun SearchTextField(
     onEscape: (() -> Unit)? = null,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit,
     valueMayLag: Boolean = false,
+    fieldLimit: FieldLimit = FieldLimit.None,
 ) {
     if (systemSearch == null || LocalDomTextHost.current != null) {
         AppBasicTextField(value, onValueChange, modifier, label = label, enabled = enabled, textStyle = textStyle,
             cursorBrush = cursorBrush, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             visualTransformation = visualTransformation, autocomplete = autocomplete, onEscape = onEscape,
-            decorationBox = decorationBox, valueMayLag = valueMayLag || systemSearch != null)
+            decorationBox = decorationBox, valueMayLag = valueMayLag || systemSearch != null, fieldLimit = fieldLimit)
         return
     }
     var text by remember { mutableStateOf(SearchText(TextFieldValue(value), value)) }
     text = text.following(value, systemSearch)
     BasicTextField(text.field, { next ->
-        val edited = next.text != text.field.text
-        text = text.typed(next)
-        if (edited) onValueChange(next.text)
+        val before = text.field.text
+        text = text.typed(next, fieldLimit)
+        if (text.field.text != before) onValueChange(text.field.text)
     }, modifier.fieldAutofill(fieldAutofill(autocomplete)).fieldGetsFocusBack(), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         singleLine = true, visualTransformation = visualTransformation,
         cursorBrush = cursorBrush.asCaret(), decorationBox = decorationBox)

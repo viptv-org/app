@@ -19,7 +19,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -37,10 +39,13 @@ import org.viptv.app.features.entry.DesktopPasswordPanel
 import org.viptv.app.features.live.LiveSearchDraft
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
+import org.viptv.app.features.settings.TvVodMatchesSettings
 import org.viptv.app.features.settings.VodMatchesSettings
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
+import org.viptv.app.state.VodMatchForm
 import org.viptv.app.state.VodMatchesState
+import org.viptv.app.state.VodMatchProvider
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 
@@ -288,5 +293,163 @@ class TypedTextLagUiTest {
         draft.receive("heat")
         assertEquals("heat", draft.text)
         assertEquals(listOf("a", "ab"), asked)
+    }
+
+    private fun ImageComposeScene.paste(node: SemanticsNode, text: String) {
+        assertTrue(node.config.contains(SemanticsActions.InsertTextAtCursor))
+        assertTrue(node.config[SemanticsActions.InsertTextAtCursor].action!!.invoke(AnnotatedString(text)))
+    }
+
+    private fun ImageComposeScene.labeledField(label: String): SemanticsNode =
+        semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.first { node ->
+            node.config.contains(SemanticsActions.SetText) &&
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.contains(label) }
+        }
+
+    private fun ImageComposeScene.fieldText(node: SemanticsNode): String =
+        node.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+
+    @Test fun aStrictFieldStillRefusesFilteredEditsAndKeepsExternalValues() {
+        var value by mutableStateOf("")
+        var frame = 0L
+        val source = JPanel()
+        val scene = uiScene(720, 260) {
+            ViptvTheme {
+                Surface(color = Palette.background) {
+                    AppTextField(value, { next -> value = next.filter(Char::isDigit).take(3) },
+                        Modifier.fillMaxWidth().padding(16.dp), label = "PIN")
+                }
+            }
+        }
+        try {
+            scene.renderUntil { scene.fields().isNotEmpty() }
+            scene.focusField()
+            scene.type(source, "a") { scene.renderFrame(frame++ * FRAME_NANOS) }
+            assertEquals("", scene.text(), "a strict filtered field refuses a non-digit")
+            scene.type(source, "12") { scene.renderFrame(frame++ * FRAME_NANOS) }
+            assertEquals("12", scene.text())
+            scene.type(source, "34") { scene.renderFrame(frame++ * FRAME_NANOS) }
+            assertEquals("123", scene.text(), "a strict limited field drops the fourth digit")
+            value = "9"
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals("9", scene.text(), "a strict field follows an external value")
+        } finally { scene.close() }
+    }
+
+    @Test fun theVodMatchesSearchPasteKeepsShownAndUsedTextAt128() {
+        var state by mutableStateOf(VodMatchesState())
+        val asked = mutableListOf<String>()
+        var frame = 0L
+        val scene = uiScene(900, 700) {
+            ViptvTheme {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                    VodMatchesSettings(state = state, providerChanged = {}, typeChanged = {}, search = { asked += it },
+                        loadMore = {}, retry = {}, openForm = {}, closeForm = {}, changeMetadata = {}, save = {})
+                }
+            }
+        }
+        try {
+            scene.renderUntil { scene.fields().isNotEmpty() }
+            scene.focusField()
+            val pasted = "x".repeat(200)
+            scene.paste(scene.field(), pasted)
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            val expected = pasted.take(128)
+            assertEquals(expected, scene.text(), "the VOD matches search field shows the 128 characters it uses")
+            assertEquals(expected, asked.last(), "the VOD matches search sends the same 128 characters")
+            state = state.copy(query = asked.last())
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals(expected, scene.text())
+        } finally { scene.close() }
+    }
+
+    @Test fun theTvVodMatchesSearchPasteKeepsShownAndUsedTextAt128() {
+        var state by mutableStateOf(VodMatchesState(providers = listOf(VodMatchProvider(1, "Home")), loaded = true))
+        val asked = mutableListOf<String>()
+        val initial = FocusRequester()
+        val sidebar = FocusRequester()
+        var frame = 0L
+        val scene = uiScene(1920, 1080) {
+            ViptvTheme(television = true) {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                    TvVodMatchesSettings(state, 1f, initial, sidebar, providerChanged = {}, typeChanged = {},
+                        search = { asked += it }, openForm = {}, loadMore = {}, retry = {}, closeForm = {},
+                        changeMetadata = {}, save = {})
+                }
+            }
+        }
+        try {
+            scene.renderUntil { scene.nodes().any { it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { part -> part.text == "Search" } } }
+            val chip = scene.nodes().first { it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { part -> part.text == "Search" } }
+            chip.config[SemanticsActions.OnClick].action!!.invoke()
+            scene.renderUntil { scene.fields().isNotEmpty() }
+            scene.focusField()
+            val pasted = "y".repeat(200)
+            scene.paste(scene.field(), pasted)
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            val expected = pasted.take(128)
+            assertEquals(expected, scene.text(), "the TV VOD matches search shows the 128 characters it uses")
+            assertEquals(expected, asked.last(), "the TV VOD matches search sends the same 128 characters")
+            state = state.copy(query = asked.last())
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals(expected, scene.text())
+        } finally { scene.close() }
+    }
+
+    @Test fun theVodMatchMetadataFieldShowsTheWhitespaceFreeTextItUses() {
+        var state by mutableStateOf(VodMatchesState(form = VodMatchForm("vod:1", "movie", "Title", "Provider")))
+        val changed = mutableListOf<String>()
+        var frame = 0L
+        val scene = uiScene(900, 700) {
+            ViptvTheme {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                    VodMatchesSettings(state = state, providerChanged = {}, typeChanged = {}, search = {},
+                        loadMore = {}, retry = {}, openForm = {}, closeForm = {}, changeMetadata = { changed += it }, save = {})
+                }
+            }
+        }
+        try {
+            scene.renderUntil { runCatching { scene.labeledField("Metadata ID") }.isSuccess }
+            val field = scene.labeledField("Metadata ID")
+            assertTrue(field.config[SemanticsActions.RequestFocus].action!!.invoke())
+            scene.renderUntil { scene.labeledField("Metadata ID").config.getOrNull(SemanticsProperties.Focused) == true }
+            val pasted = "ab cd " + "x".repeat(300) + " yz"
+            val expected = pasted.filterNot(Char::isWhitespace).take(256)
+            scene.paste(field, pasted)
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals(expected, scene.fieldText(scene.labeledField("Metadata ID")), "the metadata field shows only what it uses")
+            assertEquals(expected, changed.last())
+            state = state.copy(form = state.form?.copy(metadataId = changed.last()))
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals(expected, scene.fieldText(scene.labeledField("Metadata ID")))
+        } finally { scene.close() }
+    }
+
+    @Test fun theTvVodMatchMetadataFieldShowsTheWhitespaceFreeTextItUses() {
+        var state by mutableStateOf(VodMatchesState(loaded = true, form = VodMatchForm("vod:1", "movie", "Title", "Provider")))
+        val changed = mutableListOf<String>()
+        val initial = FocusRequester()
+        val sidebar = FocusRequester()
+        var frame = 0L
+        val scene = uiScene(1920, 1080) {
+            ViptvTheme(television = true) {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                    TvVodMatchesSettings(state, 1f, initial, sidebar, providerChanged = {}, typeChanged = {}, search = {},
+                        openForm = {}, loadMore = {}, retry = {}, closeForm = {}, changeMetadata = { changed += it }, save = {})
+                }
+            }
+        }
+        try {
+            scene.renderUntil { scene.fields().isNotEmpty() && scene.focused() }
+            val pasted = "ab cd " + "x".repeat(300) + " yz"
+            val expected = pasted.filterNot(Char::isWhitespace).take(256)
+            scene.paste(scene.field(), pasted)
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals(expected, scene.text(), "the TV metadata field shows only what it uses")
+            assertEquals(expected, changed.last())
+            state = state.copy(form = state.form?.copy(metadataId = changed.last()))
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals(expected, scene.text())
+        } finally { scene.close() }
     }
 }

@@ -80,23 +80,12 @@ internal fun AppTextField(
     shape: Shape = OutlinedTextFieldDefaults.shape,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
     valueMayLag: Boolean = false,
+    fieldLimit: FieldLimit = FieldLimit.None,
 ) {
+    val binding = rememberFieldBinding(value, onValueChange, valueMayLag, fieldLimit)
     val host = LocalDomTextHost.current
     if (host == null) {
-        if (!valueMayLag) {
-            OutlinedTextField(value, onValueChange, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle,
-                label = label?.let { title -> { Text(title) } }, placeholder = placeholder?.let { hint -> { Text(hint) } },
-                leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText, isError = isError,
-                visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-                singleLine = true, shape = shape, colors = colors.withFocusLookCaret(), interactionSource = rememberFocusLookInteractions())
-            return
-        }
-        val text = rememberFieldText(value)
-        OutlinedTextField(text.value.field, { next ->
-            val edited = next.text != text.value.field.text
-            text.value = text.value.edit(next)
-            if (edited) onValueChange(next.text)
-        }, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle,
+        OutlinedTextField(binding.field, binding.onFieldChange, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle,
             label = label?.let { title -> { Text(title) } }, placeholder = placeholder?.let { hint -> { Text(hint) } },
             leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText, isError = isError,
             visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
@@ -122,21 +111,9 @@ internal fun AppTextField(
         focused -> colors.focusedLabelColor
         else -> colors.unfocusedLabelColor
     }
-    val spec = if (!valueMayLag) {
-        DomTextSpec(value, onValueChange, label ?: placeholder.orEmpty(), placeholder, enabled,
-            visualTransformation is PasswordVisualTransformation, autocomplete, keyboardOptions.keyboardType,
-            keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textColor, textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interaction)
-    } else {
-        val text = rememberFieldText(value)
-        DomTextSpec(text.value.field.text, { next ->
-            if (next != text.value.field.text) {
-                text.value = text.value.edit(next)
-                onValueChange(next)
-            }
-        }, label ?: placeholder.orEmpty(), placeholder, enabled,
-            visualTransformation is PasswordVisualTransformation, autocomplete, keyboardOptions.keyboardType,
-            keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textColor, textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interaction)
-    }
+    val spec = DomTextSpec(binding.text, binding.onTextChange, label ?: placeholder.orEmpty(), placeholder, enabled,
+        visualTransformation is PasswordVisualTransformation, autocomplete, keyboardOptions.keyboardType,
+        keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textColor, textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interaction)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         label?.let { Text(it, color = labelColor, fontSize = 12.sp) }
         host.Field(spec, Modifier.fillMaxWidth().height(webFieldHeight)
@@ -170,39 +147,18 @@ internal fun AppBasicTextField(
     interactionSource: MutableInteractionSource? = null,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit = { it() },
     valueMayLag: Boolean = false,
+    fieldLimit: FieldLimit = FieldLimit.None,
 ) {
+    val binding = rememberFieldBinding(value, onValueChange, valueMayLag, fieldLimit)
     val host = LocalDomTextHost.current
     if (host == null) {
-        if (!valueMayLag) {
-            BasicTextField(value, onValueChange, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions, singleLine = true, visualTransformation = visualTransformation,
-                interactionSource = interactionSource, cursorBrush = cursorBrush.asCaret(), decorationBox = decorationBox)
-            return
-        }
-        val text = rememberFieldText(value)
-        BasicTextField(text.value.field, { next ->
-            val edited = next.text != text.value.field.text
-            text.value = text.value.edit(next)
-            if (edited) onValueChange(next.text)
-        }, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions, singleLine = true, visualTransformation = visualTransformation,
+        BasicTextField(binding.field, binding.onFieldChange, modifier.fieldAutofill(autofill).fieldGetsFocusBack(), enabled, textStyle = textStyle,
+            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = true, visualTransformation = visualTransformation,
             interactionSource = interactionSource, cursorBrush = cursorBrush.asCaret(), decorationBox = decorationBox)
         return
     }
-    val spec = if (!valueMayLag) {
-        DomTextSpec(value, onValueChange, label, null, enabled, visualTransformation is PasswordVisualTransformation,
-            autocomplete, keyboardOptions.keyboardType, keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textStyle.color.takeOrElse { Color.White },
-            textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interactionSource)
-    } else {
-        val text = rememberFieldText(value)
-        DomTextSpec(text.value.field.text, { next ->
-            if (next != text.value.field.text) {
-                text.value = text.value.edit(next)
-                onValueChange(next)
-            }
-        }, label, null, enabled, visualTransformation is PasswordVisualTransformation,
-            autocomplete, keyboardOptions.keyboardType, keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textStyle.color.takeOrElse { Color.White },
-            textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interactionSource)
-    }
+    val spec = DomTextSpec(binding.text, binding.onTextChange, label, null, enabled, visualTransformation is PasswordVisualTransformation,
+        autocomplete, keyboardOptions.keyboardType, keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textStyle.color.takeOrElse { Color.White },
+        textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interactionSource)
     host.Field(spec, modifier) { input -> decorationBox { input(Modifier) } }
 }
