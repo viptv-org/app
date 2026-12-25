@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.json.*
+import org.viptv.app.connection.ServerIdentity
 
 internal interface CastSender {
     val link: StateFlow<CastLink>
@@ -51,7 +52,8 @@ internal fun castMessage(text: String): CastEvent? {
         "facts" -> (message["facts"] as? JsonObject)?.let { CastEvent.Facts(it) }
         "state" -> when (val state = field("state")) {
             "playing", "opening" -> field("profile_id")?.let { profile ->
-                CastEvent.PlayingFor(field("playback_id"), profile, field("profile_name") ?: "another profile", field("title").orEmpty(), playing = state == "playing")
+                CastEvent.PlayingFor(field("playback_id"), profile, field("profile_name") ?: "another profile", field("title").orEmpty(),
+                    playing = state == "playing", server = (message["server"] as? JsonObject)?.let(::castServer))
             } ?: CastEvent.FirstFrame(field("playback_id")).takeIf { state == "playing" }
             "failed" -> CastEvent.LoadFailed(field("playback_id"))
             else -> null
@@ -59,6 +61,11 @@ internal fun castMessage(text: String): CastEvent? {
         "lease_lost" -> CastEvent.LeaseLost(field("playback_id"), field("error_code"))
         else -> null
     }
+}
+
+private fun castServer(server: JsonObject): ServerIdentity? {
+    fun field(name: String) = (server[name] as? JsonPrimitive)?.contentOrNull
+    return field("address")?.let { ServerIdentity(it, field("id")) }
 }
 
 internal fun castHello(device: String): JsonObject = buildJsonObject { put("type", "hello"); put("device", device) }
