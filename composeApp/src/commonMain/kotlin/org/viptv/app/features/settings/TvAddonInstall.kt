@@ -26,6 +26,7 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pointerToggleable
+import org.viptv.app.components.tileGlyphSize
 import org.viptv.app.connection.AddonInstallConsent
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.theme.Palette
@@ -235,7 +236,7 @@ private fun AddonPreviewCard(name: String, host: String, scale: Float) {
         ) {
             Text(
                 name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "A",
-                fontSize = (40 * scale).sp,
+                fontSize = tileGlyphSize(40f / 88f, 88.dp * scale),
                 fontWeight = FontWeight.Bold,
             )
         }

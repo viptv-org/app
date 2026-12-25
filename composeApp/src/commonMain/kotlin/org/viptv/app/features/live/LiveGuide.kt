@@ -74,7 +74,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
         val gap = 8.dp
         val unit = (maxWidth - channelWidth - gap) / span
         val firstChannel = channels.firstOrNull()
-        val rowHeight = 60.dp
+        val rowHeight = metrics.rowHeight
         val headerHeight = 34.dp
         val spacing = 6.dp
         val programGap = gap / 2
