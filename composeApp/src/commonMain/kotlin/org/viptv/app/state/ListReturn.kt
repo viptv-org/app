@@ -3,8 +3,10 @@ package org.viptv.app.state
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.update
 import org.viptv.app.connection.BrowseQuery
+import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.connection.firstPage
 import org.viptv.app.features.library.sameList
+import org.viptv.app.features.search.answered
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.LibrarySnapshot
 import org.viptv.engine.wire.LiveChannel
@@ -41,6 +43,7 @@ internal fun ApplicationState.listAwaiting(screen: Screen): Boolean = outdated(s
     Screen.Live -> liveAwaiting
     Screen.Library -> libraryPage?.query?.sameList(libraryQuery) != true
     in BROWSE_LISTS -> browseFor != screen
+    Screen.Search -> searchTerm.isNotBlank() && (searchFor != searchTerm || !searchRows.all(SearchResultRow::answered))
     else -> false
 }
 
@@ -91,17 +94,18 @@ internal fun ApplicationController.rememberShownList() {
 internal fun ApplicationController.resumeAwaitingList() {
     val state = mutable.value
     val screen = state.screen
-    if (!state.listAwaiting(screen) || (job?.isActive == true && !state.outdated(screen))) return
+    val reading = if (screen == Screen.Search) pageReads[SEARCH_READ]?.job else job
+    if (!state.listAwaiting(screen) || (reading?.isActive == true && !state.outdated(screen))) return
     val shown = shownLists.of(state.selectedProfile, freshness.listingRules())
     updateState { if (it.screen == screen) it.withoutOutdatedRows().withShownRows(shown) else it }
     when (screen) {
         Screen.Live -> run { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
         Screen.Library -> run { loadLibraryPage() }
-        in BROWSE_LISTS -> run { loadBrowse(mutable.value.browseQuery.firstPage()) }
+        in BROWSE_LISTS -> readBrowse(mutable.value.browseQuery) { it }
         Screen.Calendar -> if (connection != null) run { loadCalendar() }
         Screen.History -> loadHistory()
         Screen.ContinueWatching -> loadContinueWatching()
-        Screen.Search -> { loadTrendingSearches(); retrySearch() }
+        Screen.Search -> { loadTrendingSearches(); search(mutable.value.searchTerm, retry = true) }
         else -> Unit
     }
 }

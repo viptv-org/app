@@ -17,7 +17,7 @@ fun ApplicationController.closeVodMatches() {
     updateState { it.copy(vodMatches = null) }
 }
 
-fun ApplicationController.refreshVodMatches() = loadVodMatches(providers = true)
+fun ApplicationController.refreshVodMatches() = askOnce("VOD matches") { loadVodMatches(providers = true); vodMatchesJob }
 
 fun ApplicationController.updateVodMatchProvider(providerId: Long?) {
     val state = mutable.value.vodMatches ?: return
@@ -110,10 +110,11 @@ private fun ApplicationController.loadVodMatches(providers: Boolean = false, cur
     val remote = connection ?: return
     vodMatchesJob?.cancel()
     val request = ++vodMatchesRequest
+    fun pending() = updateState { next -> next.copy(vodMatches = next.vodMatches?.copy(loading = !append, error = null, notice = null)) }
+    if (!debounce) pending()
     vodMatchesJob = scope.launch {
         try {
-            if (debounce) delay(VodMatchesSearchDelay)
-            updateState { next -> next.copy(vodMatches = next.vodMatches?.copy(loading = !append, error = null, notice = null)) }
+            if (debounce) { delay(VodMatchesSearchDelay); pending() }
             val current = mutable.value.vodMatches ?: return@launch
             val known = if (providers || current.providers.isEmpty())
                 remote.iptvConnections().map { VodMatchProvider(it.id, it.name) } else current.providers

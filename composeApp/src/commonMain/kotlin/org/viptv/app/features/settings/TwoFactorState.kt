@@ -27,6 +27,8 @@ internal class TwoFactorState(private val remote: RemoteConnection, private val 
         private set
     var loadFailed by mutableStateOf(false)
         private set
+    var loading by mutableStateOf(false)
+        private set
     var error by mutableStateOf<String?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -37,14 +39,16 @@ internal class TwoFactorState(private val remote: RemoteConnection, private val 
         private set
 
     fun load() {
+        if (loading) return
+        loading = true; loadFailed = false
         scope.launch {
             try {
                 val state = remote.totpEnabled()
                 available = state != null
                 enabled = state
-                loadFailed = false
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { loadFailed = true }
+            finally { loading = false }
         }
     }
 

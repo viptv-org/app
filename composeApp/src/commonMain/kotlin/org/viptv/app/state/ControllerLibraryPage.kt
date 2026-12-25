@@ -9,8 +9,8 @@ fun ApplicationController.libraryQuery(query: LibraryQuery) {
     run(pending = { it.awaitingLibrary(query.copy(offset = 0)) }) { loadLibraryPage(query.copy(offset = 0)) }
     rememberNavigation()
 }
-fun ApplicationController.libraryMore() = run {
-    val offset = mutable.value.libraryPage?.next_cursor?.toLongOrNull() ?: return@run
+fun ApplicationController.libraryMore() = runOnce("Library page") {
+    val offset = mutable.value.libraryPage?.next_cursor?.toLongOrNull() ?: return@runOnce
     loadLibraryPage(mutable.value.libraryQuery.copy(offset = offset), append = true)
 }
 fun ApplicationController.refreshLibraryPage() = run { loadLibraryPage(refresh = true) }
@@ -24,7 +24,7 @@ internal suspend fun ApplicationController.reloadMyListAfterWrite(unsaved: Card?
 }
 fun ApplicationController.retryLibrary() {
     if (mutable.value.screen != Screen.Library) return
-    run { loadLibraryPage() }
+    runOnce("Library") { loadLibraryPage() }
 }
 internal suspend fun ApplicationController.loadLibraryPage(query: LibraryQuery = mutable.value.libraryQuery, append: Boolean = false, refresh: Boolean = false, removed: Int = 0) {
     val profile = requireNotNull(mutable.value.selectedProfile)

@@ -50,7 +50,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
         if (state.error != null) {
             item { OutlinedButton({ retry() }) { Text("Retry") } }
         }
-        if (state.loaded && state.rows.isEmpty() && state.error == null) {
+        if (state.loaded && !state.loading && state.rows.isEmpty() && state.error == null) {
             item {
                 Text(if (state.filtered) "No matching titles. Change the filters or search."
                     else "No unmatched titles.", color = Palette.secondary)

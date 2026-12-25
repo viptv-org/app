@@ -111,7 +111,6 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
             newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings }).withoutOutdatedRows()
     }
-    if (restore != null) browseAsked = null
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
 }
@@ -122,7 +121,7 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     val skip = restore != null && screen in restoredListScreens
     if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) {
         val query = browse ?: BrowseQuery(screen.browseType ?: mutable.value.defaultDiscoverType())
-        run(pending = { if (browse != null) it.awaitingList(screen, browse) else it.awaitingBrowseTab(screen, query) }) { loadBrowse(query) }
+        readBrowse(query) { if (browse != null) it.awaitingList(screen, browse) else it.awaitingBrowseTab(screen, query) }
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()
@@ -150,7 +149,7 @@ internal suspend fun ApplicationController.readHistory(navigation: Long = naviga
 
 fun ApplicationController.retryHistory() {
     if (mutable.value.screen != Screen.History) return
-    loadHistory()
+    askOnce("History") { loadHistory(); job }
 }
 
 fun ApplicationController.backDetails() {

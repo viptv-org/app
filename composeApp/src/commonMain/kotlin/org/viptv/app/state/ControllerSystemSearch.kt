@@ -62,9 +62,8 @@ private fun ApplicationController.openSystemSearch(query: String, fromLaunch: Bo
     updateState { state ->
         state.copy(detail = null, detailFocus = null, detailHistory = emptyList(), sourceTitle = null, systemSearch = serial,
             searchTerm = query, searchFilters = emptySet(), pendingDetailSeason = null, searchFocusResults = focusResults,
-            results = emptyList(), searchRows = emptyList(),
             navBack = if (fromLaunch) emptyList() else state.navBack,
-            navForward = if (fromLaunch) emptyList() else state.navForward).withoutSourceList()
+            navForward = if (fromLaunch) emptyList() else state.navForward).withoutSearchResults().withoutSourceList()
     }
     navigate(Screen.Search, record = !fromLaunch)
     if (query.isEmpty()) run(quiet = true) {} else search(query, retry = true)

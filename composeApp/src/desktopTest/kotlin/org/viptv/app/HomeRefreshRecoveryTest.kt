@@ -47,7 +47,7 @@ class HomeRefreshRecoveryTest {
             override suspend fun refreshHome(profile: String): HomeSnapshot { entered.complete(Unit); release.await(); return finished }
         }
         val controller = fixture.controller { local }; controller.local = local
-        controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "default", home = cached, localMode = true, searchTerm = "retained query")
+        controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "default", home = cached, localMode = true, searchTerm = "retained query", searchFor = "retained query")
         try {
             controller.refresh(); withTimeout(WAIT_TIMEOUT) { entered.await() }; controller.navigate(Screen.Search)
             release.complete(Unit); controller.job?.join()

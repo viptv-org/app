@@ -93,6 +93,8 @@ internal fun ApplicationController.ensureContinueWatching() {
     if (mutable.value.continueWatching?.profile != mutable.value.selectedProfile) loadContinueWatching()
 }
 
+fun ApplicationController.retryContinueWatching() = askOnce("Continue Watching") { loadContinueWatching(); job }
+
 internal fun ApplicationController.loadContinueWatching(navigation: Long = navigationGeneration) {
     val profile = mutable.value.selectedProfile ?: return
     if (mutable.value.continueWatching?.profile == profile && !mutable.value.outdated(Screen.ContinueWatching)) return
@@ -126,7 +128,7 @@ fun ApplicationController.continueWatchingMore() {
     val offset = cursor.toIntOrNull() ?: return
     val remote = connection ?: return
     val navigation = navigationGeneration
-    runPage {
+    askOnce("Continue Watching page") { runPage {
         try {
             val page = readCurrentPage(navigation) { remote.continueWatching(profile, offset, CONTINUE_PAGE) } ?: return@runPage
             val shown = mutable.value.continueWatching?.takeIf { it.profile == profile && it.next == cursor } ?: return@runPage
@@ -141,7 +143,7 @@ fun ApplicationController.continueWatchingMore() {
             if (e is RemoteFailure && e.sessionExpired) throw e
             updateState { it.copy(continueWatchingPageError = failureMessage(e) ?: "Could not load more.") }
         }
-    }
+    }; job }
 }
 
 internal fun ApplicationState.withContinueCardRemoved(card: Card): ApplicationState {

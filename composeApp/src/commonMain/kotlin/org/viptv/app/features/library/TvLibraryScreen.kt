@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,9 +51,12 @@ import org.viptv.app.features.home.TvHomeSkeletonCard
 import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.ListPageState
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.ListSkeletonTile
 import org.viptv.app.components.ListsLoading
 import org.viptv.app.components.TvCardName
+import org.viptv.app.components.TvStandInTile
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.listPageState
 import org.viptv.app.theme.Palette
@@ -126,13 +130,14 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     suspend fun claim(requester: FocusRequester) {
         repeat(30) { if (runCatching { requester.requestFocus() }.getOrDefault(false)) return; withFrameNanos { } }
     }
-    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = {
+    val standIn = rememberTvStandIn(pageState, page = saved, failure = action) { if (shown.isEmpty()) action.claim() else restore.focus.claim() }
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway, target = {
         if (!saved && section?.page?.loaded == false) null else restore.landing(shown.size) { cardLookupKey(shown[it]) }
     })
     if (!saved) LaunchedEffect(continueCards.isEmpty(), pageState) {
-        if (continueCards.isEmpty() && pageState != ListPageState.Loading) claim(action)
+        if (continueCards.isEmpty() && pageState != ListPageState.Loading && !standIn.movedAway) claim(action)
     } else LaunchedEffect(shown.isEmpty(), pageState) {
-        if (shown.isEmpty() && pageState != ListPageState.Loading) claim(segmentEntry)
+        if (shown.isEmpty() && pageState != ListPageState.Loading && !standIn.held && !standIn.movedAway) claim(segmentEntry)
     }
     LaunchedEffect(shown) {
         val lost = lastFocused ?: return@LaunchedEffect
@@ -170,20 +175,20 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                 }
                 if (!saved && (pageState == ListPageState.Failed || pageState == ListPageState.Empty)) {
                     ContinueWatchingState(pageState, section?.page?.error, { section?.retry?.invoke() },
-                        { section?.home?.invoke() ?: home() }, Modifier.weight(1f), layout = PageStateLayout.Tv,
-                        scale = scale, focus = action, up = segmentEntry)
+                        { section?.home?.invoke() ?: home() }, standIn.watch().weight(1f), layout = PageStateLayout.Tv,
+                        scale = scale, focus = action, up = segmentEntry, requestFocus = !standIn.movedAway)
                 } else if (saved && pageState == ListPageState.Loading) {
                     PosterSkeleton(false, Modifier.width(1720.dp * scale).weight(1f), columns = LIBRARY_COLUMNS,
-                        gap = 16.dp * scale, verticalGap = 22.dp * scale, rows = 2)
+                        gap = 16.dp * scale, verticalGap = 22.dp * scale, rows = 2, remote = standIn.placeholder, scale = scale)
                 } else if (pageState == ListPageState.Loading) {
-                    TvContinueWatchingSkeleton(scale, Modifier.weight(1f))
+                    TvContinueWatchingSkeleton(scale, Modifier.weight(1f), remote = standIn.placeholder)
                 } else if (pageState == ListPageState.Failed) {
                     PageState(
                         icon = Lucide.CloudOff,
                         title = MY_LIST_FAILED_TITLE,
                         message = error.orEmpty(),
                         actions = listOf(PageStateAction("Try again", primary = true, activate = retry)),
-                        modifier = Modifier.weight(1f),
+                        modifier = standIn.watch().weight(1f),
                         layout = PageStateLayout.Tv,
                         scale = scale,
                         focus = action,
@@ -255,16 +260,20 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
 }
 
 @Composable
-private fun TvContinueWatchingSkeleton(scale: Float, modifier: Modifier) {
+private fun TvContinueWatchingSkeleton(scale: Float, modifier: Modifier, remote: Modifier?) {
     val resting = remember { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().clipToBounds().clearAndSetSemantics { contentDescription = ListsLoading }
+    Column(modifier.fillMaxWidth().clipToBounds().semantics { contentDescription = ListsLoading }
         .padding(top = 8.dp * scale).wrapContentHeight(Alignment.Top, unbounded = true),
         verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-        repeat(3) {
+        repeat(3) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(CONTINUE_GAP.dp * scale)) {
-                repeat(CONTINUE_COLUMNS) {
-                    Column(Modifier.width(CONTINUE_CARD_WIDTH.dp * scale)) {
-                        ListSkeletonTile(Modifier.fillMaxWidth().aspectRatio(16f / 9), radius = 10.dp * scale)
+                repeat(CONTINUE_COLUMNS) { column ->
+                    val held = remote.takeIf { row == 0 && column == 0 }
+                    val artwork = Modifier.fillMaxWidth().aspectRatio(16f / 9)
+                    Column(Modifier.width(CONTINUE_CARD_WIDTH.dp * scale).then(if (held == null) Modifier.clearAndSetSemantics { } else Modifier)) {
+                        if (held != null) TvStandInTile(held.then(artwork), scale, 10.dp * scale, ListsLoading) {
+                            ListSkeletonTile(Modifier.fillMaxSize(), radius = 10.dp * scale)
+                        } else ListSkeletonTile(artwork, radius = 10.dp * scale)
                         TvCardName("", resting, scale) { Text("", fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp) }
                     }
                 }

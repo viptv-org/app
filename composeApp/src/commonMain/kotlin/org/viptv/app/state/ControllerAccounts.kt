@@ -4,7 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
 
-fun ApplicationController.refreshAccountIdentity() = run { loadAccountIdentity() }
+fun ApplicationController.refreshAccountIdentity() = runOnce("Account") { loadAccountIdentity() }
 
 fun ApplicationController.refreshAccountAccess() {
     val remote = connection ?: return
@@ -37,4 +37,4 @@ private suspend fun ApplicationController.loadAccountIdentity(request: Long = ++
             remote.ownAccountManagementReported)) }
 }
 
-fun ApplicationController.refreshAccounts() = run { loadAccountIdentity() }
+fun ApplicationController.refreshAccounts() = runOnce("Account") { loadAccountIdentity() }
