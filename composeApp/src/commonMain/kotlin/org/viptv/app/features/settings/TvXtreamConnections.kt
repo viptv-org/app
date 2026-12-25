@@ -32,6 +32,7 @@ import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
+import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamScopes
 import org.viptv.app.theme.Palette
@@ -279,8 +280,9 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                                     TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 260.dp * scale), scale, requester = initial, enabled = !busy, keepFocus = true,
                                         activate = { remove(requireNotNull(connection).id) }) {
-                                        Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), Palette.danger); Spacer(Modifier.width(12.dp * scale))
-                                        Text("Remove", color = Palette.danger, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
+                                        val surface = tvSurfaceInk()
+                                        Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), surface.danger); Spacer(Modifier.width(12.dp * scale))
+                                        Text("Remove", color = surface.danger, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
                                     TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, enabled = !busy, keepFocus = true,
                                         activate = { mode = TvXtreamMode.Actions }) { tint ->
@@ -322,8 +324,9 @@ private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, 
         }
         TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, enabled = editable, keepFocus = keepFocus, arrangement = Arrangement.Start,
             contentPadding = PaddingValues(horizontal = 28.dp * scale), activate = delete) {
-            Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), Palette.danger); Spacer(Modifier.width(24.dp * scale))
-            Text("Remove connection", color = Palette.danger, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
+            val surface = tvSurfaceInk()
+            Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), surface.danger); Spacer(Modifier.width(24.dp * scale))
+            Text("Remove connection", color = surface.danger, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
         }
         connection.refresh.error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
         TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = 220.dp * scale), scale, activate = close) { tint ->
@@ -344,9 +347,10 @@ private fun TvXtreamScopeRow(label: String, checked: Boolean, enabled: Boolean, 
     activate: () -> Unit) {
     TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, requester = requester, enabled = enabled,
         arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = activate) { tint ->
+        val surface = tvSurfaceInk()
         Box(Modifier.size((24 * scale).dp).clip(RoundedCornerShape(6.dp * scale))
-            .background(if (checked) Palette.text else Color.White.copy(alpha = 0.12f))) {
-            if (checked) Icon(Lucide.Check, null, Modifier.size((18 * scale).dp).align(Alignment.Center), tint = Palette.background)
+            .background(if (checked) surface.ink else surface.wash)) {
+            if (checked) Icon(Lucide.Check, null, Modifier.size((18 * scale).dp).align(Alignment.Center), tint = surface.onInk)
         }
         Spacer(Modifier.width(16.dp * scale))
         Text(label, color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Medium)

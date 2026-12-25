@@ -11,7 +11,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -19,11 +18,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
-import coil3.compose.AsyncImage
 import kotlin.time.TimeSource
 import org.viptv.app.components.Button
 import org.viptv.app.components.ButtonLabel
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.PageMessage
+import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.seasonNumber
@@ -68,7 +68,7 @@ internal fun stillWatchingEpisodeLine(next: Card): String =
 @Composable
 private fun StillWatchingBackdrop(next: Card) {
     Box(Modifier.fillMaxSize().background(Palette.background)) {
-        (next.landscape ?: next.poster)?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        CardPicture(next, null, frame = PictureFrame.Backdrop)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .62f), 1f to Color.Black.copy(alpha = .88f))))
     }
 }

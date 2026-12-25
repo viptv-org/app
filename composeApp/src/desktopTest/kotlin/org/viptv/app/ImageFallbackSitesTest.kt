@@ -150,7 +150,7 @@ class ImageFallbackSitesTest {
         val root = java.io.File("src/commonMain/kotlin")
         val gated = Regex("""(?:if \([\w.?]+ != null\)|[\w.?]+ != null ->)\s*AsyncImage\(""")
         val logoGate = Regex("""\.logo == null\)""")
-        val withoutFallback = setOf("DownloadsScreen.kt", "CalendarRow.kt", "PlayerScreen.kt", "TvPlayerScreen.kt")
+        val withoutFallback = setOf("PlayerScreen.kt", "TvPlayerScreen.kt")
         val hits = root.walkTopDown().filter { it.extension == "kt" && it.name !in withoutFallback }.flatMap { file ->
             file.readLines().withIndex().filter { (_, line) -> gated.containsMatchIn(line) || logoGate.containsMatchIn(line) }
                 .map { (index, line) -> "${file.name}:${index + 1}: ${line.trim()}" }
