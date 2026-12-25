@@ -38,7 +38,7 @@ internal fun TvCalendarPreview(entry: CalendarEntry, action: TvCalendarAction?, 
             maxLines = 4, overflow = TextOverflow.Ellipsis) }
         TvAction(Modifier.widthIn(min = 300.dp * scale).heightIn(min = 72.dp * scale)
             .focusProperties { if (left != null) this.left = left; this.up = up; this.right = FocusRequester.Cancel }, scale, requester = requester,
-            activate = { if (action == null) open(entry.card) else watch(action.target) }, arrangement = Arrangement.Start,
+            activate = { if (action == null) open(entry.card) else watch(action.target) },
             contentPadding = PaddingValues(horizontal = 28.dp * scale)) {
             Icon(if (action == null) Lucide.Info else Lucide.Play, null, Modifier.size(26.dp * scale), it)
             Spacer(Modifier.width(14.dp * scale))

@@ -187,8 +187,7 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -
             title = { Text("Turn on passkey-only sign-in?") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(PasskeyCopy.turnOnBody)
-                CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy,
-                    boxModifier = Modifier.minimumInteractiveComponentSize()) {
+                CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy) {
                     Text("I have my recovery code saved")
                 }
                 if (makeRecoveryCode != null) TextButton({ if (model.leaveTurnOnForRecovery()) makeRecoveryCode() }, enabled = !busy,
