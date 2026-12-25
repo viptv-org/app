@@ -424,7 +424,8 @@ private fun DeviceRecoveryCode(kit: org.viptv.app.connection.RecoveryKit?, busy:
     }
     org.viptv.app.components.rememberRecoveryCodeSave(kit?.codes, org.viptv.app.connection.browserOrigin())
         ?.let { saveFile -> SaveRecoveryCodeFile(saveFile) }
-    org.viptv.app.components.CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy) {
+    org.viptv.app.components.CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy,
+        boxModifier = Modifier.minimumInteractiveComponentSize()) {
         Text("I saved my recovery code", color = Palette.text)
     }
     DevicePrimaryButton("Continue", saved && !busy, busy, proceed)

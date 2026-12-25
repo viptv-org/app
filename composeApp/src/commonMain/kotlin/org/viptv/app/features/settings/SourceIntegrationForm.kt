@@ -64,7 +64,8 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
                         val info = provider.providerInfo()
                         CheckboxRow(provider.id in selected, { checked ->
                             selected = if (checked) selected + provider.id else selected - provider.id
-                        }, Modifier.fillMaxWidth(), enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers)) {
+                        }, Modifier.fillMaxWidth(), enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers),
+                            boxModifier = Modifier.minimumInteractiveComponentSize()) {
                             Column(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
                                 Text(provider.label)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -78,7 +79,8 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
                 }
                 if (schema.supportsAdultFilter()) {
                     Text("Content filtering", style = MaterialTheme.typography.titleSmall)
-                    CheckboxRow(hideAdult, { hideAdult = it }, Modifier.fillMaxWidth(), enabled = !busy) {
+                    CheckboxRow(hideAdult, { hideAdult = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                        boxModifier = Modifier.minimumInteractiveComponentSize()) {
                         Column(Modifier.padding(start = 4.dp)) {
                             Text("Hide adult / XXX content")
                             Text("Hides adult channels and titles from this playlist.", color = Palette.secondary)

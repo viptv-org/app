@@ -20,6 +20,7 @@ internal fun CheckboxRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    boxModifier: Modifier = Modifier,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     contentPadding: PaddingValues = PaddingValues(),
     content: @Composable RowScope.() -> Unit,
@@ -31,7 +32,7 @@ internal fun CheckboxRow(
             .padding(contentPadding),
         verticalAlignment = verticalAlignment,
     ) {
-        Checkbox(checked, null, enabled = enabled)
+        Checkbox(checked, null, modifier = boxModifier, enabled = enabled)
         content()
     }
 }

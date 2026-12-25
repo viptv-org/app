@@ -230,13 +230,13 @@ internal fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Bo
         Text("Available content", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
         xtreamScopeFields.forEach { (key, label) ->
             CheckboxRow(draft.scopes.flag(key), { on -> draft.scopes = draft.scopes.with(key, on) },
-                Modifier.fillMaxWidth(), enabled = !busy) {
+                Modifier.fillMaxWidth(), enabled = !busy, boxModifier = Modifier.minimumInteractiveComponentSize()) {
                 Spacer(Modifier.width(8.dp))
                 Text(label, fontSize = 15.sp)
             }
         }
         CheckboxRow(draft.scopes.filterAdult, { on -> draft.scopes = draft.scopes.copy(filterAdult = on) },
-            Modifier.fillMaxWidth(), enabled = !busy) {
+            Modifier.fillMaxWidth(), enabled = !busy, boxModifier = Modifier.minimumInteractiveComponentSize()) {
             Spacer(Modifier.width(8.dp))
             Column {
                 Text("Hide adult / XXX content", fontSize = 15.sp)
