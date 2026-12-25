@@ -80,7 +80,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     var installPreviewing by remember { mutableStateOf(false) }
     var installPreviewError by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { installGeneration++ } }
-    val installBusy = busy || installPending
+    val installBusy = busy || installPending || installingAddon()
     var address by remember { mutableStateOf("") }
     LaunchedEffect(confirming, address, previewAddon) {
         val trimmed = address.trim()

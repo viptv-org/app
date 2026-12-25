@@ -4,6 +4,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
 import org.viptv.app.connection.AccountIdentity
+import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.features.home.CHOOSE_SOURCE_LABEL
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
@@ -25,8 +26,9 @@ class RetryKeepsTheRemoteTest {
     private inner class Page(val name: String, val read: String, val lands: String, val elsewhere: String,
         val move: RetryApp.() -> Unit = { moveTo(elsewhere) }, val open: RetryApp.() -> Unit)
 
-    private fun settings(section: String, read: String, lands: String) = Page(section, read, lands, "Display") {
-        controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true)
+    private fun settings(section: String, read: String, lands: String, known: ProfileManagement? = null) = Page(section, read, lands, "Display") {
+        controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true,
+            parentSettings = known)
         controller.openSettingsSection(section)
     }
 
@@ -46,6 +48,7 @@ class RetryKeepsTheRemoteTest {
         },
         settings("Profile", "GET /api/profiles?", "Name"),
         settings("Parental controls", "GET /api/profiles?", "parent PIN"),
+        settings("Parental controls", "GET /api/profiles?", "parent PIN", known = parentFixture()),
         settings("VOD matches", "GET /api/iptv/matches?", "Quiet Orbit"),
         settings("Account", "GET /api/auth/me?", "Devices & sessions"))
 

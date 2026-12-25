@@ -15,7 +15,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.ScanQrCode
 import com.composables.icons.lucide.Smartphone
 import org.viptv.app.components.TvAction
@@ -28,6 +27,7 @@ import org.viptv.app.theme.Palette
 @Composable
 internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, busy: Boolean, error: String?,
     scale: Float, placeholderQr: Boolean, back: () -> Unit, install: () -> Unit) {
+    val installing = installingAddon()
     TvPlacedPage(scale, Modifier.imePadding().closesOnBack { if (!busy) back() }) {
         Column(Modifier.at(72).width(1700.dp * scale),
             verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
@@ -46,8 +46,7 @@ internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, 
         Row(Modifier.at(430), horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             TvAction(Modifier.widthIn(min = 260.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true,
                 enabled = address.isNotBlank() && !busy, activate = install) { tint ->
-                Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint); Spacer(Modifier.width(12.dp * scale))
-                Text("Install", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
+                TvInstallLabel(installing, scale, tint)
             }
             TvAction(Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale), scale, activate = back) { tint ->
                 Text("Cancel", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
@@ -68,10 +67,9 @@ internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, 
             Text(if (placeholderQr) "or go to https://your-server.example/addons" else "Type its address on this screen instead.",
                 fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp, color = Palette.secondary, textAlign = TextAlign.Center)
         }
-        if (busy || error != null) Column(Modifier.at(700, x = 1260).width(564.dp * scale),
-            verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-            if (busy) Text("Installing\u2026", fontSize = (22 * scale).sp, color = Palette.secondary)
-            error?.let { Text(it, fontSize = (22 * scale).sp, lineHeight = (31.9f * scale).sp, color = Palette.danger) }
+        error?.let {
+            Text(it, Modifier.at(700, x = 1260).width(564.dp * scale), fontSize = (22 * scale).sp,
+                lineHeight = (31.9f * scale).sp, color = Palette.danger)
         }
     }
 }

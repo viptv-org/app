@@ -11,10 +11,10 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.TvFocusColumn
 import org.viptv.app.connection.*
-import org.viptv.app.components.ListPageState
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.state.PARENT_PIN_TARGET
 import org.viptv.app.state.kidsPolicyTarget
 import org.viptv.app.state.leavePinTarget
@@ -26,37 +26,39 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
     busy: Boolean, error: String?, notice: String?, saved: Long, load: () -> Unit, unlock: (String) -> Unit,
     pin: (String, String) -> Unit, policy: (String, KidsPolicy) -> Unit, leavePin: (String, String, String) -> Unit,
     titles: (String) -> Unit, first: FocusRequester, sidebar: FocusRequester, scale: Float) {
+    val mutations = LocalPendingMutation.current
+    val writes = listOf(PARENT_PIN_TARGET) + snapshot?.profiles.orEmpty().flatMap { listOf(kidsPolicyTarget(it.id), leavePinTarget(it.id)) }
+    val saving = writes.any { mutations.isPending(preferenceTarget(it)) }
     var pinMode by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
     var leavePinFor by remember { mutableStateOf<ServerProfile?>(null) }
-    LaunchedEffect(Unit) { load() }
+    val loading = readsParentControls(busy, load)
     LaunchedEffect(saved) { pinMode = null; editing = null; leavePinFor = null }
+    val retryRow = remember { FocusRequester() }
+    val standIn = rememberTvStandIn(retryState(error != null || snapshot == null, loading),
+        placeholder = if (snapshot == null) first else retryRow) { first.claim() }
     // The page also re-enters composition when the approved-titles page closes, and that removal drops focus.
-    val standIn = rememberTvStandIn(when {
-        snapshot != null -> ListPageState.Content
-        error != null && !busy -> ListPageState.Failed
-        else -> ListPageState.Loading
-    }, placeholder = first) { first.claim() }
     LaunchedEffect(snapshot != null) {
-        if (snapshot != null && !standIn.movedAway) { withFrameNanos { }; runCatching { first.requestFocus() } }
+        if (snapshot != null && !standIn.movedAway && !standIn.retrying) { withFrameNanos { }; runCatching { first.requestFocus() } }
     }
     TvFocusColumn(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             TvSettingsHeading("Parental controls", scale,
                 "The household PIN is required to leave a restricted profile or manage settings from it.")
-            if (busy && snapshot != null) Text("Saving…", color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+            if (busy && snapshot != null && !standIn.waiting) Text(if (saving) "Saving…" else "Loading parental controls…",
+                color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
             error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }
+            if (snapshot == null || error != null || standIn.waiting) Box(standIn.watch()) {
+                TvSettingsRow(if (loading) "Loading parental controls…" else "Retry parental controls", scale = scale,
+                    requester = if (snapshot == null) first else retryRow, left = sidebar,
+                    leading = Lucide.Lock.takeIf { snapshot == null }, pending = loading) { if (!busy) load() }
+            }
             val current = snapshot
-            if (current == null) {
-                Box(standIn.watch()) {
-                    TvSettingsRow(if (busy) "Loading parental controls…" else "Retry parental controls", scale = scale,
-                        requester = first, left = sidebar, leading = Lucide.Lock, pending = busy) { if (!busy) load() }
-                }
-            } else if (current.parent.restricted && !current.parent.unlocked) {
+            if (current != null && current.parent.restricted && !current.parent.unlocked) {
                 TvSettingsRow("Unlock parental controls", subtitle = "Enter the parent PIN to manage this household.",
                     scale = scale, requester = first, left = sidebar, leading = Lucide.Lock) { pinMode = "unlock" }
-            } else {
+            } else if (current != null) {
                 TvSettingsRow(if (current.parent.pin_configured) "Change parent PIN" else "Set parent PIN",
                     subtitle = if (current.parent.pin_configured) "A parent PIN is set."
                     else "Set a PIN before enabling kids restrictions.",
@@ -71,7 +73,7 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
                 Text("Profile restrictions", color = Palette.text, fontSize = (30 * scale).sp, lineHeight = (38 * scale).sp)
                 current.profiles.forEach { profile ->
                     val profileControls = controls[profile.id]
-                    TvSettingsRow(profile.name, subtitle = kidsSummary(profile, profileControls?.policy),
+                    TvSettingsRow(profile.name, subtitle = kidsSummary(profile, profileControls?.policy, loading),
                         scale = scale, left = sidebar, value = "Edit") {
                         if (profileControls?.policy == null) load() else editing = profile
                     }
@@ -80,13 +82,12 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
                         scale = scale, left = sidebar) { titles(profile.id) }
                     if (current.profilePinAvailable) TvSettingsRow(
                         if (profileControls?.leavePin != false) "Change leave PIN" else "Set leave PIN",
-                        subtitle = leavePinSummary(profileControls?.leavePin),
+                        subtitle = leavePinSummary(profileControls?.leavePin, loading),
                         scale = scale, left = sidebar) { leavePinFor = profile }
                 }
             }
         }
     }
-    val mutations = LocalPendingMutation.current
     val pinTarget = preferenceTarget(PARENT_PIN_TARGET)
     pinMode?.let { mode -> TvParentPinDialog(mode, snapshot?.parent?.pin_configured == true, busy, mutations.failure(pinTarget) ?: error,
         dismiss = { if (!busy) pinMode = null }, submit = { current, next -> if (mode == "unlock") unlock(current) else pin(current, next) },

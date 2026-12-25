@@ -357,6 +357,6 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
 
     private companion object {
         const val FRAME = 16_666_667L
-        val RETRIES = setOf("Try again", "Retry", "Retry settings", "Retry account", "Retry the household PIN", "Retry parental controls")
+        val RETRIES = setOf("Try again", "Retry", "Retry settings", "Retry account", "Retry the household PIN", "Retry parental controls", "Refresh controls")
     }
 }
