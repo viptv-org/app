@@ -2,6 +2,7 @@ package org.viptv.app
 
 import com.sun.net.httpserver.HttpServer
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
@@ -19,6 +20,7 @@ internal class RecordingDesktopSystem(private val real: DesktopSystem? = null) :
     val ran = RecordedList<List<String>>()
     val started = RecordedList<Pair<List<String>, Map<String, String>>>()
     var exitCodes: (List<String>) -> Int = { 0 }
+    var startFailure: (List<String>) -> IOException? = { null }
     var onStart: (List<String>) -> FakeDesktopProcess = { FakeDesktopProcess() }
     var runGate: CompletableDeferred<Unit>? = null
 
@@ -30,8 +32,28 @@ internal class RecordingDesktopSystem(private val real: DesktopSystem? = null) :
 
     override fun start(command: List<String>, environment: Map<String, String>): DesktopProcess {
         started += command to environment
+        startFailure(command)?.let { throw it }
         return onStart(command)
     }
+}
+
+internal class FailingUpdateStore(override val directory: File, var failWrites: Boolean = true, var failPending: Boolean = true) : UpdateStateStore {
+    private val values = mutableMapOf<String, String>()
+    private var pendingValue: PendingUpdate? = null
+
+    override fun read(key: String): String? = values[key]
+
+    override fun write(key: String, value: String?) {
+        if (failWrites) throw IOException("No space left on device")
+        if (value == null) values.remove(key) else values[key] = value
+    }
+
+    override var pending: PendingUpdate?
+        get() = pendingValue
+        set(value) {
+            if (failPending && value != null) throw IOException("No space left on device")
+            pendingValue = value
+        }
 }
 
 internal class RecordingHost : DesktopUpdateHost {

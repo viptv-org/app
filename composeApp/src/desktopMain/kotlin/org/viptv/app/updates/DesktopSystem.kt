@@ -87,20 +87,27 @@ internal class JvmDesktopSystem(private val log: File) : DesktopSystem {
 
 internal data class PendingUpdate(val from: Long, val to: Long, val toName: String)
 
-internal class DesktopUpdateFiles(val directory: File) {
+internal interface UpdateStateStore {
+    val directory: File
+    fun read(key: String): String?
+    fun write(key: String, value: String?)
+    var pending: PendingUpdate?
+}
+
+internal class DesktopUpdateFiles(override val directory: File) : UpdateStateStore {
     private val stateFile = File(directory, "update-state.properties")
     private val pendingFile = File(directory, "update-pending.properties")
 
-    fun read(key: String): String? = load(stateFile).getProperty(key)
+    override fun read(key: String): String? = load(stateFile).getProperty(key)
 
     @Synchronized
-    fun write(key: String, value: String?) {
+    override fun write(key: String, value: String?) {
         val properties = load(stateFile)
         if (value == null) properties.remove(key) else properties.setProperty(key, value)
         store(stateFile, properties)
     }
 
-    var pending: PendingUpdate?
+    override var pending: PendingUpdate?
         get() {
             if (!pendingFile.isFile) return null
             val properties = load(pendingFile)
@@ -120,8 +127,13 @@ internal class DesktopUpdateFiles(val directory: File) {
     private fun store(file: File, properties: Properties) {
         directory.mkdirs()
         val temporary = File(directory, file.name + ".tmp")
-        temporary.outputStream().use { output -> properties.store(output, null); output.fd.sync() }
-        java.nio.file.Files.move(temporary.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        try {
+            temporary.outputStream().use { output -> properties.store(output, null); output.fd.sync() }
+            java.nio.file.Files.move(temporary.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
+        }
     }
 }
