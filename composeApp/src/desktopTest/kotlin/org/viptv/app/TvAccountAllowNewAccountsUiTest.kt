@@ -29,7 +29,7 @@ class TvAccountAllowNewAccountsUiTest {
         var allow by mutableStateOf(true)
         val scene = Surfaces.tv.scene(deterministicImages) {
             Surfaces.tv.Themed {
-                TvSettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
+                TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
                     initialSection = TvSettingsSection.Account,
                     account = TvAccountInfo("Owner Name", "owner", "owner", allowNewAccounts = allow))
             }

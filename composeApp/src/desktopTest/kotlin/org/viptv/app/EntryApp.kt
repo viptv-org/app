@@ -34,6 +34,7 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.skia.EncodedImageFormat
 import org.viptv.app.connection.FeatureAvailability
 import org.viptv.app.connection.ParentAccess
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.ProfileCapabilities
 import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.connection.RemoteConnection
@@ -113,6 +114,7 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
             return if (local) SavedConnection.Local else session?.let { SavedConnection.Remote(it) } ?: SavedConnection.None
         }
         override suspend fun read(): SavedRemoteSession? { answers(); return saved }
+        override suspend fun lastProfile() = saved?.let { Profile("1", "Viewer", null) }
         override suspend fun save(session: SavedRemoteSession) { saved = session }
         override suspend fun rememberLocalConnection() { saved = null; local = true }
         override suspend fun clear() { saved = null; local = false }

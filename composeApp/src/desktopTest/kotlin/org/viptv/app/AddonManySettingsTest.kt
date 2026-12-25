@@ -43,7 +43,7 @@ class AddonManySettingsTest {
 
     private fun scene(enabled: Set<String>, toggle: (String, Boolean) -> Unit) = ImageComposeScene(390, 844, Density(1f)) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-            AddonSettings(true, many, enabled, false, null, null, {}, toggle, {}, back = {})
+            AddonSettingsFixture(true, many, enabled, false, null, null, {}, toggle, {}, back = {})
         } }
     }
 

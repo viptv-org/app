@@ -90,6 +90,7 @@ class PanelBackTest {
     }
     private class Host : CastHost {
         override val profileId = "1"
+        override val server = null
         override val senderName = "Phone"
         override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean) = awaitCancellation()
         override suspend fun channelSource(target: CastTarget): SourceCandidate? = null
@@ -151,7 +152,7 @@ class PanelBackTest {
         cast("Audio & subtitles"), cast("Channels"),
         tv("Add-on address, TV") { if (open) TvAddonEntryPage("", {}, false, null, 1f, true, dismiss, {}) },
         tv("VOD match form, TV") {
-            TvSettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, PreviewData.profile,
+            TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, PreviewData.profile,
                 initialSection = TvSettingsSection.VodMatches, vodMatches = { first, sidebar, scale ->
                     TvVodMatchesSettings(VodMatchesState(providers = listOf(VodMatchProvider(1, "Fixture")),
                         rows = listOf(VodMatchRow("vod:1", 1, "movie", "Arrival", 2016)), loaded = true,
@@ -162,7 +163,7 @@ class PanelBackTest {
         Panel("Devices, TV", listOf(
             Step("the devices", { click("Devices & sessions") }) { has("No other devices are signed in.") },
             Step("a device's actions", { click { it.contains("This TV") } }) { has("Rename") }), television = true) {
-            TvSettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
+            TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Account, account = TvAccountInfo("Viewer", "viewer", "member"), accountRequested = {},
                 tvDevices = { first, sidebar, scale, back -> TvAccountDevices(devices, false, null, {}, scale, first, sidebar, back) })
         },

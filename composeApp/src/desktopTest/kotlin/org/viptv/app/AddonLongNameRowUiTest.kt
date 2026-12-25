@@ -10,7 +10,6 @@ import org.viptv.app.connection.AddonTrackingConsent
 import org.viptv.app.connection.AddonTrackingOverlap
 import org.viptv.app.connection.AddonTrackingState
 import org.viptv.app.connection.AddonTrackingStatus
-import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.engine.wire.Capability
 import org.viptv.engine.wire.IntegrationConnection
@@ -54,7 +53,7 @@ class AddonLongNameRowUiTest {
         for (surface in surfaces) {
             val scene = surface.scene(deterministicImages, heightDp = 1200) {
                 surface.Themed {
-                    AddonSettings(
+                    AddonSettingsFixture(
                         local = false,
                         addons = listOf(addon),
                         enabledAddonIds = setOf("addon:1"),

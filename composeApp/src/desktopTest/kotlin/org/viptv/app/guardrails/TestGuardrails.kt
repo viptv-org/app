@@ -8,6 +8,7 @@ import org.junit.platform.engine.support.descriptor.MethodSource
 import org.junit.platform.launcher.TestExecutionListener
 import org.junit.platform.launcher.TestIdentifier
 import org.junit.platform.launcher.TestPlan
+import org.viptv.app.RuleHandledCrashes
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
@@ -40,6 +41,12 @@ class TestGuardrails : TestExecutionListener {
     @Volatile private var pending: ScheduledFuture<*>? = null
     @Volatile private var running: TestIdentifier? = null
     @Volatile private var timedOut = false
+    @Volatile private var currentTest: String? = null
+    @Volatile private var lastFinishedTest: String? = null
+    private val crashes = Collections.synchronizedMap(LinkedHashMap<String, MutableList<Crash>>())
+    private var previousUncaughtHandler: Thread.UncaughtExceptionHandler? = null
+
+    private class Crash(val thread: Thread, val throwable: Throwable)
 
     override fun testPlanExecutionStarted(testPlan: TestPlan) {
         if (leakCheck && !DebugProbes.isInstalled) {
@@ -47,12 +54,33 @@ class TestGuardrails : TestExecutionListener {
             DebugProbes.sanitizeStackTraces = false
             DebugProbes.install()
         }
+        // kotlinx-coroutines-test otherwise replays an earlier test's uncaught coroutine exception as the next runTest's failure.
+        Class.forName("kotlinx.coroutines.test.TestScopeKt")
+            .getMethod("setCatchNonTestRelatedExceptions", java.lang.Boolean.TYPE)
+            .invoke(null, false)
+        previousUncaughtHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            if (!RuleHandledCrashes.contains(throwable)) {
+                (currentTest ?: lastFinishedTest)?.let { name ->
+                    synchronized(crashes) { crashes.getOrPut(name) { mutableListOf() } += Crash(thread, throwable) }
+                }
+            }
+            previousUncaughtHandler?.uncaughtException(thread, throwable)
+        }
+    }
+
+    override fun testPlanExecutionFinished(testPlan: TestPlan) {
+        Thread.setDefaultUncaughtExceptionHandler(previousUncaughtHandler)
+        previousUncaughtHandler = null
+        val names = synchronized(crashes) { crashes.keys.toList() }
+        names.forEach(::reportCrashes)
     }
 
     override fun executionStarted(identifier: TestIdentifier) {
         val method = identifier.method() ?: return
         timedOut = false
         running = identifier
+        currentTest = "${method.className}.${method.methodName}"
         val seconds = timeoutSeconds(method)
         if (seconds <= 0) return
         val testThread = Thread.currentThread()
@@ -66,6 +94,10 @@ class TestGuardrails : TestExecutionListener {
         running = null
         if (!timedOut) consecutiveTimeouts.set(0)
         if (leakCheck) checkLeaks(method)
+        val name = "${method.className}.${method.methodName}"
+        reportCrashes(name)
+        lastFinishedTest = name
+        currentTest = null
     }
 
     private fun timeoutSeconds(method: MethodSource): Long {
@@ -93,6 +125,18 @@ class TestGuardrails : TestExecutionListener {
             System.err.flush()
             Runtime.getRuntime().halt(70)
         }, if (repeated) 0 else graceSeconds, TimeUnit.SECONDS)
+    }
+
+    private fun reportCrashes(name: String) {
+        val found = synchronized(crashes) { crashes.remove(name) } ?: return
+        report("crashes", name, buildString {
+            appendLine("UNCAUGHT EXCEPTION: $name had ${found.size} uncaught exception(s) during its test.")
+            found.forEach { crash ->
+                appendLine()
+                appendLine("on thread \"${crash.thread.name}\"")
+                appendLine(crash.throwable.stackTraceToString())
+            }
+        })
     }
 
     private fun checkLeaks(method: MethodSource) {

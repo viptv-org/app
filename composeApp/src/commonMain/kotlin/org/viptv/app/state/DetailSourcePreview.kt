@@ -13,6 +13,7 @@ import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
+import kotlin.time.TimeSource
 
 internal const val SOURCES_EMPTY_LABEL = "No sources found"
 internal const val SOURCES_UNAVAILABLE_LABEL = "Sources unavailable"
@@ -30,10 +31,10 @@ data class DetailSourcePreview(
     val sourceCountLabel: String get() = "${rows.size} ${if (rows.size == 1) "source" else "sources"}"
 }
 
-internal class DetailSourcePreviewSession(val key: String, val card: Card) {
+internal class DetailSourcePreviewSession(val key: String, val card: Card, time: TimeSource = TimeSource.Monotonic) {
     var job: Job? = null
     var adopted = false
-    val clock = BestMatchClock()
+    val clock = BestMatchClock(time)
     val wanted = CompletableDeferred<Unit>()
     val search = MutableStateFlow(PreviewSearch())
     val asked: Boolean get() = adopted || wanted.isCompleted

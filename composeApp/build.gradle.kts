@@ -147,6 +147,8 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     doLast {
         val leaks = guardrailReports.get().dir("leaks").asFile.listFiles().orEmpty().map { it.nameWithoutExtension }.sorted()
         if (leaks.isNotEmpty()) throw GradleException("Tests left ApplicationController coroutines running (reports in ${guardrailReports.get().asFile}/leaks):\n" + leaks.joinToString("\n"))
+        val crashes = guardrailReports.get().dir("crashes").asFile.listFiles().orEmpty().map { it.nameWithoutExtension }.sorted()
+        if (crashes.isNotEmpty()) throw GradleException("Tests threw uncaught exceptions (reports in ${guardrailReports.get().asFile}/crashes):\n" + crashes.joinToString("\n"))
     }
 }
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -44,7 +45,8 @@ class CastControllerTest {
     }
 
     private class FakeHost : CastHost {
-        override val profileId = "adult"
+        override var profileId = "adult"
+        override var server: ServerIdentity? = ServerIdentity("home.example", "home")
         override val senderName = "Pixel 9"
         val admitted = RecordedList<String>()
         val released = RecordedList<String>()
@@ -266,9 +268,48 @@ class CastControllerTest {
         val (controller, sender, _) = connected()
         controller.cast(channels[0], channels = channels)
         runCurrent()
-        sender.events.emit(CastEvent.PlayingFor("other-lease", "adult", "Adult", "Channel 101"))
-        runCurrent()
-        assertEquals(CastPhase.Preparing, controller.state.value.session?.phase)
+        for (server in listOf(ServerIdentity("home.example", "home"), ServerIdentity("moved.example", "home"), ServerIdentity("home.example"))) {
+            sender.events.emit(CastEvent.PlayingFor("other-lease", "adult", "Adult", "Channel 101", server = server))
+            runCurrent()
+            assertEquals(CastPhase.Preparing, controller.state.value.session?.phase, "$server")
+        }
+    }
+
+    @Test
+    fun theSameProfileNumberOnAnotherServerIsAnotherProfile() = runTest {
+        for (server in listOf(ServerIdentity("away.example", "away"), ServerIdentity("home.example", "away"), ServerIdentity("away.example"), null)) {
+            val (controller, sender, host) = connected()
+            sender.events.emit(CastEvent.PlayingFor("other-lease", "adult", "Emma", "Harbour Lights", server = server))
+            runCurrent()
+            val session = assertNotNull(controller.state.value.session, "$server")
+            assertEquals(CastPhase.OtherProfile("Emma", "Harbour Lights"), session.phase, "$server")
+            assertEquals("Living Room TV is playing for Emma", session.castingLine)
+            assertTrue(controller.state.value.expanded)
+            assertEquals(emptyList(), host.admitted)
+        }
+    }
+
+    @Test
+    fun takeOverCastsOnlyWhatThisServerAndProfileCastLast() = runTest {
+        val home = ServerIdentity("home.example", "home")
+        val away = ServerIdentity("away.example", "away")
+        for ((server, profile, casts) in listOf(Triple(away, "adult", false), Triple(home, "kids", false), Triple(home.copy(address = "moved.example"), "adult", true))) {
+            val (controller, sender, host) = connected()
+            controller.cast(movie)
+            runCurrent()
+            controller.stop()
+            runCurrent()
+            host.server = server
+            host.profileId = profile
+            sender.events.emit(CastEvent.PlayingFor("other-lease", "guest", "Guest", "Harbour Lights", server = server))
+            runCurrent()
+            assertIs<CastPhase.OtherProfile>(controller.state.value.session?.phase)
+            controller.takeOver()
+            runCurrent()
+            assertEquals(if (casts) 2 else 1, host.admitted.size, "$server $profile")
+            assertEquals(movie.takeIf { casts }, controller.state.value.session?.target, "$server $profile")
+            assertEquals(!casts, "unload" in sender.calls, "$server $profile")
+        }
     }
 
     @Test
@@ -362,6 +403,11 @@ class CastControllerTest {
             castMessage("""{"type":"state","playback_id":"p9","state":"playing","profile_id":"kids","profile_name":"Kids","title":"Bluey"}"""))
         assertEquals(CastEvent.PlayingFor("p9", "kids", "Kids", "Bluey", playing = false),
             castMessage("""{"type":"state","playback_id":"p9","state":"opening","profile_id":"kids","profile_name":"Kids","title":"Bluey"}"""))
+        val named = """{"type":"state","playback_id":"p9","state":"playing","profile_id":"1","profile_name":"Emma","title":"Bluey","server":"""
+        fun server(json: String) = assertIs<CastEvent.PlayingFor>(castMessage("$named$json}")).server
+        assertEquals(ServerIdentity("home.example", "home"), server("""{"address":"home.example","id":"home"}"""))
+        assertEquals(ServerIdentity("home.example"), server("""{"address":"home.example","later":true}"""))
+        for (unknown in listOf("null", "\"home.example\"", "{}", """{"id":"home"}""")) assertNull(server(unknown), unknown)
         assertNull(castMessage("""{"type":"state","state":"idle"}"""))
         assertEquals(CastEvent.LeaseLost("p1", "gateway_encoder_capacity"), castMessage("""{"type":"lease_lost","playback_id":"p1","error_code":"gateway_encoder_capacity"}"""))
         val facts = assertIs<CastEvent.Facts>(castMessage("""{"type":"facts","facts":{"kind":"cast_receiver","audio_codecs":["aac"]}}"""))
