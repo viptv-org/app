@@ -3,6 +3,8 @@ package org.viptv.app
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -13,11 +15,15 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import org.jetbrains.skia.Bitmap
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.TvProfileEditAction
 import org.viptv.app.features.entry.TvProfileEditDialog
+import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.test.*
 
 // AND-KEYBOARD-001: Android TV uses a native numeric field, so the profile lock asks for its PIN like the household-PIN prompt, not on an app keypad.
@@ -68,6 +74,37 @@ class TvProfileLockDialogTest {
                 scene.render(1_000_000_000L).use { image -> image.encodeToData()!!.use { java.io.File(path, "$name.png").writeBytes(it.bytes) } }
             }
         }
+        fun ink(label: String): Color {
+            frames()
+            val node = nodes().first { text(it) == label }
+            val bitmap = scene.render(++frame * 16_666_667L).use { Bitmap.makeFromImage(it) }
+            try {
+                val box = node.boundsInRoot
+                val background = bitmap.getColor((box.left.toInt() - 4).coerceAtLeast(0), box.center.y.toInt())
+                var best = background
+                var strongest = 1.0
+                for (y in box.top.toInt() until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) {
+                    val colour = bitmap.getColor(x, y)
+                    val value = contrast(colour, background)
+                    if (value > strongest) { strongest = value; best = colour }
+                }
+                val inks = listOf(Palette.text, Palette.body, Palette.secondary, Palette.tertiary, Palette.danger)
+                return inks.minByOrNull { distance(it.toArgb(), best) } ?: Palette.text
+            } finally { bitmap.close() }
+        }
+        private fun contrast(a: Int, b: Int): Double {
+            val (light, dark) = listOf(luminance(a) + .05, luminance(b) + .05).sortedDescending()
+            return light / dark
+        }
+        private fun luminance(argb: Int): Double {
+            fun channel(shift: Int): Double {
+                val v = (argb shr shift and 0xFF) / 255.0
+                return if (v <= .04045) v / 12.92 else ((v + .055) / 1.055).pow(2.4)
+            }
+            return .2126 * channel(16) + .7152 * channel(8) + .0722 * channel(0)
+        }
+        private fun distance(a: Int, b: Int): Int =
+            abs((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) + abs((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) + abs((a and 0xFF) - (b and 0xFF))
         override fun close() = scene.close()
     }
 
@@ -105,6 +142,18 @@ class TvProfileLockDialogTest {
             panel.frames()
             panel.key(Key.Escape)
             assertEquals(listOf("dismiss"), calls, "Back closes the dialog")
+        }
+    }
+
+    @Test fun theCurrentPinStepKeepsContinueNeutralAndTheEmptyNewPinStepShowsRemoveDanger() {
+        Panel(locked).use { panel ->
+            panel.frames()
+            panel.type("1234")
+            assertEquals(Palette.text, panel.ink("Continue"), "Continue stays neutral while the current PIN is typed")
+            panel.click("Continue")
+            assertEquals(Palette.danger, panel.ink("Remove PIN"), "Remove PIN is danger on the empty new PIN step")
+            panel.type("5678")
+            assertEquals(Palette.text, panel.ink("Save"), "Save is neutral once a new PIN is typed")
         }
     }
 

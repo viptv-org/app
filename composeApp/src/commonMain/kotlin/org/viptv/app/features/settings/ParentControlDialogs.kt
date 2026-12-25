@@ -1,6 +1,8 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
+import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -55,10 +57,14 @@ internal fun ParentPinDialog(mode: String, configured: Boolean, busy: Boolean, f
             }
             FormFailure(failure)
         } },
-        confirmButton = { TextButton({ if (!blocked && valid) submit(current, if (changesPin) next else "") }, enabled = !blocked && valid) {
-            if (pending) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Saving…") }
-            else Text(when (mode) { "unlock" -> "Unlock"; "remove" -> "Remove PIN"; else -> "Save PIN" })
-        } },
+        confirmButton = {
+            val label = when (mode) { "unlock" -> "Unlock"; "remove" -> "Remove PIN"; else -> "Save PIN" }
+            if (mode == "remove") DangerConfirmButton(label, onClick = { if (!blocked && valid) submit(current, "") },
+                enabled = !blocked && valid, pending = pending, pendingLabel = "Saving…")
+            else TextButton({ if (!blocked && valid) submit(current, if (changesPin) next else "") }, enabled = !blocked && valid) {
+                FormSaveLabel(pending, label, "Saving…")
+            }
+        },
         dismissButton = { TextButton(dismiss, enabled = !blocked) { Text("Cancel") } })
 }
 
@@ -98,9 +104,8 @@ internal fun LeavePinDialog(profileName: String, configured: Boolean, busy: Bool
             if (pending) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Saving…") } else Text("Save PIN")
         } },
         dismissButton = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (configured) TextButton({ if (!blocked && canRemove) submit(current, "") }, enabled = !blocked && canRemove) {
-                Text("Remove PIN", color = if (!blocked && canRemove) Palette.danger else Palette.tertiary)
-            }
+            if (configured) DangerConfirmButton("Remove PIN", onClick = { if (!blocked && canRemove) submit(current, "") },
+                enabled = !blocked && canRemove)
             TextButton(dismiss, enabled = !blocked) { Text("Cancel") }
         } })
 }

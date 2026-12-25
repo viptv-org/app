@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
@@ -428,10 +429,8 @@ internal fun AddonSettings(
                 title = { Text("Remove ${selected.name}?") },
                 text = { Text(if (local) "This removes the add-on from every profile on this device." else "This removes the add-on from this account and its profiles.") },
                 confirmButton = {
-                    TextButton(onClick = { if (!pending) { remove(selected.id); removing = null } }, enabled = !busy && !pending) {
-                        if (pending) { MutationSpinner(16.dp, color = Palette.danger); Spacer(Modifier.width(8.dp)); Text("Removing\u2026", color = Palette.danger) }
-                        else Text("Remove", color = Palette.danger)
-                    }
+                    DangerConfirmButton("Remove", onClick = { if (!pending) { remove(selected.id); removing = null } },
+                        enabled = !busy && !pending, pending = pending, pendingLabel = "Removing\u2026")
                 },
                 dismissButton = { TextButton(onClick = { removing = null }, enabled = !busy) { Text("Cancel") } },
             )
