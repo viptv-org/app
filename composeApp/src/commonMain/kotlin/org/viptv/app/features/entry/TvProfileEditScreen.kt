@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvPlacedPage
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.settings.TvSettingsRow
 import org.viptv.app.theme.Palette
@@ -47,34 +48,36 @@ internal fun TvProfileEditScreen(profile: Profile?, count: Int, busy: Boolean, e
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
-        Text("Edit profile", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (52 * scale).sp,
-            lineHeight = (59.8f * scale).sp, letterSpacing = (-1.04f * scale).sp, fontWeight = FontWeight.Bold)
-        Column(Modifier.offset(96.dp * scale, 220.dp * scale).width(400.dp * scale), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-            ProfileAvatar(profile, 280.dp * scale, 36.dp * scale)
-            TvAction(Modifier.widthIn(min = 280.dp * scale).heightIn(min = 72.dp * scale).focusProperties { right = first }, scale,
-                requester = avatarFocus, enabled = !busy, keepFocus = true, activate = { avatar = true }) {
-                Icon(Lucide.Pencil, null, Modifier.size(28.dp * scale), it); Spacer(Modifier.width(12.dp * scale))
-                Text("Change avatar", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
+        TvPlacedPage(scale) {
+            Text("Edit profile", Modifier.at(96), fontSize = (52 * scale).sp,
+                lineHeight = (59.8f * scale).sp, letterSpacing = (-1.04f * scale).sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.at(220).width(400.dp * scale), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+                ProfileAvatar(profile, 280.dp * scale, 36.dp * scale)
+                TvAction(Modifier.widthIn(min = 280.dp * scale).heightIn(min = 72.dp * scale).focusProperties { right = first }, scale,
+                    requester = avatarFocus, enabled = !busy, keepFocus = true, activate = { avatar = true }) {
+                    Icon(Lucide.Pencil, null, Modifier.size(28.dp * scale), it); Spacer(Modifier.width(12.dp * scale))
+                    Text("Change avatar", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
+                }
             }
-        }
-        Column(Modifier.offset(640.dp * scale, 220.dp * scale).width(1184.dp * scale), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-            TvSettingsRow("Name", scale = scale, value = profile?.name ?: "Unavailable",
-                requester = first, left = avatarFocus, activate = { if (!busy) action = TvProfileEditAction.Name })
-            TvSettingsRow("Maturity rating", "Titles above this rating are hidden for this profile", scale,
-                value = maturity ?: if(pinAvailable) "Not available locally" else "Account policy", left = avatarFocus,
-                requester = targets.getValue(TvProfileEditAction.Maturity), activate = { action = TvProfileEditAction.Maturity })
-            if (pinAvailable) TvSettingsRow("Profile lock", "Ask for a PIN before this profile opens", scale, checked = profile?.locked == true,
-                left = avatarFocus, requester = targets.getValue(TvProfileEditAction.Pin),
-                activate = { if (!busy) action = TvProfileEditAction.Pin })
-            TvSettingsRow("Language", "Menus and default audio for this profile", scale,
-                value = language ?: if(editingCurrent) "In Settings" else "Select profile", left = avatarFocus,
-                requester = targets.getValue(TvProfileEditAction.Language), activate = { action = TvProfileEditAction.Language })
-            Spacer(Modifier.height(120.dp * scale))
-            if (count > 1 && profile?.canDelete != false) TvSettingsRow("Delete profile", scale = scale, rowHeight = 80,
-                labelColor = Color(0xFFFF8A80), left = avatarFocus, requester = targets.getValue(TvProfileEditAction.Delete),
-                activate = { if (!busy) action = TvProfileEditAction.Delete })
-            error?.let { Text(it, color = Palette.danger, fontSize = (24 * scale).sp) }
+            Column(Modifier.at(220, x = 640).width(1184.dp * scale), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                TvSettingsRow("Name", scale = scale, value = profile?.name ?: "Unavailable",
+                    requester = first, left = avatarFocus, activate = { if (!busy) action = TvProfileEditAction.Name })
+                TvSettingsRow("Maturity rating", "Titles above this rating are hidden for this profile", scale,
+                    value = maturity ?: if(pinAvailable) "Not available locally" else "Account policy", left = avatarFocus,
+                    requester = targets.getValue(TvProfileEditAction.Maturity), activate = { action = TvProfileEditAction.Maturity })
+                if (pinAvailable) TvSettingsRow("Profile lock", "Ask for a PIN before this profile opens", scale, checked = profile?.locked == true,
+                    left = avatarFocus, requester = targets.getValue(TvProfileEditAction.Pin),
+                    activate = { if (!busy) action = TvProfileEditAction.Pin })
+                TvSettingsRow("Language", "Menus and default audio for this profile", scale,
+                    value = language ?: if(editingCurrent) "In Settings" else "Select profile", left = avatarFocus,
+                    requester = targets.getValue(TvProfileEditAction.Language), activate = { action = TvProfileEditAction.Language })
+                Spacer(Modifier.height(120.dp * scale))
+                if (count > 1 && profile?.canDelete != false) TvSettingsRow("Delete profile", scale = scale, rowHeight = 80,
+                    labelColor = Color(0xFFFF8A80), left = avatarFocus, requester = targets.getValue(TvProfileEditAction.Delete),
+                    activate = { if (!busy) action = TvProfileEditAction.Delete })
+                error?.let { Text(it, color = Palette.danger, fontSize = (24 * scale).sp) }
+            }
         }
         action?.let { selected -> TvProfileEditDialog(selected, profile, busy,
             { restore = targets.getValue(selected); action = null }, rename, setPin, delete, pinAvailable, editingCurrent, openSettings, scale) }

@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvPlacedPage
 import org.viptv.app.components.TvRequestedFocus
 import org.viptv.app.components.TvTextField
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR
@@ -43,12 +44,12 @@ internal fun TvPasswordPanel(origin: String, busy: Boolean, error: String?, scal
             password = ""
         }
     }
-    Box(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.offset(96.dp * scale, 96.dp * scale), verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+    TvPlacedPage(scale, Modifier.imePadding()) {
+        Column(Modifier.at(96), verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             Text("Use a password", fontSize = (24 * scale).sp, lineHeight = (34.8f * scale).sp, color = Palette.tertiary, fontWeight = FontWeight.SemiBold)
             Text("Sign in with your password", fontSize = (52 * scale).sp, lineHeight = (60 * scale).sp, letterSpacing = (-1.04f * scale).sp, fontWeight = FontWeight.Bold)
         }
-        Column(Modifier.offset(96.dp * scale, 230.dp * scale).width(1130.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Column(Modifier.at(230).width(1130.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             TvTextField(email, { email = it.take(320) }, scale, Modifier.fillMaxWidth(),
                 label = "Username", placeholder = "username", enabled = !busy,
                 imeAction = ImeAction.Next, submit = { passwordField.requestFocus() }, focusOnEnter = usePhone == null)
@@ -56,7 +57,7 @@ internal fun TvPasswordPanel(origin: String, busy: Boolean, error: String?, scal
                 label = "Password", placeholder = "Password", enabled = !busy, secret = !visible,
                 imeAction = ImeAction.Done, submit = signIn, requester = passwordField)
         }
-        Column(Modifier.offset(1290.dp * scale, 270.dp * scale).width(534.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Column(Modifier.at(270, x = 1290).width(534.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             TvPasswordAction("Sign in", Lucide.ArrowRight, scale, canSignInWithPassword(server, email, password, busy), activate = signIn)
             TvPasswordAction(if (visible) "Hide password" else "Show password", if (visible) Lucide.EyeOff else Lucide.Eye, scale, !busy) { visible = !visible }
             Text("Typing with a remote is slow. Scanning a code with your phone is quicker.", Modifier.padding(top = 14.dp * scale),

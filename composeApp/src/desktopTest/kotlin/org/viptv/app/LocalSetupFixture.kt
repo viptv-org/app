@@ -38,8 +38,9 @@ internal class LocalSetupFixture {
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
     }
-    fun controller(scope: CoroutineScope = this.scope, downloads: Downloads? = null, factory: (String) -> LocalConnection = { local }) =
-        ApplicationController(scope, store, localFactory = factory, downloads = downloads).also {
+    fun controller(scope: CoroutineScope = this.scope, downloads: Downloads? = null, freshness: Freshness = Freshness(),
+        factory: (String) -> LocalConnection = { local }) =
+        ApplicationController(scope, store, localFactory = factory, downloads = downloads, freshness = freshness).also {
             if (scope === clock.scope) it.capability = { clock.away { deviceCapability() } }
         }
     fun close(controller: ApplicationController) {

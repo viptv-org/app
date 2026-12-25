@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.tvRingReach
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.subtitleObstacle
 import org.viptv.app.theme.Palette
@@ -30,7 +31,7 @@ internal fun BoxScope.TvPlaybackTimeline(state: TvPlayerState, extras: TvPlaybac
     val positionDescription = if (segments.isEmpty()) "Position" else "Position. " + segments.joinToString(". ") { it.description }
     val actual = if (length != null) (state.position.toDouble() / length).toFloat().coerceIn(0f, 1f) else 0f
     val current = if (length != null) ((state.scrub ?: state.position).toDouble() / length).toFloat().coerceIn(0f, 1f) else 0f
-    BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(horizontal = 96.dp * scale, vertical = 116.dp * scale).fillMaxWidth().height(44.dp * scale)
+    BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(horizontal = 96.dp * scale, vertical = TimelineBottom * scale).fillMaxWidth().height(44.dp * scale)
         .subtitleObstacle()
         .tvFocusOutline(state.timelineFocused && isKeyboardFocusVisible(), 22.dp * scale, scale)) {
         Slider(current, { if (length != null) { state.scrub = (it * length).toLong(); state.reveal() } },
@@ -50,10 +51,11 @@ internal fun BoxScope.TvPlaybackTimeline(state: TvPlayerState, extras: TvPlaybac
             } })
         state.scrub?.let { point ->
             val image = extras.thumbnails.firstOrNull { point in it.startMillis until it.endMillis }?.image
-            TvSeekPreview(point, image, current, maxWidth, scale)
+            TvSeekPreview(point, image, current, maxWidth, maxHeight, scale)
         }
     }
-    Row(Modifier.align(Alignment.BottomCenter).padding(start = 96.dp * scale, end = 96.dp * scale, bottom = 88.dp * scale).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.align(Alignment.BottomCenter).padding(horizontal = 96.dp * scale).fillMaxWidth().height(TimelineBottom * scale - tvRingReach(scale) - TimeGap * scale)
+        .wrapContentHeight(Alignment.Top, unbounded = true), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(playbackTime(state.position), fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
             color = Palette.text, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
         Text(length?.let { "−" + playbackTime((it - state.position).coerceAtLeast(0)) } ?: "--:--",
@@ -61,4 +63,6 @@ internal fun BoxScope.TvPlaybackTimeline(state: TvPlayerState, extras: TvPlaybac
             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
     }
 }
+private val TimelineBottom = 116.dp
+private val TimeGap = 4.dp
 private val ColorWhite = androidx.compose.ui.graphics.Color.White

@@ -16,8 +16,8 @@ import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun TvPairingQr(session: TvPairingSession?, scale: Float, busy: Boolean = false) {
-    Column(Modifier.offset(96.dp * scale, 250.dp * scale).width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
+internal fun TvPairingQr(session: TvPairingSession?, scale: Float, modifier: Modifier, busy: Boolean = false) {
+    Column(modifier.width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
         Text("Scan with your phone", fontSize = (30 * scale).sp, lineHeight = (43.5f * scale).sp, fontWeight = FontWeight.Bold)
         Text(if (session == null) "Request a sign-in code, then scan it with your phone."
             else "Point your camera at the code. You’ll finish on your phone and this TV signs in by itself.",

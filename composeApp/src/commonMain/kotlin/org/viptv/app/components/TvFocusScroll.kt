@@ -13,8 +13,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.TraversableNode.Companion.TraverseDescendantsAction
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.node.traverseDescendants
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -23,7 +36,7 @@ internal val LocalTvFocusAnchoring = staticCompositionLocalOf { false }
 
 internal val LocalTvScale = staticCompositionLocalOf { 1f }
 
-internal class LeadingFocusScroll(private val inset: Float, private val fromEnd: Boolean = false) : BringIntoViewSpec {
+internal class LeadingFocusScroll(val inset: Float, private val fromEnd: Boolean = false) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
         if (fromEnd) offset + size - (containerSize - inset) else offset - inset
 
@@ -84,4 +97,34 @@ internal fun TvRingRoomScroll(room: Dp, content: @Composable () -> Unit) {
     val spec = LocalBringIntoViewSpec.current
     val pixels = with(LocalDensity.current) { room.toPx() }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(spec, pixels) { RingRoomScroll(spec, pixels) }, content = content)
+}
+
+// A list that scrolls to something inside the block scrolls to the block's own top, so a field keeps its label.
+internal fun Modifier.scrollsAsOne(): Modifier = this then ScrollsAsOneElement
+
+private object ScrollsAsOneElement : ModifierNodeElement<ScrollsAsOneNode>() {
+    override fun create() = ScrollsAsOneNode()
+    override fun update(node: ScrollsAsOneNode) = Unit
+    override fun InspectorInfo.inspectableProperties() { name = "scrollsAsOne" }
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 1
+}
+
+private class ScrollsAsOneNode : Modifier.Node(), BringIntoViewModifierNode, FocusEventModifierNode, TraversableNode {
+    override val traverseKey: Any get() = ScrollsAsOneElement
+    var hasFocus = false
+        private set
+
+    override fun onFocusEvent(focusState: FocusState) { hasFocus = focusState.hasFocus }
+
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) = bringIntoView()
+}
+
+internal fun DelegatableNode.focusedBlock(): Rect? {
+    var block: Rect? = null
+    traverseDescendants(ScrollsAsOneElement) { found ->
+        if ((found as ScrollsAsOneNode).hasFocus) block = requireLayoutCoordinates().localBoundingBoxOf(found.requireLayoutCoordinates(), clipBounds = false)
+        if (block == null) TraverseDescendantsAction.ContinueTraversal else TraverseDescendantsAction.CancelTraversal
+    }
+    return block
 }

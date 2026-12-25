@@ -46,11 +46,14 @@ class FlakeReportTest(unittest.TestCase):
             (reports / "timeouts" / "org.viptv.app.HangTest.hangs.txt").write_text("dump")
             (reports / "leaks").mkdir()
             (reports / "leaks" / "org.viptv.app.LeakTest.leaks.txt").write_text("leak")
+            (reports / "crashes").mkdir()
+            (reports / "crashes" / "org.viptv.app.CrashTest.crashes.txt").write_text("crash")
             text = flakes.summary(flakes.flakes_in(self.results()), flakes.guardrail_reports(reports), "Shard 3")
         self.assertIn("| `org.viptv.app.CastTest.racy[desktop]` | 1 |", text)
         self.assertNotIn("broken", text)
         self.assertIn("- `org.viptv.app.HangTest.hangs`", text)
         self.assertIn("- `org.viptv.app.LeakTest.leaks`", text)
+        self.assertIn("- `org.viptv.app.CrashTest.crashes`", text)
 
     def test_a_clean_run_says_so(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -77,6 +80,11 @@ FAKE_GRADLE = textwrap.dedent("""\
     if [[ $MODE == leak && $round == 1 ]]; then
       mkdir -p composeApp/build/reports/test-guardrails/leaks
       touch composeApp/build/reports/test-guardrails/leaks/org.viptv.app.CastTest.racy.txt
+      result='<failure message="boom" type="java.lang.AssertionError">trace</failure>'
+    fi
+    if [[ $MODE == crash && $round == 1 ]]; then
+      mkdir -p composeApp/build/reports/test-guardrails/crashes
+      touch composeApp/build/reports/test-guardrails/crashes/org.viptv.app.CastTest.racy.txt
       result='<failure message="boom" type="java.lang.AssertionError">trace</failure>'
     fi
     cat > "$out/TEST-org.viptv.app.CastTest.xml" <<XML
@@ -120,6 +128,11 @@ class RetryScriptTest(unittest.TestCase):
 
     def test_a_leak_is_never_retried(self):
         result, calls, _ = self.run_script("leak")
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(1, len(calls))
+
+    def test_an_uncaught_exception_is_never_retried(self):
+        result, calls, _ = self.run_script("crash")
         self.assertNotEqual(0, result.returncode)
         self.assertEqual(1, len(calls))
 

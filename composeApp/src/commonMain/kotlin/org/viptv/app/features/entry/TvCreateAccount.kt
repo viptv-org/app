@@ -33,6 +33,7 @@ import io.ktor.http.URLBuilder
 import org.viptv.app.components.Brand
 import org.viptv.app.components.CredentialRules
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvPlacedPage
 import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.TvTextField
 import org.viptv.app.connection.DEVICE_PAIRING_EXPIRED_MESSAGE
@@ -61,10 +62,10 @@ internal fun createAccountPairingUrl(qrUri: String, userCode: String): String =
 internal fun TvCreateAccountChoice(scale: Float, usePhone: () -> Unit, useRemote: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    Box(Modifier.fillMaxSize()) {
-        Text("Create account", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp,
+    TvPlacedPage(scale) {
+        Text("Create account", Modifier.at(96), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp,
             letterSpacing = (-1.12f * scale).sp, fontWeight = FontWeight.Bold)
-        Column(Modifier.offset(96.dp * scale, 250.dp * scale).width(900.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Column(Modifier.at(250).width(900.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             TvEntryOption(scale, "Use your phone", "Scan a QR code — quickest", first, usePhone) { tint ->
                 Icon(Lucide.Smartphone, null, Modifier.size(32.dp * scale), tint)
             }
@@ -72,7 +73,7 @@ internal fun TvCreateAccountChoice(scale: Float, usePhone: () -> Unit, useRemote
                 Icon(Lucide.Tv, null, Modifier.size(32.dp * scale), tint)
             }
         }
-        Column(Modifier.offset(1120.dp * scale, 250.dp * scale).width(704.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
+        Column(Modifier.at(250, x = 1120).width(704.dp * scale), verticalArrangement = Arrangement.spacedBy(22.dp * scale)) {
             Box(Modifier.fillMaxWidth().height(396.dp * scale).clip(RoundedCornerShape(18.dp * scale))) {
                 AsyncImage(Res.getUri("files/entry/feature.jpg"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.6f)
                 Box(Modifier.align(Alignment.BottomStart).padding(32.dp * scale)) { Brand(64.dp * scale, (72 * scale).sp, 18.dp * scale, (-2.88f * scale).sp, (72 * scale).sp) }
@@ -111,17 +112,17 @@ private fun TvCreateAccountPhoneBoard(scale: Float, session: TvPairingSession?, 
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { repeat(30) { if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; withFrameNanos { } } }
     val failed = session == null && error == DEVICE_PAIRING_EXPIRED_MESSAGE
-    Box(Modifier.fillMaxSize()) {
-        Text("Create account", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (56 * scale).sp,
+    TvPlacedPage(scale) {
+        Text("Create account", Modifier.at(96), fontSize = (56 * scale).sp,
             lineHeight = (64.4f * scale).sp, letterSpacing = (-1.12f * scale).sp, fontWeight = FontWeight.Bold)
         changeServer?.let {
-            TvAction(Modifier.align(Alignment.TopEnd).padding(top = 96.dp * scale, end = 96.dp * scale).widthIn(min = 420.dp * scale).heightIn(min = 72.dp * scale), scale, activate = it) { tint ->
+            TvAction(Modifier.endAt(96).widthIn(min = 420.dp * scale).heightIn(min = 72.dp * scale), scale, activate = it) { tint ->
                 Icon(Lucide.Server, null, Modifier.size(26.dp * scale), tint)
                 Spacer(Modifier.width(12.dp * scale))
                 Text("Use another server", color = tint, fontSize = (24 * scale).sp)
             }
         }
-        Column(Modifier.offset(96.dp * scale, 236.dp * scale).width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+        Column(Modifier.at(236).width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             Text("Use your phone", fontSize = (30 * scale).sp, lineHeight = (40 * scale).sp, fontWeight = FontWeight.Bold)
             Text(TV_CREATE_PHONE_BODY, fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, color = Palette.secondary)
             Box(Modifier.padding(top = 6.dp * scale).size(340.dp * scale).background(Color.White, RoundedCornerShape(20.dp * scale)), contentAlignment = Alignment.Center) {
@@ -131,12 +132,8 @@ private fun TvCreateAccountPhoneBoard(scale: Float, session: TvPairingSession?, 
                 else Text("Sign-in code", color = Palette.background, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp)
             }
         }
-        Box(Modifier.offset(959.dp * scale, 236.dp * scale).size(2.dp * scale, 560.dp * scale).background(Color.White.copy(alpha = .12f)))
-        Box(Modifier.offset(930.dp * scale, 486.dp * scale).size(60.dp * scale).background(Palette.background, CircleShape)
-            .border(2.dp * scale, Color.White.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
-            Text("or", fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, color = Palette.secondary)
-        }
-        Column(Modifier.offset(1064.dp * scale, 236.dp * scale).width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
+        TvOrDivider(scale, Modifier.at(236, x = 930))
+        Column(Modifier.at(236, x = 1064).width(760.dp * scale), verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             Text("Use any browser", fontSize = (30 * scale).sp, lineHeight = (40 * scale).sp, fontWeight = FontWeight.Bold)
             FittedSingleLine(session?.browserAddress ?: if (busy) "Creating a code…" else "Your server",
                 full = 32f * scale, lineHeight = 42f * scale, track = 0f, weight = FontWeight.Bold,
@@ -164,10 +161,10 @@ private fun TvCreateAccountPhoneBoard(scale: Float, session: TvPairingSession?, 
                 Text("Use the remote", color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
-        Row(Modifier.offset(96.dp * scale, 910.dp * scale), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
+        Row(Modifier.at(910), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
             if (session != null) Box(Modifier.size(12.dp * scale).background(Palette.accent, CircleShape))
             Text(error ?: if (session == null) { if (busy) "Creating your sign-in code…" else "Request a sign-in code to continue." } else "Waiting for you to sign in…",
-                fontSize = (24 * scale).sp, modifier = Modifier.width(860.dp * scale), maxLines = 2,
+                fontSize = (24 * scale).sp, modifier = Modifier.width(860.dp * scale),
                 lineHeight = (34 * scale).sp, color = if (error == null) Palette.secondary else Palette.danger)
         }
     }

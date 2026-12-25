@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,6 +28,12 @@ class UiThreadRuleTest {
     @Test fun aFailureWithoutACrashIsReportedAsItIs() {
         val own = AssertionError("the page did not change")
         assertSame(own, assertFailsWith<AssertionError> { underTheRule { throw own } })
+    }
+
+    @Test fun aCrashTheRuleConsumesDoesNotFailTheNextRunTest() {
+        runTest { }
+        assertFailsWith<AssertionError> { underTheRule { renderACrashingScene() } }
+        runTest { }
     }
 
     private fun renderACrashingScene() {
