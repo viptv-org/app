@@ -86,7 +86,7 @@ internal fun DetailTextSkeleton(lines: Int) {
 @Composable
 internal fun RelatedSkeleton(modifier: Modifier = Modifier) {
     Column(modifier.semantics { contentDescription = LoadingTitleDetails }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        DetailPlaceholder(Modifier.width(180.dp).height(28.dp))
+        DetailPlaceholder(Modifier.width(180.dp).height(24.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), maxLines = 1) {
             repeat(10) {
                 Column(Modifier.width(160.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -116,7 +116,7 @@ internal fun EpisodeCardSkeleton() {
                 DetailPlaceholder(Modifier.fillMaxWidth(.35f).height(13.dp))
             }
         }
-        DetailPlaceholder(Modifier.fillMaxWidth(.9f).height(19.dp))
+        DetailPlaceholder(Modifier.padding(vertical = 3.dp).fillMaxWidth(.9f).height(13.dp))
     }
 }
 

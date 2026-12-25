@@ -191,6 +191,6 @@ class TabletDetailsLoadingTest {
     private fun surfaceScale(page: Page) = page.surface.fontScale * page.surface.density
 
     private companion object {
-        const val SETTLE_FRAMES = 30
+        const val SETTLE_FRAMES = 4
     }
 }

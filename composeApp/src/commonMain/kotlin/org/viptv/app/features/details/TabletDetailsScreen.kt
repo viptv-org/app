@@ -47,7 +47,7 @@ import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.connection.episodeUpcoming
 import org.viptv.app.connection.lastReleasedOrder
 
-private val HeroTop = 72.dp
+private val HeroTop = 96.dp
 private val HeroBottom = 36.dp
 private val HeroGap = 24.dp
 private val HeroRoom = 560.dp
@@ -114,7 +114,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                     } else null
                     LandOnItem(heroList, relatedIndex)
                     LazyColumn(Modifier.fillMaxSize(), state = heroList, verticalArrangement = Arrangement.spacedBy(HeroGap),
-                        contentPadding = PaddingValues(top = if (hasArtwork) HeroTop else 96.dp, bottom = HeroBottom)) {
+                        contentPadding = PaddingValues(top = HeroTop, bottom = HeroBottom)) {
                         item {
                             HeroAtBottom(if (hasArtwork) heroHeight else 0.dp, Modifier.padding(horizontal = 32.dp), poster = {
                                 if (posterOnly) Box(Modifier.aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(12.dp))
