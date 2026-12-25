@@ -18,7 +18,6 @@ class TvRowSharedPieceScanTest {
     private val bareScrollers = mapOf(
         "components/EdgeToEdge.kt" to "the touch and pointer scroll row",
         "components/TvNavigation.kt" to "pads its own ring room inside the fade",
-        "features/entry/AvatarPicker.kt" to "chips draw their focus inside their bounds",
         "features/home/TvHomeLoading.kt" to "a skeleton nothing can focus",
         "features/live/PhoneLiveScreen.kt" to "phone only",
         "features/remote/TvRemoteSheet.kt" to "phone only",
