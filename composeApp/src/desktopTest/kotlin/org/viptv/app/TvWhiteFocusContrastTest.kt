@@ -149,8 +149,8 @@ class TvWhiteFocusContrastTest {
         },
         Specimen("playback-error", 1920, 1080, "Subtitles English") {
             TvPlaybackTrackPicker(PlaybackTracks(audio = listOf(PlaybackTrack(1, "Dialogue English", true)),
-                subtitles = listOf(PlaybackTrack(3, "Subtitles English", true))), 1f, 1f, {}, {}, dismissChanged = {},
-                subtitleError = SubtitleSelection.Track(3))
+                subtitles = listOf(PlaybackTrack(3, "English", true), PlaybackTrack(4, "Subtitles English", false))), 1f, 1f, {}, {},
+                dismissChanged = {}, subtitleError = SubtitleSelection.Track(4))
         },
         Specimen("live-guide-lit", 1200, 320, null) {
             CompositionLocalProvider(LocalLiveGuideType provides LiveGuideType.Tv) {
