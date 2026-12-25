@@ -58,7 +58,7 @@ class SkipTimeSourcesUiTest {
         Layout("tv-large", 1920, 1080, television = true, tvScale = 1.3f),
     )
 
-    private val opened = mutableListOf<String>()
+    private val opened = RecordedList<String>()
     private val uriHandler = object : UriHandler {
         override fun openUri(uri: String) { opened += uri }
     }
