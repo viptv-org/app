@@ -11,14 +11,13 @@ class TvCardNameScanTest {
 
     private val focusGatedDraw = Regex("""drawWithContent\s*\{\s*if\s*\([^)]*focus""")
     private val logoBranch = Regex("""logo\s*[=!]=\s*null""")
-    private val artwork = Regex("""\b(AsyncImage|ImageWithFallback|rememberFallbackImage)\(""")
+    private val artwork = Regex("""\b(AsyncImage|CardPicture|ImageWithFallback|rememberFallbackImage)\(""")
 
     private val focusGatedDrawAllowed = mapOf(
         "features/home/TvCatalogCard.kt" to "CardPlayBadge: the play badge is a focus affordance, not a name",
     )
 
     private val logoBranchAllowed = mapOf(
-        "features/home/TvCatalogCard.kt" to "the landscape logo is decoration on the art; TvCardName always draws the text title",
         "features/home/TvBillboardSelection.kt" to "asks for an enriched summary card when the logo or synopsis is missing",
         "features/search/TvSearchChannel.kt" to "the channel tile draws its logo or its name, and the caption under it is always drawn",
     )

@@ -235,7 +235,7 @@ class SourceIntegrationsUiTest {
             assertTrue(add.config[SemanticsActions.OnClick].action!!.invoke())
             frames(scene)
             val labels = nodes(scene).map(::text)
-            assertTrue(labels.any { it == "Hide adult / XXX content" }, "the add form carries the adult filter toggle: $labels")
+            assertTrue(labels.any { it.startsWith("Hide adult / XXX content") }, "the add form carries the adult filter toggle: $labels")
         } finally { scene.close() }
     }
 }

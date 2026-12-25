@@ -30,19 +30,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
-import org.viptv.app.components.ArtFailure
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.LogoOrName
+import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.onFocusLook
-import org.viptv.app.components.rememberFallbackImage
+import org.viptv.app.components.rememberCardLogo
+import org.viptv.app.components.rememberPictureChoice
 import androidx.compose.foundation.Image
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.LocalNextEpisodes
 import org.viptv.app.components.MutationFailure
-import org.viptv.app.components.retryAfterFailure
 import org.viptv.app.components.TvMediaBadge
 import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.caughtUpNextCaption
@@ -91,8 +92,9 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     val showRatings = LocalShowRatings.current
     val states = remember(card, nextEpisode, showRatings) { TvCardStates.of(card, nextEpisode, showRatings) }
     val description = remember(card, states) { cardDescription(card, states) }
-    val logoRequest = org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible)
-    val logo = rememberFallbackImage(logoRequest.takeIf { !portrait && card.logo != null })
+    val logo = rememberCardLogo(card.logo.takeUnless { portrait })
+    val pictureFrame = if (portrait) PictureFrame.Poster else PictureFrame.Wide
+    val picture = rememberPictureChoice(card, pictureFrame)
     Column(modifier.width(artworkWidth ?: (if (portrait) 232 else 384).dp * scale)
         .tvHold(enabled = menu, onHold = { menuOpen = true })
         // Clearing semantics also drops the focusable node's own properties, so the focus state is restated here.
@@ -114,20 +116,13 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9)
             .focusLift(look.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
-            val landscapeArt = if (portrait) null else card.landscapeArt()
-            val still = if (portrait) card.poster?.takeIf { it.isNotBlank() } else (landscapeArt as? LandscapeArt.Still)?.url
-            val posterUrl = (landscapeArt as? LandscapeArt.Poster)?.url
-            // The initials fallback covers load failures too; key it on the art, so a reused slot never keeps a stale failure.
-            val art = remember(card.poster, card.landscape) { ArtFailure(still ?: posterUrl) }
-            val attempt = art.retryAfterFailure()
-            Box(Modifier.fillMaxSize()) {
-                when {
-                    still != null && !art.gone -> key(attempt) { AsyncImage(still, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                        onSuccess = { art.ready() }, onError = { art.fail(it.result.throwable, still) }) }
-                    posterUrl != null && !art.gone -> key(attempt) { PosterInLandscape(posterUrl, card.title,
-                        onSuccess = { art.ready() }, onError = { art.fail(it.result.throwable, posterUrl) }) }
+            val logoPlace = Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
+            CardPicture(card, card.title, frame = pictureFrame, choice = picture) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1C), shape)) {
+                    LogoOrName(logo, card.title, logoPlace, Alignment.BottomStart) {
+                        CardPlateName(card, scale, portrait, Modifier.align(Alignment.BottomStart))
+                    }
                 }
-                if (art.failed || still == null && landscapeArt !is LandscapeArt.Poster) CardNoArtFallback(card, scale, portrait, shape)
             }
             if (states.artLabel == "LIVE") LiveBadge(Modifier.align(Alignment.TopStart).padding(10.dp * scale), scale, television = true)
             else states.artLabel?.let { label ->
@@ -143,9 +138,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 TvWatchProgress(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
-            logo.painter?.let { Image(it, card.title,
-                Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
-                    .graphicsLayer { alpha = logoAlpha() },
+            if (!picture.missing) logo.painter?.let { Image(it, card.title, logoPlace.graphicsLayer { alpha = logoAlpha() },
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
             CardFocusRing(look, showFocus, scale, Modifier.matchParentSize())
             if (!portrait && !pending) CardPlayBadge(look, showFocus, scale, Modifier.align(Alignment.Center))
@@ -236,20 +229,17 @@ private fun cardDescription(card: Card, states: TvCardStates): String = buildStr
 }
 
 @Composable
-private fun CardNoArtFallback(card: Card, scale: Float, portrait: Boolean, shape: RoundedCornerShape) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1C), shape)) {
-        Column(Modifier.align(Alignment.BottomStart).padding(14.dp * scale),
-            verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-            Text(
-                card.title,
-                color = Palette.text.copy(alpha = .9f),
-                fontSize = ((if (portrait) 26 else 22) * scale).sp,
-                lineHeight = ((if (portrait) 32 else 28) * scale).sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            card.metadata?.year?.let {
-                Text("$it", color = Palette.secondary, fontSize = (18 * scale).sp, fontWeight = FontWeight.Medium)
-            }
+private fun CardPlateName(card: Card, scale: Float, portrait: Boolean, modifier: Modifier) {
+    Column(modifier.padding(14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+        Text(
+            card.title,
+            color = Palette.text.copy(alpha = .9f),
+            fontSize = ((if (portrait) 26 else 22) * scale).sp,
+            lineHeight = ((if (portrait) 32 else 28) * scale).sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        card.metadata?.year?.let {
+            Text("$it", color = Palette.secondary, fontSize = (18 * scale).sp, fontWeight = FontWeight.Medium)
         }
     }
 }

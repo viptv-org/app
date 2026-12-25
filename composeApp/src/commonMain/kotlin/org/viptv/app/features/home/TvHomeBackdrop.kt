@@ -12,6 +12,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.rememberPictureChoice
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.app.components.motionSpec
@@ -41,7 +43,9 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
         }.drawWithContent { if (motion.value > 0f) drawContent() }.background(Palette.background)) {
             // Keep both format planes mounted and retain their last artwork, so the dissolve never exposes the background or recreates painters.
             Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (format.value < 1f) drawContent() }) {
-                BufferedArtwork(landscapeCard?.landscape ?: landscapeCard?.poster, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f), org.viptv.app.images.ImagePriority.Visible)
+                val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
+                BufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f),
+                    org.viptv.app.images.ImagePriority.Visible, onError = focusedArt::fail)
                 Box(Modifier.offset(760.dp * scale, 0.dp).size(560.dp * scale, 620.dp * scale)
                     .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
             }

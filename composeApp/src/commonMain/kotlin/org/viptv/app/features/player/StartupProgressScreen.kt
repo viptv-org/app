@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,9 +35,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.Motion
+import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.TitleLogo
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.theme.Palette
@@ -70,9 +70,8 @@ internal fun StartupProgressScreen(
     val fill by animateFloatAsState(progress.fill.coerceIn(0f, 1f),
         if (reduceMotion) snap() else tween(Motion.arrive, easing = Motion.standard), label = "startup fill")
     Box(modifier.fillMaxSize().background(Palette.background)) {
-        val landing = title?.landscape ?: title?.poster
-        if (backdrop && landing != null) {
-            AsyncImage(landing, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (backdrop && title != null && (title.landscape ?: title.poster) != null) {
+            CardPicture(title, null, frame = PictureFrame.Backdrop)
             Box(Modifier.fillMaxSize().background(Palette.background.copy(alpha = BackdropScrimAlpha)))
         }
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(statusGap)) {

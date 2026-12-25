@@ -35,13 +35,13 @@ import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvRingRoomScroll
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.ProvideTvSurface
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.onFocusLook
+import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.RatingLabel
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.theme.Palette
-
-internal val TvDialogDangerInk = Color(0xFFB42318)
 
 // One focus stop of a TV panel: Up and Down walk the stops in the order the panel declares, so the remote never leaves the dialog.
 internal const val TvDialogPanelTag = "tv-dialog-panel"
@@ -132,11 +132,7 @@ internal fun TvDialogAction(scale: Float, label: String, stop: TvDialogStop? = n
         requester = stop?.requester, enabled = enabled, keepFocus = true, contentPadding = PaddingValues(horizontal = (34 * scale).dp),
         activate = activate) { ink ->
         Text(label, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold,
-            color = when {
-                !danger -> ink
-                ink == Palette.background -> TvDialogDangerInk
-                else -> Palette.danger
-            })
+            color = if (danger) tvSurfaceInk().danger else ink)
     }
 }
 
@@ -208,6 +204,8 @@ internal fun TvDialogToggle(label: String, note: String?, checked: Boolean, scal
     enabled: Boolean = true, toggle: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape((14 * scale).dp)
+    ProvideTvSurface(focused) {
+    val surface = tvSurfaceInk()
     Row(Modifier.tvDialogStop(stop).fillMaxWidth().heightIn(min = (72 * scale).dp)
         .onFocusLook { focused = it }
         .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
@@ -215,12 +213,13 @@ internal fun TvDialogToggle(label: String, note: String?, checked: Boolean, scal
         .padding(horizontal = (24 * scale).dp, vertical = (10 * scale).dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy((20 * scale).dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((4 * scale).dp)) {
-            Text(label, color = if (focused) Palette.background else Palette.text, fontSize = (26 * scale).sp,
+            Text(label, color = surface.ink, fontSize = (26 * scale).sp,
                 lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
-            note?.let { Text(it, color = if (focused) Color(0xFF4A4945) else Palette.secondary, fontSize = (20 * scale).sp,
+            note?.let { Text(it, color = surface.secondary, fontSize = (20 * scale).sp,
                 lineHeight = (26 * scale).sp) }
         }
         TvSettingsSwitch(checked, scale)
+    }
     }
 }
 

@@ -10,15 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
+import org.viptv.app.components.CardPicture
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.Button
@@ -35,7 +34,7 @@ internal fun PhoneNextEpisode(next: Card, play: () -> Unit, credits: () -> Unit,
             val information: @Composable () -> Unit = {
                 Row(Modifier.widthIn(max = 360.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(8.dp)).background(Palette.surface)) {
-                        (next.landscape ?: next.poster)?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        CardPicture(next, null)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Up next", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)

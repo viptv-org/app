@@ -34,6 +34,7 @@ import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.ServerMessages
+import org.viptv.app.components.ShowBackgroundMemory
 import org.viptv.app.crash.CrashReport
 
 @kotlinx.serialization.Serializable
@@ -125,6 +126,7 @@ open class RemoteConnection(
         accountOwner = role == "owner"
     }
     internal val origin = validatedRemoteOrigin(rawOrigin).also(ViptvClientIdentity::registerServer)
+    internal val backgrounds = ShowBackgroundMemory()
     internal var server = ServerIdentity.of(origin)
         private set
     private val client = client ?: platformClient()
@@ -398,7 +400,7 @@ open class RemoteConnection(
             val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
             val resolvedProfiles = management?.cards() ?: profiles
             val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            val shell = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
+            val shell = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins, backgrounds) }
             val home = shell?.home
             v4DiscoverySummary = parseV4DiscoverySummary(value["discovery_summary"])
             v4ContinueHasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull

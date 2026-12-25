@@ -4,6 +4,7 @@ import kotlin.test.*
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.json.*
+import org.viptv.app.components.GoneArtwork
 import org.viptv.app.state.withCardPresentation
 import org.viptv.engine.wire.*
 
@@ -43,6 +44,15 @@ class DetailPresentationMergeTest {
         assertEquals("https://card/poster.jpg", merged.item.poster)
         assertEquals("https://card/back.jpg", merged.item.landscape)
         assertEquals("https://card/logo.png", merged.item.logo)
+    }
+
+    @Test fun aCardPictureThatIsMissingGivesWayToTheDetails() {
+        val gone = "https://card/missing-still.jpg"
+        GoneArtwork.record(gone)
+        val loaded = DetailSnapshot(item = card(landscape = "https://detail/bg.jpg"), episodes = emptyList())
+        assertEquals("https://detail/bg.jpg", loaded.withCardPresentation(card(landscape = gone)).item.landscape)
+        val sparse = DetailSnapshot(item = card(landscape = null), episodes = emptyList())
+        assertEquals(gone, sparse.withCardPresentation(card(landscape = gone)).item.landscape)
     }
 
     @Test fun placeholderCardArtFallsBackToTheDetail() {

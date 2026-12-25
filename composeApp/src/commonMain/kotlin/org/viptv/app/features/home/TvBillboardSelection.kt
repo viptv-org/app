@@ -7,6 +7,9 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import kotlinx.coroutines.*
 import org.viptv.engine.wire.Card
+import org.viptv.app.components.GoneArtwork
+import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.artFor
 
 internal data class TvBillboardSelection(val card: Card, val portrait: Boolean)
 
@@ -44,10 +47,10 @@ internal fun rememberTvBillboardSelection(
         withTimeoutOrNull(1200) {
             coroutineScope {
                 listOfNotNull(
-                    (if (portraitNow) card.poster else card.landscape ?: card.poster)?.let {
+                    card.artFor(if (portraitNow) PictureFrame.Poster else PictureFrame.Backdrop).firstOrNull()?.url?.let {
                         ImageRequest.Builder(context).data(it).size(if (portraitNow) 280 else 1160, if (portraitNow) 420 else 620).build()
                     },
-                    card.logo?.let { org.viptv.app.images.logoRequest(context, it) },
+                    card.logo?.takeUnless(GoneArtwork::contains)?.let { org.viptv.app.images.logoRequest(context, it) },
                     if (portraitNow) softArtwork(card)?.let { ImageRequest.Builder(context).data(it).size(480, 155).build() } else null,
                 ).map { request -> async { SingletonImageLoader.get(context).execute(request) } }.awaitAll()
             }

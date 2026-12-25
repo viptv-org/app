@@ -1,5 +1,6 @@
 package org.viptv.app.state
 
+import org.viptv.app.components.GoneArtwork
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.CardMetadata
 import org.viptv.engine.wire.DetailSnapshot
@@ -14,7 +15,7 @@ internal fun Card.mergePresentation(painted: Card): Card = copy(
     title = painted.title.takeIf { it.isNotBlank() } ?: title,
     subtitle = keepFirst(painted.subtitle, subtitle),
     description = bestText(painted.description, description),
-    landscape = painted.landscape ?: landscape,
+    landscape = painted.landscape?.takeUnless(GoneArtwork::contains) ?: landscape ?: painted.landscape,
     poster = painted.poster ?: poster,
     logo = painted.logo ?: logo,
     metadata = bestMetadata(metadata, painted.metadata),
