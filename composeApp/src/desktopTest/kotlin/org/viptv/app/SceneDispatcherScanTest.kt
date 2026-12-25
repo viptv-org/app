@@ -324,7 +324,6 @@ class SceneDispatcherScanTest {
             "SettingsPageTitleTest",
             "SettingsPaneStyleTest",
             "SettingsRailLayoutTest",
-            "SettingsRowValueTest",
             "SheetDragDismissTest",
             "SignInAccountEntryTest",
             "SignInMethodListTest",
