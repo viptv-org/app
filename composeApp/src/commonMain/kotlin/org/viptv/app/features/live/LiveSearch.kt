@@ -27,18 +27,30 @@ private const val LIVE_SEARCH_SETTLE_MILLIS = 250L
 internal class LiveSearchDraft(initial: String) {
     var text by mutableStateOf(initial)
     internal var asked by mutableStateOf(initial)
+    private var known = listOf(initial)
     internal var changed: (String) -> Unit = {}
     val typing: Boolean get() = text.trim() != asked
     fun matches(channel: LiveChannel): Boolean = !typing || channel.card.title.contains(text.trim(), ignoreCase = true)
-    fun ask() { if (typing) { asked = text.trim(); changed(asked) } }
-    fun clear() { text = ""; asked = ""; changed("") }
+    fun ask() { if (typing) request(text.trim()) }
+    fun clear() { text = ""; request("") }
+    fun receive(search: String) {
+        when {
+            search == asked -> known = listOf(asked)
+            search in known -> Unit
+            else -> { asked = search; text = search; known = listOf(search) }
+        }
+    }
+    private fun request(next: String) {
+        if (next != asked) { asked = next; known = known + next }
+        changed(next)
+    }
 }
 
 @Composable
 internal fun rememberLiveSearchDraft(search: String, changed: (String) -> Unit): LiveSearchDraft {
     val draft = remember { LiveSearchDraft(search) }
     draft.changed = changed
-    LaunchedEffect(search) { if (search != draft.asked) { draft.asked = search; draft.text = search } }
+    LaunchedEffect(search) { draft.receive(search) }
     LaunchedEffect(draft.text) {
         if (!draft.typing) return@LaunchedEffect
         frameDelay(LIVE_SEARCH_SETTLE_MILLIS)
