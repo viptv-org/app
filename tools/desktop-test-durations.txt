@@ -451,10 +451,10 @@
 0.297 org.viptv.app.SettingsPageTitleTest
 0.155 org.viptv.app.SettingsPaneStyleTest
 0.096 org.viptv.app.SettingsRailLayoutTest
-0.044 org.viptv.app.SettingsRowValueTest
 0.016 org.viptv.app.SettingsSaveBusyTest
 0.034 org.viptv.app.SettingsSaveKeepsShellTest
 12.000 org.viptv.app.SettingsSelectValuesFitTest
+0.044 org.viptv.app.SettingsValueRowTest
 0.049 org.viptv.app.SharedSessionRotationTest
 0.199 org.viptv.app.SharpCatalogArtTest
 1.644 org.viptv.app.SheetDragDismissTest

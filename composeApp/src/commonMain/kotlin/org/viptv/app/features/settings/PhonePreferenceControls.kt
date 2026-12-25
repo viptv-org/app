@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
@@ -32,8 +31,7 @@ internal fun PhonePreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
 internal fun PhonePreferenceRow(label: String, value: String, enabled: Boolean, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerClickable(enabled = enabled, onClick = choose).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-        Text(label, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, Modifier.widthIn(max = 190.dp), color = Palette.secondary, fontSize = 14.sp, textAlign = TextAlign.End)
+        SettingsValueRow(label, value, Modifier.weight(1f))
         Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }
