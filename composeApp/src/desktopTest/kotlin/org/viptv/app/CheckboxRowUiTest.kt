@@ -39,7 +39,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Rule
-import org.viptv.app.components.CheckboxRowBoxTag
 import org.viptv.app.components.TapTargetMinimum
 import org.viptv.app.connection.AccountPasskey
 import org.viptv.app.connection.AddonInstallPreview
@@ -89,6 +88,7 @@ class CheckboxRowUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private data class Layout(val width: Int, val height: Int, val pointer: Boolean, val fontScale: Float = 1f)
+    private val checkboxBoxTag = "checkbox-row-box"
     private val layouts = listOf(Layout(390, 1000, false), Layout(1280, 900, true))
     private val kit = RecoveryKit(listOf("K7QX-2M9D-WF4R-8HTN"), recovered = false)
     private val store = object : RemoteSessionStore {
@@ -381,7 +381,7 @@ class CheckboxRowUiTest {
         fun assertAligned(label: String, neighbour: String) {
             val row = row(label)
             val box = nodes(merging = false).singleOrNull { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag) == CheckboxRowBoxTag && inside(node, row)
+                node.config.getOrNull(SemanticsProperties.TestTag) == checkboxBoxTag && inside(node, row)
             } ?: fail("no checkbox box for '$label'")
             val labelNode = nodes(merging = false).filter { node ->
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } && inside(node, row)
