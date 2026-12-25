@@ -57,8 +57,8 @@ class DesktopHeroHoverTest {
     private class Shell(val scene: ImageComposeScene) {
         private var frame = 0L
         fun pixels(): Bitmap {
-            repeat(40) { scene.render(frame++ * 16_666_667L).close() }
-            return scene.render(frame++ * 16_666_667L).use { Bitmap.makeFromImage(it) }
+            repeat(40) { scene.renderSettlingFrame(frame++ * FRAME_NANOS, it, 40) }
+            return scene.render(frame++ * FRAME_NANOS).use { Bitmap.makeFromImage(it) }
         }
         fun nodes(merged: Boolean = true) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(merged) }
         fun tagged(tag: String) = nodes(merged = false).filter { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
