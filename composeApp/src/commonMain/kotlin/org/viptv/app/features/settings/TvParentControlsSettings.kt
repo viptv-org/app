@@ -12,6 +12,9 @@ import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.TvFocusColumn
 import org.viptv.app.connection.*
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.state.PARENT_PIN_TARGET
 import org.viptv.app.state.kidsPolicyTarget
 import org.viptv.app.state.leavePinTarget
@@ -31,26 +34,31 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
     var leavePinFor by remember { mutableStateOf<ServerProfile?>(null) }
     val loading = readsParentControls(busy, load)
     LaunchedEffect(saved) { pinMode = null; editing = null; leavePinFor = null }
+    val retryRow = remember { FocusRequester() }
+    val standIn = rememberTvStandIn(retryState(error != null || snapshot == null, loading),
+        placeholder = if (snapshot == null) first else retryRow) { first.claim() }
     // The page also re-enters composition when the approved-titles page closes, and that removal drops focus.
     LaunchedEffect(snapshot != null) {
-        if (snapshot != null) { withFrameNanos { }; runCatching { first.requestFocus() } }
+        if (snapshot != null && !standIn.movedAway && !standIn.retrying) { withFrameNanos { }; runCatching { first.requestFocus() } }
     }
     TvFocusColumn(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             TvSettingsHeading("Parental controls", scale,
                 "The household PIN is required to leave a restricted profile or manage settings from it.")
-            if (busy) Text(if (saving) "Saving…" else "Loading parental controls…", color = Palette.secondary,
-                fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+            if (busy && snapshot != null && !standIn.waiting) Text(if (saving) "Saving…" else "Loading parental controls…",
+                color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
             error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }
+            if (snapshot == null || error != null || standIn.waiting) Box(standIn.watch()) {
+                TvSettingsRow(if (loading) "Loading parental controls…" else "Retry parental controls", scale = scale,
+                    requester = if (snapshot == null) first else retryRow, left = sidebar,
+                    leading = Lucide.Lock.takeIf { snapshot == null }, pending = loading) { if (!busy) load() }
+            }
             val current = snapshot
-            if (current == null) {
-                if (!busy) TvSettingsRow("Retry parental controls", scale = scale,
-                    requester = first, left = sidebar, leading = Lucide.Lock) { load() }
-            } else if (current.parent.restricted && !current.parent.unlocked) {
+            if (current != null && current.parent.restricted && !current.parent.unlocked) {
                 TvSettingsRow("Unlock parental controls", subtitle = "Enter the parent PIN to manage this household.",
                     scale = scale, requester = first, left = sidebar, leading = Lucide.Lock) { pinMode = "unlock" }
-            } else {
+            } else if (current != null) {
                 TvSettingsRow(if (current.parent.pin_configured) "Change parent PIN" else "Set parent PIN",
                     subtitle = if (current.parent.pin_configured) "A parent PIN is set."
                     else "Set a PIN before enabling kids restrictions.",

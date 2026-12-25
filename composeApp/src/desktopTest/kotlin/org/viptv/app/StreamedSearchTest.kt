@@ -159,7 +159,7 @@ class StreamedSearchTest {
             assertEquals("The configuration changed. Search again.", controller.state.value.error)
             assertEquals(Screen.Search, controller.state.value.screen)
             assertTrue(controller.state.value.searchRows.any { it.id == "addon:1" && it.cards.isNotEmpty() })
-            assertEquals("Loading", controller.state.value.searchRows.single { it.id == "addon:2" }.state)
+            assertEquals("Failed", controller.state.value.searchRows.single { it.id == "addon:2" }.state, "a group the search ended without is not still searching")
         } finally { remote.close() }
     }
 

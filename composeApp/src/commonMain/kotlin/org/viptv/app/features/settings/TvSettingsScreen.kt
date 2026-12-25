@@ -107,6 +107,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     val failedPreferences = preferenceSection && prefs == null && preferencesError != null && retryPreferences != null
     val missingPreferences = preferenceSection && (prefs == null || change == null) && !failedPreferences
     val missingAccount = section == TvSettingsSection.Account && !local && account == null && accountRequested != null
+    val accountPending = section == TvSettingsSection.Account && !local && accountRequested != null && (busy || error != null)
     val openAccount: (() -> Unit)? = when {
         local -> ({ leaving = true })
         else -> accountDashboard?.let { dashboard -> { try { dashboard() } catch (_: Exception) { if (dashboardAddress != null) browserFallback = true } } }
@@ -136,7 +137,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
         val landing = if (waiting && !onReplaced) sidebar else first
         TvRequestedFocus(landing, listOf(section, installing, devicesPage), enabled = !covered)
         key(section) {
-            TvFocusAfterAnswer(listOf(failedPreferences, missingPreferences, missingAccount, waiting), waiting = waiting,
+            TvFocusAfterAnswer(listOf(failedPreferences, missingPreferences, missingAccount, waiting, accountPending), waiting = waiting,
                 first = landing, section = sidebar, replaced = onReplaced, opensPage = !covered)
         }
         if (installing) {

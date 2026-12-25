@@ -34,7 +34,7 @@ private suspend fun ApplicationController.publishXtreamDefaultLive(remote: Remot
     if (connection === remote && generation == owner) updateState { next -> next.copy(xtreamDefaultLive = defaultLive) }
 }
 
-fun ApplicationController.refreshServerSources() = run {
+fun ApplicationController.refreshServerSources() = runOnce("Source integrations") {
     coroutineScope {
         launch { loadXtreamConnections() }
         loadSourceIntegrations()

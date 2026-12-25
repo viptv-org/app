@@ -72,7 +72,9 @@ internal fun allowNewAccountsFailureMessage(error: Exception): String =
     if (error is RemoteFailure && error.code == ownerRequiredCode) allowNewAccountsOwnerOnly
     else allowNewAccountsFailed
 
-fun ApplicationController.refreshAdminServerSettings() {
+fun ApplicationController.refreshAdminServerSettings() = askOnce("Admin settings") { loadAdminServerSettings(); adminSettingsJob }
+
+private fun ApplicationController.loadAdminServerSettings() {
     val remote = connection ?: return
     if (mutable.value.localMode || !mutable.value.isServerOwner) return
     if (mutable.value.mutations.isPending(ALLOW_NEW_ACCOUNTS_TARGET)) return
