@@ -782,6 +782,7 @@ open class RemoteConnection(
 
     private suspend fun adoptStoredRotation() {
         if (storedRefreshToken == null) return
+        if (refreshToken == null) throw sessionExpired()
         val stored = try { sessionStore.savedConnection() }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) {
