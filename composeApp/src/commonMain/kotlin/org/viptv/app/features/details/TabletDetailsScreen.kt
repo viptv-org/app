@@ -12,8 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -52,10 +55,11 @@ private val HeroBottom = 36.dp
 private val HeroGap = 24.dp
 private val HeroRoom = 580.dp
 private val RoomBelowWideHero = 120.dp..330.dp
-private val RoomBelowPaneHero = 48.dp..330.dp
+private val RoomBelowPaneHero = 64.dp..330.dp
 private val HeroLogoHeight = 92.dp
 private val HeroPosterHeight = 96.dp..228.dp
 private val HeroSpacing = 12.dp
+private val TextShade = 300.dp
 private const val WideTextLines = 3
 private const val PaneTextLines = 5
 private const val NarrowPaneTextLines = 7
@@ -96,6 +100,8 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         val heroHeight = heroHeight(maxHeight - LocalBottomClearance.current, twoPanes)
         val textLines = if (!twoPanes) WideTextLines else if (paneWidth < 900.dp) NarrowPaneTextLines else PaneTextLines
         val failure = error.takeIf { !busy }
+        var paneTop by remember { mutableFloatStateOf(0f) }
+        var titleTop by remember { mutableFloatStateOf(0f) }
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxHeight().then(if (!twoPanes) Modifier.fillMaxWidth()
                 else Modifier.width(if (paneWidth >= 1100.dp) 560.dp else paneWidth * .5f))) {
@@ -107,7 +113,8 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                     when {
                         landscape != null -> {
                             AsyncImage(landscape, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            Box(Modifier.fillMaxSize().background(Scrim.tabletDetailPane))
+                            Box(Modifier.fillMaxSize().onGloballyPositioned { paneTop = it.positionInRoot().y }.background(Scrim.tabletDetailPane)
+                                .drawBehind { drawRect(Scrim.tabletDetailText(titleTop - paneTop, TextShade.toPx())) })
                         }
                         posterOnly -> {
                             AsyncImage(poster, null, Modifier.fillMaxSize().blur(48.dp), contentScale = ContentScale.Crop)
@@ -128,7 +135,8 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                     BufferedArtwork(poster, Modifier.fillMaxSize())
                                 }
                             }, title = {
-                                TitleLogo(card.logo, card.title, contentAlignment = Alignment.BottomStart, logoModifier = Modifier.width(300.dp).height(HeroLogoHeight)) {
+                                TitleLogo(card.logo, card.title, Modifier.onGloballyPositioned { titleTop = it.positionInRoot().y },
+                                    contentAlignment = Alignment.BottomStart, logoModifier = Modifier.width(300.dp).height(HeroLogoHeight)) {
                                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                                 }
                             }) {
@@ -171,7 +179,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                 }
                             }
                         }
-                        if (failure != null && (selected != null || !twoPanes)) item(key = "failure") {
+                        if (failure != null) item(key = "failure") {
                             DetailInlineFailure(failure, retry, Modifier.padding(horizontal = 32.dp))
                         }
                         if (failures.isNotEmpty() && !busy && error == null) item(key = "addon-failure") {
@@ -191,7 +199,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                     if (busy) {
                         item { SeasonPickerSkeleton() }
                         items(8) { EpisodeCardSkeleton() }
-                    } else if (failure != null) item(key = "failure") { DetailInlineFailure(failure, retry) }
+                    }
                     return@LazyColumn
                 }
                 item { DetailSeasonPicker(seasons, selected, false) {
