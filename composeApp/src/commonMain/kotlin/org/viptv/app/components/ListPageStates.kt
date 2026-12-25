@@ -30,6 +30,11 @@ internal fun listPageState(shown: Int, busy: Boolean, error: String?, answered: 
 }
 
 internal const val LOADING_PLACEHOLDER_TAG = "loading-placeholder"
+internal const val LOADING_ROW_TAG = "loading-row"
+internal const val PAGE_ROW_TAG = "page-row"
+
+internal fun Modifier.loadingRow(): Modifier = testTag(LOADING_ROW_TAG)
+internal fun Modifier.pageRow(): Modifier = testTag(PAGE_ROW_TAG)
 
 // A squeezed aspectRatio keeps its shape and spills over its neighbours.
 internal fun Modifier.cutOffBelow(): Modifier = clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)
@@ -68,7 +73,7 @@ internal fun ReleaseRowSkeleton(phone: Boolean, modifier: Modifier = Modifier, r
     Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.cutOffBelow(),
         verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
         repeat(rows) {
-            Row(Modifier.fillMaxWidth().height(if (phone) 100.dp else 86.dp * scale)
+            Row(Modifier.loadingRow().fillMaxWidth().height(if (phone) 100.dp else 86.dp * scale)
                 .clip(RoundedCornerShape(if (phone) 16.dp else 18.dp * scale)).background(Palette.surface)
                 .then(if (LocalReducedMotion.current) Modifier else rememberTvLoadingShimmer(1f))
                 .padding(horizontal = if (phone) 12.dp else 28.dp * scale, vertical = if (phone) 10.dp else 12.dp * scale),
@@ -91,7 +96,7 @@ internal fun ListRowSkeleton(modifier: Modifier = Modifier, rows: Int = 4, artwo
     gap: Dp = 8.dp, scale: Float = 1f) {
     Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.cutOffBelow(), verticalArrangement = Arrangement.spacedBy(gap)) {
         repeat(rows) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp * scale), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.loadingRow().fillMaxWidth().padding(vertical = 4.dp * scale), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                 artwork?.let { ListSkeletonTile(Modifier.width(it).aspectRatio(artworkRatio)) }
                 Column(Modifier.weight(1f).heightIn(min = 56.dp * scale), verticalArrangement = Arrangement.spacedBy(10.dp * scale, Alignment.CenterVertically)) {

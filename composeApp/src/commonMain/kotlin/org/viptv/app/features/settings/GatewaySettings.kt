@@ -26,6 +26,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.pageRow
 import org.viptv.app.state.GATEWAY_CHECK_ACTION
 import org.viptv.app.state.GATEWAY_DELETE_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
@@ -124,7 +125,7 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
     val enabling = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
     val deleting = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_DELETE_ACTION))
     val checking = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION))
-    Surface(color = Palette.surface, shape = RoundedCornerShape(14.dp)) {
+    Surface(Modifier.pageRow(), color = Palette.surface, shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

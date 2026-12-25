@@ -40,6 +40,7 @@ import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.onFocusLook
+import org.viptv.app.components.pageRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.scrollsAsOne
@@ -269,7 +270,7 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val ready = available && schema.state == "Ready"
     var hasFocus by remember { mutableStateOf(false) }
     val focused = hasFocus && isKeyboardFocusVisible()
-    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }.graphicsLayer { this.alpha = alpha }
+    Column(Modifier.pageRow().fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }.graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))
         .background(if (available) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.03f))
         .padding(start = 28.dp * scale, end = 28.dp * scale, top = 24.dp * scale, bottom = 20.dp * scale),

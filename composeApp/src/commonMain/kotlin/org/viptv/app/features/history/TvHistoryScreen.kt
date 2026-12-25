@@ -2,6 +2,7 @@ package org.viptv.app.features.history
 
 import org.viptv.app.components.CardPicture
 import org.viptv.app.components.onFocusLook
+import org.viptv.app.components.pageRow
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -219,7 +220,7 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
             .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }
             .padding(top = headingSpace)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 148.dp * scale)
+            Row(Modifier.pageRow().fillMaxWidth().heightIn(min = 148.dp * scale)
                 .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
                 .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
                 .tvFocusOutline(focused, 16.dp * scale, scale)

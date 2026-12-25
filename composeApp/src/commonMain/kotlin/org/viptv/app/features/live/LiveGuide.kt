@@ -40,6 +40,7 @@ import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.pageRow
 
 @Composable
 internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
@@ -89,7 +90,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                     val isSelectedChannel = key == selectedChannelKey
                     val slots = liveGuideSlots(channel.programs, start, span, minimumMinutes)
                     val initial = slots.initial(now)
-                    Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.listItemEntrance(index, entrance.animate)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.pageRow().listItemEntrance(index, entrance.animate)) {
                         LiveGuideChannelCell(channel, if (isSelectedChannel) LiveGuideMark.Ringed else LiveGuideMark.None, width = channelWidth, onClick = {
                             restore.mark(key, index)
                             if (isSelectedChannel) watch(channel)

@@ -48,6 +48,8 @@ internal const val SOURCES = "/api/profiles/1/source-integrations"
 internal const val ADDONS = "/api/addons"
 internal const val ACCOUNT = "/api/auth/me"
 internal const val PREFERENCES = "/api/profiles/1/preferences"
+internal const val VOD_MATCHES = "/api/iptv/matches"
+internal const val DEVICES = "/api/account/devices"
 
 internal class SettingsReadsServer {
     val asked = EngineRequests<String>()
@@ -57,6 +59,7 @@ internal class SettingsReadsServer {
     var gateways = listOf("Harbor transcoder", "Lighthouse edge")
     var connections = listOf("Harbor TV", "Meadow TV")
     var addons = listOf("Quiet Orbit", "Paper Lantern")
+    var addonCapabilities = emptyList<String>()
     var sources = listOf("VIPTV Sources")
 
     fun count(path: String) = asked.snapshot().count { it == "GET $path" }
@@ -80,12 +83,17 @@ internal class SettingsReadsServer {
             "/api/iptv/live-default" -> json("""{"catalog_id":${if (connections.isEmpty()) "null" else "1"}}""")
             SOURCES -> json(sources.withIndex().joinToString(",", """{"revision":1,"connections":[],"schemas":[""", "]}") { (index, name) ->
                 """{"plugin_id":"source$index","name":"$name","state":"Ready","runtime_enabled":true,"connection_id":"source$index"}""" })
-            "/api/profiles/1/integrations" -> json("""{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Sam","browsing_plugin":"stremio","assignments":[]},"connections":[]}""")
-            ADDONS -> json(addons.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (index, name) -> """{"id":${index + 1},"name":"$name","enabled":true}""" })
+            "/api/profiles/1/integrations" -> json("""{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Sam","browsing_plugin":"stremio","assignments":[]},"connections":[${if (addonCapabilities.isEmpty()) "" else addons.withIndex().joinToString(",") { (index, name) -> capable(index, name) }}]}""")
+            ADDONS -> json(addons.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (index, name) -> """{"id":${index + 1},"name":"$name","enabled":true${if (addonCapabilities.isEmpty()) "" else ""","priority":${index + 1}"""}}""" })
             PREFERENCES -> json("""{"revision":1,"preferences":{}}""")
+            VOD_MATCHES -> json("""{"items":[{"vod_id":"vod:1","provider_id":1,"type":"movie","name":"The Glass Harbour","year":2016},{"vod_id":"vod:2","provider_id":1,"type":"series","name":"Paper Tides","year":2021}],"next_cursor":null}""")
+            DEVICES -> json("""{"account":{"id":"1","username":"sam","name":"Sam","role":"owner"},"devices":[{"id":"d1","name":"Kitchen tablet","kind":"device","created_at":1791982800,"current":true,"can_sign_out":true},{"id":"d2","name":"Hallway phone","kind":"device","created_at":1791982800,"current":false,"can_sign_out":true}],"can_sign_out_all":true}""")
             else -> json("""{"error":"The server did not answer."}""", HttpStatusCode.NotFound)
         }
     }
+
+    private fun capable(index: Int, name: String) =
+        """{"id":"addon:${index + 1}","plugin_id":"stremio","account_id":"1","name":"$name","enabled":true,"revision":1,"capabilities":[${addonCapabilities.joinToString(",") { "\"$it\"" }}]}"""
 
     private fun connection(index: Int, name: String) =
         """{"id":${index + 1},"name":"$name","enabled":true,"enable_live":true,"enable_movies":true,"enable_series":true,"credentials_encrypted":true,"refresh":{"state":"succeeded","error":null}}"""
@@ -159,6 +167,7 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
     }
 
     fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+    fun everyNode(): List<SemanticsNode> = scene.everyNode()
     fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).distinct().joinToString(" ")
     fun labels() = nodes().map(::label).filter(String::isNotBlank)

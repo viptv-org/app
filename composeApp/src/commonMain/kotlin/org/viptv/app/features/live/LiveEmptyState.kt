@@ -31,6 +31,7 @@ import org.viptv.app.components.ServerMessages
 import org.viptv.app.components.TvAction
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pageGutter
 import org.viptv.app.components.PageMessage
@@ -300,13 +301,13 @@ internal fun LiveChannelSkeletons(television: Boolean, scale: Float, compact: Bo
         verticalArrangement = Arrangement.spacedBy(if (television) 8.dp * scale else 0.dp)) {
         repeat(6) {
             if (television) {
-                Row(Modifier.fillMaxWidth().height(72.dp * scale).clip(RoundedCornerShape(10.dp * scale))
+                Row(Modifier.loadingRow().fillMaxWidth().height(72.dp * scale).clip(RoundedCornerShape(10.dp * scale))
                     .background(Palette.surface).then(shimmer).padding(horizontal = 18.dp * scale),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                     LiveSkeletonBar(50.dp * scale, 24.dp * scale)
                     LiveSkeletonBar(300.dp * scale, 24.dp * scale)
                 }
-            } else Row(Modifier.fillMaxWidth().height(72.dp).padding(vertical = 12.dp),
+            } else Row(Modifier.loadingRow().fillMaxWidth().height(72.dp).padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.width(64.dp).height(48.dp).clip(RoundedCornerShape(10.dp)).background(Palette.surface).then(shimmer))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

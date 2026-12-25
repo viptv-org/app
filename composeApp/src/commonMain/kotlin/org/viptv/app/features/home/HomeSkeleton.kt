@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.DesktopBreakpoints
 import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.theme.Palette
 
@@ -113,7 +114,7 @@ private fun SkeletonShelf(portrait: Boolean, compact: Boolean, tablet: Boolean, 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Block(Modifier.padding(horizontal = gutter).width((cardWidth * 0.9f).toInt().dp).height(20.dp), radius = 4.dp)
         Row(Modifier.padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (tablet) 14.dp else 12.dp)) {
-            repeat(4) { Block(Modifier.width(cardWidth.dp).height(cardHeight.dp), radius = 8.dp) }
+            repeat(4) { Block(Modifier.loadingRow().width(cardWidth.dp).height(cardHeight.dp), radius = 8.dp) }
         }
     }
 }

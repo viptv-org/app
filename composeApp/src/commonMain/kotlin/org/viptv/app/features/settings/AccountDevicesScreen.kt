@@ -21,6 +21,7 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.loadingRow
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.AccountDevices
 import org.viptv.app.connection.epochMillis
@@ -214,7 +215,7 @@ private fun DeviceHairline() = HorizontalDivider(color = Palette.text.copy(alpha
 
 @Composable
 private fun DeviceSkeletonRow(compact: Boolean) {
-    Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 72.dp else 68.dp).padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 14.dp),
+    Row(Modifier.loadingRow().fillMaxWidth().heightIn(min = if (compact) 72.dp else 68.dp).padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.size(40.dp).background(Palette.text.copy(alpha = .08f), RoundedCornerShape(10.dp)))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

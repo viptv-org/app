@@ -66,7 +66,7 @@ class DetailsHeroStabilityTest {
             val saveTop = assertNotNull(page.scene.topOf("My List"), "the hero My List is on the loading frame")
 
             page.busy = false
-            page.detail = full(logo = "https://images.example/logo.png")
+            page.detail = full(logo = LOGO)
             page.render(24)
 
             assertEquals(playTop, page.scene.topOf("Play"), "artwork and logo arriving do not move Play")
@@ -75,16 +75,40 @@ class DetailsHeroStabilityTest {
         }
     }
 
+    @Test fun theLoadingBarLeavesTheActionsWhereTheyStayOnEveryLayout() {
+        val moved = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone).mapNotNull { surface ->
+            var busy by mutableStateOf(true)
+            val scene = surface.scene(deterministicImages) { surface.Themed {
+                DetailsScreen(if (busy) DetailSnapshot(card(logo = LOGO), episodes = emptyList()) else full(logo = LOGO), busy, error = null, back = {}, sources = {},
+                    television = surface.television, tablet = surface === Surfaces.tablet, browser = surface.browser)
+            } }
+            try {
+                var frame = 0L
+                fun play() = scene.nodes().filter { textOf(it).startsWith("Play") }.minByOrNull { it.boundsInRoot.top }?.boundsInRoot
+                fun frames() = repeat(40) { scene.renderFrame(frame++ * 16_666_667L) }
+                frames()
+                val loading = assertNotNull(play(), "$surface: no Play while loading")
+                busy = false
+                frames()
+                val loaded = assertNotNull(play(), "$surface: no Play once loaded")
+                "$surface: Play moved from ${loading.topLeft} to ${loaded.topLeft}".takeIf { (loaded.topLeft - loading.topLeft).getDistance() > surface.density }
+            } finally { scene.close() }
+        }
+        assertEquals(emptyList(), moved)
+    }
+
     @Test fun aLogoArrivingKeepsTheActionsAndBelowContentPut() {
         Details(DetailSnapshot(card(logo = null), episodes = emptyList())).use { page ->
             page.render()
             val playTop = assertNotNull(page.scene.topOf("Play"))
 
             page.busy = false
-            page.detail = full(logo = "https://images.example/logo.png")
+            page.detail = full(logo = LOGO)
             page.render(24)
 
             assertEquals(playTop, page.scene.topOf("Play"), "a logo arriving later does not move the hero actions")
         }
     }
+
+    private companion object { const val LOGO = "https://images.example/logo.png" }
 }

@@ -24,6 +24,7 @@ import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.buttonHeight
+import org.viptv.app.components.pageRow
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.theme.Palette
 
@@ -57,7 +58,7 @@ internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean
         }
     }
     if (compact) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp)
+        Row(Modifier.pageRow().fillMaxWidth().heightIn(min = 72.dp)
             .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             body(Modifier.weight(1f))
@@ -67,7 +68,7 @@ internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean
     } else {
         TitleActionRow(
             title = { body(Modifier.fillMaxWidth()) },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.pageRow().fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             spacing = 14.dp,
             titleMinWidth = 80.dp,

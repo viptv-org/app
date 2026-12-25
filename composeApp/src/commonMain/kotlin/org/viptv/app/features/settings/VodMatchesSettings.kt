@@ -14,6 +14,7 @@ import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.pageRow
 import org.viptv.app.state.VodMatchRow
 import org.viptv.app.state.VodMatchesState
 import org.viptv.app.theme.Palette
@@ -88,7 +89,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
 
 @Composable
 private fun VodMatchCard(row: VodMatchRow, providerName: String?, busy: Boolean, openForm: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.medium, color = Palette.surface) {
+    Surface(Modifier.pageRow(), shape = MaterialTheme.shapes.medium, color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(row.name, style = MaterialTheme.typography.titleMedium)
             Text(listOfNotNull(providerName, vodMatchTypeLabel(row.type), row.year?.toString()).joinToString(" · "),

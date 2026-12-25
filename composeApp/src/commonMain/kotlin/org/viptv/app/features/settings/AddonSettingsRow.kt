@@ -26,6 +26,7 @@ import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.WrappingActions
+import org.viptv.app.components.pageRow
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.connection.AddonTrackingStatus
@@ -74,7 +75,7 @@ internal fun AddonSettingsRow(
         modifier = if (highlighted) Modifier.border(2.dp, Palette.accent, shape).testTag(ADDON_TARGET_ROW_TAG) else Modifier,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.pageRow().fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val body: @Composable (Modifier) -> Unit = { modifier ->

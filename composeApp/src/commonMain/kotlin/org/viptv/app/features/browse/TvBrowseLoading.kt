@@ -13,13 +13,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.FocusOutline
 import org.viptv.app.components.getsFocusBack
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberTvLoadingShimmer
 
 @Composable
 internal fun TvBrowseLoading(scale: Float, remote: Modifier? = null) {
     val shimmer = rememberTvLoadingShimmer(scale)
-    val tile = Modifier.size(232.dp * scale, 348.dp * scale).clip(RoundedCornerShape(12.dp * scale)).then(shimmer)
+    val tile = Modifier.loadingRow().size(232.dp * scale, 348.dp * scale).clip(RoundedCornerShape(12.dp * scale)).then(shimmer)
     LazyVerticalGrid(GridCells.Fixed(7), Modifier.width(1720.dp * scale).fillMaxHeight()
         .semantics { contentDescription = "Loading catalog" }, horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
         verticalArrangement = Arrangement.spacedBy(36.dp * scale)) {

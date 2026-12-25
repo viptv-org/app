@@ -68,6 +68,7 @@ import org.viptv.app.components.motionSpec
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberListEntrance
+import org.viptv.app.components.pageRow
 import org.viptv.app.theme.Palette
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -632,6 +633,7 @@ private fun PhoneGuideRow(
     OwnFocusTreatment {
         Box(
             modifier
+                .pageRow()
                 .fillMaxWidth()
                 .clip(PhoneGuideRowShape)
                 .then(if (ring != null) Modifier.border(if (focused) 1.5.dp else 2.5.dp, ring, PhoneGuideRowShape) else Modifier)

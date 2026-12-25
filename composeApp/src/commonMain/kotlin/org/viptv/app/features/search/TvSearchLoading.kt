@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.rememberTvLoadingShimmer
 
 @Composable
@@ -19,7 +20,7 @@ internal fun TvSearchLoading(scale: Float) {
             Box(Modifier.size(300.dp * scale, 36.dp * scale).clip(RoundedCornerShape(6.dp * scale)).then(shimmer))
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-            items(5) { Box(Modifier.size(212.dp * scale, 318.dp * scale).clip(RoundedCornerShape(12.dp * scale)).then(shimmer)) }
+            items(5) { Box(Modifier.loadingRow().size(212.dp * scale, 318.dp * scale).clip(RoundedCornerShape(12.dp * scale)).then(shimmer)) }
         }
     }
 }
