@@ -102,7 +102,7 @@ class TabletDetailsLoadingTest {
         private fun textAt(what: String, matches: (String) -> Boolean) =
             unclipped(nodes(false).firstOrNull { matches(ownText(it)) } ?: error("$surface: no $what on the page"))
         private fun controlAt(label: String) = unclipped(nodes(true).firstOrNull { it.config.contains(SemanticsActions.OnClick) &&
-            ownText(it).startsWith(label) } ?: error("$surface: no $label on the page"))
+            label in ownText(it) } ?: error("$surface: no $label on the page"))
 
         fun placeholders() = nodes(false).filter { it.config.getOrNull(SemanticsProperties.TestTag) == DETAIL_PLACEHOLDER_TAG }
             .map { Box("placeholder", unclipped(it)) }

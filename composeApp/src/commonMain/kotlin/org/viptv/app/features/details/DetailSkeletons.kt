@@ -82,16 +82,20 @@ internal fun DetailTextSkeleton(lines: Int) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RelatedSkeleton(modifier: Modifier = Modifier) {
-    Column(modifier.semantics { contentDescription = LoadingTitleDetails }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        DetailPlaceholder(Modifier.width(180.dp).height(24.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), maxLines = 1) {
-            repeat(10) {
-                Column(Modifier.width(160.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    DetailPlaceholder(Modifier.fillMaxWidth().aspectRatio(2f / 3))
-                    DetailPlaceholder(Modifier.fillMaxWidth(.8f).height(18.dp))
+    BoxWithConstraints(modifier.fillMaxWidth().semantics { contentDescription = LoadingTitleDetails }) {
+        val poster = 160.dp
+        val gap = 14.dp
+        val fitting = ((maxWidth + gap) / (poster + gap)).toInt().coerceAtLeast(1)
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            DetailPlaceholder(Modifier.width(180.dp).height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                repeat(fitting) {
+                    Column(Modifier.width(poster), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        DetailPlaceholder(Modifier.fillMaxWidth().aspectRatio(2f / 3))
+                        DetailPlaceholder(Modifier.fillMaxWidth(.8f).height(18.dp))
+                    }
                 }
             }
         }
