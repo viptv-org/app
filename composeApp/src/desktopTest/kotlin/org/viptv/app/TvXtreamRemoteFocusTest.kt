@@ -63,6 +63,7 @@ private object TvFocusNoSession : RemoteSessionStore {
 
 private val tvXtreamFailureTarget = MutationTarget(MutationKind.Xtream, xtreamTarget(1))
 private const val tvXtreamRefusal = "This request could not be completed. Try again."
+private const val tvScale = 0.5f
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(240)
@@ -106,7 +107,7 @@ class TvXtreamRemoteFocusTest {
                 xtreamConnections = names.withIndex().map { (index, name) ->
                     XtreamConnection(index + 1L, name, XtreamScopes(true, true, true, true), true, XtreamRefresh("succeeded", null))
                 }, xtreamDefaultLive = defaultCatalog)
-            scene = uiScene(1920, 1080, Density(1f)) {
+            scene = uiScene(Surfaces.tv.width, Surfaces.tv.height, Density(Surfaces.tv.density, Surfaces.tv.fontScale)) {
                 focusManager = LocalFocusManager.current
                 ViptvTheme(television = true) {
                     val shown by controller.state.collectAsState()
@@ -115,12 +116,12 @@ class TvXtreamRemoteFocusTest {
                         Surface(Modifier.fillMaxSize(), color = Palette.background) {
                             when (kind) {
                                 ScreenKind.Connections -> TvXtreamConnections(shown.xtreamConnections, shown.xtreamDefaultLive, false, null, null,
-                                    true, "", 1f, first, sidebar, request = {}, create = { _, _, _, _, _, _ -> },
+                                    true, "", tvScale, first, sidebar, request = {}, create = { _, _, _, _, _, _ -> },
                                     update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                                     sync = { controller.syncXtreamConnection(it) }, setDefault = { controller.setXtreamDefaultLive(it) },
                                     remove = { controller.deleteXtreamConnection(it) }, check = { controller.checkXtreamConnection(it) })
                                 ScreenKind.SourceIntegrations -> TvSourceIntegrations(SourceIntegrationSnapshot(), true, false, null,
-                                    {}, { _, _, _ -> }, {}, 1f, first, sidebar, "Sam", true, true,
+                                    {}, { _, _, _ -> }, {}, tvScale, first, sidebar, "Sam", true, true,
                                     shown.xtreamConnections, null, shown.xtreamDefaultLive, shown.xtreamNotice, true, "",
                                     { _, _, _, _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> },
                                     { controller.syncXtreamConnection(it) }, { controller.checkXtreamConnection(it) },
