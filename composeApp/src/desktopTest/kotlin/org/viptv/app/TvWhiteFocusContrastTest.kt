@@ -144,7 +144,7 @@ class TvWhiteFocusContrastTest {
                 replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
         },
         Specimen("integration-remove", 1400, 700, "Remove") {
-            TvSourceIntegrationList(SourceIntegrationSnapshot(listOf(integration)), busy = false, error = null,
+            TvSourceIntegrationList(SourceIntegrationSnapshot(listOf(integration)), loaded = true, busy = false, error = null,
                 retry = {}, configure = {}, remove = {}, scale = 1f, profileName = "Sam", showHeading = false)
         },
         Specimen("playback-error", 1920, 1080, "Subtitles English") {
