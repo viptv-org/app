@@ -90,16 +90,17 @@ internal fun ContinueWatchingList?.refreshedBy(profile: String, page: Continuati
 }
 
 internal fun ApplicationController.ensureContinueWatching() {
-    if (mutable.value.continueWatching?.profile != mutable.value.selectedProfile) loadContinueWatching()
+    if (mutable.value.continueWatching?.profile != mutable.value.selectedProfile) retryContinueWatching()
 }
 
-fun ApplicationController.retryContinueWatching() = askOnce("Continue Watching") { loadContinueWatching(); job }
+fun ApplicationController.retryContinueWatching() { if (!reading(Screen.ContinueWatching)) loadContinueWatching() }
 
 internal fun ApplicationController.loadContinueWatching(navigation: Long = navigationGeneration) {
     val profile = mutable.value.selectedProfile ?: return
     if (mutable.value.continueWatching?.profile == profile && !mutable.value.outdated(Screen.ContinueWatching)) return
     updateState { it.copy(continueWatchingError = null) }
-    runPage { readContinueWatching(navigation) }
+    readList(Screen.ContinueWatching) { readContinueWatching(navigation) }
+    endWithPage()
 }
 
 internal suspend fun ApplicationController.readContinueWatching(navigation: Long = navigationGeneration) {

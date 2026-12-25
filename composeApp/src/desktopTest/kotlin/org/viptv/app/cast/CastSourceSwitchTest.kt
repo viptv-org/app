@@ -144,7 +144,7 @@ class CastSourceSwitchTest {
                 selectedProfile = "2",
                 livePage = livePage,
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences()),
-            )
+            ).answering(Screen.Live)
         }
 
         suspend fun attachAndConnect() {

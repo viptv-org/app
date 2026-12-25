@@ -118,8 +118,8 @@ fun ApplicationController.searchFilters(filters: Set<String>) = updateState { it
 
 fun ApplicationController.retrySearch() {
     val state = mutable.value
-    if (state.error != null || state.searchRows.any(SearchResultRow::offersRetry)) pageReads.remove(SEARCH_READ)
-    askOnce(SEARCH_READ) { search(state.searchTerm, retry = true); job }
+    val failed = state.error != null || state.searchRows.any(SearchResultRow::offersRetry)
+    if (failed || !reading(Screen.Search)) search(state.searchTerm, retry = true)
 }
 
 fun ApplicationController.submitSearch() {
@@ -190,11 +190,10 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
         if (term.isBlank()) asked.withoutSearchResults() else asked
     }
     rememberNavigation()
-    run(pending = { state -> if (retry) state.askingFailedGroupsAgain() else state }) { readSearch(term) }
-    job?.let { pageReads[SEARCH_READ] = PageRead(connection, mutable.value.selectedProfile, it) }
+    readList(Screen.Search, pending = { state -> if (retry) state.askingFailedGroupsAgain() else state }) { readSearch(term) }
 }
 
-internal fun ApplicationState.withoutSearchResults(): ApplicationState = copy(results = emptyList(), searchRows = emptyList(), searchFor = null)
+internal fun ApplicationState.withoutSearchResults(): ApplicationState = copy(results = emptyList(), searchRows = emptyList()).unanswered(Screen.Search)
 
 private fun ApplicationState.askingFailedGroupsAgain(): ApplicationState = copy(searchRows = searchRows.map { row ->
     if (row.offersRetry()) row.copy(state = "Loading", message = null, error_code = null) else row
@@ -236,9 +235,9 @@ private suspend fun ApplicationController.searchRemote(remote: RemoteConnection,
             if (!session()) return@searchStreamResults
             when (event) {
                 is SearchStreamEvent.Plan -> {
-                    val shown = mutable.value.takeIf { !inPlace && it.searchFor == term }?.searchRows.orEmpty().associateBy { it.id }
+                    val shown = mutable.value.takeIf { !inPlace && it.listAnswers[Screen.Search] == it.asks(Screen.Search) }?.searchRows.orEmpty().associateBy { it.id }
                     found = event.rows.map { shown[it.id] ?: it }
-                    if (!inPlace) updateState { it.copy(searchRows = found, searchFor = term) }
+                    if (!inPlace) updateState { it.copy(searchRows = found).answering(Screen.Search) }
                 }
                 is SearchStreamEvent.Row -> {
                     found = found.map { if (it.id == event.row.id) event.row else it }
@@ -249,21 +248,19 @@ private suspend fun ApplicationController.searchRemote(remote: RemoteConnection,
     }
     if (streamed == null) throw LocalFailure(SEARCH_TIMEOUT_MESSAGE)
     if (streamed) {
-        if (inPlace && session()) updateState { state -> state.copy(searchRows = found, searchFor = term, results = found.flatMap { it.cards }) }
+        if (inPlace && session()) updateState { state -> state.copy(searchRows = found, results = found.flatMap { it.cards }) }
         return
     }
     val grouped = remote.searchResults(term)
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else remote.search(term).cards
-    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty(), searchFor = term) }
+    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
 }
 
 private suspend fun ApplicationController.searchLocal(device: LocalConnection, profile: String, term: String, session: () -> Boolean) {
     val grouped = device.searchResults(profile, term)
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else device.search(profile, term).cards
-    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty(), searchFor = term) }
+    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
 }
-
-internal const val SEARCH_READ = "Search"
 
 private const val SEARCH_TIMEOUT_MESSAGE = "Your server took too long to answer this search. Try again."
 
@@ -272,14 +269,30 @@ private fun ApplicationController.searchFailure(error: Exception): String = when
     else -> failureMessage(error) ?: "Something went wrong. Try again."
 }
 
-private val summaryRequested = mutableSetOf<String>()
+data class SummaryCardsRead(val cards: Map<String, Card> = emptyMap(), val asked: Set<String> = emptySet())
+
+val ApplicationState.summaryCards: Map<String, Card> get() = summaryCardsRead.cards
 
 fun ApplicationController.enrichSummary(card: Card) {
+    val key = card.identity.id
     val sparse = card.logo == null || card.description.isNullOrBlank()
-    if (!sparse || !summaryRequested.add(card.identity.id)) return
+    if (!sparse) return
     val profile = mutable.value.selectedProfile ?: return
+    if (key in mutable.value.summaryCardsRead.asked) return
+    val device = local
+    val remote = connection
+    if (device == null && remote == null) return
+    updateState { it.copy(summaryCardsRead = it.summaryCardsRead.copy(asked = it.summaryCardsRead.asked + key)) }
     scope.launch {
-        val detail = runCatching { local?.detail(profile, card) ?: connection?.detail(card) }.getOrNull() ?: return@launch
+        val detail = try {
+            device?.detail(profile, card) ?: remote?.detail(card)
+        } catch (error: CancellationException) { throw error }
+        catch (_: Exception) { null }
+        if (mutable.value.selectedProfile != profile || local !== device || connection !== remote) return@launch
+        if (detail == null) {
+            updateState { it.copy(summaryCardsRead = it.summaryCardsRead.copy(asked = it.summaryCardsRead.asked - key)) }
+            return@launch
+        }
         val richer = detail.item
         val merged = card.copy(
             logo = card.logo ?: richer.logo,
@@ -288,7 +301,7 @@ fun ApplicationController.enrichSummary(card: Card) {
             poster = card.poster ?: richer.poster,
             metadata = card.metadata ?: richer.metadata,
         )
-        if (merged != card) updateState { it.copy(summaryCards = it.summaryCards + (card.identity.id to merged)) }
+        if (merged != card) updateState { it.copy(summaryCardsRead = it.summaryCardsRead.copy(cards = it.summaryCardsRead.cards + (key to merged))) }
     }
 }
 

@@ -35,7 +35,7 @@ fun ApplicationController.updateVodMatchType(type: String?) {
 
 fun ApplicationController.searchVodMatches(query: String) {
     val state = mutable.value.vodMatches ?: return
-    val text = query.take(128)
+    val text = query.take(VodMatchesSearchLimit)
     if (state.query == text) return
     updateState { it.copy(vodMatches = it.vodMatches?.copy(query = text, form = null)) }
     loadVodMatches(debounce = true)
@@ -56,7 +56,7 @@ fun ApplicationController.openVodMatchForm(row: VodMatchRow) {
 }
 
 fun ApplicationController.changeVodMatchMetadata(value: String) {
-    val metadataId = value.filterNot { it.isWhitespace() }.take(256)
+    val metadataId = value.filterNot { it.isWhitespace() }.take(VodMatchMetadataLimit)
     updateState { next ->
         val state = next.vodMatches ?: return@updateState next
         val form = state.form ?: return@updateState next

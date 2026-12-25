@@ -45,7 +45,7 @@ internal fun ApplicationState.browseFailed(): Boolean = error != null && browseC
 private fun DiscoveryControls.lists(query: BrowseQuery) = discovery.availability == "Available" && missingRequired(query).isEmpty()
 
 internal fun ApplicationController.readBrowse(query: BrowseQuery, pending: (ApplicationState) -> ApplicationState = { it.awaitingBrowse() }) =
-    run(pending = { pending(it).copy(browseAsked = it.screen to query.firstPage()) }) { loadBrowse(query.firstPage()) }
+    readList(mutable.value.screen, pending = { pending(it).copy(browseAsked = it.screen to query.firstPage()) }) { loadBrowse(query.firstPage()) }
 
 fun ApplicationController.browseMore() {
     if (mutable.value.busy) return
@@ -71,8 +71,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
             val types = scoped.availableTypes()
             cancelDiscoveryMediaTypesRefresh()
             if (scoped.discovery.availability != "Available") {
-                updateState { next -> next.copy(browseQuery = query, browseControls = scoped, discoveryMediaTypes = types,
-                    browseCards = emptyList(), browseNext = null, browseFailures = emptyList(),
+                updateState { next -> next.awaitingBrowse().copy(browseQuery = query, browseControls = scoped, discoveryMediaTypes = types,
                     error = ServerMessages.human(scoped.discovery.message, "Configure a browsing integration for this profile.")) }
                 return
             }
@@ -80,7 +79,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
             if (selected != query) rememberNavigation(selected)
             updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
                 browseCards = unified.page.cards.distinctBy(::cardLookupKey), browseNext = unified.page.next_cursor,
-                browseFor = next.screen, browseFailures = unified.page.failures, browsePageError = null).listed(next.screen, rules) }
+                browseFailures = unified.page.failures, browsePageError = null).listed(next.screen, rules) }
             return
         }
     }
@@ -98,8 +97,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     val types = scoped.availableTypes()
     cancelDiscoveryMediaTypesRefresh()
     if (scoped.discovery.availability != "Available") {
-        updateState { next -> next.copy(browseQuery = resolvedQuery, browseControls = scoped, discoveryMediaTypes = types,
-            browseCards = emptyList(), browseNext = null, browseFailures = emptyList(),
+        updateState { next -> next.awaitingBrowse().copy(browseQuery = resolvedQuery, browseControls = scoped, discoveryMediaTypes = types,
             error = ServerMessages.human(scoped.discovery.message, "Configure a browsing integration for this profile.")) }
         return
     }
@@ -110,13 +108,11 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     else resolvedQuery
     val selected = scopedQuery.resolved(scoped)
     if (!append && selected != query) rememberNavigation(selected)
-    updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
-        browseCards = if (append || inPlace) next.browseCards else emptyList(), browseNext = if (append || inPlace) next.browseNext else null,
-        browseFailures = if (append || inPlace) next.browseFailures else emptyList(), browsePageError = null) }
+    updateState { next -> (if (append || inPlace) next else next.awaitingBrowse())
+        .copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types, browsePageError = null) }
     val required = scoped.missingRequired(selected)
     if (required.isNotEmpty()) {
-        updateState { next -> (if (append) next else next.copy(browseCards = emptyList(), browseNext = null, browseFailures = emptyList())
-            .listed(next.screen, rules)).copy(error = "Choose the required filters: ${required.joinToString()}.") }
+        updateState { next -> (if (append) next else next.awaitingBrowse().underRules(next.screen, rules)).copy(error = "Choose the required filters: ${required.joinToString()}.") }
         return
     }
     val read = try {
@@ -132,6 +128,5 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     }
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
         browseCards = ((if (append) next.browseCards else emptyList()) + read.cards).distinctBy(::cardLookupKey),
-        browseNext = read.next_cursor, browseFor = if (append) next.browseFor else next.screen,
-        browseFailures = if (append) next.browseFailures else read.failures).let { if (append) it else it.listed(it.screen, rules) } }
+        browseNext = read.next_cursor, browseFailures = if (append) next.browseFailures else read.failures).let { if (append) it else it.listed(it.screen, rules) } }
 }
