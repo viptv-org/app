@@ -41,7 +41,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                     SearchableSelect("Type", vodMatchTypeOptions, listOfNotNull(state.type),
                         { ids -> typeChanged(ids.firstOrNull()) }, anyLabel = "All types")
                 }
-                AppTextField(state.query, { search(it.take(128)) }, label = "Search titles", modifier = Modifier.fillMaxWidth())
+                AppTextField(state.query, { search(it.take(128)) }, label = "Search titles", modifier = Modifier.fillMaxWidth(), valueMayLag = true)
                 if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.error?.let { Text(it, color = Palette.danger) }
                 state.notice?.let { Text(it, color = Palette.secondary) }
@@ -71,7 +71,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                     Text(form.name, fontWeight = FontWeight.SemiBold)
                     Text(listOfNotNull(vodMatchTypeLabel(form.type), form.providerName).joinToString(" · "),
                         color = Palette.secondary)
-                    AppTextField(form.metadataId, { changeMetadata(it) }, label = "Metadata ID", enabled = !state.saving && canManage, modifier = Modifier.fillMaxWidth())
+                    AppTextField(form.metadataId, { changeMetadata(it) }, label = "Metadata ID", enabled = !state.saving && canManage, modifier = Modifier.fillMaxWidth(), valueMayLag = true)
                     Text("For example tt0111161 or tmdb:550.", color = Palette.secondary,
                         style = MaterialTheme.typography.bodySmall)
                     state.error?.let { Text(it, color = Palette.danger) }

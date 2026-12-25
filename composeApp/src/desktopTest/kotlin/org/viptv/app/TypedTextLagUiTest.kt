@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import java.awt.event.KeyEvent as AwtKeyEvent
 import javax.swing.JPanel
@@ -30,8 +31,10 @@ import kotlin.test.assertTrue
 import kotlin.test.Test
 import org.junit.Rule
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.FieldText
 import org.viptv.app.components.TvTextField
 import org.viptv.app.features.entry.DesktopPasswordPanel
+import org.viptv.app.features.live.LiveSearchDraft
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.features.settings.VodMatchesSettings
@@ -92,7 +95,7 @@ class TypedTextLagUiTest {
             ViptvTheme {
                 Surface(color = Palette.background) {
                     AppTextField(accepted, { answered += it }, Modifier.fillMaxWidth().padding(16.dp),
-                        label = "HTTPS server address")
+                        label = "HTTPS server address", valueMayLag = true)
                 }
             }
         }
@@ -119,7 +122,7 @@ class TypedTextLagUiTest {
         val scene = uiScene(720, 260) {
             ViptvTheme {
                 Surface(color = Palette.background) {
-                    AppTextField(accepted, {}, Modifier.fillMaxWidth().padding(16.dp), label = "Name")
+                    AppTextField(accepted, {}, Modifier.fillMaxWidth().padding(16.dp), label = "Name", valueMayLag = true)
                 }
             }
         }
@@ -149,7 +152,7 @@ class TypedTextLagUiTest {
             ViptvTheme(television = true) {
                 Surface(color = Palette.background) {
                     TvTextField(accepted, { answered += it }, scale = 1f, label = "Server address",
-                        placeholder = "Server address", requester = requester, focusOnEnter = true)
+                        placeholder = "Server address", requester = requester, focusOnEnter = true, valueMayLag = true)
                 }
             }
         }
@@ -251,5 +254,39 @@ class TypedTextLagUiTest {
             assertEquals(typed, scene.fields().last().config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty(),
                 "the desktop server-address field keeps rapid typed order")
         } finally { scene.close() }
+    }
+
+    @Test fun fieldTextKeepsCaretAndCompositionAcrossLateEchoes() {
+        val composing = TextFieldValue("dun", TextRange(1), TextRange(0, 3))
+        val typed = FieldText(TextFieldValue(""), "").edit(composing)
+        assertEquals(composing, typed.following("").field)
+        assertEquals(composing, typed.following("dun").field)
+        val answered = typed.following("dun")
+        assertEquals(composing.copy(text = "dune"), answered.following("dune").field)
+        val later = FieldText(TextFieldValue("ab", TextRange(1)), "ab").edit(TextFieldValue("abc", TextRange(2)))
+        assertEquals(TextFieldValue("abc", TextRange(2)), later.following("ab").field)
+        assertEquals(TextFieldValue("abc", TextRange(2)), later.following("abc").field)
+        assertEquals(TextFieldValue("heat", TextRange(2)), later.following("heat").field)
+    }
+
+    @Test fun theLiveSearchDraftKeepsTypedTextWhenAnIntermediateAnswerArrives() {
+        val draft = LiveSearchDraft("")
+        val asked = mutableListOf<String>()
+        draft.changed = { asked += it }
+        draft.text = "a"
+        draft.ask()
+        draft.text = "ab"
+        draft.ask()
+        draft.receive("a")
+        assertEquals("ab", draft.text)
+        assertEquals("ab", draft.asked)
+        draft.receive("ab")
+        assertEquals("ab", draft.text)
+        draft.text = "abc"
+        draft.receive("ab")
+        assertEquals("abc", draft.text)
+        draft.receive("heat")
+        assertEquals("heat", draft.text)
+        assertEquals(listOf("a", "ab"), asked)
     }
 }

@@ -16,16 +16,20 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 
 internal data class SearchText(val field: TextFieldValue, val value: String, val systemSearch: Long = 0, val unanswered: List<String> = emptyList()) {
-    fun typed(next: TextFieldValue) =
-        copy(field = next, unanswered = if (next.text == field.text) unanswered else unanswered + next.text)
+    private fun core() = FieldText(field, value, unanswered)
+
+    fun typed(next: TextFieldValue): SearchText {
+        val next = core().edit(next)
+        return copy(field = next.field, unanswered = next.typed)
+    }
 
     fun following(value: String, systemSearch: Long): SearchText = when {
         systemSearch != 0L && systemSearch != this.systemSearch ->
             SearchText(TextFieldValue(value, TextRange(value.length)), value, systemSearch)
-        value == this.value -> copy(systemSearch = systemSearch)
-        value == field.text -> SearchText(field, value, systemSearch)
-        value in unanswered -> SearchText(field, value, systemSearch, unanswered.drop(unanswered.indexOf(value) + 1))
-        else -> SearchText(field.copy(text = value), value, systemSearch)
+        else -> {
+            val next = core().following(value)
+            copy(field = next.field, value = next.value, systemSearch = systemSearch, unanswered = next.typed)
+        }
     }
 }
 
@@ -46,12 +50,13 @@ internal fun SearchTextField(
     autocomplete: String = "off",
     onEscape: (() -> Unit)? = null,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit,
+    valueMayLag: Boolean = false,
 ) {
     if (systemSearch == null || LocalDomTextHost.current != null) {
         AppBasicTextField(value, onValueChange, modifier, label = label, enabled = enabled, textStyle = textStyle,
             cursorBrush = cursorBrush, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             visualTransformation = visualTransformation, autocomplete = autocomplete, onEscape = onEscape,
-            decorationBox = decorationBox)
+            decorationBox = decorationBox, valueMayLag = valueMayLag || systemSearch != null)
         return
     }
     var text by remember { mutableStateOf(SearchText(TextFieldValue(value), value)) }
