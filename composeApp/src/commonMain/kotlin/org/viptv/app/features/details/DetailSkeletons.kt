@@ -15,6 +15,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +37,8 @@ import org.viptv.app.theme.Palette
 internal const val DetailGoBack = "Go back"
 internal const val DetailUnavailableTitle = "This title couldn’t load"
 private const val DetailUnavailableMessage = "The provider didn’t return this title’s details."
+internal const val DETAIL_PLACEHOLDER_TAG = "detail-placeholder"
+private const val LoadingTitleDetails = "Loading title details"
 
 @Composable
 internal fun rememberContentReveal(loaded: Boolean): State<Float> {
@@ -46,12 +50,12 @@ internal fun rememberContentReveal(loaded: Boolean): State<Float> {
 
 @Composable
 internal fun DetailPlaceholder(modifier: Modifier) {
-    Box(modifier.background(Palette.raised, RoundedCornerShape(8.dp)))
+    Box(modifier.testTag(DETAIL_PLACEHOLDER_TAG).background(Palette.raised, RoundedCornerShape(8.dp)))
 }
 
 @Composable
 internal fun DetailBelowSkeleton(phone: Boolean, desktop: Boolean) {
-    Column(Modifier.semantics { contentDescription = "Loading title details" }, verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp)) {
+    Column(Modifier.semantics { contentDescription = LoadingTitleDetails }, verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp)) {
         repeat(3) { DetailPlaceholder(Modifier.fillMaxWidth(0.85f).height(18.dp)) }
         Spacer(Modifier.height(8.dp))
         DetailPlaceholder(Modifier.width(220.dp).height(26.dp))
@@ -63,6 +67,56 @@ internal fun DetailBelowSkeleton(phone: Boolean, desktop: Boolean) {
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun DetailTextSkeleton(lines: Int) {
+    val line = with(LocalDensity.current) { 22.sp.toDp() }
+    Column(Modifier.fillMaxWidth()) {
+        repeat(lines) { index ->
+            Box(Modifier.fillMaxWidth().height(line), contentAlignment = Alignment.CenterStart) {
+                DetailPlaceholder(Modifier.fillMaxWidth(if (index == lines - 1) .6f else .95f).height(14.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun RelatedSkeleton(modifier: Modifier = Modifier) {
+    Column(modifier.semantics { contentDescription = LoadingTitleDetails }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        DetailPlaceholder(Modifier.width(180.dp).height(28.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), maxLines = 1) {
+            repeat(10) {
+                Column(Modifier.width(160.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    DetailPlaceholder(Modifier.fillMaxWidth().aspectRatio(2f / 3))
+                    DetailPlaceholder(Modifier.fillMaxWidth(.8f).height(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SeasonPickerSkeleton() {
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        DetailPlaceholder(Modifier.width(92.dp).height(24.dp))
+        DetailPlaceholder(Modifier.width(112.dp).height(34.dp))
+    }
+}
+
+@Composable
+internal fun EpisodeCardSkeleton() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DetailPlaceholder(Modifier.width(176.dp).aspectRatio(16f / 9))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailPlaceholder(Modifier.fillMaxWidth(.7f).height(16.dp))
+                DetailPlaceholder(Modifier.fillMaxWidth(.35f).height(13.dp))
+            }
+        }
+        DetailPlaceholder(Modifier.fillMaxWidth(.9f).height(19.dp))
     }
 }
 
