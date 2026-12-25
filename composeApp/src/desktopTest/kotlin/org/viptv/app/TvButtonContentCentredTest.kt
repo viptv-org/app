@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.SemanticsNode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -54,13 +55,11 @@ class TvButtonContentCentredTest {
     private fun open(button: TvWideButton, surface: TestSurface, pending: String? = null) =
         TvPageScene(deterministicImages, surface, button.page(pending))
 
-    private fun TvPageScene.places(label: String) = control(label).let { button ->
-        listOf(button.box(), TvPageScene.flatten(button).first { it.isText() && it.label().startsWith(label) }.box())
-    }
+    private fun TvPageScene.places(label: String) = button(label).let { listOf(it.box(), it.text(label)!!.box()) }
 
     private fun TvPageScene.room(label: String): Pair<Int, Int> {
-        assertTrue(focus(control(label)), "'$label' takes the focus")
-        val box = control(label).box()
+        assertTrue(focus(button(label)), "'$label' takes the focus")
+        val box = button(label).box()
         val pixels = pixels()
         val rows = box.top.roundToInt() + CORNER until box.bottom.roundToInt() - CORNER
         val columns = box.left.roundToInt() + 2 until box.right.roundToInt() - 2
@@ -80,6 +79,11 @@ internal class TvWideButton(val name: String, val label: String, val plays: Card
         CompositionLocalProvider(LocalPendingAction provides pending) { content(scale) }
     })
 }
+
+// Not by its name: that starts with the spinner's while the play is pending.
+internal fun TvPageScene.button(label: String): SemanticsNode = controls().single { it.text(label) != null }
+
+private fun SemanticsNode.text(label: String): SemanticsNode? = TvPageScene.flatten(this).firstOrNull { it.isText() && it.label() == label }
 
 internal object TvWideButtons {
     private val movie = FakeDownloads.movie(title = "The Glass Harbour").copy(description = "A lighthouse keeper finds a ship that left port a century ago.")
