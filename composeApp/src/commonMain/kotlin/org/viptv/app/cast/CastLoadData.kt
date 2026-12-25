@@ -3,6 +3,7 @@ package org.viptv.app.cast
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.PlaybackRecord
 
@@ -18,6 +19,7 @@ internal class CastLoadFacts(
     val preferences: ProfilePreferences,
     val renewSeconds: Long,
     val profileId: String,
+    val server: ServerIdentity,
 )
 
 private val wireJson = Json { encodeDefaults = false; explicitNulls = false }
@@ -41,6 +43,7 @@ internal fun castCustomData(facts: CastLoadFacts): JsonObject = buildJsonObject 
         facts.profile?.name?.let { put("name", it) }
         sameOriginPath(facts.profile?.avatarUrl ?: facts.profile?.avatar, facts.origin)?.let { put("avatar_url", it) }
     }
+    put("server", wireJson.encodeToJsonElement(ServerIdentity.serializer(), facts.server))
     put("sender_name", facts.senderName)
     facts.artwork?.let { put("artwork", it) }
     put("opening_line", "Opening stream…")

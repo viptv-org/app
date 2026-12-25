@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.artFor
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.format.decodeHtmlEntities
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
@@ -99,7 +100,8 @@ internal sealed interface CastEvent {
         val tracks: List<CastTrack>? = null) : CastEvent
     data class FirstFrame(val playbackId: String?) : CastEvent
     data class LoadFailed(val playbackId: String?) : CastEvent
-    data class PlayingFor(val playbackId: String?, val profileId: String, val profileName: String, val title: String, val playing: Boolean = true) : CastEvent
+    data class PlayingFor(val playbackId: String?, val profileId: String, val profileName: String, val title: String, val playing: Boolean = true,
+        val server: ServerIdentity? = null) : CastEvent
     data object Finished : CastEvent
     data object Ended : CastEvent
     data class LeaseLost(val playbackId: String?, val code: String?) : CastEvent
