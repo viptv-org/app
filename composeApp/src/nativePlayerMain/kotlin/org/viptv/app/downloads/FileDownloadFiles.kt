@@ -2,6 +2,7 @@ package org.viptv.app.downloads
 
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 internal class FileDownloadFiles(private val directory: File, private val bookFile: File = File(directory, "downloads.json")) : DownloadFiles {
     init { directory.mkdirs() }
@@ -16,7 +17,20 @@ internal class FileDownloadFiles(private val directory: File, private val bookFi
         }
     }
 
-    override fun write(name: String, bytes: ByteArray) = File(directory, name).writeBytes(bytes)
+    override fun write(name: String, bytes: ByteArray) {
+        val target = File(directory, name)
+        val staged = File(directory, name + ".tmp")
+        try {
+            staged.writeBytes(bytes)
+            if (!staged.renameTo(target)) {
+                target.delete()
+                if (!staged.renameTo(target)) throw IOException("Could not store $name")
+            }
+        } catch (error: Exception) {
+            staged.delete()
+            throw error
+        }
+    }
 
     override fun read(name: String): ByteArray? = File(directory, name).takeIf { it.isFile }?.readBytes()
 
