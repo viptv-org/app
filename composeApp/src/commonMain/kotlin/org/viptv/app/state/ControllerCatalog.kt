@@ -248,14 +248,30 @@ private fun ApplicationController.searchFailure(error: Exception): String = when
     else -> failureMessage(error) ?: "Something went wrong. Try again."
 }
 
-private val summaryRequested = mutableSetOf<String>()
+data class SummaryCardsRead(val cards: Map<String, Card> = emptyMap(), val asked: Set<String> = emptySet())
+
+val ApplicationState.summaryCards: Map<String, Card> get() = summaryCardsRead.cards
 
 fun ApplicationController.enrichSummary(card: Card) {
+    val key = card.identity.id
     val sparse = card.logo == null || card.description.isNullOrBlank()
-    if (!sparse || !summaryRequested.add(card.identity.id)) return
+    if (!sparse) return
     val profile = mutable.value.selectedProfile ?: return
+    if (key in mutable.value.summaryCardsRead.asked) return
+    val device = local
+    val remote = connection
+    if (device == null && remote == null) return
+    updateState { it.copy(summaryCardsRead = it.summaryCardsRead.copy(asked = it.summaryCardsRead.asked + key)) }
     scope.launch {
-        val detail = runCatching { local?.detail(profile, card) ?: connection?.detail(card) }.getOrNull() ?: return@launch
+        val detail = try {
+            device?.detail(profile, card) ?: remote?.detail(card)
+        } catch (error: CancellationException) { throw error }
+        catch (_: Exception) { null }
+        if (mutable.value.selectedProfile != profile || local !== device || connection !== remote) return@launch
+        if (detail == null) {
+            updateState { it.copy(summaryCardsRead = it.summaryCardsRead.copy(asked = it.summaryCardsRead.asked - key)) }
+            return@launch
+        }
         val richer = detail.item
         val merged = card.copy(
             logo = card.logo ?: richer.logo,
@@ -264,7 +280,7 @@ fun ApplicationController.enrichSummary(card: Card) {
             poster = card.poster ?: richer.poster,
             metadata = card.metadata ?: richer.metadata,
         )
-        if (merged != card) updateState { it.copy(summaryCards = it.summaryCards + (card.identity.id to merged)) }
+        if (merged != card) updateState { it.copy(summaryCardsRead = it.summaryCardsRead.copy(cards = it.summaryCardsRead.cards + (key to merged))) }
     }
 }
 
