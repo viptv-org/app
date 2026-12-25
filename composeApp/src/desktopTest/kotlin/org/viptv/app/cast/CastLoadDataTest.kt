@@ -3,6 +3,7 @@ package org.viptv.app.cast
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
@@ -12,8 +13,8 @@ class CastLoadDataTest {
     private val profile = Profile("p1", "Emma", null, avatarUrl = "https://viptv.test/api/profiles/p1/avatar")
     private val artwork = buildJsonObject { put("logo", "/api/cast/artwork/x/logo?exp=1&sig=a") }
 
-    private fun facts(target: CastTarget, live: Boolean) = CastLoadFacts("play-1", "tok", live, target, profile, origin, "Pixel 9", artwork,
-        ProfilePreferences(subtitle_font_scale = 1.25, subtitle_text_color = "#FFFF00", subtitle_background_color = "#000000CC"), 20, "p1")
+    private fun facts(target: CastTarget, live: Boolean, server: ServerIdentity = ServerIdentity("viptv.test", "home")) = CastLoadFacts("play-1", "tok", live, target, profile, origin, "Pixel 9", artwork,
+        ProfilePreferences(subtitle_font_scale = 1.25, subtitle_text_color = "#FFFF00", subtitle_background_color = "#000000CC"), 20, "p1", server)
 
     @Test
     fun liveLoadCarriesTheChannelAndNoProgress() {
@@ -42,6 +43,14 @@ class CastLoadDataTest {
         assertEquals("p1", progress["profile_id"]?.jsonPrimitive?.content)
         assertEquals("ep", progress["record"]?.jsonObject?.get("identity")?.jsonObject?.get("id")?.jsonPrimitive?.content)
         assertEquals("show", progress["parent_identity"]?.jsonObject?.get("id")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun theLoadNamesItsServer() {
+        val card = Card(MediaIdentity("film", "movie", emptyList()), provider_id = "meta", title = "Harbour Lights", badges = emptyList())
+        assertEquals(buildJsonObject { put("address", "viptv.test"); put("id", "home") }, castCustomData(facts(CastTarget(card), live = false))["server"])
+        assertEquals(buildJsonObject { put("address", "viptv.test") },
+            castCustomData(facts(CastTarget(card), live = false, server = ServerIdentity("viptv.test")))["server"])
     }
 
     @Test

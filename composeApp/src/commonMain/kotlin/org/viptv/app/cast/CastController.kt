@@ -3,11 +3,13 @@ package org.viptv.app.cast
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal interface CastHost {
     val profileId: String?
+    val server: ServerIdentity?
     val senderName: String
     suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease
     suspend fun channelSource(target: CastTarget): SourceCandidate?
@@ -40,6 +42,8 @@ internal fun castClientFacts(receiver: JsonObject?): JsonObject = buildJsonObjec
     put("kind", "cast_receiver")
 }
 
+private class OwnCast(val target: CastTarget, val profileId: String?, val server: ServerIdentity?)
+
 private val unplayableCodes = setOf("gateway_encoder_capacity", "delivery_unsupported")
 
 internal class CastController(
@@ -61,7 +65,7 @@ internal class CastController(
     private var dismissal: Job? = null
     private var noticeJob: Job? = null
     private var reconnecting = false
-    private var lastOwnTarget: CastTarget? = null
+    private var lastCast: OwnCast? = null
     private var defaultReceiver = false
     private var holding: Job? = null
     private var awaitingFrame: CastLease? = null
@@ -88,7 +92,7 @@ internal class CastController(
     fun cast(target: CastTarget, positionMillis: Long? = null, channels: List<CastTarget> = emptyList()): Boolean {
         val device = (mutable.value.link as? CastLink.Connected)?.device ?: return false
         dismissal?.cancel()
-        lastOwnTarget = target
+        lastCast = OwnCast(target, host.profileId, host.server)
         val previous = mutable.value.session
         mutable.update { it.copy(expanded = true, session = CastSession(device, target, positionMillis = positionMillis,
             durationMillis = target.card.metadata?.runtime_minutes?.times(60_000),
@@ -204,7 +208,7 @@ internal class CastController(
     }
 
     fun takeOver() {
-        val own = lastOwnTarget
+        val own = lastCast?.takeIf { isOwn(it.profileId, it.server) }?.target
         val session = mutable.value.session ?: return
         if (own == null) { sender.unload(); mutable.update { it.copy(session = null, expanded = false) }; return }
         cast(own, null, session.channels)
@@ -265,6 +269,9 @@ internal class CastController(
             }
         }
     }
+
+    private fun isOwn(profileId: String?, server: ServerIdentity?): Boolean =
+        profileId == host.profileId && server != null && host.server?.sameServer(server) == true
 
     private fun showing(target: CastTarget) = mutable.value.session?.target?.sameMedia(target) == true
 
@@ -355,7 +362,7 @@ internal class CastController(
                     if (event.playing) received(CastEvent.FirstFrame(event.playbackId))
                     return
                 }
-                if (event.profileId == host.profileId) return
+                if (isOwn(event.profileId, event.server)) return
                 val device = mutable.value.link.device ?: return
                 val other = CastTarget(Card(org.viptv.engine.wire.MediaIdentity(event.title, "other", emptyList()), provider_id = "", title = event.title, badges = emptyList()))
                 cancelWork()

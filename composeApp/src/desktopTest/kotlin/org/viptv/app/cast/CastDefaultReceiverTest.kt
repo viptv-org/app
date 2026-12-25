@@ -44,6 +44,7 @@ class CastDefaultReceiverTest {
 
     private class Host : CastHost {
         override val profileId = "adult"
+        override val server = null
         override val senderName = "Pixel 9"
         val clients = RecordedList<JsonObject>()
         val calls = RecordedList<String>()
