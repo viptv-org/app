@@ -309,6 +309,48 @@ class TypedTextLagUiTest {
     private fun ImageComposeScene.fieldText(node: SemanticsNode): String =
         node.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
 
+    @Test fun aStrictFieldAcceptsTheSameTextAgainAfterTheValueClears() {
+        var value by mutableStateOf("")
+        val calls = mutableListOf<String>()
+        var frame = 0L
+        val source = JPanel()
+        val scene = uiScene(720, 260) {
+            ViptvTheme {
+                Surface(color = Palette.background) {
+                    AppTextField(value, { next -> value = next; calls += next },
+                        Modifier.fillMaxWidth().padding(16.dp), label = "Name")
+                }
+            }
+        }
+        try {
+            scene.renderUntil { scene.fields().isNotEmpty() }
+            scene.focusField()
+            scene.type(source, "a") { scene.renderFrame(frame++ * FRAME_NANOS) }
+            assertEquals("a", scene.text())
+            assertEquals(listOf("a"), calls)
+            value = ""
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals("", scene.text())
+            scene.type(source, "a") { scene.renderFrame(frame++ * FRAME_NANOS) }
+            assertEquals("a", scene.text(), "the same letter is accepted again after an external clear")
+            assertEquals(listOf("a", "a"), calls)
+
+            value = ""
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            scene.paste(scene.field(), "123456")
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals("123456", scene.text())
+            val before = calls.size
+            value = ""
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            scene.paste(scene.field(), "123456")
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            assertEquals("123456", scene.text(), "the same pasted code is accepted again after an external clear")
+            assertEquals(before + 1, calls.size)
+            assertEquals("123456", calls.last())
+        } finally { scene.close() }
+    }
+
     @Test fun aStrictFieldStillRefusesFilteredEditsAndKeepsExternalValues() {
         var value by mutableStateOf("")
         var frame = 0L

@@ -87,7 +87,7 @@ internal fun rememberFieldBinding(value: String, onValueChange: (String) -> Unit
         return FieldBinding(field, change, field.text) { next -> change(TextFieldValue(next, TextRange(next.length))) }
     }
     val state = remember { mutableStateOf(TextFieldValue(value)) }
-    val seen = remember { mutableStateOf(value) }
+    val seen = remember(value) { mutableStateOf(value) }
     val shown = state.value.copy(text = value)
     SideEffect {
         if (shown.selection != state.value.selection || shown.composition != state.value.composition) state.value = shown
