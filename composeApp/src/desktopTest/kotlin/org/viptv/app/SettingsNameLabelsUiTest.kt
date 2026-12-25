@@ -145,8 +145,8 @@ class SettingsNameLabelsUiTest {
 
     private fun cases(): List<Pair<String, @Composable () -> Unit>> = listOf(
         "xtream-account" to {
-            SourceIntegrationSettings(snapshot, false, null, {}, { _, _, _ -> }, {}, profileName = "Parent",
-                xtreamConnections = listOf(connection), xtreamDefaultLive = connection.id)
+            SourceIntegrationSettings(snapshot, true, false, null, true, listOf(connection), null, {}, { _, _, _ -> }, {}, profileName = "Parent",
+                xtreamDefaultLive = connection.id)
         },
         "xtream-legacy" to {
             XtreamConnectionsSettings(listOf(connection), connection.id, false, null, null, canManage = true, manageNote = "",
@@ -229,8 +229,8 @@ class SettingsNameLabelsUiTest {
             } finally { scene.close() }
         }
         val xtream = @Composable {
-            SourceIntegrationSettings(snapshot, false, null, {}, { _, _, _ -> }, {}, profileName = "Parent",
-                xtreamConnections = listOf(connection), xtreamDefaultLive = connection.id)
+            SourceIntegrationSettings(snapshot, true, false, null, true, listOf(connection), null, {}, { _, _, _ -> }, {}, profileName = "Parent",
+                xtreamDefaultLive = connection.id)
         }
         check(320, 1f, 0, xtream, "Harbor TV" to "Active")
         check(320, 2f, 0, xtream, "Harbor TV" to "Default live", "VIPTV Sources" to "Needs configuration")
