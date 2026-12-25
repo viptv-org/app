@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -141,7 +142,8 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
             CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 surface.Themed {
                     val shown by controller.state.collectAsState()
-                    CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(shown.mutations, controller::retryMutation)) {
+                    val pending = remember(shown.mutations) { PendingMutationUi(shown.mutations, controller::retryMutation) }
+                    CompositionLocalProvider(LocalPendingMutation provides pending) {
                         if (shown.screen == Screen.Settings) SettingsRoute(shown, controller, browser = surface.browser,
                             television = surface.television, compact = surface.compact, desktop = surface.desktop)
                     }
