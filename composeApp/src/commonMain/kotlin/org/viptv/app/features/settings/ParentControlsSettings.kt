@@ -3,11 +3,16 @@ package org.viptv.app.features.settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.pageBottomClearance
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.*
 import org.viptv.app.state.MutationKind
@@ -25,7 +30,8 @@ import org.viptv.app.components.TextButton
 internal fun ParentControlsSettings(snapshot: ProfileManagement?, controls: Map<String, ParentProfileControls>,
     busy: Boolean, error: String?, notice: String?, saved: Long, load: () -> Unit, unlock: (String) -> Unit,
     policy: (String, KidsPolicy) -> Unit, leavePin: (String, String, String) -> Unit,
-    titles: (String) -> Unit, openHouseholdPin: (() -> Unit)? = null, compact: Boolean = false) {
+    titles: (String) -> Unit, openHouseholdPin: (() -> Unit)? = null, compact: Boolean = false,
+    asked: Set<String> = emptySet(), ask: (String) -> Unit = {}) {
     var unlocking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
     var leavePinFor by remember { mutableStateOf<ServerProfile?>(null) }
@@ -51,14 +57,23 @@ internal fun ParentControlsSettings(snapshot: ProfileManagement?, controls: Map<
             Text("Profile restrictions", style = MaterialTheme.typography.titleLarge)
             snapshot.profiles.forEach { profile ->
                 val current = controls[profile.id]
+                val reading = loading || profile.id in asked
+                val unread = (current?.policy == null || snapshot.profilePinAvailable && current.leavePin == null) &&
+                    (current != null || !loading && error == null)
                 Surface(shape = MaterialTheme.shapes.medium, color = Palette.surface) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                        Text(kidsSummary(profile, current?.policy, loading), color = Palette.secondary)
-                        if (snapshot.profilePinAvailable) Text(leavePinSummary(current?.leavePin, loading), color = Palette.secondary)
+                    Column(Modifier.fillMaxWidth().keepsHeightOnceRead(unread).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(profile.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (unread) TextButton({ ask(profile.id) }, Modifier.takesNoHeight().widthIn(min = 112.dp), enabled = !reading) {
+                                FormSaveLabel(reading, LOAD_RETRY, "Loading…")
+                            }
+                        }
+                        Text(kidsSummary(profile, current?.policy, reading), color = Palette.secondary,
+                            minLines = if (compact && unread && current?.policy == null) 2 else 1)
+                        if (snapshot.profilePinAvailable) Text(leavePinSummary(current?.leavePin, reading), color = Palette.secondary)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton({ editing = profile }, enabled = !busy && current?.policy != null) { Text("Edit restrictions") }
-                            if (snapshot.profilePinAvailable) TextButton({ leavePinFor = profile }, enabled = !busy) {
+                            if (snapshot.profilePinAvailable) TextButton({ leavePinFor = profile }, enabled = !busy && current?.leavePin != null) {
                                 Text(if (current?.leavePin != false) "Change leave PIN" else "Set leave PIN")
                             }
                             if (profile.kids) TextButton({ titles(profile.id) }, enabled = !busy) { Text("Approved and blocked titles") }
@@ -96,8 +111,26 @@ internal fun readsParentControls(busy: Boolean, load: () -> Unit): Boolean {
     return !asked || busy && !LocalPendingMutation.current.pending.running(MutationKind.Preference)
 }
 
+private class KeptHeight { var width = 0; var height = 0 }
+
+@Composable
+private fun Modifier.keepsHeightOnceRead(unread: Boolean): Modifier {
+    val kept = remember { KeptHeight() }
+    return layout { measurable, constraints ->
+        if (kept.width != constraints.maxWidth) { kept.width = constraints.maxWidth; kept.height = 0 }
+        val placeable = measurable.measure(constraints.copy(minHeight = constraints.constrainHeight(kept.height)))
+        if (unread) kept.height = placeable.height
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+}
+
+private fun Modifier.takesNoHeight() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+    layout(placeable.width, 0) { placeable.place(0, -placeable.height / 2) }
+}
+
 internal fun kidsSummary(profile: ServerProfile, policy: KidsPolicy?, loading: Boolean): String {
-    if (!profile.kids) return "Kids restrictions off"
+    if (!profile.kids) return if (policy == null && !loading) "Kids restrictions off · limits unavailable" else "Kids restrictions off"
     val known = policy ?: return if (loading) "Kids profile · loading limits…" else "Kids profile · limits unavailable"
     val movies = known.movie_rating?.let { "movies $it" }
     val series = known.series_rating?.let { "series $it" }

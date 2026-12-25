@@ -14,7 +14,7 @@ fun ApplicationController.refreshProfilePage() = runOnce("Profile") {
         val approvals = if (management.profiles.any { it.id == profile && it.kids }) remote.approvalCount(profile) else null
         if (connection === remote && generation == owner && mutable.value.selectedProfile == profile)
             updateState { next -> next.copy(profiles = management.cards(), profileManagement = management,
-                parentSettings = management, parentControls = controls, profileApprovals = approvals) }
+                parentSettings = management, parentControls = controls.orKnown(next.parentControls), profileApprovals = approvals) }
     }
 }
 
@@ -113,4 +113,4 @@ private suspend fun ApplicationController.finishProfilePageSave() {
 }
 
 private suspend fun RemoteConnection.approvalCount(profile: String): Int? =
-    try { approvedTitles(profile).size } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+    readOr(null) { approvedTitles(profile).size }

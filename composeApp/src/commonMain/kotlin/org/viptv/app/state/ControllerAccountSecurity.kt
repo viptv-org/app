@@ -17,6 +17,7 @@ internal const val recoveryCodeUnsavedWarning = "Tick “I saved this code” fi
 internal val ALLOW_NEW_ACCOUNTS_TARGET = MutationTarget(MutationKind.Account, "Allow new accounts")
 internal const val allowNewAccountsOnNote = "Anyone who can reach this server can create an account."
 internal const val allowNewAccountsOffNote = "Nobody can create a new account on this server."
+internal const val allowNewAccountsUnread = "Could not load this setting."
 internal const val allowNewAccountsFailed = "Could not change who can create accounts. Try again."
 internal const val allowNewAccountsOwnerOnly = "Only the server owner can do this."
 
@@ -81,19 +82,25 @@ private fun ApplicationController.loadAdminServerSettings() {
     val request = ++adminSettingsRequest
     val accessEpoch = remote.accountAccessEpoch
     adminSettingsJob?.cancel()
+    updateState { it.copy(serverRegistrationAsked = it.serverRegistrationUnread) }
     adminSettingsJob = scope.launch {
+        var failed = false
         val settings = try { remote.adminSettings() }
         catch (error: CancellationException) { throw error }
         catch (failure: RemoteFailure) {
-            if (failure.sessionExpired) expireSession(remote, null)
-            return@launch
+            if (failure.sessionExpired) return@launch expireSession(remote, null)
+            failed = true
+            null
         }
-        catch (_: Exception) { return@launch }
-        if (connection === remote && adminSettingsRequest == request && remote.accountAccessEpoch == accessEpoch &&
-            !mutable.value.mutations.isPending(ALLOW_NEW_ACCOUNTS_TARGET)) {
-            updateState { next ->
-                next.copy(
+        catch (_: Exception) { failed = true; null }
+        if (connection === remote && adminSettingsRequest == request) updateState { next ->
+            when {
+                failed -> next.copy(serverRegistrationAsked = false, serverRegistrationUnread = next.serverRegistrationEnabled == null)
+                remote.accountAccessEpoch != accessEpoch || next.mutations.isPending(ALLOW_NEW_ACCOUNTS_TARGET) ->
+                    next.copy(serverRegistrationAsked = false)
+                else -> next.copy(
                     serverRegistrationEnabled = settings?.registrationEnabled,
+                    serverRegistrationUnread = false, serverRegistrationAsked = false,
                     registrationEnabled = settings?.registrationEnabled ?: next.registrationEnabled,
                 )
             }

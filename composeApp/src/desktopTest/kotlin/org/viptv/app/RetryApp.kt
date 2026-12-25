@@ -76,6 +76,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var failing: (asked: String) -> Boolean = { false }
     var hold: CompletableDeferred<Unit>? = null
     var discovery = "Available"
+    var household = parentFixture()
     var size = 24
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
@@ -164,8 +165,10 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path == "/api/profiles/1/continue" -> json(Json.encodeToString(continuing()))
             path.startsWith("/api/meta/") -> path.removePrefix("/api/meta/").split('/').let { (type, id) -> json(Json.encodeToString(detail(type, id.substringAfter('-').toInt(), query["offset"]?.toInt() ?: 0))) }
             path == "/api/profiles/1/preferences" -> json("""{"revision":1,"preferences":{}}""")
-            path == "/api/profiles" -> json(Json.encodeToString(parentFixture()))
-            path.endsWith("/kids") -> json(Json.encodeToString(parentKids(enabled = false)))
+            path == "/api/profiles" -> json(Json.encodeToString(household))
+            path.endsWith("/kids") -> json(Json.encodeToString(household.profiles.first { path == "/api/profiles/${it.id}/kids" }.let { parentKids(it.kids, it.max_age) }))
+            path.endsWith("/pin") -> json("""{"availability":"Available","configured":false}""")
+            path == "/api/auth/admin/settings" -> json("""{"registration_enabled":true}""")
             path == "/api/account/devices" -> json(accountFixture)
             path == "/api/iptv/connections" -> json("""{"items":[{"id":1,"name":"Harbor TV"}]}""")
             path == "/api/iptv/matches" -> json("""{"items":[{"vod_id":"vod:1:1","provider_id":1,"type":"movie","name":"Quiet Orbit"},{"vod_id":"vod:1:2","provider_id":1,"type":"movie","name":"Paper Lantern"}]}""")
