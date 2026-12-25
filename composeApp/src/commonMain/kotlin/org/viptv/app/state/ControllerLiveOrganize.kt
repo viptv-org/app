@@ -27,28 +27,34 @@ private fun ApplicationController.liveOrganizeRemote(): RemoteConnection =
 
 private fun ApplicationController.runLiveOrganize(
     clearNotice: Boolean = true,
+    form: MutationTarget? = null,
     block: suspend (RemoteConnection) -> Unit,
 ) {
+    val remote = try { liveOrganizeRemote() } catch (error: Exception) {
+        updateState { it.copy(liveOrganize = it.liveOrganize.copy(busy = false, error = failureMessage(error))) }
+        return
+    }
+    updateState { next ->
+        next.copy(
+            liveOrganize = next.liveOrganize.copy(
+                busy = true,
+                error = null,
+                notice = if (clearNotice) null else next.liveOrganize.notice,
+            ),
+            mutations = if (form == null) next.mutations else next.mutations.starting(form),
+        )
+    }
     scope.launch {
-        val remote = try { liveOrganizeRemote() } catch (error: Exception) {
-            updateState { it.copy(liveOrganize = it.liveOrganize.copy(busy = false, error = failureMessage(error))) }
-            return@launch
-        }
-        updateState { next ->
-            next.copy(
-                liveOrganize = next.liveOrganize.copy(
-                    busy = true,
-                    error = null,
-                    notice = if (clearNotice) null else next.liveOrganize.notice,
-                ),
-            )
-        }
         try {
             block(remote)
             if (connection === remote) {
-                updateState { next -> next.copy(liveOrganize = next.liveOrganize.copy(busy = false)) }
+                updateState { next ->
+                    next.copy(liveOrganize = next.liveOrganize.copy(busy = false),
+                        mutations = if (form == null) next.mutations else next.mutations.settled(form))
+                }
             }
         } catch (cancelled: CancellationException) {
+            if (form != null) updateState { it.copy(mutations = it.mutations.settled(form)) }
             throw cancelled
         } catch (error: Exception) {
             if (connection === remote) {
@@ -59,12 +65,11 @@ private fun ApplicationController.runLiveOrganize(
                     connection?.close(); connection = null
                     mutable.value = ApplicationState(error = "Session expired. Sign in again.")
                 } else {
+                    val message = failureMessage(error) ?: "Could not update Live TV organizer."
                     updateState { next ->
                         next.copy(
-                            liveOrganize = next.liveOrganize.copy(
-                                busy = false,
-                                error = failureMessage(error) ?: "Could not update Live TV organizer.",
-                            ),
+                            liveOrganize = next.liveOrganize.copy(busy = false, error = message.takeIf { form == null }),
+                            mutations = if (form == null) next.mutations else next.mutations.failed(form, message),
                         )
                     }
                 }
@@ -228,7 +233,12 @@ fun ApplicationController.bulkSetLiveCategoriesHidden(targets: List<LiveCategory
     }
 }
 
-fun ApplicationController.renameLiveCategory(sourceId: String, categoryId: String, customName: String?) {
+internal fun liveCategoryRenameTarget(sourceId: String, categoryId: String) =
+    MutationTarget(MutationKind.LiveOrganize, "rename:$sourceId:$categoryId")
+
+internal val liveCategoryCreateTarget = MutationTarget(MutationKind.LiveOrganize, "create")
+
+fun ApplicationController.renameLiveCategory(sourceId: String, categoryId: String, customName: String?, onSaved: () -> Unit = {}) {
     val existing = mutable.value.liveOrganize.categories.find { it.sourceId == sourceId && it.categoryId == categoryId }
     val normalized = customName?.trim()?.takeIf { it.isNotEmpty() }
     val rule = LiveCategoryRuleUpdate(
@@ -238,7 +248,7 @@ fun ApplicationController.renameLiveCategory(sourceId: String, categoryId: Strin
         customName = normalized,
         sortOrder = existing?.sortOrder,
     )
-    runLiveOrganize { remote ->
+    runLiveOrganize(form = liveCategoryRenameTarget(sourceId, categoryId)) { remote ->
         val updatedItems = remote.updateLiveCategoryRules(listOf(rule))
         if (connection === remote) {
             updateState { next ->
@@ -253,6 +263,7 @@ fun ApplicationController.renameLiveCategory(sourceId: String, categoryId: Strin
                     ),
                 )
             }
+            onSaved()
             refreshLiveAfterOrganize()
         }
     }
@@ -303,13 +314,14 @@ fun ApplicationController.applyLiveLineup(
 fun ApplicationController.createLiveCustomCategory(
     name: String,
     sortOrder: Int = mutable.value.liveOrganize.customCategories.size,
+    onSaved: () -> Unit = {},
 ) {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) {
         updateState { it.copy(liveOrganize = it.liveOrganize.copy(error = "Enter a category name.")) }
         return
     }
-    runLiveOrganize { remote ->
+    runLiveOrganize(form = liveCategoryCreateTarget) { remote ->
         val created = remote.createLiveCustomCategory(trimmed, sortOrder)
         if (connection === remote) {
             updateState { next ->
@@ -323,6 +335,7 @@ fun ApplicationController.createLiveCustomCategory(
                     ),
                 )
             }
+            onSaved()
             refreshLiveAfterOrganize()
         }
     }

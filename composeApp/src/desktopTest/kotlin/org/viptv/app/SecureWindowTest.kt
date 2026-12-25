@@ -141,7 +141,7 @@ class SecureWindowTest {
         val scene = scene({
             XtreamConnectionsSettings(connections = emptyList(), defaultLive = null, busy = false, error = null,
                 notice = null, canManage = true, manageNote = null, compact = false, back = {},
-                request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> },
+                request = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                 sync = {}, setDefault = {}, remove = {})
         }, width = 1280, height = 800)
         try {

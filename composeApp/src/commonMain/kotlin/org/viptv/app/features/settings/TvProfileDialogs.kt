@@ -15,6 +15,8 @@ import org.viptv.app.features.entry.AvatarPicker
 import org.viptv.app.features.entry.AvatarPickerLayout
 import org.viptv.app.features.entry.TvProfileLockDialog
 import org.viptv.app.state.PROFILE_DELETE
+import org.viptv.app.state.PROFILE_LIMITS
+import org.viptv.app.state.PROFILE_PIN
 import org.viptv.app.state.PROFILE_RENAME
 import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.theme.Palette
@@ -47,7 +49,7 @@ internal fun TvProfileNameDialog(name: String, pinRequired: Boolean, busy: Boole
 
 @Composable
 internal fun TvMaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: String?, dismiss: () -> Unit,
-    save: (String?, String?, Boolean) -> Unit, scale: Float) {
+    save: (String?, String?, Boolean) -> Unit, pending: Boolean = false, scale: Float) {
     var movie by remember(policy) { mutableStateOf(policy.movie_rating) }
     var series by remember(policy) { mutableStateOf(policy.series_rating) }
     var unrated by remember(policy) { mutableStateOf(policy.allow_unrated) }
@@ -69,7 +71,7 @@ internal fun TvMaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: S
     }
     val close = { if (!busy) dismiss() }
     TvDialogPanel(scale, "Maturity limit", stops, first, close, actions = {
-        TvDialogAction(scale, "Save", saveStop, enabled = !busy) { save(movie, series, unrated) }
+        TvDialogAction(scale, if (pending) "Saving…" else "Save", saveStop, enabled = !busy) { save(movie, series, unrated) }
         TvDialogAction(scale, "Cancel", cancelStop, enabled = !busy) { dismiss() }
     }) {
         Text("Titles above this rating are hidden for this profile", color = Palette.secondary,
@@ -158,12 +160,12 @@ internal fun TvProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePag
                 dialogs.requireHouseholdPin("Change this profile’s avatar") { actions.avatar(pick, pin, it) }
             } else actions.avatar(pick, pin, "")
         })
-    if (dialogs.lock) TvProfileLockDialog(values.profile, busy, scale, { if (!busy) dialogs.lock = false },
-        setPin = { old, next -> actions.lock(old, next) }, pinAvailable = true)
+    if (dialogs.lock) TvProfileLockDialog(values.profile, busy, error, scale, { if (!busy) dialogs.lock = false },
+        setPin = { old, next -> actions.lock(old, next) }, pending = mutations.isPending(profileMutationTarget(PROFILE_PIN)))
     if (dialogs.maturity) values.policy?.let { policy ->
         TvMaturityLimitDialog(policy, busy, error, dismiss = { if (!busy) dialogs.maturity = false },
             save = { movie, series, unrated -> dialogs.chooseMaturity(MaturitySelection(movie, series, unrated), values, actions) },
-            scale = scale)
+            pending = mutations.isPending(profileMutationTarget(PROFILE_LIMITS)), scale = scale)
     }
     if (dialogs.delete) TvDeleteProfileDialog(values.profile.name, values.pinRequired, busy, error,
         dismiss = { if (!busy) dialogs.delete = false },

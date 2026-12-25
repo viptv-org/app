@@ -23,6 +23,9 @@ internal enum class TvSettingsSection(val label: String, val group: SettingsGrou
     val leavesSettings: Boolean get() = this == SwitchProfile || this == ChangeServer || this == SignOut
     val dangerous: Boolean get() = this == SignOut
 
+    /** Draws a failure beside what failed, so the page puts no line of its own under it. */
+    val drawsFailure: Boolean get() = this == Profile || this == Account
+
     fun label(local: Boolean): String = if (this == SignOut) signOutLabel(local) else label
 }
 
