@@ -85,6 +85,11 @@ class OutroStartsUiTest {
     @Test fun theLastEpisodesOutroWithoutAnEndJumpsToTheFilesEnd() =
         case("last episode, open ended", Outro(LENGTH - 40_000, openEnded = true), next = false) { finale }
 
+    @Test fun theLastEpisodesOutroThroughTheGatewayJumpsToTheEndPanel() =
+        case("last episode, through the gateway", toTheEnd, next = false, gateway = true) {
+            Seen(setOf(Sign.SkippedCredits), setOf(Sign.EndPanel), listOf(LENGTH), null)
+        }
+
     @Test fun anOutroThatStartsWhileTheNextEpisodeLoadsOffersTheSkipThenUpNext() =
         case("next episode loading", toTheEnd, nextAnswersAfter = LEAD + 4_500) {
             Seen(setOf(Sign.SkipCredits), setOf(Sign.UpNext), emptyList(), 7)
@@ -164,9 +169,9 @@ class OutroStartsUiTest {
     }
 
     private fun case(name: String, outro: Outro, next: Boolean = true, nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0,
-        jump: Boolean = false, waitForNext: Boolean = next, expected: (TestSurface) -> Seen) {
+        jump: Boolean = false, gateway: Boolean = false, waitForNext: Boolean = next, expected: (TestSurface) -> Seen) {
         val seen = surfaces.associate { surface ->
-            surface.name to Watching(surface, outro, next, nextAnswersAfter, lengthKnownAt).use { it.seen(name, jump, waitForNext) }
+            surface.name to Watching(surface, outro, next, nextAnswersAfter, lengthKnownAt, gateway).use { it.seen(name, jump, waitForNext) }
         }
         assertEquals(surfaces.associate { it.name to expected(it) }, seen, name)
     }
@@ -175,7 +180,7 @@ class OutroStartsUiTest {
         surfaces.forEach { surface -> Watching(surface, outro, next).use(check) }
 
     private inner class Watching(val surface: TestSurface, private val outro: Outro, private val next: Boolean = true,
-        private val nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0) : AutoCloseable {
+        private val nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0, gateway: Boolean = false) : AutoCloseable {
         val clock = ControllerClock()
         val requests = RecordedList<String>()
         val player = FilePlayer(lengthKnownAt)
@@ -195,10 +200,11 @@ class OutroStartsUiTest {
             controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ ->
                 PreparedNextSource(sources[1], RankedSources(sources.drop(1), SourceGroups.of(listOf("source-2"), "source-2"), bestMatchFullyMatches = true))
             }
-            controller.leaseOpener = PlaybackLeaseOpener { connection, source, profile, _, _, _ ->
+            controller.leaseOpener = PlaybackLeaseOpener { connection, source, profile, _, position, _ ->
+                if (position != null && position >= LENGTH) throw RemoteFailure(400, "Playback position is past the end of this source")
                 val first = source.id == "source-1"
                 RemotePlaybackLease(PlaybackInput(if (first) "episode-1" else "episode-2", "https://media.example/${source.id}.mp4",
-                    positionMillis = if (first) OUTRO - LEAD else 0, profileId = profile), renewSeconds = 60, remote = connection, gateway = false)
+                    positionMillis = position ?: if (first) OUTRO - LEAD else 0, profileId = profile), renewSeconds = 60, remote = connection, gateway = gateway)
             }
             controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "1", sourceTitle = episode(1), sources = sources,
                 preferences = PreferencesSnapshot(1, ProfilePreferences(source_selection = "best")))
@@ -323,10 +329,12 @@ class OutroStartsUiTest {
         @Composable fun Picture(input: PlaybackInput, paused: Boolean, modifier: Modifier, observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {
             val report by rememberUpdatedState(observe)
             val held by rememberUpdatedState(paused)
+            val opened by rememberUpdatedState(input)
             LaunchedEffect(commands) {
                 commands.collect {
                     if (it !is PlayerCommand.Seek) return@collect
                     seeks += it
+                    opened.remoteSeek?.let { reopen -> reopen(it.positionMillis); return@collect }
                     at = it.positionMillis.coerceIn(0, LENGTH)
                     ended = false
                 }
