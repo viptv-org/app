@@ -87,6 +87,12 @@ internal object TvStatePages {
 
     @Composable private fun requester() = remember { FocusRequester() }
 
+    @Composable private fun XtreamPage(connection: XtreamConnection?) = Settings(TvSettingsSection.Sources) { _, _, scale ->
+        TvXtreamPage(connection, creating = connection == null, defaultLive = false, busy = false, error = null, canManage = true, manageNote = "",
+            scale = scale, close = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
+            sync = {}, setDefault = {}, remove = {})
+    }
+
     @Composable private fun Organize() = TvLiveOrganizeScreen(organize, {}, {}, {}, { _, _, _ -> }, { _, _ -> }, { _, _, _ -> },
         { _, _, _ -> }, {}, {}, {})
 
@@ -221,12 +227,11 @@ internal object TvStatePages {
                     replacePassword = { _, _, _ -> }, sync = {}, check = {}, setDefault = {}, removeXtream = {})
             }
         },
-        TvStatePage("settings-xtream-page") {
-            Settings(TvSettingsSection.Sources) { _, _, scale ->
-                TvXtreamPage(xtream, creating = false, defaultLive = false, busy = false, error = null, canManage = true, manageNote = "", scale = scale,
-                    close = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
-            }
-        },
+        TvStatePage("settings-xtream-page") { XtreamPage(xtream) },
+        TvStatePage("settings-xtream-add") { XtreamPage(null) },
+        TvStatePage("settings-xtream-edit", listOf("Edit name and content")) { XtreamPage(xtream) },
+        TvStatePage("settings-xtream-password", listOf("Replace password")) { XtreamPage(xtream) },
+        TvStatePage("settings-xtream-delete", listOf("Remove connection")) { XtreamPage(xtream) },
         TvStatePage("settings-source-form") { scale -> TvSourceIntegrationPage(keyed, false, null, {}, {}, scale, "Sam") },
         TvStatePage("settings-addons-unpaired") { Settings(TvSettingsSection.Addons) },
         TvStatePage("settings-addon-address") { scale -> TvAddonEntryPage("", {}, false, null, scale, true, {}, {}) },
