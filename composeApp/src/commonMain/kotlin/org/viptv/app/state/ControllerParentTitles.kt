@@ -66,10 +66,11 @@ fun ApplicationController.blockParentTitle(selected: org.viptv.engine.wire.Card)
             val kind = selected.identity.kind
             if (kind != "movie" && kind != "series") throw LocalFailure("Only movies and series can be blocked.")
             if (mutable.value.selectedProfile == state.profile) invalidatePolicyContent()
-            remote.saveBlockedTitle(state.profile, kind, selected.identity.id, true, selected.title, selected.poster)
+            val blocked = remote.saveBlockedTitle(state.profile, kind, selected.identity.id, true, selected.title, selected.poster)
             val page = remote.blockedTitles(state.profile)
-            state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
-                notice = "${selected.title} is blocked for ${state.profileName}.")
+            remote.refreshedSearchRows(state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
+                notice = if (blocked) "${selected.title} is blocked for ${state.profileName}."
+                else "${selected.title} is still hidden for ${state.profileName}."))
         }
     }
 }
@@ -81,10 +82,12 @@ fun ApplicationController.unblockParentTitle(selected: BlockedTitle) {
             val stored = state.blocked.singleOrNull { it.type == selected.type && it.id == selected.id }
                 ?: throw LocalFailure("Refresh the blocked titles first.")
             if (mutable.value.selectedProfile == state.profile) invalidatePolicyContent()
-            remote.saveBlockedTitle(state.profile, stored.type, stored.id, false)
+            val stillBlocked = remote.saveBlockedTitle(state.profile, stored.type, stored.id, false)
             val page = remote.blockedTitles(state.profile)
-            state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
-                notice = "${stored.name ?: stored.id} is no longer blocked for ${state.profileName}.")
+            val title = stored.name ?: stored.id
+            remote.refreshedSearchRows(state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
+                notice = if (stillBlocked) "$title is still hidden by another block for ${state.profileName}."
+                else "$title is no longer blocked for ${state.profileName}."))
         }
     }
 }
@@ -122,6 +125,11 @@ fun ApplicationController.revokeParentTitle(selected: ApprovedTitle) {
         }
     }
 }
+
+private suspend fun RemoteConnection.refreshedSearchRows(state: ParentTitlesState): ParentTitlesState =
+    if (state.query.isNotBlank() && (state.searched || state.rows.isNotEmpty()))
+        state.copy(rows = parentTitleSearch(state.profile, state.query).rows, searched = true)
+    else state
 
 private suspend fun ApplicationController.parentTitlesRequest(action: suspend (RemoteConnection, ParentTitlesState) -> ParentTitlesState) {
     val remote = connection ?: throw LocalFailure("Connect to your account first.")

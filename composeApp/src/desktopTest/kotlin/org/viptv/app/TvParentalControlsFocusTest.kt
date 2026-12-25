@@ -2,21 +2,29 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import kotlinx.serialization.json.*
+import org.viptv.app.connection.BlockedTitle
 import org.viptv.app.connection.ParentProfileControls
+import org.viptv.app.connection.ParentTitleSearch
 import org.viptv.app.connection.ParentTitlesState
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.MediaIdentity
 import org.viptv.app.features.settings.ParentTitlesSettings
 import org.viptv.app.features.settings.TvParentControlsSettings
 import org.viptv.app.features.settings.TvSettingsSection
@@ -149,4 +157,49 @@ class TvParentalControlsFocusTest {
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+
+    private fun tvSearchState(season: Card, blocked: Boolean, notice: String): ParentTitlesState {
+        val json = buildJsonObject {
+            put("rows", buildJsonArray { add(buildJsonObject {
+                put("id", "addon-7"); put("title", "My addon"); put("provider_id", "stremio"); put("addon_id", 7)
+                put("items", buildJsonArray { add(buildJsonObject {
+                    put("card", Json.encodeToJsonElement(season)); put("approval_supported", true); put("blocked", blocked)
+                }) })
+            }) })
+            put("complete", true)
+        }
+        val search = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(ParentTitleSearch.serializer(), json)
+        return ParentTitlesState("2", "Child", query = "Season", searched = true, loaded = true, blockedLoaded = true,
+            rows = search.rows, notice = notice,
+            blocked = if (blocked) listOf(BlockedTitle("tt0409591", "series", "Show")) else emptyList())
+    }
+
+    @Test fun tvBlockedSeasonRowKeepsFocusWhenItsShowIsUnblocked() {
+        val season = Card(MediaIdentity("kitsu:11", "series", emptyList()), provider_id = "addon:7", title = "Season", badges = emptyList())
+        var state by mutableStateOf(tvSearchState(season, true, "Season is still hidden by another block for Child."))
+        val first = FocusRequester()
+        var focusManager: FocusManager? = null
+        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+            ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                ParentTitlesSettings(state = state, busy = false, error = null, back = {}, search = {}, refresh = {},
+                    approve = { _, _ -> }, revoke = {}, block = {}, unblock = {}, refreshBlocked = {}, first = first, television = true)
+                focusManager = LocalFocusManager.current
+            } }
+        }
+        try {
+            frames(scene, 0)
+            assertTrue(nodes(scene).any { text(it) == "Blocked with its show" })
+            assertFalse(nodes(scene).any { text(it) == "Block title" })
+            repeat(12) {
+                if (nodes(scene).none { it.config.getOrNull(SemanticsProperties.Focused) == true && text(it) == "Approve title" })
+                    pressDown(scene, focusManager)
+            }
+            assertFocus(scene, "Approve title")
+            state = tvSearchState(season, false, "Season is no longer blocked for Child.")
+            frames(scene, 20)
+            assertFocus(scene, "Approve title")
+            assertTrue(nodes(scene).any { text(it) == "Block title" })
+            assertTrue(nodes(scene).any { text(it) == "Season is no longer blocked for Child." })
+        } finally { scene.close() }
+    }
 }

@@ -2,6 +2,9 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -14,6 +17,7 @@ import org.viptv.app.features.settings.ParentControlsSettings
 import org.viptv.app.features.settings.ParentPinDialog
 import org.viptv.app.features.settings.ParentTitlesSettings
 import org.viptv.app.connection.*
+import kotlinx.serialization.json.*
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.app.theme.Palette
@@ -246,5 +250,72 @@ class ParentControlsUiTest {
         val path = System.getenv("VIPTV_PARENT_CAPTURE_DIR") ?: return
         File(path).mkdirs()
         scene.render(1_500_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
+    }
+
+    private fun parentSearchState(vararg items: Pair<Card, Boolean?>, blocked: List<BlockedTitle> = emptyList(), notice: String? = null): ParentTitlesState {
+        val json = buildJsonObject {
+            put("rows", buildJsonArray { add(buildJsonObject {
+                put("id", "addon-7"); put("title", "My addon"); put("provider_id", "stremio"); put("addon_id", 7)
+                put("items", buildJsonArray {
+                    for ((card, covered) in items) add(buildJsonObject {
+                        put("card", Json.encodeToJsonElement(card)); put("approval_supported", true)
+                        if (covered != null) put("blocked", covered)
+                    })
+                })
+            }) })
+            put("complete", true)
+        }
+        val search = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(ParentTitleSearch.serializer(), json)
+        return ParentTitlesState("2", "Child", query = "Title", searched = true, loaded = true, blockedLoaded = true,
+            rows = search.rows, notice = notice, blocked = blocked)
+    }
+
+    @Test fun blockedSearchRowsNameTheCoveringBlockAndOfferNoBlockTitle() {
+        val film = Card(MediaIdentity("film:9", "movie", emptyList()), provider_id = "addon:7", title = "Film in another add-on", badges = emptyList())
+        val season = Card(MediaIdentity("kitsu:11", "series", emptyList()), provider_id = "addon:7", title = "Season", badges = emptyList())
+        val saved = Card(MediaIdentity("tt404", "movie", emptyList()), provider_id = "addon:7", title = "Saved block", badges = emptyList())
+        val older = Card(MediaIdentity("tt123", "movie", emptyList()), provider_id = "addon:7", title = "Older server", badges = emptyList())
+        val state = parentSearchState(film to true, season to true, saved to true, older to null,
+            blocked = listOf(BlockedTitle("tt404", "movie", "Saved block")),
+            notice = "Season is still hidden by another block for Child.")
+        val scene = ImageComposeScene(720, 1600, Density(1f)) {
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                ParentTitlesSettings(state, false, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, {})
+            } }
+        }
+        try {
+            frames(scene, 0)
+            val labels = nodes(scene).map(::text)
+            assertTrue(labels.contains("Blocked with another entry"), "$labels")
+            assertTrue(labels.contains("Blocked with its show"), "$labels")
+            assertTrue(labels.contains("Season is still hidden by another block for Child."), "$labels")
+            assertTrue(labels.contains("Blocked"), "$labels")
+            val offered = nodes(scene).filter { text(it) == "Block title" && it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.Disabled) }
+            assertEquals(1, offered.size, "only the older server's row offers Block title: $labels")
+            capture(scene, "blocked-search-rows")
+        } finally { scene.close() }
+    }
+
+    @Test fun blockedRowAndNoticeChangeWhenTheStateUpdates() {
+        val season = Card(MediaIdentity("kitsu:11", "series", emptyList()), provider_id = "addon:7", title = "Season", badges = emptyList())
+        var state by mutableStateOf(parentSearchState(season to true,
+            blocked = listOf(BlockedTitle("tt0409591", "series", "Show")),
+            notice = "Season is still hidden by another block for Child."))
+        val scene = ImageComposeScene(390, 844, Density(1f)) {
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                ParentTitlesSettings(state, false, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, {})
+            } }
+        }
+        try {
+            frames(scene, 0)
+            assertTrue(nodes(scene).any { text(it) == "Blocked with its show" })
+            assertTrue(nodes(scene).any { text(it) == "Season is still hidden by another block for Child." })
+            assertFalse(nodes(scene).any { text(it) == "Block title" })
+            state = parentSearchState(season to false, notice = "Season is no longer blocked for Child.")
+            frames(scene, 20)
+            assertTrue(nodes(scene).any { text(it) == "Block title" })
+            assertFalse(nodes(scene).any { text(it) == "Blocked with its show" })
+            assertTrue(nodes(scene).any { text(it) == "Season is no longer blocked for Child." })
+        } finally { scene.close() }
     }
 }

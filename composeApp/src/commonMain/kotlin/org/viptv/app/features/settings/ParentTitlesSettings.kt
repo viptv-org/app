@@ -63,7 +63,14 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
             items(row.items) { item ->
                 val card = item.card
                 val approved = state.isApproved(item)
-                val blocked = state.isBlocked(item)
+                val savedBlocked = state.isSavedBlocked(item)
+                val blocked = savedBlocked || item.blocked
+                val blockLabel = when {
+                    savedBlocked -> "Blocked"
+                    item.blocked && card.identity.isAnimeSeason() -> "Blocked with its show"
+                    item.blocked -> "Blocked with another entry"
+                    else -> "Block title"
+                }
                 ParentTitleRowCard(card.title, card.identity.kind, item.message?.let { ServerMessages.human(it, ServerMessages.PARENT_TITLE) }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "approve",
@@ -71,7 +78,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
                             enabled = !busy && item.approval_supported && !approved) { Text(if (approved) "Approved" else "Approve title") }
                         if (blocks && (card.identity.kind == "movie" || card.identity.kind == "series"))
                             TextButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "block",
-                                row.id, candidate = card) }, enabled = !busy && !blocked) { Text(if (blocked) "Blocked" else "Block title") }
+                                row.id, candidate = card) }, enabled = !busy && !blocked) { Text(blockLabel) }
                     }
                 }
             }
