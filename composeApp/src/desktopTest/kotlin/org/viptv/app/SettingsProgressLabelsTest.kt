@@ -21,6 +21,8 @@ class SettingsProgressLabelsTest {
 
     private fun SettingsReadsPage.writes() = labels().filter(writing::containsMatchIn)
 
+    private fun SettingsReadsPage.installs() = server.asked.snapshot().count { it == "POST $ADDONS" }
+
     @Test fun aPageThatOnlyLoadsNamesNoWrite() = onEverySettingsLayout { surface ->
         val named = listOf("Add-ons", "Profile", "Parental controls")
         val loading = mutableSetOf<String>()
@@ -75,11 +77,15 @@ class SettingsProgressLabelsTest {
                 page.key(Key.Enter)
             }
             page.until("the install") { page.shows("Installing…") }
+            page.until("the install to reach the server") { page.installs() > 0 }
+            page.frames(20)
             page.capture("form-while-the-add-on-installs")
-            assertEquals(1, page.server.asked.snapshot().count { it == "POST $ADDONS" })
+            assertTrue(page.shows("Installing…"), "the add-on is still being installed: ${page.labels()}")
 
             page.server.release(ADDONS)
             page.until("the new add-on") { page.state.addons.any { it.name == "Willow Lane" } && page.writes().isEmpty() }
+            page.settled()
+            assertEquals(1, page.installs(), "one press installs once")
         }
     }
 
