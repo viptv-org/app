@@ -2,7 +2,6 @@ package org.viptv.app.features.library
 
 import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
-import org.viptv.app.components.originalContentType
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -132,7 +131,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             })
             AutomaticPage(shown.size, if (saved) busy else section?.page?.busy ?: false, if (saved) more else section?.more) {
                 val layout = grid.layoutInfo
-                layout.visibleItemsInfo.filter { it.contentType.originalContentType() == if (saved) LIBRARY_CARD_TYPE else CONTINUE_CARD_TYPE }
+                layout.visibleItemsInfo.filter { it.contentType == if (saved) LIBRARY_CARD_TYPE else CONTINUE_CARD_TYPE }
                     .maxOfOrNull { it.index }?.minus(layout.totalItemsCount - shown.size) ?: -1
             }
             CompositionLocalProvider(LocalListRemoval provides if (saved) removal else continueRemoval.offer) {

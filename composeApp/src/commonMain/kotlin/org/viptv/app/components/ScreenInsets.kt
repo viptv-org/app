@@ -51,7 +51,9 @@ private fun systemBarInsets(): WindowInsets =
 internal fun ScreenRoot(television: Boolean, touch: Boolean, fullBleed: Boolean, modifier: Modifier = Modifier,
     content: @Composable BoxWithConstraintsScope.() -> Unit) {
     if (!touch) {
-        BoxWithConstraints(modifier.then(if (fullBleed) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)), content = content)
+        BoxWithConstraints(modifier.then(if (fullBleed) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
+            CompositionLocalProvider(LocalWindowWidth provides constraints.maxWidth) { content() }
+        }
         return
     }
     BoxWithConstraints(modifier) {
@@ -70,7 +72,8 @@ internal fun ScreenRoot(television: Boolean, touch: Boolean, fullBleed: Boolean,
         BoxWithConstraints(Modifier.fillMaxSize().then(padding)) {
             CompositionLocalProvider(LocalPhoneBars provides bars.takeIf { edgeToEdge },
                 LocalBottomInset provides if (edgeToEdge) inset else 0.dp,
-                LocalBottomClearance provides if (edgeToEdge) inset else 0.dp) { content() }
+                LocalBottomClearance provides if (edgeToEdge) inset else 0.dp,
+                LocalWindowWidth provides constraints.maxWidth) { content() }
         }
     }
 }

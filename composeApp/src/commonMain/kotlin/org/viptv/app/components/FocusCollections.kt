@@ -16,8 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn as FoundationLazyColumn
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid as FoundationLazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -36,7 +36,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -99,23 +98,23 @@ private fun PaddingValues.grownBy(horizontal: Dp = 0.dp, top: Dp = 0.dp, bottom:
 @Composable
 private fun ringRoom(tvScale: Float): Dp = if (LocalTvFocusAnchoring.current) tvRingReach(tvScale) else 0.dp
 
-internal class SizedContentType(val size: IntSize, val type: Any?) {
-    override fun equals(other: Any?): Boolean = other is SizedContentType && size == other.size && type == other.type
-    override fun hashCode(): Int = 31 * size.hashCode() + (type?.hashCode() ?: 0)
-    override fun toString(): String = "$type at $size"
+internal val LocalWindowWidth = compositionLocalOf { 0 }
+
+internal class SizedContentType(val width: Int, val type: Any?) {
+    override fun equals(other: Any?): Boolean = other is SizedContentType && width == other.width && type == other.type
+    override fun hashCode(): Int = 31 * width + (type?.hashCode() ?: 0)
+    override fun toString(): String = "$type at width $width"
 }
 
-internal fun Any?.originalContentType(): Any? = (this as? SizedContentType)?.type ?: this
+private fun Any?.sizedBy(width: Int): Any = SizedContentType(width, this)
 
-private fun Any?.sizedBy(size: IntSize): Any = SizedContentType(size, this)
-
-private class SizedLazyListScope(private val delegate: LazyListScope, private val size: IntSize) : LazyListScope {
+private class SizedLazyListScope(private val delegate: LazyListScope, private val width: Int) : LazyListScope {
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
-        delegate.item(key, contentType.sizedBy(size), content)
+        delegate.item(key, contentType.sizedBy(width), content)
     }
 
     override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable LazyItemScope.(index: Int) -> Unit) {
-        delegate.items(count, key, { contentType(it).sizedBy(size) }, itemContent)
+        delegate.items(count, key, { contentType(it).sizedBy(width) }, itemContent)
     }
 }
 
@@ -135,21 +134,18 @@ internal fun FocusLazyRow(
 ) {
     val room = ringRoom(tvScale)
     val paddedContent = contentPadding.grownBy(horizontal = room)
-    val outer = if (LocalTvFocusAnchoring.current) modifier.fillMaxWidth() else modifier
+    val width = LocalWindowWidth.current
     TvFocusScroll(horizontal = true, contentPadding = paddedContent, reverseLayout = reverseLayout) {
-        val ring = if (LocalTvFocusAnchoring.current) Modifier.tvRingRoom(room, vertical = false) else Modifier
-        val anchored = ring.tvCollectionUpdates(state, horizontal = true) {
+        val roomy = if (LocalTvFocusAnchoring.current) modifier.fillMaxWidth().tvRingRoom(room, vertical = false) else modifier
+        val anchored = roomy.tvCollectionUpdates(state, horizontal = true) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }
         val pointer = if (LocalPointerHover.current && userScrollEnabled) Modifier.pointerRowScroll(state, reverseLayout, wheelScrollsRow) else Modifier
         CompositionLocalProvider(LocalTvListFocus provides rememberTvListFocus()) {
-            BoxWithConstraints(outer, propagateMinConstraints = true) {
-                val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-                FoundationLazyRow(anchored.then(pointer), state, paddedContent, reverseLayout, horizontalArrangement,
-                    verticalAlignment, flingBehavior, userScrollEnabled) {
-                    val scope = SizedLazyListScope(this, size)
-                    content(scope)
-                }
+            FoundationLazyRow(anchored.then(pointer), state, paddedContent, reverseLayout, horizontalArrangement,
+                verticalAlignment, flingBehavior, userScrollEnabled) {
+                val scope = SizedLazyListScope(this, width)
+                content(scope)
             }
         }
     }
@@ -199,18 +195,16 @@ internal fun FocusLazyColumn(
     val paddedContent = contentPadding.withPageBottomClearance().grownBy(top = room, bottom = room)
     val phoneScroll = pagePhoneScroll()
     observePhoneScroll(phoneScroll, state)
+    val width = LocalWindowWidth.current
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout, sectionControlled = sections != null) {
-        val anchored = Modifier.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false, sections) {
+        val anchored = modifier.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false, sections) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }.pageEdgeFades(state, topEdgeFade, false)
         CompositionLocalProvider(LocalVerticalPage provides true, LocalTvListFocus provides rememberTvListFocus(whenEmptied)) {
-            BoxWithConstraints(modifier, propagateMinConstraints = true) {
-                val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-                FoundationLazyColumn(anchored, state, paddedContent, reverseLayout, verticalArrangement,
-                    horizontalAlignment, flingBehavior, userScrollEnabled) {
-                    val scope = SizedLazyListScope(this, size)
-                    content(scope)
-                }
+            FoundationLazyColumn(anchored, state, paddedContent, reverseLayout, verticalArrangement,
+                horizontalAlignment, flingBehavior, userScrollEnabled) {
+                val scope = SizedLazyListScope(this, width)
+                content(scope)
             }
         }
     }
@@ -234,8 +228,8 @@ internal fun FocusLazyVerticalGrid(
 ) {
     val scope = rememberCoroutineScope()
     val focus = if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
-    val entered = if (entry == null) Modifier
-        else Modifier.focusRequester(entry).focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) focus?.enter() } }.focusGroup()
+    val entered = if (entry == null) modifier
+        else modifier.focusRequester(entry).focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) focus?.enter() } }.focusGroup()
     val room = ringRoom(tvScale)
     val paddedContent = contentPadding.withPageBottomClearance().grownBy(top = room, bottom = room)
     val phoneScroll = pagePhoneScroll()
@@ -246,12 +240,8 @@ internal fun FocusLazyVerticalGrid(
             val anchored = entered.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
-            BoxWithConstraints(modifier, propagateMinConstraints = true) {
-                key(constraints.maxWidth) {
-                    FoundationLazyVerticalGrid(columns, anchored,
-                        state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
-                }
-            }
+            FoundationLazyVerticalGrid(columns, anchored,
+                state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
         }
     }
 }

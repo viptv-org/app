@@ -497,7 +497,7 @@ private fun SelectTvPanel(options: List<SelectOption>, selected: List<String>, m
             Modifier.focusRequester(search).onFocusChanged { if (it.isFocused) lastFocus = search }) { query = it }
         if (rows.isEmpty()) Text("No matches for “${query.trim()}”",
             Modifier.padding(horizontal = 8.dp * scale, vertical = 12.dp * scale), fontSize = (20 * scale).sp, color = Palette.secondary)
-        FocusLazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, topEdgeFade = false, tvScale = 0f,
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list,
             verticalArrangement = Arrangement.spacedBy(10.dp * scale), contentPadding = PaddingValues(vertical = 4.dp * scale)) {
             itemsIndexed(rows) { _, row ->
                 val checked = if (row == null) selected.isEmpty() else row.id in selected
