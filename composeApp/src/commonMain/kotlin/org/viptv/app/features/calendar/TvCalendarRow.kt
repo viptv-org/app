@@ -22,8 +22,8 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.textColumnWidth
+import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.calendarClock
-import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvCalendarRow(entry: CalendarEntry, scale: Float, selected: Boolean, first: FocusRequester?, up: FocusRequester?, right: FocusRequester,
@@ -33,7 +33,8 @@ internal fun TvCalendarRow(entry: CalendarEntry, scale: Float, selected: Boolean
         .focusProperties { if (up != null) this.up = up; this.right = right }, scale, primary = selected, requester = first, activate = open,
         background = Color.White.copy(alpha = .06f), cornerRadius = 18.dp * scale, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 28.dp * scale)) { color ->
-        val secondary = if (color == Palette.background) Color(0xFF4A4945) else Palette.secondary
+        val surface = tvSurfaceInk()
+        val secondary = surface.secondary
         Text(entry.time, Modifier.width(textColumnWidth(120.dp * scale)), color = color, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp,
             fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(28.dp * scale))
@@ -46,12 +47,12 @@ internal fun TvCalendarRow(entry: CalendarEntry, scale: Float, selected: Boolean
             entry.subtitle?.let { Text(it, Modifier.readsInFull(focused), color = secondary, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (entry.library || entry.watched) Row(horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-                if (entry.library) CalendarYourShow(20 * scale, if (color == Palette.background) color else Palette.accent)
-                if (entry.watched) CalendarWatched(20 * scale, if (color == Palette.background) color else CalendarWatchedTint)
+                if (entry.library) CalendarYourShow(20 * scale, surface.accent)
+                if (entry.watched) CalendarWatched(20 * scale, surface.pick(CalendarWatchedTint))
             }
         }
         entry.statusAt(nowMillis)?.let { Text(it, Modifier.padding(start = 16.dp * scale).widthIn(max = 220.dp * scale),
-            color = if (entry.aired) secondary else Palette.accent, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = if (entry.aired) secondary else surface.accent, maxLines = 2, overflow = TextOverflow.Ellipsis,
             fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Bold) }
     }
 }
