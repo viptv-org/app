@@ -142,7 +142,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
 
 internal fun String.isXtreamPlugin(): Boolean = contains("xtream", ignoreCase = true)
 
-private enum class XtreamCardAction { Check, Sync, Default, Remove }
+private enum class XtreamCardAction { Check, Sync }
 
 @Composable
 private fun XtreamAccountsSection(connections: List<XtreamConnection>?, error: String?, reading: Boolean, retry: () -> Unit,
@@ -241,10 +241,8 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
                 }
                 TextButton(password, enabled = editable) { Text("Password") }
                 if (connection.scopes.enabled && connection.scopes.live && !defaultLive)
-                    TextButton({ pressed = XtreamCardAction.Default; useDefault() }, enabled = canManage && !busy && !pending) {
-                        if (pending && pressed == XtreamCardAction.Default) RunningAction("Setting default…") else Text("Set default")
-                    }
-                TextButton({ pressed = XtreamCardAction.Remove; remove() }, enabled = editable && !pending) { Text("Remove", color = Palette.danger) }
+                    TextButton(useDefault, enabled = canManage && !busy && !pending) { Text("Set default") }
+                TextButton(remove, enabled = editable && !pending) { Text("Remove", color = Palette.danger) }
             }
             MutationFailure(target)
         }

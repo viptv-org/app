@@ -47,8 +47,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
     val mutations = LocalPendingMutation.current
-    val rowFocus = remember { mutableMapOf<Long, FocusRequester>() }
-    var returnTo by remember { mutableStateOf<Long?>(null) }
+    val focus = rememberTvXtreamFocus()
     var editingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var deletingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     val addFocus = remember { FocusRequester() }
@@ -57,26 +56,26 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
     val reading = busy || !asked
     val open = openId?.let { id -> connections?.find { it.id == id } }
     LaunchedEffect(connections, openId) { if (openId != null && connections != null && open == null) openId = null }
-    LaunchedEffect(openId, creating, returnTo, connections, mutations) {
-        if (openId != null || creating) return@LaunchedEffect
-        val targetId = returnTo ?: return@LaunchedEffect
-        if (connections?.any { it.id == targetId } == true) {
-            repeat(3) {
-                withFrameNanos { }
-                if (runCatching { rowFocus[targetId]?.requestFocus() == true }.getOrDefault(false)) { returnTo = null; return@LaunchedEffect }
-            }
-            return@LaunchedEffect
-        }
-        val target = xtreamActionTarget(targetId)
-        if (connections == null || mutations.isPending(target) || mutations.failure(target) != null) return@LaunchedEffect
-        returnTo = null
-        repeat(3) { withFrameNanos { }; if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
-    }
-    if (creating || open != null) {
+    val detailOpen = creating || open != null
+    TvXtreamFocusEffect(focus, connections, detailOpen, mutations)
+    if (detailOpen) {
         TvXtreamPage(open, creating, defaultLive == open?.id, busy, null, xtreamCanManage, manageNote.orEmpty(), scale,
-            close = { creating = false; openId = null }, create = createXtream, update = updateXtream,
-            replacePassword = replacePassword, sync = sync, setDefault = setDefault,
-            remove = { id -> returnTo = id; removeXtream(id); creating = false; openId = null }, check = check)
+            close = {
+                val target = if (creating) TvXtreamFocusKey.Add else openId?.let { TvXtreamFocusKey.Row(it) }
+                creating = false
+                openId = null
+                if (target != null) focus.returnTo(target)
+            }, create = createXtream, update = updateXtream,
+            replacePassword = replacePassword,
+            sync = { id -> focus.noteAction(id, TvXtreamAction.Sync); sync(id) },
+            setDefault = { id -> focus.noteAction(id, TvXtreamAction.Default); setDefault(id) },
+            remove = { id ->
+                focus.noteAction(id, TvXtreamAction.Remove)
+                focus.remove(id, connections)
+                removeXtream(id)
+                creating = false
+                openId = null
+            }, check = { id -> focus.noteAction(id, TvXtreamAction.Check); check(id) }, focus = focus)
         return
     }
     val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
@@ -103,7 +102,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                 list.forEachIndexed { index, connection ->
                     val own = remember(connection.id) { FocusRequester() }
                     val requester = if (index == 0 && !state.retryable) first else own
-                    SideEffect { rowFocus[connection.id] = requester }
+                    SideEffect { focus.bind(TvXtreamFocusKey.Row(connection.id), requester) }
                     val target = xtreamActionTarget(connection.id)
                     val failure = mutations.failure(target)
                     var focused by remember { mutableStateOf(false) }
@@ -111,7 +110,9 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 110.dp * scale), scale, requester = requester,
                             left = sidebar, ring = false, background = Palette.surface,
                             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-                            enabled = !busy, keepFocus = true, onFocusedChanged = { focused = it }, activate = { returnTo = connection.id; openId = connection.id }) { tint ->
+                            enabled = !busy, keepFocus = true,
+                            onFocusedChanged = { focused = it; focus.track(TvXtreamFocusKey.Row(connection.id), it) },
+                            activate = { openId = connection.id }) { tint ->
                             Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
                             Spacer(Modifier.width(20.dp * scale))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
@@ -135,18 +136,24 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                         }
                         if (failure != null) {
                             MutationFailure(target, Modifier.padding(horizontal = 24.dp * scale), scale = scale * 1.7f, retry = false)
-                            TvRetryAction(target, scale, Modifier.fillMaxWidth().padding(horizontal = 24.dp * scale))
+                            TvRetryAction(target, scale, Modifier.fillMaxWidth().padding(horizontal = 24.dp * scale),
+                                onRetry = { focus.retryFromList(connection.id, connections, mutations) })
                         }
                     }
                 }
-                if (xtreamCanManage) TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale)
-                    .then(if (list.isEmpty() && !state.retryable && state != SourceListState.Loading) Modifier.focusRequester(first) else Modifier.focusRequester(addFocus)), scale, ring = false,
-                    enabled = !busy, keepFocus = true, onFocusedChanged = { onAdd = it && list.isEmpty() }, arrangement = Arrangement.Start,
-                    contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = { creating = true }) { tint ->
+                if (xtreamCanManage) {
+                    val addRequester = if (list.isEmpty() && !state.retryable && state != SourceListState.Loading) first else addFocus
+                    SideEffect { focus.bind(TvXtreamFocusKey.Add, addRequester) }
+                    TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale).focusRequester(addRequester), scale, ring = false,
+                        enabled = !busy, keepFocus = true,
+                        onFocusedChanged = { onAdd = it && list.isEmpty(); focus.track(TvXtreamFocusKey.Add, it) },
+                        arrangement = Arrangement.Start,
+                        contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = { creating = true }) { tint ->
                     Box(Modifier.size(54.dp * scale).background(tint.copy(alpha = .1f), RoundedCornerShape(12.dp * scale)),
                         contentAlignment = Alignment.Center) { Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint) }
                     Spacer(Modifier.width(18.dp * scale))
                     Text("Add Xtream account", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
+                }
                 }
                 if (xtreamCanManage && onOpenLiveOrganize != null) TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale), scale,
                     left = sidebar, ring = false, background = Palette.surface, enabled = !busy,

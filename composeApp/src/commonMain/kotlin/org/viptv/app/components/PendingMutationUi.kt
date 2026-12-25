@@ -119,9 +119,10 @@ internal fun MutationFailure(target: MutationTarget, modifier: Modifier = Modifi
 
 /** A failed TV save turns its control into Retry, so the remote can run the same write again. */
 @Composable
-internal fun TvRetryAction(target: MutationTarget, scale: Float, modifier: Modifier = Modifier, ring: Boolean = false) {
+internal fun TvRetryAction(target: MutationTarget, scale: Float, modifier: Modifier = Modifier, ring: Boolean = false,
+    onRetry: (() -> Unit)? = null) {
     val mutations = LocalPendingMutation.current
-    TvAction(modifier, scale, ring = ring, activate = { mutations.retry(target) },
+    TvAction(modifier, scale, ring = ring, activate = { if (onRetry != null) onRetry() else mutations.retry(target) },
         contentPadding = PaddingValues(horizontal = 24.dp * scale), arrangement = Arrangement.Start) { tint ->
         Icon(Lucide.RotateCcw, null, Modifier.size(28.dp * scale), tint)
         Spacer(Modifier.width(10.dp * scale))
