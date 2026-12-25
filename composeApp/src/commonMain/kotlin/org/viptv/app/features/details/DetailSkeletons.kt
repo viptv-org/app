@@ -36,6 +36,7 @@ import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.theme.Palette
 
 internal const val DetailGoBack = "Go back"
+internal const val NoEpisodesFound = "No episodes found."
 internal const val DetailUnavailableTitle = "This title couldn’t load"
 private const val DetailUnavailableMessage = "The provider didn’t return this title’s details."
 private const val LoadingTitleDetails = "Loading title details"
@@ -126,13 +127,13 @@ internal fun EpisodeCardSkeleton() {
 
 @Composable
 internal fun DetailInlineFailure(error: String?, retry: (() -> Unit)?, modifier: Modifier = Modifier,
-    television: Boolean = false, scale: Float = 1f, requester: FocusRequester? = null) {
+    television: Boolean = false, scale: Float = 1f, requester: FocusRequester? = null, centered: Boolean = false) {
     if (television) {
         TvLoadFailure(error, retry, scale, modifier, requester = requester)
         return
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        error?.let { Text(it, color = Palette.danger) }
+    Column(modifier, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        error?.let { Text(it, color = Palette.danger, textAlign = if (centered) TextAlign.Center else TextAlign.Start) }
         retry?.let { again -> Button(onClick = again) { Text(LOAD_RETRY) } }
     }
 }

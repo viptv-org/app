@@ -65,6 +65,7 @@ class TabletDetailsLoadingTest {
         val loading = DetailSnapshot(card, episodes = emptyList())
         val loaded = DetailSnapshot(full(card), episodes = episodes)
         val withRelated = loaded.copy(recommendations = related)
+        val isSeries = card.identity.kind == "series"
     }
 
     private val titles = listOf(
@@ -85,18 +86,20 @@ class TabletDetailsLoadingTest {
         var detail by mutableStateOf<DetailSnapshot?>(title.loading)
         var busy by mutableStateOf(true)
         var error by mutableStateOf<String?>(null)
+        var loaded by mutableStateOf(true)
         private val name = title.card.title
         private var frame = 0L
         private val scene = surface.scene(deterministicImages) {
             surface.Themed {
-                DetailsScreen(detail, busy, error, back = {}, sources = {}, television = surface.television, tablet = tablet, browser = surface.browser, retry = {})
+                DetailsScreen(detail, busy, error, back = {}, sources = {}, television = surface.television, tablet = tablet, browser = surface.browser, retry = {}, loaded = loaded)
             }
         }
 
-        fun show(detail: DetailSnapshot?, busy: Boolean = false, error: String? = null) {
+        fun show(detail: DetailSnapshot?, busy: Boolean = false, error: String? = null, loaded: Boolean = !busy && error == null) {
             this.detail = detail
             this.busy = busy
             this.error = error
+            this.loaded = loaded
             repeat(SETTLE_FRAMES) { scene.render(frame++ * 16_666_667L).close() }
         }
 
@@ -124,6 +127,7 @@ class TabletDetailsLoadingTest {
 
         fun offscreen() = placeholders().filter { it.bounds.left < -.5f || it.bounds.right > surface.width + .5f || it.bounds.width < 1f }.map { "${it.bounds}" }
 
+        fun noEpisodes() = nodes(false).filter { ownText(it) == "No episodes found." }.map(::unclipped)
         fun failure(): Pair<Rect, Rect> = textAt("failure") { it == failed } to controlAt("Try again")
 
         fun textTop() = textAt("description") { it == synopsis }.top
@@ -186,13 +190,30 @@ class TabletDetailsLoadingTest {
         page.show(title.loading, error = failed)
         assertSame(loading, page.positions(), "$what failed")
         assertEquals(emptyList(), page.placeholders().map { it.bounds }, "$what: the failed page keeps no placeholder")
-        if (page.surface.heightDp >= 700) {
-            val (message, again) = page.failure()
+        val (message, again) = page.failure()
+        if (title.isSeries) {
+            assertTrue(message.left >= loading.play.right && again.left >= loading.play.right, "$what: the failure at $message is not where the episodes would be")
+            assertTrue(again.bottom <= page.surface.heightDp && message.right <= page.surface.widthDp, "$what: the failure at $message, $again leaves the screen")
+        } else if (page.surface.heightDp >= 700) {
             assertTrue(message.top >= loading.myList.bottom && message.left == loading.play.left, "$what: the failure at $message is not below the actions at ${loading.myList}")
             assertTrue(again.bottom <= page.surface.heightDp, "$what: Try again at $again leaves the screen")
         }
         page.show(title.loading, busy = true)
         assertSame(loading, page.positions(), "$what tried again")
+    }
+
+    @Test fun aSeriesWithoutEpisodesSaysSoWhereTheyWouldBe() = onEveryTablet { page, title, what ->
+        page.show(title.loading, busy = true)
+        assertEquals(emptyList(), page.noEpisodes(), "$what is still loading")
+        page.show(title.loading, loaded = false)
+        assertEquals(emptyList(), page.noEpisodes(), "$what never loaded")
+        page.show(title.loading, error = failed)
+        assertEquals(emptyList(), page.noEpisodes(), "$what failed")
+        page.show(title.withRelated)
+        val lines = page.noEpisodes()
+        assertEquals(if (title.isSeries && title.loaded.episodes.isEmpty()) 1 else 0, lines.size, "$what loaded")
+        lines.forEach { assertTrue(it.left >= page.positions().play.right && it.right <= page.surface.widthDp && it.top >= 0f && it.bottom <= page.surface.heightDp,
+            "$what: the line at $it is not where the episodes would be") }
     }
 
     @Test fun playStaysPutHoweverLongTheTextIs() = onEveryTablet { page, title, what ->
