@@ -30,6 +30,11 @@ class TimelineSegmentsTest {
             listOf(intro.copy(startMillis = -10_000)).timelineSegments(1_800_000), "A range before the start is clamped to it")
     }
 
+    @Test fun anOpenEndedRangeRunsToTheEndOfTheFile() {
+        assertEquals(listOf(TimelineSegment(1_290_000, 1_800_000, TvSkipKind.Credits, 1_800_000)),
+            listOf(credits.copy(openEnded = true)).timelineSegments(1_800_000))
+    }
+
     @Test fun fractionsAndDescriptionsFollowTheKindAndTimes() {
         val segments = listOf(intro, credits).timelineSegments(1_800_000)
         assertEquals(listOf(30_000L, 1_290_000L), segments.map { it.startMillis })

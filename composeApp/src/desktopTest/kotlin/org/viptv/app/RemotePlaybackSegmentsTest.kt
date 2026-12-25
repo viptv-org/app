@@ -80,4 +80,13 @@ class RemotePlaybackSegmentsTest {
             flagged.playbackSegments("lease"))
         flagged.close()
     }
+
+    @Test fun creditsWithoutAKnownEndSaySo() = runBlocking {
+        val open = connection(mutableListOf()) {
+            HttpStatusCode.OK to """{"segments":[{"kind":"credits","start_ms":1290000,"end_ms":1890000,"open_ended":true}]}"""
+        }
+        open.login("fixture", "disposable")
+        assertEquals(listOf(TvSkipRange(1290000, 1890000, TvSkipKind.Credits, openEnded = true)), open.playbackSegments("lease"))
+        open.close()
+    }
 }

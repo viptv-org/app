@@ -125,13 +125,14 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     LaunchedEffect(externalFacts, state) { externalFacts.collect { noteSlate(it); state.observe(it) } }
     LaunchedEffect(state.scrubSteps) { if (state.scrubSteps > 0 && state.scrub != null) { frameDelay(ScrubCommitMillis); state.commit(previewCommand) } }
     LaunchedEffect(state.controlError) { state.controlError?.let { frameDelay(playbackControlErrorVisibleMillis); state.controlError = null } }
-    val activeSkip = extras.skips.firstOrNull { state.position in it.startMillis until it.endMillis }
+    val skips = remember(extras.skips, state.duration) { extras.skips.within(state.duration) }
+    val activeSkip = skips.firstOrNull { state.position in it.startMillis until it.endMillis }
     val skipActive = (activeSkip != null || state.autoSkip.notice != null) && !state.visible
     val audioPrompt = audioNotice?.takeIf { !stopped }
     val audioPromptActive = audioPrompt != null && nextSource != null
     val audioRequester = remember { FocusRequester() }
     LaunchedEffect(audioPromptActive) { if (audioPromptActive) { withFrameNanos { }; audioRequester.requestFocus() } }
-    UpNextEffects(state.upNext, upNextTerms(extras.nextEpisode.takeIf { hasNextEpisode && !isLive }, extras.skips, extras.skipCredits,
+    UpNextEffects(state.upNext, upNextTerms(extras.nextEpisode.takeIf { hasNextEpisode && !isLive }, skips, extras.skipCredits,
         state.position.takeIf { state.progressed }, state.duration, stopped, nextEpisodeAutoplays(autoplayNext, title, isLive) && nextEpisodePlayable, stillWatchingEpisodes),
         paused, shown = !stopped && !reconnecting && !opening && !(state.buffering && !state.hasPresented)) { playEpisode?.invoke(it) }
     LaunchedEffect(showEnded) {
@@ -159,9 +160,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     LaunchedEffect(state.visible, paused, state.interaction, state.buffering, state.showTracks, state.showNext, state.showEpisodes, stopped, state.scrub, sourcesOpen) {
         if (state.visible && !sourcesOpen && !paused && !state.buffering && !state.showTracks && !state.showNext && !state.showEpisodes && !stopped && state.scrub == null && input != null) { frameDelay(controlsAutoHideMillis); state.visible = false }
     }
-    LaunchedEffect(rendering, state.position, extras.skips, extras.skipIntros, extras.skipCredits, paused) {
-        val nextOffered = extras.nextEpisode != null && playEpisode != null
-        if (!paused) state.autoSkip(rendering, extras.skips, { it.skipsItself(extras.skipIntros, extras.skipCredits, state.duration, nextOffered) }, previewCommand)
+    val nothingFollows = !hasNextEpisode && !nextEpisodeLoading
+    LaunchedEffect(rendering, state.position, skips, extras.skipIntros, extras.skipCredits, nothingFollows, paused) {
+        if (!paused) state.autoSkip(rendering, skips, { it.skipsItself(extras.skipIntros, extras.skipCredits, state.duration, nothingFollows) }, previewCommand)
     }
     val skippedNotice = state.autoSkip.notice
     LaunchedEffect(skippedNotice) { if (skippedNotice != null) { frameDelay(skippedNoticeMillis); state.autoSkip.notice = null } }
