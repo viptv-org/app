@@ -15,6 +15,7 @@ import org.viptv.app.state.navigate
 import org.viptv.app.state.navigateForward
 import org.viptv.app.state.retryHome
 import org.viptv.app.state.search
+import org.viptv.app.state.updateState
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,7 +37,7 @@ class SearchLeftUnansweredTest {
     private val ways = listOf(aTitle,
         Way("a title with the system's Back", keepsPlace = true, back = { systemBack() }) { openCard() },
         Way("the sources", keepsPlace = true) { controller.chooseSource(server.card("movie", 0)) },
-        Way("the player", back = { controller.closePlayer() }) { controller.mutable.value = state.copy(screen = Screen.Player) },
+        Way("the player", back = { controller.closePlayer() }) { controller.updateState { it.copy(screen = Screen.Player) } },
         Way("Home with Forward", back = { controller.navigateForward() }) {
             repeat(3) { if (state.screen == Screen.Search) { back(); frames(2) } }
             controller.retryHome()
@@ -129,7 +130,9 @@ class SearchLeftUnansweredTest {
     private fun RetryApp.waitAWhile() = repeat(60) { frames(); clock.pass(16.milliseconds) }
 
     private fun RetryApp.picture(name: String, kind: Interrupted, way: Way) {
-        if (kind === retried && way === aTitle) capture("search-left-$name")
+        if (kind !== retried || way !== aTitle) return
+        frames(30)
+        capture("search-left-$name")
     }
 
     private fun every(kinds: List<Interrupted>, ways: List<Way>, check: RetryApp.(Interrupted, Way) -> Unit) {
@@ -144,6 +147,7 @@ class SearchLeftUnansweredTest {
                     null
                 } catch (problem: Throwable) {
                     app.waitAWhile()
+                    if (!surface.television) app.scrollToEnd()
                     app.picture("2-later", kind, way)
                     "${kind.name}, back from ${way.name}, on $surface: ${problem.message}"
                 }
@@ -177,13 +181,12 @@ class SearchLeftUnansweredTest {
     private fun readAgain(kind: Interrupted) = every(listOf(kind), ways) { _, way ->
         var before: Offset? = null
         held { before = comesBack(kind, way) }
-        waitAWhile()
-        picture("2-later", kind, way)
         until("the group's titles") { !state.busy && group().cards.isNotEmpty() }
         frames(30)
         ended("after the answer")
         stays("after the answer", before)
         scrollTo("the group on the page") { shows(server.title("series")) }
+        picture("2-later", kind, way)
     }
 
     @Test fun anInterruptedRetryIsReadAgain() = readAgain(retried)
