@@ -33,6 +33,7 @@ import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.features.settings.SettingsRoute
 import org.viptv.app.features.settings.accountSecurityLead
+import org.viptv.app.features.settings.autoplayNextRow
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.BackEntry
@@ -101,7 +102,7 @@ class SettingsOnePaneUiTest {
         fun showsPrefix(prefix: String): Boolean = nodes().any { texts(it).any { text -> text.startsWith(prefix) } || described(it).any { text -> text.startsWith(prefix) } }
         fun hasBack(): Boolean = nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == PageBackTag }
         fun listShown(): Boolean = shows("Switch profile")
-        fun prefsShown(): Boolean = shows("Load settings")
+        fun prefsShown(): Boolean = shows(autoplayNextRow)
         fun addonsShown(): Boolean = showsPrefix("Add-ons find the movies")
         fun accountShown(): Boolean = shows(accountSecurityLead)
         fun passwordShown(): Boolean = shows("Change password")

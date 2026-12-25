@@ -66,7 +66,7 @@ class TvAddonFilterFocusTest {
     private fun scene() = ImageComposeScene(1920, 1080, Density(1f)) {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
-            TvSettingsScreen(false, addons, setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, null,
+            TvSettingsFixture(false, addons, setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Addons)
         }
     }

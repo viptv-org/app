@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,7 +18,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.readsInFull
 import org.viptv.app.connection.*
 import org.viptv.app.components.LocalPendingMutation
@@ -34,20 +37,27 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
     first: FocusRequester?, left: FocusRequester?, readOnlyNote: String? = null) {
     val items = snapshot?.items.orEmpty()
     val secretStorageConfigured = snapshot?.secret_storage_configured != false
+    val failure = loadError ?: error.takeIf { snapshot == null }?.let { gatewayCodeMessage(errorCode) ?: it }
+    val loading = snapshot == null && failure == null
+    var onRetry by remember { mutableStateOf(false) }
+    TvFocusAfterAnswer(listOf(loading, failure != null, items.isEmpty()), waiting = loading, first = first, section = left, replaced = onRetry)
     Column(Modifier.fillMaxSize()) {
         TvSettingsHeading("Playback gateways", scale,
             subtitle = if (!secretStorageConfigured) "Secret storage is unavailable, so no gateway can be registered." else "Gateways transcode and deliver streams this device cannot play directly.",
             reserveSubtitle = true)
-        if (loadError != null) {
-            Text(loadError, color = Palette.danger, fontSize = (22 * scale).sp)
+        if (failure != null) {
+            Text(failure, color = Palette.danger, fontSize = (22 * scale).sp)
             Spacer(Modifier.height(12.dp * scale))
-            TvAction(Modifier.heightIn(min = 60.dp * scale), scale, requester = first, enabled = !busy, keepFocus = true, activate = refresh) { tint ->
+            DisposableEffect(Unit) { onDispose { onRetry = false } }
+            TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = first, left = left, enabled = !busy, keepFocus = true,
+                onFocusedChanged = { onRetry = it }, activate = refresh) { tint ->
                 Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }
         } else if (error != null) {
             Text(gatewayCodeMessage(errorCode) ?: error, color = Palette.danger, fontSize = (22 * scale).sp)
-        } else if (snapshot == null) {
-            Text("Loading gateways…", color = Palette.secondary, fontSize = (22 * scale).sp)
+        } else if (loading) {
+            ListRowSkeleton(Modifier.padding(horizontal = 28.dp * scale).padding(top = 28.dp * scale), rows = 2, artwork = 28.dp * scale,
+                artworkRatio = 1f, gap = 128.dp * scale, scale = scale)
         } else if (items.isEmpty()) {
             Text("No gateways are configured for your account.", color = Palette.secondary, fontSize = (22 * scale).sp)
         } else if (readOnlyNote != null) {
@@ -69,7 +79,7 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
                             if (gateway.enabled) "Enabled" else "Disabled").joinToString(" · "),
                         scale = scale, checked = if (gateway.can_manage && !enabling) gateway.enabled else null,
                         value = if (enabling) "Saving…" else null,
-                        requester = if (index == 0) first else null, left = left,
+                        requester = if (index == 0 && failure == null) first else null, left = left,
                         leading = Lucide.Network,
                         activate = { if (gateway.can_manage && !enabling) setEnabled(gateway.id, !gateway.enabled) })
                     TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, ring = false,

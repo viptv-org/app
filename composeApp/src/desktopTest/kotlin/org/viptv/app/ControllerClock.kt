@@ -27,6 +27,7 @@ internal class ControllerClock : AutoCloseable {
     private val crashes = RecordedList<Throwable>()
     val scope = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, crash -> crashes += crash })
     val now: Duration get() = scheduler.currentTime.milliseconds
+    val timeSource: TimeSource get() = scheduler.timeSource
 
     fun <T> act(action: suspend () -> T): T {
         val result = scope.async { action() }

@@ -52,7 +52,7 @@ class BestMatchStartDeadlineTest {
                 return PlaybackInput(id, "https://media.example/$id", profileId = "default")
             }
         }
-        val controller = fixture.controller { device }.also { controller ->
+        val controller = fixture.controller(freshness = Freshness(clock.timeSource)) { device }.also { controller ->
             controller.local = device
             controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "default", localMode = true,
                 detail = DetailSnapshot(series, episodes = listOf(firstEpisode)),

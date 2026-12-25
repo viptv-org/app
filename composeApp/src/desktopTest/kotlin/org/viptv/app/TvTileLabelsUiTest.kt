@@ -91,9 +91,9 @@ class TvTileLabelsUiTest {
         for (surface in surfaces) {
             val scale = surface.widthDp / 1920f
             sceneOf(surface) {
-                TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _, _ -> }, {}, scale,
+                TvSourceIntegrations(SourceIntegrationSnapshot(), true, false, null, {}, { _, _, _ -> }, {}, scale,
                     remember { FocusRequester() }, remember { FocusRequester() }, "Parent", canManage = true,
-                    connections = connections, defaultLive = 1, notice = null, xtreamCanManage = true, manageNote = "",
+                    serverMode = true, connections = connections, connectionsError = null, defaultLive = 1, notice = null, xtreamCanManage = true, manageNote = "",
                     createXtream = { _, _, _, _, _ -> }, updateXtream = { _, _, _ -> }, replacePassword = { _, _ -> },
                     sync = {}, check = {}, setDefault = {}, removeXtream = {})
             }.use { scene ->

@@ -22,7 +22,6 @@ import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.ParentProfileControls
 import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.features.settings.TvParentControlsSettings
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.theme.Palette
@@ -46,7 +45,7 @@ class TvParentalDialogsTest {
         var frame = 0L
         val scene = ImageComposeScene(width, height, Density(1f)) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvSettingsScreen(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
+                TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
                     initialSection = TvSettingsSection.Parental,
                     parental = { first, sidebar, scale -> TvParentControlsSettings(snapshot, controls, false, null, null, 0,

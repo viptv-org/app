@@ -23,7 +23,6 @@ import org.viptv.app.features.settings.TvDialogPanelTag
 import org.viptv.app.features.settings.TvSettingsChoice
 import org.viptv.app.features.settings.TvSettingsChoiceDialog
 import org.viptv.app.features.settings.TvSettingsPreferences
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -96,7 +95,7 @@ class TvSettingsChoiceDialogUiTest {
     @Test fun theSettingsPaneHandsTheRowItsOwnValue() = onEdt {
         val prefs = TvSettingsPreferences(subtitleLanguage = "Spanish")
         Panel("pane") {
-            TvSettingsScreen(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
+            TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                 install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = null,
                 initialSection = TvSettingsSection.Subtitles, prefs = prefs, change = { _, _ -> })
         }.use { panel ->
