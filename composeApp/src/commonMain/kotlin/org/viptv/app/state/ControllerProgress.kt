@@ -289,7 +289,9 @@ internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double
         if (cards == list.cards) list else list.copy(cards = cards)
     } ?: continueWatching
     if (updatedDetail === detail && updatedHome === home && updatedContinue === continueWatching) return this
-    return copy(detail = updatedDetail, home = updatedHome, continueWatching = updatedContinue)
+    return copy(detail = updatedDetail, home = updatedHome,
+        continueWatchingRead = if (updatedContinue === continueWatching) continueWatchingRead
+            else continueWatchingRead?.copy(list = updatedContinue) ?: updatedContinue?.let { ContinueWatchingRead(null, it) })
 }
 
 private fun ApplicationController.latestPosition(write: ProgressWrite): ProgressWrite {

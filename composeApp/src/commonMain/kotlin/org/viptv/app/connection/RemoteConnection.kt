@@ -316,7 +316,7 @@ open class RemoteConnection(
     internal var v4Supported = false
     private var v4Capability: Boolean? = null
     internal var v4DiscoverySummary: V4DiscoverySummary? = null
-    internal var v4ContinueHasMore: Boolean? = null
+    internal val v4ContinueHasMore = mutableMapOf<String, Boolean>()
     internal val v4ControlsCache = mutableMapOf<String, Pair<String, DiscoveryControls>>()
 
     internal suspend fun <T> runWorker(block: suspend () -> T): T = withWorker(block)
@@ -401,7 +401,9 @@ open class RemoteConnection(
             val shell = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
             val home = shell?.home
             v4DiscoverySummary = parseV4DiscoverySummary(value["discovery_summary"])
-            v4ContinueHasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
+            identity["profile_id"]?.jsonPrimitive?.contentOrNull?.let { profileId ->
+                value["continue_has_more"]?.jsonPrimitive?.booleanOrNull?.let { v4ContinueHasMore[profileId] = it }
+            }
             val savedIdentities = parseSavedIdsToIdentities(value["saved_ids"])
             val favCards = home?.rows?.find { it.id == "favorites" }?.cards
             val revLong = home?.revision ?: 0L
@@ -434,7 +436,7 @@ open class RemoteConnection(
         tryBootV4(inlineRefreshToken = null)?.let { return it }
         v4Supported = false
         v4DiscoverySummary = null
-        v4ContinueHasMore = null
+        v4ContinueHasMore.clear()
         val accessEpoch = accountAccessEpoch
         val value = call("/api/bootstrap").jsonObject
         return withWorker {

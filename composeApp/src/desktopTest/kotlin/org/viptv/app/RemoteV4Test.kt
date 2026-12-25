@@ -3,6 +3,7 @@ package org.viptv.app
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
+import io.ktor.http.content.TextContent
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
@@ -126,7 +127,7 @@ class RemoteV4Test {
         assertEquals(listOf("POST /api/v4/boot"), paths)
         assertTrue(remote.v4Supported)
         assertEquals("5", boot.selected)
-        assertEquals(false, remote.v4ContinueHasMore)
+        assertEquals(false, remote.v4ContinueHasMore["5"])
         assertEquals(listOf("Action", "Sci-Fi"), remote.v4DiscoverySummary?.homeGenres)
         assertEquals("addon:10", boot.home?.featured?.firstOrNull()?.metadata_origin?.connection_id)
         assertEquals("ref-2", store.saved?.refreshToken)
@@ -196,5 +197,49 @@ class RemoteV4Test {
         assertEquals("5", boot.selected)
         assertEquals("ref-2", store.saved?.refreshToken)
         remote.close()
+    }
+
+    @Test
+    fun continueHasMoreIsKeptForEachProfile() = runBlocking {
+        var current = "5"
+        val hasMore = mapOf("5" to true, "6" to false)
+        val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+        fun bootJson(profile: String, more: Boolean) = buildJsonObject {
+            put("contract_version", 4)
+            put("identity", buildJsonObject {
+                put("profile_id", profile)
+                put("profiles", buildJsonArray {
+                    add(buildJsonObject { put("id", "5"); put("name", "Five") })
+                    add(buildJsonObject { put("id", "6"); put("name", "Six") })
+                })
+            })
+            put("saved_ids", JsonArray(emptyList()))
+            put("origins", JsonArray(emptyList()))
+            put("continue_has_more", more)
+        }.toString()
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/auth/profile" -> {
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    current = body.getValue("profile_id").jsonPrimitive.content
+                    respond("{}", HttpStatusCode.OK, jsonHeaders)
+                }
+                "/api/v4/boot" -> respond(bootJson(current, hasMore.getValue(current)), HttpStatusCode.OK, jsonHeaders)
+                else -> respond("{}", HttpStatusCode.NotFound, jsonHeaders)
+            }
+        }) { configureTransport() }
+        val store = MemorySessionStore(SavedRemoteSession("https://watch.example", "ref-1", "s1"))
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false, preferV4 = true)
+        try {
+            remote.restore(store.saved!!)
+            assertEquals(true, remote.v4ContinueHasMore["5"])
+            remote.switchProfile("6")
+            remote.bootstrap()
+            assertEquals(false, remote.v4ContinueHasMore["6"])
+            assertEquals(true, remote.v4ContinueHasMore["5"], "the other profile keeps its own answer")
+            remote.switchProfile("5")
+            remote.bootstrap()
+            assertEquals(true, remote.v4ContinueHasMore["5"])
+        } finally { remote.close() }
     }
 }

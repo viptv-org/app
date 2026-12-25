@@ -20,6 +20,7 @@ import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewTvCalendar
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ContinueWatchingList
+import org.viptv.app.state.ContinueWatchingRead
 import org.viptv.app.state.Screen
 import org.viptv.engine.wire.*
 import kotlin.math.abs
@@ -74,7 +75,7 @@ class TvBannerPageWalkTest {
             calendarEntries = List(20) { CalendarEntry("show-$it", PreviewTvCalendar.days.first().id, "9:00 PM", card("series", it), "S1 E${it + 1}") }),
         "My List" to base.copy(screen = Screen.Library, library = films, libraryPage = LibrarySnapshot(account, 1, defaultLibraryQuery(), films,
             complete = true, controls = listOf(genre), availability = Availability.AVAILABLE)),
-        "Continue watching" to base.copy(screen = Screen.ContinueWatching, continueWatching = ContinueWatchingList("1", films.take(20), null)),
+        "Continue watching" to base.copy(screen = Screen.ContinueWatching, continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", films.take(20), null))),
         "History" to base.copy(screen = Screen.History, history = films.take(15).map { HistoryDisplay(HistoryEntry(it, 1), "Today") }),
         "Settings" to base.copy(screen = Screen.Settings, parentSettings = parentFixture()),
         "A film" to base.copy(screen = Screen.Details, detail = DetailSnapshot(item = films[0], episodes = emptyList(), recommendations = films.drop(1).take(8))),
