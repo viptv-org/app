@@ -43,7 +43,7 @@ class ListRemovalTest {
         ListRemovalHost().use { host ->
             val controller = controller(host, Screen.ContinueWatching)
             controller.mutable.value = controller.state.value.copy(
-                continueWatching = ContinueWatchingList("1", host.continueCards, next = null))
+                continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", host.continueCards, next = null)))
             controller.removeFromContinueWatching(continueCard(2))
             until("the hide request") { host.visibility.size == 1 }
             val removed = controller.state.value
@@ -74,7 +74,7 @@ class ListRemovalTest {
         ListRemovalHost().use { host ->
             val controller = controller(host, Screen.ContinueWatching)
             controller.mutable.value = controller.state.value.copy(
-                continueWatching = ContinueWatchingList("1", host.continueCards, next = null))
+                continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", host.continueCards, next = null)))
             host.refuseVisibility = true
             controller.removeFromContinueWatching(continueCard(2))
             until("the failure") { controller.state.value.error != null }
@@ -90,7 +90,7 @@ class ListRemovalTest {
             val row = HomeRow(browse = HomeBrowseAction(HomeBrowseTarget.CONTINUE), id = "continue",
                 title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = host.continueCards)
             controller.mutable.value = controller.state.value.copy(
-                continueWatching = ContinueWatchingList("1", host.continueCards, next = null),
+                continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", host.continueCards, next = null)),
                 home = HomeSnapshot(ListRemovalHost.scope, 1, rows = listOf(row), complete = true))
             controller.removeFromContinueWatching(continueCard(2))
             until("the hide") { host.visibility.size == 1 }
@@ -179,7 +179,7 @@ class ListRemovalTest {
     @Test fun aRefusedRemovalRestoresItsCardWithoutDroppingAnotherRemovalsOffer() {
         val newer = ContinueUndo("1", continueCard(3), 2)
         val state = ApplicationState(selectedProfile = "1", continueUndo = newer,
-            continueWatching = ContinueWatchingList("1", listOf(continueCard(1)), next = null))
+            continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", listOf(continueCard(1)), next = null)))
         val restored = state.withContinueCardRestored(ContinueUndo("1", continueCard(2), 1), clearOffer = false)
         assertEquals(listOf(continueCard(1), continueCard(2)), restored.continueWatching?.cards)
         assertSame(newer, restored.continueUndo, "the newer removal keeps its own offer")
@@ -191,7 +191,7 @@ class ListRemovalTest {
         ListRemovalHost().use { host ->
             val controller = controller(host, Screen.ContinueWatching)
             controller.mutable.value = controller.state.value.copy(
-                continueWatching = ContinueWatchingList("1", host.continueCards, next = null))
+                continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", host.continueCards, next = null)))
             controller.removeFromContinueWatching(continueCard(2))
             until("the first hide") { host.visibility.size == 1 }
             controller.removeFromContinueWatching(continueCard(3))

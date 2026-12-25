@@ -87,7 +87,7 @@ data class ApplicationState(
     val homeRowBusy: Set<String> = emptySet(),
     val homeRowErrors: Map<String, String> = emptyMap(),
     val wholeLists: Set<HomeBrowseAction> = emptySet(),
-    val continueWatching: ContinueWatchingList? = null,
+    val continueWatchingRead: ContinueWatchingRead? = null,
     // The page's own first load; an unrelated action's failure stays in `error` and never becomes this page state.
     val continueWatchingError: String? = null,
     val continueWatchingPageError: String? = null,
