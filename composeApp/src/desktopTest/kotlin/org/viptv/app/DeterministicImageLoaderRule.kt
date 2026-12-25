@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
+import org.viptv.app.components.useArtworkMemory
 
 // Coil must not fetch on Dispatchers.IO during a synchronously-driven scene, or its state write races recomposition.
 private class DeterministicFetcher : Fetcher {
@@ -36,6 +37,7 @@ private class DeterministicFetcherFactory : Fetcher.Factory<coil3.Uri> {
 class DeterministicImageLoaderRule : TestRule {
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
+            useArtworkMemory(null)
             val context = PlatformContext.INSTANCE
             val previous = runCatching { SingletonImageLoader.get(context) }.getOrNull()
             SingletonImageLoader.setUnsafe { imageLoaderContext ->

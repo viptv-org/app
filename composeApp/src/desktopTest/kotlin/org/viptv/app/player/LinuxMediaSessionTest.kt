@@ -6,6 +6,7 @@ import org.junit.Assume.assumeTrue
 import org.viptv.app.RecordedList
 import org.viptv.app.assertHolds
 import org.viptv.app.awaitState
+import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -44,6 +45,8 @@ class LinuxMediaSessionTest {
             .redirectError(ProcessBuilder.Redirect.DISCARD).start()
         val address: String = daemon.inputReader(Charsets.UTF_8).readLine()
         private var monitor: Process? = null
+        private var reader: Thread? = null
+        @Volatile private var closingMonitor = false
         val traffic = RecordedList<String>()
 
         fun send(vararg arguments: String): String {
@@ -68,7 +71,14 @@ class LinuxMediaSessionTest {
         suspend fun watch() {
             val started = ProcessBuilder("dbus-monitor", "--address", address).redirectErrorStream(true).start()
             monitor = started
-            thread(isDaemon = true) { started.inputReader(Charsets.UTF_8).forEachLine { traffic += it } }
+            closingMonitor = false
+            reader = thread(isDaemon = true, name = "viptv-mpris-monitor") {
+                try {
+                    started.inputReader(Charsets.UTF_8).forEachLine { traffic += it }
+                } catch (failure: IOException) {
+                    if (!closingMonitor) throw failure
+                }
+            }
             awaitState(what = "the bus monitor") {
                 names()
                 traffic.any { "member=ListNames" in it }
@@ -80,7 +90,11 @@ class LinuxMediaSessionTest {
         fun kill() { daemon.destroyForcibly().waitFor() }
 
         override fun close() {
+            closingMonitor = true
             monitor?.destroyForcibly()?.waitFor()
+            reader?.join()
+            monitor = null
+            reader = null
             kill()
         }
     }
@@ -177,6 +191,17 @@ class LinuxMediaSessionTest {
         bus.player("Previous")
         bus.player("Next")
         assertEquals(listOf("next"), calls.snapshot())
+    }
+
+    @Test fun closingTheBusWhileItWatchesLeavesNoException() {
+        repeat(50) {
+            val watching = Bus(directory)
+            try {
+                runBlocking { watching.watch() }
+            } finally {
+                watching.close()
+            }
+        }
     }
 
     @Test fun onlyRealChangesAreAnnounced() = runBlocking {
