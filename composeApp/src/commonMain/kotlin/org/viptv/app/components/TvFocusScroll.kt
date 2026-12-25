@@ -80,8 +80,8 @@ internal fun TvFocusScroll(
 @Composable
 internal fun TvScrollColumn(scale: Float, modifier: Modifier = Modifier, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     state: ScrollState = rememberScrollState(), horizontalAlignment: Alignment.Horizontal = Alignment.Start, margin: Dp = 0.dp,
-    content: @Composable ColumnScope.() -> Unit) {
-    val room = PaddingValues(vertical = tvRingReach(scale) + margin)
+    end: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+    val room = (tvRingReach(scale) + margin).let { PaddingValues(top = it, bottom = it + end) }
     TvFocusScroll(contentPadding = room) {
         Column(modifier.tvRingRoom(tvRingReach(scale), horizontal = false).tvVerticalScroll(state).padding(room),
             verticalArrangement, horizontalAlignment, content)

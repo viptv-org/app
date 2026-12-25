@@ -10,13 +10,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pencil
+import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
+import org.viptv.app.state.MutationKind
 import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, error: String?, saved: Long,
     retry: (() -> Unit)?, actions: ProfilePageActions, scale: Float, first: FocusRequester, sidebar: FocusRequester,
     openParental: () -> Unit) {
+    val saving = LocalPendingMutation.current.pending.running(MutationKind.Profile)
     val dialogs = rememberProfileDialogs(values?.profile?.id.orEmpty(), saved)
     if (values == null) {
         TvSettingsHeading("Profile", scale)
@@ -40,6 +46,7 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         withFrameNanos { }
         restore?.let { target -> runCatching { target.requestFocus() }; restore = null }
     }
+    val standIn = rememberTvStandIn(retryState(error != null, busy), page = values.profile.id) { first.claim() }
     Column(Modifier.fillMaxWidth()) {
         TvSettingsHeading("Profile", scale)
         Spacer(Modifier.height(24.dp * scale))
@@ -55,20 +62,22 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
             TvSettingsRow("Kids profile",
                 if (values.limitsKnown) "Limits titles, search and Live for this profile." else limitsUnknownNote(values),
                 scale, checked = values.kids, left = sidebar, requester = kidsRow) {
-                if (values.limitsKnown) openDialog(kidsRow) { dialogs.toggleKids(values, actions) } else openParental()
+                if (values.limitsKnown) openDialog(kidsRow) { dialogs.toggleKids(values, actions) }
+                else if (!values.limitsLoading) openParental()
             }
             Spacer(Modifier.height(8.dp * scale))
             TvSettingsRow("Maturity limit",
                 if (values.limitsKnown) "Titles above this rating are hidden for this profile" else limitsUnknownNote(values),
                 scale, value = maturityLimitValue(values), left = sidebar, requester = maturityRow) {
-                if (values.limitsKnown) openDialog(maturityRow) { dialogs.maturity = true } else openParental()
+                if (values.limitsKnown) openDialog(maturityRow) { dialogs.maturity = true }
+                else if (!values.limitsLoading) openParental()
             }
             if (values.kids) {
                 Spacer(Modifier.height(8.dp * scale))
                 TvSettingsRow("Approved titles",
                     if (values.limitsKnown) "Only these titles show in the kids library" else limitsUnknownNote(values),
                     scale, value = approvedTitlesValue(values), left = sidebar) {
-                    if (values.limitsKnown) actions.approvedTitles() else openParental()
+                    if (values.limitsKnown) actions.approvedTitles() else if (!values.limitsLoading) openParental()
                 }
             }
         }
@@ -85,11 +94,12 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         TvSettingsRow("Language", "Default audio and subtitles for this profile", scale,
             value = languageSummary(values.audioLanguage, values.subtitleLanguage), left = sidebar, requester = languageRow) { actions.language() }
         error?.let { Text(it, Modifier.padding(top = 16.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
-        if (error != null && retry != null) TvAction(Modifier.heightIn(min = 60.dp * scale), scale, left = sidebar,
-            enabled = !busy, keepFocus = true, activate = retry) { tint ->
-            Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+        if (retry != null && (error != null || standIn.waiting)) TvAction(standIn.watch().padding(vertical = 16.dp * scale).heightIn(min = 60.dp * scale), scale, left = sidebar,
+            contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = { if (!busy) retry() }) { tint ->
+            Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
         }
-        if (busy) Text("Saving…", Modifier.padding(top = 16.dp * scale), color = Palette.secondary, fontSize = (22 * scale).sp)
+        if (busy && !standIn.waiting) Text(if (saving) "Saving…" else "Loading profile…", Modifier.padding(top = 16.dp * scale),
+            color = Palette.secondary, fontSize = (22 * scale).sp)
         if (values.canDelete) {
             Spacer(Modifier.height(40.dp * scale))
             TvSettingsRow("Delete profile", scale = scale, rowHeight = 80, labelColor = Palette.danger, left = sidebar,

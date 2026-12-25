@@ -2,7 +2,7 @@ package org.viptv.app.state
 
 import org.viptv.app.connection.*
 
-fun ApplicationController.refreshAccountDeletion() = run {
+fun ApplicationController.refreshAccountDeletion() = runOnce("Delete account") {
     val remote = connection ?: throw LocalFailure("Connect to your account to delete it.")
     val owner = generation
     val identity = remote.accountIdentity()

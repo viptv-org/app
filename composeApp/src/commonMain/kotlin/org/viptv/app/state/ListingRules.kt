@@ -19,7 +19,7 @@ private fun ApplicationState.withoutRows(list: Screen): ApplicationState = when 
     Screen.Calendar -> copy(calendarEntries = emptyList(), calendarSources = null)
     Screen.History -> copy(history = emptyList())
     Screen.ContinueWatching -> copy(continueWatchingRead = null, continueWatchingPageError = null)
-    Screen.Search -> copy(results = emptyList(), searchRows = emptyList())
+    Screen.Search -> withoutSearchResults()
     else -> this
 }
 
@@ -77,7 +77,7 @@ internal suspend fun ApplicationController.reloadListOnDisplay(owner: QuietOwner
 internal suspend fun ApplicationController.reloadInPlace(screen: Screen) {
     try {
         when (screen) {
-            in BROWSE_LISTS -> loadBrowse(askedBrowse().firstPage(), inPlace = true)
+            in BROWSE_LISTS -> loadBrowse(mutable.value.askedBrowse().firstPage(), inPlace = true)
             Screen.Library -> {
                 loadLibraryPage()
                 if (mutable.value.continueWatching != null) readContinueWatching()

@@ -6,15 +6,15 @@ import org.viptv.engine.wire.LibraryQuery
 import kotlinx.coroutines.CancellationException
 
 fun ApplicationController.libraryQuery(query: LibraryQuery) {
-    run(pending = { it.awaitingLibrary(query.copy(offset = 0)) }) { loadLibraryPage(query.copy(offset = 0)) }
+    readList(Screen.Library, pending = { it.awaitingLibrary(query.copy(offset = 0)) }) { loadLibraryPage(query.copy(offset = 0)) }
     rememberNavigation()
 }
-fun ApplicationController.libraryMore() = run {
-    val offset = mutable.value.libraryPage?.next_cursor?.toLongOrNull() ?: return@run
+fun ApplicationController.libraryMore() = runOnce("Library page") {
+    val offset = mutable.value.libraryPage?.next_cursor?.toLongOrNull() ?: return@runOnce
     loadLibraryPage(mutable.value.libraryQuery.copy(offset = offset), append = true)
 }
-fun ApplicationController.refreshLibraryPage() = run { loadLibraryPage(refresh = true) }
-internal fun ApplicationController.ensureLibraryPage() { if (mutable.value.libraryPage == null) refreshLibraryPage() }
+fun ApplicationController.refreshLibraryPage() = readList(Screen.Library) { loadLibraryPage(refresh = true) }
+internal fun ApplicationController.ensureLibraryPage() { if (mutable.value.libraryPage == null && !reading(Screen.Library)) refreshLibraryPage() }
 // A My List write re-reads the page it is showing in place: the pages already loaded stay, and the title the
 // write un-saved leaves them.
 internal suspend fun ApplicationController.reloadMyListAfterWrite(unsaved: Card? = null) {
@@ -23,8 +23,7 @@ internal suspend fun ApplicationController.reloadMyListAfterWrite(unsaved: Card?
     if (unsaved != null) updateState { it.withoutSavedCard(unsaved) }
 }
 fun ApplicationController.retryLibrary() {
-    if (mutable.value.screen != Screen.Library) return
-    run { loadLibraryPage() }
+    if (mutable.value.screen == Screen.Library) readListOnce(Screen.Library) { loadLibraryPage() }
 }
 internal suspend fun ApplicationController.loadLibraryPage(query: LibraryQuery = mutable.value.libraryQuery, append: Boolean = false, refresh: Boolean = false, removed: Int = 0) {
     val profile = requireNotNull(mutable.value.selectedProfile)

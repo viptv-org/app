@@ -19,11 +19,7 @@ internal fun SettingsItem(label: String, icon: ImageVector, subtitle: String? = 
     Row(Modifier.fillMaxWidth().pointerClickable(onClick = action).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         Icon(icon, null, Modifier.size(20.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-            subtitle?.let { Text(it, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = Palette.secondary) }
-        }
-        value?.let { SettingsRowValue(it) }
+        SettingsValueRow(label, value, Modifier.weight(1f), note = subtitle)
         Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }

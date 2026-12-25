@@ -64,7 +64,7 @@ internal fun ApplicationState.captureBackEntry(screen: Screen): BackEntry {
     val title = detail?.item.takeIf { screen == Screen.Details }
     return BackEntry(
         screen = screen,
-        browse = browseQuery,
+        browse = askedList(screen),
         searchTerm = searchTerm,
         searchFilters = searchFilters,
         library = libraryQuery,
@@ -96,7 +96,7 @@ internal fun ApplicationState.restoreBackEntry(entry: BackEntry): ApplicationSta
 )
 
 private fun ApplicationState.returningToList(entry: BackEntry): ApplicationState =
-    if (entry.screen in BROWSE_LISTS && entry.browse != null) awaitingList(entry.screen, entry.browse) else this
+    (if (entry.screen in BROWSE_LISTS && entry.browse != null) awaitingList(entry.screen, entry.browse) else this).copy(browseAsked = null)
 
 internal val restoredListScreens = setOf(
     Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Library,

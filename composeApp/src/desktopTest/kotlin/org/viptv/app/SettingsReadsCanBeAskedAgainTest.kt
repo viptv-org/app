@@ -4,52 +4,15 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import org.junit.Rule
 import org.viptv.app.connection.AccountIdentity
-import org.viptv.app.connection.FeatureAvailability
-import org.viptv.app.connection.ParentAccess
-import org.viptv.app.connection.ProfileCapabilities
-import org.viptv.app.connection.ProfileManagement
-import org.viptv.app.connection.ServerProfile
-import org.viptv.app.features.settings.SettingsRow
 import org.viptv.app.features.settings.TvSettingsSection
-import org.viptv.app.features.settings.passkeysSection
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.openParentTitles
 import kotlin.test.Test
-import kotlin.test.assertTrue
 
 @TestTimeout(300)
 class SettingsReadsCanBeAskedAgainTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
-
-    private enum class Page { Reads, ReadsNothing, NoPage }
-
-    private fun page(row: SettingsRow) = when (row) {
-        SettingsRow.Profile, SettingsRow.ParentalControls, SettingsRow.Playback, SettingsRow.SubtitlesAudio, SettingsRow.Account,
-        SettingsRow.HouseholdPin, SettingsRow.Devices, SettingsRow.Addons, SettingsRow.SourceIntegrations, SettingsRow.VodMatches,
-        SettingsRow.Gateways, SettingsRow.DeleteAccount -> Page.Reads
-        SettingsRow.ImportFromStremio, SettingsRow.AddDevice, SettingsRow.Display, SettingsRow.Downloads, SettingsRow.WatchOnTv,
-        SettingsRow.About, SettingsRow.Help -> Page.ReadsNothing
-        SettingsRow.ChangeServer, SettingsRow.SignOut -> Page.NoPage
-    }
-
-    private fun page(section: TvSettingsSection) = when (section) {
-        TvSettingsSection.Profile, TvSettingsSection.Parental, TvSettingsSection.Playback, TvSettingsSection.Subtitles,
-        TvSettingsSection.Account, TvSettingsSection.Addons, TvSettingsSection.Sources, TvSettingsSection.VodMatches,
-        TvSettingsSection.Gateways -> Page.Reads
-        TvSettingsSection.Display, TvSettingsSection.About -> Page.ReadsNothing
-        TvSettingsSection.SwitchProfile, TvSettingsSection.ChangeServer, TvSettingsSection.SignOut -> Page.NoPage
-    }
-
-    private fun pages(surface: TestSurface, kind: Page) =
-        if (surface.television) TvSettingsSection.entries.filter { page(it) == kind }.map { it.label }
-        else SettingsRow.entries.filter { page(it) == kind }.map { it.key } + listOfNotNull(passkeysSection.takeIf { kind == Page.Reads })
-
-    private fun SettingsReadsPage.settled() {
-        frames(4)
-        until("the end of the reads") { !state.busy }
-        frames(20)
-    }
 
     private fun SettingsReadsPage.askAgain(page: String, way: String = "Retry"): String? = try {
         settled()
@@ -64,19 +27,17 @@ class SettingsReadsCanBeAskedAgainTest {
         }
     } catch (missing: AssertionError) { "$page: ${missing.message}" } catch (missing: IllegalStateException) { "$page: ${missing.message}" }
 
-    private fun report(problems: List<String>) = assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
-
     @Test fun everyPageThatReadsCanAskAgainAfterAFailure() = onEverySettingsLayout { surface ->
         SettingsReadsPage(surface, images, "About", SettingsReadsServer().apply { down = true }).use { page ->
             page.settled()
-            report(pages(surface, Page.Reads).mapNotNull { name -> page.open(name); page.askAgain(name) })
+            reportSettingsProblems(settingsPages(surface, SettingsPageKind.Reads).mapNotNull { name -> page.open(name); page.askAgain(name) })
         }
     }
 
     @Test fun theOtherPagesReadNothing() = onEverySettingsLayout { surface ->
         SettingsReadsPage(surface, images, "About").use { page ->
             page.settled()
-            report(pages(surface, Page.ReadsNothing).mapNotNull { name ->
+            reportSettingsProblems(settingsPages(surface, SettingsPageKind.ReadsNothing).mapNotNull { name ->
                 val before = page.server.asked.size
                 page.open(name)
                 page.settled()
@@ -94,9 +55,9 @@ class SettingsReadsCanBeAskedAgainTest {
                 page.open()
                 page.askAgain(name, way)
             }
-        report(listOfNotNull(
+        reportSettingsProblems(listOfNotNull(
             behind("Approved titles", way = "Refresh approved titles", section = "Parental controls") {
-                controller.mutable.value = state.copy(parentSettings = household)
+                controller.mutable.value = state.copy(parentSettings = kidsHousehold)
                 controller.openParentTitles("1")
             },
             behind("Live TV organizer", way = "Refresh", section = "Source integrations") {
@@ -116,7 +77,7 @@ class SettingsReadsCanBeAskedAgainTest {
     @Test fun theRemoteReachesTheWayToAskAgainWithItsKeys() =
         SettingsReadsPage(Surfaces.tv, images, "About", SettingsReadsServer().apply { down = true }).use { page ->
             page.settled()
-            report(pages(Surfaces.tv, Page.Reads).mapNotNull { name ->
+            reportSettingsProblems(settingsPages(Surfaces.tv, SettingsPageKind.Reads).mapNotNull { name ->
                 page.open(name)
                 page.settled()
                 val stops = page.stops()
@@ -134,10 +95,5 @@ class SettingsReadsCanBeAskedAgainTest {
             move(Key.DirectionDown, FocusDirection.Down)
         }
         return stops
-    }
-
-    private val household = FeatureAvailability("Available").let { yes ->
-        ProfileManagement(listOf(ServerProfile("1", "Sam", kids = true)), ProfileCapabilities(yes, yes, yes, yes, yes, yes),
-            ParentAccess(pin_configured = true, unlocked = true, restricted = false))
     }
 }

@@ -26,7 +26,7 @@ private val reopenCodec = Json { ignoreUnknownKeys = true }
 
 internal fun ApplicationState.navigationRecord(): SavedNavigation? {
     if (selectedProfile == null || screen !in rememberedScreens) return null
-    val browse = browseQuery.firstPage()
+    val browse = askedList(screen).firstPage()
     val library = libraryQuery.copy(offset = 0)
     return when (screen) {
         Screen.Details -> detail?.item?.let {

@@ -175,6 +175,8 @@ internal fun searchRowLabel(row: SearchResultRow, addons: List<IntegrationConnec
     }
 }
 
+internal const val SEARCHING = "Searching…"
+
 private const val providerFailed = "This search provider could not respond. Try again."
 private const val noMatchingTitles = "No matching titles"
 private const val noChannelsMatch = "No channels match your search."
@@ -185,6 +187,10 @@ private fun SearchResultRow.errored(): Boolean = state == "Failed" && when (erro
     "credentials_required" -> false
     else -> message != needsCredentials
 }
+
+internal fun SearchResultRow.offersRetry(): Boolean = errored() || (state == "Ready" && message != null)
+
+internal fun SearchResultRow.answered(): Boolean = state != "Loading" && state != "Pending"
 
 internal fun searchFiltersFor(type: String?): Set<String> = when (type) {
     "series" -> setOf("Series", "Anime")
@@ -207,10 +213,10 @@ internal fun searchGroups(cards: List<Card>, addons: List<IntegrationConnection>
 internal fun searchResultGroups(rows: List<SearchResultRow>, filters: Set<String> = emptySet(),
     addons: List<IntegrationConnection> = emptyList()): List<SearchGroup> = rows.map { row ->
     val cards = row.cards.filter { it.matchesSearchFilter(filters) }.distinctBy(::searchCardKey)
-    val failed = row.errored() || (row.state == "Ready" && row.message != null)
+    val failed = row.offersRetry()
     val message = when {
         row.errored() -> providerFailed
-        row.state == "Loading" || row.state == "Pending" -> "Searching…"
+        !row.answered() -> SEARCHING
         failed -> "Some search results are unavailable. Try again."
         else -> null
     }

@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.tvSurfaceInk
@@ -70,6 +73,7 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
     fun requester(device: AccountDevice) = if (device.current || groups?.current == null && device == rows.firstOrNull()) first
         else requesters.getOrPut(device.id) { FocusRequester() }
     groups?.current?.let { requesters[it.id] = first }
+    val standIn = rememberTvStandIn(retryState(error != null || snapshot == null, busy)) { first.claim() }
     Column(Modifier.fillMaxSize().closesOnBack(close = back), verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         TvSettingsHeading("Devices & sessions", scale, subtitle = devicesLead(snapshot))
         val loading = busy && snapshot == null
@@ -104,10 +108,10 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
         }
         if (error != null) Text(error, Modifier.padding(top = 4.dp * scale), color = Palette.danger,
             fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-        if (retryable && (error != null || snapshot == null && !busy)) {
-            TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, ring = false, left = sidebar,
-                requester = if (rows.isEmpty()) first else null, enabled = !busy, keepFocus = true, activate = load) { tint ->
-                Text("Retry", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
+        if (retryable && (error != null || snapshot == null && !busy) || standIn.waiting) {
+            TvAction(standIn.watch().fillMaxWidth().heightIn(min = 96.dp * scale), scale, ring = false, left = sidebar,
+                requester = if (rows.isEmpty()) first else null, activate = { if (!busy) load() }) { tint ->
+                Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
