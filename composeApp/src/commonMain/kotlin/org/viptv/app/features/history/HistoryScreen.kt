@@ -1,5 +1,6 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
@@ -152,7 +153,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
     }
     if (confirm) InputAlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear history?") },
         text = { Text("This removes viewing history for this profile.") },
-        confirmButton = { TextButton(onClick = { clear(); confirm = false }) { Text("Clear") } },
+        confirmButton = { DangerConfirmButton("Clear", onClick = { clear(); confirm = false }) },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
