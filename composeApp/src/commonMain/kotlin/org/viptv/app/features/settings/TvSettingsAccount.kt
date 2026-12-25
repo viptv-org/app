@@ -2,7 +2,7 @@ package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,6 +34,9 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
     val devicesFirst = !local && info != null && openDevicesOrDashboard != null
     val retryFirst = !local && info == null && missing
     val signOutFirst = !devicesFirst && !retryFirst
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(busy, error) { if (!busy) asked = false }
+    val retrying = asked && busy
     Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         TvSettingsHeading("Account", scale)
         if (local) {
@@ -66,9 +69,10 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
         }
         if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, color = Palette.danger)
-        if (!local && retry != null && (missing || error != null)) TvReplacedByAnswer(onReplaced, 8.dp * scale) {
+        if (!local && retry != null && (missing || error != null || retrying)) TvReplacedByAnswer(onReplaced, 8.dp * scale) {
             TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
-                requester = if (retryFirst) initial else null, enabled = !busy, keepFocus = true, activate = retry) {
+                requester = if (retryFirst) initial else null, enabled = !busy || retrying, keepFocus = true,
+                activate = { if (!busy) { asked = true; retry() } }) {
                 Text(if (busy) "Loading account…" else "Retry account",
                     fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold, color = it)
             }

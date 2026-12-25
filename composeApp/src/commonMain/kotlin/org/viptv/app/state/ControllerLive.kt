@@ -56,8 +56,8 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
             throw LocalFailure("The server returned channels from a different TV source. Refresh Live TV.")
         wanted = wanted.copy(connection_id = selected)
         channels = (channels + page.channels).distinctBy { it.id }
-        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null, liveAwaiting = false)
-            .let { if (append) it else it.listed(Screen.Live, rules) } }
+        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null)
+            .let { if (append) it.answering(Screen.Live) else it.listed(Screen.Live, rules) } }
         if (!favoritesLoaded) { loadLiveFavorites(context); favoritesLoaded = true }
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
         val state = mutable.value
@@ -77,29 +77,29 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
 fun ApplicationController.selectLiveConnection(id: String?) {
     if (id != null && mutable.value.livePage?.connections?.none { it.id == id && it.enabled } != false) return
     val query = mutable.value.liveQuery.copy(connection_id = id, group_id = null, offset = 0)
-    run(pending = { it.awaitingLive(query) }) { loadLive(query) }
+    readList(Screen.Live, pending = { it.awaitingLive(query) }) { loadLive(query) }
 }
 
 fun ApplicationController.filterLive(group: String?) {
     val query = mutable.value.liveQuery.copy(group_id = group, offset = 0)
-    run(pending = { it.copy(liveFavoritesOnly = false).awaitingLive(query) }) { loadLive(query) }
+    readList(Screen.Live, pending = { it.copy(liveFavoritesOnly = false).awaitingLive(query) }) { loadLive(query) }
 }
 
 fun ApplicationController.searchLive(term: String) {
     val search = term.trim().takeIf { it.isNotEmpty() }
     if (search == mutable.value.liveQuery.search) { run { }; return }
     val query = mutable.value.liveQuery.copy(search = search, offset = 0)
-    run(pending = { it.awaitingLive(query) }) { loadLive(query) }
+    readList(Screen.Live, pending = { it.awaitingLive(query) }) { loadLive(query) }
 }
 
 fun ApplicationController.filterLiveFavorites() {
     if (!mutable.value.liveFavoritesAvailable) { run { }; return }
     val query = mutable.value.liveQuery.copy(group_id = null, offset = 0)
-    run(pending = { it.copy(liveFavoritesOnly = true).awaitingLive(query) }) { loadLive(query) }
+    readList(Screen.Live, pending = { it.copy(liveFavoritesOnly = true).awaitingLive(query) }) { loadLive(query) }
 }
-fun ApplicationController.moreLive() = run {
-    if (mutable.value.liveFavoritesOnly && mutable.value.liveFavorites.all { id -> mutable.value.livePage?.channels?.any { it.id == id } == true }) return@run
-    val offset = mutable.value.livePage?.next_cursor?.toLongOrNull() ?: return@run
+fun ApplicationController.moreLive() = runOnce("Live TV page") {
+    if (mutable.value.liveFavoritesOnly && mutable.value.liveFavorites.all { id -> mutable.value.livePage?.channels?.any { it.id == id } == true }) return@runOnce
+    val offset = mutable.value.livePage?.next_cursor?.toLongOrNull() ?: return@runOnce
     try {
         if (offset <= mutable.value.liveQuery.offset || offset > 10_000) throw LocalFailure("Could not continue loading channels. Refresh Live TV.")
         loadLive(mutable.value.liveQuery.copy(offset = offset), append = true)
@@ -109,8 +109,11 @@ fun ApplicationController.moreLive() = run {
         updateState { it.copy(livePageError = failureMessage(e) ?: "Could not load more.") }
     }
 }
-fun ApplicationController.refreshLive() = run { resetLiveRecent(); loadLive(mutable.value.liveQuery.copy(offset = 0)) }
-fun ApplicationController.retryLiveGuide() { mutable.value.liveGuideChannel?.let { showLiveGuide(it, true) } }
+fun ApplicationController.refreshLive() = readListOnce(Screen.Live) { resetLiveRecent(); loadLive(mutable.value.liveQuery.copy(offset = 0)) }
+fun ApplicationController.retryLiveGuide() {
+    val channel = mutable.value.liveGuideChannel ?: return
+    askOnce("Guide $channel") { showLiveGuide(channel, true); liveGuideJob }
+}
 
 fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false) {
     if (mutable.value.screen !in LiveGuideScreens || mutable.value.liveChannel(channel) == null) return

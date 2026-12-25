@@ -3,7 +3,7 @@ package org.viptv.app.state
 import kotlinx.coroutines.CancellationException
 import org.viptv.app.connection.*
 
-fun ApplicationController.refreshProfilePage() = run {
+fun ApplicationController.refreshProfilePage() = runOnce("Profile") {
     val profile = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val remote = connection
     val owner = generation

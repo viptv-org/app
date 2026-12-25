@@ -26,6 +26,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.features.details.DetailGoBack
+import org.viptv.app.features.details.DetailLoading
 import org.viptv.app.features.details.TvDetailsScreen
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.engine.wire.Card
@@ -86,7 +87,8 @@ class TvDetailsFailureUiTest {
     }
 
     private fun label(node: SemanticsNode): String =
-        node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
 
     @Composable
     private fun Screen(canRetry: Boolean) {
@@ -121,14 +123,32 @@ class TvDetailsFailureUiTest {
         focuses(LOAD_RETRY)
     }
 
-    @Test fun tryAgainLandsOnPlayWhileItLoadsAndWhenItFailsAgain() = onEveryTv(title) {
+    @Test fun tryAgainWaitsWhereItWasPressedAndReturnsWhenItFailsAgain() = onEveryTv(title) {
         focuses("Play")
         press(Key.DirectionDown)
         focuses(LOAD_RETRY)
         press(Key.Enter)
-        focuses("Play")
+        focuses(DetailLoading)
+        assertTrue(!shows(FAILURE))
+        press(Key.Enter)
         assertEquals(1, retried)
-        until("the message leaves while it loads") { !shows(FAILURE) }
+        busy = false; error = FAILURE
+        focuses(LOAD_RETRY)
+        press(Key.Enter)
+        focuses(DetailLoading)
+        assertEquals(2, retried)
+        busy = false
+        focuses("Play")
+    }
+
+    @Test fun aRemoteMovedUpToPlayStaysThereWhenItFailsAgain() = onEveryTv(title) {
+        focuses("Play")
+        press(Key.DirectionDown)
+        focuses(LOAD_RETRY)
+        press(Key.Enter)
+        focuses(DetailLoading)
+        press(Key.DirectionUp)
+        focuses("Play")
         busy = false; error = FAILURE
         until("the message returns") { shows(FAILURE) }
         focuses("Play")
@@ -148,11 +168,11 @@ class TvDetailsFailureUiTest {
         focuses(LOAD_RETRY)
         assertNotNull(nodes().firstOrNull { label(it) == DetailGoBack })
         press(Key.Enter)
-        until("the loading page") { !shows(LOAD_RETRY) }
+        until("the remote on the loading page") { !shows(LOAD_RETRY) && focused() != null }
         busy = false; error = FAILURE
         focuses(LOAD_RETRY)
         press(Key.Enter)
-        until("the loading page") { !shows(LOAD_RETRY) }
+        until("the remote on the loading page") { !shows(LOAD_RETRY) && focused() != null }
         assertEquals(2, retried)
         busy = false; detail = title
         focuses("Play")

@@ -4,7 +4,7 @@ import org.viptv.app.connection.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
 
-fun ApplicationController.refreshParentControls() = run {
+fun ApplicationController.refreshParentControls() = runOnce("Parental controls") {
     updateState { next -> next.copy(parentSettingsNotice = null) }
     val operation = generation
     parentRequest { remote ->

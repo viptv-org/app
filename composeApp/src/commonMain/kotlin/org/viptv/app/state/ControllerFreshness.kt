@@ -324,7 +324,7 @@ private suspend fun ApplicationController.reloadVisibleLibrary(owner: QuietOwner
         Screen.ContinueWatching -> reloadVisibleContinueWatching(owner)
         Screen.History -> {
             val history = owner.local?.history(owner.profile) ?: requireNotNull(owner.remote).history(owner.profile)
-            if (current(owner) && mutable.value.screen == Screen.History) updateState { it.copy(history = history) }
+            if (current(owner) && mutable.value.screen == Screen.History) updateState { it.copy(history = history).answering(Screen.History) }
         }
         else -> Unit
     }

@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.PosterSkeleton
 import org.viptv.app.components.pageStateLayout
 import org.viptv.app.components.ListSkeletonTile
+import org.viptv.app.components.ListsLoading
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
@@ -238,7 +240,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
 
 @Composable
 private fun ContinueWatchingSkeleton(columns: Int, gap: androidx.compose.ui.unit.Dp) {
-    BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds().semantics { contentDescription = ListsLoading }) {
         val width = ((maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(0.dp)
         val height = width * 9f / 16f
         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true),

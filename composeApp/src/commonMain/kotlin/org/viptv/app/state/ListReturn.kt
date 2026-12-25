@@ -37,12 +37,13 @@ internal class ShownLists {
     fun clear() { lists.value = emptyList() }
 }
 
-internal fun ApplicationState.listAwaiting(screen: Screen): Boolean = outdated(screen) || when (screen) {
-    Screen.Live -> liveAwaiting
-    Screen.Library -> libraryPage?.query?.sameList(libraryQuery) != true
-    in BROWSE_LISTS -> browseFor != screen
-    else -> false
+private fun ApplicationState.stillAsks(list: Screen, asked: ListQuestion?): Boolean {
+    fun resolved(question: ListQuestion?) = question?.run { copy(filter = if (filter is BrowseQuery) filter.resolved(browseControls) else filter) }
+    return resolved(asks(list)) == resolved(asked)
 }
+
+internal fun ApplicationController.reading(list: Screen): Boolean =
+    pageRead(list.name)?.let { it.job?.isActive == true && mutable.value.stillAsks(list, it.asked) } == true
 
 private fun ApplicationState.shownList(): ShownList? {
     if (listAwaiting(screen)) return null
@@ -91,17 +92,20 @@ internal fun ApplicationController.rememberShownList() {
 internal fun ApplicationController.resumeAwaitingList() {
     val state = mutable.value
     val screen = state.screen
-    if (!state.listAwaiting(screen) || (job?.isActive == true && !state.outdated(screen))) return
+    if (!state.listAwaiting(screen) || (reading(screen) && !state.outdated(screen))) return
     val shown = shownLists.of(state.selectedProfile, freshness.listingRules())
-    updateState { if (it.screen == screen) it.withoutOutdatedRows().withShownRows(shown) else it }
+    updateState { if (it.screen == screen) it.withOwnRows().withShownRows(shown) else it }
     when (screen) {
-        Screen.Live -> run { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
-        Screen.Library -> run { loadLibraryPage() }
-        in BROWSE_LISTS -> run { loadBrowse(mutable.value.browseQuery.firstPage()) }
-        Screen.Calendar -> if (connection != null) run { loadCalendar() }
+        Screen.Live -> readList(screen) { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
+        Screen.Library -> readList(screen) { loadLibraryPage() }
+        in BROWSE_LISTS -> readBrowse(mutable.value.browseQuery) { it }
+        Screen.Calendar -> if (connection != null) {
+            val part = mutable.value.let { it.calendarEntries.isNotEmpty() && it.stillAsks(screen, pageRead(screen.name)?.asked) }
+            readList(screen, pending = { if (part) it else it.awaitingCalendar() }) { loadCalendar(inPlace = part) }
+        }
         Screen.History -> loadHistory()
         Screen.ContinueWatching -> loadContinueWatching()
-        Screen.Search -> { loadTrendingSearches(); retrySearch() }
+        Screen.Search -> { loadTrendingSearches(); search(mutable.value.searchTerm, retry = true) }
         else -> Unit
     }
 }

@@ -29,6 +29,9 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.state.VodMatchForm
 import org.viptv.app.state.VodMatchRow
 import org.viptv.app.state.VodMatchesState
@@ -45,8 +48,10 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     var openedRow by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
+    val standIn = rememberTvStandIn(retryState(state.error != null, state.loading)) { (if (state.rows.isEmpty()) searchChip else initial).claim() }
     LaunchedEffect(state.loaded) {
         if (!state.loaded || entered) return@LaunchedEffect
+        if (standIn.movedAway) { entered = true; return@LaunchedEffect }
         val target = if (state.rows.isEmpty()) searchChip else initial
         repeat(3) {
             withFrameNanos { }
@@ -78,18 +83,18 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                     contentPadding = PaddingValues(bottom = 72.dp * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    state.error?.let { message ->
+                    if (state.error != null || standIn.waiting) {
                         item(key = "error") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-                                Text(message, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-                                TvAction(Modifier.heightIn(min = 64.dp * scale), scale, activate = retry,
+                                state.error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
+                                TvAction(standIn.watch().heightIn(min = 64.dp * scale), scale, activate = { if (!state.loading) retry() },
                                     contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
-                                    Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                                    Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
-                    if (state.loaded && state.rows.isEmpty() && state.error == null) {
+                    if (state.loaded && !state.loading && state.rows.isEmpty() && state.error == null) {
                         item(key = "empty") {
                             Text(if (state.filtered) "No matching titles. Change the filters or search." else "No unmatched titles.",
                                 Modifier.padding(horizontal = 24.dp * scale), color = Palette.secondary, fontSize = (22 * scale).sp)
@@ -129,7 +134,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                     }
                 }
             }
-            if (searching) TvVodMatchSearchPanel(state.query, { search(it.take(128)) }, scale, finish = { searching = false })
+            if (searching) TvVodMatchSearchPanel(state.query, search, scale, finish = { searching = false })
         }
     }
 }
@@ -190,7 +195,7 @@ private fun TvVodMatchSearchPanel(query: String, queryChange: (String) -> Unit, 
             }
         }
         TvTextField(query, queryChange, scale, Modifier.fillMaxWidth(), placeholder = "Type part of a title",
-            imeAction = ImeAction.Done, submit = finish, focusOnEnter = true, onEscape = finish)
+            imeAction = ImeAction.Done, submit = finish, focusOnEnter = true, onEscape = finish, valueMayLag = true, fieldLimit = VodMatchesSearchField)
     }
 }
 
@@ -207,8 +212,9 @@ private fun TvVodMatchForm(form: VodMatchForm, saving: Boolean, error: String?, 
         Text(listOfNotNull(vodMatchTypeLabel(form.type), form.providerName).joinToString(" · "),
             fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
         Spacer(Modifier.height(6.dp * scale))
-        TvTextField(form.metadataId, { if (!saving) change(it) }, scale, Modifier.width(1060.dp * scale),
-            label = "Metadata ID", placeholder = "tt0111161", enabled = !saving && canManage, requester = field, focusOnEnter = true)
+        TvTextField(form.metadataId, change, scale, Modifier.width(1060.dp * scale),
+            label = "Metadata ID", placeholder = "tt0111161", enabled = !saving && canManage, requester = field, focusOnEnter = true, valueMayLag = true,
+            fieldLimit = VodMatchMetadataField)
         Spacer(Modifier.height(6.dp * scale))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             TvAction(Modifier.widthIn(min = 300.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true,
