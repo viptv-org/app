@@ -27,6 +27,7 @@ import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ContinueWatchingList
+import org.viptv.app.state.ContinueWatchingRead
 import org.viptv.app.state.Screen
 import org.viptv.app.state.backSources
 import kotlin.test.*
@@ -53,7 +54,7 @@ class BackendBannerTvPagesTest {
     private fun stateFor(screen: Screen) = ApplicationState(screen = screen, selectedProfile = PreviewData.profile.id,
         profiles = PreviewData.profiles, home = PreviewData.home, preferences = PreferencesSnapshot(),
         detail = PreviewData.detail, sourceTitle = PreviewData.detail.item, sources = PreviewData.sources, sourceReturnScreen = Screen.Details,
-        continueWatching = ContinueWatchingList(PreviewData.profile.id, PreviewData.home.rows.first().cards, null))
+        continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList(PreviewData.profile.id, PreviewData.home.rows.first().cards, null)))
 
     private inner class TvApp(screen: Screen) : AutoCloseable {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
