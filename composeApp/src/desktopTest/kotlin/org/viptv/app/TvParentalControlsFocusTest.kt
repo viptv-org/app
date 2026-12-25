@@ -158,20 +158,39 @@ class TvParentalControlsFocusTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
 
-    private fun tvSearchState(season: Card, blocked: Boolean, notice: String): ParentTitlesState {
+    private data class TvTitle(val card: Card, val approvable: Boolean = true, val blocked: Boolean = false)
+
+    private fun tvTitlesState(items: List<TvTitle>, blocked: List<BlockedTitle> = emptyList(), notice: String? = null): ParentTitlesState {
         val json = buildJsonObject {
             put("rows", buildJsonArray { add(buildJsonObject {
                 put("id", "addon-7"); put("title", "My addon"); put("provider_id", "stremio"); put("addon_id", 7)
-                put("items", buildJsonArray { add(buildJsonObject {
-                    put("card", Json.encodeToJsonElement(season)); put("approval_supported", true); put("blocked", blocked)
-                }) })
+                put("items", buildJsonArray {
+                    for (item in items) add(buildJsonObject {
+                        put("card", Json.encodeToJsonElement(item.card)); put("approval_supported", item.approvable); put("blocked", item.blocked)
+                    })
+                })
             }) })
             put("complete", true)
         }
         val search = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(ParentTitleSearch.serializer(), json)
         return ParentTitlesState("2", "Child", query = "Season", searched = true, loaded = true, blockedLoaded = true,
-            rows = search.rows, notice = notice,
-            blocked = if (blocked) listOf(BlockedTitle("tt0409591", "series", "Show")) else emptyList())
+            rows = search.rows, notice = notice, blocked = blocked)
+    }
+
+    private fun tvSearchState(season: Card, blocked: Boolean, notice: String): ParentTitlesState =
+        tvTitlesState(listOf(TvTitle(season, blocked = blocked)),
+            if (blocked) listOf(BlockedTitle("tt0409591", "series", "Show")) else emptyList(), notice)
+
+    private fun focused(scene: ImageComposeScene): SemanticsNode? =
+        nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+
+    private fun focusNextUntil(scene: ImageComposeScene, focusManager: FocusManager?, what: String, condition: () -> Boolean) {
+        repeat(30) {
+            if (condition()) return
+            focusManager?.moveFocus(FocusDirection.Next)
+            frames(scene, 6)
+        }
+        assertTrue(condition(), "focus reaches $what, now ${focused(scene)?.let(::text)}")
     }
 
     @Test fun tvBlockedSeasonRowKeepsFocusWhenItsShowIsUnblocked() {
@@ -214,6 +233,131 @@ class TvParentalControlsFocusTest {
             assertFocus(scene, "Approve title")
             assertTrue(nodes(scene).any { text(it) == "Blocked with its show" && !it.config.contains(SemanticsActions.OnClick) })
             assertFalse(nodes(scene).any { text(it) == "Block title" })
+        } finally { scene.close() }
+    }
+
+    @Test fun tvBlockedShowKeepsFocusWhileTheSeasonsTurnBlockedLater() {
+        val season1 = Card(MediaIdentity("kitsu:11", "series", emptyList()), provider_id = "addon:7", title = "Season 1", badges = emptyList())
+        val season2 = Card(MediaIdentity("kitsu:12", "series", emptyList()), provider_id = "addon:7", title = "Season 2", badges = emptyList())
+        val show = Card(MediaIdentity("tt0409591", "series", emptyList()), provider_id = "addon:7", title = "Show", badges = emptyList())
+        var state by mutableStateOf(tvTitlesState(listOf(TvTitle(season1), TvTitle(season2), TvTitle(show))))
+        val first = FocusRequester()
+        var focusManager: FocusManager? = null
+        var blocked: Card? = null
+        val scene = Surfaces.tv.scene(deterministicImages, heightDp = 1400) {
+            Surfaces.tv.Themed {
+                ParentTitlesSettings(state = state, busy = false, error = null, back = {}, search = {}, refresh = {},
+                    approve = { _, _ -> }, revoke = {}, block = { card ->
+                        blocked = card
+                        state = tvTitlesState(listOf(TvTitle(season1), TvTitle(season2), TvTitle(show, blocked = true)),
+                            listOf(BlockedTitle(show.identity.id, "series", "Show")))
+                    }, unblock = {}, refreshBlocked = {}, first = first, television = true)
+                focusManager = LocalFocusManager.current
+            }
+        }
+        try {
+            frames(scene, 0)
+            val showApproveTop = nodes(scene).filter { text(it) == "Approve title" }.maxOf { it.boundsInRoot.top }
+            var lastTop = -1f
+            repeat(3) { index ->
+                focusNextUntil(scene, focusManager, "Block title ${index + 1}") {
+                    val node = focused(scene)
+                    node != null && text(node) == "Block title" && node.boundsInRoot.top > lastTop + 1f
+                }
+                lastTop = focused(scene)!!.boundsInRoot.top
+            }
+            assertEquals(nodes(scene).filter { text(it) == "Block title" }.maxOf { it.boundsInRoot.top }, lastTop, 1f)
+            activate(scene, focusManager) { nodes(scene).any { text(it) == "Block this title?" } }
+            pressDown(scene, focusManager)
+            assertFocus(scene, "Block")
+            activate(scene, focusManager) { blocked != null }
+            frames(scene, 20)
+            assertEquals(show, blocked)
+            val afterBlock = assertNotNull(focused(scene), "focus remains after the show is blocked")
+            assertEquals("Approve title", text(afterBlock), "focus lands on the show row's Approve title")
+            assertEquals(showApproveTop, afterBlock.boundsInRoot.top, 2f, "the show row keeps the focus")
+            state = tvTitlesState(listOf(TvTitle(season1, blocked = true), TvTitle(season2, blocked = true), TvTitle(show, blocked = true)),
+                listOf(BlockedTitle(show.identity.id, "series", "Show")))
+            frames(scene, 20)
+            val afterSeasons = assertNotNull(focused(scene), "focus remains after the seasons answer blocked")
+            assertEquals("Approve title", text(afterSeasons))
+            assertEquals(showApproveTop, afterSeasons.boundsInRoot.top, 2f, "the seasons answering later do not pull the remote away")
+        } finally { scene.close() }
+    }
+
+    @Test fun tvBlockingARowWithADisabledApproveMovesFocusToAControl() {
+        val first = Card(MediaIdentity("movie:1", "movie", emptyList()), provider_id = "addon:7", title = "First", badges = emptyList())
+        val next = Card(MediaIdentity("movie:2", "movie", emptyList()), provider_id = "addon:7", title = "Next", badges = emptyList())
+        var state by mutableStateOf(tvTitlesState(listOf(TvTitle(first, approvable = false), TvTitle(next))))
+        val initial = FocusRequester()
+        var focusManager: FocusManager? = null
+        var blocked: Card? = null
+        val scene = Surfaces.tv.scene(deterministicImages, heightDp = 1400) {
+            Surfaces.tv.Themed {
+                ParentTitlesSettings(state = state, busy = false, error = null, back = {}, search = {}, refresh = {},
+                    approve = { _, _ -> }, revoke = {}, block = { card ->
+                        blocked = card
+                        state = tvTitlesState(listOf(TvTitle(first, approvable = false, blocked = true), TvTitle(next)),
+                            listOf(BlockedTitle(first.identity.id, "movie", "First")))
+                    }, unblock = {}, refreshBlocked = {}, first = initial, television = true)
+                focusManager = LocalFocusManager.current
+            }
+        }
+        try {
+            frames(scene, 0)
+            val firstBlockTop = nodes(scene).filter { text(it) == "Block title" }.minOf { it.boundsInRoot.top }
+            focusNextUntil(scene, focusManager, "the first row's Block title") {
+                val node = focused(scene)
+                node != null && text(node) == "Block title" && kotlin.math.abs(node.boundsInRoot.top - firstBlockTop) < 1f
+            }
+            activate(scene, focusManager) { nodes(scene).any { text(it) == "Block this title?" } }
+            pressDown(scene, focusManager)
+            activate(scene, focusManager) { blocked != null }
+            frames(scene, 20)
+            val after = assertNotNull(focused(scene), "focus lands on a control when Approve is disabled")
+            assertTrue(after.config.contains(SemanticsActions.OnClick), "the focus is on a control")
+            assertFalse(after.config.contains(SemanticsProperties.Disabled), "the control is enabled")
+        } finally { scene.close() }
+    }
+
+    @Test fun tvMovedFocusBeforeTheAnswerStaysOnTheOtherRow() {
+        val target = Card(MediaIdentity("movie:1", "movie", emptyList()), provider_id = "addon:7", title = "Target", badges = emptyList())
+        val other = Card(MediaIdentity("movie:2", "movie", emptyList()), provider_id = "addon:7", title = "Other", badges = emptyList())
+        var state by mutableStateOf(tvTitlesState(listOf(TvTitle(target), TvTitle(other))))
+        val initial = FocusRequester()
+        var focusManager: FocusManager? = null
+        var blocked: Card? = null
+        val scene = Surfaces.tv.scene(deterministicImages, heightDp = 1400) {
+            Surfaces.tv.Themed {
+                ParentTitlesSettings(state = state, busy = false, error = null, back = {}, search = {}, refresh = {},
+                    approve = { _, _ -> }, revoke = {}, block = { card -> blocked = card },
+                    unblock = {}, refreshBlocked = {}, first = initial, television = true)
+                focusManager = LocalFocusManager.current
+            }
+        }
+        try {
+            frames(scene, 0)
+            val targetBlockTop = nodes(scene).filter { text(it) == "Block title" }.minOf { it.boundsInRoot.top }
+            focusNextUntil(scene, focusManager, "the target row's Block title") {
+                val node = focused(scene)
+                node != null && text(node) == "Block title" && kotlin.math.abs(node.boundsInRoot.top - targetBlockTop) < 1f
+            }
+            activate(scene, focusManager) { nodes(scene).any { text(it) == "Block this title?" } }
+            pressDown(scene, focusManager)
+            activate(scene, focusManager) { blocked != null }
+            frames(scene, 20)
+            assertEquals(target, blocked)
+            focusNextUntil(scene, focusManager, "the other row's Block title") {
+                val node = focused(scene)
+                node != null && text(node) == "Block title" && node.boundsInRoot.top > targetBlockTop + 1f
+            }
+            val otherTop = focused(scene)!!.boundsInRoot.top
+            state = tvTitlesState(listOf(TvTitle(target, blocked = true), TvTitle(other)),
+                listOf(BlockedTitle(target.identity.id, "movie", "Target")))
+            frames(scene, 20)
+            val after = assertNotNull(focused(scene), "focus stays on the other row")
+            assertEquals("Block title", text(after))
+            assertEquals(otherTop, after.boundsInRoot.top, 2f, "the answer does not pull focus back to the blocked row")
         } finally { scene.close() }
     }
 }

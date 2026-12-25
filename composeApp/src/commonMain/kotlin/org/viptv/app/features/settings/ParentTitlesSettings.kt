@@ -19,11 +19,70 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.features.settings.TvConfirmDialog
+
+private const val SearchFocusKey = "\u0000search"
+private const val OtherFocusKey = "\u0000other"
 
 private data class TitleChoice(val kind: String, val id: String, val title: String, val action: String,
     val row: String? = null, val saved: ApprovedTitle? = null, val blocked: BlockedTitle? = null,
-    val candidate: org.viptv.engine.wire.Card? = null)
+    val candidate: org.viptv.engine.wire.Card? = null, val focusKey: String? = null)
+
+private data class ParentTitlesRestore(val key: String, val serial: Int)
+
+private class ParentTitlesRowTargets {
+    var approve: FocusRequester? = null
+    var block: FocusRequester? = null
+    var approveEnabled = false
+    var blockEnabled = false
+}
+
+private class ParentTitlesFocusState {
+    val targets = mutableMapOf<String, ParentTitlesRowTargets>()
+    val search = FocusRequester()
+    var focusedKey: String? = null
+    var pendingBlockKey: String? = null
+    var restore by mutableStateOf<ParentTitlesRestore?>(null)
+    private var serial = 0
+
+    fun changed(key: String, focused: Boolean) {
+        if (focused) focusedKey = key else if (focusedKey == key) focusedKey = null
+    }
+
+    fun requestRestore(key: String) {
+        restore = ParentTitlesRestore(key, ++serial)
+    }
+
+    fun clearRestore(request: ParentTitlesRestore) {
+        if (restore == request) restore = null
+    }
+}
+
+private fun rowFocusKey(row: ParentTitleRow, card: org.viptv.engine.wire.Card) =
+    "${row.id}\u0000${cardLookupKey(card)}"
+
+private suspend fun focusNearestControl(key: String, focus: ParentTitlesFocusState, rowKeys: List<String>) {
+    val index = rowKeys.indexOf(key)
+    val after = if (index >= 0) rowKeys.drop(index + 1) else emptyList()
+    val before = if (index > 0) rowKeys.take(index).reversed() else emptyList()
+    repeat(5) { attempt ->
+        if (attempt > 0) withFrameNanos { }
+        val candidates = buildList {
+            if (index >= 0) focus.targets[key]?.let { target -> if (target.approveEnabled) target.approve?.let(::add) }
+            for (rowKey in after) focus.targets[rowKey]?.let { target ->
+                if (target.approveEnabled) target.approve?.let(::add)
+                if (target.blockEnabled) target.block?.let(::add)
+            }
+            for (rowKey in before) focus.targets[rowKey]?.let { target ->
+                if (target.blockEnabled) target.block?.let(::add)
+                if (target.approveEnabled) target.approve?.let(::add)
+            }
+            add(focus.search)
+        }
+        if (candidates.any { it.requestPlacedFocus() }) return
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -35,13 +94,35 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
     val blocks = block != null && unblock != null && refreshBlocked != null
     var query by remember(state.profile) { mutableStateOf(state.query) }
     var choice by remember(state.profile) { mutableStateOf<TitleChoice?>(null) }
+    val pageFocus = remember(state.profile) { ParentTitlesFocusState() }
+    val rowKeys = state.rows.flatMap { row -> row.items.map { rowFocusKey(row, it.card) } }
+    val restore = pageFocus.restore
+    LaunchedEffect(choice) {
+        val selected = choice
+        if (selected?.action == "block") pageFocus.pendingBlockKey = selected.focusKey
+    }
+    LaunchedEffect(busy) {
+        val pending = pageFocus.pendingBlockKey ?: return@LaunchedEffect
+        if (!busy && choice == null && pageFocus.targets[pending]?.blockEnabled == true) pageFocus.pendingBlockKey = null
+    }
+    LaunchedEffect(restore, busy, rowKeys) {
+        if (restore == null || busy) return@LaunchedEffect
+        val focused = pageFocus.focusedKey
+        if (focused != null && focused != restore.key) {
+            pageFocus.clearRestore(restore)
+            return@LaunchedEffect
+        }
+        pageFocus.clearRestore(restore)
+        focusNearestControl(restore.key, pageFocus, rowKeys)
+    }
     if (first != null) LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val compact = maxWidth < 640.dp
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!compact) TextButton(back, modifier = if (first != null) Modifier.focusRequester(first) else Modifier) { Text(backLabel) }
+                if (!compact) TextButton(back, modifier = (if (first != null) Modifier.focusRequester(first) else Modifier)
+                    .onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) }) { Text(backLabel) }
                 Text(if (blocks) "Approved and blocked titles" else "Approved titles", style = MaterialTheme.typography.headlineMedium)
                 Text("For ${state.profileName}", style = MaterialTheme.typography.titleMedium)
                 Text(if (blocks) "Allow individual titles beyond this profile’s age limit, or block titles entirely. Adult titles cannot be approved. Search uses the integrations enabled for this profile."
@@ -49,8 +130,10 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = Palette.danger) }
                 state.notice?.let { Text(it, color = Palette.secondary) }
-                AppTextField(query, { query = it.take(200) }, label = "Search titles", enabled = !busy, modifier = Modifier.fillMaxWidth())
-                Button({ search(query) }, enabled = !busy && query.isNotBlank()) { Text("Search titles") }
+                AppTextField(query, { query = it.take(200) }, label = "Search titles", enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().focusRequester(pageFocus.search).onFocusChanged { pageFocus.changed(SearchFocusKey, it.isFocused) })
+                Button({ search(query) }, modifier = Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) },
+                    enabled = !busy && query.isNotBlank()) { Text("Search titles") }
             }
         }
         if (state.searched && state.rows.isEmpty()) item { Text("No searchable integrations are available for this profile.", color = Palette.secondary) }
@@ -64,7 +147,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
             }
             items(row.items) { item ->
                 val card = item.card
-                val cardKey = cardLookupKey(card)
+                val itemKey = rowFocusKey(row, card)
                 val approved = state.isApproved(item)
                 val savedBlocked = state.isSavedBlocked(item)
                 val blocked = savedBlocked || item.blocked
@@ -73,32 +156,48 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
                     blocked -> "Blocked"
                     else -> "Block title"
                 }
-                val approveFocus = remember(cardKey) { FocusRequester() }
-                var blockHadFocus by remember(cardKey) { mutableStateOf(false) }
-                var restoreApprove by remember(cardKey) { mutableStateOf(false) }
-                LaunchedEffect(blocked, restoreApprove) {
-                    if (blocked && restoreApprove) {
-                        restoreApprove = false
-                        withFrameNanos { }
-                        runCatching { approveFocus.requestFocus() }
+                val approveFocus = remember(itemKey) { FocusRequester() }
+                val blockFocus = remember(itemKey) { FocusRequester() }
+                val target = remember(itemKey) { ParentTitlesRowTargets() }
+                val approveEnabled = !busy && item.approval_supported && !approved
+                val blockEnabled = !busy && !blocked
+                SideEffect {
+                    target.approve = approveFocus
+                    target.block = blockFocus
+                    target.approveEnabled = approveEnabled
+                    target.blockEnabled = blockEnabled
+                    pageFocus.targets[itemKey] = target
+                }
+                DisposableEffect(itemKey) {
+                    onDispose { if (pageFocus.targets[itemKey] === target) pageFocus.targets.remove(itemKey) }
+                }
+                var wasBlocked by remember(itemKey) { mutableStateOf(blocked) }
+                val focusedAtBlock = pageFocus.focusedKey == itemKey
+                LaunchedEffect(blocked) {
+                    if (blocked && !wasBlocked) {
+                        val focused = pageFocus.focusedKey
+                        val focusedNow = focusedAtBlock || focused == itemKey
+                        val movedOn = focused != null && focused != itemKey
+                        val pending = pageFocus.pendingBlockKey == itemKey
+                        if (pending) pageFocus.pendingBlockKey = null
+                        if (!(pending && movedOn) && (pending || focusedNow)) pageFocus.requestRestore(itemKey)
                     }
+                    wasBlocked = blocked
                 }
                 ParentTitleRowCard(card.title, card.identity.kind, item.message?.let { ServerMessages.human(it, ServerMessages.PARENT_TITLE) }) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    FlowRow(Modifier.onFocusChanged { pageFocus.changed(itemKey, it.hasFocus) },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "approve",
                             row.id, candidate = card) },
-                            modifier = Modifier.focusRequester(approveFocus).onFocusChanged { if (it.isFocused) blockHadFocus = false },
-                            enabled = !busy && item.approval_supported && !approved) { Text(if (approved) "Approved" else "Approve title") }
+                            modifier = Modifier.focusRequester(approveFocus),
+                            enabled = approveEnabled) { Text(if (approved) "Approved" else "Approve title") }
                         if (blocks && (card.identity.kind == "movie" || card.identity.kind == "series")) {
                             if (blocked) Text(blockLabel, color = Palette.secondary)
-                            else {
-                                DisposableEffect(cardKey) { onDispose { if (blockHadFocus) restoreApprove = true } }
-                                TextButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "block",
-                                    row.id, candidate = card) },
-                                    modifier = Modifier.onFocusChanged { if (it.isFocused) blockHadFocus = true },
-                                    enabled = !busy) { Text(blockLabel) }
-                            }
+                            else TextButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "block",
+                                row.id, candidate = card, focusKey = itemKey) },
+                                modifier = Modifier.focusRequester(blockFocus),
+                                enabled = blockEnabled) { Text(blockLabel) }
                         }
                     }
                 }
@@ -115,6 +214,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         items(state.approved) { title ->
             ParentTitleRowCard(title.name ?: title.id, title.type, null) {
                 TextButton({ choice = TitleChoice(title.type, title.id, title.name ?: title.id, "revoke", saved = title) },
+                    modifier = Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) },
                     enabled = !busy) { Text("Remove approval", color = Palette.danger) }
             }
         }
@@ -133,6 +233,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
             items(state.blocked) { title ->
                 ParentTitleRowCard(title.name ?: title.id, title.type, null) {
                     TextButton({ choice = TitleChoice(title.type, title.id, title.name ?: title.id, "unblock", blocked = title) },
+                        modifier = Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) },
                         enabled = !busy) { Text("Unblock title") }
                 }
             }
@@ -162,21 +263,22 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         val run = {
             if (!busy) {
                 when (selected.action) {
-                    "approve" -> approve(requireNotNull(selected.row), requireNotNull(selected.candidate))
-                    "block" -> requireNotNull(block).invoke(requireNotNull(selected.candidate))
-                    "unblock" -> requireNotNull(unblock).invoke(requireNotNull(selected.blocked))
-                    else -> revoke(requireNotNull(selected.saved))
+                    "approve" -> { pageFocus.pendingBlockKey = null; approve(requireNotNull(selected.row), requireNotNull(selected.candidate)) }
+                    "block" -> { pageFocus.pendingBlockKey = selected.focusKey; requireNotNull(block).invoke(requireNotNull(selected.candidate)) }
+                    "unblock" -> { pageFocus.pendingBlockKey = null; requireNotNull(unblock).invoke(requireNotNull(selected.blocked)) }
+                    else -> { pageFocus.pendingBlockKey = null; revoke(requireNotNull(selected.saved)) }
                 }
                 choice = null
             }
         }
+        val dismiss = { if (!busy) { choice = null; pageFocus.pendingBlockKey = null } }
         if (television) TvConfirmDialog(scale, title, body, confirm = action, danger = selected.action != "approve",
-            busy = busy, onConfirm = run, onDismiss = { choice = null })
-        else InputAlertDialog(onDismissRequest = { if (!busy) choice = null },
+            busy = busy, onConfirm = run, onDismiss = dismiss)
+        else InputAlertDialog(onDismissRequest = dismiss,
             title = { Text(title) },
             text = { Text(body) },
             confirmButton = { TextButton(run, enabled = !busy) { Text(action) } },
-            dismissButton = { TextButton({ choice = null }, enabled = !busy) { Text("Cancel") } })
+            dismissButton = { TextButton(dismiss, enabled = !busy) { Text("Cancel") } })
     }
 }
 
