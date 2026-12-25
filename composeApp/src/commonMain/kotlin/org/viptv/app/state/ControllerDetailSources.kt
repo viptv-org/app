@@ -40,7 +40,7 @@ fun ApplicationController.previewDetailSources(card: Card) {
         state.sources.isNotEmpty() && state.sourceTitle != null &&
         detailSourcePreviewKey(state.sourceTitle, profile) == key) {
         cancelDetailSourcePreview()
-        sourcePreviewSession = DetailSourcePreviewSession(key, target)
+        sourcePreviewSession = DetailSourcePreviewSession(key, target, freshness.time)
         updateState {
             it.copy(detailSourcePreview = DetailSourcePreview(
                 rows = state.sources, groups = state.sourceGroups, producers = state.sourceProducers,
@@ -49,7 +49,7 @@ fun ApplicationController.previewDetailSources(card: Card) {
         return
     }
     cancelDetailSourcePreview()
-    val session = DetailSourcePreviewSession(key, target)
+    val session = DetailSourcePreviewSession(key, target, freshness.time)
     sourcePreviewSession = session
     updateState { it.copy(detailSourcePreview = DetailSourcePreview()) }
     session.job = scope.launch {

@@ -158,6 +158,22 @@ class CastPlaybackRoutingTest {
         }
     }
 
+    @Test fun theTvsAnswerIsRecognisedAsThisServersOwnSession() = runBlocking<Unit> {
+        castOnce(defaultReceiver = false) { controller, sender ->
+            val data = sender.loads.single().customData
+            fun answer(server: JsonElement) = assertNotNull(castMessage(buildJsonObject {
+                put("type", "state"); put("state", "playing"); put("playback_id", "started-elsewhere"); put("title", "Harbour Lights")
+                put("profile_id", data.getValue("profile").jsonObject.getValue("id")); put("profile_name", "Emma"); put("server", server)
+            }.toString()))
+            sender.events.emit(answer(data.getValue("server")))
+            sender.events.emit(CastEvent.Status(positionMillis = 5_000, durationMillis = null, playing = null, volume = null, muted = null))
+            until("the TV's status") { controller.cast.state.value.session?.positionMillis == 5_000L }
+            assertEquals(CastPhase.Preparing, controller.cast.state.value.session?.phase)
+            sender.events.emit(answer(buildJsonObject { put("address", "other.example"); put("id", "other") }))
+            until("the other server's session") { controller.cast.state.value.session?.phase == CastPhase.OtherProfile("Emma", "Harbour Lights") }
+        }
+    }
+
     private fun assertLoaded(sender: Sender, token: String) {
         val data = sender.loads.single().customData
         assertEquals(token, data["cast_token"]?.jsonPrimitive?.content)
