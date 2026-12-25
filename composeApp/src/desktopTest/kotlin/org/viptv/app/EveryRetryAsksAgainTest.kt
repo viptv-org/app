@@ -90,6 +90,7 @@ class EveryRetryAsksAgainTest {
         settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
         settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"),
         settings("Gateways", on = layouts - Surfaces.tv), settings("Playback gateways", on = listOf(Surfaces.tv)),
+        settings("Source integrations"),
         settings("VOD matches"), settings("Account", fails = { it.startsWith("GET /api/auth/me?") }),
         settings("Account", on = layouts - Surfaces.tv, name = "Two-factor", fails = { it.startsWith("GET /api/auth/totp?") }))
 }
