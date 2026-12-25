@@ -118,8 +118,8 @@ fun ApplicationController.searchFilters(filters: Set<String>) = updateState { it
 
 fun ApplicationController.retrySearch() {
     val state = mutable.value
-    if (state.error != null || state.searchRows.any(SearchResultRow::offersRetry)) pageReads.remove(SEARCH_READ)
-    askOnce(SEARCH_READ) { search(state.searchTerm, retry = true); job }
+    val failed = state.error != null || state.searchRows.any(SearchResultRow::offersRetry)
+    if (failed || !reading(Screen.Search)) search(state.searchTerm, retry = true)
 }
 
 fun ApplicationController.submitSearch() {
@@ -190,8 +190,7 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
         if (term.isBlank()) asked.withoutSearchResults() else asked
     }
     rememberNavigation()
-    run(pending = { state -> if (retry) state.askingFailedGroupsAgain() else state }) { readSearch(term) }
-    job?.let { pageReads[SEARCH_READ] = PageRead(connection, mutable.value.selectedProfile, it) }
+    readList(Screen.Search, pending = { state -> if (retry) state.askingFailedGroupsAgain() else state }) { readSearch(term) }
 }
 
 internal fun ApplicationState.withoutSearchResults(): ApplicationState = copy(results = emptyList(), searchRows = emptyList(), searchFor = null)
@@ -262,8 +261,6 @@ private suspend fun ApplicationController.searchLocal(device: LocalConnection, p
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else device.search(profile, term).cards
     if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty(), searchFor = term) }
 }
-
-internal const val SEARCH_READ = "Search"
 
 private const val SEARCH_TIMEOUT_MESSAGE = "Your server took too long to answer this search. Try again."
 

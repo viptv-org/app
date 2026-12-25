@@ -45,7 +45,7 @@ internal fun ApplicationState.browseFailed(): Boolean = error != null && browseC
 private fun DiscoveryControls.lists(query: BrowseQuery) = discovery.availability == "Available" && missingRequired(query).isEmpty()
 
 internal fun ApplicationController.readBrowse(query: BrowseQuery, pending: (ApplicationState) -> ApplicationState = { it.awaitingBrowse() }) =
-    run(pending = { pending(it).copy(browseAsked = it.screen to query.firstPage()) }) { loadBrowse(query.firstPage()) }
+    readList(mutable.value.screen, pending = { pending(it).copy(browseAsked = it.screen to query.firstPage()) }) { loadBrowse(query.firstPage()) }
 
 fun ApplicationController.browseMore() {
     if (mutable.value.busy) return
