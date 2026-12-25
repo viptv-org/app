@@ -8,6 +8,10 @@ import org.viptv.app.connection.titleNeedsSearch
 
 internal fun ApplicationController.runPage(operation: suspend () -> Unit) {
     run(operation = operation)
+    endWithPage()
+}
+
+internal fun ApplicationController.endWithPage() {
     val request = job
     pageRequestJob = request
     request?.invokeOnCompletion { if (pageRequestJob === request) pageRequestJob = null }
