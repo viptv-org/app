@@ -9,6 +9,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import org.viptv.app.connection.*
+import org.viptv.app.features.calendar.CalendarEntry
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.*
 import org.viptv.engine.wire.Availability
@@ -34,8 +35,10 @@ class InstantNavigationTest {
 
     private fun signedIn(screen: Screen) = ApplicationState(screen = screen, selectedProfile = PreviewData.profile.id,
         profiles = PreviewData.profiles, home = PreviewData.home, browseQuery = BrowseQuery("movie"), browseCards = PreviewData.posters,
-        browseFor = Screen.Movies, livePage = livePage, libraryPage = PreviewData.longLibrary,
-        libraryQuery = PreviewData.longLibrary.query)
+        livePage = livePage, libraryPage = PreviewData.longLibrary,
+        libraryQuery = PreviewData.longLibrary.query,
+        calendarEntries = PreviewData.posters.map { CalendarEntry(it.identity.id, "2026-10-14", "20:40", it) })
+        .answering(Screen.Movies).answering(Screen.Live).answering(Screen.Library).answering(Screen.Calendar)
 
     private fun CoroutineScope.controller(state: ApplicationState, handler: suspend (String) -> String?): Pair<ApplicationController, CoroutineScope> {
         val owned = CoroutineScope(coroutineContext + SupervisorJob())
@@ -61,6 +64,9 @@ class InstantNavigationTest {
             Triple("a Live source", Screen.Live, { it.selectLiveConnection(null) }),
             Triple("a Live search", Screen.Live, { it.searchLive("wnbc") }),
             Triple("a My List sort", Screen.Library, { it.libraryQuery(PreviewData.longLibrary.query.copy(sort = "title")) }),
+            Triple("a Calendar type", Screen.Calendar, { it.calendarCategory("movie") }),
+            Triple("a Calendar week", Screen.Calendar, { it.calendarWeek(1) }),
+            Triple("a Calendar month", Screen.Calendar, { it.calendarMonth(1) }),
         )
         for ((name, start, go) in steps) {
             val (controller, owned) = controller(signedIn(start)) { hang() }
@@ -71,6 +77,7 @@ class InstantNavigationTest {
                 when (start) {
                     Screen.Movies -> assertTrue(now.browseCards.isEmpty(), "$name: the previous posters are gone before the request runs")
                     Screen.Live -> assertTrue(now.livePage?.channels.orEmpty().isEmpty(), "$name: the previous channels are gone before the request runs")
+                    Screen.Calendar -> assertTrue(now.calendarEntries.isEmpty(), "$name: the previous releases are gone before the request runs")
                     else -> assertTrue(now.libraryPage?.cards.orEmpty().isEmpty(), "$name: the previous titles are gone before the request runs")
                 }
             } finally { owned.cancel() }

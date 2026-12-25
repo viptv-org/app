@@ -67,8 +67,9 @@ class NavigationSkeletonUiTest {
 
     private fun stateFrom(step: Step) = step.prepare(ApplicationState(screen = step.from, selectedProfile = PreviewData.profile.id,
         profiles = PreviewData.profiles, home = PreviewData.home, preferences = PreferencesSnapshot(),
-        browseQuery = BrowseQuery("movie"), browseCards = PreviewData.posters, browseFor = Screen.Movies,
-        livePage = livePage, libraryPage = PreviewData.longLibrary, libraryQuery = PreviewData.longLibrary.query))
+        browseQuery = BrowseQuery("movie"), browseCards = PreviewData.posters,
+        livePage = livePage, libraryPage = PreviewData.longLibrary, libraryQuery = PreviewData.longLibrary.query)
+        .answering(Screen.Movies).answering(Screen.Live).answering(Screen.Library))
 
     private fun ImageComposeScene.labels() = semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.flatMap { node ->
         node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
