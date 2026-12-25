@@ -95,7 +95,7 @@ class SkipTimeSourcesUiTest {
     }
 
     private fun scene(layout: Layout, content: @Composable () -> Unit): Scene {
-        val scene = ImageComposeScene(layout.width, layout.height, Density(1f, layout.fontScale)) {
+        val scene = uiScene(layout.width, layout.height, Density(1f, layout.fontScale)) {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {
                 ViptvTheme(television = layout.television, pointer = layout.desktop) { content() }
             }
