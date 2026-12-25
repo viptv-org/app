@@ -1,5 +1,6 @@
 package org.viptv.app.features.downloads
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.CardPicture
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -195,7 +196,7 @@ private fun largestGroupIndex(sections: List<DownloadSection>, before: Int): Int
 @Composable
 private fun ConfirmDelete(title: String, body: String, delete: () -> Unit, close: () -> Unit) {
     InputAlertDialog(onDismissRequest = close, containerColor = Palette.surface, title = { Text(title) }, text = { Text(body) },
-        confirmButton = { TextButton({ close(); delete() }) { Text("Delete", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Delete", onClick = { close(); delete() }) },
         dismissButton = { TextButton(close) { Text("Cancel") } })
 }
 
