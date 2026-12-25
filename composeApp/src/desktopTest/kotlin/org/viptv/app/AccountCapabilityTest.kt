@@ -73,9 +73,13 @@ class AccountCapabilityTest {
         fun render(times: Int = 12) = repeat(times) { scene.render(frame++ * 16_666_667L).close() }
 
         fun waitFor(condition: () -> Boolean) {
-            frame = scene.renderUntil(from = frame, what = "the account page (requests ${server.paths.joinToString()}; " +
-                "identity=${controller.state.value.accountIdentity}, loaded=${controller.state.value.addonsLoaded}, " +
-                "busy=${controller.state.value.busy}, addons=${controller.state.value.addons.map { it.name }})", condition = condition)
+            while (true) {
+                frame = scene.renderUntil(from = frame, what = "the account page (requests ${server.paths.joinToString()}; " +
+                    "identity=${controller.state.value.accountIdentity}, loaded=${controller.state.value.addonsLoaded}, " +
+                    "busy=${controller.state.value.busy}, addons=${controller.state.value.addons.map { it.name }})", condition = condition)
+                render(1)
+                if (condition()) return
+            }
         }
 
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
