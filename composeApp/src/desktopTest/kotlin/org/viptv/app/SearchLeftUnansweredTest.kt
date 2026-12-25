@@ -12,6 +12,7 @@ import org.viptv.app.state.Screen
 import org.viptv.app.state.chooseSource
 import org.viptv.app.state.closePlayer
 import org.viptv.app.state.navigate
+import org.viptv.app.state.navigateBack
 import org.viptv.app.state.navigateForward
 import org.viptv.app.state.retryHome
 import org.viptv.app.state.search
@@ -234,6 +235,31 @@ class SearchLeftUnansweredTest {
             until("the titles") { !state.busy && shows("Harbor Lights") }
             ended("after the answer")
         }
+    }
+
+    @Test fun backToAnOlderSearchShowsItsOwnTitles() = listOf(Surfaces.tv, Surfaces.phone).forEach { surface ->
+        RetryApp(surface, images, density = 1f).use { app -> with(app) {
+            frames(10)
+            controller.navigate(Screen.Search)
+            controller.search("harbor")
+            until("the first search") { !state.busy && shows(server.title("movie")) }
+            controller.navigate(Screen.Calendar)
+            clock.settle()
+            frames(10)
+            server.search = listOf(server.found("addon:7", "series"))
+            controller.navigate(Screen.Search)
+            controller.search("orbit")
+            until("the second search") { !state.busy && shows(server.title("series")) }
+            server.search = listOf(server.found("addon:7", "movie"))
+            repeat(2) {
+                controller.navigateBack()
+                clock.settle()
+                frames(10)
+            }
+            waitAWhile()
+            assertEquals(Screen.Search to "harbor", state.screen to state.searchTerm, "on $surface")
+            assertTrue(shows(server.title("movie")) && !shows(server.title("series")), "on $surface the page shows ${labels().take(40)}")
+        } }
     }
 
     @Test fun aSearchThatIsStillRunningIsNotSentAgain() = every(listOf(first), listOf(aTitle)) { kind, _ ->
