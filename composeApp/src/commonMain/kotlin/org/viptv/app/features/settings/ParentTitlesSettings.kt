@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ServerMessages
@@ -62,23 +64,42 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
             }
             items(row.items) { item ->
                 val card = item.card
+                val cardKey = cardLookupKey(card)
                 val approved = state.isApproved(item)
                 val savedBlocked = state.isSavedBlocked(item)
                 val blocked = savedBlocked || item.blocked
                 val blockLabel = when {
-                    savedBlocked -> "Blocked"
-                    item.blocked && card.identity.isAnimeSeason() -> "Blocked with its show"
-                    item.blocked -> "Blocked with another entry"
+                    item.blocked && !savedBlocked && card.identity.isAnimeSeason() -> "Blocked with its show"
+                    blocked -> "Blocked"
                     else -> "Block title"
                 }
+                val approveFocus = remember(cardKey) { FocusRequester() }
+                var blockHadFocus by remember(cardKey) { mutableStateOf(false) }
+                var restoreApprove by remember(cardKey) { mutableStateOf(false) }
+                LaunchedEffect(blocked, restoreApprove) {
+                    if (blocked && restoreApprove) {
+                        restoreApprove = false
+                        withFrameNanos { }
+                        runCatching { approveFocus.requestFocus() }
+                    }
+                }
                 ParentTitleRowCard(card.title, card.identity.kind, item.message?.let { ServerMessages.human(it, ServerMessages.PARENT_TITLE) }) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "approve",
                             row.id, candidate = card) },
+                            modifier = Modifier.focusRequester(approveFocus).onFocusChanged { if (it.isFocused) blockHadFocus = false },
                             enabled = !busy && item.approval_supported && !approved) { Text(if (approved) "Approved" else "Approve title") }
-                        if (blocks && (card.identity.kind == "movie" || card.identity.kind == "series"))
-                            TextButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "block",
-                                row.id, candidate = card) }, enabled = !busy && !blocked) { Text(blockLabel) }
+                        if (blocks && (card.identity.kind == "movie" || card.identity.kind == "series")) {
+                            if (blocked) Text(blockLabel, color = Palette.secondary)
+                            else {
+                                DisposableEffect(cardKey) { onDispose { if (blockHadFocus) restoreApprove = true } }
+                                TextButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "block",
+                                    row.id, candidate = card) },
+                                    modifier = Modifier.onFocusChanged { if (it.isFocused) blockHadFocus = true },
+                                    enabled = !busy) { Text(blockLabel) }
+                            }
+                        }
                     }
                 }
             }

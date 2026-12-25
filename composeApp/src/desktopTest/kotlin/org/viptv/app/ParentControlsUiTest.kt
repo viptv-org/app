@@ -286,10 +286,11 @@ class ParentControlsUiTest {
         try {
             frames(scene, 0)
             val labels = nodes(scene).map(::text)
-            assertTrue(labels.contains("Blocked with another entry"), "$labels")
             assertTrue(labels.contains("Blocked with its show"), "$labels")
             assertTrue(labels.contains("Season is still hidden by another block for Child."), "$labels")
-            assertTrue(labels.contains("Blocked"), "$labels")
+            assertEquals(2, labels.count { it == "Blocked" }, "$labels")
+            assertFalse(labels.contains("Blocked with another entry"), "$labels")
+            assertTrue(nodes(scene).none { text(it) == "Blocked with its show" && it.config.contains(SemanticsActions.OnClick) }, "the label is plain text")
             val offered = nodes(scene).filter { text(it) == "Block title" && it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.Disabled) }
             assertEquals(1, offered.size, "only the older server's row offers Block title: $labels")
             capture(scene, "blocked-search-rows")

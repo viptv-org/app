@@ -202,6 +202,18 @@ class TvParentalControlsFocusTest {
             assertFocus(scene, "Approve title")
             assertTrue(nodes(scene).any { text(it) == "Block title" })
             assertTrue(nodes(scene).any { text(it) == "Season is no longer blocked for Child." })
+            repeat(12) {
+                if (nodes(scene).none { it.config.getOrNull(SemanticsProperties.Focused) == true && text(it) == "Block title" }) {
+                    focusManager?.moveFocus(FocusDirection.Next)
+                    frames(scene, 6)
+                }
+            }
+            assertFocus(scene, "Block title")
+            state = tvSearchState(season, true, "Season is still hidden by another block for Child.")
+            frames(scene, 20)
+            assertFocus(scene, "Approve title")
+            assertTrue(nodes(scene).any { text(it) == "Blocked with its show" && !it.config.contains(SemanticsActions.OnClick) })
+            assertFalse(nodes(scene).any { text(it) == "Block title" })
         } finally { scene.close() }
     }
 }
