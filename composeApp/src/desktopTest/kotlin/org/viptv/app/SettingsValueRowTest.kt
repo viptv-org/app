@@ -102,7 +102,7 @@ class SettingsValueRowTest {
         try {
             render(scene)
             val label = node(scene, "Maturity limit")
-            val result = label.layout()
+            val result = layout(label)
             val content = result.layoutInput.text.text
             assertTrue(!result.overflowsWidth(), "the label stays inside its width")
             assertTrue(result.lineCount > 0, "the label draws")
@@ -125,7 +125,7 @@ class SettingsValueRowTest {
         }
         try {
             render(scene)
-            val result = node(scene, rating).layout()
+            val result = layout(node(scene, rating))
             assertEquals(1, result.lineCount, "a wide row shows the whole value on one line")
             assertTrue(!result.overflowsWidth(), "the value stays inside its width")
             assertTrue(result.size.height >= result.multiParagraph.height - 1f, "the value is not clipped")
