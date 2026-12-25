@@ -184,6 +184,18 @@ class DesktopQuitTest {
         assertEquals(0, response.cancelled)
     }
 
+    @Test fun closingTheWindowStillExitsAfterAnEarlierBackgroundFailure() = runBlocking {
+        val failedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        failedScope.cancel()
+        val exited = CompletableDeferred<Unit>()
+        var hidden = 0
+        val exit = DesktopGracefulExit(ApplicationController(failedScope, Store()), failedScope, 3_000,
+            hide = { hidden++ }, exit = { exited.complete(Unit) })
+        exit.requestClose()
+        withTimeout(WAIT_TIMEOUT) { exited.await() }
+        assertEquals(1, hidden)
+    }
+
     @Test fun aboutAndSettingsHandlersRunTheirActions() {
         val handlers = RecordingHandlers()
         var about = 0

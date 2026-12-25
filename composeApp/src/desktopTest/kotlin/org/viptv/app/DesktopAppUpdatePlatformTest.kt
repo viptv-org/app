@@ -9,9 +9,13 @@ import kotlin.io.path.writeText
 import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.viptv.app.updates.*
 
 class DesktopAppUpdatePlatformTest {
@@ -21,6 +25,21 @@ class DesktopAppUpdatePlatformTest {
     private val host = RecordingHost()
 
     @AfterTest fun clean() { scope.cancel(); temp.toFile().deleteRecursively() }
+
+    private class FeedPlatform(private val base: DesktopAppUpdatePlatform, var feed: String) : AppUpdatePlatform by base {
+        var fetched = 0
+        var installed = 0
+        override suspend fun fetchFeed(url: String): String { fetched++; return feed }
+        override suspend fun download(feed: UpdateFeed, progress: (Long) -> Unit) { progress(feed.size) }
+        override suspend fun hasVerifiedDownload(feed: UpdateFeed) = false
+        override suspend fun install(feed: UpdateFeed, progress: (Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) {
+            installed++
+            result(InstallResult.Success)
+        }
+    }
+
+    private fun platformWith(store: UpdateStateStore, layout: DesktopInstall.LinuxArchive, clock: () -> Long): DesktopAppUpdatePlatform =
+        DesktopAppUpdatePlatform(DesktopBuild(1300, "0.1.1300", null), layout, store, DesktopInstaller { _, _, _, _ -> }, clock = clock)
 
     private fun updates(layout: DesktopInstall.LinuxArchive, code: Long = 1300, feedOverride: String? = null, feedFallback: String? = null,
         system: DesktopSystem = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile())),
@@ -145,6 +164,50 @@ class DesktopAppUpdatePlatformTest {
         assertEquals(SavedReopenRoute(1301, "search?q=x"), second.reopenRoute)
         second.reopenRoute = null
         assertNull(updates(layout).platform.reopenRoute)
+    }
+
+    @Test fun aStateStoreThatCannotBeWrittenDoesNotStopTheUpdaterOrRepeatTheCheck() = runTest {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val store = FailingUpdateStore(temp.resolve("state").toFile())
+        var now = 10L * UPDATE_CHECK_INTERVAL_MILLIS
+        val platform = FeedPlatform(platformWith(store, layout) { now }, feedJson(1300))
+        val updaterScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        backgroundScope.coroutineContext[Job]!!.invokeOnCompletion { updaterScope.cancel() }
+        val updater = AppUpdater(platform, updaterScope) { UpdateFeeds("https://viptv.example/updates/desktop/linux-x64/update.json") }
+        updater.foreground(false)
+        advanceUntilIdle()
+        assertIs<UpdateStatus.UpToDate>(updater.state.value.status)
+        assertEquals(1, platform.fetched)
+        assertEquals(now, updater.state.value.lastCheckMillis)
+        assertNull(platform.lastCheckMillis, "The check time could not be stored")
+        now += 5 * 60_000L
+        updater.foreground(false)
+        advanceUntilIdle()
+        assertEquals(1, platform.fetched, "A check time that could not be stored is still remembered for this run")
+        now += UPDATE_CHECK_INTERVAL_MILLIS
+        updater.foreground(false)
+        advanceUntilIdle()
+        assertEquals(2, platform.fetched)
+    }
+
+    @Test fun aReopenRouteThatCannotBeStoredStillStartsTheInstall() = runTest {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val store = FailingUpdateStore(temp.resolve("state").toFile())
+        val platform = FeedPlatform(platformWith(store, layout) { 10L * UPDATE_CHECK_INTERVAL_MILLIS }, feedJson(1301))
+        val updaterScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        backgroundScope.coroutineContext[Job]!!.invokeOnCompletion { updaterScope.cancel() }
+        val updater = AppUpdater(platform, updaterScope) { UpdateFeeds("https://viptv.example/updates/desktop/linux-x64/update.json") }
+        updater.currentRoute = { "details" }
+        updater.foreground(false)
+        advanceUntilIdle()
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
+        updater.accept()
+        advanceUntilIdle()
+        val installing = assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        assertEquals(1301, installing.feed.versionCode)
+        assertTrue(installing.committed)
+        assertEquals(1, platform.installed)
+        assertNull(platform.reopenRoute)
     }
 
     @Test fun anUpdateTakenThroughTheUpdaterInstallsRelaunchesAndKeepsUserData() = runBlocking {
