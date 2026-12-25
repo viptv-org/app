@@ -48,7 +48,7 @@ class XtreamConnectionsUiTest {
 
     @Test fun editOpensTheSheetWithTheNameAndScopesButNoCredentialFields() {
         val updates = mutableListOf<Triple<Long, String, XtreamScopes>>()
-        val scene = scene(390, 1400) { page(compact = true, update = { id, name, scopes -> updates += Triple(id, name, scopes) }) }
+        val scene = scene(390, 1400) { page(compact = true, update = { id, name, scopes, _ -> updates += Triple(id, name, scopes) }) }
         try {
             frames(scene)
             click(scene, "Edit"); frames(scene, 45)
@@ -65,7 +65,7 @@ class XtreamConnectionsUiTest {
 
     @Test fun addingAConnectionSendsTheTypedLoginWithTheChosenScopes() {
         val created = mutableListOf<List<String>>()
-        val scene = scene(390, 1400) { page(compact = true, create = { name, url, username, password, _ ->
+        val scene = scene(390, 1400) { page(compact = true, create = { name, url, username, password, _, _ ->
             created += listOf(name, url, username, password) }) }
         try {
             frames(scene)
@@ -103,7 +103,7 @@ class XtreamConnectionsUiTest {
 
     @Test fun aWideLayoutReplacesThePasswordInADialogThatNeverAsksForTheAddressAgain() {
         val renewed = mutableListOf<Pair<Long, String>>()
-        val scene = scene(1440, 900) { page(compact = false, replacePassword = { id, password -> renewed += id to password }) }
+        val scene = scene(1440, 900) { page(compact = false, replacePassword = { id, password, _ -> renewed += id to password }) }
         try {
             frames(scene)
             invoke(actions(scene, "Replace password")[0]); frames(scene, 32)
@@ -122,7 +122,7 @@ class XtreamConnectionsUiTest {
         val scene = scene(390, 900) {
             XtreamConnectionsSettings(listOf(XtreamConnection(4, "Legacy", XtreamScopes(), false, XtreamRefresh("idle", null))),
                 null, false, null, null, canManage = true, manageNote = "", compact = true, back = {}, request = {},
-                create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         }
         try {
             frames(scene)
@@ -133,8 +133,8 @@ class XtreamConnectionsUiTest {
     }
 
     @Composable
-    private fun page(compact: Boolean, create: (String, String, String, String, XtreamScopes) -> Unit = { _, _, _, _, _ -> },
-        update: (Long, String, XtreamScopes) -> Unit = { _, _, _ -> }, replacePassword: (Long, String) -> Unit = { _, _ -> },
+    private fun page(compact: Boolean, create: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
+        update: (Long, String, XtreamScopes, () -> Unit) -> Unit = { _, _, _, _ -> }, replacePassword: (Long, String, () -> Unit) -> Unit = { _, _, _ -> },
         remove: (Long) -> Unit = {}) {
         Surface(Modifier.fillMaxSize(), color = Palette.background) {
             XtreamConnectionsSettings(connections, 1L, false, null, null, canManage = true, manageNote = "",

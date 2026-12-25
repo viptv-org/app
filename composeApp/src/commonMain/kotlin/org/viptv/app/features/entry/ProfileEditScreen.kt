@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,9 +16,15 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Button
+import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.pageBottomClearance
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.components.TextButton
+import org.viptv.app.state.PROFILE_DELETE
+import org.viptv.app.state.PROFILE_PIN
+import org.viptv.app.state.PROFILE_RENAME
+import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -43,6 +50,9 @@ fun ProfileEditScreen(
     var newPin by remember(profile?.id) { mutableStateOf("") }
     var confirmingDelete by remember(profile?.id) { mutableStateOf(false) }
     var pickingAvatar by remember(profile?.id) { mutableStateOf(false) }
+    val nameForm = rememberFormSave(profileMutationTarget(PROFILE_RENAME))
+    val pinForm = rememberFormSave(profileMutationTarget(PROFILE_PIN))
+    val blocked = busy || profileWriteRunning()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val minHeight = (maxHeight - LocalBottomClearance.current - 48.dp).coerceAtLeast(0.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(horizontal = 24.dp, vertical = 24.dp),
@@ -55,22 +65,22 @@ fun ProfileEditScreen(
                         ProfileAvatar(profile, 88.dp, 18.dp)
                         TextButton(onClick = { pickingAvatar = true }) { Text("Change avatar") }
                     }
-                    AppTextField(name, { name = it }, label = "Name", modifier = Modifier.fillMaxWidth())
+                    AppTextField(name, { name = it }, label = "Name", enabled = !blocked, modifier = Modifier.fillMaxWidth())
                     if (profile.requiresLocalPin(pinAvailable)) AppTextField(oldPin, { if (it.length <= 8 && it.all(Char::isDigit)) oldPin = it },
-                        label = "Current PIN", visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code", modifier = Modifier.fillMaxWidth())
+                        label = "Current PIN", enabled = !blocked, visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code", modifier = Modifier.fillMaxWidth())
                     if (pinAvailable) {
                         AppTextField(newPin, { if (it.length <= 8 && it.all(Char::isDigit)) newPin = it },
-                            label = if (profile?.locked == true) "New PIN (blank to remove)" else "Set PIN (optional)",
+                            label = if (profile?.locked == true) "New PIN (blank to remove)" else "Set PIN (optional)", enabled = !blocked,
                             visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code", modifier = Modifier.fillMaxWidth())
                         Text("A local PIN keeps profiles separate in the app. The device owner can access local files.",
                             style = MaterialTheme.typography.bodySmall, color = Palette.secondary)
                     }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    listOfNotNull(nameForm.failure, pinForm.failure, error).distinct().forEach { Text(it, color = MaterialTheme.colorScheme.error) }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { rename(name, oldPin) }, enabled = !busy && name.isNotBlank() && name != profile?.name) { Text("Save name") }
-                        if (pinAvailable) Button(onClick = { setPin(oldPin, newPin); oldPin = ""; newPin = "" },
-                            enabled = !busy && (newPin.length in 4..8 || (profile?.locked == true && newPin.isEmpty()))) {
-                            Text(if (profile?.locked == true && newPin.isEmpty()) "Remove PIN" else "Save PIN")
+                        Button(onClick = { nameForm.sent(); rename(name, oldPin) }, enabled = !blocked && name.isNotBlank() && name != profile?.name) { FormSaveLabel(nameForm.pending, "Save name") }
+                        if (pinAvailable) Button(onClick = { pinForm.sent(); setPin(oldPin, newPin) },
+                            enabled = !blocked && (newPin.length in 4..8 || (profile?.locked == true && newPin.isEmpty()))) {
+                            FormSaveLabel(pinForm.pending, if (profile?.locked == true && newPin.isEmpty()) "Remove PIN" else "Save PIN")
                         }
                     }
                     HorizontalDivider(color = Palette.raised)
@@ -88,10 +98,16 @@ fun ProfileEditScreen(
         }
         BackControl(back, Modifier.align(Alignment.TopStart).offset(x = 24.dp, y = 24.dp), desktop = true)
     }
-    if (confirmingDelete) InputAlertDialog(onDismissRequest = { confirmingDelete = false },
-        title = { Text("Delete ${profile?.name}?") }, text = { Text("This permanently removes this profile’s watch history, favorites and preferences.") },
-        confirmButton = { TextButton(onClick = { delete(oldPin); confirmingDelete = false }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } })
+    if (confirmingDelete) {
+        val form = rememberFormSave(profileMutationTarget(PROFILE_DELETE))
+        InputAlertDialog(onDismissRequest = { if (!blocked) confirmingDelete = false },
+            title = { Text("Delete ${profile?.name}?") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("This permanently removes this profile’s watch history, favorites and preferences.")
+                FormFailure(form.failure)
+            } },
+            confirmButton = { TextButton(onClick = { form.sent(); delete(oldPin) }, enabled = !blocked) { FormSaveLabel(form.pending, "Delete", "Deleting…") } },
+            dismissButton = { TextButton(onClick = { confirmingDelete = false }, enabled = !blocked) { Text("Cancel") } })
+    }
     if (pickingAvatar) AvatarPicker(profile, busy, AvatarPickerLayout.Desktop, { pickingAvatar = false }, { pick, pin ->
         setAvatar(pick.style, pick.choice, pin); pickingAvatar = false
     }, pinAvailable = pinAvailable)

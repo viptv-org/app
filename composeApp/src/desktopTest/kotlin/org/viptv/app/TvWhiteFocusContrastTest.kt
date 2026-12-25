@@ -135,13 +135,13 @@ class TvWhiteFocusContrastTest {
         },
         Specimen("xtream-scope", 1920, 1080, "Connection enabled") {
             TvXtreamPage(xtream, creating = false, defaultLive = false, busy = false, error = null, canManage = true,
-                manageNote = "", scale = 1f, close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                manageNote = "", scale = 1f, close = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> },
+                replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         },
         Specimen("xtream-remove", 1920, 1080, "Remove connection") {
             TvXtreamPage(xtream, creating = false, defaultLive = false, busy = false, error = null, canManage = true,
-                manageNote = "", scale = 1f, close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                manageNote = "", scale = 1f, close = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> },
+                replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         },
         Specimen("integration-remove", 1400, 700, "Remove") {
             TvSourceIntegrationList(SourceIntegrationSnapshot(listOf(integration)), loaded = true, busy = false, error = null,
