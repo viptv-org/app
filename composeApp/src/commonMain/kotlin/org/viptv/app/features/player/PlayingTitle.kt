@@ -1,5 +1,6 @@
 package org.viptv.app.features.player
 
+import org.viptv.app.components.GoneArtwork
 import org.viptv.app.connection.sameLookupIdentity
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.features.live.LiveSurf
@@ -26,7 +27,7 @@ private fun ApplicationState.playingCard(): Card? {
     val summary = summaryCards[card.parent_identity?.id ?: card.identity.id]
     val detailItem = detail?.item?.takeIf { episode != null || sameLookupIdentity(it.identity, card.identity) }
     val logo = card.logo ?: detailItem?.logo ?: summary?.logo
-    val landscape = card.landscape ?: detailItem?.landscape ?: summary?.landscape
+    val landscape = card.landscape?.takeUnless(GoneArtwork::contains) ?: detailItem?.landscape ?: summary?.landscape
     val poster = card.poster ?: detailItem?.poster ?: summary?.poster
     return if (episode != null && detail != null) card.copy(
         title = detail.item.title,

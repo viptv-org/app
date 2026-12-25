@@ -17,13 +17,12 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputPopup
-import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
+import org.viptv.app.components.TvTitledScroll
 import org.viptv.app.components.readsInFull
-import org.viptv.app.components.tvVerticalScroll
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.connection.XtreamConnection
@@ -57,9 +56,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
         return
     }
     val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
-    org.viptv.app.components.TvFocusScroll(horizontal = false) {
-    Column(Modifier.fillMaxSize().tvVerticalScroll(),
-        verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+    TvTitledScroll(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp * scale)) {
         Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
         if (!serverMode) {
             Text("This device keeps its sources locally.", color = Palette.secondary, fontSize = (22 * scale).sp)
@@ -133,7 +130,6 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
         Text("Playlists and metadata providers for this profile.", color = Palette.secondary, fontSize = (22 * scale).sp)
         TvSourceIntegrationList(snapshot.copy(schemas = sources), loaded, reading, error, retry, { editingSource = it }, { deletingSource = it },
             scale, first = if (serverMode) null else first, left = sidebar, profileName = profileName, canManage = canManage, showHeading = false)
-    }
     }
     editingSource?.let { schema ->
         val saving = configurePending(schema.plugin_id)

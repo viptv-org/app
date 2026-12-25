@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.LocalPlatformContext
 import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.components.TvSurfaceInk
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberTvColumnItem
@@ -103,7 +104,8 @@ internal fun TvDisplaySettings(prefs: TvDisplayPreferences, scale: Float, initia
 private fun TvDisplayAccentRow(prefs: TvDisplayPreferences, scale: Float, requester: FocusRequester,
     left: FocusRequester, change: (TvDisplayPreferences) -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val color = if (focused) Palette.background else Palette.text
+    val surface = TvSurfaceInk(focused, Palette.accent)
+    val color = surface.ink
     val selected = accentChoice(prefs)
     val column = rememberTvColumnItem(requester)
     Row(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).then(column.position).focusRequester(requester)
@@ -123,7 +125,7 @@ private fun TvDisplayAccentRow(prefs: TvDisplayPreferences, scale: Float, reques
         .padding(horizontal = 28.dp * scale, vertical = 10.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
             Text("Accent colour", color = color, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
-            Text("Progress bars, marks and toggles", color = if (focused) Color(0xFF4A4945) else Palette.secondary,
+            Text("Progress bars, marks and toggles", color = surface.secondary,
                 fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, fontWeight = FontWeight.Medium)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {

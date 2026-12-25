@@ -76,7 +76,6 @@ internal fun TvTextField(
     // Pins Down, e.g. to the first row of the page body under the field.
     down: FocusRequester? = null,
     focusOnEnter: Boolean = false,
-    trailing: (@Composable () -> Unit)? = null,
     onEscape: (() -> Unit)? = null,
     onFocusChanged: ((Boolean) -> Unit)? = null,
 ) {
@@ -93,7 +92,7 @@ internal fun TvTextField(
             withFrameNanos { }
         }
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy((10 * scale).dp)) {
+    Column(modifier.scrollsAsOne(), verticalArrangement = Arrangement.spacedBy((10 * scale).dp)) {
         label?.let {
             Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body)
         }
@@ -156,7 +155,6 @@ internal fun TvTextField(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         input()
                     }
-                    trailing?.invoke()
                 }
             })
     }

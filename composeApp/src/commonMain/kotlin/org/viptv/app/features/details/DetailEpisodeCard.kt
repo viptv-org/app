@@ -17,16 +17,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtWatchedBadge
-import org.viptv.app.components.GoneArtwork
-import org.viptv.app.components.isGoneArtwork
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -82,9 +79,7 @@ internal fun Card.phoneCaption(): String? = listOfNotNull(
 @Composable
 private fun EpisodeArtwork(episode: Card, modifier: Modifier, comingUp: Boolean) {
     Box(modifier.clip(RoundedCornerShape(8.dp)).background(Palette.surface), contentAlignment = Alignment.Center) {
-        val art = episode.landscape ?: episode.poster
-        if (art != null && !GoneArtwork.contains(art)) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            onError = { error -> if (error.result.throwable.isGoneArtwork()) GoneArtwork.record(art) })
+        CardPicture(episode, null)
         EpisodeFillerTag(episode)
         if (episode.watchedEpisode()) ArtWatchedBadge(Modifier.matchParentSize())
         if (episode.isPlayPending()) {

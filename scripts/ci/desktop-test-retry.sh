@@ -35,8 +35,8 @@ if (( ${#retry[@]} == 0 || ${#retry[@]} > max_retried )); then
   echo "Not retrying: ${#retry[@]} failed tests (retry covers 1 to $max_retried failed tests)." >&2
   exit "$status"
 fi
-if [[ -n $(find "$reports" -path '*/leaks/*' -o -name '*.halt.txt' 2>/dev/null) ]]; then
-  echo "Not retrying: a test leaked controller coroutines or a test JVM was halted after a timeout." >&2
+if [[ -n $(find "$reports" -path '*/leaks/*' -o -path '*/crashes/*' -o -name '*.halt.txt' 2>/dev/null) ]]; then
+  echo "Not retrying: a test leaked controller coroutines, threw an uncaught exception or halted after a timeout." >&2
   exit "$status"
 fi
 

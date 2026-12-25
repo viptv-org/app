@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ internal val LiveGuideRowHeight = 60.dp
 internal val LiveGuideRowGap = 6.dp
 internal val LiveGuideColumnGap = 8.dp
 internal val LiveGuideHeaderHeight = 34.dp
+internal val LiveGuideHeaderPadding = 4.dp
 internal const val LiveGuideSpan = LiveGridSpan
 private val TileShape = RoundedCornerShape(8.dp)
 private val LitSecondary = Color(0xFF4A4945)
@@ -71,8 +73,18 @@ internal val LocalLiveGuideType = staticCompositionLocalOf { LiveGuideType.Web }
 internal fun liveGuideNumberStyle(base: TextStyle, type: LiveGuideType): TextStyle =
     base.merge(TextStyle(fontSize = type.number, fontWeight = FontWeight.Medium))
 
+private val ChannelLinePadding = 6.dp
+private val ProgrammeLinePadding = 8.dp
+private val ChannelLineGap = 2.dp
+private val PillPadding = 2.dp
+
+private fun LiveGuideType.rowHeight(density: Density): Dp = with(density) {
+    maxOf(LiveGuideRowHeight, nameLine.toDp() + ChannelLineGap + metaLine.toDp() + PillPadding * 2 + ChannelLinePadding * 2,
+        titleLine.toDp() + timeLine.toDp() + ProgrammeLinePadding * 2)
+}
+
 @Immutable
-internal class LiveGuideMetrics(growth: Float, monogramGrowth: Float) {
+internal class LiveGuideMetrics(growth: Float, monogramGrowth: Float, val rowHeight: Dp) {
     val channelWidth: Dp = LiveGuideChannelWidth * growth
     val compactChannelWidth: Dp = LiveGuideCompactChannelWidth * growth
     val cellPadding: Dp = 10.dp * growth
@@ -86,8 +98,10 @@ internal val liveGuideMetrics: LiveGuideMetrics
     @Composable get() {
         val type = LocalLiveGuideType.current
         val textScale = LocalTvTextScale.current
-        return remember(type, textScale) {
-            LiveGuideMetrics(type.name.value / LiveGuideType.Web.name.value * textScale, type.monogram.value / LiveGuideType.Web.monogram.value * textScale)
+        val density = LocalDensity.current
+        return remember(type, textScale, density) {
+            LiveGuideMetrics(type.name.value / LiveGuideType.Web.name.value * textScale, type.monogram.value / LiveGuideType.Web.monogram.value * textScale,
+                type.rowHeight(density))
         }
     }
 
@@ -134,7 +148,7 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
     val metrics = liveGuideMetrics
     val numberStyle = liveGuideNumberStyle(LocalTextStyle.current, type)
     OwnFocusTreatment {
-        Row(modifier.width(width).height(LiveGuideRowHeight).guideTile(mark, Palette.surface)
+        Row(modifier.width(width).height(metrics.rowHeight).guideTile(mark, Palette.surface)
             .pointerClickable(shape = TileShape, onClick = onClick).padding(horizontal = metrics.cellPadding),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.cellPadding)) {
             channel.number?.let {
@@ -152,7 +166,7 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
 @Composable
 private fun LiveGuideChannelName(channel: LiveChannel, lit: Boolean, modifier: Modifier) {
     val type = LocalLiveGuideType.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(ChannelLineGap)) {
         val detail = channel.category?.takeIf { it.isNotBlank() }
         Text(channel.name, Modifier.readsInFull(lit), fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -174,7 +188,7 @@ internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, 
     val type = LocalLiveGuideType.current
     OwnFocusTreatment {
         Column(modifier.guideTile(mark, if (onNow) Palette.raised else Palette.surface).pointerClickable(shape = TileShape, onClick = onClick)
-            .padding(start = 12.dp + inset, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
+            .padding(start = 12.dp + inset, end = 12.dp, top = ProgrammeLinePadding, bottom = ProgrammeLinePadding), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (clipped) Text("‹", fontSize = type.title, lineHeight = type.titleLine, color = if (lit) LitSecondary else Palette.tertiary)
                 Text(program.title, Modifier.weight(1f, false).readsInFull(lit), fontSize = type.title, lineHeight = type.titleLine, fontWeight = FontWeight.SemiBold,

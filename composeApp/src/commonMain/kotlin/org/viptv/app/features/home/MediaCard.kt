@@ -23,7 +23,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
@@ -42,20 +41,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.Lucide
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
-import org.viptv.app.components.ArtFailure
 import org.viptv.app.components.ArtWatchedBadge
+import org.viptv.app.components.CardPicture
+import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HoverFill
 import org.viptv.app.components.pointerHovered
 import org.viptv.app.components.pressScale
-import org.viptv.app.components.retryAfterFailure
 import org.viptv.app.components.responseSpec
 import org.viptv.app.components.WatchedBadge
 import org.viptv.app.components.cardChip
@@ -222,22 +220,8 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
 
 @Composable
 private fun CardArtwork(card: Card, portrait: Boolean, slotW: Int, slotH: Int, labelScale: Float) {
-    val landscape = if (portrait) null else card.landscapeArt()
-    val url = if (portrait) card.poster?.takeIf { it.isNotBlank() } else (landscape as? LandscapeArt.Still)?.url
-    val posterUrl = (landscape as? LandscapeArt.Poster)?.url
-    // Keyed on what is drawn, so a slot reused for other art or the other orientation never keeps a stale failure.
-    val art = remember(card.poster, card.landscape, portrait) { ArtFailure(url ?: posterUrl) }
-    val attempt = art.retryAfterFailure()
-    Box(Modifier.fillMaxSize()) {
-        when {
-            url != null && !art.gone -> key(attempt) { AsyncImage(org.viptv.app.images.sizedArtwork(url, slotW, slotH),
-                card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                onSuccess = { art.ready() }, onError = { art.fail(it.result.throwable, url) }) }
-            posterUrl != null && !art.gone -> key(attempt) { PosterInLandscape(
-                org.viptv.app.images.sizedArtwork(posterUrl, slotH * 2 / 3, slotH) ?: posterUrl, card.title,
-                onSuccess = { art.ready() }, onError = { art.fail(it.result.throwable, posterUrl) }) }
-        }
-        if (art.failed || url == null && landscape !is LandscapeArt.Poster) MissingArtTile(card.title, labelScale)
+    CardPicture(card, card.title, frame = if (portrait) PictureFrame.Poster else PictureFrame.Wide, slotWidth = slotW, slotHeight = slotH) {
+        MissingArtTile(card.title, labelScale, logo = card.logo.takeUnless { portrait })
     }
 }
 

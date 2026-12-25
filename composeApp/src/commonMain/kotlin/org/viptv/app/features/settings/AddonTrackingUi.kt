@@ -16,14 +16,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
-import org.viptv.app.components.Checkbox
+import org.viptv.app.components.CheckboxRow
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
-import org.viptv.app.components.pointerToggleable
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.connection.AddonTrackingState
 import org.viptv.app.connection.AddonTrackingStatus
@@ -193,17 +192,9 @@ private fun TrackingCheckboxRow(
     enabled: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .pointerToggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange, shape = shape)
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Checkbox(checked, null, enabled = enabled)
+    CheckboxRow(checked, onChange, Modifier.fillMaxWidth(), enabled = enabled, verticalAlignment = Alignment.Top,
+        contentPadding = PaddingValues(vertical = 4.dp)) {
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
             supporting?.let {

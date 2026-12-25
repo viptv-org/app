@@ -5,6 +5,7 @@ import org.viptv.app.cast.*
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.deviceDisplayName
 import org.viptv.app.connection.recordProgress
 import org.viptv.app.connection.openPlayback
@@ -15,6 +16,8 @@ import org.viptv.engine.wire.SourceCandidate
 
 internal class ApplicationCastHost(private val app: ApplicationController) : CastHost {
     override val profileId: String? get() = app.mutable.value.selectedProfile
+
+    override val server: ServerIdentity? get() = app.connection?.server
 
     override val senderName: String get() = deviceDisplayName()
 
@@ -32,7 +35,7 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
         val state = app.mutable.value
         val data = token?.let {
             castCustomData(CastLoadFacts(input.id, it, input.live || target.live, target, state.currentProfile, remote.origin,
-                senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile))
+                senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile, remote.server))
         } ?: JsonObject(emptyMap())
         val keepAlive = object : CastKeepAlive {
             override suspend fun renew() = lease.renew()

@@ -25,10 +25,11 @@ import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Image
-import org.viptv.app.features.home.LandscapeArt
+import org.viptv.app.components.CardArt
+import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.artFor
 import org.viptv.app.features.home.MediaCard
 import org.viptv.app.features.home.TvCatalogCard
-import org.viptv.app.features.home.landscapeArt
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.*
@@ -49,11 +50,12 @@ class LandscapePosterFallbackTest {
         poster = posterUrl, landscape = null)
 
     @Test fun landscapeArtPrefersTheStillThenThePosterThenNothing() {
-        assertEquals(LandscapeArt.Poster(posterUrl), imported.landscapeArt())
-        assertEquals(LandscapeArt.Still(landscapeUrl), imported.copy(landscape = landscapeUrl).landscapeArt())
-        assertEquals(LandscapeArt.Poster(posterUrl), imported.copy(landscape = " ").landscapeArt())
-        assertEquals(LandscapeArt.None, imported.copy(poster = null).landscapeArt())
-        assertEquals(LandscapeArt.None, imported.copy(poster = "").landscapeArt())
+        fun Card.first() = artFor(PictureFrame.Wide).firstOrNull()
+        assertEquals(CardArt(posterUrl, poster = true), imported.first())
+        assertEquals(CardArt(landscapeUrl), imported.copy(landscape = landscapeUrl).first())
+        assertEquals(CardArt(posterUrl, poster = true), imported.copy(landscape = " ").first())
+        assertNull(imported.copy(poster = null).first())
+        assertNull(imported.copy(poster = "").first())
     }
 
     @Test fun phoneLandscapeCardWithOnlyAPosterShowsThePoster() = onEdt {

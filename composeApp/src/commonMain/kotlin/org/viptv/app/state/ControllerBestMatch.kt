@@ -23,7 +23,7 @@ internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate
         .filter { it.cacheStatus()?.kind == CacheKind.Instant && (preferredHeight == null || it.quality_height?.let { height -> height <= preferredHeight } == true) }
         .maxByOrNull { it.quality_height ?: 0L }
 
-internal class BestMatchClock {
+internal class BestMatchClock(private val time: TimeSource = TimeSource.Monotonic) {
     class Timers(val scope: CoroutineScope, val graceMillis: Long, val capMillis: Long, val wake: () -> Unit)
 
     private val lock = SynchronizedObject()
@@ -37,7 +37,7 @@ internal class BestMatchClock {
     private var fullGraceDone = false
 
     fun copy() = synchronized(lock) {
-        BestMatchClock().also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
+        BestMatchClock(time).also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
     }
 
     fun arm(timers: Timers) = synchronized(lock) {
@@ -54,9 +54,9 @@ internal class BestMatchClock {
     fun observe(ranked: RankedSources) {
         val target = ranked.autoplayTarget() ?: return
         synchronized(lock) {
-            if (eligibleSince == null) armEligible(TimeSource.Monotonic.markNow().also { eligibleSince = it })
+            if (eligibleSince == null) armEligible(time.markNow().also { eligibleSince = it })
             if (!ranked.bestMatchFullyMatches) return
-            if (fullSince == null) armFull(TimeSource.Monotonic.markNow().also { fullSince = it })
+            if (fullSince == null) armFull(time.markNow().also { fullSince = it })
             fullTargetId = target.id
         }
     }

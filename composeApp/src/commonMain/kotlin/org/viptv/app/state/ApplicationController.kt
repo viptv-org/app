@@ -9,6 +9,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.viptv.app.components.useArtworkMemory
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.crash.CrashFacts
@@ -48,6 +49,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var connection: RemoteConnection? = null
         set(value) {
             field = value
+            useArtworkMemory(value?.backgrounds)
             value?.let { updateServer = it.origin }
             value?.onClientUpdateRequired = { updateState { it.copy(updateRequired = true) } }
             value?.onBackendReachability = ::backendOutcome

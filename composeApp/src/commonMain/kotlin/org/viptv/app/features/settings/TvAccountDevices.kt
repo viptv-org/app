@@ -22,6 +22,7 @@ import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.AccountDevices
 import org.viptv.app.connection.cleanDeviceName
@@ -100,8 +101,8 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
             TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale), scale, ring = false, left = sidebar, requester = others,
                 background = TvRowFill, cornerRadius = 14.dp * scale, enabled = !busy, keepFocus = true,
                 contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start,
-                activate = { dialog = DeviceDialog.SignOutOthers }) { ink ->
-                Text("Sign out all other devices", color = if (ink == Palette.background) TvDialogDangerInk else Palette.danger,
+                activate = { dialog = DeviceDialog.SignOutOthers }) {
+                Text("Sign out all other devices", color = tvSurfaceInk().danger,
                     fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -161,13 +162,14 @@ private fun TvAccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolea
         background = TvRowFill, cornerRadius = 14.dp * scale, keepFocus = true, enabled = true, onFocusedChanged = { rowFocused = it },
         contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start,
         activate = { if (enabled) open() }) { ink ->
-        val focused = ink == Palette.background
+        val surface = tvSurfaceInk()
+        val focused = surface.onLight
         DeviceIconTile(device, 40.dp * scale, ink, ink.copy(alpha = .1f))
         Spacer(Modifier.width(20.dp * scale))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
             Text(device.displayName(), Modifier.readsInFull(rowFocused), color = ink, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val detail = if (focused) Color(0xFF4A4945) else Palette.secondary
+            val detail = surface.secondary
             Text(device.platformLine(), Modifier.readsInFull(rowFocused), color = detail, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(device.activityLine(now, clock24).joinToString(" · "), Modifier.readsInFull(rowFocused), color = detail, fontSize = (20 * scale).sp,
