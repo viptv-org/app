@@ -642,7 +642,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         if (rendering != null && !stopped) {
             rendering.initialVolume = volume
             CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
-                PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
+                surface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
                     if (input === rendering) { applyFact(fact); observe(fact) }
                 }, commands)
             }
