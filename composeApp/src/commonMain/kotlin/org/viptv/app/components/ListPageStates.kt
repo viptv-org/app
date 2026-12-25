@@ -43,7 +43,8 @@ internal fun ListSkeletonTile(modifier: Modifier, radius: Dp = 8.dp, raised: Boo
 // Poster tiles in the grid the page itself lays out: three on a phone, as many as fit at desk widths.
 @Composable
 internal fun PosterSkeleton(phone: Boolean, modifier: Modifier = Modifier, columns: Int? = null,
-    gap: Dp = if (phone) 10.dp else 12.dp, rows: Int = 3, tile: Dp = 176.dp, verticalGap: Dp = gap) {
+    gap: Dp = if (phone) 10.dp else 12.dp, rows: Int = 3, tile: Dp = 176.dp, verticalGap: Dp = gap,
+    remote: Modifier? = null, scale: Float = 1f) {
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().semantics { contentDescription = ListsLoading }) {
         val density = LocalDensity.current
         val fit = columns ?: if (phone) 3 else with(density) {
@@ -53,9 +54,13 @@ internal fun PosterSkeleton(phone: Boolean, modifier: Modifier = Modifier, colum
         val height = width * 1.5f
         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true),
             verticalArrangement = Arrangement.spacedBy(verticalGap)) {
-            repeat(rows) {
+            repeat(rows) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    repeat(fit) { ListSkeletonTile(Modifier.weight(1f).height(height)) }
+                    repeat(fit) { column ->
+                        if (row == 0 && column == 0 && remote != null) TvStandInTile(remote.weight(1f).height(height), scale, 8.dp, ListsLoading) {
+                            ListSkeletonTile(Modifier.fillMaxSize())
+                        } else ListSkeletonTile(Modifier.weight(1f).height(height))
+                    }
                 }
             }
         }
@@ -88,17 +93,18 @@ internal fun ReleaseRowSkeleton(phone: Boolean, modifier: Modifier = Modifier, r
 // Rows of artwork beside a title and a detail line, or the two lines alone when the rows carry no artwork.
 @Composable
 internal fun ListRowSkeleton(modifier: Modifier = Modifier, rows: Int = 4, artwork: Dp? = null, artworkRatio: Float = 16f / 9f,
-    gap: Dp = 8.dp, scale: Float = 1f) {
+    gap: Dp = 8.dp, scale: Float = 1f, remote: Modifier? = null) {
     Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.cutOffBelow(), verticalArrangement = Arrangement.spacedBy(gap)) {
-        repeat(rows) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp * scale), verticalAlignment = Alignment.CenterVertically,
+        repeat(rows) { index ->
+            val line: @Composable () -> Unit = { Row(Modifier.fillMaxWidth().padding(vertical = 4.dp * scale), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                 artwork?.let { ListSkeletonTile(Modifier.width(it).aspectRatio(artworkRatio)) }
                 Column(Modifier.weight(1f).heightIn(min = 56.dp * scale), verticalArrangement = Arrangement.spacedBy(10.dp * scale, Alignment.CenterVertically)) {
                     ListSkeletonTile(Modifier.fillMaxWidth(0.55f).height(16.dp * scale), radius = 4.dp * scale)
                     ListSkeletonTile(Modifier.fillMaxWidth(0.35f).height(12.dp * scale), radius = 4.dp * scale)
                 }
-            }
+            } }
+            if (index == 0 && remote != null) TvStandInTile(remote.fillMaxWidth(), scale, 8.dp, ListsLoading) { line() } else line()
         }
     }
 }

@@ -111,7 +111,6 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
             newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings }).withoutOutdatedRows()
     }
-    if (restore != null) browseAsked = null
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
 }
@@ -122,22 +121,23 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     val skip = restore != null && screen in restoredListScreens
     if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) {
         val query = browse ?: BrowseQuery(screen.browseType ?: mutable.value.defaultDiscoverType())
-        run(pending = { if (browse != null) it.awaitingList(screen, browse) else it.awaitingBrowseTab(screen, query) }) { loadBrowse(query) }
+        readBrowse(query) { if (browse != null) it.awaitingList(screen, browse) else it.awaitingBrowseTab(screen, query) }
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()
     if (screen != Screen.Live) { liveGuideJob?.cancel(); liveGuideBatchJob?.cancel() }
-    if (!skip && screen == Screen.Live) run { loadLive(LiveQuery(offset = 0)) }
+    if (!skip && screen == Screen.Live) readList(screen) { loadLive(LiveQuery(offset = 0)) }
     if (screen == Screen.Settings && connection?.browserSession != true) refreshAddons()
-    if (!skip && screen == Screen.Library) run { loadLibraryPage() }
+    if (!skip && screen == Screen.Library) readList(screen) { loadLibraryPage() }
     if (!skip && screen == Screen.ContinueWatching) loadContinueWatching(navigation)
-    if (!skip && screen == Screen.Calendar && connection != null) run { loadCalendar() }
+    if (!skip && screen == Screen.Calendar && connection != null) readList(screen) { loadCalendar() }
     if (!skip && screen == Screen.History) loadHistory(navigation)
     if (skip || screen == Screen.Search) resumeAwaitingList()
 }
 
 internal fun ApplicationController.loadHistory(navigation: Long = navigationGeneration) {
-    runPage { readHistory(navigation) }
+    readList(Screen.History) { readHistory(navigation) }
+    endWithPage()
 }
 
 internal suspend fun ApplicationController.readHistory(navigation: Long = navigationGeneration) {
@@ -149,8 +149,7 @@ internal suspend fun ApplicationController.readHistory(navigation: Long = naviga
 }
 
 fun ApplicationController.retryHistory() {
-    if (mutable.value.screen != Screen.History) return
-    loadHistory()
+    if (mutable.value.screen == Screen.History && !reading(Screen.History)) loadHistory()
 }
 
 fun ApplicationController.backDetails() {

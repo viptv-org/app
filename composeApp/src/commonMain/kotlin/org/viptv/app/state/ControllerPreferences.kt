@@ -52,7 +52,7 @@ internal suspend fun ApplicationController.loadPreferences(owner: AddonOperation
 internal fun ApplicationController.ownsProfile(profile: String, remote: RemoteConnection?, device: LocalConnection?): Boolean =
     mutable.value.selectedProfile == profile && connection === remote && local === device
 
-fun ApplicationController.refreshPreferences() = run { loadPreferences() }
+fun ApplicationController.refreshPreferences() = runOnce("Preferences") { loadPreferences() }
 
 internal const val PREFERENCES_TARGET = "Profile preferences"
 private const val PREFERENCES_FAILED = "Could not save profile preferences. Try again."

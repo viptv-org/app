@@ -287,13 +287,8 @@ internal fun ProfileRow(label: String, note: String? = null, value: String? = nu
     Row(Modifier.fillMaxWidth().then(affordance).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         leading?.invoke()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-                color = if (danger) Palette.danger else Palette.text)
-            note?.let { Text(it, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = Palette.secondary) }
-        }
+        SettingsValueRow(label, value, Modifier.weight(1f), note = note, nameColor = if (danger) Palette.danger else Palette.text)
         if (checked != null) Switch(checked, null)
-        if (value != null) SettingsRowValue(value)
         if (!danger && checked == null) Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }

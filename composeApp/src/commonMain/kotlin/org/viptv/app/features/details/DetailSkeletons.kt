@@ -31,14 +31,15 @@ import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TvFailureAction
 import org.viptv.app.components.TvFailureMessage
 import org.viptv.app.components.TvLoadFailure
+import org.viptv.app.components.TvStandInTile
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.theme.Palette
 
 internal const val DetailGoBack = "Go back"
+internal const val DetailLoading = "Loading title details"
 internal const val DetailUnavailableTitle = "This title couldn’t load"
 private const val DetailUnavailableMessage = "The provider didn’t return this title’s details."
-private const val LoadingTitleDetails = "Loading title details"
 
 @Composable
 internal fun rememberContentReveal(loaded: Boolean): State<Float> {
@@ -55,7 +56,7 @@ internal fun DetailPlaceholder(modifier: Modifier) {
 
 @Composable
 internal fun DetailBelowSkeleton(phone: Boolean, desktop: Boolean) {
-    Column(Modifier.semantics { contentDescription = LoadingTitleDetails }, verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp)) {
+    Column(Modifier.semantics { contentDescription = DetailLoading }, verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp)) {
         repeat(3) { DetailPlaceholder(Modifier.fillMaxWidth(0.85f).height(18.dp)) }
         Spacer(Modifier.height(8.dp))
         DetailPlaceholder(Modifier.width(220.dp).height(26.dp))
@@ -84,7 +85,7 @@ internal fun DetailTextSkeleton(lines: Int) {
 
 @Composable
 internal fun RelatedSkeleton(modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.fillMaxWidth().semantics { contentDescription = LoadingTitleDetails }) {
+    BoxWithConstraints(modifier.fillMaxWidth().semantics { contentDescription = DetailLoading }) {
         val poster = 160.dp
         val gap = 14.dp
         val fitting = ((maxWidth + gap) / (poster + gap)).toInt().coerceAtLeast(1)
@@ -176,13 +177,15 @@ private fun TvDetailUnavailable(error: String?, back: (() -> Unit)?, retry: (() 
 }
 
 @Composable
-internal fun TvDetailBelowSkeleton(scale: Float) {
+internal fun TvDetailBelowSkeleton(scale: Float, remote: Modifier? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 32.dp * scale)) {
         DetailPlaceholder(Modifier.padding(start = 96.dp * scale).width(420.dp * scale).height(32.dp * scale))
         Row(Modifier.padding(start = 96.dp * scale, top = 24.dp * scale), horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-            repeat(2) {
+            repeat(2) { index ->
                 Column {
-                    DetailPlaceholder(Modifier.width(448.dp * scale).aspectRatio(16f / 9))
+                    val still = Modifier.width(448.dp * scale).aspectRatio(16f / 9)
+                    if (index == 0 && remote != null) TvStandInTile(remote.then(still), scale, 8.dp, DetailLoading) { DetailPlaceholder(Modifier.matchParentSize()) }
+                    else DetailPlaceholder(still)
                     Spacer(Modifier.height(14.dp * scale))
                     DetailPlaceholder(Modifier.width(300.dp * scale).height(22.dp * scale))
                 }

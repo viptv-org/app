@@ -24,6 +24,7 @@ class TwoFactorSettingsTest {
         var steppedUp = false
         var verifyReply: Pair<String, HttpStatusCode>? = null
         var totpStatus = HttpStatusCode.OK
+        @Volatile var hold: CompletableDeferred<Unit>? = null
         val requests = EngineRequests<String>()
         val stepUps = EngineRequests<JsonObject>()
     }
@@ -35,6 +36,7 @@ class TwoFactorSettingsTest {
         val path = request.url.encodedPath
         val text = (request.body as? TextContent)?.text
         server.requests += "${request.method.value} $path"
+        server.hold?.await()
         val (body, status) = when ("${request.method.value} $path") {
             "GET /api/auth/totp" -> """{"enabled":${server.enabled}}""" to server.totpStatus
             "POST /api/auth/step-up" -> {
@@ -182,6 +184,25 @@ class TwoFactorSettingsTest {
             state.load()
             until("the probe") { !state.available }
             assertNull(state.enabled)
+        }
+    }
+
+    @Test fun retryingAFailedStatusSaysItIsLoadingAndAsksOnce() {
+        val server = Server().apply { totpStatus = HttpStatusCode.InternalServerError }
+        withState(server) { h ->
+            val state = h.state
+            state.load()
+            until("the failure") { state.loadFailed && !state.loading }
+            val before = server.requests.size
+            server.totpStatus = HttpStatusCode.OK
+            val answer = CompletableDeferred<Unit>().also { server.hold = it }
+            state.load()
+            assertTrue(state.loading)
+            assertFalse(state.loadFailed)
+            state.load()
+            answer.complete(Unit)
+            until("the status") { state.enabled == false && !state.loading }
+            assertEquals(listOf("GET /api/auth/totp"), server.requests.snapshot().drop(before))
         }
     }
 }
