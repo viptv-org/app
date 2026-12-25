@@ -207,7 +207,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
     val clock = ControllerClock()
     private val remote = object : RemoteConnection("https://watch.example", NoSession, clock.server { server.answer(this, it) }, browserMode = false) {
         override suspend fun searchEventStream(path: String, onEvent: suspend (String?, String?) -> Unit) =
-            if (server.streams) server.stream(path, onEvent) else super.searchEventStream(path, onEvent)
+            if (this@RetryApp.server.streams) this@RetryApp.server.stream(path, onEvent) else super.searchEventStream(path, onEvent)
     }
     val controller = ApplicationController(clock.scope, NoSession)
     val state get() = controller.state.value
