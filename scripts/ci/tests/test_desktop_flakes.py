@@ -55,6 +55,16 @@ class FlakeReportTest(unittest.TestCase):
         self.assertIn("- `org.viptv.app.LeakTest.leaks`", text)
         self.assertIn("- `org.viptv.app.CrashTest.crashes`", text)
 
+    def test_failed_cases_of_one_test_are_rerun_as_that_test(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "TEST-org.viptv.app.WalkTest.xml").write_text("""<testsuite name="org.viptv.app.WalkTest">
+              <testcase name="opens[Home][desktop]" classname="org.viptv.app.WalkTest"><failure message="boom"/></testcase>
+              <testcase name="opens[My List][desktop]" classname="org.viptv.app.WalkTest"><failure message="boom"/></testcase>
+              <testcase name="opens[Search][desktop]" classname="org.viptv.app.WalkTest"/>
+              <testcase name="closes[desktop]" classname="org.viptv.app.WalkTest"><failure message="boom"/></testcase>
+            </testsuite>""")
+            self.assertEqual(["org.viptv.app.WalkTest.opens", "org.viptv.app.WalkTest.closes"], flakes.failed_tests(directory))
+
     def test_a_clean_run_says_so(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertIn("No test needed a retry.", flakes.summary(flakes.flakes_in(directory), {}, "Shard 0"))
