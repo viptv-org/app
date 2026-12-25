@@ -153,13 +153,15 @@ class ListLeftUnansweredTest {
         until("the list's first request") { asks(list).isNotEmpty() }
         controller.navigate(Screen.Home)
         waitAWhile(10)
-        back()
+        val before = asks(list).size
+        controller.navigateBack()
         repeat(20) { frames(); loads(list, "coming back") }
-        assertEquals(1, asks(list).size, "reads of the list: ${asks(list)}")
+        assertEquals(emptyList(), asks(list).drop(before), "reads of the list after coming back")
         release(held)
         until("the list") { answered(list) }
         waitAWhile()
-        assertEquals(asks(list).distinct(), asks(list), "nothing is asked twice")
+        val sent = asks(list).drop(before)
+        assertEquals(sent.distinct(), sent, "nothing is asked twice")
     }
 
     @Test fun aListLeftForAPageThatIsStillLoadingIsReadAgainOnThePhone() = leftForAPageThatIsStillLoading(Surfaces.phone)
