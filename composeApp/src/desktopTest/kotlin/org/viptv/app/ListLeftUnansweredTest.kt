@@ -122,8 +122,7 @@ class ListLeftUnansweredTest {
         open(other)
         until("the other page's request") { asks(other).isNotEmpty() }
         waitAWhile(10)
-        comesBackTo(list, other)
-        held.complete(Unit)
+        try { comesBackTo(list, other) } finally { held.complete(Unit) }
     }
 
     private fun leftForAPageThatAnswered(surface: TestSurface) = every(surface, from = { others(it, Screen.Library, Screen.Series).take(1) }) { list, other ->
