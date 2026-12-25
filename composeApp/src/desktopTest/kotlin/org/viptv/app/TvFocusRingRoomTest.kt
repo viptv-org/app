@@ -48,7 +48,6 @@ import org.viptv.app.features.library.TvLibraryScreen
 import org.viptv.app.features.live.TvLiveOrganizeScreen
 import org.viptv.app.features.player.TvPlayerEpisodePicker
 import org.viptv.app.features.search.TvSearchScreen
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.TvVodMatchesSettings
 import org.viptv.app.state.LiveOrganizeState
@@ -159,7 +158,7 @@ class TvFocusRingRoomTest {
             IntegrationConnection("addon:$it", "stremio", "7", null, "Invented add-on $it", true, 1,
                 if (it % 2 == 0) listOf(Capability.SOURCES) else listOf(Capability.SUBTITLES))
         }
-        TvSettingsScreen(false, addons, emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null, initialSection = section,
+        TvSettingsFixture(false, addons, emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null, initialSection = section,
             vodMatches = { first, sidebar, scale ->
                 TvVodMatchesSettings(VodMatchesState(providers = (1L..9L).map { VodMatchProvider(it, "Invented library $it") }, loaded = true), scale,
                     first, sidebar, {}, {}, {}, {}, {}, {}, {}, {}, {})

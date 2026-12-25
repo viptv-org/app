@@ -1,17 +1,32 @@
 package org.viptv.app.state
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
+
+private const val connectionAdded = "Connection added."
 
 private fun ApplicationController.xtreamRemote(): RemoteConnection =
     connection ?: throw LocalFailure("Xtream connections need a server account.")
 
-internal suspend fun ApplicationController.loadXtreamConnections() {
+internal suspend fun ApplicationController.loadXtreamConnections(notice: String? = null) {
     val remote = xtreamRemote()
     val owner = generation
-    val connections = remote.xtreamConnections()
-    val defaultLive = remote.xtreamDefaultLive()
-    if (connection === remote && generation == owner)
-        updateState { next -> next.copy(xtreamConnections = connections, xtreamDefaultLive = defaultLive, xtreamNotice = null) }
+    try {
+        val connections = remote.xtreamConnections()
+        val defaultLive = remote.xtreamDefaultLive()
+        if (connection === remote && generation == owner) updateState { next ->
+            next.copy(xtreamConnections = connections, xtreamConnectionsError = null, xtreamDefaultLive = defaultLive, xtreamNotice = notice)
+        }
+    } catch (error: CancellationException) { throw error }
+    catch (error: Exception) {
+        if (error is RemoteFailure && error.status == 401) throw error
+        if (connection === remote && generation == owner) updateState { next ->
+            next.copy(xtreamConnectionsError =
+                if (error is RemoteFailure && error.status == 403) error.message else "Could not load connections.")
+        }
+    }
 }
 
 private suspend fun ApplicationController.publishXtreamDefaultLive(remote: RemoteConnection, owner: Long) {
@@ -19,7 +34,12 @@ private suspend fun ApplicationController.publishXtreamDefaultLive(remote: Remot
     if (connection === remote && generation == owner) updateState { next -> next.copy(xtreamDefaultLive = defaultLive) }
 }
 
-fun ApplicationController.refreshXtreamConnections() = run { loadXtreamConnections() }
+fun ApplicationController.refreshServerSources() = run {
+    coroutineScope {
+        launch { loadXtreamConnections() }
+        loadSourceIntegrations()
+    }
+}
 
 internal fun xtreamFormTarget(id: Long?) = MutationTarget(MutationKind.Xtream, "form:${id ?: "new"}")
 
@@ -30,11 +50,11 @@ fun ApplicationController.createXtreamConnection(name: String, url: String, user
     val owner = generation
     val created = remote.createXtreamConnection(name, url, username, password, scopes)
     if (connection === remote && generation == owner) updateState { next ->
-        next.copy(xtreamConnections = (next.xtreamConnections.orEmpty().filterNot { it.id == created.id } + created).sortedBy { it.id },
-            xtreamNotice = "Connection added.")
+        next.copy(xtreamConnections = next.xtreamConnections?.let { list -> (list.filterNot { it.id == created.id } + created).sortedBy { it.id } },
+            xtreamNotice = connectionAdded)
     }
     onSaved()
-    publishXtreamDefaultLive(remote, owner)
+    if (mutable.value.xtreamConnections == null) loadXtreamConnections(connectionAdded) else publishXtreamDefaultLive(remote, owner)
     profileConfigurationChanged()
 }
 

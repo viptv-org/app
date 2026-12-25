@@ -120,6 +120,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         )
         return
     }
+    ReadMissingSettings(state, controller, pageReadsAddons = browser && !television)
     CompositionLocalProvider(LocalAddonLogos provides logos) {
     val escapeReturns = returnsToPlayer && (desktop || browser) && !television
     val keyboard = remember { FocusRequester() }
@@ -187,24 +188,24 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         sourceIntegrations = { first, sidebar, scale ->
             val profileName = state.profiles.find { it.id == state.selectedProfile }?.name
             val origin = controller.connection?.accountDashboardUrl?.trimEnd('/')
-            val connections = if (state.localMode) null else state.xtreamConnections ?: emptyList()
+            val refreshSources: () -> Unit = if (state.localMode) controller::refreshSourceIntegrations else controller::refreshServerSources
             val openOrganize: (() -> Unit)? = if (!state.localMode && xtreamCanManage) ({
                 organizeOpen = true
                 controller.loadLiveOrganize()
             }) else null
-            if (television) TvSourceIntegrations(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
-                controller::refreshSourceIntegrations, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
+            if (television) TvSourceIntegrations(state.sourceIntegrations, state.sourceIntegrationsLoaded, state.busy, state.sourceIntegrationError,
+                refreshSources, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
                 scale, first, sidebar, profileName, integrationWrites,
-                connections, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
+                !state.localMode, state.xtreamConnections, state.xtreamConnectionsError, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
                 controller::createXtreamConnection, controller::updateXtreamConnection, controller::replaceXtreamPassword,
                 controller::syncXtreamConnection, controller::checkXtreamConnection, controller::setXtreamDefaultLive,
-                controller::deleteXtreamConnection, controller::refreshXtreamConnections, onOpenLiveOrganize = openOrganize)
-            else SourceIntegrationSettings(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
-                controller::refreshSourceIntegrations, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
+                controller::deleteXtreamConnection, onOpenLiveOrganize = openOrganize)
+            else SourceIntegrationSettings(state.sourceIntegrations, state.sourceIntegrationsLoaded, state.busy, state.sourceIntegrationError,
+                !state.localMode, state.xtreamConnections, state.xtreamConnectionsError, refreshSources, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
                 television = false, profileName = profileName, origin = origin, tvScale = scale, first = first, left = sidebar,
-                canManage = integrationWrites, xtreamConnections = connections, xtreamDefaultLive = state.xtreamDefaultLive,
+                canManage = integrationWrites, xtreamDefaultLive = state.xtreamDefaultLive,
                 xtreamNotice = state.xtreamNotice, xtreamCanManage = xtreamCanManage, xtreamManageNote = xtreamManageNote,
-                xtreamRequest = controller::refreshXtreamConnections, createXtream = controller::createXtreamConnection,
+                createXtream = controller::createXtreamConnection,
                 updateXtream = controller::updateXtreamConnection, replaceXtreamPassword = controller::replaceXtreamPassword,
                 syncXtream = controller::syncXtreamConnection, checkXtream = controller::checkXtreamConnection,
                 setXtreamDefault = controller::setXtreamDefaultLive, removeXtream = controller::deleteXtreamConnection,
@@ -286,6 +287,26 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         tvVodMatches = if (remote != null) ({ first, sidebar, scale -> TvVodMatchesRoute(state, controller, scale, first, sidebar) }) else null,
         changeServer = controller::changeServer.takeIf { !browser && !state.localMode && (remote != null || state.offlineSession) })
     }
+    }
+}
+
+// Opening a page cancels the read before it, so that read's data may never have arrived.
+@Composable
+private fun ReadMissingSettings(state: ApplicationState, controller: ApplicationController, pageReadsAddons: Boolean) {
+    val section = state.settingsPage?.section
+    val read: (() -> Unit)? = when (section) {
+        "Add-ons" -> if (!state.addonsLoaded && !pageReadsAddons) controller::refreshAddons else null
+        "Source integrations" ->
+            if (state.localMode && !state.sourceIntegrationsLoaded && state.sourceIntegrationError == null) controller::refreshSourceIntegrations else null
+        "Playback", "Subtitles & audio" -> if (state.preferences == null && state.preferencesError == null) controller::refreshPreferences else null
+        "Gateways", TvSettingsSection.Gateways.label ->
+            if (!state.localMode && state.gateways == null && state.gatewaysError == null) controller::refreshGateways else null
+        else -> null
+    }
+    var asked by remember(section) { mutableStateOf(false) }
+    LaunchedEffect(section, read != null, state.busy, state.error) {
+        if (controller.state.value.busy) asked = true
+        else if (read != null && (!asked || state.error == null)) { asked = true; read() }
     }
 }
 

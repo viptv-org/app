@@ -29,37 +29,42 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvPageEntry
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.requestPlacedFocus
+import org.viptv.app.components.TvFocusAfterAnswer
+import org.viptv.app.components.TvReplacedByAnswer
+import org.viptv.app.components.TvRequestedFocus
 
 @Composable
 internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection>, enabled: Set<String>, busy: Boolean, error: String?,
     notice: String?, install: (String) -> Unit, toggle: (String, Boolean) -> Unit, profiles: () -> Unit, leave: () -> Unit, profile: Profile?,
-    initialSection: TvSettingsSection = TvSettingsSection.Playback, prefs: TvSettingsPreferences? = null,
-    change: ((TvSettingsPreferences, String) -> Unit)? = null, addonInfo: Map<String, TvAddonInfo> = emptyMap(), account: TvAccountInfo? = null,
-    initialLeave: Boolean = false, placeholderQr: Boolean = false, sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null, gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    parental: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    accountRequested: (() -> Unit)? = null, adminSettingsRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
-    gatewaysRequested: (() -> Unit)? = null,
-    dashboardAddress: String? = null, preferencesError: String? = null, retryPreferences: (() -> Unit)? = null,
-    installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null,
-    devicePlayback: DevicePlaybackState? = null,
-    profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)? = null,
-    profileTitles: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)? = null,
-    vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    addonsManageable: Boolean = true,
-    addonsProfileChangesAvailable: Boolean = addonsManageable,
-    addonTarget: String? = null,
-    configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
-    addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
-    removeAddon: (String) -> Unit = {},
-    reorderAddons: ((List<String>) -> Unit)? = null,
-    addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {},
-    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus> = emptyMap(),
-    previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)? = null,
-    installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
-    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
-    retryTrackingConsent: ((String) -> Unit)? = null,
-    changeServer: (() -> Unit)? = null) {
+    initialSection: TvSettingsSection, prefs: TvSettingsPreferences?,
+    change: ((TvSettingsPreferences, String) -> Unit)?, account: TvAccountInfo?, initialLeave: Boolean,
+    sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?, gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    parental: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    accountRequested: (() -> Unit)?, adminSettingsRequested: (() -> Unit)?, accountDashboard: (() -> Unit)?,
+    accountAccessRequested: (() -> Unit)?, gatewaysRequested: (() -> Unit)?,
+    dashboardAddress: String?, preferencesError: String?, retryPreferences: (() -> Unit)?,
+    installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)?,
+    devicePlayback: DevicePlaybackState?,
+    profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)?,
+    profileTitles: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)?,
+    vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
+    addonsManageable: Boolean,
+    addonsProfileChangesAvailable: Boolean,
+    addonsLoaded: Boolean,
+    addonTarget: String?,
+    configurableAddons: Set<String>, configureAddon: (String) -> Unit,
+    addonConfigure: org.viptv.app.state.AddonConfigureRequest?, dismissAddonConfigure: () -> Unit,
+    removeAddon: (String) -> Unit,
+    reorderAddons: ((List<String>) -> Unit)?,
+    addonLogos: Map<String, String>, sectionShown: (String) -> Unit,
+    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus>,
+    previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)?,
+    installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)?,
+    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)?,
+    retryTrackingConsent: ((String) -> Unit)?,
+    changeServer: (() -> Unit)?,
+    addonInfo: Map<String, TvAddonInfo> = emptyMap(), placeholderQr: Boolean = false) {
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
@@ -111,12 +116,14 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     val shouldLoadAdminSettings = section == TvSettingsSection.Account && !local && adminSettingsRequested != null
     LaunchedEffect(shouldLoadAdminSettings) { if (shouldLoadAdminSettings) adminSettingsRequested?.invoke() }
     LaunchedEffect(section) { devicesPage = false }
+    LaunchedEffect(section) { accountAccessRequested?.invoke() }
     LaunchedEffect(section) { if (section == TvSettingsSection.Gateways) gatewaysRequested?.invoke() }
     val sidebar = remember { FocusRequester() }; val first = remember { FocusRequester() }
     val signOutRow = remember { FocusRequester() }
     val rail = remember { PageRestoreState() }
     var onRail by remember { mutableStateOf(false) }
     TvPageEntry { (if (onRail) rail.focus else first).requestPlacedFocus() || sidebar.requestPlacedFocus() }
+    var onReplaced by remember { mutableStateOf(false) }
     LaunchedEffect(leaving) {
         if (!leaving && leavingFromRail) { withFrameNanos { }; runCatching { signOutRow.requestFocus() }; leavingFromRail = false }
     }
@@ -124,8 +131,14 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
         LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None, LineHeightStyle.Mode.Fixed))) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background)) {
         val scale = maxWidth / 1920.dp
-        org.viptv.app.components.TvRequestedFocus(first, listOf(section, failedPreferences, missingPreferences, missingAccount, installing, devicesPage),
-            enabled = !installing && (!leaving || leavingFromRail) && (!(failedPreferences || missingPreferences || missingAccount) || !busy))
+        val covered = installing || (leaving && !leavingFromRail)
+        val waiting = (missingPreferences || missingAccount) && error == null
+        val landing = if (waiting && !onReplaced) sidebar else first
+        TvRequestedFocus(landing, listOf(section, installing, devicesPage), enabled = !covered)
+        key(section) {
+            TvFocusAfterAnswer(listOf(failedPreferences, missingPreferences, missingAccount, waiting), waiting = waiting,
+                first = landing, section = sidebar, replaced = onReplaced, opensPage = !covered)
+        }
         if (installing) {
             TvAddonEntryPage(address, { address = it }, installBusy, error, scale, placeholderQr,
                 back = { if (!installBusy) { installGeneration++; confirming = false; installing = false } },
@@ -180,7 +193,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
             // Add-ons and the approved-titles page own a LazyColumn: nesting it in the page's scrolling column hands the list an infinite height.
             if (section == TvSettingsSection.Addons && !failedPreferences) Box(pageArea) {
                 TvAddonSettings(addons, enabled, local, busy, scale, first, sidebar, addonInfo, toggle,
-                    { installing = true }, placeholderQr, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
+                    { installing = true }, placeholderQr, loaded = addonsLoaded, error = error, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
                     initialAddonId = addonTarget, configurableAddons = configurableAddons, configure = configureAddon,
                     addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon,
                     reorder = reorderAddons,
@@ -204,8 +217,10 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                 vodMatches(first, sidebar, scale)
             }
             else org.viptv.app.components.TvFocusColumn(pageArea) {
-                if (failedPreferences) TvPreferencesFailure(section.label, requireNotNull(preferencesError), busy, scale, first, sidebar, retryPreferences)
-                else if (missingPreferences) TvPreferencesMissing(section, busy, scale, first, sidebar, retryPreferences)
+                if (failedPreferences || missingPreferences) TvReplacedByAnswer({ onReplaced = it }) {
+                    if (failedPreferences) TvPreferencesFailure(section.label, requireNotNull(preferencesError), busy, scale, first, sidebar, retryPreferences)
+                    else TvPreferencesMissing(section, busy, scale, first, sidebar, retryPreferences)
+                }
                 else when (section) {
                     TvSettingsSection.Playback -> {
                         val active = requireNotNull(change)
@@ -237,7 +252,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         else TvSettingsAccount(local, account, scale, first, sidebar, { leaving = true }, openAccount,
                             openDevices = if (tvDevices != null && !local) ({ devicesPage = true }) else null,
                             busy = busy, error = error,
-                            retry = accountRequested?.let { reload -> { reload(); adminSettingsRequested?.invoke() } })
+                            retry = accountRequested?.let { reload -> { reload(); adminSettingsRequested?.invoke() } },
+                            onReplaced = { onReplaced = it })
                     TvSettingsSection.Display -> {
                         val display = LocalTvDisplayState.current ?: rememberTvDisplayState()
                         TvDisplaySettings(display.value, scale, first, sidebar,

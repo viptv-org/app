@@ -42,7 +42,7 @@ class SettingsGateMessageTest {
                 replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         },
         Gated("Add-ons", addonManagementUnavailable, 390, 1200) { canManage, error ->
-            AddonSettings(false, emptyList(), emptySet(), false, error, null, {}, { _, _ -> }, {}, back = {},
+            AddonSettingsFixture(false, emptyList(), emptySet(), false, error, null, {}, { _, _ -> }, {}, back = {},
                 managementAvailable = canManage)
         },
         Gated("Household PIN", householdPinOwnerOnly, 390, 1200) { canManage, error ->

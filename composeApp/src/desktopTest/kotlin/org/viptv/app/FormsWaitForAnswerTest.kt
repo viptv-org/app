@@ -115,12 +115,12 @@ class FormsWaitForAnswerTest {
                 { name, url, user, password, _, saved -> answer.send(name, url, user, password, done = saved) }
             val update: (Long, String, XtreamScopes, () -> Unit) -> Unit = { _, name, _, saved -> answer.send(name, done = saved) }
             val replace: (Long, String, () -> Unit) -> Unit = { _, password, saved -> answer.send(password, done = saved) }
-            if (surface.television) TvSourceIntegrations(SourceIntegrationSnapshot(emptyList()), false, null, {}, { _, _, _ -> }, {},
+            if (surface.television) TvSourceIntegrations(SourceIntegrationSnapshot(emptyList()), true, false, null, {}, { _, _, _ -> }, {},
                 surface.widthDp / 1920f, remember { FocusRequester() }, remember { FocusRequester() }, profileName = "Sam", canManage = true,
-                connections = listOf(xtream), defaultLive = null, notice = null, xtreamCanManage = true, manageNote = "",
+                serverMode = true, connections = listOf(xtream), connectionsError = null, defaultLive = null, notice = null, xtreamCanManage = true, manageNote = "",
                 createXtream = create, updateXtream = update, replacePassword = replace, sync = {}, check = {}, setDefault = {}, removeXtream = {})
-            else SourceIntegrationSettings(SourceIntegrationSnapshot(emptyList()), false, null, {}, { _, _, _ -> }, {},
-                xtreamConnections = listOf(xtream), createXtream = create, updateXtream = update, replaceXtreamPassword = replace)
+            else SourceIntegrationSettings(SourceIntegrationSnapshot(emptyList()), true, false, null, true, listOf(xtream), null, {}, { _, _, _ -> }, {},
+                createXtream = create, updateXtream = update, replaceXtreamPassword = replace)
         }
         val remote = surface.television
         val running = "Saving…".takeUnless { remote }

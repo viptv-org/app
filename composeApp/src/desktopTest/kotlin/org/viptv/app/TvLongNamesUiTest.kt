@@ -239,7 +239,7 @@ class TvLongNamesUiTest {
         },
         Case("addon-row", focus = true) { requester ->
             Box(Modifier.padding(48.dp)) {
-                TvAddonSettings(
+                TvAddonSettingsFixture(
                     addons = listOf(IntegrationConnection("addon:1", "stremio", "1", null, longRowTitle, true, 1, emptyList())),
                     enabled = setOf("addon:1"), local = false, busy = false, scale = S, initial = requester,
                     sidebar = remember { FocusRequester() },
@@ -279,15 +279,15 @@ class TvLongNamesUiTest {
                         credential_fields = listOf(
                             SourceCredentialField("a", longDetail),
                             SourceCredentialField("b", "$longDetail And Another Long Field Label Extension"))))),
-                    busy = false, error = null, retry = {}, configure = {}, remove = {}, scale = S,
+                    loaded = true, busy = false, error = null, retry = {}, configure = {}, remove = {}, scale = S,
                     first = requester, canManage = true, showHeading = false)
             }
         },
         Case("source-integrations-xtream", focus = true) { requester ->
             Box(Modifier.padding(48.dp)) {
                 TvSourceIntegrations(
-                    snapshot = SourceIntegrationSnapshot(), busy = false, error = null, retry = {}, configure = { _, _, _ -> }, remove = {},
-                    scale = S, first = requester, sidebar = remember { FocusRequester() }, profileName = "Viewer", canManage = true,
+                    snapshot = SourceIntegrationSnapshot(), loaded = true, busy = false, error = null, retry = {}, configure = { _, _, _ -> }, remove = {},
+                    serverMode = true, connectionsError = null, scale = S, first = requester, sidebar = remember { FocusRequester() }, profileName = "Viewer", canManage = true,
                     connections = listOf(XtreamConnection(1, longRowTitle, XtreamScopes(true, true, true, true), true,
                         XtreamRefresh("succeeded", null, counts = XtreamRefreshCounts(1234567, 2345678, 3456789)))),
                     defaultLive = 1, notice = null, xtreamCanManage = true, manageNote = "",

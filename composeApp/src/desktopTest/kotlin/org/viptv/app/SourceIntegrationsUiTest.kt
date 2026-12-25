@@ -55,8 +55,8 @@ class SourceIntegrationsUiTest {
 
     private fun scene() = ImageComposeScene(430, 2600, Density(1f)) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-            SourceIntegrationSettings(snapshot, false, null, {}, { _, _, _ -> }, {}, profileName = "Parent",
-                xtreamConnections = listOf(connection), xtreamDefaultLive = connection.id)
+            SourceIntegrationSettings(snapshot, true, false, null, true, listOf(connection), null, {}, { _, _, _ -> }, {}, profileName = "Parent",
+                xtreamDefaultLive = connection.id)
         } }
     }
 
@@ -94,7 +94,7 @@ class SourceIntegrationsUiTest {
                 val target = sourceIntegrationConfigureTarget("vsources")
                 val running = PendingMutations().let { if (configurePending()) it.starting(target) else configureError()?.let { reason -> it.failed(target, reason) } ?: it }
                 CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(running)) {
-                    SourceIntegrationSettings(snapshot, false, null, {}, configure, {}, profileName = "Parent")
+                    SourceIntegrationSettings(snapshot, true, false, null, false, null, null, {}, configure, {}, profileName = "Parent")
                 }
             } }
         }

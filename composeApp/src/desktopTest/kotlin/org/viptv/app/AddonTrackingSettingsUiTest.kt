@@ -82,7 +82,7 @@ class AddonTrackingSettingsUiTest {
         )
         val scene = Surfaces.desktop1280.scene(deterministicImages, heightDp = 1200) {
             Surfaces.desktop1280.Themed {
-                AddonSettings(
+                AddonSettingsFixture(
                     local = false,
                     addons = emptyList(),
                     enabledAddonIds = emptySet(),
@@ -146,7 +146,7 @@ class AddonTrackingSettingsUiTest {
         )
         val scene = Surfaces.phone.scene(deterministicImages) {
             Surfaces.phone.Themed {
-                AddonSettings(
+                AddonSettingsFixture(
                     local = false,
                     addons = emptyList(),
                     enabledAddonIds = emptySet(),
@@ -206,7 +206,7 @@ class AddonTrackingSettingsUiTest {
         for (surface in listOf(Surfaces.phone, Surfaces.phoneLargeFont, Surfaces.tablet, Surfaces.desktop1280, Surfaces.web)) {
             val scene = surface.scene(deterministicImages, heightDp = 1600) {
                 surface.Themed {
-                    AddonSettings(
+                    AddonSettingsFixture(
                         local = false,
                         addons = addons,
                         enabledAddonIds = setOf("addon:1", "addon:2", "addon:3", "addon:5", "addon:6"),
@@ -271,7 +271,7 @@ class AddonTrackingSettingsUiTest {
         val scene = Surfaces.desktop1280.scene(deterministicImages, heightDp = 1200) {
             Surfaces.desktop1280.Themed {
                 CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(pending)) {
-                    AddonSettings(
+                    AddonSettingsFixture(
                         local = false,
                         addons = addons,
                         enabledAddonIds = setOf("addon:1", "addon:2", "addon:3", "addon:4"),
@@ -386,7 +386,7 @@ class AddonTrackingSettingsUiTest {
         )
         val scene = Surfaces.phone.scene(deterministicImages) {
             Surfaces.phone.Themed {
-                AddonSettings(
+                AddonSettingsFixture(
                     local = false,
                     addons = addons,
                     enabledAddonIds = setOf("addon:1"),

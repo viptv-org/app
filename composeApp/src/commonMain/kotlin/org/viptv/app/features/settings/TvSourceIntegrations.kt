@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
@@ -32,21 +33,22 @@ import org.viptv.app.state.sourceIntegrationConfigureTarget
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
+internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: Boolean, busy: Boolean, error: String?,
     retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit,
     scale: Float, first: FocusRequester, sidebar: FocusRequester, profileName: String?, canManage: Boolean,
-    connections: List<XtreamConnection>?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
+    serverMode: Boolean, connections: List<XtreamConnection>?, connectionsError: String?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
     createXtream: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit,
     updateXtream: (Long, String, XtreamScopes, () -> Unit) -> Unit, replacePassword: (Long, String, () -> Unit) -> Unit,
     sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
-    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null) {
-    val serverMode = connections != null
+    onOpenLiveOrganize: (() -> Unit)? = null) {
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
     var editingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var deletingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     val addFocus = remember { FocusRequester() }
-    LaunchedEffect(serverMode) { if (serverMode) xtreamRequest() }
+    var asked by remember { mutableStateOf(!serverMode) }
+    LaunchedEffect(serverMode) { if (serverMode) retry(); asked = true }
+    val reading = busy || !asked
     val open = openId?.let { id -> connections?.find { it.id == id } }
     LaunchedEffect(connections, openId) { if (openId != null && connections != null && open == null) openId = null }
     if (creating || open != null) {
@@ -68,16 +70,24 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
             Text("IPTV & Xtream accounts", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
             Text("Live TV, movies and series from your provider logins.", color = Palette.secondary, fontSize = (22 * scale).sp)
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp) }
-            settingsGateMessage(xtreamCanManage, manageNote, null)?.let { Text(it.text, color = Palette.tertiary, fontSize = (22 * scale).sp) }
+            if (connectionsError == null) settingsGateMessage(xtreamCanManage, manageNote, null)?.let {
+                Text(it.text, color = Palette.tertiary, fontSize = (22 * scale).sp)
+            }
             run {
                 val list = connections.orEmpty()
+                val state = sourceListState(connections?.size, reading, connectionsError)
+                var onRetry by remember { mutableStateOf(false) }
+                var onAdd by remember { mutableStateOf(false) }
+                TvFocusAfterAnswer(state, waiting = state == SourceListState.Loading, first = first, section = sidebar, replaced = onRetry || onAdd)
+                TvSourceListStatus(state, xtreamListCopy, connectionsError, busy, retry, scale, artwork = 30.dp, rowHeight = 110.dp,
+                    requester = first, left = sidebar, retryFocused = { onRetry = it })
                 list.forEachIndexed { index, connection ->
-                    val requester = if (index == 0) first else null
+                    val requester = if (index == 0 && !state.retryable) first else null
                     var focused by remember { mutableStateOf(false) }
                     TvAction(Modifier.fillMaxWidth().heightIn(min = 110.dp * scale), scale, requester = requester,
                         left = sidebar, ring = false, background = Palette.surface,
                         arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-                        enabled = !busy, onFocusedChanged = { focused = it }, activate = { openId = connection.id }) { tint ->
+                        enabled = !busy, keepFocus = true, onFocusedChanged = { focused = it }, activate = { openId = connection.id }) { tint ->
                         Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
                         Spacer(Modifier.width(20.dp * scale))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
@@ -101,9 +111,9 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
                     }
                 }
                 if (xtreamCanManage) TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale)
-                    .then(if (list.isEmpty()) Modifier.focusRequester(first) else Modifier.focusRequester(addFocus)), scale, ring = false,
-                    enabled = !busy, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-                    activate = { creating = true }) { tint ->
+                    .then(if (list.isEmpty() && !state.retryable && state != SourceListState.Loading) Modifier.focusRequester(first) else Modifier.focusRequester(addFocus)), scale, ring = false,
+                    enabled = !busy, keepFocus = true, onFocusedChanged = { onAdd = it && list.isEmpty() }, arrangement = Arrangement.Start,
+                    contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = { creating = true }) { tint ->
                     Box(Modifier.size(54.dp * scale).background(tint.copy(alpha = .1f), RoundedCornerShape(12.dp * scale)),
                         contentAlignment = Alignment.Center) { Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint) }
                     Spacer(Modifier.width(18.dp * scale))
@@ -123,7 +133,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
         }
         Text("M3U playlists & VIPTV Sources", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
         Text("Playlists and metadata providers for this profile.", color = Palette.secondary, fontSize = (22 * scale).sp)
-        TvSourceIntegrationList(snapshot.copy(schemas = sources), busy, error, retry, { editingSource = it }, { deletingSource = it },
+        TvSourceIntegrationList(snapshot.copy(schemas = sources), loaded, reading, error, retry, { editingSource = it }, { deletingSource = it },
             scale, first = if (serverMode) null else first, left = sidebar, profileName = profileName, canManage = canManage, showHeading = false)
     }
     }

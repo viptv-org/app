@@ -29,12 +29,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-private const val ACTION = "The last action failed."
-private const val PREFERENCES = "The preferences could not be saved."
-private const val SOURCES = "The source integrations could not be loaded."
-private const val GATEWAYS = "The gateways could not be loaded."
-private const val VOD = "The VOD matches could not be loaded."
-private val failures = listOf(ACTION, PREFERENCES, SOURCES, GATEWAYS, VOD)
+private const val ACTION_FAILED = "The last action failed."
+private const val PREFERENCES_FAILED = "The preferences could not be saved."
+private const val SOURCES_FAILED = "The source integrations could not be loaded."
+private const val GATEWAYS_FAILED = "The gateways could not be loaded."
+private const val VOD_FAILED = "The VOD matches could not be loaded."
+private val failures = listOf(ACTION_FAILED, PREFERENCES_FAILED, SOURCES_FAILED, GATEWAYS_FAILED, VOD_FAILED)
 
 private object NoFailureSession : RemoteSessionStore {
     override suspend fun read(): SavedRemoteSession? = null
@@ -51,8 +51,8 @@ class TvSettingsFailureTest {
     private fun failed(section: TvSettingsSection) = ApplicationState(screen = Screen.Settings, settingsEntrySection = section.label,
         selectedProfile = "1", profiles = parentFixture().cards(), profileManagement = parentFixture(), parentSettings = parentFixture(),
         accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), preferences = PreferencesSnapshot(),
-        vodMatches = VodMatchesState(loaded = true, error = VOD),
-        error = ACTION, preferencesError = PREFERENCES, sourceIntegrationError = SOURCES, gatewaysError = GATEWAYS)
+        vodMatches = VodMatchesState(loaded = true, error = VOD_FAILED),
+        error = ACTION_FAILED, preferencesError = PREFERENCES_FAILED, sourceIntegrationError = SOURCES_FAILED, gatewaysError = GATEWAYS_FAILED)
 
     private fun shown(state: ApplicationState, open: String? = null): List<String> {
         val clock = ControllerClock()
@@ -86,27 +86,27 @@ class TvSettingsFailureTest {
         for (section in TvSettingsSection.entries.filterNot { it.leavesSettings }) {
             val own = when (section) {
                 TvSettingsSection.Addons -> null
-                TvSettingsSection.Sources -> SOURCES
-                TvSettingsSection.Gateways -> GATEWAYS
-                TvSettingsSection.VodMatches -> VOD
-                else -> ACTION
+                TvSettingsSection.Sources -> SOURCES_FAILED
+                TvSettingsSection.Gateways -> GATEWAYS_FAILED
+                TvSettingsSection.VodMatches -> VOD_FAILED
+                else -> ACTION_FAILED
             }
             assertShownOnce(section.label, shown(failed(section)), own)
         }
     }
 
     @Test fun thePagesInsideASectionShowTheirFailureOnce() {
-        assertShownOnce("Devices & sessions", shown(failed(TvSettingsSection.Account), open = "Devices & sessions"), ACTION)
+        assertShownOnce("Devices & sessions", shown(failed(TvSettingsSection.Account), open = "Devices & sessions"), ACTION_FAILED)
         for (section in listOf(TvSettingsSection.Profile, TvSettingsSection.Parental))
             assertShownOnce("The approved titles in ${section.label}",
-                shown(failed(section).copy(parentTitles = ParentTitlesState("2", "Child", loaded = true))), ACTION)
+                shown(failed(section).copy(parentTitles = ParentTitlesState("2", "Child", loaded = true))), ACTION_FAILED)
     }
 
     @Test fun aSectionWithoutItsPreferencesShowsTheReasonOnce() {
         for (section in listOf(TvSettingsSection.Playback, TvSettingsSection.Subtitles))
-            assertShownOnce("${section.label} without preferences", shown(failed(section).copy(preferences = null)), PREFERENCES)
+            assertShownOnce("${section.label} without preferences", shown(failed(section).copy(preferences = null)), PREFERENCES_FAILED)
     }
 
     @Test fun anAccountThatDidNotLoadShowsTheReasonOnce() =
-        assertShownOnce("Account without its data", shown(failed(TvSettingsSection.Account).copy(accountIdentity = null)), ACTION)
+        assertShownOnce("Account without its data", shown(failed(TvSettingsSection.Account).copy(accountIdentity = null)), ACTION_FAILED)
 }

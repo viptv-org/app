@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import org.viptv.app.features.settings.SettingsScreen
-import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -45,7 +44,7 @@ class ChangeConnectionDialogUiTest {
         var leaves = 0
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) {
-                TvSettingsScreen(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, { leaves++ }, null,
+                TvSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, { leaves++ }, null,
                     initialSection = TvSettingsSection.Account)
             }
         }

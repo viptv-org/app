@@ -51,10 +51,8 @@ import org.viptv.app.features.settings.AccountDevicesScreen
 import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.features.settings.DeviceCommands
 import org.viptv.app.features.settings.AddDeviceScreen
-import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.features.settings.ParentControlsSettings
 import org.viptv.app.features.settings.PhoneProfilePreferences
-import org.viptv.app.features.settings.PhoneSettings
 import org.viptv.app.features.settings.ProfilePageActions
 import org.viptv.app.features.settings.ProfilePageValues
 import org.viptv.app.features.settings.ProfileSettingsPage
@@ -136,7 +134,7 @@ class BottomClearanceUiTest {
                 next_cursor = "28", seasons = listOf(EpisodeSeason(1, 28, 0))), false, null, {}, {})
         })
         add(Case("Settings") {
-            PhoneSettings(null, 0, false, null, profiles = {}, addons = {}, leave = {}, back = {},
+            PhoneSettingsFixture(null, 0, false, null, profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
                 deleteAccount = {}, profilePage = {})
@@ -148,7 +146,7 @@ class BottomClearanceUiTest {
         })
         add(Case("Settings › Playback") { PhoneProfilePreferences("Playback", null, false, null, {}, {}) })
         add(Case("Settings › Subtitles & audio") { PhoneProfilePreferences("Subtitles & audio", null, false, null, {}, {}) })
-        add(Case("Settings › Add-ons") { AddonSettings(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}) })
+        add(Case("Settings › Add-ons") { AddonSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}) })
         add(Case("Settings › Parental controls") {
             ParentControlsSettings(null, emptyMap(), false, null, null, 0L, {}, {}, { _, _ -> }, { _, _, _ -> }, { _ -> })
         })

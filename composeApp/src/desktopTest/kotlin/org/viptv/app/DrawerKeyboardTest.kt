@@ -50,7 +50,7 @@ class DrawerKeyboardTest {
 
     private val cases = listOf(
         Case("Add-on sheet", "Add an add-on", "Add an add-on", "Install") {
-            AddonSettings(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, back = {})
+            AddonSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, back = {})
         },
         Case("Xtream connection sheet", "Add an Xtream connection", "Add an Xtream connection", "Cancel") {
             XtreamConnectionsSettings(emptyList(), null, false, null, null, canManage = true, manageNote = null, compact = true,
