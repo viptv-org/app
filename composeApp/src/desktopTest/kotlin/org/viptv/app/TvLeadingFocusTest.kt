@@ -20,12 +20,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
+import org.junit.runner.RunWith
 import org.viptv.app.components.*
 import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
 import kotlin.test.*
 import kotlinx.coroutines.*
 
+@RunWith(CaseRunner::class)
 class TvLeadingFocusTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -416,19 +418,19 @@ class TvLeadingFocusTest {
         }
     }
 
-    @Test fun initialHeroKeepsTheFirstShelfPreviewAtItsOriginalPosition() = ui {
-        for (wide in listOf(false, true)) {
-            val home = homeFixture(wide)
-            Fixture(1920, 1080) {
-                org.viptv.app.features.home.TvHomeScreen(home, {}, {}, {}, {}, null, busy = false)
-            }.use { f ->
-                f.settle()
-                val heading = f.nodes().first { label(it) == "Heading 0" }
-                near(824f, heading.boundsInRoot.top, "initial hero shelf heading")
-                f.focusCard("Card 0:2"); f.settle()
-                f.press(Key.DirectionUp); f.settle()
-                near(824f, f.nodes().first { label(it) == "Heading 0" }.boundsInRoot.top, "hero return heading")
-            }
+    private val shapes = listOf("posters", "wide cards")
+
+    @Test @Each("shapes") fun initialHeroKeepsTheFirstShelfPreviewAtItsOriginalPosition(shape: String) = ui {
+        val home = homeFixture(wide = shape == "wide cards")
+        Fixture(1920, 1080) {
+            org.viptv.app.features.home.TvHomeScreen(home, {}, {}, {}, {}, null, busy = false)
+        }.use { f ->
+            f.settle()
+            val heading = f.nodes().first { label(it) == "Heading 0" }
+            near(824f, heading.boundsInRoot.top, "initial hero shelf heading")
+            f.focusCard("Card 0:2"); f.settle()
+            f.press(Key.DirectionUp); f.settle()
+            near(824f, f.nodes().first { label(it) == "Heading 0" }.boundsInRoot.top, "hero return heading")
         }
     }
 

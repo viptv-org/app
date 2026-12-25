@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.toSize
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.theme.LocalTvTextScale
 
-internal class TvPage(val name: String, val open: List<String> = emptyList(), val content: @Composable (TestSurface) -> Unit)
+internal class TvPage(val name: String, val open: List<String> = emptyList(), val content: @Composable (TestSurface) -> Unit) {
+    override fun toString() = name
+}
 
 internal object TvPages {
     val catalog get() = PageCatalog.on(Surfaces.tv).map { TvPage(it.name, content = it.content) }

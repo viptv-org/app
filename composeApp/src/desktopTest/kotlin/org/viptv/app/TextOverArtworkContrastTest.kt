@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.HomeGenrePicker
 import org.viptv.app.components.LocalHomeGenres
 import org.viptv.app.connection.AccountAccess
@@ -45,7 +46,6 @@ import org.viptv.app.features.live.LiveEyebrow
 import org.viptv.app.features.live.LiveNoSourceBody
 import org.viptv.app.features.live.LiveNoSourceHeadline
 import org.viptv.app.features.live.LiveNoSourcePage
-import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.LocalLiveClock
 import org.viptv.app.features.live.LocalLiveEmptyArt
@@ -61,6 +61,7 @@ import org.viptv.engine.wire.MediaIdentity
 
 // Every line drawn over artwork or over a component's own fill keeps 4.5:1, so the fixture behind the copy is flat white.
 @TestTimeout(180)
+@RunWith(CaseRunner::class)
 class TextOverArtworkContrastTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -134,27 +135,28 @@ class TextOverArtworkContrastTest {
             copy = emptyLiveCopy, hero = emptyLiveOverArt),
     )
 
-    @Test fun textOverArtworkKeepsFourAndAHalfToOne() = ui {
+    private val names = surfaces().map { it.name }
+
+    @Test @Each("names") fun textOverArtworkKeepsFourAndAHalfToOne(name: String) = ui {
+        val surface = surfaces().single { it.name == name }
         withWhiteArtwork {
             val missing = mutableListOf<String>()
             val low = mutableListOf<String>()
-            for (surface in surfaces()) {
-                Shot(surface).use { shot ->
-                    shot.until("${surface.name} to compose its copy over the artwork") { shot.textNodes().isNotEmpty() }
-                    // Reading before the entry fades and focus fills finish samples the blend, not the ink.
-                    shot.frames(SettleFrames)
-                    val overArtwork = shot.copyOverArtwork()
-                    val drawn = shot.textNodes().joinToString("\n") { it.config.getOrNull(SemanticsProperties.Text)!!.joinToString(" ") { text -> text.text } }
-                    surface.copy.filterNot(drawn::contains).forEach { missing += "${surface.name} does not draw \"$it\"" }
-                    val overArtworkCopy = overArtwork.joinToString("\n") { it.text }
-                    (surface.hero.filterNot(overArtworkCopy::contains)).forEach { missing += "${surface.name} does not keep \"$it\" over its artwork" }
-                    overArtwork.filter { it.contrast < 4.5 }.forEach { line ->
-                        low += "${surface.name} draws \"${line.text}\" at ${"%.2f".format(line.contrast)}:1 " +
-                            "(${"#%06X".format(line.ink and 0xFFFFFF)} on ${"#%06X".format(line.background and 0xFFFFFF)})"
-                    }
-                    val worst = overArtwork.minOfOrNull { it.contrast }
-                    println("CONTRAST ${surface.name}: ${overArtwork.size} lines over artwork, worst ${worst?.let { "%.2f".format(it) } ?: "none"}:1")
+            Shot(surface).use { shot ->
+                shot.until("${surface.name} to compose its copy over the artwork") { shot.textNodes().isNotEmpty() }
+                // Reading before the entry fades and focus fills finish samples the blend, not the ink.
+                shot.frames(SettleFrames)
+                val overArtwork = shot.copyOverArtwork()
+                val drawn = shot.textNodes().joinToString("\n") { it.config.getOrNull(SemanticsProperties.Text)!!.joinToString(" ") { text -> text.text } }
+                surface.copy.filterNot(drawn::contains).forEach { missing += "${surface.name} does not draw \"$it\"" }
+                val overArtworkCopy = overArtwork.joinToString("\n") { it.text }
+                (surface.hero.filterNot(overArtworkCopy::contains)).forEach { missing += "${surface.name} does not keep \"$it\" over its artwork" }
+                overArtwork.filter { it.contrast < 4.5 }.forEach { line ->
+                    low += "${surface.name} draws \"${line.text}\" at ${"%.2f".format(line.contrast)}:1 " +
+                        "(${"#%06X".format(line.ink and 0xFFFFFF)} on ${"#%06X".format(line.background and 0xFFFFFF)})"
                 }
+                val worst = overArtwork.minOfOrNull { it.contrast }
+                println("CONTRAST ${surface.name}: ${overArtwork.size} lines over artwork, worst ${worst?.let { "%.2f".format(it) } ?: "none"}:1")
             }
             assertTrue(missing.isEmpty(), missing.joinToString("\n"))
             assertTrue(low.isEmpty(), low.joinToString("\n"))

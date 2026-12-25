@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.ContinueWatchingHost.Companion.card
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.HistoryDisplay
@@ -65,16 +66,21 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class BackKeepsTheListTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private enum class Layout(val width: Int, val height: Int, val television: Boolean = false, val mouse: Boolean = false, val scale: Float = 1f,
+    enum class Layout(val width: Int, val height: Int, val television: Boolean = false, val mouse: Boolean = false, val scale: Float = 1f,
         val depth: Float = 1.4f) {
         Phone(390, 844), SmallPhone(360, 640, depth = 2.4f), Tablet(834, 1112), Desktop(1440, 900, mouse = true), Television(960, 540, television = true, scale = .5f)
     }
 
-    private class Page(val name: String, val covers: Set<String>, vararg val layouts: Layout, val panel: Boolean = false, val content: @Composable () -> Unit)
+    class Page(val name: String, val covers: Set<String>, vararg val layouts: Layout, val panel: Boolean = false, val content: @Composable () -> Unit)
+
+    class Visit(val page: Page, val layout: Layout) {
+        override fun toString() = "${page.name} on ${layout.name}"
+    }
 
     private val shows = (1..60).map(::card)
     private val watched = shows.map { HistoryDisplay(HistoryEntry(it, 1L), "Today") }
@@ -150,6 +156,11 @@ class BackKeepsTheListTest {
         },
     )
 
+    private val visits = pages.flatMap { page -> page.layouts.map { Visit(page, it) } }
+    private val television = visits.filter { it.layout.television }
+    private val pointer = visits - television.toSet()
+    private val desktop = visits.filter { it.layout == Layout.Desktop }
+
     @Test fun everyPageWithPageRestoreIsCovered() {
         val root = File("src/commonMain/kotlin/org/viptv/app")
         assertTrue(root.isDirectory, "run from the composeApp module")
@@ -163,18 +174,11 @@ class BackKeepsTheListTest {
         assertEquals(calls.toSortedMap(), covered.toSortedMap(), "add the page to `pages`")
     }
 
-    @Test fun phonePagesComeBackAsTheyWereLeft() = everyPage(Layout.Phone, ::comesBack)
-    @Test fun smallPhonePagesComeBackAsTheyWereLeft() = everyPage(Layout.SmallPhone, ::comesBack)
-    @Test fun tabletPagesComeBackAsTheyWereLeft() = everyPage(Layout.Tablet, ::comesBack)
-    @Test fun desktopPagesComeBackAsTheyWereLeft() = everyPage(Layout.Desktop, ::comesBack)
-    @Test fun televisionPagesComeBackAsTheyWereLeft() = everyPage(Layout.Television, ::comesBackToTheRemote)
+    @Test @Each("pointer") fun pagesComeBackAsTheyWereLeft(visit: Visit) = on(visit, ::comesBack)
+    @Test @Each("television") fun televisionPagesComeBackAsTheyWereLeft(visit: Visit) = on(visit, ::comesBackToTheRemote)
+    @Test @Each("pointer") fun aDragChoosesNothing(visit: Visit) = on(visit, ::dragChoosesNothing)
 
-    @Test fun aDragOnAPhoneChoosesNothing() = everyPage(Layout.Phone, ::dragChoosesNothing)
-    @Test fun aDragOnASmallPhoneChoosesNothing() = everyPage(Layout.SmallPhone, ::dragChoosesNothing)
-    @Test fun aDragOnATabletChoosesNothing() = everyPage(Layout.Tablet, ::dragChoosesNothing)
-    @Test fun aMouseDragChoosesNothing() = everyPage(Layout.Desktop, ::dragChoosesNothing)
-
-    @Test fun arrowKeysStillChooseTheRowTheyReach() = everyPage(Layout.Desktop) { stage ->
+    @Test @Each("desktop") fun arrowKeysStillChooseTheRowTheyReach(visit: Visit) = on(visit) { stage ->
         stage.focus(stage.middleRow())
         stage.key(Key.DirectionDown, FocusDirection.Down)
         val reached = stage.focused()
@@ -234,15 +238,10 @@ class BackKeepsTheListTest {
         stage.leaveAndReturn("after a drag")
     }
 
-    private fun everyPage(layout: Layout, check: (Stage) -> Unit) {
-        val failures = pages.filter { layout in it.layouts }.flatMap { page ->
-            Stage(page, layout).use { stage ->
-                stage.frames(40)
-                check(stage)
-                stage.failures.map { "${page.name}: $it" }
-            }
-        }
-        assertTrue(failures.isEmpty(), failures.joinToString("\n", "$layout\n"))
+    private fun on(visit: Visit, check: (Stage) -> Unit) = Stage(visit.page, visit.layout).use { stage ->
+        stage.frames(40)
+        check(stage)
+        assertTrue(stage.failures.isEmpty(), stage.failures.joinToString("\n", "$visit\n"))
     }
 
     private inner class Stage(val page: Page, val layout: Layout) : AutoCloseable {

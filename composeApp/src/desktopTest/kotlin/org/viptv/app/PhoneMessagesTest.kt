@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Density
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.cast.CastEvent
 import org.viptv.app.components.UserInputRoot
 import org.viptv.app.connection.AccountAccess
@@ -52,6 +53,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @TestTimeout(300)
+@RunWith(CaseRunner::class)
 class PhoneMessagesTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -119,6 +121,8 @@ class PhoneMessagesTest {
             StillWatchingPrompt(show, PreviewData.playerNextEpisode, {}, {}, bars) },
     )
 
+    private val names = (messages + playerMessages).map { it.name }
+
     private fun NoticeStage.show(message: Message, textSize: Float, casting: Boolean) {
         castMessageGone()
         open(Screen.Settings, textSize)
@@ -174,35 +178,39 @@ class PhoneMessagesTest {
         return problems.toList() + waiting.map { "\"$it\" is out of reach above $bars" }
     }
 
-    private fun everyMessage(phone: String) {
+    private fun canBeAnswered(name: String, phone: String) {
         val layout = NoticeLayout.named(phone)
         val broken = mutableListOf<String>()
-        NoticeStage(layout, deterministicImages).use { stage ->
-            for (message in messages) for (size in layout.textSizes) for (casting in listOf(false, true)) with(stage) {
-                show(message, size, casting)
-                val bars = castMiniBounds()?.top ?: layout.tabBar(message.screen)?.top?.takeIf { message.screen != Screen.Connect } ?: (layout.height - layout.bottom).toFloat()
-                outOfReach(message, bars, ::nodes, ::frames).mapTo(broken) { "${message.name} at text $size${if (casting) " while casting" else ""}: $it" }
+        messages.find { it.name == name }?.let { message ->
+            NoticeStage(layout, deterministicImages).use { stage ->
+                for (size in layout.textSizes) for (casting in listOf(false, true)) with(stage) {
+                    show(message, size, casting)
+                    val bars = castMiniBounds()?.top ?: layout.tabBar(message.screen)?.top?.takeIf { message.screen != Screen.Connect } ?: (layout.height - layout.bottom).toFloat()
+                    outOfReach(message, bars, ::nodes, ::frames).mapTo(broken) { "text $size${if (casting) " while casting" else ""}: $it" }
+                }
             }
         }
-        for (message in playerMessages) for (size in layout.textSizes) {
-            val scene = uiScene(layout.width, layout.height, Density(1f, size)) {
-                ViptvTheme(false) { UserInputRoot({}) { Box(Modifier.fillMaxSize()) { message.page(layout.bars) } } }
+        playerMessages.find { it.name == name }?.let { message ->
+            for (size in layout.textSizes) {
+                val scene = uiScene(layout.width, layout.height, Density(1f, size)) {
+                    ViptvTheme(false) { UserInputRoot({}) { Box(Modifier.fillMaxSize()) { message.page(layout.bars) } } }
+                }
+                try {
+                    var frame = 0L
+                    fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
+                    frames(30)
+                    outOfReach(message, (layout.height - layout.bottom).toFloat(), { scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced } }, ::frames)
+                        .mapTo(broken) { "text $size: $it" }
+                } finally { scene.close() }
             }
-            try {
-                var frame = 0L
-                fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
-                frames(30)
-                outOfReach(message, (layout.height - layout.bottom).toFloat(), { scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced } }, ::frames)
-                    .mapTo(broken) { "${message.name} at text $size: $it" }
-            } finally { scene.close() }
         }
-        assertTrue(broken.isEmpty(), broken.joinToString("\n", "$phone\n"))
+        assertTrue(broken.isEmpty(), broken.joinToString("\n", "$name on $phone\n"))
     }
 
-    @Test fun everyMessageCanBeReadAndAnsweredOnAPhone() = everyMessage("phone-390")
-    @Test fun everyMessageCanBeReadAndAnsweredOnASmallPhone() = everyMessage("phone-360")
-    @Test fun everyMessageCanBeReadAndAnsweredOnAPhoneOnItsSide() = everyMessage("phone-landscape")
-    @Test fun everyMessageCanBeReadAndAnsweredOnASmallPhoneOnItsSide() = everyMessage("phone-landscape-small")
+    @Test @Each("names") fun everyMessageCanBeReadAndAnsweredOnAPhone(name: String) = canBeAnswered(name, "phone-390")
+    @Test @Each("names") fun everyMessageCanBeReadAndAnsweredOnASmallPhone(name: String) = canBeAnswered(name, "phone-360")
+    @Test @Each("names") fun everyMessageCanBeReadAndAnsweredOnAPhoneOnItsSide(name: String) = canBeAnswered(name, "phone-landscape")
+    @Test @Each("names") fun everyMessageCanBeReadAndAnsweredOnASmallPhoneOnItsSide(name: String) = canBeAnswered(name, "phone-landscape-small")
 
     @Test fun livesHeadlineShowsWholeBeforeAnythingScrolls() {
         val setUp = messages.first()
