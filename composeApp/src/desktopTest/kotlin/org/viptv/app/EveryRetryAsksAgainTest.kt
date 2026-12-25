@@ -87,8 +87,9 @@ class EveryRetryAsksAgainTest {
         Page("Sources") { controller.chooseSource(server.card("movie", 0)) })
 
     @Test fun settingsPages() = check(
-        settings("Profile"), settings("Playback"), settings("Devices", on = layouts - Surfaces.tv),
-        settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"), settings("Gateways"),
+        settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
+        settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"),
+        settings("Gateways", on = layouts - Surfaces.tv), settings("Playback gateways", on = listOf(Surfaces.tv)),
         settings("VOD matches"), settings("Account", fails = { it.startsWith("GET /api/auth/me?") }),
         settings("Account", on = layouts - Surfaces.tv, name = "Two-factor", fails = { it.startsWith("GET /api/auth/totp?") }))
 }
