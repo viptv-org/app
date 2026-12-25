@@ -148,7 +148,7 @@ private fun TvUpdating(title: String, body: String, detail: String, fraction: Fl
                 Spacer(Modifier.height(16.dp * scale))
                 Text(body, color = Palette.body, fontSize = (28 * scale).sp, lineHeight = (40 * scale).sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(40.dp * scale))
-                if (showBar) Progress(fraction, percent, height = 8.dp * scale, width = 760.dp * scale, fontSize = (24 * scale).sp)
+                if (showBar) Progress(fraction, percent, height = 8.dp * scale, width = 760.dp * scale, fontSize = (24 * scale).sp, gap = 8.dp * scale)
                 Spacer(Modifier.height(24.dp * scale))
                 Text(detail, color = Palette.tertiary, fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, textAlign = TextAlign.Center)
                 if (act != null && action != null) {
@@ -183,9 +183,9 @@ private fun UpdatingSurface(modifier: Modifier, content: @Composable () -> Unit)
 
 @Composable
 private fun Progress(fraction: Float?, percent: String?, height: androidx.compose.ui.unit.Dp, width: androidx.compose.ui.unit.Dp? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = 13.sp) {
+    fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, gap: androidx.compose.ui.unit.Dp = 8.dp) {
     Column(Modifier.then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        verticalArrangement = Arrangement.spacedBy(gap)) {
         if (percent != null) Text(percent, color = Palette.body, fontSize = fontSize)
         if (fraction == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(height).testTag("app-updating-progress"),
             color = Palette.accent, trackColor = Palette.raised)
