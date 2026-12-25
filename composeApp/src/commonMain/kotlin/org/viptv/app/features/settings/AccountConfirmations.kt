@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.text.KeyboardOptions
@@ -158,7 +159,7 @@ internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (
                 if (next.length == authenticationCodeLength && password.isNotEmpty()) submit()
             }, Modifier.fillMaxWidth(), enabled = !checking, error = codeError, onEscape = cancel,
                 fill = { code = it; codeError = null; failure = null })
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
             if (!passkeyOnly && passkey != null) TextButton(::confirmWithPasskey, enabled = !checking) { passkeyLabel("Use a passkey instead") }
         } },
         confirmButton = {

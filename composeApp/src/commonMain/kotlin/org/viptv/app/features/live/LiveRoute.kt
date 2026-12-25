@@ -53,7 +53,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 onRenameCategory = controller::renameLiveCategory,
                 onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
                 onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
-                onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
+                onCreateCustomCategory = { name, saved -> controller.createLiveCustomCategory(name, onSaved = saved) },
                 onDeleteCustomCategory = controller::deleteLiveCustomCategory,
                 onStartHealthCheck = { controller.startLiveHealthCheck() },
                 onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },

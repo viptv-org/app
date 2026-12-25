@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.SecureWindow
@@ -34,13 +35,15 @@ import org.viptv.app.state.gatewayTarget
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.Switch
 import org.viptv.app.connection.*
+import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.theme.Palette
 
 @Composable
 internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, GatewayCheck>, grants: Map<String, List<Long>>,
     busy: Boolean, error: String?, errorCode: String?, loadError: String?, remote: RemoteConnection?,
     refresh: () -> Unit, check: (String) -> Unit, setEnabled: (String, Boolean) -> Unit, remove: (String) -> Unit,
-    grantAccess: (String, Long) -> Unit, revokeAccess: (String, Long) -> Unit, loadGrants: (String) -> Unit,
+    grantAccess: (String, Long, () -> Unit) -> Unit, revokeAccess: (String, Long) -> Unit, loadGrants: (String) -> Unit,
     television: Boolean = false, scale: Float = 1f, first: FocusRequester? = null, left: FocusRequester? = null,
     canManage: Boolean = true, readOnlyNote: String? = null, canShare: Boolean = false,
     share: (String, Boolean) -> Unit = { _, _ -> }) {
@@ -106,7 +109,7 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     granting?.let { opened ->
         val target = snapshot?.items?.find { it.id == opened.id } ?: opened
         GatewayAccessDialog(target, grants[target.id], busy, error, errorCode,
-            { loadGrants(target.id) }, { grantAccess(target.id, it) }, { revokeAccess(target.id, it) },
+            { loadGrants(target.id) }, { id, saved -> grantAccess(target.id, id, saved) }, { revokeAccess(target.id, it) },
             { granting = null })
     }
 }
@@ -173,7 +176,7 @@ private fun GatewayShareSwitch(shared: Boolean, pending: Boolean, enabled: Boole
 
 @Composable
 private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: Boolean, error: String?, errorCode: String?,
-    load: () -> Unit, grant: (Long) -> Unit, revoke: (Long) -> Unit, dismiss: () -> Unit) {
+    load: () -> Unit, grant: (Long, () -> Unit) -> Unit, revoke: (Long) -> Unit, dismiss: () -> Unit) {
     var accountInput by remember { mutableStateOf("") }
     var revoking by remember { mutableStateOf<Long?>(null) }
     val mutations = LocalPendingMutation.current
@@ -200,18 +203,18 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
                     if (mutations.isPending(revokingTarget)) MutationSpinner(16.dp, color = Palette.danger)
                     else TextButton({ revoking = id }, enabled = !busy) { Text("Revoke", color = Palette.danger) }
                 }
+                MutationFailure(gatewayTarget(gateway.id, gatewayGrantTarget(id)))
             }
+            val grantId = accountInput.toLongOrNull()
+            val form = rememberFormSave(gatewayTarget(gateway.id, gatewayGrantTarget(grantId ?: 0)))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppTextField(accountInput, { accountInput = it }, Modifier.weight(1f), enabled = !busy,
+                AppTextField(accountInput, { accountInput = it }, Modifier.weight(1f), enabled = !busy && !form.pending,
                     label = "Account ID", onEscape = { if (!busy) dismiss() },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                val grantId = accountInput.toLongOrNull()
-                val granting = grantId != null && mutations.isPending(gatewayTarget(gateway.id, gatewayGrantTarget(grantId)))
-                Button({ grantId?.let(grant); accountInput = "" }, enabled = !busy && grantId != null && !granting) {
-                    if (granting) { MutationSpinner(16.dp, color = Palette.background); Spacer(Modifier.width(8.dp)); Text("Granting…") }
-                    else Text("Grant")
-                }
+                Button({ form.sent(); grantId?.let { id -> grant(id) { accountInput = "" } } },
+                    enabled = !busy && grantId != null && !form.pending) { FormSaveLabel(form.pending, "Grant", "Granting…") }
             }
+            FormFailure(form.failure)
         } },
         confirmButton = { TextButton(dismiss, enabled = !busy) { Text("Close") } })
     revoking?.let { id -> InputAlertDialog(onDismissRequest = { if (!busy) revoking = null }, containerColor = Palette.surface,
@@ -271,7 +274,7 @@ private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, canShare: 
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
             if (canShare) GatewayShareSwitch(shared, pending = false, enabled = !submitting) { shared = it }
-            failure?.let { Text(it, color = Palette.danger) }
+            FormFailure(failure)
             if (submitting) LinearProgressIndicator(Modifier.fillMaxWidth())
         } },
         confirmButton = { TextButton(::submit, enabled = valid && !submitting) { Text(if (existing == null) "Register" else "Replace") } },

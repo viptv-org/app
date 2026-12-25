@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,7 +27,11 @@ import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamRefresh
 import org.viptv.app.connection.XtreamRefreshCounts
 import org.viptv.app.connection.XtreamScopes
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.features.settings.SourceIntegrationSettings
+import org.viptv.app.state.PendingMutations
+import org.viptv.app.state.sourceIntegrationConfigureTarget
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.viptv.app.theme.Palette
@@ -86,8 +91,11 @@ class SourceIntegrationsUiTest {
         private var frame = 0L
         val scene = ImageComposeScene(430, 1000, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                SourceIntegrationSettings(snapshot, true, false, null, false, null, null, {}, configure, {},
-                    profileName = "Parent", configurePending = { configurePending() }, configureError = { configureError() })
+                val target = sourceIntegrationConfigureTarget("vsources")
+                val running = PendingMutations().let { if (configurePending()) it.starting(target) else configureError()?.let { reason -> it.failed(target, reason) } ?: it }
+                CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(running)) {
+                    SourceIntegrationSettings(snapshot, true, false, null, false, null, null, {}, configure, {}, profileName = "Parent")
+                }
             } }
         }
         fun advance() = repeat(16) { scene.render(frame++ * 16_666_667L).close() }

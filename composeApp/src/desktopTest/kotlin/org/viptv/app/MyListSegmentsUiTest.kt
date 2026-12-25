@@ -42,6 +42,7 @@ import org.viptv.app.features.library.MyListSegment
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
+import org.viptv.app.state.continueWatching
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card

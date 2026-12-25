@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import com.composables.icons.lucide.*
 
@@ -24,6 +25,12 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.rememberFormSave
+import org.viptv.app.state.PROFILE_DELETE
+import org.viptv.app.state.PROFILE_PIN
+import org.viptv.app.state.PROFILE_RENAME
+import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.SecureWindow
@@ -73,16 +80,11 @@ internal fun MobileProfileEdit(
     if (pickingAvatar) AvatarPicker(profile, busy, AvatarPickerLayout.Phone, { pickingAvatar = false }, { pick, pin ->
         setAvatar(pick.style, pick.choice, pin); pickingAvatar = false
     }, pinAvailable = pinAvailable)
-    if (editingName) NameDialog(profile, busy, pinAvailable, { editingName = false }) { name, pin ->
-        rename(name, pin); editingName = false
-    }
-    if (editingPin) PinDialog(profile, busy, { editingPin = false }) { old, next ->
-        setPin(old, next); editingPin = false
-    }
+    val blocked = busy || profileWriteRunning()
+    if (editingName) NameDialog(profile, blocked, pinAvailable, { editingName = false }, rename)
+    if (editingPin) PinDialog(profile, blocked, { editingPin = false }, setPin)
     guidance?.let { ProfilePreferenceGuidance(it, pinAvailable, editingCurrent, profile?.name, { guidance = null }, openSettings) }
-    if (confirmingDelete) DeleteProfileDialog(profile, busy, pinAvailable, { confirmingDelete = false }) { pin ->
-        delete(pin); confirmingDelete = false
-    }
+    if (confirmingDelete) DeleteProfileDialog(profile, blocked, pinAvailable, { confirmingDelete = false }, delete)
 }
 
 @Composable
@@ -106,13 +108,16 @@ private fun NameDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, 
     SecureWindow(secure = profile.requiresLocalPin(pinAvailable), dialog = true)
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
     var pin by remember(profile?.id) { mutableStateOf("") }
-    InputAlertDialog(onDismissRequest = dismiss, title = { Text("Name") }, text = {
+    val form = rememberFormSave(profileMutationTarget(PROFILE_RENAME))
+    val close = { if (!busy) dismiss() }
+    InputAlertDialog(onDismissRequest = close, title = { Text("Name") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppTextField(name, { if (it.length <= 64) name = it }, onEscape = dismiss)
-            if (profile.requiresLocalPin(pinAvailable)) PinField(pin, onEscape = dismiss) { pin = it }
+            AppTextField(name, { if (it.length <= 64) name = it }, enabled = !busy, onEscape = close)
+            if (profile.requiresLocalPin(pinAvailable)) PinField(pin, enabled = !busy, onEscape = close) { pin = it }
+            FormFailure(form.failure)
         }
-    }, confirmButton = { TextButton(onClick = { save(name, pin) }, enabled = !busy && name.isNotBlank() && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8)) { Text("Save") } },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
+    }, confirmButton = { TextButton(onClick = { form.sent(); save(name, pin) }, enabled = !busy && name.isNotBlank() && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8)) { FormSaveLabel(form.pending, "Save") } },
+        dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
 }
 
 @Composable
@@ -120,31 +125,37 @@ private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, sav
     SecureWindow(dialog = true)
     var old by remember(profile?.id) { mutableStateOf("") }
     var next by remember(profile?.id) { mutableStateOf("") }
-    InputAlertDialog(onDismissRequest = dismiss, title = { Text(if (profile?.locked == true) "Change profile PIN" else "Set profile PIN") }, text = {
+    val form = rememberFormSave(profileMutationTarget(PROFILE_PIN))
+    val close = { if (!busy) dismiss() }
+    InputAlertDialog(onDismissRequest = close, title = { Text(if (profile?.locked == true) "Change profile PIN" else "Set profile PIN") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (profile?.locked == true) PinField(old, onEscape = dismiss) { old = it }
-            PinField(next, if (profile?.locked == true) "New PIN (blank removes lock)" else "New PIN", onEscape = dismiss) { next = it }
+            if (profile?.locked == true) PinField(old, enabled = !busy, onEscape = close) { old = it }
+            PinField(next, if (profile?.locked == true) "New PIN (blank removes lock)" else "New PIN", enabled = !busy, onEscape = close) { next = it }
+            FormFailure(form.failure)
         }
-    }, confirmButton = { TextButton(onClick = { save(old, next) },
-        enabled = !busy && (profile?.locked != true || old.length in 4..8) && (next.isEmpty() && profile?.locked == true || next.length in 4..8)) { Text("Save") } },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
+    }, confirmButton = { TextButton(onClick = { form.sent(); save(old, next) },
+        enabled = !busy && (profile?.locked != true || old.length in 4..8) && (next.isEmpty() && profile?.locked == true || next.length in 4..8)) { FormSaveLabel(form.pending, "Save") } },
+        dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
 }
 
 @Composable
 private fun DeleteProfileDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, dismiss: () -> Unit, delete: (String) -> Unit) {
     SecureWindow(secure = profile.requiresLocalPin(pinAvailable), dialog = true)
     var pin by remember(profile?.id) { mutableStateOf("") }
-    InputAlertDialog(onDismissRequest = dismiss, title = { Text("Delete ${profile?.name}?") },
+    val form = rememberFormSave(profileMutationTarget(PROFILE_DELETE))
+    val close = { if (!busy) dismiss() }
+    InputAlertDialog(onDismissRequest = close, title = { Text("Delete ${profile?.name}?") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("This permanently removes this profile’s watch history, favorites and preferences.")
-            if (profile.requiresLocalPin(pinAvailable)) PinField(pin, onEscape = dismiss) { pin = it }
+            if (profile.requiresLocalPin(pinAvailable)) PinField(pin, enabled = !busy, onEscape = close) { pin = it }
+            FormFailure(form.failure)
         } },
-        confirmButton = { TextButton(onClick = { delete(pin) }, enabled = !busy && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8)) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
+        confirmButton = { TextButton(onClick = { form.sent(); delete(pin) }, enabled = !busy && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8)) { FormSaveLabel(form.pending, "Delete", "Deleting…") } },
+        dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
 }
 
 @Composable
-private fun PinField(value: String, label: String = "Current PIN", onEscape: (() -> Unit)? = null, change: (String) -> Unit) {
-    AppTextField(value, { if (it.length <= 8 && it.all(Char::isDigit)) change(it) },
+private fun PinField(value: String, label: String = "Current PIN", enabled: Boolean = true, onEscape: (() -> Unit)? = null, change: (String) -> Unit) {
+    AppTextField(value, { if (it.length <= 8 && it.all(Char::isDigit)) change(it) }, enabled = enabled,
         label = label, visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code", onEscape = onEscape)
 }

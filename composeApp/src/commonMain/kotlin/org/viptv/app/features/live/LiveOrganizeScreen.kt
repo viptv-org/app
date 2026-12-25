@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.AppTextField
@@ -35,6 +36,10 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.connection.*
 import org.viptv.app.state.LiveOrganizeState
+import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.rememberFormSave
+import org.viptv.app.state.liveCategoryCreateTarget
+import org.viptv.app.state.liveCategoryRenameTarget
 import org.viptv.app.theme.Palette
 
 private enum class OrganizeTab(val label: String) {
@@ -89,10 +94,10 @@ internal fun LiveOrganizeScreen(
     onUpdateSettings: (LiveViewSettings) -> Unit,
     onToggleCategory: (sourceId: String, categoryId: String, hidden: Boolean) -> Unit,
     onBulkSetHidden: (List<LiveCategoryRuleItem>, Boolean) -> Unit,
-    onRenameCategory: (sourceId: String, categoryId: String, customName: String?) -> Unit,
+    onRenameCategory: (sourceId: String, categoryId: String, customName: String?, saved: () -> Unit) -> Unit,
     onPreviewLineup: (lineupId: String, sensitivity: String, preserveExisting: Boolean) -> Unit,
     onApplyLineup: (lineupId: String, sensitivity: String, preserveExisting: Boolean) -> Unit,
-    onCreateCustomCategory: (String) -> Unit,
+    onCreateCustomCategory: (name: String, saved: () -> Unit) -> Unit,
     onDeleteCustomCategory: (Long) -> Unit,
     onStartHealthCheck: () -> Unit,
     onRefreshHealthCheck: () -> Unit,
@@ -341,8 +346,7 @@ internal fun LiveOrganizeScreen(
                                     onCancelRename = { renamingKey = null },
                                     onSaveRename = {
                                         val nextName = renameDraft.trim().takeUnless { it == item.name }
-                                        onRenameCategory(item.sourceId, item.categoryId, nextName)
-                                        renamingKey = null
+                                        onRenameCategory(item.sourceId, item.categoryId, nextName) { renamingKey = null }
                                     },
                                     onToggleHidden = { hidden -> onToggleCategory(item.sourceId, item.categoryId, hidden) },
                                 )
@@ -358,10 +362,7 @@ internal fun LiveOrganizeScreen(
                                 busy = state.busy,
                                 onCreate = {
                                     val name = newCategoryName.trim()
-                                    if (name.isNotEmpty()) {
-                                        onCreateCustomCategory(name)
-                                        newCategoryName = ""
-                                    }
+                                    if (name.isNotEmpty()) onCreateCustomCategory(name) { newCategoryName = "" }
                                 },
                                 onDelete = onDeleteCustomCategory,
                             )
@@ -699,6 +700,8 @@ private fun CategoryRuleCard(
                 )
             }
             if (renaming) {
+                val form = rememberFormSave(liveCategoryRenameTarget(item.sourceId, item.categoryId))
+                val blocked = busy || form.pending
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -710,11 +713,12 @@ private fun CategoryRuleCard(
                         modifier = Modifier.weight(1f),
                         label = "Custom name",
                         placeholder = item.name,
-                        enabled = !busy,
+                        enabled = !blocked,
                     )
-                    TextButton(onClick = onSaveRename, enabled = !busy) { Text("Save") }
-                    TextButton(onClick = onCancelRename, enabled = !busy) { Text("Cancel") }
+                    TextButton(onClick = { form.sent(); onSaveRename() }, enabled = !blocked) { FormSaveLabel(form.pending, "Save") }
+                    TextButton(onClick = onCancelRename, enabled = !blocked) { Text("Cancel") }
                 }
+                FormFailure(form.failure, fontSize = 13.sp)
             }
         }
     }
@@ -729,6 +733,8 @@ private fun CustomCategoriesCard(
     onCreate: () -> Unit,
     onDelete: (Long) -> Unit,
 ) {
+    val form = rememberFormSave(liveCategoryCreateTarget)
+    val blocked = busy || form.pending
     Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Custom Categories", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Palette.text)
@@ -744,18 +750,21 @@ private fun CustomCategoriesCard(
                     modifier = Modifier.weight(1f),
                     label = "New category name",
                     placeholder = "e.g. Weekend Sports",
-                    enabled = !busy,
+                    enabled = !blocked,
                 )
                 Button(
-                    onClick = onCreate,
-                    enabled = !busy && draftName.isNotBlank(),
+                    onClick = { form.sent(); onCreate() },
+                    enabled = !blocked && draftName.isNotBlank(),
                     shape = RoundedCornerShape(10.dp),
                 ) {
-                    Icon(Lucide.Plus, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add")
+                    if (!form.pending) {
+                        Icon(Lucide.Plus, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    FormSaveLabel(form.pending, "Add", "Adding…")
                 }
             }
+            FormFailure(form.failure, fontSize = 13.sp)
             if (categories.isEmpty()) {
                 Text("No custom categories yet.", fontSize = 13.sp, color = Palette.tertiary)
             } else {

@@ -18,7 +18,7 @@ private fun ApplicationState.withoutRows(list: Screen): ApplicationState = when 
     Screen.Live -> copy(livePage = null, livePageError = null, liveRecent = emptyList(), liveGuides = emptyMap(), liveGuideChannel = null)
     Screen.Calendar -> copy(calendarEntries = emptyList(), calendarSources = null)
     Screen.History -> copy(history = emptyList())
-    Screen.ContinueWatching -> copy(continueWatching = null, continueWatchingPageError = null)
+    Screen.ContinueWatching -> copy(continueWatchingRead = null, continueWatchingPageError = null)
     Screen.Search -> copy(results = emptyList(), searchRows = emptyList())
     else -> this
 }
@@ -42,7 +42,6 @@ private fun ApplicationState.underNewRules(): ApplicationState {
 
 internal fun ApplicationController.dropListedTitles() {
     shownLists.clear()
-    continueChecked = null
     homeRowsBelow?.cancel(); homeRowsBelow = null
     resetLiveRecent()
     updateState { it.underNewRules() }

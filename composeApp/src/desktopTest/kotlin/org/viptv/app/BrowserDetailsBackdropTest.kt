@@ -17,6 +17,7 @@ import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ContinueWatchingList
+import org.viptv.app.state.ContinueWatchingRead
 import org.viptv.app.state.DetailVisit
 import org.viptv.app.state.Screen
 import org.viptv.engine.wire.Card
@@ -50,7 +51,7 @@ class BrowserDetailsBackdropTest {
 
     private fun continueWatchingState() = ApplicationState(
         screen = Screen.ContinueWatching, selectedProfile = PreviewData.profile.id, profiles = PreviewData.profiles,
-        home = PreviewData.home, continueWatching = ContinueWatchingList(PreviewData.profile.id, continueCards, next = null),
+        home = PreviewData.home, continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList(PreviewData.profile.id, continueCards, next = null)),
         localMode = true)
 
     private inner class Harness(initial: ApplicationState, width: Int = 1280, height: Int = 900) : AutoCloseable {
