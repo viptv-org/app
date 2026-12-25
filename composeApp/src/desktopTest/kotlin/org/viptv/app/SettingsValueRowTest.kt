@@ -59,11 +59,20 @@ class SettingsValueRowTest {
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
 
+    private fun mergedNodes(scene: ImageComposeScene): List<SemanticsNode> =
+        scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
+
     private fun textOf(node: SemanticsNode): String =
         node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
 
     private fun node(scene: ImageComposeScene, expected: String): SemanticsNode =
         nodes(scene).firstOrNull { textOf(it) == expected } ?: fail("no node for '$expected'")
+
+    private fun rowNode(scene: ImageComposeScene, expected: String): SemanticsNode =
+        mergedNodes(scene).firstOrNull {
+            val texts = it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text }
+            texts.firstOrNull() == expected || texts.singleOrNull() == expected
+        } ?: fail("no row for '$expected'")
 
     private fun layout(node: SemanticsNode): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
@@ -139,7 +148,7 @@ class SettingsValueRowTest {
         try {
             render(scene)
             for (row in listOf("Maturity limit", "Language", "Approved titles")) {
-                val height = node(scene, row).boundsInRoot.height
+                val height = rowNode(scene, row).boundsInRoot.height
                 assertTrue(height < 120f, "$row keeps a settings-row height, was $height tall")
                 assertTrue(height > 40f, "$row still draws its label and note, was $height tall")
             }
@@ -157,7 +166,7 @@ class SettingsValueRowTest {
         }
         try {
             render(scene)
-            val height = node(scene, "Watch on TV").boundsInRoot.height
+            val height = rowNode(scene, "Watch on TV").boundsInRoot.height
             assertTrue(height < 120f, "the shell row keeps a settings-row height, was $height tall")
             assertTrue(height > 40f, "the shell row still draws its label and note, was $height tall")
         } finally { scene.close() }
