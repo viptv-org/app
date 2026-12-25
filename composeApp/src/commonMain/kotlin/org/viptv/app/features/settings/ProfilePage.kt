@@ -55,11 +55,13 @@ internal data class ProfilePageValues(
     val subtitleLanguage: String? = null,
     val canDelete: Boolean = true,
     val policy: KidsPolicy? = null,
+    val loading: Boolean = false,
 ) {
     val pinRequired get() = profile.requiresLocalPin(local)
     val householdPinRequired get() = householdPinConfigured && !householdUnlocked
     val householdGated get() = householdRestricted && householdPinConfigured
     val limitsKnown get() = policy != null
+    val limitsLoading get() = loading && !limitsKnown
     fun kidsPolicy(): KidsPolicy? = policy?.copy(enabled = kids, max_age = maxAge ?: policy.max_age)
 }
 
@@ -78,14 +80,17 @@ internal data class ProfilePageActions(
 internal data class MaturitySelection(val movie: String?, val series: String?, val unrated: Boolean)
 
 internal const val LIMITS_UNKNOWN = "Unavailable"
+internal const val LIMITS_LOADING = "Loading…"
 
-internal fun limitsUnknownNote(values: ProfilePageValues): String =
-    if (values.householdPinRequired) "Enter the parent PIN to manage this household."
-    else "Open Parental controls to try again."
+internal fun limitsUnknownNote(values: ProfilePageValues): String = when {
+    values.limitsLoading -> LIMITS_LOADING
+    values.householdPinRequired -> "Enter the parent PIN to manage this household."
+    else -> "Open Parental controls to try again."
+}
 
-internal fun maturityLimitValue(values: ProfilePageValues): String {
+internal fun maturityLimitValue(values: ProfilePageValues): String? {
     if (!values.kids) return "All ratings"
-    val policy = values.policy ?: return LIMITS_UNKNOWN
+    val policy = values.policy ?: return LIMITS_UNKNOWN.takeUnless { values.limitsLoading }
     if (policy.movie_rating == null && policy.series_rating == null) return "All ratings"
     return listOfNotNull(
         policy.movie_rating?.let { "Movies up to $it" },
@@ -93,8 +98,12 @@ internal fun maturityLimitValue(values: ProfilePageValues): String {
     ).joinToString(" · ")
 }
 
-internal fun approvedTitlesValue(values: ProfilePageValues): String =
-    values.approvedTitles?.toString() ?: LIMITS_UNKNOWN
+internal fun approvedTitlesValue(values: ProfilePageValues): String? = when {
+    values.approvedTitles != null -> values.approvedTitles.toString()
+    values.limitsLoading -> null
+    values.loading -> LIMITS_LOADING
+    else -> LIMITS_UNKNOWN
+}
 
 internal fun languageSummary(audio: String?, subtitle: String?): String {
     val parts = listOfNotNull(audio?.takeIf(String::isNotBlank), subtitle?.takeIf(String::isNotBlank))

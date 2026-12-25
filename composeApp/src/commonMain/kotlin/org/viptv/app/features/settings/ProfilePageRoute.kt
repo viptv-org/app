@@ -2,16 +2,17 @@ package org.viptv.app.features.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.state.*
 
 @Composable
 internal fun ProfilePageRoute(state: ApplicationState, controller: ApplicationController, layout: SettingsLayout) {
-    val values = profilePageValues(state)
-    LaunchedEffect(state.selectedProfile, state.parentTitles) {
-        if (state.selectedProfile != null && state.parentTitles == null) controller.refreshProfilePage()
-    }
+    val values = readProfilePage(state, controller)
     ProfileSettingsPage(values, state.busy, state.error, state.profilePageSaved, controller::refreshProfilePage,
         profilePageActions(controller, values, parentalControls = { controller.showSettingsPage(SettingsPage("Parental controls")) },
             language = { controller.showSettingsPage(SettingsPage("Subtitles & audio")) }),
@@ -21,14 +22,24 @@ internal fun ProfilePageRoute(state: ApplicationState, controller: ApplicationCo
 @Composable
 internal fun TvProfilePageRoute(state: ApplicationState, controller: ApplicationController, scale: Float,
     first: FocusRequester, sidebar: FocusRequester, openSection: (TvSettingsSection) -> Unit) {
-    val values = profilePageValues(state)
-    LaunchedEffect(state.selectedProfile, state.parentTitles) {
-        if (state.selectedProfile != null && state.parentTitles == null) controller.refreshProfilePage()
-    }
+    val values = readProfilePage(state, controller)
     TvProfileSettingsPage(values, state.busy, state.error, state.profilePageSaved, controller::refreshProfilePage,
         profilePageActions(controller, values, parentalControls = { openSection(TvSettingsSection.Parental) },
             language = { openSection(TvSettingsSection.Subtitles) }),
         scale, first, sidebar, openParental = { openSection(TvSettingsSection.Parental) })
+}
+
+@Composable
+private fun readProfilePage(state: ApplicationState, controller: ApplicationController): ProfilePageValues? {
+    var asked by remember(state.selectedProfile) { mutableStateOf(false) }
+    LaunchedEffect(state.selectedProfile, state.parentTitles) {
+        if (state.selectedProfile != null && state.parentTitles == null) {
+            controller.refreshProfilePage()
+            asked = true
+        }
+    }
+    val reading = state.busy && !state.mutations.running(MutationKind.Profile)
+    return profilePageValues(state)?.copy(loading = reading || !asked)
 }
 
 internal fun profilePageValues(state: ApplicationState): ProfilePageValues? {
