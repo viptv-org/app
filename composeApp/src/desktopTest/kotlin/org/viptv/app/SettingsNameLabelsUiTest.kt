@@ -202,7 +202,7 @@ class SettingsNameLabelsUiTest {
     @Test fun everyNameLabelRowKeepsWordsWholeAtPhoneWidthsAndTextSizes() {
         val failures = mutableListOf<String>()
         for ((name, content) in cases()) {
-            val padding = if (name.startsWith("addon") || name == "settings-item") 16 else 0
+            val padding = if (name == "xtream-account" || name == "gateway" || name.startsWith("addon") || name == "settings-item") 16 else 0
             for (width in widths) for (scale in scales) {
                 val scene = scene(width, scale, padding = padding, content = content)
                 try {
@@ -232,8 +232,8 @@ class SettingsNameLabelsUiTest {
             SourceIntegrationSettings(snapshot, true, false, null, true, listOf(connection), null, {}, { _, _, _ -> }, {}, profileName = "Parent",
                 xtreamDefaultLive = connection.id)
         }
-        check(320, 1f, 0, xtream, "Harbor TV" to "Active")
-        check(320, 2f, 0, xtream, "Harbor TV" to "Default live", "VIPTV Sources" to "Needs configuration")
+        check(320, 1f, 16, xtream, "Harbor TV" to "Active")
+        check(320, 2f, 16, xtream, "Harbor TV" to "Default live", "VIPTV Sources" to "Needs configuration")
         val legacy = @Composable {
             XtreamConnectionsSettings(listOf(connection), connection.id, false, null, null, canManage = true, manageNote = "",
                 compact = true, back = {}, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
