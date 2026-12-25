@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.FieldLimit
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -19,12 +20,16 @@ import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageRow
 import org.viptv.app.state.VodMatchRow
+import org.viptv.app.state.VodMatchesSearchLimit
 import org.viptv.app.state.VodMatchesState
+import org.viptv.app.state.VodMatchMetadataLimit
 import org.viptv.app.theme.Palette
 
 private val VodMatchSkeleton = SkeletonCard(12.dp, PaddingValues(16.dp), height = 162.dp, alignment = Alignment.Top)
 
 private val vodMatchTypeOptions = listOf(SelectOption("movie", "Movies"), SelectOption("series", "Series"))
+internal val VodMatchesSearchField = FieldLimit(maxLength = VodMatchesSearchLimit)
+internal val VodMatchMetadataField = FieldLimit(maxLength = VodMatchMetadataLimit, keep = { !it.isWhitespace() })
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -47,7 +52,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                     SearchableSelect("Type", vodMatchTypeOptions, listOfNotNull(state.type),
                         { ids -> typeChanged(ids.firstOrNull()) }, anyLabel = "All types")
                 }
-                AppTextField(state.query, { search(it.take(128)) }, label = "Search titles", modifier = Modifier.fillMaxWidth())
+                AppTextField(state.query, search, label = "Search titles", modifier = Modifier.fillMaxWidth(), valueMayLag = true, fieldLimit = VodMatchesSearchField)
                 if (state.loading && !state.waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.error?.let { Text(it, color = Palette.danger) }
                 state.notice?.let { Text(it, color = Palette.secondary) }
@@ -78,7 +83,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                     Text(form.name, fontWeight = FontWeight.SemiBold)
                     Text(listOfNotNull(vodMatchTypeLabel(form.type), form.providerName).joinToString(" · "),
                         color = Palette.secondary)
-                    AppTextField(form.metadataId, { changeMetadata(it) }, label = "Metadata ID", enabled = !state.saving && canManage, modifier = Modifier.fillMaxWidth())
+                    AppTextField(form.metadataId, changeMetadata, label = "Metadata ID", enabled = !state.saving && canManage, modifier = Modifier.fillMaxWidth(), valueMayLag = true, fieldLimit = VodMatchMetadataField)
                     Text("For example tt0111161 or tmdb:550.", color = Palette.secondary,
                         style = MaterialTheme.typography.bodySmall)
                     state.error?.let { Text(it, color = Palette.danger) }

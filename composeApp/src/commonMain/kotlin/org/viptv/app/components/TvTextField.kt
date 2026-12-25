@@ -78,6 +78,8 @@ internal fun TvTextField(
     focusOnEnter: Boolean = false,
     onEscape: (() -> Unit)? = null,
     onFocusChanged: ((Boolean) -> Unit)? = null,
+    valueMayLag: Boolean = false,
+    fieldLimit: FieldLimit = FieldLimit.None,
 ) {
     val own = remember { FocusRequester() }
     val target = requester ?: own
@@ -138,6 +140,8 @@ internal fun TvTextField(
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             autocomplete = autocomplete,
             onEscape = onEscape,
+            valueMayLag = valueMayLag,
+            fieldLimit = fieldLimit,
             decorationBox = { input ->
                 Row(Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp)
                     .tvFocusOutline(focused, radius, scale, alpha = tvControlAlpha(enabled, focused))

@@ -1,5 +1,8 @@
 package org.viptv.app.state
 
+internal const val VodMatchesSearchLimit = 128
+internal const val VodMatchMetadataLimit = 256
+
 data class VodMatchProvider(val id: Long, val name: String)
 
 data class VodMatchRow(val vodId: String, val providerId: Long, val type: String, val name: String,
