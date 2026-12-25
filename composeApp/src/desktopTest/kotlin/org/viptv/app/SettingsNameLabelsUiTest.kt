@@ -232,7 +232,7 @@ class SettingsNameLabelsUiTest {
             SourceIntegrationSettings(snapshot, true, false, null, true, listOf(connection), null, {}, { _, _, _ -> }, {}, profileName = "Parent",
                 xtreamDefaultLive = connection.id)
         }
-        check(320, 1f, 16, xtream, "Harbor TV" to "Active")
+        check(390, 1f, 16, xtream, "Harbor TV" to "Active")
         check(320, 2f, 16, xtream, "Harbor TV" to "Default live", "VIPTV Sources" to "Needs configuration")
         val legacy = @Composable {
             XtreamConnectionsSettings(listOf(connection), connection.id, false, null, null, canManage = true, manageNote = "",
