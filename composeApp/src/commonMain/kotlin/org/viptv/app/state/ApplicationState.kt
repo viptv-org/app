@@ -83,7 +83,7 @@ data class ApplicationState(
     val leavePinFrom: String? = null,
     val householdPinTitle: String? = null,
     val home: HomeSnapshot? = null,
-    val summaryCards: Map<String, Card> = emptyMap(),
+    val summaryCardsRead: SummaryCardsRead = SummaryCardsRead(),
     val homeRowBusy: Set<String> = emptySet(),
     val homeRowErrors: Map<String, String> = emptyMap(),
     val wholeLists: Set<HomeBrowseAction> = emptySet(),
