@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
@@ -100,12 +101,12 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     unsharing?.let { target -> InputAlertDialog(onDismissRequest = { unsharing = null }, containerColor = Palette.surface,
         title = { Text("Stop sharing ${target.name}?") },
         text = { Text("Accounts without their own access lose this gateway at their next playback.") },
-        confirmButton = { TextButton({ share(target.id, false); unsharing = null }) { Text("Stop sharing", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Stop sharing", onClick = { share(target.id, false); unsharing = null }) },
         dismissButton = { TextButton({ unsharing = null }) { Text("Cancel") } }) }
     deleting?.let { target -> InputAlertDialog(onDismissRequest = { deleting = null }, containerColor = Palette.surface,
         title = { Text("Delete ${target.name}?") },
         text = { Text("Playback that uses this gateway will stop until another gateway is configured or shared with your account.") },
-        confirmButton = { TextButton({ remove(target.id); deleting = null }, enabled = !busy) { Text("Delete", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Delete", onClick = { remove(target.id); deleting = null }, enabled = !busy) },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
     granting?.let { opened ->
         val target = snapshot?.items?.find { it.id == opened.id } ?: opened
@@ -221,7 +222,7 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
     revoking?.let { id -> InputAlertDialog(onDismissRequest = { if (!busy) revoking = null }, containerColor = Palette.surface,
         title = { Text("Revoke access?") },
         text = { Text("Account $id will lose access to ${gateway.name}.") },
-        confirmButton = { TextButton({ revoke(id); revoking = null }, enabled = !busy) { Text("Revoke", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Revoke", onClick = { revoke(id); revoking = null }, enabled = !busy) },
         dismissButton = { TextButton({ revoking = null }, enabled = !busy) { Text("Cancel") } }) }
 }
 

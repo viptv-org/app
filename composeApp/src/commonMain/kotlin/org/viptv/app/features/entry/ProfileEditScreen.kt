@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
@@ -105,7 +106,7 @@ fun ProfileEditScreen(
                 Text("This permanently removes this profile’s watch history, favorites and preferences.")
                 FormFailure(form.failure)
             } },
-            confirmButton = { TextButton(onClick = { form.sent(); delete(oldPin) }, enabled = !blocked) { FormSaveLabel(form.pending, "Delete", "Deleting…") } },
+            confirmButton = { DangerConfirmButton("Delete", onClick = { form.sent(); delete(oldPin) }, enabled = !blocked, pending = form.pending, pendingLabel = "Deleting…") },
             dismissButton = { TextButton(onClick = { confirmingDelete = false }, enabled = !blocked) { Text("Cancel") } })
     }
     if (pickingAvatar) AvatarPicker(profile, busy, AvatarPickerLayout.Desktop, { pickingAvatar = false }, { pick, pin ->

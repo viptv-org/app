@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -115,7 +116,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
     }
     deleting?.let { schema -> InputAlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
         text = { Text("This removes its saved credentials and source assignment from this profile.") },
-        confirmButton = { TextButton({ schema.connection_id?.let(remove); deleting = null }, enabled = !busy) { Text("Remove") } },
+        confirmButton = { DangerConfirmButton("Remove", onClick = { schema.connection_id?.let(remove); deleting = null }, enabled = !busy) },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
     xtreamMode?.let { mode ->
         val target = xtreamEditing
@@ -131,7 +132,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
     xtreamDeleting?.let { connection ->
         InputAlertDialog(onDismissRequest = { if (!busy) xtreamDeleting = null }, title = { Text("Remove ${connection.name}?") },
             text = { Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.") },
-            confirmButton = { TextButton({ removeXtream(connection.id); xtreamDeleting = null }, enabled = !busy) { Text("Remove", color = Palette.danger) } },
+            confirmButton = { DangerConfirmButton("Remove", onClick = { removeXtream(connection.id); xtreamDeleting = null }, enabled = !busy) },
             dismissButton = { TextButton({ xtreamDeleting = null }, enabled = !busy) { Text("Cancel") } })
     }
 }
