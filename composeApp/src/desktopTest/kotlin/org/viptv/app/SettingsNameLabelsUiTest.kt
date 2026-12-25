@@ -150,8 +150,8 @@ class SettingsNameLabelsUiTest {
         },
         "xtream-legacy" to {
             XtreamConnectionsSettings(listOf(connection), connection.id, false, null, null, canManage = true, manageNote = "",
-                compact = true, back = {}, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                compact = true, back = {}, request = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> },
+                replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         },
         "addon-compact" to {
             AddonSettingsRow(addon, true, false, true, {}, {}, configurable = true, reconfigure = {}, compact = true, tracking = tracking)
@@ -167,7 +167,7 @@ class SettingsNameLabelsUiTest {
         },
         "gateway" to {
             GatewaySettings(GatewaySnapshot(listOf(gateway)), emptyMap(), emptyMap(), false, null, null, null, null,
-                {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {})
+                {}, {}, { _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {})
         },
         "profile-page" to {
             ProfileSettingsPage(profileValues, false, null, 0L, null, ProfilePageActions(), SettingsLayout.Phone)
@@ -236,8 +236,8 @@ class SettingsNameLabelsUiTest {
         check(320, 2f, 16, xtream, "Harbor TV" to "Default live", "VIPTV Sources" to "Needs configuration")
         val legacy = @Composable {
             XtreamConnectionsSettings(listOf(connection), connection.id, false, null, null, canManage = true, manageNote = "",
-                compact = true, back = {}, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
+                compact = true, back = {}, request = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> },
+                replacePassword = { _, _, _ -> }, sync = {}, setDefault = {}, remove = {})
         }
         check(320, 2f, 0, legacy, "Harbor TV" to "Default live", "Refresh list" to "1 connection")
         val profile = @Composable {
