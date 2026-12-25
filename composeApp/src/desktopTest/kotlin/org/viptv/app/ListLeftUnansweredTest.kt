@@ -258,6 +258,7 @@ class ListLeftUnansweredTest {
         open(list)
         older.change(controller)
         until("the newer list") { !state.busy && shows("Newer ${list.title}") }
+        waitAWhile(10)
         capture("$name-1-newer")
         val held = holdAnswers()
         val before = asks(list).size

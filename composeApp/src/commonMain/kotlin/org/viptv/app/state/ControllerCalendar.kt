@@ -15,8 +15,10 @@ fun ApplicationController.calendarCategory(type: String) {
     askCalendar { it.copy(calendarType = type) }
 }
 
-internal fun ApplicationController.askCalendar(change: (ApplicationState) -> ApplicationState = { it }) =
-    readList(Screen.Calendar, pending = { change(it).awaitingCalendar() }) { loadCalendar() }
+internal fun ApplicationController.askCalendar(change: (ApplicationState) -> ApplicationState = { it }) {
+    if (connection == null) updateState(change)
+    else readList(Screen.Calendar, pending = { change(it).awaitingCalendar() }) { loadCalendar() }
+}
 
 fun ApplicationController.retryCalendar() { if (!reading(Screen.Calendar)) rolloverCalendar() }
 
