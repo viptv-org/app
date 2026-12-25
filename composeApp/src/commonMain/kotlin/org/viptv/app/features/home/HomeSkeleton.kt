@@ -19,10 +19,12 @@ import org.viptv.app.components.ShelfSkeleton
 import org.viptv.app.components.TapTargetMinimum
 import org.viptv.app.components.TextLineSkeleton
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.cutOffBelow
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 
 @Composable
 internal fun HomeSkeleton(compact: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, viewportHeight: Dp? = null) {
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Loading Home" },
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Loading Home" }.cutOffBelow(),
         verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Box(Modifier.fillMaxWidth().padding(top = if (tablet || browser) 0.dp else 12.dp)) {
             when {
@@ -99,7 +101,8 @@ private fun DesktopHeroSkeleton(browser: Boolean, gutter: Dp, viewportHeight: Dp
                             TextLineSkeleton(if (line == heroCopyLines(short) - 1) 260.dp else 420.dp, 15.sp, lineHeight = 22.sp)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.height(maxOf(44.dp, LocalMinimumInteractiveComponentSize.current)), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Block(Modifier.width(140.dp).height(44.dp), radius = 12.dp)
                         Block(Modifier.width(140.dp).height(44.dp), radius = 12.dp)
                         Block(Modifier.size(44.dp), radius = 22.dp)
