@@ -7,6 +7,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.IOException
+import java.nio.file.Files
+import kotlin.io.path.createTempDirectory
+import kotlin.io.path.exists
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +24,9 @@ import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 import org.viptv.engine.wire.SubtitleCandidate
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -53,7 +58,7 @@ class DownloadSubtitleStorageFailureTest {
         run(300_000)
         assertEquals(1, asks, "The engine does not keep asking while storage stays full")
 
-        files.failWrites = false
+        files.failWrites = { _, _ -> false }
         engine.wakeUp()
         run(3_000)
         val stored = engine.record(id)!!
@@ -64,12 +69,59 @@ class DownloadSubtitleStorageFailureTest {
         assertTrue(files.names().none { it.endsWith(".tmp") })
     }
 
+    @Test fun aFailedRewriteKeepsASubtitleAlreadyStored() {
+        var failA = false
+        files.failWrites = { _, bytes ->
+            when (bytes.decodeToString()) {
+                "A" -> failA
+                "B" -> true
+                else -> false
+            }
+        }
+        val engine = engine {
+            FetchedSubtitles(listOf(
+                SubtitleCandidate("os-en", "opensubtitles", "en", "English") to "A".encodeToByteArray(),
+                SubtitleCandidate("os-fr", "opensubtitles", "fr", "French") to "B".encodeToByteArray(),
+            ))
+        }
+        engine.enqueue(listOf(DownloadRequest("p", episode(1), "Show")))
+        run(3_000)
+        val first = engine.record(id)!!
+        assertEquals(listOf("en"), first.subtitles.map { it.language }, "A was stored before B failed")
+        assertFalse(first.subtitlesFetched)
+        assertContentEquals("A".encodeToByteArray(), engine.subtitleBytes(id, "os-en"))
+
+        failA = true
+        engine.wakeUp()
+        run(3_000)
+        val retried = engine.record(id)!!
+        assertFalse(retried.subtitlesFetched)
+        assertEquals(listOf("en"), retried.subtitles.map { it.language })
+        assertContentEquals("A".encodeToByteArray(), engine.subtitleBytes(id, "os-en"),
+            "A good stored subtitle survives a failed rewrite")
+        assertTrue(crashes.isEmpty())
+    }
+
+    @Test fun aFailedFileWriteKeepsTheOldFileAndLeavesNoTempFile() {
+        val directory = createTempDirectory("viptv-download-files")
+        try {
+            val files = FileDownloadFiles(directory.toFile())
+            files.write("subtitle.sub", "old".encodeToByteArray())
+            Files.createDirectories(directory.resolve("subtitle.sub.tmp"))
+            assertFailsWith<IOException> { files.write("subtitle.sub", "new".encodeToByteArray()) }
+            assertContentEquals("old".encodeToByteArray(), files.read("subtitle.sub"))
+            assertFalse(directory.resolve("subtitle.sub.tmp").exists(), "No .tmp file is left behind")
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     private fun run(millis: Long) {
         turns.scheduler.advanceTimeBy(millis)
         turns.scheduler.runCurrent()
     }
 
-    private fun engine(): DownloadEngine {
+    private fun engine(answer: suspend () -> FetchedSubtitles = ::english): DownloadEngine {
         val client = HttpClient(MockEngine) {
             engine {
                 dispatcher = turns
@@ -86,12 +138,14 @@ class DownloadSubtitleStorageFailureTest {
                 override fun accepts(profileId: String) = true
                 override suspend fun fetch(record: DownloadRecord): FetchedSubtitles {
                     asks++
-                    val content = "1\n00:00:01,000 --> 00:00:02,000\nHi".encodeToByteArray()
-                    return FetchedSubtitles(listOf(SubtitleCandidate("os-en", "opensubtitles", "en", "English") to content))
+                    return answer()
                 }
             }
         }
     }
+
+    private fun english() = FetchedSubtitles(listOf(SubtitleCandidate("os-en", "opensubtitles", "en", "English") to
+        "1\n00:00:01,000 --> 00:00:02,000\nHi".encodeToByteArray()))
 
     private fun episode(n: Long) = Card(MediaIdentity("tt1:1:$n", "series", emptyList(), episode = EpisodeCoordinates("aired", 1, n)),
         provider_id = "catalog", title = "Episode $n", badges = emptyList(), parent_identity = MediaIdentity("tt1", "series", emptyList()))
@@ -102,7 +156,7 @@ class DownloadSubtitleStorageFailureTest {
     private class FailingFiles : DownloadFiles {
         private val stored = mutableMapOf<String, ByteArray>()
         private var book: String? = null
-        var failWrites = true
+        var failWrites: (String, ByteArray) -> Boolean = { _, _ -> true }
 
         override fun size(name: String): Long = stored[name]?.size?.toLong() ?: 0L
 
@@ -117,10 +171,7 @@ class DownloadSubtitleStorageFailureTest {
         }
 
         override fun write(name: String, bytes: ByteArray) {
-            if (failWrites) {
-                stored[name] = bytes.copyOf((bytes.size / 2).coerceAtLeast(1))
-                throw IOException("No space left on device")
-            }
+            if (failWrites(name, bytes)) throw IOException("No space left on device")
             stored[name] = bytes
         }
 

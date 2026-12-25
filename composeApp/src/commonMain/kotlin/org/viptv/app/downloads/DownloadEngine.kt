@@ -384,10 +384,8 @@ internal class DownloadEngine(
         try {
             files.write(name, content)
         } catch (cancelled: CancellationException) {
-            discardFile(name)
             throw cancelled
         } catch (_: Exception) {
-            discardFile(name)
             return false
         }
         change(record.id) { current ->
@@ -395,10 +393,6 @@ internal class DownloadEngine(
                 DownloadSubtitle(subtitle.id, subtitle.provider_id, subtitle.language, subtitle.label, name))
         }
         return true
-    }
-
-    private fun discardFile(name: String) {
-        try { files.delete(name) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
 
     fun storeSegments(id: String, segments: List<DownloadSegment>) {

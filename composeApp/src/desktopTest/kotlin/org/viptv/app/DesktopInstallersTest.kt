@@ -142,6 +142,45 @@ class DesktopInstallersTest {
         assertFalse("exit" in host.events, "The old build stays open")
     }
 
+    @Test fun aFailedInstallRollbackKeepsTheInstalledVersionUsable() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val archive = fakeAppArchive(temp, 1301)
+        val blocker = layout.root.resolve("current.next").also { Files.createDirectories(it.resolve("keep")) }
+        val system = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile()))
+        assertFails {
+            install(LinuxArchiveInstaller(layout, context(system), 10_000), archive,
+                desktopFeed(1301, archive, "https://viptv.example/a.tar.gz"))
+        }
+        assertEquals(1300, currentVersionCode(layout))
+        assertTrue(layout.current.exists(), "current still points at a folder that exists")
+        assertTrue(layout.versions.resolve("1300").exists())
+        assertFalse(layout.versions.resolve("1301").exists())
+        assertNull(files.pending)
+        assertTrue(system.started.isEmpty())
+        assertTrue(blocker.resolve("keep").exists())
+    }
+
+    @Test fun aFailedHandOverRollbackKeepsTheNewVersionWhenTheLinkCannotBePutBack() = runBlocking {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val archive = fakeAppArchive(temp, 1301)
+        val feed = desktopFeed(1301, archive, "https://viptv.example/a.tar.gz")
+        val blocker = layout.root.resolve("current.next")
+        val system = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile())).apply {
+            startFailure = {
+                Files.createDirectories(blocker.resolve("keep"))
+                IOException("blocked")
+            }
+        }
+        val results = install(LinuxArchiveInstaller(layout, context(system), 10_000), archive, feed)
+        awaitState(what = "the hand-over fails") { results.size == 2 }
+        assertEquals(listOf(InstallResult.Success, InstallResult.Failed), results.toList())
+        assertEquals(1301, currentVersionCode(layout))
+        assertTrue(layout.current.exists(), "current still points at a folder that exists")
+        assertTrue(layout.versions.resolve("1301").exists(), "The started version stays when the link cannot point back")
+        assertNull(files.pending)
+        assertFalse("exit" in host.events, "The old build stays open")
+    }
+
     @Test fun aWindowsHandOverThatCannotStartFailsTheInstallAndStaysOpen() = runBlocking {
         val msi = temp.resolve("viptv.msi").toFile().apply { writeText("msi") }
         val exe = "C:\\Users\\a\\VIPTV.exe"

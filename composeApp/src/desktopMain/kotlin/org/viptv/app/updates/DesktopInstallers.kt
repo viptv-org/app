@@ -108,7 +108,9 @@ internal class LinuxArchiveInstaller(
     private fun restoreArchive(feed: UpdateFeed) {
         try { pointCurrentAt(install, context.installedVersionCode) } catch (_: IOException) { }
         context.clearPending()
-        install.versions.resolve(feed.versionCode.toString()).toFile().deleteRecursively()
+        if (currentVersionCode(install) != feed.versionCode) {
+            install.versions.resolve(feed.versionCode.toString()).toFile().deleteRecursively()
+        }
     }
 
     private suspend fun handOff(feed: UpdateFeed, result: (InstallResult) -> Unit) {
