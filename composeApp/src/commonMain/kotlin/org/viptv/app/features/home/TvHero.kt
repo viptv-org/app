@@ -65,7 +65,7 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel }
                 .tvHold(enabled = chooseSource != null, onHold = { chooseSource?.invoke(presented) })
             TvAction(playModifier, scale, ring = false,
-                primary = true, requester = first, activate = { play(presented) }, contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start) {
+                primary = true, requester = first, activate = { play(presented) }, contentPadding = PaddingValues(horizontal = 28.dp * scale)) {
                 if (presented.isPlayPending()) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = it)
                 else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(24.dp * scale), it)
                 Spacer(Modifier.width(12.dp * scale))
