@@ -3,10 +3,14 @@
 package org.viptv.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import org.junit.Rule
+import org.viptv.app.components.BottomBarHeight
+import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.connection.defaultLibraryQuery
@@ -129,7 +133,9 @@ class PagePlaceholderPlacementTest {
 
     private fun land(surface: TestSurface, name: String, first: String, page: @Composable (TestSurface, Boolean) -> Unit): String? {
         var loading by mutableStateOf(true)
-        val scene = surface.scene(images) { surface.Themed { page(surface, loading) } }
+        val scene = surface.scene(images) { surface.Themed {
+            CompositionLocalProvider(LocalBottomClearance provides if (surface === Surfaces.phone) BottomBarHeight else 0.dp) { page(surface, loading) }
+        } }
         try {
             var frame = 0L
             fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }

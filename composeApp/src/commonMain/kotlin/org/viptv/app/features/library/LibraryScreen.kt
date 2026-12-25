@@ -141,7 +141,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                 val bars = LocalBottomClearance.current
                 val restsIn = PaddingValues(top = bars, bottom = if (saved) 0.dp else LocalBottomInset.current)
                 ScrollAwayHeader(modifier = Modifier.padding(start = gutter, end = gutter, top = if (phone) 8.dp else 24.dp), scrolls = message, header = {
-                    CompositionLocalProvider(LocalVerticalPage provides message) { LazyVerticalGrid(cells, state = grid,
+                    CompositionLocalProvider(LocalVerticalPage provides shown.isEmpty()) { LazyVerticalGrid(cells, state = grid,
                         modifier = if (shown.isEmpty()) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = if (shown.isEmpty()) 0.dp else 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(if (saved) { if (phone) 10.dp else 12.dp } else continueGap),
