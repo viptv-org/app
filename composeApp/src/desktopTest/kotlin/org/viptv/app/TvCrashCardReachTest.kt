@@ -3,7 +3,7 @@ package org.viptv.app
 import androidx.compose.ui.input.key.Key
 import org.junit.Rule
 import org.junit.runner.RunWith
-import org.viptv.app.features.settings.TvSettingsSection
+import org.viptv.app.features.settings.tvSettingsGroups
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.Screen
@@ -148,7 +148,8 @@ class TvCrashCardReachTest {
 
     data class Section(val label: String, val textSize: Float)
 
-    private val sections = TvSettingsSection.entries.filterNot { it.leavesSettings }.flatMap { section -> textSizes.map { Section(section.label, it) } }
+    private val railSections = tvSettingsGroups().flatMap { (_, sections) -> sections }
+    private val sections = railSections.filterNot { it.leavesSettings }.flatMap { section -> textSizes.map { Section(section.label, it) } }
 
     private fun TvCornerScene.openTheRail(): List<String> {
         open(Screen.Settings)
@@ -161,7 +162,7 @@ class TvCrashCardReachTest {
 
     @Test @Each("textSizes") fun theSettingsRailWalksToEverySection(textSize: Float) = at(textSize, {}) {
         val rail = openTheRail()
-        assertEquals(TvSettingsSection.entries.map { it.label }.toSet(), rail.toSet(), "the sections in the rail")
+        assertEquals(railSections.map { it.label }, rail, "the sections in the rail")
         rail.drop(1).forEach { section -> assertEquals(section, go(Key.DirectionDown), "the rail walks to $section") }
     }
 

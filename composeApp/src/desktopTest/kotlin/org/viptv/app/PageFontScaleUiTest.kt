@@ -78,6 +78,10 @@ class PageFontScaleUiTest {
         override fun toString() = name
     }
 
+    data class ScaledPage(val page: Page, val scale: Float) {
+        override fun toString() = "$page @${scale}x"
+    }
+
     private val scales = listOf(1f, 1.3f, 2f)
 
     private companion object {
@@ -87,11 +91,9 @@ class PageFontScaleUiTest {
         const val SETTLE_FRAMES = 120
     }
 
-    @Test @Each("pages") fun noPageClipsOrOverlapsItsTextAtAnyFontScale(page: Page) {
-        val failures = scales.associateWith { problems(page, it) }.filterValues { it.isNotEmpty() }
-        assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (scale, found) ->
-            "${page.name} @${scale}x: ${found.size} problems: " + found.joinToString("; ")
-        })
+    @Test @Each("scaledPages") fun noPageClipsOrOverlapsItsTextAtAnyFontScale(shown: ScaledPage) {
+        val found = problems(shown.page, shown.scale)
+        assertTrue(found.isEmpty(), "$shown: ${found.size} problems: " + found.joinToString("; "))
     }
 
     private fun problems(page: Page, scale: Float): List<String> {
@@ -470,4 +472,5 @@ class PageFontScaleUiTest {
     private val pages = System.getenv("VIPTV_FONT_SCALE_PAGES")?.split(",")?.filter { it.isNotBlank() }.let { only ->
         (tvPages() + phonePages() + desktopPages() + tabletPages()).filter { only == null || it.name in only }
     }
+    private val scaledPages = pages.flatMap { page -> scales.map { ScaledPage(page, it) } }
 }

@@ -394,26 +394,31 @@ class TvLeadingFocusTest {
         assertTrue(node.config[SemanticsActions.RequestFocus].action!!.invoke())
     }
 
-    @Test fun homeShelfFitsAtTheBottomWithoutNextHeadingAtBothTvSizes() = ui {
-        for (width in listOf(1920, 1280)) for (wide in listOf(false, true)) {
-            val scale = width / 1920f
-            val home = homeFixture(wide)
-            Fixture(width, width * 9 / 16) {
-                org.viptv.app.features.home.TvHomeScreen(home, {}, {}, {}, {}, null, busy = false)
-            }.use { f ->
-                f.settle(); f.focusCard("Card 0:2"); f.settle()
-                val bounds = f.focused().boundsInRoot
-                near(96f * scale, bounds.left)
-                near((if (wide) 422.4f else 255.2f) * scale, bounds.width)
-                near((1080f - 54f) * scale, bounds.bottom, "complete shelf bottom")
-                near((if (wide) 422.4f * 9f / 16f else 255.2f * 1.5f) * scale, bounds.height - 76f * scale, "art aspect ratio")
-                assertTrue(bounds.top >= (516 + 24) * scale, "art must clear upper-right poster")
-                assertTrue(f.nodes().filter { label(it) == "Heading 1" }.all { it.boundsInRoot.isEmpty || it.boundsInRoot.top >= 1080f * scale }, "next heading is visible")
-                System.getenv("VIPTV_ANCHOR_CAPTURE_DIR")?.let { dir ->
-                    java.io.File(dir).mkdirs()
-                    f.scene.render().use { image -> java.io.File(dir, "home-$width-${if (wide) "wide" else "portrait"}.png")
-                        .writeBytes(requireNotNull(image.encodeToData()).bytes) }
-                }
+    data class Shelf(val width: Int, val wide: Boolean) {
+        override fun toString() = "${if (wide) "wide cards" else "posters"} at $width"
+    }
+
+    private val shelves = listOf(1920, 1280).flatMap { width -> listOf(false, true).map { Shelf(width, it) } }
+
+    @Test @Each("shelves") fun homeShelfFitsAtTheBottomWithoutNextHeadingAtBothTvSizes(shelf: Shelf) = ui {
+        val (width, wide) = shelf
+        val scale = width / 1920f
+        val home = homeFixture(wide)
+        Fixture(width, width * 9 / 16) {
+            org.viptv.app.features.home.TvHomeScreen(home, {}, {}, {}, {}, null, busy = false)
+        }.use { f ->
+            f.settle(); f.focusCard("Card 0:2"); f.settle()
+            val bounds = f.focused().boundsInRoot
+            near(96f * scale, bounds.left)
+            near((if (wide) 422.4f else 255.2f) * scale, bounds.width)
+            near((1080f - 54f) * scale, bounds.bottom, "complete shelf bottom")
+            near((if (wide) 422.4f * 9f / 16f else 255.2f * 1.5f) * scale, bounds.height - 76f * scale, "art aspect ratio")
+            assertTrue(bounds.top >= (516 + 24) * scale, "art must clear upper-right poster")
+            assertTrue(f.nodes().filter { label(it) == "Heading 1" }.all { it.boundsInRoot.isEmpty || it.boundsInRoot.top >= 1080f * scale }, "next heading is visible")
+            System.getenv("VIPTV_ANCHOR_CAPTURE_DIR")?.let { dir ->
+                java.io.File(dir).mkdirs()
+                f.scene.render().use { image -> java.io.File(dir, "home-$width-${if (wide) "wide" else "portrait"}.png")
+                    .writeBytes(requireNotNull(image.encodeToData()).bytes) }
             }
         }
     }
