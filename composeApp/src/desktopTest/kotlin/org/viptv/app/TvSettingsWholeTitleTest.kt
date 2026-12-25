@@ -48,6 +48,28 @@ class TvSettingsWholeTitleTest {
         assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
     }
 
+    @Test fun theTitleComesBackWithTheRemote() {
+        val problems = surfaces.flatMap { surface ->
+            SettingsReadsPage(surface, images, "Playback", SettingsReadsServer().apply {
+                connections = List(6) { "Harbor TV ${it + 1}" }
+            }).use { page ->
+                listOf("Playback", "Source integrations").mapNotNull { section ->
+                    page.open(section)
+                    page.intoThePage(section)
+                    val first = page.focused()
+                    repeat(6) { page.move(Key.DirectionDown, FocusDirection.Down) }
+                    page.frames(40)
+                    assertTrue(page.cutHeading(section) != null, "$surface: $section does not scroll with the remote on ${page.focused()}")
+                    repeat(6) { page.move(Key.DirectionUp, FocusDirection.Up) }
+                    page.frames(40)
+                    if (page.focused() == first) page.cutHeading(section)
+                    else "$surface: the remote is on ${page.focused()} in $section, not back on $first"
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+    }
+
     @Test fun sourceIntegrationsOpenAtTheTopForAnyNumberOfAccounts() {
         val problems = surfaces.flatMap { surface ->
             (1..6).flatMap { count ->
