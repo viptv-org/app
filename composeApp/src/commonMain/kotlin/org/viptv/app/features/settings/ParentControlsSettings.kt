@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.*
+import org.viptv.app.state.MutationKind
 import org.viptv.app.state.PARENT_PIN_TARGET
 import org.viptv.app.state.kidsPolicyTarget
 import org.viptv.app.state.leavePinTarget
@@ -28,7 +29,7 @@ internal fun ParentControlsSettings(snapshot: ProfileManagement?, controls: Map<
     var unlocking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
     var leavePinFor by remember { mutableStateOf<ServerProfile?>(null) }
-    LaunchedEffect(Unit) { load() }
+    val loading = readsParentControls(busy, load)
     LaunchedEffect(saved) { unlocking = false; editing = null; leavePinFor = null }
     org.viptv.app.components.TvFocusScroll(horizontal = false, contentPadding = settingsPanePadding(compact)) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -53,8 +54,8 @@ internal fun ParentControlsSettings(snapshot: ProfileManagement?, controls: Map<
                 Surface(shape = MaterialTheme.shapes.medium, color = Palette.surface) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                        Text(kidsSummary(profile, current?.policy), color = Palette.secondary)
-                        if (snapshot.profilePinAvailable) Text(leavePinSummary(current?.leavePin), color = Palette.secondary)
+                        Text(kidsSummary(profile, current?.policy, loading), color = Palette.secondary)
+                        if (snapshot.profilePinAvailable) Text(leavePinSummary(current?.leavePin, loading), color = Palette.secondary)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton({ editing = profile }, enabled = !busy && current?.policy != null) { Text("Edit restrictions") }
                             if (snapshot.profilePinAvailable) TextButton({ leavePinFor = profile }, enabled = !busy) {
@@ -88,9 +89,16 @@ internal fun ParentControlsSettings(snapshot: ProfileManagement?, controls: Map<
     }
 }
 
-internal fun kidsSummary(profile: ServerProfile, policy: KidsPolicy?): String {
+@Composable
+internal fun readsParentControls(busy: Boolean, load: () -> Unit): Boolean {
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { load(); asked = true }
+    return !asked || busy && !LocalPendingMutation.current.pending.running(MutationKind.Preference)
+}
+
+internal fun kidsSummary(profile: ServerProfile, policy: KidsPolicy?, loading: Boolean): String {
     if (!profile.kids) return "Kids restrictions off"
-    val known = policy ?: return "Kids profile · limits unavailable"
+    val known = policy ?: return if (loading) "Kids profile · loading limits…" else "Kids profile · limits unavailable"
     val movies = known.movie_rating?.let { "movies $it" }
     val series = known.series_rating?.let { "series $it" }
     return when {
@@ -101,8 +109,8 @@ internal fun kidsSummary(profile: ServerProfile, policy: KidsPolicy?): String {
     }
 }
 
-internal fun leavePinSummary(configured: Boolean?): String = when (configured) {
+internal fun leavePinSummary(configured: Boolean?, loading: Boolean): String = when (configured) {
     true -> "Leave PIN set"
     false -> "No leave PIN"
-    null -> "Leave PIN status unavailable"
+    null -> if (loading) "Loading leave PIN status…" else "Leave PIN status unavailable"
 }

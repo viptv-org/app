@@ -2,6 +2,7 @@ package org.viptv.app
 
 import org.junit.Rule
 import org.viptv.app.connection.AccountIdentity
+import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.state.chooseSource
@@ -24,8 +25,10 @@ class EveryRetryAsksAgainTest {
     private inner class Page(val name: String, val fails: (String) -> Boolean = { true }, val on: List<TestSurface> = layouts,
         val open: RetryApp.() -> Unit)
 
-    private fun settings(section: String, on: List<TestSurface> = layouts, name: String = section, fails: (String) -> Boolean = { true }) = Page("Settings $name", fails, on) {
-        controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true)
+    private fun settings(section: String, on: List<TestSurface> = layouts, name: String = section, known: ProfileManagement? = null,
+        fails: (String) -> Boolean = { true }) = Page("Settings $name", fails, on) {
+        controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true,
+            parentSettings = known)
         controller.openSettingsSection(section)
     }
 
@@ -89,6 +92,7 @@ class EveryRetryAsksAgainTest {
     @Test fun settingsPages() = check(
         settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
         settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"),
+        settings("Parental controls", name = "Parental controls of a known household", known = parentFixture(kids = true)),
         settings("Gateways", on = layouts - Surfaces.tv), settings("Playback gateways", on = listOf(Surfaces.tv)),
         settings("Source integrations"),
         settings("VOD matches"), settings("Account", fails = { it.startsWith("GET /api/auth/me?") }),
