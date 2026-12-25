@@ -402,7 +402,8 @@ open class RemoteConnection(
             val home = shell?.home
             v4DiscoverySummary = parseV4DiscoverySummary(value["discovery_summary"])
             identity["profile_id"]?.jsonPrimitive?.contentOrNull?.let { profileId ->
-                value["continue_has_more"]?.jsonPrimitive?.booleanOrNull?.let { v4ContinueHasMore[profileId] = it }
+                val hasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
+                if (hasMore == null) v4ContinueHasMore.remove(profileId) else v4ContinueHasMore[profileId] = hasMore
             }
             val savedIdentities = parseSavedIdsToIdentities(value["saved_ids"])
             val favCards = home?.rows?.find { it.id == "favorites" }?.cards

@@ -103,11 +103,12 @@ internal fun ApplicationController.loadContinueWatching(navigation: Long = navig
 internal suspend fun ApplicationController.readContinueWatching(navigation: Long = navigationGeneration) {
     val profile = mutable.value.selectedProfile ?: return
     val rules = mutable.value.listingRules
+    val check = mutable.value.home?.let { ContinueCheck(profile, it.scope.owner(), it.revision) }
     try {
         val remote = connection ?: throw LocalFailure("Continue Watching is unavailable on this device.")
         val page = readCurrentPage(navigation) { remote.continueWatching(profile, 0, CONTINUE_PAGE) } ?: return
         updateState { next -> withUnsentFinishes(next.copy(continueWatchingRead = ContinueWatchingRead(
-            next.home?.let { ContinueCheck(profile, it.scope.owner(), it.revision) } ?: next.continueChecked,
+            check,
             null.refreshedBy(profile, page, CONTINUE_PAGE)),
             continueWatchingError = null, continueWatchingPageError = null,
             continueNext = next.continueNext.announced(page.entries)).listed(Screen.ContinueWatching, rules)) }
