@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -34,11 +36,19 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingMutationUi
+import org.viptv.app.connection.FeatureAvailability
+import org.viptv.app.connection.ParentAccess
 import org.viptv.app.connection.Profile
+import org.viptv.app.connection.ProfileCapabilities
+import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.ServerProfile
 import org.viptv.app.features.settings.SettingsRoute
+import org.viptv.app.features.settings.SettingsRow
+import org.viptv.app.features.settings.TvSettingsSection
+import org.viptv.app.features.settings.passkeysSection
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
@@ -55,6 +65,7 @@ internal const val GATEWAYS = "/api/gateways"
 internal const val XTREAM = "/api/iptv/connections"
 internal const val SOURCES = "/api/profiles/1/source-integrations"
 internal const val ADDONS = "/api/addons"
+internal const val ADDON_PREVIEW = "/api/addons/preview"
 internal const val ACCOUNT = "/api/auth/me"
 internal const val PREFERENCES = "/api/profiles/1/preferences"
 
@@ -66,19 +77,24 @@ internal class SettingsReadsServer {
     var unreachableActions = false
     var defaultCatalog = 1L
     val held = mutableMapOf<String, CompletableDeferred<Unit>>()
+    private var everything: CompletableDeferred<Unit>? = null
     var gateways = listOf("Harbor transcoder", "Lighthouse edge")
     var connections = listOf("Harbor TV", "Meadow TV")
     var addons = listOf("Quiet Orbit", "Paper Lantern")
+    private var installed = 0
     var sources = listOf("VIPTV Sources")
 
     fun count(path: String) = asked.snapshot().count { it == "GET $path" }
 
     fun hold(path: String) { held[path] = CompletableDeferred() }
     fun release(path: String) { held.remove(path)?.complete(Unit) }
+    fun holdEverything() { everything = CompletableDeferred() }
+    fun releaseEverything() { everything?.complete(Unit); everything = null; held.keys.toList().forEach(::release) }
 
     suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData) = with(scope) {
         val path = request.url.encodedPath
         asked += "${request.method.value} $path"
+        everything?.await()
         held[path]?.await()
         val action = request.method != HttpMethod.Get &&
             (path.startsWith("/api/iptv/connections/") || path == "/api/iptv/live-default")
@@ -112,12 +128,19 @@ internal class SettingsReadsServer {
             }
             SOURCES -> json(sources.withIndex().joinToString(",", """{"revision":1,"connections":[],"schemas":[""", "]}") { (index, name) ->
                 """{"plugin_id":"source$index","name":"$name","state":"Ready","runtime_enabled":true,"connection_id":"source$index"}""" })
-            "/api/profiles/1/integrations" -> json("""{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Sam","browsing_plugin":"stremio","assignments":[]},"connections":[]}""")
-            ADDONS -> json(addons.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (index, name) -> """{"id":${index + 1},"name":"$name","enabled":true}""" })
+            "/api/profiles/1/integrations" -> json("""{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Sam","browsing_plugin":"stremio","assignments":[]},"connections":[${if (installed == 0) "" else installedAddon()}]}""")
+            ADDONS -> if (request.method == HttpMethod.Post) {
+                addons = addons + "Willow Lane"
+                installed = addons.size
+                json("""{"id":$installed}""")
+            } else json(addons.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (index, name) -> """{"id":${index + 1},"name":"$name","enabled":true}""" })
             PREFERENCES -> json("""{"revision":1,"preferences":{}}""")
             else -> json("""{"error":"The server did not answer."}""", HttpStatusCode.NotFound)
         }
     }
+
+    private fun installedAddon() =
+        """{"id":"addon:$installed","plugin_id":"stremio","account_id":"1","name":"${addons.last()}","enabled":true,"revision":1,"capabilities":["Discovery"]}"""
 
     private fun connection(index: Int, name: String) =
         """{"id":${index + 1},"name":"$name","enabled":true,"enable_live":true,"enable_movies":true,"enable_series":true,"credentials_encrypted":true,"refresh":{"state":"succeeded","error":null}}"""
@@ -148,7 +171,8 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
             CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 surface.Themed {
                     val shown by controller.state.collectAsState()
-                    CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(shown.mutations, controller::retryMutation)) {
+                    val pending = remember(shown.mutations) { PendingMutationUi(shown.mutations, controller::retryMutation) }
+                    CompositionLocalProvider(LocalPendingMutation provides pending) {
                         if (shown.screen == Screen.Settings) SettingsRoute(shown, controller, browser = surface.browser,
                             television = surface.television, compact = surface.compact, desktop = surface.desktop)
                     }
@@ -165,6 +189,17 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
 
     fun toSidebar(section: String) =
         focus(checkNotNull(nodes().firstOrNull { label(it) == section && it.config.contains(SemanticsActions.OnClick) }) { "no $section in ${labels()}" })
+
+    fun settled() {
+        frames(4)
+        until("the end of the reads") { !state.busy }
+        frames(20)
+    }
+
+    fun type(field: String, text: String) {
+        val node = nodes().first { it.config.contains(SemanticsActions.SetText) && field in label(it) }
+        check(node.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(text))) { "cannot type into $field on $surface" }
+    }
 
     fun frames(count: Int) {
         var left = count
@@ -242,7 +277,7 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
     }
 
     override fun close() {
-        server.held.values.forEach { it.complete(Unit) }
+        server.releaseEverything()
         scene.close(); controller.job?.cancel(); clock.close(); remote.close()
     }
 
@@ -256,6 +291,36 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
 internal fun onEverySettingsLayout(check: (TestSurface) -> Unit) {
     val failures = settingsLayouts.mapNotNull { surface -> runCatching { check(surface) }.exceptionOrNull()?.let { "$surface: ${it.message}" } }
     assertTrue(failures.isEmpty(), failures.joinToString("\n", "${failures.size} of ${settingsLayouts.size} layouts fail:\n"))
+}
+
+internal enum class SettingsPageKind { Reads, ReadsNothing, NoPage }
+
+private fun kind(row: SettingsRow) = when (row) {
+    SettingsRow.Profile, SettingsRow.ParentalControls, SettingsRow.Playback, SettingsRow.SubtitlesAudio, SettingsRow.Account,
+    SettingsRow.HouseholdPin, SettingsRow.Devices, SettingsRow.Addons, SettingsRow.SourceIntegrations, SettingsRow.VodMatches,
+    SettingsRow.Gateways, SettingsRow.DeleteAccount -> SettingsPageKind.Reads
+    SettingsRow.ImportFromStremio, SettingsRow.AddDevice, SettingsRow.Display, SettingsRow.Downloads, SettingsRow.WatchOnTv,
+    SettingsRow.About, SettingsRow.Help -> SettingsPageKind.ReadsNothing
+    SettingsRow.ChangeServer, SettingsRow.SignOut -> SettingsPageKind.NoPage
+}
+
+private fun kind(section: TvSettingsSection) = when (section) {
+    TvSettingsSection.Profile, TvSettingsSection.Parental, TvSettingsSection.Playback, TvSettingsSection.Subtitles,
+    TvSettingsSection.Account, TvSettingsSection.Addons, TvSettingsSection.Sources, TvSettingsSection.VodMatches,
+    TvSettingsSection.Gateways -> SettingsPageKind.Reads
+    TvSettingsSection.Display, TvSettingsSection.About -> SettingsPageKind.ReadsNothing
+    TvSettingsSection.SwitchProfile, TvSettingsSection.ChangeServer, TvSettingsSection.SignOut -> SettingsPageKind.NoPage
+}
+
+internal fun settingsPages(surface: TestSurface, kind: SettingsPageKind) =
+    if (surface.television) TvSettingsSection.entries.filter { kind(it) == kind }.map { it.label }
+    else SettingsRow.entries.filter { kind(it) == kind }.map { it.key } + listOfNotNull(passkeysSection.takeIf { kind == SettingsPageKind.Reads })
+
+internal fun reportSettingsProblems(problems: List<String>) = assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+
+internal val kidsHousehold = FeatureAvailability("Available").let { yes ->
+    ProfileManagement(listOf(ServerProfile("1", "Sam", kids = true)), ProfileCapabilities(yes, yes, yes, yes, yes, yes),
+        ParentAccess(pin_configured = true, unlocked = true, restricted = false))
 }
 
 private val settingsLayouts = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone)

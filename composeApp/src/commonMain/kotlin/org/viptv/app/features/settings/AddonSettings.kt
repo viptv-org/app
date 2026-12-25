@@ -33,7 +33,6 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.connection.AddonInstallConsent
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.connection.AddonTrackingStatus
-import org.viptv.app.state.ADDON_INSTALL_TARGET
 import org.viptv.app.state.ADDON_ORDER_TARGET
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
@@ -129,8 +128,7 @@ internal fun AddonSettings(
     }
 
     val mutations = LocalPendingMutation.current
-    val installTarget = MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET)
-    val installingPending = mutations.isPending(installTarget)
+    val installingPending = installingAddon()
     val formBusy = busy || submission != null || installingPending || previewing
     val closeInstall = {
         if (!busy && submission == null && !previewing) {

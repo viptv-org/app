@@ -22,10 +22,14 @@ internal fun TitleActionRow(
     spacing: Dp = 12.dp,
     stackedSpacing: Dp = 4.dp,
     titleMinWidth: Dp? = null,
+    stackedAlignment: Alignment.Horizontal = Alignment.End,
+    actionRowSpacing: Dp = 0.dp,
+    actionVerticalAlignment: Alignment.Vertical = Alignment.Top,
     actions: @Composable RowScope.() -> Unit,
 ) {
     Layout(
-        contents = listOf(title, { WrappingActions(spacing = spacing, actions = actions) }),
+        contents = listOf(title, { WrappingActions(spacing = spacing, rowSpacing = actionRowSpacing,
+            alignment = stackedAlignment, itemVerticalAlignment = actionVerticalAlignment, actions = actions) }),
         modifier = modifier,
     ) { (titleMeasurables, actionMeasurables), constraints ->
         val gap = spacing.roundToPx()
@@ -51,9 +55,14 @@ internal fun TitleActionRow(
             val titleH = titles.maxOfOrNull { it.height } ?: 0
             val height = constraints.constrainHeight(titleH + stackedGap + actionPlaceable.height)
             val width = constraints.constrainWidth(full)
+            val actionX = when (stackedAlignment) {
+                Alignment.Start -> 0
+                Alignment.CenterHorizontally -> (width - actionPlaceable.width) / 2
+                else -> width - actionPlaceable.width
+            }
             layout(width, height) {
                 titles.forEach { it.placeRelative(0, 0) }
-                actionPlaceable.placeRelative(width - actionPlaceable.width, titleH + stackedGap)
+                actionPlaceable.placeRelative(actionX, titleH + stackedGap)
             }
         }
     }
@@ -61,10 +70,18 @@ internal fun TitleActionRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WrappingActions(modifier: Modifier = Modifier, spacing: Dp = 0.dp, actions: @Composable RowScope.() -> Unit) {
+internal fun WrappingActions(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 0.dp,
+    rowSpacing: Dp = 0.dp,
+    alignment: Alignment.Horizontal = Alignment.End,
+    itemVerticalAlignment: Alignment.Vertical = Alignment.Top,
+    actions: @Composable RowScope.() -> Unit,
+) {
     FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.End),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing, alignment),
+        verticalArrangement = Arrangement.spacedBy(rowSpacing),
+        itemVerticalAlignment = itemVerticalAlignment,
     ) { actions() }
 }

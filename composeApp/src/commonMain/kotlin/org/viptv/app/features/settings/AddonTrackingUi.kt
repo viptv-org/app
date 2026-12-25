@@ -194,7 +194,6 @@ private fun TrackingCheckboxRow(
 ) {
     CheckboxRow(checked, onChange, Modifier.fillMaxWidth(), enabled = enabled, verticalAlignment = Alignment.Top,
         contentPadding = PaddingValues(vertical = 4.dp)) {
-        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
             supporting?.let {

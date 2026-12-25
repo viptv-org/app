@@ -20,6 +20,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.Checkbox
 import org.viptv.app.components.FilterChip
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
@@ -197,14 +198,24 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Lucide.Server, null, Modifier.size(20.dp), tint = Palette.secondary)
-                Text(connection.name, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-                SourcePill(status, when (status) {
-                    "Active" -> Palette.accent
-                    "Expired" -> Palette.danger
-                    else -> Palette.tertiary
-                })
-                if (defaultLive) SourcePill("Default live", Palette.accent)
-                if (connection.filterAdult) SourcePill("XXX filtered", Palette.secondary)
+                TitleActionRow(
+                    title = { Text(connection.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold) },
+                    modifier = Modifier.weight(1f),
+                    spacing = 8.dp,
+                    stackedSpacing = 4.dp,
+                    stackedAlignment = Alignment.Start,
+                    actionRowSpacing = 4.dp,
+                    actionVerticalAlignment = Alignment.CenterVertically,
+                    actions = {
+                        SourcePill(status, when (status) {
+                            "Active" -> Palette.accent
+                            "Expired" -> Palette.danger
+                            else -> Palette.tertiary
+                        })
+                        if (defaultLive) SourcePill("Default live", Palette.accent)
+                        if (connection.filterAdult) SourcePill("XXX filtered", Palette.secondary)
+                    },
+                )
             }
             Text(xtreamSyncLabel(connection.refresh), fontSize = 13.sp, color = Palette.secondary)
             xtreamStreamsLabel(connection)?.let { Text(it, fontSize = 13.sp, color = Palette.body) }
@@ -277,23 +288,36 @@ private fun SourceCard(schema: SourceIntegrationSchema, canManage: Boolean, conf
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(sourceIntegrationIcon(schema.plugin_id), null, Modifier.size(20.dp), tint = Palette.secondary)
-                Column(Modifier.weight(1f)) {
-                    Text(schema.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(sourceIntegrationRole(schema.plugin_id), fontSize = 12.sp, color = Palette.secondary)
-                }
-                SourcePill(when {
-                    ready -> "Ready"
-                    available -> "Needs configuration"
-                    else -> "Unavailable"
-                }, when {
-                    ready -> Palette.accent
-                    available -> Palette.tertiary
-                    else -> Palette.danger
-                })
-                if (configured) SourcePill("Saved", Palette.secondary)
+                TitleActionRow(
+                    title = {
+                        Column {
+                            Text(schema.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                            Text(sourceIntegrationRole(schema.plugin_id), fontSize = 12.sp, color = Palette.secondary)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    spacing = 10.dp,
+                    stackedSpacing = 4.dp,
+                    stackedAlignment = Alignment.Start,
+                    actionRowSpacing = 4.dp,
+                    actionVerticalAlignment = Alignment.CenterVertically,
+                    actions = {
+                        SourcePill(when {
+                            ready -> "Ready"
+                            available -> "Needs configuration"
+                            else -> "Unavailable"
+                        }, when {
+                            ready -> Palette.accent
+                            available -> Palette.tertiary
+                            else -> Palette.danger
+                        })
+                        if (configured) SourcePill("Saved", Palette.secondary)
+                    },
+                )
             }
             Text(sourceIntegrationDetail(schema), fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
-            if (available && canManage) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (available && canManage) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Button(configure, Modifier.heightIn(min = 40.dp), enabled = true, shape = RoundedCornerShape(10.dp)) {
                     Text(if (configured) "Replace" else "Configure", fontSize = 14.sp)
                 }

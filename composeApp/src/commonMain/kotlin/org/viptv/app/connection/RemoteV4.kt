@@ -288,7 +288,7 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
                 (el as? JsonObject)?.let { v4Json.decodeFromJsonElement<Card>(hydrateV4CardJson(it, origins, backgrounds)) }
             }
             val hasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull ?: false
-            v4ContinueHasMore = hasMore
+            v4ContinueHasMore[profile] = hasMore
             V4SyncResult.LibraryDelta(
                 revisions = revisions,
                 continueCards = cont,
@@ -303,7 +303,7 @@ internal suspend fun RemoteConnection.syncV4(profile: String, known: Revisions?)
             val ds = parseV4DiscoverySummary(value["discovery_summary"])
             if (ds != null) v4DiscoverySummary = ds
             val hasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
-            if (hasMore != null) v4ContinueHasMore = hasMore
+            if (hasMore != null) v4ContinueHasMore[profile] = hasMore
             V4SyncResult.FullDelta(
                 revisions = revisions,
                 home = home,

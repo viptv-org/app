@@ -96,7 +96,7 @@ class MyListNoticeTest {
         ListRemovalHost().use { host ->
             val controller = controller(host, Screen.ContinueWatching)
             val cards = (1..2).map(::continueCard)
-            controller.mutable.value = controller.state.value.copy(continueWatching = ContinueWatchingList("1", cards, next = null))
+            controller.mutable.value = controller.state.value.copy(continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", cards, next = null)))
             controller.removeFromContinueWatching(cards[0])
             until("the hide") { host.visibility.size == 1 }
 

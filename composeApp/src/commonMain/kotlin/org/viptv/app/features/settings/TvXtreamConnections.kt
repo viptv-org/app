@@ -253,7 +253,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                 (form.failure ?: error)?.let { Text("Nothing was saved. $it", color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
                 Spacer(Modifier.height(20.dp * scale))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    TvScrollColumn(scale, Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp * scale)) {
+                    TvScrollColumn(scale, Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp * scale), end = 72.dp * scale) {
                         when (mode) {
                             TvXtreamMode.Actions -> TvXtreamActions(requireNotNull(connection), defaultLive, editable, manageable, scale, initial,
                                 sync = { sync(requireNotNull(connection).id) },

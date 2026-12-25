@@ -164,9 +164,9 @@ class TvTextAndRingRoomTest {
         private class Ring(val label: String, val box: Rect, val sides: List<Int>, val counted: List<Int>)
 
         private fun rings(scene: TvPageScene, skipped: (SemanticsNode) -> Boolean = { false }): List<Ring> = ringed(scene).map { it.id }.mapNotNull { id ->
-            val control = scene.controls().firstOrNull { it.id == id }?.takeUnless(skipped) ?: return@mapNotNull null
-            if (!scene.focus(control)) return@mapNotNull null
-            val focused = scene.controls().firstOrNull { it.id == id } ?: return@mapNotNull null
+            fun control() = scene.nodes().firstOrNull { it.id == id }?.takeUnless(skipped)
+            if (control()?.let(scene::focus) != true) return@mapNotNull null
+            val focused = control() ?: return@mapNotNull null
             val sides = scene.pixels().use { ring(it, focused.box()) }
             Ring(focused.label(), focused.box(), sides, if (underHeading(scene, focused)) sides.filterIndexed { side, _ -> side != TOP } else sides)
         }
@@ -174,13 +174,14 @@ class TvTextAndRingRoomTest {
         fun ringProblems(scene: TvPageScene): List<String> {
             val windowOnTop = scene.windowWithTheFocus() > 0
             val asked = ringed(scene).size
-            var cards = 0
+            val cards = mutableSetOf<Int>()
             val rings = rings(scene) { control ->
-                texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }.also { if (it) cards++ }
+                texts(control).any { text -> text.lines()?.let { isCaption(it, control.box()) } == true }.also { if (it) cards += control.id }
             }
             return rings.filter { it.sides.max() >= 2 && it.counted.min() < 2 }
                 .map { "the ring of '${it.label}' at ${it.box} shows ${it.sides} of its four sides" } +
-                listOfNotNull("no control of the open window was looked at".takeIf { windowOnTop && rings.isEmpty() && (asked == 0 || cards < asked) })
+                rings.filterNot { it.box.overlaps(scene.screen) }.map { "'${it.label}' at ${it.box} takes the focus out of sight" } +
+                listOfNotNull("no control of the open window was looked at".takeIf { windowOnTop && rings.isEmpty() && (asked == 0 || cards.size < asked) })
         }
 
         private fun missingRings(scene: TvPageScene, atLeast: Int): List<String> {

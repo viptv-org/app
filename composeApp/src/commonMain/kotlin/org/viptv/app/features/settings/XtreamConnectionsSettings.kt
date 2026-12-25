@@ -35,6 +35,7 @@ import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.TvFocusScroll
 import org.viptv.app.components.rememberFormSave
 import org.viptv.app.connection.XtreamConnection
@@ -68,6 +69,7 @@ internal fun xtreamStatusLine(connection: XtreamConnection): String =
 internal fun xtreamDefaultLiveOptions(connections: List<XtreamConnection>): List<SelectOption> =
     connections.filter { it.scopes.enabled && it.scopes.live }.map { SelectOption(it.id.toString(), it.name) }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, defaultLive: Long?, busy: Boolean,
     error: String?, notice: String?, canManage: Boolean, manageNote: String?, compact: Boolean, back: (() -> Unit)?,
@@ -86,7 +88,7 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
         bottom = pane.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
-            if (compact) Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+            if (compact) Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 back?.let { BackControl(it, Modifier.align(Alignment.CenterStart)) }
                 Text(xtreamConnectionsSection, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +138,8 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     TextButton(request, enabled = !busy) { Text("Refresh list") }
                     Text(if (connections.size == 1) "1 connection" else "${connections.size} connections", fontSize = 13.sp, color = Palette.secondary)
                 }
@@ -237,14 +240,12 @@ internal fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Bo
         Text("Available content", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
         xtreamScopeFields.forEach { (key, label) ->
             CheckboxRow(draft.scopes.flag(key), { on -> draft.scopes = draft.scopes.with(key, on) },
-                Modifier.fillMaxWidth(), enabled = !busy, boxModifier = Modifier.minimumInteractiveComponentSize()) {
-                Spacer(Modifier.width(8.dp))
+                Modifier.fillMaxWidth(), enabled = !busy) {
                 Text(label, fontSize = 15.sp)
             }
         }
         CheckboxRow(draft.scopes.filterAdult, { on -> draft.scopes = draft.scopes.copy(filterAdult = on) },
-            Modifier.fillMaxWidth(), enabled = !busy, boxModifier = Modifier.minimumInteractiveComponentSize()) {
-            Spacer(Modifier.width(8.dp))
+            Modifier.fillMaxWidth(), enabled = !busy) {
             Column {
                 Text("Hide adult / XXX content", fontSize = 15.sp)
                 Text("Hides adult channels and titles from this connection.", fontSize = 12.sp, color = Palette.secondary)
@@ -280,8 +281,17 @@ private fun XtreamConnectionRow(connection: XtreamConnection, defaultLive: Boole
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Lucide.Server, null, Modifier.size(20.dp), tint = Palette.secondary)
-                Text(connection.name, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-                if (defaultLive) Text("Default live", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent)
+                TitleActionRow(
+                    title = { Text(connection.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold) },
+                    modifier = Modifier.weight(1f),
+                    spacing = 10.dp,
+                    stackedSpacing = 4.dp,
+                    stackedAlignment = Alignment.Start,
+                    actionVerticalAlignment = Alignment.CenterVertically,
+                    actions = {
+                        if (defaultLive) Text("Default live", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent)
+                    },
+                )
             }
             Text(xtreamStatusLine(connection), fontSize = 13.sp, color = Palette.secondary)
             Text(xtreamScopeSummary(connection.scopes), fontSize = 13.sp, color = Palette.secondary)

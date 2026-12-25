@@ -94,7 +94,7 @@ class PhoneMessagesTest {
             it.copy(libraryPage = LibrarySnapshot(scope, 1, defaultLibraryQuery(), emptyList(), complete = true, availability = Availability.AVAILABLE), error = null) },
         Message("My List failed", Screen.Library, listOf("Couldn’t load My List", "The server took"), listOf("Try again")) { it.copy(error = trouble) },
         Message("an empty Continue Watching", Screen.ContinueWatching, listOf("Nothing in progress", "Titles you start"), listOf("Browse Home")) {
-            it.copy(continueWatching = ContinueWatchingList(it.selectedProfile!!, emptyList(), null), continueWatchingError = null) },
+            it.copy(continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList(it.selectedProfile!!, emptyList(), null)), continueWatchingError = null) },
         Message("Continue Watching failed", Screen.ContinueWatching, listOf("Couldn’t load Continue Watching", "The server took"), listOf("Try again")) {
             it.copy(continueWatchingError = trouble) },
         Message("a title that can't load", Screen.Details, listOf("This title couldn’t load", "The server took"), listOf("Try again", "Go back")) {
