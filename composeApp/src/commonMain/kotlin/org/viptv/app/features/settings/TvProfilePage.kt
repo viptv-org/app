@@ -22,6 +22,7 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         TvSettingsHeading("Profile", scale)
         Text("Choose a profile in Switch profile to edit it.", Modifier.padding(top = 24.dp * scale), color = Palette.secondary,
             fontSize = (22 * scale).sp)
+        error?.let { Text(it, Modifier.padding(top = 16.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
         return
     }
     val avatarRow = remember(values.profile.id) { FocusRequester() }

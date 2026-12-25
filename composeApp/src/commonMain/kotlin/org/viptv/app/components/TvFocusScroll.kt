@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
@@ -78,11 +79,12 @@ internal fun TvFocusScroll(
 
 @Composable
 internal fun TvScrollColumn(scale: Float, modifier: Modifier = Modifier, verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-    state: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
-    val room = PaddingValues(vertical = tvRingReach(scale))
+    state: ScrollState = rememberScrollState(), horizontalAlignment: Alignment.Horizontal = Alignment.Start, margin: Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit) {
+    val room = PaddingValues(vertical = tvRingReach(scale) + margin)
     TvFocusScroll(contentPadding = room) {
         Column(modifier.tvRingRoom(tvRingReach(scale), horizontal = false).tvVerticalScroll(state).padding(room),
-            verticalArrangement, content = content)
+            verticalArrangement, horizontalAlignment, content)
     }
 }
 

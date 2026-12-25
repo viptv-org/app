@@ -30,7 +30,7 @@ class GatewaySettingsUiTest {
         ViptvTheme(false) {
             GatewaySettings(GatewaySnapshot(emptyList(), secret_storage_configured = secretStorageConfigured),
                 emptyMap(), emptyMap(), false, null, null, null, null,
-                {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {})
+                {}, {}, { _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {})
         }
     }
 

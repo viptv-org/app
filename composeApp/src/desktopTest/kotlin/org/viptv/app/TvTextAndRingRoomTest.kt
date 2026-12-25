@@ -65,9 +65,20 @@ class TvTextAndRingRoomTest {
     @Test fun theSeekBarsRingKeepsClearOfTheTimes() =
         check(TvPages.catalog.filter { it.name in setOf("player", "player-scrub") }, TEXT_SIZES, ::timesUnderTheRing)
 
-    @Test fun everyRowOfTheProfileMenuDrawsARing() = check(TvPages.browsing.filter { it.name == PROFILE_MENU }, TEXT_SIZES) { scene ->
-        val rings = rings(scene)
-        rings.filter { it.sides.min() < 2 }.map { "'${it.label}' shows ${it.sides}" } + listOfNotNull("only ${rings.size} rows".takeIf { rings.size < 2 })
+    @Test fun everyRowOfTheProfileMenuDrawsARing() =
+        check(TvPages.browsing.filter { it.name == PROFILE_MENU }, TEXT_SIZES) { missingRings(it, atLeast = 2) }
+
+    @Test fun everyButtonOfAnUpdateStepDrawsItsWholeRing() = check(TvPages.updateSteps, TEXT_SIZES + OVERFLOWING) { scene ->
+        missingRings(scene, atLeast = TvUpdateStep.entries.first { it.page == scene.name }.buttons)
+    }
+
+    @Test fun everyUpdateStepIsTheOneItsNameSays() = check(TvPages.updateSteps, TEXT_SIZES.take(1)) { scene ->
+        val title = TvUpdateStep.entries.first { it.page == scene.name }.title
+        listOfNotNull("does not show '$title'".takeIf { scene.nodes().none { it.isShown() && it.label() == title } })
+    }
+
+    @Test fun anUpdateStepTallerThanTheScreenScrollsAsAWhole() = check(TvPages.updateSteps, listOf(OVERFLOWING)) { scene ->
+        focusOutOfSight(scene) + overlaps(scene) + cutTexts(scene)
     }
 
     @Test fun theRemoteStaysInTheWindowOnTopOfEveryState() {
@@ -100,6 +111,7 @@ class TvTextAndRingRoomTest {
 
     internal companion object {
         val TEXT_SIZES = listOf(1f, 1.3f, 2f).map { TestSurface("tv-text-$it", 960, 540, 2f, FormFactor.Television, tvTextScale = it) }
+        private val OVERFLOWING = TestSurface("tv-overflowing", 960, 300, 2f, FormFactor.Television, tvTextScale = 1.3f)
         private val LARGE_TEXT = TEXT_SIZES.filter { it.tvTextScale == 1.3f }
         private val ENTRY = setOf("splash", "signin", "signin-choice", "create-account-choice", "create-account-phone", "create-account-remote", "pairing", "profile-edit")
         private val PLACED = setOf("splash-failed", "signin-other-server", "signin-code", "signin-password", "settings-addon-address")
@@ -169,6 +181,12 @@ class TvTextAndRingRoomTest {
             return rings.filter { it.sides.max() >= 2 && it.counted.min() < 2 }
                 .map { "the ring of '${it.label}' at ${it.box} shows ${it.sides} of its four sides" } +
                 listOfNotNull("no control of the open window was looked at".takeIf { windowOnTop && rings.isEmpty() && (asked == 0 || cards < asked) })
+        }
+
+        private fun missingRings(scene: TvPageScene, atLeast: Int): List<String> {
+            val rings = rings(scene)
+            return rings.filter { it.sides.min() < 2 }.map { "the ring of '${it.label}' at ${it.box} shows ${it.sides} of its four sides" } +
+                listOfNotNull("only ${rings.size} controls".takeIf { rings.size < atLeast })
         }
 
         fun focusOutOfSight(scene: TvPageScene): List<String> {

@@ -118,7 +118,7 @@ class ListRemovalUiTest {
                 for ((local, expected) in listOf(true to 0, false to 1)) {
                     controller.mutable.value = ApplicationState(screen = Screen.ContinueWatching, selectedProfile = "1",
                         localMode = local, preferences = PreferencesSnapshot(),
-                        continueWatching = ContinueWatchingList("1", listOf(continueCard(1)), next = null))
+                        continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", listOf(continueCard(1)), next = null)))
                     val scene = ImageComposeScene(1280, 900, Density(1f)) { ViptvTheme {
                         ContinueWatchingRoute(controller.state.value, controller, television = false)
                     } }
