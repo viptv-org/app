@@ -185,7 +185,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path.startsWith("/api/meta/") -> path.removePrefix("/api/meta/").split('/').let { (type, id) -> json(Json.encodeToString(detail(type, id.substringAfter('-').toInt(), query["offset"]?.toInt() ?: 0))) }
             path == "/api/profiles/1/preferences" -> json("""{"revision":1,"preferences":{}}""")
             path == "/api/profiles" -> json(Json.encodeToString(household))
-            path.endsWith("/kids") -> json(Json.encodeToString(household.profiles.first { path == "/api/profiles/${it.id}/kids" }.let { parentKids(it.kids, it.max_age) }))
+            path.endsWith("/kids") -> json(Json.encodeToString(household.profiles.first { path == "/api/profiles/${it.id}/kids" }.let { parentKids(it.kids, it.max_age ?: 12) }))
             path.endsWith("/pin") -> json("""{"availability":"Available","configured":false}""")
             path == "/api/auth/admin/settings" -> json("""{"registration_enabled":true}""")
             path == "/api/account/devices" -> json(accountFixture)
