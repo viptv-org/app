@@ -177,7 +177,7 @@ class ProfilePageTest {
         val scene = ImageComposeScene(720, 900, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 MaturityLimitDialog(parentKids(true, 10, "PG", "TV-PG"),
-                    false, null, {}, { movie, series, unrated -> saved = Triple(movie, series, unrated) })
+                    false, null, {}) { movie, series, unrated -> saved = Triple(movie, series, unrated) }
             } }
         }
         try {

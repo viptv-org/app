@@ -112,5 +112,6 @@ class SourceIntegrationStatesTest {
         controller.createXtreamConnection("Willow TV", "https://tv.example", "sam", "a phrase", XtreamScopes())
         until("every account") { listOf("Harbor TV", "Meadow TV", "Willow TV").all(::shows) }
         assertOnly(null)
+        until("the word that it was added") { shows("Connection added.") }
     }
 }
