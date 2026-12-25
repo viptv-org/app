@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import org.viptv.app.components.LocalKeyboardInsets
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.state.ToggleableState
@@ -89,6 +92,31 @@ class SourceIntegrationFormUiTest {
             assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(2, saves)
             assertEquals("fixture-key", saved?.get("tmdb_api_key")?.jsonPrimitive?.content)
+        } finally { scene.close() }
+    }
+    @Test fun theRemoteShowsAndHidesATypedSecretWithTheButtonNextToItsField() {
+        val schema = SourceIntegrationSchema("fixture", "Fixture source", "NeedsConfiguration", true,
+            listOf(SourceCredentialField("key", "API key", required = true, secret = true)))
+        lateinit var focus: FocusManager
+        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+            focus = LocalFocusManager.current
+            TvSourceIntegrationPage(schema, false, null, {}, {}, 1f)
+        } }
+        try {
+            frames(scene, 20)
+            fun field() = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+            fun focused() = nodes(scene).single { it.config.getOrNull(SemanticsProperties.Focused) == true }
+            assertTrue(field().config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("fixture-key")))
+            frames(scene, 20)
+            focus.moveFocus(FocusDirection.Right)
+            frames(scene, 20)
+            assertEquals("Show", text(focused()))
+            assertNotEquals("fixture-key", field().config.getOrNull(SemanticsProperties.EditableText)?.text)
+            assertTrue(focused().boundsInRoot.left >= field().boundsInRoot.right, "the button stands next to the field")
+            assertTrue(focused().config[SemanticsActions.OnClick].action!!.invoke())
+            frames(scene, 20)
+            assertEquals("Hide", text(focused()))
+            assertEquals("fixture-key", field().config.getOrNull(SemanticsProperties.EditableText)?.text)
         } finally { scene.close() }
     }
     @Test fun savedConfigurationShowsSavedProvidersAndKeepsTheKeyWhenLeftBlank() {

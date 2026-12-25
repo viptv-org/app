@@ -4,8 +4,13 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -18,6 +23,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.theme.LocalTvTextScale
@@ -40,9 +46,13 @@ internal class PlacedControl(val what: String, val box: Rect)
 
 internal class TvPageScene(images: DeterministicImageLoaderRule, private val surface: TestSurface, private val page: TvPage) : AutoCloseable {
     val name get() = page.name
+    val screen get() = Rect(0f, 0f, surface.width.toFloat(), height * surface.density)
     private var frame = 0L
+    private var height by mutableStateOf(surface.heightDp)
     private val scene: ImageComposeScene = uiScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
-        CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) { page.content(surface) }
+        CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
+            Box(Modifier.fillMaxWidth().height(height.dp)) { page.content(surface) }
+        }
     }
 
     init {
@@ -75,18 +85,18 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
         it.config.contains(SemanticsActions.OnClick) && it.semanticsLabel().startsWith(label)
     }
 
-    private fun windows(): List<List<SemanticsNode>> = scene.semanticsOwners.map { flatten(it.unmergedRootSemanticsNode) }
+    fun layers(): List<List<SemanticsNode>> = scene.semanticsOwners.map { flatten(it.unmergedRootSemanticsNode) }
 
-    fun nodes(): List<SemanticsNode> = windows().flatten()
+    fun nodes(): List<SemanticsNode> = layers().flatten()
 
     fun controls(): List<SemanticsNode> = nodes().filter { it.isShown() && it.isControl() }
 
     // RequestFocus also answers on a page under an open menu, where the remote can't go.
-    fun reachable(): List<SemanticsNode> = windows().drop(windowWithTheFocus().coerceAtLeast(0)).flatten().filter { it.isShown() && it.isControl() }
+    fun reachable(): List<SemanticsNode> = layers().drop(windowWithTheFocus().coerceAtLeast(0)).flatten().filter { it.isShown() && it.isControl() }
 
     fun windowWithTheFocus(): Int = focusedInEachWindow().indexOfLast { it != null }
 
-    fun focusedInEachWindow(): List<String?> = windows().map { window ->
+    fun focusedInEachWindow(): List<String?> = layers().map { window ->
         window.firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let { "'${it.label()}' #${it.id}" }
     }
 
@@ -100,6 +110,8 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
         if (taken) settle()
         return taken
     }
+
+    fun resize(heightDp: Int) { height = heightDp; settle() }
 
     fun capture(name: String, directoryVariable: String) = scene.capture(directoryVariable, surface, name, ++frame * FRAME_NANOS)
 
@@ -135,11 +147,17 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text })?.takeIf { it.isNotBlank() }
         } ?: config.getOrNull(SemanticsProperties.Role)?.toString() ?: "unlabelled"
 
-        // Where the visible glyph lines are, not the text's own box: that one can be as wide as its row.
-        fun SemanticsNode.lines(): Rect? {
+        private fun SemanticsNode.laidOut(): TextLayoutResult? {
             val layouts = mutableListOf<TextLayoutResult>()
             config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-            val laid = layouts.singleOrNull()?.takeIf { it.lineCount > 0 && it.layoutInput.text.isNotBlank() } ?: return null
+            return layouts.singleOrNull()?.takeIf { it.lineCount > 0 && it.layoutInput.text.isNotBlank() }
+        }
+
+        fun SemanticsNode.missingHeight(): Float = laidOut()?.let { it.multiParagraph.height - it.size.height } ?: 0f
+
+        // Where the visible glyph lines are, not the text's own box: that one can be as wide as its row.
+        fun SemanticsNode.lines(): Rect? {
+            val laid = laidOut() ?: return null
             val rows = 0 until laid.lineCount
             return Rect(rows.minOf(laid::getLineLeft), laid.getLineTop(0), rows.maxOf(laid::getLineRight), laid.getLineBottom(rows.last))
                 .translate(positionInRoot)

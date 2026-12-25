@@ -16,13 +16,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.LocalDensity
+import org.viptv.app.components.tvRingReach
 
 @Composable
-internal fun TvSeekPreview(point: Long, image: String?, fraction: Float, availableWidth: Dp, scale: Float) {
-    val width = (if (image != null) 406 else 140).dp * scale
+internal fun TvSeekPreview(point: Long, image: String?, fraction: Float, availableWidth: Dp, bar: Dp, scale: Float) {
+    val width = if (image != null) 406.dp * scale else 140.dp * scale * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val left = (availableWidth * fraction - width / 2).coerceIn(0.dp, availableWidth - width)
-    Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)
-        .offset(x = left, y = (if (image != null) -273 else -32).dp * scale).width(width),
+    Column(Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true)
+        .offset(x = left, y = -(bar + tvRingReach(scale))).width(width),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
         if (image != null) Box(Modifier.size(406.dp * scale, 231.dp * scale)
             .dropShadow(RoundedCornerShape(15.dp * scale), Shadow(radius = 60.dp * scale,
@@ -30,7 +32,7 @@ internal fun TvSeekPreview(point: Long, image: String?, fraction: Float, availab
             .border(3.dp * scale, Color.White, RoundedCornerShape(15.dp * scale)).padding(3.dp * scale)) {
             AsyncImage(image, "Seek preview", Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp * scale)), contentScale = ContentScale.Crop)
         }
-        Text(playbackTime(point), Modifier.width(120.dp * scale), fontSize = (26 * scale).sp,
+        Text(playbackTime(point), maxLines = 1, softWrap = false, fontSize = (26 * scale).sp,
             lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
     }
