@@ -116,6 +116,10 @@ private class SizedLazyListScope(private val delegate: LazyListScope, private va
     override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable LazyItemScope.(index: Int) -> Unit) {
         delegate.items(count, key, { contentType(it).sizedBy(width) }, itemContent)
     }
+
+    override fun stickyHeader(key: Any?, contentType: Any?, content: @Composable LazyItemScope.(index: Int) -> Unit) {
+        delegate.stickyHeader(key, contentType.sizedBy(width), content)
+    }
 }
 
 @Composable
