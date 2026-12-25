@@ -102,7 +102,7 @@ class TypedTextLagUiTest {
         try {
             scene.renderUntil { scene.fields().isNotEmpty() }
             scene.focusField()
-            val typed = "beta-viptv.syek.tech"
+            val typed = "beta-viptv.example"
             scene.type(source, typed) { scene.renderFrame(frame++ * FRAME_NANOS) }
             assertEquals(typed, scene.text(), "the field keeps every typed character while the state has not answered")
             assertEquals(typed, answered.last(), "onValueChange sees the full typed text")
@@ -249,7 +249,7 @@ class TypedTextLagUiTest {
             val address = scene.fields().last()
             assertTrue(address.config[SemanticsActions.RequestFocus].action!!.invoke())
             scene.renderUntil { scene.fields().last().config.getOrNull(SemanticsProperties.Focused) == true }
-            val typed = "beta-viptv.syek.tech"
+            val typed = "beta-viptv.example"
             scene.type(source, typed) { scene.renderFrame(frame++ * FRAME_NANOS) }
             assertEquals(typed, scene.fields().last().config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty(),
                 "the desktop server-address field keeps rapid typed order")
