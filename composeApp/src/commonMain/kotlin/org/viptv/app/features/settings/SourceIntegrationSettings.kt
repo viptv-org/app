@@ -20,6 +20,10 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.Checkbox
 import org.viptv.app.components.FilterChip
+import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.rememberFormSave
+import org.viptv.app.state.sourceIntegrationConfigureTarget
+import org.viptv.app.state.xtreamFormTarget
 import com.composables.icons.lucide.*
 
 @Composable
@@ -31,12 +35,11 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
     onOpenLiveOrganize: (() -> Unit)? = null,
     xtreamDefaultLive: Long? = null, xtreamNotice: String? = null,
     xtreamCanManage: Boolean = true, xtreamManageNote: String? = null,
-    createXtream: (String, String, String, String, XtreamScopes) -> Unit = { _, _, _, _, _ -> },
-    updateXtream: (Long, String, XtreamScopes) -> Unit = { _, _, _ -> },
-    replaceXtreamPassword: (Long, String) -> Unit = { _, _ -> },
+    createXtream: (String, String, String, String, XtreamScopes, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
+    updateXtream: (Long, String, XtreamScopes, () -> Unit) -> Unit = { _, _, _, _ -> },
+    replaceXtreamPassword: (Long, String, () -> Unit) -> Unit = { _, _, _ -> },
     syncXtream: (Long) -> Unit = {}, checkXtream: (Long) -> Unit = {},
-    setXtreamDefault: (Long) -> Unit = {}, removeXtream: (Long) -> Unit = {},
-    configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
+    setXtreamDefault: (Long) -> Unit = {}, removeXtream: (Long) -> Unit = {}) {
     var editing by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var deleting by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var xtreamMode by remember { mutableStateOf<XtreamFormMode?>(null) }
@@ -48,13 +51,11 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
     if (television) {
         val schema = editing
         if (schema != null) {
-            val saving = configurePending(schema.plugin_id)
-            val failure = configureError(schema.plugin_id)
-            var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
-            org.viptv.app.components.InputPopup(onDismissRequest = { if (!saving) editing = null }) {
+            val form = rememberFormSave(sourceIntegrationConfigureTarget(schema.plugin_id))
+            org.viptv.app.components.InputPopup(onDismissRequest = { if (!form.pending) editing = null }) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editing = null }, { configuration ->
-                        attempted = true
+                    TvSourceIntegrationPage(schema, form.pending, form.failure, { if (!form.pending) editing = null }, { configuration ->
+                        form.sent()
                         configure(schema.plugin_id, configuration) {
                             if (editing?.plugin_id == schema.plugin_id) editing = null
                         }
@@ -101,33 +102,30 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
         }
     }
     editing?.let { schema ->
-        val saving = configurePending(schema.plugin_id)
-        val failure = configureError(schema.plugin_id)
-        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
-        val dismiss = { if (!saving) editing = null }
+        val form = rememberFormSave(sourceIntegrationConfigureTarget(schema.plugin_id))
+        val dismiss = { if (!form.pending) editing = null }
         val save: (JsonObject) -> Unit = { configuration ->
-            attempted = true
+            form.sent()
             configure(schema.plugin_id, configuration) {
                 if (editing?.plugin_id == schema.plugin_id) editing = null
             }
         }
-        SourceIntegrationForm(schema, saving, if (attempted) failure else null, dismiss, save = save)
+        SourceIntegrationForm(schema, form.pending, form.failure, dismiss, save = save)
     }
     deleting?.let { schema -> InputAlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
         text = { Text("This removes its saved credentials and source assignment from this profile.") },
         confirmButton = { TextButton({ schema.connection_id?.let(remove); deleting = null }, enabled = !busy) { Text("Remove") } },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
     xtreamMode?.let { mode ->
-        XtreamFormDialog(mode, xtreamEditing, busy, error, onDismiss = { if (!busy) { xtreamMode = null; xtreamEditing = null } },
-            onSave = { name, url, username, password, scopes ->
-                val target = xtreamEditing
-                when {
-                    target == null -> createXtream(name, url, username, password, scopes)
-                    mode == XtreamFormMode.Password -> replaceXtreamPassword(target.id, password)
-                    else -> updateXtream(target.id, name, scopes)
-                }
-                xtreamMode = null; xtreamEditing = null
-            })
+        val target = xtreamEditing
+        val close = { xtreamMode = null; xtreamEditing = null }
+        XtreamFormDialog(mode, target, busy, close, onSave = { name, url, username, password, scopes ->
+            when {
+                target == null -> createXtream(name, url, username, password, scopes, close)
+                mode == XtreamFormMode.Password -> replaceXtreamPassword(target.id, password, close)
+                else -> updateXtream(target.id, name, scopes, close)
+            }
+        })
     }
     xtreamDeleting?.let { connection ->
         InputAlertDialog(onDismissRequest = { if (!busy) xtreamDeleting = null }, title = { Text("Remove ${connection.name}?") },
@@ -298,18 +296,24 @@ internal fun SourcePill(text: String, color: androidx.compose.ui.graphics.Color)
 }
 
 @Composable
-private fun XtreamFormDialog(mode: XtreamFormMode, connection: XtreamConnection?, busy: Boolean, error: String?,
-    onDismiss: () -> Unit, onSave: (String, String, String, String, XtreamScopes) -> Unit) {
+private fun XtreamFormDialog(mode: XtreamFormMode, connection: XtreamConnection?, busy: Boolean,
+    close: () -> Unit, onSave: (String, String, String, String, XtreamScopes) -> Unit) {
     val draft = rememberXtreamDraft(mode, connection)
+    val form = rememberFormSave(xtreamFormTarget(connection?.id))
+    val blocked = busy || form.pending
+    val onDismiss = { if (!blocked) close() }
     InputAlertDialog(onDismissRequest = onDismiss, title = { Text(xtreamFormTitle(mode)) }, text = {
-        Column(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            XtreamFormFields(mode, draft, busy, error, onEscape = onDismiss)
+        Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            XtreamFormFields(mode, draft, blocked, form.failure, onEscape = onDismiss)
         }
     }, confirmButton = {
         TextButton({
-            if (draft.valid && !busy) onSave(draft.name.trim(), draft.url.trim(), draft.username.trim(), draft.password, draft.scopes)
-        }, enabled = draft.valid && !busy) { Text(xtreamFormAction(mode)) }
-    }, dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("Cancel") } })
+            if (draft.valid && !blocked) {
+                form.sent()
+                onSave(draft.name.trim(), draft.url.trim(), draft.username.trim(), draft.password, draft.scopes)
+            }
+        }, enabled = draft.valid && !blocked) { FormSaveLabel(form.pending, xtreamFormAction(mode)) }
+    }, dismissButton = { TextButton(onDismiss, enabled = !blocked) { Text("Cancel") } })
 }
 
 @Composable

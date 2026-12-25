@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvRingRoomScroll
@@ -226,7 +227,7 @@ internal fun TvDialogToggle(label: String, note: String?, checked: Boolean, scal
 internal fun TvFailure(failure: String?, scale: Float) {
     failure?.let {
         Spacer(Modifier.height((20 * scale).dp))
-        Text(it, color = Palette.danger, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
+        FormFailure(it, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
     }
 }
 
