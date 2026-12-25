@@ -98,6 +98,7 @@ data class ApplicationState(
     val continueNext: NextEpisodes = NextEpisodes.Empty,
     val results: List<Card> = emptyList(),
     val searchRows: List<SearchResultRow> = emptyList(),
+    val searchFor: String? = null,
     val library: List<Card> = emptyList(),
     val favoriteKeys: Set<Pair<String, String>>? = null,
     val libraryMembership: org.viptv.engine.wire.LibraryMembershipSnapshot? = null,

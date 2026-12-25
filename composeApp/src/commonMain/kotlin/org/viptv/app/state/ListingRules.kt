@@ -19,7 +19,7 @@ private fun ApplicationState.withoutRows(list: Screen): ApplicationState = when 
     Screen.Calendar -> copy(calendarEntries = emptyList(), calendarSources = null)
     Screen.History -> copy(history = emptyList())
     Screen.ContinueWatching -> copy(continueWatching = null, continueWatchingPageError = null)
-    Screen.Search -> copy(results = emptyList(), searchRows = emptyList())
+    Screen.Search -> withoutSearchResults()
     else -> this
 }
 

@@ -38,6 +38,7 @@ import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.connection.SearchSnapshot
+import org.viptv.app.connection.SearchStreamPlan
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.connection.deviceCapability
@@ -79,6 +80,8 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
     var search = listOf(found("addon:7", "movie"))
+    var streams = false
+    var slow = emptySet<String>()
 
     fun card(type: String, index: Int) = Card(MediaIdentity("$type-$index", type, emptyList()), provider_id = "addon:7",
         title = "${names.getValue(type)} ${index + 1}", subtitle = if (type == "movie") "Movie" else "Series", badges = emptyList())
@@ -173,6 +176,19 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         }
     }
 
+    suspend fun stream(path: String, emit: suspend (String?, String?) -> Unit) {
+        val ask = "GET $path"
+        asked += ask
+        if (slow.isEmpty()) hold?.await()
+        emit("plan", Json.encodeToString(SearchStreamPlan(search.map { it.copy(cards = emptyList(), state = "Loading", message = null) })))
+        search.forEach { row ->
+            if (row.id in slow) hold?.await()
+            if (failing(ask)) return emit("error", """{"status":502,"error":"The server did not answer."}""")
+            emit("row", Json.encodeToString(row))
+        }
+        emit("done", """{"complete":true}""")
+    }
+
     private fun browse(type: String) = Json.encodeToString(buildJsonObject {
         put("controls", Json.encodeToJsonElement(controls(type)))
         put("cards", Json.encodeToJsonElement(List(24) { card(type, it) }))
@@ -189,7 +205,10 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
 internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") images: DeterministicImageLoaderRule,
     val server: RetryServer = RetryServer(), v4: Boolean = false, density: Float = surface.density) : AutoCloseable {
     val clock = ControllerClock()
-    private val remote = RemoteConnection("https://watch.example", NoSession, clock.server { server.answer(this, it) }, browserMode = false)
+    private val remote = object : RemoteConnection("https://watch.example", NoSession, clock.server { server.answer(this, it) }, browserMode = false) {
+        override suspend fun searchEventStream(path: String, onEvent: suspend (String?, String?) -> Unit) =
+            if (server.streams) server.stream(path, onEvent) else super.searchEventStream(path, onEvent)
+    }
     val controller = ApplicationController(clock.scope, NoSession)
     val state get() = controller.state.value
     private var frame = 0L
@@ -290,10 +309,12 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         if (!consumed && direction != null) (composeScene.get(scene) as ComposeScene).focusManager.takeFocus(direction)
     }
 
-    fun scrollToEnd() {
+    fun scrollToEnd() = scroll(100_000f)
+
+    fun scroll(by: Float) {
         val list = nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && it.config.contains(SemanticsActions.ScrollBy) }
             .maxBy { it.boundsInRoot.width * it.boundsInRoot.height }
-        list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 100_000f)
+        list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, by)
         frames(4)
     }
 

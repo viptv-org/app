@@ -190,6 +190,8 @@ private fun SearchResultRow.errored(): Boolean = state == "Failed" && when (erro
 
 internal fun SearchResultRow.offersRetry(): Boolean = errored() || (state == "Ready" && message != null)
 
+internal fun SearchResultRow.answered(): Boolean = state != "Loading" && state != "Pending"
+
 internal fun searchFiltersFor(type: String?): Set<String> = when (type) {
     "series" -> setOf("Series", "Anime")
     "movie" -> setOf("Movies")
@@ -214,7 +216,7 @@ internal fun searchResultGroups(rows: List<SearchResultRow>, filters: Set<String
     val failed = row.offersRetry()
     val message = when {
         row.errored() -> providerFailed
-        row.state == "Loading" || row.state == "Pending" -> SEARCHING
+        !row.answered() -> SEARCHING
         failed -> "Some search results are unavailable. Try again."
         else -> null
     }

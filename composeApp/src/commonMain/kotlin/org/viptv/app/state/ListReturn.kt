@@ -3,8 +3,10 @@ package org.viptv.app.state
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.update
 import org.viptv.app.connection.BrowseQuery
+import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.connection.firstPage
 import org.viptv.app.features.library.sameList
+import org.viptv.app.features.search.answered
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.LibrarySnapshot
 import org.viptv.engine.wire.LiveChannel
@@ -41,6 +43,7 @@ internal fun ApplicationState.listAwaiting(screen: Screen): Boolean = outdated(s
     Screen.Live -> liveAwaiting
     Screen.Library -> libraryPage?.query?.sameList(libraryQuery) != true
     in BROWSE_LISTS -> browseFor != screen
+    Screen.Search -> searchTerm.isNotBlank() && (searchFor != searchTerm || !searchRows.all(SearchResultRow::answered))
     else -> false
 }
 
@@ -91,7 +94,8 @@ internal fun ApplicationController.rememberShownList() {
 internal fun ApplicationController.resumeAwaitingList() {
     val state = mutable.value
     val screen = state.screen
-    if (!state.listAwaiting(screen) || (job?.isActive == true && !state.outdated(screen))) return
+    val reading = if (screen == Screen.Search) pageReads[SEARCH_READ]?.job else job
+    if (!state.listAwaiting(screen) || (reading?.isActive == true && !state.outdated(screen))) return
     val shown = shownLists.of(state.selectedProfile, freshness.listingRules())
     updateState { if (it.screen == screen) it.withoutOutdatedRows().withShownRows(shown) else it }
     when (screen) {
