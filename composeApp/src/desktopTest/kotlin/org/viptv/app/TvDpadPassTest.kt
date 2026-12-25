@@ -170,7 +170,7 @@ class TvDpadPassTest {
         var busy by mutableStateOf(false)
         val page: @Composable (FocusRequester, FocusRequester, Float) -> Unit = { first, sidebar, scale ->
             TvXtreamConnections(connections, null, busy, null, null, true, "managed", scale, first, sidebar,
-                {}, { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {})
+                {}, { _, _, _, _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, {}, {}, {})
         }
         Tv(settings(TvSettingsSection.Sources, sourceIntegrations = page)).use { tv ->
             tv.settle()

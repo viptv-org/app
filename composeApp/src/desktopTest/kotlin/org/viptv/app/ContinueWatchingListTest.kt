@@ -1,12 +1,16 @@
 package org.viptv.app
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.*
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
 import org.viptv.app.ContinueWatchingHost.Companion.card
 import org.viptv.app.ContinueWatchingHost.Companion.home
-import org.viptv.app.connection.PreferencesSnapshot
+import org.viptv.app.connection.*
 import org.viptv.app.state.*
-import org.viptv.engine.wire.ContinuationPage
-import org.viptv.engine.wire.Scope
+import org.viptv.engine.wire.*
 import kotlin.test.*
 
 class ContinueWatchingListTest {
@@ -39,10 +43,10 @@ class ContinueWatchingListTest {
     @Test fun theLocalEngineAndOtherProfilesNeverShowTheEndCard() {
         val list = ContinueWatchingList("1", (1..40).map(::card), next = "24")
         val row = home(12).rows.single()
-        val state = ApplicationState(selectedProfile = "1", home = home(12), continueWatching = list)
+        val state = ApplicationState(selectedProfile = "1", home = home(12), continueWatchingRead = ContinueWatchingRead(list = list))
         assertEquals(RowSeeAll(Screen.ContinueWatching, "Continue Watching", "Everything in progress"), state.rowSeeAll(row))
         assertNull(state.copy(selectedProfile = "2").rowSeeAll(row), "another profile's list")
-        assertNull(state.copy(continueWatching = null).rowSeeAll(row))
+        assertNull(state.copy(continueWatchingRead = null).rowSeeAll(row))
     }
 
     @Test fun thePagePagesThroughFortyEntriesWithTheServerCursor() = runBlocking<Unit> {
@@ -130,6 +134,140 @@ class ContinueWatchingListTest {
             assertFalse(busy.any { it }, "the cards never hide behind a loading state")
             controller.checkContinueWatching(); delay(50)
             assertEquals(3, host.reads.size)
+        }
+    }
+
+    private class SwitchableContinueHost(private val counts: Map<String, Int>) : AutoCloseable {
+        private val store = object : RemoteSessionStore {
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+        }
+        val reads = EngineRequests<String>()
+        var current = "1"
+        var hold: CompletableDeferred<Unit>? = null
+        private fun MockRequestHandleScope.json(text: String, status: HttpStatusCode = HttpStatusCode.OK) =
+            respond(text, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        fun home(profile: String) = HomeSnapshot(Scope("viptv:remote", "account", profile, 1), 1,
+            rows = listOf(HomeRow(browse = HomeBrowseAction(HomeBrowseTarget.CONTINUE), id = "continue", title = "Continue Watching",
+                provider_id = "library", state = RowState.READY, cards = (1..minOf(counts[profile] ?: 0, 12)).map { ContinueWatchingHost.card(it) })),
+            complete = true)
+        private fun bootstrap(profile: String) = buildJsonObject {
+            put("identity", buildJsonObject {
+                put("profiles", buildJsonArray {
+                    add(buildJsonObject { put("id", "1"); put("name", "One") })
+                    add(buildJsonObject { put("id", "2"); put("name", "Two") })
+                })
+                put("profile_id", profile)
+            })
+            put("home", Json.encodeToJsonElement(HomeSnapshot.serializer(), home(profile)))
+        }.toString()
+        private val client = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            when {
+                path == "/api/v4/boot" -> json("{}", HttpStatusCode.NotFound)
+                path == "/api/auth/profile" -> {
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    current = body.getValue("profile_id").jsonPrimitive.content
+                    json("{}")
+                }
+                path == "/api/bootstrap" -> json(bootstrap(current))
+                path.startsWith("/api/profiles/") && path.endsWith("/continue") -> {
+                    val profile = path.removePrefix("/api/profiles/").substringBefore('/')
+                    val offset = request.url.parameters["offset"]?.toInt() ?: 0
+                    val limit = request.url.parameters["limit"]?.toInt() ?: 40
+                    reads += profile
+                    hold?.await()
+                    val total = counts[profile] ?: 0
+                    val entries = (offset + 1..minOf(total, offset + limit)).map { ContinueWatchingHost.continueEntry(it) }
+                    val next = (offset + limit < total).takeIf { it }?.let { (offset + limit).toString() }
+                    json(Json.encodeToString(ContinuationPage(Scope("viptv:remote", "account", profile, 1), 1, entries, next, next == null)))
+                }
+                else -> json("{}", HttpStatusCode.NotFound)
+            }
+        }) { configureTransport() }
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val sessionStore: RemoteSessionStore get() = store
+        override fun close() = remote.close()
+    }
+
+    private fun CoroutineScope.switchable(host: SwitchableContinueHost) =
+        ApplicationController(this, host.sessionStore).also {
+            it.connection = host.remote
+            it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "1",
+                profiles = listOf(Profile("1", "One", null), Profile("2", "Two", null)),
+                home = host.home("1"), preferences = PreferencesSnapshot())
+        }
+
+    @Test fun seeAllComesBackAfterSwitchingToAnEmptyProfileAndBack() = runBlocking<Unit> {
+        SwitchableContinueHost(mapOf("1" to 30, "2" to 0)).use { host ->
+            val controller = switchable(host)
+            controller.checkContinueWatching()
+            until("A's list") { controller.state.value.continueWatching != null }
+            assertNotNull(controller.state.value.rowSeeAll(controller.state.value.home!!.rows.single()), "A has See all")
+            controller.checkContinueWatching(); delay(50)
+            assertEquals(listOf("1"), host.reads.toList(), "no second read while the list is here")
+
+            controller.selectProfile("2"); controller.job?.join()
+            assertEquals("2", controller.state.value.selectedProfile)
+            controller.checkContinueWatching()
+            until("B's Home") { controller.state.value.home?.scope?.profile_id == "2" && !controller.state.value.busy }
+            delay(50)
+            assertNull(controller.state.value.continueWatching)
+            assertNull(controller.state.value.rowSeeAll(controller.state.value.home!!.rows.single()))
+            assertEquals(listOf("1"), host.reads.toList(), "an empty row asks for nothing")
+
+            controller.selectProfile("1"); controller.job?.join()
+            assertEquals("1", controller.state.value.selectedProfile)
+            assertEquals(1L, controller.state.value.home?.revision, "the same Home revision")
+            host.hold = CompletableDeferred()
+            controller.checkContinueWatching()
+            assertNotNull(controller.state.value.home, "Home shows before the list is read")
+            assertNull(controller.state.value.continueWatching)
+            host.hold!!.complete(Unit)
+            until("A's list again") { controller.state.value.continueWatching != null }
+            assertEquals(listOf("1", "1"), host.reads.toList())
+            assertNotNull(controller.state.value.rowSeeAll(controller.state.value.home!!.rows.single()), "See all is back")
+        }
+    }
+
+    @Test fun seeAllComesBackAfterSwitchingToAnotherFullProfileAndBack() = runBlocking<Unit> {
+        SwitchableContinueHost(mapOf("1" to 30, "2" to 20)).use { host ->
+            val controller = switchable(host)
+            controller.checkContinueWatching()
+            until("A's list") { controller.state.value.continueWatching?.cards?.size == 24 }
+
+            controller.selectProfile("2"); controller.job?.join()
+            controller.checkContinueWatching()
+            until("B's list") { controller.state.value.continueWatching?.profile == "2" }
+            assertEquals(20, controller.state.value.continueWatching?.cards?.size)
+            assertNotNull(controller.state.value.rowSeeAll(controller.state.value.home!!.rows.single()), "B has See all too")
+
+            controller.selectProfile("1"); controller.job?.join()
+            assertEquals("1", controller.state.value.selectedProfile)
+            controller.checkContinueWatching()
+            until("A's list again") { controller.state.value.continueWatching?.profile == "1" }
+            assertEquals(24, controller.state.value.continueWatching?.cards?.size)
+            assertNotNull(controller.state.value.rowSeeAll(controller.state.value.home!!.rows.single()), "See all is back")
+            assertEquals(listOf("1", "2", "1"), host.reads.toList())
+        }
+    }
+
+    @Test fun aPageReadFromAnOlderHomeIsReadAgainWhenHomeMoves() = runBlocking<Unit> {
+        SwitchableContinueHost(mapOf("1" to 30)).use { host ->
+            val controller = switchable(host)
+            controller.mutable.value = controller.state.value.copy(screen = Screen.ContinueWatching)
+            host.hold = CompletableDeferred()
+            controller.loadContinueWatching()
+            until("the page read started") { host.reads.toList() == listOf("1") }
+            controller.mutable.value = controller.state.value.copy(home = host.home("1").copy(revision = 2))
+            host.hold!!.complete(Unit)
+            host.hold = null
+            until("the page answer") { controller.state.value.continueWatching != null && !controller.state.value.busy }
+
+            controller.checkContinueWatching()
+            until("the list read for the newer Home") { host.reads.size == 2 }
+            assertEquals(listOf("1", "1"), host.reads.toList(), "the old answer was not stamped as checked for the new revision")
         }
     }
 

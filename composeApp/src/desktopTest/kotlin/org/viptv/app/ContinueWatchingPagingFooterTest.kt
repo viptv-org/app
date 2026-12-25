@@ -53,7 +53,7 @@ class ContinueWatchingPagingFooterTest {
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(this, store)
         controller.connection = remote
-        controller.mutable.value = ApplicationState(screen = Screen.ContinueWatching, selectedProfile = "owner", continueWatching = initial())
+        controller.mutable.value = ApplicationState(screen = Screen.ContinueWatching, selectedProfile = "owner", continueWatchingRead = ContinueWatchingRead(list = initial()))
         try {
             controller.continueWatchingMore()
             assertTrue(controller.state.value.busy)
@@ -68,7 +68,7 @@ class ContinueWatchingPagingFooterTest {
             assertEquals(6, cards(controller).size)
             assertNull(cursor(controller))
 
-            controller.mutable.value = controller.state.value.copy(continueWatching = initial())
+            controller.mutable.value = controller.state.value.copy(continueWatchingRead = ContinueWatchingRead(list = initial()))
             failNext = true
             controller.continueWatchingMore()
             await("failed page") { controller.state.value.continueWatchingPageError != null && !controller.state.value.busy }

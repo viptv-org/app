@@ -252,7 +252,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     TvSettingsSection.Account -> if (devicesPage && tvDevices != null) tvDevices(first, sidebar, scale) { devicesPage = false }
                         else TvSettingsAccount(local, account, scale, first, sidebar, { leaving = true }, openAccount,
                             openDevices = if (tvDevices != null && !local) ({ devicesPage = true }) else null,
-                            busy = busy, error = error.takeIf { accountRequested != null },
+                            busy = busy, error = error,
                             retry = accountRequested?.let { reload -> { reload(); adminSettingsRequested?.invoke() } },
                             onReplaced = { onReplaced = it })
                     TvSettingsSection.Display -> {
@@ -271,8 +271,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     TvPreferencesRetry(busy, scale, null, sidebar, retryPreferences)
                 }
                 notice?.let { Text(it, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
-                if (section != TvSettingsSection.Account || local || accountRequested == null)
-                    error?.let { Text(it, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
+                if (!section.drawsFailure) error?.let { Text(it, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
             }
         }
         if (leaving) TvLeaveConfirmation(local, scale, { leaving = false; leave() }, { leaving = false })

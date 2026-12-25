@@ -8,6 +8,7 @@ import org.viptv.app.features.calendar.CalendarDay
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ContinueWatchingList
+import org.viptv.app.state.ContinueWatchingRead
 import org.viptv.app.state.Screen
 import org.viptv.app.state.SettingsPage
 import org.viptv.engine.wire.Availability
@@ -60,7 +61,7 @@ internal val a11yPages: Map<String, ApplicationState> = mapOf(
             capabilities = emptyList())), complete = true, availability = Availability.AVAILABLE)),
     "History" to a11yBase.copy(screen = Screen.History, history = PreviewData.history),
     "Continue watching" to a11yBase.copy(screen = Screen.ContinueWatching,
-        continueWatching = ContinueWatchingList("1", PreviewData.home.rows.first().cards, next = null)),
+        continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", PreviewData.home.rows.first().cards, next = null))),
     "Settings" to a11yBase.copy(screen = Screen.Settings),
     "Settings, add-ons" to a11yBase.copy(screen = Screen.Settings, settingsPage = SettingsPage("Add-ons", subpage = true),
         addons = listOf(IntegrationConnection("addon:1", "stremio", "1", name = "Torrentio", enabled = true, revision = 1,
