@@ -189,7 +189,7 @@ class TvWhiteFocusContrastTest {
 
     private inner class Shot(private val specimen: Specimen, private val accent: Long, private val focused: Boolean) : AutoCloseable {
         private var frame = 0L
-        private val scene = uiScene(specimen.width, specimen.height, Density(1f)) {
+        private val scene = uiScene((specimen.width * RenderDensity).toInt(), (specimen.height * RenderDensity).toInt(), Density(RenderDensity)) {
             CompositionLocalProvider(LocalAccent provides Color(accent)) {
                 ViptvTheme(television = true) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) { specimen.content() }
@@ -201,7 +201,7 @@ class TvWhiteFocusContrastTest {
 
         fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
 
-        fun click(label: String) {
+        fun activate(label: String) {
             val target = allNodes().firstOrNull { node ->
                 node.config.contains(SemanticsActions.OnClick) &&
                     (labelOf(node).contains(label) || flatten(node).any { labelOf(it).contains(label) })
@@ -212,7 +212,7 @@ class TvWhiteFocusContrastTest {
         }
 
         fun openXtreamEdit() {
-            click("Edit name and content")
+            activate("Edit name and content")
             until("the connection form") { node("Connection enabled") != null }
             frames(SettleFrames)
         }
@@ -366,7 +366,8 @@ class TvWhiteFocusContrastTest {
                 val bitmap = shot.renderBitmap()
                 val row = shot.allNodes().first { node -> node.config.contains(SemanticsActions.OnClick) &&
                     flatten(node).any { labelOf(it) == "Connection enabled" } }
-                assertEquals(Palette.text.toArgb(), bitmap.getColor(row.boundsInRoot.left.toInt() + 26, row.boundsInRoot.center.y.toInt() - 4),
+                assertEquals(Palette.text.toArgb(), bitmap.getColor((row.boundsInRoot.left + 26 * RenderDensity).toInt(),
+                    (row.boundsInRoot.center.y - 4 * RenderDensity).toInt()),
                     "${choice.name}: unfocused checked scope box keeps its light fill")
             }
         }
@@ -398,7 +399,7 @@ class TvWhiteFocusContrastTest {
                 shot.frames(SettleFrames)
                 val bitmap = shot.renderBitmap()
                 val row = shot.allNodes().first { node -> node.config.contains(SemanticsProperties.Focused) && node.config.contains(SemanticsActions.OnClick) }
-                val box = bitmap.getColor(row.boundsInRoot.left.toInt() + 26, row.boundsInRoot.center.y.toInt() - 4)
+                val box = bitmap.getColor((row.boundsInRoot.left + 26 * RenderDensity).toInt(), (row.boundsInRoot.center.y - 4 * RenderDensity).toInt())
                 val white = Palette.text.toArgb()
                 assertTrue(contrast(box, white) >= 4.5,
                     "${choice.name}: focused checked scope box reads ${"%.2f".format(contrast(box, white))}:1 on the white row")
@@ -428,12 +429,13 @@ class TvWhiteFocusContrastTest {
         }
         assertTrue(row.config.getOrNull(SemanticsProperties.Role) == Role.Switch, "$name is a switch row")
         val padding = if (name == "settings-switch") 28 else 24
-        val x = (row.boundsInRoot.right - padding - 68 + 12).roundToInt()
+        val x = (row.boundsInRoot.right - (padding + 68 - 12) * RenderDensity).roundToInt()
         val y = row.boundsInRoot.center.y.roundToInt()
         return pixels.getColor(x, y)
     }
 
     private companion object {
+        const val RenderDensity = 2f
         const val RingPixels = 3
         const val SettleFrames = 30
         const val InkTolerance = 24
