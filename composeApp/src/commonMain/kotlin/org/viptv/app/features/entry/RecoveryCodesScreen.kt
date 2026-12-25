@@ -74,8 +74,7 @@ internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String
             }
             rememberRecoveryCodeSave(kit?.codes, server)?.let { saveFile -> SaveRecoveryCodeFile(saveFile) }
             if (kit?.recovered == true) Text("This code is shown only now. VIPTV does not save a copy on this device.", color = Palette.secondary)
-            CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy,
-                boxModifier = Modifier.minimumInteractiveComponentSize()) {
+            CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy) {
                 Text("I saved my recovery code")
             }
             error?.let { Text(it, color = Palette.danger) }

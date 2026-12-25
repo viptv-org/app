@@ -92,7 +92,6 @@ internal fun StremioCheckRow(label: String, checked: Boolean, enabled: Boolean, 
     CheckboxRow(checked, change, Modifier.fillMaxWidth()
         .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
         enabled = enabled, contentPadding = PaddingValues(vertical = 4.dp)) {
-        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, fontSize = 14.sp)
             supporting?.let { Text(it, fontSize = 13.sp, color = Palette.secondary) }

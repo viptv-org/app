@@ -121,14 +121,17 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                 .then(if (!actions.directPlay && hold != null) Modifier.tvHold(onHold = hold) else Modifier)
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel },
                 scale = scale, primary = true, ring = false, requester = first, activate = play,
-                contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start) { tint ->
+                contentPadding = PaddingValues(horizontal = 28.dp * scale)) { tint ->
                 Box(Modifier.fillMaxWidth().heightIn(min = 52.dp * scale)) {
-                    Row(Modifier.align(Alignment.CenterStart).padding(vertical = (if (actions.resumeProgress == null) 0 else 10).dp * scale), verticalAlignment = Alignment.CenterVertically) {
-                        if (actions.playPending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = tint)
-                        else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(24.dp * scale), tint)
-                        Spacer(Modifier.width(12.dp * scale))
-                        Text(actions.playLabel, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        actions.remainingLabel?.let { Spacer(Modifier.width(54.dp * scale)); Text(it, color = tint.copy(alpha = 0.7f), fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                    Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(vertical = (if (actions.resumeProgress == null) 0 else 10).dp * scale),
+                        if (actions.remainingLabel == null) Arrangement.Center else Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (actions.playPending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = tint)
+                            else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(24.dp * scale), tint)
+                            Spacer(Modifier.width(12.dp * scale))
+                            Text(actions.playLabel, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                        actions.remainingLabel?.let { Text(it, Modifier.padding(start = 54.dp * scale), color = tint.copy(alpha = 0.7f), fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
                     }
                     actions.resumeProgress?.let { progress ->
                         // Drawn, not a Material indicator: that one inflates its box to 24 and draws through the label.

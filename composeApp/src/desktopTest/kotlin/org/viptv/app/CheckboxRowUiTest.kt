@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +41,8 @@ import kotlinx.serialization.json.put
 import org.junit.Rule
 import org.viptv.app.components.TapTargetMinimum
 import org.viptv.app.connection.AccountPasskey
+import org.viptv.app.connection.AddonInstallPreview
+import org.viptv.app.connection.AddonTrackingOverlap
 import org.viptv.app.connection.PasskeyAccount
 import org.viptv.app.connection.PasskeyAuthenticator
 import org.viptv.app.connection.PasskeySecurity
@@ -49,19 +52,32 @@ import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceProviderChoice
+import org.viptv.app.connection.StremioCompletion
+import org.viptv.app.connection.StremioImportTransport
+import org.viptv.app.connection.StremioPreview
+import org.viptv.app.connection.StremioReview
 import org.viptv.app.features.entry.DeviceApprovalPage
+import org.viptv.app.features.entry.NEW_ACCOUNT_RECOVERY
 import org.viptv.app.features.entry.RecoveryCodesScreen
 import org.viptv.app.features.settings.AccountConfirmations
+import org.viptv.app.features.settings.AddonInstallForm
 import org.viptv.app.features.settings.NewRecoveryCodeScreen
+import org.viptv.app.features.settings.PasskeyCopy
 import org.viptv.app.features.settings.PasskeySettingsModel
 import org.viptv.app.features.settings.PasskeysContent
 import org.viptv.app.features.settings.SourceIntegrationForm
+import org.viptv.app.features.settings.StremioImportScreen
+import org.viptv.app.features.settings.WATCH_ACTIVITY_CHECKBOX_LABEL
+import org.viptv.app.features.settings.WATCH_ACTIVITY_HEADING
+import org.viptv.app.features.settings.WATCH_ACTIVITY_OVERLAP_OPT_IN
 import org.viptv.app.features.settings.XtreamDraft
 import org.viptv.app.features.settings.XtreamFormFields
 import org.viptv.app.features.settings.XtreamFormMode
 import org.viptv.app.features.settings.recoveryCodeSavedLabel
+import org.viptv.app.features.settings.saveRecoveryCodeBody
 import org.viptv.app.state.DeviceApprovalController
 import org.viptv.app.state.NewRecoveryCode
+import org.viptv.app.state.StremioImportSession
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
@@ -71,7 +87,7 @@ class CheckboxRowUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private data class Layout(val width: Int, val height: Int, val pointer: Boolean)
+    private data class Layout(val width: Int, val height: Int, val pointer: Boolean, val fontScale: Float = 1f)
     private val layouts = listOf(Layout(390, 1000, false), Layout(1280, 900, true))
     private val kit = RecoveryKit(listOf("K7QX-2M9D-WF4R-8HTN"), recovered = false)
     private val store = object : RemoteSessionStore {
@@ -98,40 +114,21 @@ class CheckboxRowUiTest {
 
     @Test fun deviceApprovalRecoveryRowTogglesFromItsTextAndSpace() = eachLayout { layout ->
         val clock = ControllerClock()
-        val client = clock.server { request ->
-            when (request.url.encodedPath) {
-                "/api/auth/status" -> json("""{"authenticated":false}""")
-                "/api/auth/register" -> json("""{"csrf_token":"c1","recovery_codes":["kx7q-29fm"]}""")
-                else -> respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
-            }
-        }
+        val client = deviceApprovalClient(clock)
         val controller = DeviceApprovalController(clock.scope, connectionFactory = {
             RemoteConnection("https://watch.example", store, client, browserMode = true)
         })
         Harness(clock, layout) {
             DeviceApprovalPage(compact = layout.width < 640, controller = controller, create = true)
         }.use { ui ->
-            ui.await("the create form") { ui.hasText("Create account") }
-            val values = listOf("member", "Member", "a long test password", "a long test password")
-            values.forEachIndexed { index, value ->
-                val field = ui.nodes().filter { it.config.contains(SemanticsActions.SetText) }[index]
-                assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))
-                ui.frames()
-            }
-            val create = ui.rowWithText("Create account").first { it.config.contains(SemanticsActions.OnClick) }
-            assertTrue(create.config[SemanticsActions.OnClick].action!!.invoke())
-            ui.await("the recovery code row") { ui.hasText("I saved my recovery code") }
+            ui.openDeviceRecovery()
             ui.checks("I saved my recovery code", ToggleableState.Off)
         }
     }
 
     @Test fun passkeysTurnOnRowTogglesFromItsTextAndSpace() = eachLayout { layout ->
         val clock = ControllerClock()
-        val model = PasskeySettingsModel(FakePasskeyAccount(), FakePasskeyAuthenticator(), clock.scope, AccountConfirmations())
-        model.load()
-        clock.until("the passkey security") { model.security != null }
-        model.requestSwitch()
-        assertTrue(model.turningOn)
+        val model = passkeyModel(clock)
         Harness(clock, layout) {
             PasskeysContent(model, compact = layout.width < 640)
         }.use { ui -> ui.checks("I have my recovery code saved", ToggleableState.Off) }
@@ -211,6 +208,126 @@ class CheckboxRowUiTest {
         }
     }
 
+    @Test fun everyCheckboxRowSharesTheTextEdgeAndGapOnPhone() = checkAllScreens(Layout(390, 1800, false))
+
+    @Test fun everyCheckboxRowSharesTheTextEdgeAndGapOnDesktop() = checkAllScreens(Layout(1280, 1200, true))
+
+    @Test fun everyCheckboxRowSharesTheTextEdgeAndGapOnPhoneAtLargeText() = checkAllScreens(Layout(390, 1800, false, 1.5f))
+
+    @Test fun everyCheckboxRowSharesTheTextEdgeAndGapOnDesktopAtLargeText() = checkAllScreens(Layout(1280, 1200, true, 1.5f))
+
+    private fun checkAllScreens(layout: Layout) {
+        for (screen in AlignedScreen.entries) openAlignedScreen(screen, layout) { ui ->
+            for (label in screen.rows) ui.assertAligned(label, screen.neighbour)
+        }
+    }
+
+    private enum class AlignedScreen(val neighbour: String, val rows: List<String>) {
+        NewRecoveryCode(saveRecoveryCodeBody, listOf(recoveryCodeSavedLabel)),
+        RecoveryCodes("Save your recovery code", listOf("I saved my recovery code")),
+        DeviceApproval(NEW_ACCOUNT_RECOVERY, listOf("I saved my recovery code")),
+        Passkeys(PasskeyCopy.turnOnBody, listOf("I have my recovery code saved")),
+        SourceIntegrationProviders("Content filtering", listOf("VidLink 2", "Ace Movies")),
+        SourceIntegrationAdult("Content filtering", listOf("Hide adult / XXX content")),
+        XtreamAvailable("Available content", listOf("Connection enabled", "Live TV", "Movies", "Series")),
+        XtreamAdult("Available content", listOf("Hide adult / XXX content")),
+        AddonTracking(WATCH_ACTIVITY_HEADING, listOf(WATCH_ACTIVITY_CHECKBOX_LABEL, WATCH_ACTIVITY_OVERLAP_OPT_IN)),
+        StremioImport("Preview first. Nothing is saved until you confirm the import.", listOf("My List", "Watch history and resume")),
+    }
+
+    private fun openAlignedScreen(screen: AlignedScreen, layout: Layout, inspect: (Harness) -> Unit) {
+        val clock = ControllerClock()
+        when (screen) {
+            AlignedScreen.NewRecoveryCode -> Harness(clock, layout) {
+                var saved by remember { mutableStateOf(false) }
+                NewRecoveryCodeScreen(NewRecoveryCode(kit, saved = saved), compact = layout.width < 640,
+                    savedChanged = { saved = it }, done = {})
+            }.use(inspect)
+            AlignedScreen.RecoveryCodes -> Harness(clock, layout) {
+                RecoveryCodesScreen(kit, busy = false, error = null, proceed = {}, signIn = {})
+            }.use(inspect)
+            AlignedScreen.DeviceApproval -> {
+                val controller = DeviceApprovalController(clock.scope) {
+                    RemoteConnection("https://watch.example", store, deviceApprovalClient(clock), browserMode = true)
+                }
+                Harness(clock, layout) {
+                    DeviceApprovalPage(compact = layout.width < 640, controller = controller, create = true)
+                }.use { ui ->
+                    ui.openDeviceRecovery()
+                    inspect(ui)
+                }
+            }
+            AlignedScreen.Passkeys -> {
+                val model = passkeyModel(clock)
+                Harness(clock, layout) { PasskeysContent(model, compact = layout.width < 640) }.use(inspect)
+            }
+            AlignedScreen.SourceIntegrationProviders -> Harness(clock, layout) {
+                SourceIntegrationForm(integrationSchema(listOf(
+                    SourceProviderChoice("vidlink2", "VidLink 2"), SourceProviderChoice("acermovies", "Ace Movies"))),
+                    busy = false, error = null, dismiss = {}, save = {})
+            }.use(inspect)
+            AlignedScreen.SourceIntegrationAdult -> Harness(clock, layout) {
+                SourceIntegrationForm(integrationSchema(), busy = false, error = null, dismiss = {}, save = {})
+            }.use(inspect)
+            AlignedScreen.XtreamAvailable -> Harness(clock, layout) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    XtreamFormFields(XtreamFormMode.Create, XtreamDraft(XtreamFormMode.Create, null), busy = false, error = null)
+                }
+            }.use(inspect)
+            AlignedScreen.XtreamAdult -> Harness(clock, layout) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    XtreamFormFields(XtreamFormMode.Create, XtreamDraft(XtreamFormMode.Create, null), busy = false, error = null)
+                }
+            }.use(inspect)
+            AlignedScreen.AddonTracking -> Harness(clock, layout) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    AddonInstallForm(address = rememberTextFieldState("https://fixture.example/manifest.json"), busy = false,
+                        install = {}, compact = layout.width < 640, preview = trackingPreview(),
+                        allowTracking = false, onAllowTrackingChange = {}, overlapOptIn = false, onOverlapOptInChange = {})
+                }
+            }.use(inspect)
+            AlignedScreen.StremioImport -> {
+                val session = StremioImportSession(clock.scope, NoStremioImport, "2", "Synthetic profile", false)
+                Harness(clock, layout) {
+                    StremioImportScreen(session, "Synthetic profile", compact = layout.width < 640)
+                }.use(inspect)
+            }
+        }
+    }
+
+    private fun integrationSchema(providers: List<SourceProviderChoice> = emptyList()) = SourceIntegrationSchema(
+        "m3u", "M3U playlist", "Ready", runtime_enabled = true, provider_choices = providers)
+
+    private fun trackingPreview() = AddonInstallPreview(
+        address = "https://fixture.example/manifest.json", name = "Fixture Tracker", id = "fixture",
+        resources = listOf("player", "library"), tracking = true, events = listOf("player", "library"),
+        consentRequired = true, canInstall = true,
+        overlap = AddonTrackingOverlap(provider = "fixture", providerName = "Fixture Tracker", linked = true))
+
+    private fun passkeyModel(clock: ControllerClock): PasskeySettingsModel {
+        val model = PasskeySettingsModel(FakePasskeyAccount(), FakePasskeyAuthenticator(), clock.scope, AccountConfirmations())
+        model.load()
+        clock.until("the passkey security") { model.security != null }
+        model.requestSwitch()
+        assertTrue(model.turningOn)
+        return model
+    }
+
+    private fun deviceApprovalClient(clock: ControllerClock) = clock.server { request ->
+        when (request.url.encodedPath) {
+            "/api/auth/status" -> json("""{"authenticated":false}""")
+            "/api/auth/register" -> json("""{"csrf_token":"c1","recovery_codes":["kx7q-29fm"]}""")
+            else -> respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+    }
+
+    private object NoStremioImport : StremioImportTransport {
+        override suspend fun preview(profile: String, email: String, password: String, library: Boolean, progress: Boolean): StremioPreview = error("unused")
+        override suspend fun review(profile: String, preview: String, addons: List<String>, expectedRevision: Long): StremioReview = error("unused")
+        override suspend fun apply(profile: String, preview: String, excluded: List<String>, revision: Long): StremioCompletion = error("unused")
+        override suspend fun discard(profile: String, preview: String) = Unit
+    }
+
     private fun eachLayout(check: (Layout) -> Unit) = layouts.forEach(check)
 
     private fun MockRequestHandleScope.json(body: String) =
@@ -219,7 +336,7 @@ class CheckboxRowUiTest {
     private class Harness(val clock: ControllerClock, layout: Layout, content: @Composable () -> Unit) : AutoCloseable {
         private val pointer = layout.pointer
         private var frame = 0L
-        val scene = uiScene(layout.width, layout.height, Density(1f)) {
+        val scene = uiScene(layout.width, layout.height, Density(1f, layout.fontScale)) {
             ViptvTheme(pointer = layout.pointer) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
             }
@@ -246,6 +363,47 @@ class CheckboxRowUiTest {
         }
 
         fun hasText(label: String): Boolean = rowWithText(label).isNotEmpty()
+
+        fun openDeviceRecovery() {
+            await("the create form") { hasText("Create account") }
+            val values = listOf("member", "Member", "a long test password", "a long test password")
+            values.forEachIndexed { index, value ->
+                val field = nodes().filter { it.config.contains(SemanticsActions.SetText) }[index]
+                assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))
+                frames()
+            }
+            val create = rowWithText("Create account").first { it.config.contains(SemanticsActions.OnClick) }
+            assertTrue(create.config[SemanticsActions.OnClick].action!!.invoke())
+            await("the recovery code row") { hasText("I saved my recovery code") }
+        }
+
+        fun assertAligned(label: String, neighbour: String) {
+            val row = row(label)
+            val box = nodes(merging = false).singleOrNull { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag) == "checkbox-row-box" && inside(node, row)
+            } ?: fail("no checkbox box for '$label'")
+            val labelNode = nodes(merging = false).filter { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } && inside(node, row)
+            }.minByOrNull { it.size.width * it.size.height } ?: fail("no text node for '$label'")
+            val neighbourNode = nodes(merging = false).firstOrNull { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == neighbour }
+            } ?: fail("no neighbouring text '$neighbour' for '$label'")
+            val boxLeft = box.positionInRoot.x
+            assertEquals(neighbourNode.positionInRoot.x, boxLeft, 1f, "'$label' box starts at the text edge of '$neighbour'")
+            assertEquals(12f, labelNode.positionInRoot.x - (boxLeft + box.size.width), 0.5f, "'$label' sits 12dp after its box")
+            assertTrue(boxLeft >= row.positionInRoot.x + 8f, "'$label' box is inset from the row shape")
+            assertTrue(box.positionInRoot.y >= row.positionInRoot.y + 1f, "'$label' box clears the row shape top")
+            assertTrue(box.positionInRoot.y + box.size.height <= row.positionInRoot.y + row.size.height - 1f,
+                "'$label' box clears the row shape bottom")
+            assertTrue(row.size.height >= TapTargetMinimum.value, "'$label' row is at least ${TapTargetMinimum.value}dp tall")
+        }
+
+        private fun inside(node: SemanticsNode, row: SemanticsNode): Boolean {
+            val x = node.positionInRoot.x + node.size.width / 2f
+            val y = node.positionInRoot.y + node.size.height / 2f
+            return x >= row.positionInRoot.x && x <= row.positionInRoot.x + row.size.width &&
+                y >= row.positionInRoot.y && y <= row.positionInRoot.y + row.size.height
+        }
 
         fun findRow(label: String): SemanticsNode? = nodes().firstOrNull { node ->
             node.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox &&
