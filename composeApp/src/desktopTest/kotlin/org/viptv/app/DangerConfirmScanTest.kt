@@ -2,7 +2,6 @@ package org.viptv.app
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import org.viptv.app.components.dangerConfirmDisabledInk
 import org.viptv.app.theme.Palette
 import java.io.File
 import kotlin.math.max
@@ -53,10 +52,9 @@ class DangerConfirmScanTest {
     }
 
     @Test fun disabledConfirmButtonStaysReadable() {
-        val ink = dangerConfirmDisabledInk
         for (background in listOf(Palette.surface, Palette.dialog, Palette.background)) {
-            val contrast = contrast(blend(ink, background), background)
-            assertTrue(contrast >= 4.5, "disabled danger confirm ink reads at $contrast:1 on $background")
+            val contrast = contrast(Palette.tertiary, background)
+            assertTrue(contrast >= 4.5, "disabled confirm ink reads at $contrast:1 on $background")
         }
     }
 
@@ -200,13 +198,6 @@ class DangerConfirmScanTest {
         }
         return source.length
     }
-
-    private fun blend(ink: Color, background: Color): Color = Color(
-        red = ink.red * ink.alpha + background.red * (1 - ink.alpha),
-        green = ink.green * ink.alpha + background.green * (1 - ink.alpha),
-        blue = ink.blue * ink.alpha + background.blue * (1 - ink.alpha),
-        alpha = 1f,
-    )
 
     private fun contrast(a: Color, b: Color): Double {
         val la = a.luminance().toDouble()

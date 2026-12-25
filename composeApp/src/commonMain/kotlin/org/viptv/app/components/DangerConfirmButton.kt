@@ -10,8 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.Palette
 
-internal val dangerConfirmDisabledInk = Palette.danger.copy(alpha = .8f)
-
 @Composable
 internal fun DangerConfirmButton(
     label: String,
@@ -28,7 +26,7 @@ internal fun DangerConfirmButton(
         enabled = active,
         colors = ButtonDefaults.textButtonColors(
             contentColor = Palette.danger,
-            disabledContentColor = dangerConfirmDisabledInk,
+            disabledContentColor = if (pending) Palette.danger else Palette.tertiary,
         ),
     ) {
         if (pending) {

@@ -78,7 +78,7 @@ internal fun TvProfileLockDialog(profile: Profile?, busy: Boolean, failure: Stri
     TvDialogPanel(scale, if (enteringCurrent) "Enter the current PIN" else "Profile lock", stageStops,
         if (enteringCurrent) currentStop else newStop, close, actions = {
             TvDialogAction(scale, if (pending) "Saving…" else if (enteringCurrent) "Continue" else if (removing) "Remove PIN" else "Save", actionStop,
-                danger = removing, enabled = if (enteringCurrent) !busy && currentPin.length in 4..8 else !busy && valid) {
+                danger = removing && !enteringCurrent, enabled = if (enteringCurrent) !busy && currentPin.length in 4..8 else !busy && valid) {
                 if (enteringCurrent) currentEntered = true
                 else setPin(currentPin, newPin)
             }
