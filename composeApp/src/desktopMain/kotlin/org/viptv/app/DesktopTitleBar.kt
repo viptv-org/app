@@ -38,11 +38,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.Font
+import org.viptv.app.components.FieldText
 import org.viptv.app.components.fieldGetsFocusBack
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.features.search.SEARCH_PLACEHOLDER
@@ -83,8 +85,8 @@ internal fun DesktopTitleBar(
     val simple = windowOnly || state.screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
     val player = state.screen == Screen.Player
     val barHeight = if (simple) 40.dp else 48.dp
-    var query by remember { mutableStateOf("") }
-    LaunchedEffect(state.searchTerm) { query = state.searchTerm }
+    var text by remember { mutableStateOf(FieldText(TextFieldValue(state.searchTerm), state.searchTerm)) }
+    text = text.following(state.searchTerm)
     var searchFocused by remember { mutableStateOf(false) }
     val playerKeys = LocalDesktopPlayerKeyHost.current
     DisposableEffect(playerKeys) { onDispose { playerKeys?.textInputFocused = false } }
@@ -140,14 +142,21 @@ internal fun DesktopTitleBar(
                     .background(searchFill, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     DesktopChromeIcon(ChromeIcon.Search, Palette.text, Modifier.size(16.dp))
-                    BasicTextField(query, { query = it; if (it.isNotEmpty()) navigate(Screen.Search); search(it) },
+                    BasicTextField(text.field, { next ->
+                        val edited = next.text != text.field.text
+                        text = text.edit(next)
+                        if (edited) {
+                            if (next.text.isNotEmpty()) navigate(Screen.Search)
+                            search(next.text)
+                        }
+                    },
                         Modifier.weight(1f).fieldGetsFocusBack().focusRequester(searchFocus)
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                                     Key.Enter, Key.NumPadEnter -> { submit(); true }
                                     Key.Escape -> {
                                         // Esc dismisses search: clear the query, drop focus and leave the results page so the content gets focus back.
-                                        query = ""; search(""); focusManager.clearFocus()
+                                        text = text.edit(TextFieldValue("")); search(""); focusManager.clearFocus()
                                         // Return to the page search was opened from, not to the details route's return target.
                                         if (state.screen == Screen.Search) (back ?: { navigate(Screen.Home) })()
                                         else playerKeys?.requestFocus?.invoke()
@@ -161,11 +170,11 @@ internal fun DesktopTitleBar(
                             fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
                         decorationBox = { inner ->
                             Box {
-                                if (query.isEmpty()) Text(SEARCH_PLACEHOLDER, color = Palette.secondary, fontSize = 13.sp)
+                                if (text.field.text.isEmpty()) Text(SEARCH_PLACEHOLDER, color = Palette.secondary, fontSize = 13.sp)
                                 inner()
                             }
                         })
-                    if (query.isNotEmpty()) TitleBarHit("Clear search", { query = ""; search(""); focusManager.clearFocus() },
+                    if (text.field.text.isNotEmpty()) TitleBarHit("Clear search", { text = text.edit(TextFieldValue("")); search(""); focusManager.clearFocus() },
                         Modifier.size(20.dp), radius = 10.dp, hover = Color(0xFF34343A)) {
                         Icon(Lucide.X, "Clear search", Modifier.size(14.dp), tint = Palette.secondary)
                     }

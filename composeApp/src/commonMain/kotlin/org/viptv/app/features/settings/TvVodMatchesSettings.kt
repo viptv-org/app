@@ -134,7 +134,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                     }
                 }
             }
-            if (searching) TvVodMatchSearchPanel(state.query, { search(it.take(128)) }, scale, finish = { searching = false })
+            if (searching) TvVodMatchSearchPanel(state.query, search, scale, finish = { searching = false })
         }
     }
 }
@@ -195,7 +195,7 @@ private fun TvVodMatchSearchPanel(query: String, queryChange: (String) -> Unit, 
             }
         }
         TvTextField(query, queryChange, scale, Modifier.fillMaxWidth(), placeholder = "Type part of a title",
-            imeAction = ImeAction.Done, submit = finish, focusOnEnter = true, onEscape = finish)
+            imeAction = ImeAction.Done, submit = finish, focusOnEnter = true, onEscape = finish, valueMayLag = true, fieldLimit = VodMatchesSearchField)
     }
 }
 
@@ -212,8 +212,9 @@ private fun TvVodMatchForm(form: VodMatchForm, saving: Boolean, error: String?, 
         Text(listOfNotNull(vodMatchTypeLabel(form.type), form.providerName).joinToString(" · "),
             fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
         Spacer(Modifier.height(6.dp * scale))
-        TvTextField(form.metadataId, { if (!saving) change(it) }, scale, Modifier.width(1060.dp * scale),
-            label = "Metadata ID", placeholder = "tt0111161", enabled = !saving && canManage, requester = field, focusOnEnter = true)
+        TvTextField(form.metadataId, change, scale, Modifier.width(1060.dp * scale),
+            label = "Metadata ID", placeholder = "tt0111161", enabled = !saving && canManage, requester = field, focusOnEnter = true, valueMayLag = true,
+            fieldLimit = VodMatchMetadataField)
         Spacer(Modifier.height(6.dp * scale))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             TvAction(Modifier.widthIn(min = 300.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true,
