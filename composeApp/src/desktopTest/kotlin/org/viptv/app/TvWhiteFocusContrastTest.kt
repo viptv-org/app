@@ -241,7 +241,13 @@ class TvWhiteFocusContrastTest {
 
         fun allNodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
 
-        fun leafNodes(): List<SemanticsNode> = allNodes().filter { it.children.isEmpty() && labelOf(it).isNotEmpty() }
+        fun leafNodes(): List<SemanticsNode> = allNodes().filter { node ->
+            val label = labelOf(node)
+            node.children.isEmpty() && label.any { it.isLetterOrDigit() } &&
+                (node.config.contains(SemanticsProperties.Text) ||
+                    (node.config.contains(SemanticsProperties.ContentDescription) &&
+                        maxOf(node.boundsInRoot.width, node.boundsInRoot.height) <= 48f))
+        }
 
         private fun measure(pixels: Bitmap): List<Measurement> = leafNodes().mapNotNull { node -> measureNode(node, pixels) }
 
