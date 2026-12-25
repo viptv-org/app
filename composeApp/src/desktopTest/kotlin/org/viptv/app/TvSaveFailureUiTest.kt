@@ -45,7 +45,7 @@ class TvSaveFailureUiTest {
             TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, Profile("2", "Sam", null),
                 initialSection = TvSettingsSection.Sources, sourceIntegrations = { _, _, scale ->
                     TvXtreamPage(connection, creating = false, defaultLive = false, busy = false, error = failure, canManage = true, manageNote = "",
-                        scale = scale, close = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> }, replacePassword = { _, _ -> },
+                        scale = scale, close = {}, create = { _, _, _, _, _, _ -> }, update = { _, _, _, _ -> }, replacePassword = { _, _, _ -> },
                         sync = {}, setDefault = {}, remove = {})
                 })
         }

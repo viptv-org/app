@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.FocusLazyRow as LazyRow
 import org.viptv.app.components.ImageWithFallback
 import org.viptv.app.components.InputDialog
 import org.viptv.app.components.onFocusLook
@@ -10,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -287,7 +287,7 @@ private fun WorldChips(worlds: List<AvatarWorld>, selected: Int, wraps: Boolean,
             .onPreviewKeyEvent { event -> event.type == KeyEventType.KeyDown && key(event) }) { select(index) }
     }
     if (!wraps) {
-        LazyRow(padding.fillMaxWidth().edgeFade(list, metrics.chip), list, horizontalArrangement = Arrangement.spacedBy(metrics.gap / 2)) {
+        LazyRow(padding.fillMaxWidth().edgeFade(list, metrics.chip), list, tvScale = 0f, horizontalArrangement = Arrangement.spacedBy(metrics.gap / 2)) {
             itemsIndexed(worlds, key = { _, world -> world.style }) { index, world -> chip(index, world) }
         }
     } else FlowRow(padding, horizontalArrangement = Arrangement.spacedBy(metrics.gap / 2),

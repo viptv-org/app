@@ -35,7 +35,8 @@ internal object TvPages {
     val cards get() = TvCardPages.all.map { page -> TvPage("cards-${page.name}") { surface -> surface.Themed { page.content(false) } } }
     val browsing get() = (TvStatePages.shell + TvStatePages.lists).map(::state)
     val watching get() = (TvStatePages.live + TvStatePages.player).map(::state)
-    val setup get() = (TvStatePages.settings + TvStatePages.entry).map(::state)
+    val updateSteps get() = TvUpdateStep.entries.map { step -> TvPage(step.page) { step.Page() } }
+    val setup get() = (TvStatePages.settings + TvStatePages.entry).map(::state) + updateSteps
 
     fun state(state: TvStatePage) = TvPage(state.name, state.open) { surface ->
         surface.Themed { Box(Modifier.fillMaxSize()) { state.content(this, surface.widthDp / 1920f) } }

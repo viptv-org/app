@@ -132,7 +132,7 @@ class OwnAccountSelfServiceTest {
         private val scene = ImageComposeScene(900, 2200, Density(1f)) {
             ViptvTheme(false) {
                 GatewaySettings(GatewaySnapshot(items), emptyMap(), emptyMap(), false, null, null, null, null,
-                    {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {},
+                    {}, {}, { _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {},
                     canManage = canManage, readOnlyNote = note, canShare = canShare, share = { id, on -> shares += id to on })
             }
         }
