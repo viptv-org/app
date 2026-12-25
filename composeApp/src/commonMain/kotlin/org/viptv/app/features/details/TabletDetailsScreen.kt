@@ -13,7 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -39,8 +43,26 @@ import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.LandOnItem
+import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.connection.episodeUpcoming
 import org.viptv.app.connection.lastReleasedOrder
+
+private val HeroTop = 96.dp
+private val HeroBottom = 36.dp
+private val HeroGap = 24.dp
+private val HeroRoom = 580.dp
+private val RoomBelowWideHero = 120.dp..330.dp
+private val RoomBelowPaneHero = 48.dp..330.dp
+private val HeroLogoHeight = 92.dp
+private val HeroPosterHeight = 96.dp..228.dp
+private val HeroSpacing = 12.dp
+private const val WideTextLines = 3
+private const val PaneTextLines = 5
+private const val NarrowPaneTextLines = 7
+
+private fun heroHeight(page: Dp, twoPanes: Boolean): Dp = (page - HeroTop - HeroBottom - HeroGap).let { room ->
+    room - (room - HeroRoom).coerceIn(if (twoPanes) RoomBelowPaneHero else RoomBelowWideHero)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,8 +92,12 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         val landing = (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected)
         LandOnResume(seasonChoice, episodesList, landing?.plus(1), selected)
         val paneWidth = maxWidth
+        val twoPanes = selected != null || detail?.item?.identity?.kind == "series"
+        val heroHeight = heroHeight(maxHeight - LocalBottomClearance.current, twoPanes)
+        val textLines = if (!twoPanes) WideTextLines else if (paneWidth < 900.dp) NarrowPaneTextLines else PaneTextLines
+        val failure = error.takeIf { !busy }
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxHeight().then(if (selected == null) Modifier.fillMaxWidth()
+            Box(Modifier.fillMaxHeight().then(if (!twoPanes) Modifier.fillMaxWidth()
                 else Modifier.width(if (paneWidth >= 1100.dp) 560.dp else paneWidth * .5f))) {
                 heroItem?.let { card ->
                     val landscape = card.landscape?.takeIf { it.isNotBlank() }
@@ -93,24 +119,27 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                         1 + (if (failures.isNotEmpty() && !busy) 1 else 0)
                     } else null
                     LandOnItem(heroList, relatedIndex)
-                    val alignTop = !hasArtwork && !busy
-                    LazyColumn(Modifier.fillMaxSize(), state = heroList,
-                        verticalArrangement = Arrangement.spacedBy(24.dp, if (alignTop) Alignment.Top else Alignment.Bottom),
-                        contentPadding = PaddingValues(top = if (alignTop) 96.dp else 72.dp, bottom = 36.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), state = heroList, verticalArrangement = Arrangement.spacedBy(HeroGap),
+                        contentPadding = PaddingValues(top = HeroTop, bottom = HeroBottom)) {
                         item {
-                            Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (posterOnly) {
-                                    Box(Modifier.width(152.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
-                                        .background(Palette.surface)) {
-                                        BufferedArtwork(poster, Modifier.fillMaxSize())
-                                    }
+                            HeroAtBottom(if (hasArtwork) heroHeight else 0.dp, Modifier.padding(horizontal = 32.dp), poster = {
+                                if (posterOnly) Box(Modifier.aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(12.dp))
+                                    .background(Palette.surface)) {
+                                    BufferedArtwork(poster, Modifier.fillMaxSize())
                                 }
-                                TitleLogo(card.logo, card.title, logoModifier = Modifier.width(300.dp).height(92.dp)) {
+                            }, title = {
+                                TitleLogo(card.logo, card.title, contentAlignment = Alignment.BottomStart, logoModifier = Modifier.width(300.dp).height(HeroLogoHeight)) {
                                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                                 }
+                            }) {
                                 if (card.hasMediaMetadata(kindFirst = true)) MediaMetadata(card, kindFirst = true)
-                                card.description?.ifBlank { null }?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
-                                HeroStarring(card, 14.sp, 20.sp)
+                                val description = card.description?.ifBlank { null }
+                                val textRoom = if (hasArtwork && (busy || failure != null || description != null)) heroTextRoom(textLines) else 0.dp
+                                if (textRoom > 0.dp || card.heroStarring() != null) Column(Modifier.heightIn(min = textRoom), verticalArrangement = Arrangement.spacedBy(HeroSpacing)) {
+                                    if (description != null) Text(description, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body)
+                                    else if (hasArtwork && busy) DetailTextSkeleton(textLines)
+                                    HeroStarring(card, 14.sp, 20.sp)
+                                }
                                 val actions = rememberDetailHeroActionModel(
                                     card = card,
                                     resumeEpisode = heroEpisode,
@@ -142,44 +171,68 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                 }
                             }
                         }
-                        if (!busy && error != null) item(key = "failure") {
-                            DetailInlineFailure(error, retry, Modifier.padding(horizontal = 32.dp))
+                        if (failure != null && (selected != null || !twoPanes)) item(key = "failure") {
+                            DetailInlineFailure(failure, retry, Modifier.padding(horizontal = 32.dp))
                         }
                         if (failures.isNotEmpty() && !busy && error == null) item(key = "addon-failure") {
                             AddonFailureNotice(failures, manageAddons, Modifier.padding(horizontal = 32.dp))
                         }
                         if (detail!!.recommendations.isNotEmpty()) item(key = "related") { RelatedTitles(detail.recommendations, open, gutter = 32.dp) }
+                        else if (busy && selected == null) item(key = "skeleton") { RelatedSkeleton(Modifier.padding(horizontal = 32.dp)) }
                     }
                 }
                 BackControl(back, Modifier.offset(x = 24.dp, y = 36.dp), glass = true)
                 org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Header, Modifier.align(Alignment.TopEnd).offset(x = (-24).dp, y = 36.dp))
                 if (busy) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Palette.accent)
             }
-            selected?.let { season ->
-                LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = episodesList, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    item { DetailSeasonPicker(seasons, season, false) {
-                        seasonChoice.pick(it)
-                        detail?.item?.let { title -> seasonPicked(title, it) }
-                        seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
-                    } }
-                    items(season.episodes, key = ::episodeKey) { episode ->
-                        val openEpisode = {
-                            if (episode.direct_play || detail?.item?.direct_play == true) play(episode.copy(direct_play = true))
-                            else chooseSource(episode)
-                        }
-                        DetailEpisodeCard(resume.shown(episode), true, { openEpisode() }, Modifier.fillMaxWidth(), tablet = true, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+            if (twoPanes) LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = episodesList, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp), userScrollEnabled = selected != null || !busy) {
+                if (selected == null) {
+                    if (busy) {
+                        item { SeasonPickerSkeleton() }
+                        items(8) { EpisodeCardSkeleton() }
+                    } else if (failure != null) item(key = "failure") { DetailInlineFailure(failure, retry) }
+                    return@LazyColumn
+                }
+                item { DetailSeasonPicker(seasons, selected, false) {
+                    seasonChoice.pick(it)
+                    detail?.item?.let { title -> seasonPicked(title, it) }
+                    seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
+                } }
+                items(selected.episodes, key = ::episodeKey) { episode ->
+                    val openEpisode = {
+                        if (episode.direct_play || detail?.item?.direct_play == true) play(episode.copy(direct_play = true))
+                        else chooseSource(episode)
                     }
-                    if (pageError != null) item(key = "page-failure") {
-                        DetailInlineFailure(pageError, retryPage, Modifier.padding(top = 16.dp))
-                    }
+                    DetailEpisodeCard(resume.shown(episode), true, { openEpisode() }, Modifier.fillMaxWidth(), tablet = true, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+                }
+                if (pageError != null) item(key = "page-failure") {
+                    DetailInlineFailure(pageError, retryPage, Modifier.padding(top = 16.dp))
                 }
             }
-            if (selected == null && busy) {
-                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 40.dp)) {
-                    DetailBelowSkeleton(phone = false, desktop = false)
-                }
-            }
+        }
+    }
+}
+
+@Composable
+private fun heroTextRoom(lines: Int): Dp = with(LocalDensity.current) { (22.sp * lines).toDp() + HeroSpacing + 20.sp.toDp() }
+
+@Composable
+private fun HeroAtBottom(height: Dp, modifier: Modifier, poster: @Composable () -> Unit, title: @Composable () -> Unit, content: @Composable () -> Unit) {
+    Layout(listOf(poster, title, { Column(verticalArrangement = Arrangement.spacedBy(HeroSpacing)) { content() } }), modifier) { (posters, titles, contents), constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val below = contents.single().measure(loose)
+        val name = titles.single().measure(loose.copy(minWidth = 0))
+        val gap = HeroSpacing.roundToPx()
+        val nameRoom = if (height > 0.dp) maxOf(name.height, HeroLogoHeight.roundToPx()) else name.height
+        val total = maxOf(height.roundToPx(), nameRoom + gap + below.height)
+        val nameTop = total - below.height - gap - name.height
+        val posterRoom = (nameTop - gap).coerceAtMost(HeroPosterHeight.endInclusive.roundToPx())
+        val art = posters.firstOrNull()?.takeIf { posterRoom >= HeroPosterHeight.start.roundToPx() }?.measure(Constraints(maxHeight = posterRoom))
+        layout(below.width, total) {
+            below.placeRelative(0, total - below.height)
+            name.placeRelative(0, nameTop)
+            art?.placeRelative(0, nameTop - gap - art.height)
         }
     }
 }
