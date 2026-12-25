@@ -20,12 +20,10 @@ enum class CaptionEdge { Outline, Shadow, None }
 
 /** [box] is null without one; [lift] is a share of the player's height. */
 data class CaptionLook(val scale: Float, val text: Int, val box: Int?, val edge: CaptionEdge, val lift: Float) {
-    /** A chosen colour or box replaces the ones a file carries; edge and position never do. */
     val replacesAuthoredColours: Boolean get() = text != CAPTION_WHITE || box != null
 
     val losesShadow: Boolean get() = edge == CaptionEdge.Shadow && box != null && !captionShadowWithBox
 
-    /** What this platform's player draws of it. */
     fun drawn(): CaptionLook = if (losesShadow) copy(edge = CaptionEdge.None) else this
 }
 
@@ -50,7 +48,6 @@ fun captionLook(preferences: ProfilePreferences): CaptionLook {
     )
 }
 
-/** The profile's look as the player shows it, changes included; null leaves a renderer on its input's preferences. */
 val LocalCaptionLook = compositionLocalOf<CaptionLook?> { null }
 
 private const val MAX_CAPTION_RISE = .5f
@@ -66,7 +63,6 @@ internal fun captionCovered(playerTop: Float, playerHeight: Float, controlsTop: 
     if (controlsTop == null || playerHeight <= 0) 0f
     else ((playerTop + playerHeight - controlsTop) / playerHeight).coerceIn(0f, MAX_CAPTION_RISE)
 
-/** How much of the surface that carries [modifier] the player's controls cover. */
 @Stable
 internal class CaptionCover(private val clearance: SubtitleClearance?) {
     private var top by mutableFloatStateOf(0f)

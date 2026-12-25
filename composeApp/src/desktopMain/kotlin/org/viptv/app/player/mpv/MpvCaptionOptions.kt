@@ -12,7 +12,6 @@ private const val FONT_SIZE = 38f
 private const val OUTLINE = 1.65f
 private const val MARGIN = 34f
 
-/** Everything libmpv draws a look with; [covered] is the share of the player the controls take. */
 internal fun mpvCaptionOptions(look: CaptionLook, covered: Float = 0f): Map<String, String> {
     val drawn = look.drawn()
     val box = drawn.box

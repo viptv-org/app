@@ -7,7 +7,6 @@ import kotlin.test.assertTrue
 
 @UnstableApi
 class SubtitlePlaceTest {
-    /** The text's bottom edge in the player, from its top. */
     private fun SubtitlePlace.textEnd(y: Int) = y + height - bottom - textBottom * (height - top - bottom)
 
     @Test fun textRestsWhereMedia3PutsItAndRisesByTheLift() {

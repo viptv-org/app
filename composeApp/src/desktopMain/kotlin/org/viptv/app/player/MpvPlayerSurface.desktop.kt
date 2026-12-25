@@ -126,7 +126,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             snapshotFlow { mpvCaptionOptions(look, cover.covered) }.collect { options ->
                 val changed = options.filter { (name, value) -> applied[name] != value }
                 applied = options
-                try { changed.forEach { (name, value) -> session.property(name, value) } }
+                for ((name, value) in changed) try { session.property(name, value) }
                 catch (error: CancellationException) { throw error }
                 catch (error: Exception) { input.controlFailed(PlaybackControl.SubtitleStyle, error.controlCause(), latestObserve) }
             }

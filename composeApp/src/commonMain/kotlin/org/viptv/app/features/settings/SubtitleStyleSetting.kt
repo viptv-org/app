@@ -9,7 +9,6 @@ import org.viptv.app.player.captionBox
 import org.viptv.app.player.captionLook
 import kotlin.math.abs
 
-/** The five settings of a subtitle's look, for the player's panel, the settings page and TV alike. */
 internal enum class SubtitleStyleSetting(val row: String, val choices: List<String>) {
     Size("Size", subtitleSizeChoices.map { it.second }),
     Background("Background", listOf(NO_BOX) + backgroundSteps.map { it.second }),
@@ -17,7 +16,6 @@ internal enum class SubtitleStyleSetting(val row: String, val choices: List<Stri
     EdgeStyle("Edge style", edgeChoices.map { it.second }),
     Position("Position", liftChoices.map { it.second });
 
-    /** The choice that is drawn, or null when the stored value is none of them. */
     fun selected(preferences: ProfilePreferences): String? = when (this) {
         Size -> subtitleSizeChoices.minBy { abs(it.first - preferences.subtitle_font_scale) }.second
         Background -> captionBox(preferences.subtitle_background_color)?.let { box ->
@@ -43,7 +41,6 @@ internal fun subtitleStyleSettings(preferences: ProfilePreferences): List<Subtit
     preferences.storesSubtitleEdgeAndLift || it != SubtitleStyleSetting.EdgeStyle && it != SubtitleStyleSetting.Position
 }
 
-// The player's panel is the short form: no Extra large, and a box is on or off.
 internal val SubtitleStyleSetting.panelChoices: List<String> get() = when (this) {
     SubtitleStyleSetting.Size -> choices.dropLast(1)
     SubtitleStyleSetting.Background -> listOf(NO_BOX, BOX)

@@ -57,8 +57,8 @@ private val shortSizes = mapOf("Small" to "S", "Medium" to "M", "Large" to "L", 
 @Composable
 private fun PhoneSubtitleStyleSetting(label: String, enabled: Boolean, custom: Pair<String, () -> Unit>?, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, Modifier.align(Alignment.CenterVertically), color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             custom?.let { (name, open) -> TextButton(open, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text(name, fontSize = 12.sp) } }
         }
         content()

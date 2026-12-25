@@ -14,7 +14,6 @@ internal fun captionArgb(value: String?): Int? {
 
 internal fun captionTextArgb(value: String?): Int = captionArgb(value) ?: CAPTION_WHITE
 
-/** The box a stored background draws; a fully transparent or unreadable one is none. */
 internal fun captionBox(background: String?): Int? = captionArgb(background)?.takeUnless { it ushr 24 == 0 }
 
 // Width of the outline on each side of a glyph, as a share of the text size.

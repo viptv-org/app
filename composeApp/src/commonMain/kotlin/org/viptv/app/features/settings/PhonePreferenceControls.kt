@@ -69,7 +69,9 @@ internal fun PhonePreferenceSegments(values: List<Pair<String, String>>, selecte
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-    val labels = values.map { (_, label) -> measurer.measure(label, labelStyle, maxLines = 1, softWrap = false).size.width }
+    val sizes = values.map { (_, label) -> measurer.measure(label, labelStyle, maxLines = 1, softWrap = false).size }
+    val labels = sizes.map { it.width }
+    val height = with(density) { maxOf(32.dp, sizes.maxOf { it.height }.toDp() + 4.dp) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val room = constraints.maxWidth - with(density) { 8.dp.roundToPx() }
         val tightest = with(density) { 4.dp.roundToPx() } * 2
@@ -77,7 +79,7 @@ internal fun PhonePreferenceSegments(values: List<Pair<String, String>>, selecte
         val lines = (values.size downTo 1).map { values.indices.chunked(it) }
             .let { splits -> splits.firstOrNull { split -> split.all { line -> line.sumOf { labels[it] + tightest } <= room } } ?: splits.last() }
         Column(Modifier.fillMaxWidth().background(Color(0xFF272727), RoundedCornerShape(20.dp)).selectableGroup().padding(4.dp)) {
-            lines.forEach { line -> Row(Modifier.fillMaxWidth().height(32.dp)) {
+            lines.forEach { line -> Row(Modifier.fillMaxWidth().height(height)) {
                 val padding = ((room - line.sumOf { labels[it] }) / line.size).coerceIn(1, roomy)
                 line.forEach { index ->
                     val (value, label) = values[index]

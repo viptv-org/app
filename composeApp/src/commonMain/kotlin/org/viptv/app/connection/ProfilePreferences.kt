@@ -29,7 +29,6 @@ val ProfilePreferences.skipCredits: Boolean get() = skip_credits ?: true
 
 val ProfilePreferences.subtitleEdge: String get() = subtitle_edge_style ?: "auto"
 
-/** Only a server that sent both keys can store them. */
 val ProfilePreferences.storesSubtitleEdgeAndLift: Boolean get() = subtitle_edge_style != null && subtitle_lift != null
 
 private val subtitleModes = setOf("always", "foreign", "never")

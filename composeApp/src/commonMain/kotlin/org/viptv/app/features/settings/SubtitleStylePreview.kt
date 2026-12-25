@@ -20,7 +20,6 @@ import org.viptv.app.player.captionLook
 import org.viptv.app.resources.Res
 import org.viptv.app.theme.Palette
 
-/** The profile's subtitle look on a still, [size] being its text at Medium and [rest] its place at Bottom. */
 @Composable
 internal fun SubtitleStylePreview(value: ProfilePreferences, modifier: Modifier = Modifier.fillMaxWidth(), size: TextUnit = 18.sp,
     rest: Dp = 16.dp, corner: Dp = 14.dp, padding: Dp = 6.dp) {

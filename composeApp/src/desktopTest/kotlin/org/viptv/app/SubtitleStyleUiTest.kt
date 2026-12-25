@@ -212,6 +212,9 @@ class SubtitleStyleUiTest {
         }
     }
 
+    private fun layout(node: SemanticsNode) = mutableListOf<TextLayoutResult>()
+        .also { node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
+
     @Test fun phoneStepsKeepTheirWholeLabelsAtLargerText() {
         for (fontScale in listOf(1f, 1.3f, 2f)) Ui(360, 2400, Density(1f, fontScale)) {
             PhoneProfilePreferences("Subtitles & audio", PreferencesSnapshot(9, stored), false, null, {}, {})
@@ -219,11 +222,14 @@ class SubtitleStyleUiTest {
             ui.frames()
             for (label in listOf("25%", "50%", "75%", "100%", "Outline", "Shadow", "Bottom", "Raised", "High")) {
                 val node = assertNotNull(ui.find(label), "$label at $fontScale")
-                val layouts = mutableListOf<TextLayoutResult>()
-                node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-                val width = layouts.single().multiParagraph.intrinsics.maxIntrinsicWidth
+                val width = layout(node).multiParagraph.intrinsics.maxIntrinsicWidth
                 assertTrue(node.boundsInRoot.width >= width, "$label at $fontScale needs $width, has ${node.boundsInRoot.width}")
+                assertTrue(node.boundsInRoot.height >= layout(node).multiParagraph.height, "$label at $fontScale is cut to ${node.boundsInRoot.height}")
                 assertTrue(node.boundsInRoot.left >= 0 && node.boundsInRoot.right <= 360, "$label at $fontScale is on the page: ${node.boundsInRoot}")
+            }
+            for (name in SubtitleStyleSetting.entries.map { it.row }) {
+                val node = ui.nodes().first { ui.label(it) == name }
+                assertEquals(1, layout(node).lineCount, "$name at $fontScale stays on one line")
             }
             ui.capture("phone-page-text-$fontScale")
         }

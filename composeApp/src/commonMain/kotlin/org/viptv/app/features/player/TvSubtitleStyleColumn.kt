@@ -9,7 +9,6 @@ import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.settings.SubtitleStyleSetting
 import org.viptv.app.features.settings.subtitleStyleSettings
 
-/** The five settings, or the values of the [opened] one in their place. */
 @Composable
 internal fun TvSubtitleStyleColumn(preferences: ProfilePreferences, update: (ProfilePreferences) -> Unit, opened: SubtitleStyleSetting?,
     open: (SubtitleStyleSetting) -> Unit, modifier: Modifier, scale: Float, timing: (@Composable () -> Unit)?) {

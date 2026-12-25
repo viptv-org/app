@@ -36,7 +36,6 @@ class RemotePreferencesTest {
         "max_quality_height", "subtitle_font_scale", "subtitle_text_color", "subtitle_background_color", "hdr_preference", "subtitle_mode",
         "next_episode_button", "skip_intros", "skip_credits", "remembered_source_reuse", "match_frame_rate")
 
-    /** Refuses a save with a key it doesn't know, as the server does. */
     private fun strictServer(keys: Set<String>, stored: MutableMap<String, JsonElement>, refused: MutableList<Set<String>>) =
         HttpClient(MockEngine { request ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
