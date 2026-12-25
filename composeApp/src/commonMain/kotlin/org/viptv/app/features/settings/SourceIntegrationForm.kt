@@ -20,7 +20,7 @@ import kotlinx.serialization.json.*
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TitleActionRow
-import org.viptv.app.components.Checkbox
+import org.viptv.app.components.CheckboxRow
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -62,10 +62,10 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
                     }, color = Palette.secondary)
                     schema.provider_choices.forEach { provider ->
                         val info = provider.providerInfo()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(provider.id in selected, { checked ->
-                                selected = if (checked) selected + provider.id else selected - provider.id
-                            }, enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers))
+                        CheckboxRow(provider.id in selected, { checked ->
+                            selected = if (checked) selected + provider.id else selected - provider.id
+                        }, Modifier.fillMaxWidth(), enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers),
+                            boxModifier = Modifier.minimumInteractiveComponentSize()) {
                             Column(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
                                 Text(provider.label)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -79,8 +79,8 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
                 }
                 if (schema.supportsAdultFilter()) {
                     Text("Content filtering", style = MaterialTheme.typography.titleSmall)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(hideAdult, { hideAdult = it }, enabled = !busy)
+                    CheckboxRow(hideAdult, { hideAdult = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                        boxModifier = Modifier.minimumInteractiveComponentSize()) {
                         Column(Modifier.padding(start = 4.dp)) {
                             Text("Hide adult / XXX content")
                             Text("Hides adult channels and titles from this playlist.", color = Palette.secondary)

@@ -9,14 +9,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -25,14 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
-import org.viptv.app.components.Checkbox
+import org.viptv.app.components.CheckboxRow
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.SAVE_AS_FILE_LABEL
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.rememberRecoveryCodeSave
 import org.viptv.app.components.frameDelay
-import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.state.NewRecoveryCode
 import org.viptv.app.state.recoveryCodeUnsavedWarning
@@ -73,9 +70,7 @@ internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, save
                 Text(SAVE_AS_FILE_LABEL, fontWeight = FontWeight.Bold)
             }
         }
-        Row(Modifier.pointerToggleable(code.saved, role = Role.Checkbox, onValueChange = savedChanged).heightIn(min = 44.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(code.saved, null)
+        CheckboxRow(code.saved, savedChanged, Modifier.fillMaxWidth()) {
             Text(recoveryCodeSavedLabel)
         }
         if (code.warned && !code.saved) Text(recoveryCodeUnsavedWarning, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger)
