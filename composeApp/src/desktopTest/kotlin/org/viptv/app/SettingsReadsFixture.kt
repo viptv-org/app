@@ -52,6 +52,7 @@ internal const val PREFERENCES = "/api/profiles/1/preferences"
 internal class SettingsReadsServer {
     val asked = EngineRequests<String>()
     val failing = mutableSetOf<String>()
+    var down = false
     val held = mutableMapOf<String, CompletableDeferred<Unit>>()
     var gateways = listOf("Harbor transcoder", "Lighthouse edge")
     var connections = listOf("Harbor TV", "Meadow TV")
@@ -67,7 +68,7 @@ internal class SettingsReadsServer {
         val path = request.url.encodedPath
         asked += "${request.method.value} $path"
         held[path]?.await()
-        if (path in failing) json("""{"error":"The server did not answer."}""", HttpStatusCode.BadGateway)
+        if (down || path in failing) json("""{"error":"The server did not answer."}""", HttpStatusCode.BadGateway)
         else when (path) {
             ACCOUNT -> json("""{"account":{"id":"1","username":"sam","name":"Sam","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_integrations":true,"manage_own_account":true}}""")
             GATEWAYS -> json(gateways.withIndex().joinToString(",", """{"items":[""", """],"secret_storage_configured":true}""") { (index, name) ->
@@ -171,8 +172,9 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
         }, condition = condition)
     }
 
-    fun button(text: String): SemanticsNode? = nodes().firstOrNull { node ->
-        node.config.contains(SemanticsActions.OnClick) && !node.config.contains(SemanticsProperties.Disabled) && label(node) == text
+    fun button(text: String): SemanticsNode? = button { it == text }
+    fun button(matches: (String) -> Boolean): SemanticsNode? = nodes().firstOrNull { node ->
+        node.config.contains(SemanticsActions.OnClick) && !node.config.contains(SemanticsProperties.Disabled) && matches(label(node))
     }
 
     fun press(text: String) {

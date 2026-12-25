@@ -236,7 +236,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
         reorderAddons = if (state.addonsReorderable) controller::reorderAddons else null,
-        addonsLoaded = state.addonsLoaded,
+        addonsLoaded = state.addonsLoaded, retryAddons = controller::refreshAddons,
         addonLogos = state.addonLogos,
         addonTracking = state.addonTracking,
         previewAddon = if (!state.localMode) controller::previewAddon else null,

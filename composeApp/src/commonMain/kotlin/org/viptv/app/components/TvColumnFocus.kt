@@ -1,12 +1,12 @@
 package org.viptv.app.components
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 
 internal class TvColumnFocusState {
@@ -41,13 +41,13 @@ internal fun TvFocusColumn(modifier: Modifier = Modifier, content: @Composable C
     val state = remember { TvColumnFocusState() }
     CompositionLocalProvider(LocalTvColumnFocus provides state) {
         // Settings pages must scroll: a plain column lays rows out below the window edge on wide ratios while they stay D-pad-focusable.
-        TvFocusScroll(horizontal = false) { Column(modifier.tvVerticalScroll()) { content() } }
+        TvTitledScroll(modifier, content = content)
     }
 }
 
 internal class TvColumnItem(private val column: TvColumnFocusState?, private val own: FocusRequester,
-    private val entry: TvColumnFocusState.Entry) {
-    val position: Modifier = Modifier.onGloballyPositioned { entry.top = it.positionInRoot().y }
+    private val entry: TvColumnFocusState.Entry, page: TvTitledScrollState?) {
+    val position: Modifier = Modifier.onGloballyPositioned { entry.top = it.positionInRoot().y }.onPlaced { page?.place(entry, it) }
 
     fun constrain(properties: FocusProperties) {
         if (column == null) return
@@ -59,10 +59,12 @@ internal class TvColumnItem(private val column: TvColumnFocusState?, private val
 @Composable
 internal fun rememberTvColumnItem(own: FocusRequester): TvColumnItem {
     val column = LocalTvColumnFocus.current
+    val page = LocalTvTitledScroll.current
     val entry = remember(own) { TvColumnFocusState.Entry(own) }
     DisposableEffect(column, entry) {
         column?.add(entry)
         onDispose { column?.remove(entry) }
     }
-    return remember(column, own, entry) { TvColumnItem(column, own, entry) }
+    DisposableEffect(page, entry) { onDispose { page?.remove(entry) } }
+    return remember(column, own, entry, page) { TvColumnItem(column, own, entry, page) }
 }

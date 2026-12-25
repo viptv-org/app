@@ -37,7 +37,7 @@ internal fun TvSettingsFixture(local: Boolean, addons: List<IntegrationConnectio
     profileTitles: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
     tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)? = null,
     vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    addonsManageable: Boolean = true, addonsProfileChangesAvailable: Boolean = addonsManageable, addonsLoaded: Boolean = true,
+    addonsManageable: Boolean = true, addonsProfileChangesAvailable: Boolean = addonsManageable, addonsLoaded: Boolean = true, retryAddons: () -> Unit = {},
     addonTarget: String? = null, configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
     addonConfigure: AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {}, removeAddon: (String) -> Unit = {},
     reorderAddons: ((List<String>) -> Unit)? = null, addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {},
@@ -49,7 +49,7 @@ internal fun TvSettingsFixture(local: Boolean, addons: List<IntegrationConnectio
     TvSettingsScreen(local, addons, enabled, busy, error, notice, install, toggle, profiles, leave, profile, initialSection, prefs,
         change, account, initialLeave, sourceIntegrations, gateways, parental, accountRequested, adminSettingsRequested, accountDashboard,
         accountAccessRequested, gatewaysRequested, dashboardAddress, preferencesError, retryPreferences, installWithCompletion,
-        devicePlayback, profilePage, profileTitles, tvDevices, vodMatches, addonsManageable, addonsProfileChangesAvailable, addonsLoaded,
+        devicePlayback, profilePage, profileTitles, tvDevices, vodMatches, addonsManageable, addonsProfileChangesAvailable, addonsLoaded, retryAddons,
         addonTarget, configurableAddons, configureAddon, addonConfigure, dismissAddonConfigure, removeAddon, reorderAddons, addonLogos,
         sectionShown, addonTracking, previewAddon, installWithConsent, setTrackingConsent, retryTrackingConsent, changeServer,
         addonInfo, placeholderQr)
@@ -57,13 +57,13 @@ internal fun TvSettingsFixture(local: Boolean, addons: List<IntegrationConnectio
 @Composable
 internal fun TvAddonSettingsFixture(addons: List<IntegrationConnection>, enabled: Set<String>, local: Boolean, busy: Boolean,
     scale: Float, initial: FocusRequester, sidebar: FocusRequester, info: Map<String, TvAddonInfo>, toggle: (String, Boolean) -> Unit,
-    install: () -> Unit, placeholderQr: Boolean = false, loaded: Boolean = true, error: String? = null, manage: Boolean = true,
+    install: () -> Unit, placeholderQr: Boolean = false, loaded: Boolean = true, error: String? = null, retry: () -> Unit = {}, manage: Boolean = true,
     logos: Map<String, String> = emptyMap(), initialAddonId: String? = null, configurableAddons: Set<String> = emptySet(),
     configure: (String) -> Unit = {}, addonConfigure: AddonConfigureRequest? = null, dismissConfigure: () -> Unit = {},
     remove: (String) -> Unit = {}, profileChanges: Boolean = manage, reorder: ((List<String>) -> Unit)? = null,
     addonTracking: Map<String, AddonTrackingStatus> = emptyMap(),
     setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null, retryTrackingConsent: ((String) -> Unit)? = null) =
-    TvAddonSettings(addons, enabled, local, busy, scale, initial, sidebar, info, toggle, install, placeholderQr, loaded, error, manage,
+    TvAddonSettings(addons, enabled, local, busy, scale, initial, sidebar, info, toggle, install, placeholderQr, loaded, error, retry, manage,
         logos, initialAddonId, configurableAddons, configure, addonConfigure, dismissConfigure, remove, profileChanges, reorder,
         addonTracking, setTrackingConsent, retryTrackingConsent)
 
@@ -74,7 +74,7 @@ internal fun AddonSettingsFixture(local: Boolean, addons: List<IntegrationConnec
     installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null, logos: Map<String, String> = emptyMap(),
     initialAddonId: String? = null, configurableAddons: Set<String> = emptySet(), configure: (String) -> Unit = {},
     configureFailure: Pair<String, String>? = null, retryConfigure: () -> Unit = {},
-    profileChangesAvailable: Boolean = managementAvailable, inventoryLoaded: Boolean = true,
+    profileChangesAvailable: Boolean = managementAvailable, inventoryLoaded: Boolean = true, retryInventory: () -> Unit = {},
     reorder: ((List<String>) -> Unit)? = null, addonTracking: Map<String, AddonTrackingStatus> = emptyMap(),
     previewAddon: (suspend (String) -> AddonInstallPreview?)? = null,
     installWithConsent: ((String, AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
@@ -82,7 +82,7 @@ internal fun AddonSettingsFixture(local: Boolean, addons: List<IntegrationConnec
     profileId: String? = null, useDetailsSheet: Boolean? = null) =
     AddonSettings(local, addons, enabledAddonIds, busy, error, sessionNotice, install, toggle, remove, back, managementAvailable,
         installWithCompletion, logos, initialAddonId, configurableAddons, configure, configureFailure, retryConfigure,
-        profileChangesAvailable, inventoryLoaded, reorder, addonTracking, previewAddon, installWithConsent, setTrackingConsent,
+        profileChangesAvailable, inventoryLoaded, retryInventory, reorder, addonTracking, previewAddon, installWithConsent, setTrackingConsent,
         retryTrackingConsent, profileId, useDetailsSheet)
 
 @Composable
