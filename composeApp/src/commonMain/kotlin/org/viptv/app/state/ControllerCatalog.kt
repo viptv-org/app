@@ -13,6 +13,10 @@ import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MY_LIST_ROW
+import org.viptv.app.features.search.answered
+import org.viptv.app.features.search.offersRetry
+
+fun ApplicationController.retryHome() = askOnce("Home") { refresh(); job }
 
 fun ApplicationController.refresh() = run {
     val pending = mutable.value.profileToOpen?.takeIf { mutable.value.screen == Screen.Home && mutable.value.home == null }
@@ -112,7 +116,11 @@ fun ApplicationController.editSearch(edit: (String) -> String) = search(edit(mut
 
 fun ApplicationController.searchFilters(filters: Set<String>) = updateState { it.copy(searchFilters = filters) }
 
-fun ApplicationController.retrySearch() = search(mutable.value.searchTerm, retry = true)
+fun ApplicationController.retrySearch() {
+    val state = mutable.value
+    if (state.error != null || state.searchRows.any(SearchResultRow::offersRetry)) pageReads.remove(SEARCH_READ)
+    askOnce(SEARCH_READ) { search(state.searchTerm, retry = true); job }
+}
 
 fun ApplicationController.submitSearch() {
     if (mutable.value.screen == Screen.Search) recordSearch(mutable.value.searchTerm)
@@ -178,13 +186,22 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
     val unchanged = term == mutable.value.searchTerm
     if (!retry && unchanged && term == lastSearchedTerm) return
     if (!unchanged) updateState { state ->
-        val keepShown = term.isNotBlank()
-        state.copy(searchFocusResults = false, systemSearch = 0, pendingDetailSeason = null, searchTerm = term,
-            results = if (keepShown) state.results else emptyList(), searchRows = if (keepShown) state.searchRows else emptyList())
+        val asked = state.copy(searchFocusResults = false, systemSearch = 0, pendingDetailSeason = null, searchTerm = term)
+        if (term.isBlank()) asked.withoutSearchResults() else asked
     }
     rememberNavigation()
-    run { readSearch(term) }
+    run(pending = { state -> if (retry) state.askingFailedGroupsAgain() else state }) { readSearch(term) }
+    job?.let { pageReads[SEARCH_READ] = PageRead(connection, mutable.value.selectedProfile, it) }
 }
+
+internal fun ApplicationState.withoutSearchResults(): ApplicationState = copy(results = emptyList(), searchRows = emptyList(), searchFor = null)
+
+private fun ApplicationState.askingFailedGroupsAgain(): ApplicationState = copy(searchRows = searchRows.map { row ->
+    if (row.offersRetry()) row.copy(state = "Loading", message = null, error_code = null) else row
+})
+
+private fun ApplicationState.failingUnansweredGroups(): ApplicationState =
+    copy(searchRows = searchRows.map { if (it.answered()) it else it.copy(state = "Failed") })
 
 internal suspend fun ApplicationController.readSearch(term: String, inPlace: Boolean = false) {
     val operation = generation
@@ -197,18 +214,19 @@ internal suspend fun ApplicationController.readSearch(term: String, inPlace: Boo
     fun onSearch() = session() && mutable.value.screen == Screen.Search
     if (!inPlace) delay(300)
     lastSearchedTerm = term
-    try {
+    val failure = try {
         when {
-            term.isBlank() -> if (session()) updateState { it.copy(results = emptyList(), searchRows = emptyList()) }
+            term.isBlank() -> if (session()) updateState { it.withoutSearchResults() }
             remote != null -> if (session()) searchRemote(remote, term, inPlace, ::session)
             device != null -> if (session()) searchLocal(device, requireNotNull(profile), term, ::session)
         }
         if (session()) updateState { it.listed(Screen.Search, rules) }
+        null
     } catch (error: CancellationException) { throw error }
-    catch (error: Exception) {
-        if (error is RemoteFailure && error.status == 401 && device == null) throw error
-        if (onSearch()) updateState { it.copy(error = searchFailure(error), errorCode = (error as? RemoteFailure)?.code) }
-    }
+    catch (error: Exception) { error }
+    if (onSearch()) updateState { it.failingUnansweredGroups() }
+    if (failure is RemoteFailure && failure.status == 401 && device == null) throw failure
+    if (failure != null && onSearch()) updateState { it.copy(error = searchFailure(failure), errorCode = (failure as? RemoteFailure)?.code) }
 }
 
 private suspend fun ApplicationController.searchRemote(remote: RemoteConnection, term: String, inPlace: Boolean, session: () -> Boolean) {
@@ -217,7 +235,11 @@ private suspend fun ApplicationController.searchRemote(remote: RemoteConnection,
         remote.searchStreamResults(term) { event ->
             if (!session()) return@searchStreamResults
             when (event) {
-                is SearchStreamEvent.Plan -> { found = event.rows; if (!inPlace) updateState { it.copy(searchRows = event.rows) } }
+                is SearchStreamEvent.Plan -> {
+                    val shown = mutable.value.takeIf { !inPlace && it.searchFor == term }?.searchRows.orEmpty().associateBy { it.id }
+                    found = event.rows.map { shown[it.id] ?: it }
+                    if (!inPlace) updateState { it.copy(searchRows = found, searchFor = term) }
+                }
                 is SearchStreamEvent.Row -> {
                     found = found.map { if (it.id == event.row.id) event.row else it }
                     if (!inPlace) updateState { state -> state.copy(searchRows = found, results = found.flatMap { it.cards }) }
@@ -227,19 +249,21 @@ private suspend fun ApplicationController.searchRemote(remote: RemoteConnection,
     }
     if (streamed == null) throw LocalFailure(SEARCH_TIMEOUT_MESSAGE)
     if (streamed) {
-        if (inPlace && session()) updateState { state -> state.copy(searchRows = found, results = found.flatMap { it.cards }) }
+        if (inPlace && session()) updateState { state -> state.copy(searchRows = found, searchFor = term, results = found.flatMap { it.cards }) }
         return
     }
     val grouped = remote.searchResults(term)
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else remote.search(term).cards
-    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
+    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty(), searchFor = term) }
 }
 
 private suspend fun ApplicationController.searchLocal(device: LocalConnection, profile: String, term: String, session: () -> Boolean) {
     val grouped = device.searchResults(profile, term)
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else device.search(profile, term).cards
-    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
+    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty(), searchFor = term) }
 }
+
+internal const val SEARCH_READ = "Search"
 
 private const val SEARCH_TIMEOUT_MESSAGE = "Your server took too long to answer this search. Try again."
 
@@ -450,8 +474,11 @@ private fun ApplicationController.resolveFailed(error: Exception, remote: Remote
 }
 
 fun ApplicationController.retrySources() {
+    if (mutable.value.screen == Screen.Sources) askOnce("Sources") { findSourcesAgain(); job }
+}
+
+private fun ApplicationController.findSourcesAgain() {
     val state = mutable.value
-    if (state.screen != Screen.Sources) return
     val channel = livePlaybackChannel
     if (channel != null) {
         chooseLiveSources(channel, forCast = state.sourcesForCast, fallbackCard = state.sourceTitle)
@@ -464,8 +491,11 @@ fun ApplicationController.retrySources() {
 }
 
 fun ApplicationController.retryDetails() {
+    if (mutable.value.screen == Screen.Details) askOnce("Details") { readDetailsAgain(); if (mutable.value.playTapTitle != null) sourceDetailJob else job }
+}
+
+private fun ApplicationController.readDetailsAgain() {
     val state = mutable.value
-    if (state.screen != Screen.Details) return
     val card = state.playTapTitle ?: state.detail?.item ?: return
     val navigation = navigationGeneration
     updateState { it.copy(error = null, detailFailure = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true) }

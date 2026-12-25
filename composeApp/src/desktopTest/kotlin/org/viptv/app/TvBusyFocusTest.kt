@@ -224,7 +224,7 @@ class TvBusyFocusTest {
         Tv { TvSourceIntegrationList(SourceIntegrationSnapshot(), false, failed, "Could not load.", {}, {}, {}, 1f, retry) }.use { tv ->
             tv.settle()
             retry.requestFocus(); tv.frames()
-            tv.stays("Retry", "Retry") { failed = true }
+            tv.stays("Retry", "Loading…") { failed = true }
         }
     }
 

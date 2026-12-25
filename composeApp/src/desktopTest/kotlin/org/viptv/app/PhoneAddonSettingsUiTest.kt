@@ -11,6 +11,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.*
 import org.viptv.app.state.*
@@ -81,9 +83,12 @@ class PhoneAddonSettingsUiTest {
     @Test fun phoneInstallFailureRetainsDraftAndBusyControlsCannotSubmitAgainOrClose() = onEdt {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null)
         var backs = 0; val requests = mutableListOf<String>()
+        val installing = PendingMutations().starting(MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET))
         val scene = scene {
-            AddonSettingsFixture(true, emptyList(), emptySet(), busy, error, null,
-                { requests += it; busy = true; error = null }, { _, _ -> }, {}, back = { backs++ })
+            CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(if (busy) installing else PendingMutations())) {
+                AddonSettingsFixture(true, emptyList(), emptySet(), busy, error, null,
+                    { requests += it; busy = true; error = null }, { _, _ -> }, {}, back = { backs++ })
+            }
         }
         try {
             frames(scene)

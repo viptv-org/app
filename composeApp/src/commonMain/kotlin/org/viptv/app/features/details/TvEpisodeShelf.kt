@@ -138,6 +138,15 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
             if (focusEpisode()) { pendingEntry = null; return@LaunchedEffect }
         }
     }
+    var asked by remember(parent.identity, activeSeason) { mutableStateOf<Int?>(null) }
+    val nextPage = rememberTvStandIn(when {
+        pageError != null -> ListPageState.Failed
+        asked == visible.size && (group?.nextOffset ?: nextCursor) != null -> ListPageState.Loading
+        else -> ListPageState.Content
+    }, page = parent.identity to activeSeason) {
+        val index = (asked ?: 0).coerceAtMost(visible.lastIndex)
+        visible.getOrNull(index)?.let { jumpTarget = EpisodeJumpTarget(episodeKey(it), index) }
+    }
     AutomaticEpisodes(group, nextCursor, busy, loadPage, enabled = paging, scopeKey = parent.provider_id to parent.identity)
     SideEffect { focus.request = ::requestFocus }
     DisposableEffect(parent.identity, focus) { onDispose { focus.request = null } }
@@ -168,8 +177,8 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
                             },
                             requester, seasonFocus, comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
                     }
-                    if (pageError != null) item(key = "page-failure") {
-                        TvEpisodePageFailure(scale, pageError, retryPage)
+                    if (pageError != null || nextPage.waiting) item(key = "page-failure") {
+                        TvEpisodePageFailure(scale, pageError, nextPage, retryPage?.let { again -> { asked = visible.size; again() } })
                     }
                 }
 
@@ -180,10 +189,10 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
 }
 
 @Composable
-private fun TvEpisodePageFailure(scale: Float, message: String, retry: (() -> Unit)?) {
+private fun TvEpisodePageFailure(scale: Float, message: String?, standIn: TvStandIn, retry: (() -> Unit)?) {
     Column(Modifier.width(448.dp * scale).padding(end = 24.dp * scale), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-        Text(message, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        retry?.let { TvFailureAction(LOAD_RETRY, scale, activate = it) }
+        message?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        if (retry != null || standIn.waiting) TvFailureAction(if (standIn.waiting) "Loading…" else LOAD_RETRY, scale, standIn.watch(), activate = { retry?.invoke() })
     }
 }

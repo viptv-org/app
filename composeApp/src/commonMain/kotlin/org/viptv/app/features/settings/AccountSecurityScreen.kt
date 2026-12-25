@@ -122,7 +122,7 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
             if (twoFactor != null && twoFactor.available) {
                 val totpOn = twoFactor.enabled ?: security?.totpEnabled
                 AccountGroup("Two-factor authentication", layout) {
-                    AccountRow("Authenticator app", totpOn?.let { if (it) "On" else "Off" }, note = twoFactorNote(totpOn), pending = twoFactor.busy,
+                    AccountRow("Authenticator app", totpOn?.let { if (it) "On" else "Off" }, note = twoFactorNote(totpOn), pending = twoFactor.busy || twoFactor.loading && totpOn == null,
                         action = actions?.takeIf { totpOn != null && !twoFactor.busy }?.let { { twoFactor.open() } })
                 }
                 twoFactor.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
