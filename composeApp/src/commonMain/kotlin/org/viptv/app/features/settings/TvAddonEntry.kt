@@ -28,6 +28,7 @@ import org.viptv.app.theme.Palette
 @Composable
 internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, busy: Boolean, error: String?,
     scale: Float, placeholderQr: Boolean, back: () -> Unit, install: () -> Unit) {
+    val installing = installingAddon()
     TvPlacedPage(scale, Modifier.imePadding().closesOnBack { if (!busy) back() }) {
         Column(Modifier.at(72).width(1700.dp * scale),
             verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
@@ -68,9 +69,9 @@ internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, 
             Text(if (placeholderQr) "or go to https://your-server.example/addons" else "Type its address on this screen instead.",
                 fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp, color = Palette.secondary, textAlign = TextAlign.Center)
         }
-        if (busy || error != null) Column(Modifier.at(700, x = 1260).width(564.dp * scale),
+        if (installing || error != null) Column(Modifier.at(700, x = 1260).width(564.dp * scale),
             verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-            if (busy) Text("Installing\u2026", fontSize = (22 * scale).sp, color = Palette.secondary)
+            if (installing) Text("Installing\u2026", fontSize = (22 * scale).sp, color = Palette.secondary)
             error?.let { Text(it, fontSize = (22 * scale).sp, lineHeight = (31.9f * scale).sp, color = Palette.danger) }
         }
     }

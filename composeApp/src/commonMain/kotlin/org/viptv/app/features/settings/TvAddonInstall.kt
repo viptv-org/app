@@ -47,6 +47,7 @@ internal fun TvAddonInstallConfirm(
 ) {
     val host = address.substringAfter("://").substringBefore('/').ifEmpty { address }
     val trackingPreview = preview?.takeIf { it.tracking }
+    val installing = installingAddon()
     var allowChecked by remember(address, trackingPreview?.scopeFingerprint) { mutableStateOf(false) }
     var overlapChecked by remember(address, trackingPreview?.scopeFingerprint) { mutableStateOf(false) }
 
@@ -72,7 +73,7 @@ internal fun TvAddonInstallConfirm(
             actions = {
                 TvDialogAction(
                     scale = scale,
-                    label = if (busy) "Installing\u2026" else "Install",
+                    label = if (installing) "Installing\u2026" else "Install",
                     stop = installStop,
                     enabled = installEnabled,
                 ) {
@@ -179,7 +180,7 @@ internal fun TvAddonInstallConfirm(
                     color = Palette.tertiary,
                 )
                 if (previewing) Text("Checking add-on\u2026", fontSize = (24 * scale).sp, color = Palette.secondary)
-                else if (busy) Text("Installing\u2026", fontSize = (24 * scale).sp, color = Palette.secondary)
+                else if (installing) Text("Installing\u2026", fontSize = (24 * scale).sp, color = Palette.secondary)
                 previewError?.let {
                     Text(
                         it,

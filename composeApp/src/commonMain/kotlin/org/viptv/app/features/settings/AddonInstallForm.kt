@@ -12,9 +12,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
+import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.connection.AddonInstallPreview
+import org.viptv.app.state.ADDON_INSTALL_TARGET
+import org.viptv.app.state.MutationKind
+import org.viptv.app.state.MutationTarget
 import org.viptv.app.theme.Palette
+
+@Composable
+internal fun installingAddon() = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET))
 
 @Composable
 internal fun AddonInstallForm(
@@ -32,6 +39,7 @@ internal fun AddonInstallForm(
     previewError: String? = null,
 ) {
     val activeBusy = busy || previewing
+    val progress = if (previewing) "Checking\u2026" else if (installingAddon()) "Installing\u2026" else null
     val trackingPreview = preview?.takeIf { it.tracking }
     val trackingBlocked = trackingPreview != null && (trackingPreview.kids || !trackingPreview.canInstall || !allowTracking)
     val canInstall = !activeBusy && address.text.isNotBlank() && !trackingBlocked
@@ -48,13 +56,11 @@ internal fun AddonInstallForm(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background),
             ) {
-                if (activeBusy) {
+                if (progress != null) {
                     MutationSpinner(16.dp, color = Palette.background)
                     Spacer(Modifier.width(8.dp))
-                    Text("Installing\u2026")
-                } else {
-                    Text("Install")
                 }
+                Text(progress ?: "Install")
             }
         }
         if (trackingPreview != null) {

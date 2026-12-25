@@ -197,6 +197,7 @@ internal const val PROFILE_RENAME = "Rename profile"
 internal const val PROFILE_AVATAR = "Set avatar"
 internal const val PROFILE_DELETE = "Delete profile"
 internal const val PROFILE_PIN = "Profile PIN"
+internal const val PROFILE_KIDS = "Kids profile"
 
 fun ApplicationController.profileSettings(section: String) {
     if (mutable.value.busy || section !in listOf("Subtitles & audio", "Parental controls")) return

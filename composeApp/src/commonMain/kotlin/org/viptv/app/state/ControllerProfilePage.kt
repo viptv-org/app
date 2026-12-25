@@ -54,7 +54,8 @@ fun ApplicationController.setSelectedProfilePin(oldPin: String, newPin: String) 
     finishProfilePageSave()
 }
 
-fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String) = run {
+fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String) =
+    pageWrite(profileMutationTarget(PROFILE_KIDS)) {
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val remote = connection ?: throw LocalFailure("Connect to your account to manage kids restrictions.")
     if (policy.max_age !in 0..17) throw LocalFailure("Choose an age between 0 and 17.")

@@ -23,6 +23,9 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
     busy: Boolean, error: String?, notice: String?, saved: Long, load: () -> Unit, unlock: (String) -> Unit,
     pin: (String, String) -> Unit, policy: (String, KidsPolicy) -> Unit, leavePin: (String, String, String) -> Unit,
     titles: (String) -> Unit, first: FocusRequester, sidebar: FocusRequester, scale: Float) {
+    val mutations = LocalPendingMutation.current
+    val writes = listOf(PARENT_PIN_TARGET) + snapshot?.profiles.orEmpty().flatMap { listOf(kidsPolicyTarget(it.id), leavePinTarget(it.id)) }
+    val saving = writes.any { mutations.isPending(preferenceTarget(it)) }
     var pinMode by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
     var leavePinFor by remember { mutableStateOf<ServerProfile?>(null) }
@@ -36,7 +39,8 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             TvSettingsHeading("Parental controls", scale,
                 "The household PIN is required to leave a restricted profile or manage settings from it.")
-            if (busy) Text("Saving…", color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+            if (busy) Text(if (saving) "Saving…" else "Loading parental controls…", color = Palette.secondary,
+                fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
             error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }
             val current = snapshot
@@ -76,7 +80,6 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
             }
         }
     }
-    val mutations = LocalPendingMutation.current
     val pinTarget = preferenceTarget(PARENT_PIN_TARGET)
     pinMode?.let { mode -> TvParentPinDialog(mode, snapshot?.parent?.pin_configured == true, busy, mutations.failure(pinTarget) ?: error,
         dismiss = { if (!busy) pinMode = null }, submit = { current, next -> if (mode == "unlock") unlock(current) else pin(current, next) },

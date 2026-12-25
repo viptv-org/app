@@ -10,13 +10,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pencil
+import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.TvAction
+import org.viptv.app.state.MutationKind
 import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, error: String?, saved: Long,
     retry: (() -> Unit)?, actions: ProfilePageActions, scale: Float, first: FocusRequester, sidebar: FocusRequester,
     openParental: () -> Unit) {
+    val saving = LocalPendingMutation.current.pending.running(MutationKind.Profile)
     val dialogs = rememberProfileDialogs(values?.profile?.id.orEmpty(), saved)
     if (values == null) {
         TvSettingsHeading("Profile", scale)
@@ -88,7 +91,8 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
             enabled = !busy, keepFocus = true, activate = retry) { tint ->
             Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
         }
-        if (busy) Text("Saving…", Modifier.padding(top = 16.dp * scale), color = Palette.secondary, fontSize = (22 * scale).sp)
+        if (busy) Text(if (saving) "Saving…" else "Loading profile…", Modifier.padding(top = 16.dp * scale),
+            color = Palette.secondary, fontSize = (22 * scale).sp)
         if (values.canDelete) {
             Spacer(Modifier.height(40.dp * scale))
             TvSettingsRow("Delete profile", scale = scale, rowHeight = 80, labelColor = Palette.danger, left = sidebar,
