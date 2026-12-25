@@ -179,20 +179,22 @@ class TvParentalControlsFocusTest {
         var state by mutableStateOf(tvSearchState(season, true, "Season is still hidden by another block for Child."))
         val first = FocusRequester()
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+        val scene = Surfaces.tv.scene(deterministicImages) {
+            Surfaces.tv.Themed {
                 ParentTitlesSettings(state = state, busy = false, error = null, back = {}, search = {}, refresh = {},
                     approve = { _, _ -> }, revoke = {}, block = {}, unblock = {}, refreshBlocked = {}, first = first, television = true)
                 focusManager = LocalFocusManager.current
-            } }
+            }
         }
         try {
             frames(scene, 0)
             assertTrue(nodes(scene).any { text(it) == "Blocked with its show" })
             assertFalse(nodes(scene).any { text(it) == "Block title" })
             repeat(12) {
-                if (nodes(scene).none { it.config.getOrNull(SemanticsProperties.Focused) == true && text(it) == "Approve title" })
-                    pressDown(scene, focusManager)
+                if (nodes(scene).none { it.config.getOrNull(SemanticsProperties.Focused) == true && text(it) == "Approve title" }) {
+                    focusManager?.moveFocus(FocusDirection.Next)
+                    frames(scene, 6)
+                }
             }
             assertFocus(scene, "Approve title")
             state = tvSearchState(season, false, "Season is no longer blocked for Child.")
