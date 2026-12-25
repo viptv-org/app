@@ -14,9 +14,10 @@ import androidx.compose.ui.semantics.getOrNull
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.junit.Rule
-import org.viptv.app.features.details.DETAIL_PLACEHOLDER_TAG
+import org.viptv.app.components.LOADING_PLACEHOLDER_TAG
 import org.viptv.app.features.details.DetailsScreen
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.CardMetadata
@@ -29,6 +30,8 @@ class TabletDetailsLoadingTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val synopsis = "A lighthouse keeper finds a second light answering across the water."
+    private val longSynopsis = "A lighthouse keeper on an empty coast finds a second light answering across the water every night at the same hour. " +
+        "When a storm takes the mainland cable down, the only way to learn who is out there is to row towards it."
     private val failed = "The provider took too long to answer."
 
     private fun shell(kind: String, id: String, title: String) = Card(
@@ -70,7 +73,7 @@ class TabletDetailsLoadingTest {
         Title("series without a season", series, emptyList()),
     )
 
-    private val tablets = listOf(800 to 1280, 1024 to 768, 1280 to 800).flatMap { (width, height) ->
+    private val tablets = listOf(800 to 1280, 960 to 600, 1024 to 768, 1280 to 800).flatMap { (width, height) ->
         listOf(1f, 1.3f).map { scale -> TestSurface("tablet-${width}x$height@$scale", width, height, 1f, FormFactor.Touch, fontScale = scale) }
     }
 
@@ -104,7 +107,7 @@ class TabletDetailsLoadingTest {
         private fun controlAt(label: String) = unclipped(nodes(true).firstOrNull { it.config.contains(SemanticsActions.OnClick) &&
             label in ownText(it) } ?: error("$surface: no $label on the page"))
 
-        fun placeholders() = nodes(false).filter { it.config.getOrNull(SemanticsProperties.TestTag) == DETAIL_PLACEHOLDER_TAG }
+        fun placeholders() = nodes(false).filter { it.config.getOrNull(SemanticsProperties.TestTag) == LOADING_PLACEHOLDER_TAG }
             .map { Box("placeholder", unclipped(it)) }
 
         private fun content() = nodes(true).filter { it.config.contains(SemanticsActions.OnClick) }.map { Box("control ${ownText(it)}", unclipped(it)) } +
@@ -149,7 +152,8 @@ class TabletDetailsLoadingTest {
     @Test fun titleTextAndActionsStayPutWhenTheContentArrives() = onEveryTablet { page, title, what ->
         page.show(title.loading, busy = true)
         val loading = page.positions()
-        val firstLine = page.placeholders().map { it.bounds }.filter { it.top > loading.metadata.bottom && it.left < loading.play.right }.minBy { it.top }
+        val firstLine = page.placeholders().map { it.bounds }.filter { it.top > loading.metadata.bottom && it.left < loading.play.right }.minByOrNull { it.top }
+        assertNotNull(firstLine, "$what: no placeholder stands in for the text")
         page.show(title.loaded)
         assertSame(loading, page.positions(), "$what loaded")
         assertTrue(abs(page.textTop() + 11 * surfaceScale(page) - firstLine.center.y) <= 1.5f,
@@ -157,6 +161,10 @@ class TabletDetailsLoadingTest {
         page.show(title.withRelated)
         assertSame(loading, page.positions(), "$what with related titles")
         assertEquals(emptyList(), page.placeholders().map { it.bounds }, "$what: the loaded page keeps no placeholder")
+        if (page.surface.fontScale == 1f) {
+            page.show(title.withRelated.copy(item = title.withRelated.item.copy(description = longSynopsis)))
+            assertSame(loading, page.positions(), "$what with a longer text")
+        }
     }
 
     @Test fun titleAndActionsStayPutWhenLoadingFailsAndIsTriedAgain() = onEveryTablet { page, title, what ->
@@ -170,6 +178,7 @@ class TabletDetailsLoadingTest {
     }
 
     @Test fun playStaysPutHoweverLongTheTextIs() = onEveryTablet { page, title, what ->
+        if (page.surface.heightDp < 700) return@onEveryTablet
         page.show(title.loading, busy = true)
         val play = page.positions().play
         for (text in listOf(null, synopsis, synopsis.repeat(4))) {

@@ -50,14 +50,19 @@ import org.viptv.app.connection.lastReleasedOrder
 private val HeroTop = 96.dp
 private val HeroBottom = 36.dp
 private val HeroGap = 24.dp
-private val HeroRoom = 560.dp
-private val RoomBelowHero = 120.dp..330.dp
+private val HeroRoom = 580.dp
+private val RoomBelowWideHero = 120.dp..330.dp
+private val RoomBelowPaneHero = 64.dp..330.dp
+private val HeroLogoHeight = 92.dp
 private val HeroPosterHeight = 96.dp..228.dp
 private val HeroSpacing = 12.dp
 private const val WideTextLines = 3
 private const val PaneTextLines = 5
+private const val NarrowPaneTextLines = 7
 
-private fun heroHeight(page: Dp): Dp = (page - HeroTop - HeroBottom - HeroGap).let { room -> room - (room - HeroRoom).coerceIn(RoomBelowHero) }
+private fun heroHeight(page: Dp, twoPanes: Boolean): Dp = (page - HeroTop - HeroBottom - HeroGap).let { room ->
+    room - (room - HeroRoom).coerceIn(if (twoPanes) RoomBelowPaneHero else RoomBelowWideHero)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -87,8 +92,9 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         val landing = (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected)
         LandOnResume(seasonChoice, episodesList, landing?.plus(1), selected)
         val paneWidth = maxWidth
-        val heroHeight = heroHeight(maxHeight - LocalBottomClearance.current)
         val twoPanes = selected != null || detail?.item?.identity?.kind == "series"
+        val heroHeight = heroHeight(maxHeight - LocalBottomClearance.current, twoPanes)
+        val textLines = if (!twoPanes) WideTextLines else if (paneWidth < 900.dp) NarrowPaneTextLines else PaneTextLines
         val failure = error.takeIf { !busy }
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxHeight().then(if (!twoPanes) Modifier.fillMaxWidth()
@@ -121,13 +127,13 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                     .background(Palette.surface)) {
                                     BufferedArtwork(poster, Modifier.fillMaxSize())
                                 }
-                            }) {
-                                TitleLogo(card.logo, card.title, contentAlignment = Alignment.BottomStart, logoModifier = Modifier.width(300.dp).height(92.dp)) {
+                            }, title = {
+                                TitleLogo(card.logo, card.title, contentAlignment = Alignment.BottomStart, logoModifier = Modifier.width(300.dp).height(HeroLogoHeight)) {
                                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                                 }
+                            }) {
                                 if (card.hasMediaMetadata(kindFirst = true)) MediaMetadata(card, kindFirst = true)
                                 val description = card.description?.ifBlank { null }
-                                val textLines = if (twoPanes) PaneTextLines else WideTextLines
                                 val textRoom = if (hasArtwork && (busy || failure != null || description != null)) heroTextRoom(textLines) else 0.dp
                                 if (textRoom > 0.dp || card.heroStarring() != null) Column(Modifier.heightIn(min = textRoom), verticalArrangement = Arrangement.spacedBy(HeroSpacing)) {
                                     if (description != null) Text(description, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body)
@@ -212,17 +218,21 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
 private fun heroTextRoom(lines: Int): Dp = with(LocalDensity.current) { (22.sp * lines).toDp() + HeroSpacing + 20.sp.toDp() }
 
 @Composable
-private fun HeroAtBottom(height: Dp, modifier: Modifier, poster: @Composable () -> Unit, content: @Composable () -> Unit) {
-    Layout(listOf(poster, { Column(verticalArrangement = Arrangement.spacedBy(HeroSpacing)) { content() } }), modifier) { (posters, contents), constraints ->
-        val text = contents.single().measure(constraints.copy(minHeight = 0))
+private fun HeroAtBottom(height: Dp, modifier: Modifier, poster: @Composable () -> Unit, title: @Composable () -> Unit, content: @Composable () -> Unit) {
+    Layout(listOf(poster, title, { Column(verticalArrangement = Arrangement.spacedBy(HeroSpacing)) { content() } }), modifier) { (posters, titles, contents), constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val below = contents.single().measure(loose)
+        val name = titles.single().measure(loose.copy(minWidth = 0))
         val gap = HeroSpacing.roundToPx()
-        val posterRoom = (height.roundToPx() - text.height - gap).coerceAtMost(HeroPosterHeight.endInclusive.roundToPx())
+        val nameRoom = if (height > 0.dp) maxOf(name.height, HeroLogoHeight.roundToPx()) else name.height
+        val total = maxOf(height.roundToPx(), nameRoom + gap + below.height)
+        val nameTop = total - below.height - gap - name.height
+        val posterRoom = (nameTop - gap).coerceAtMost(HeroPosterHeight.endInclusive.roundToPx())
         val art = posters.firstOrNull()?.takeIf { posterRoom >= HeroPosterHeight.start.roundToPx() }?.measure(Constraints(maxHeight = posterRoom))
-        val total = maxOf(height.roundToPx(), text.height)
-        layout(text.width, total) {
-            val textTop = total - text.height
-            text.place(0, textTop)
-            art?.place(0, textTop - gap - art.height)
+        layout(below.width, total) {
+            below.placeRelative(0, total - below.height)
+            name.placeRelative(0, nameTop)
+            art?.placeRelative(0, nameTop - gap - art.height)
         }
     }
 }

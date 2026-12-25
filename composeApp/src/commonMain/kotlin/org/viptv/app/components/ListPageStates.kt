@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -28,9 +29,11 @@ internal fun listPageState(shown: Int, busy: Boolean, error: String?, answered: 
     else -> ListPageState.Empty
 }
 
+internal const val LOADING_PLACEHOLDER_TAG = "loading-placeholder"
+
 @Composable
 internal fun ListSkeletonTile(modifier: Modifier, radius: Dp = 8.dp, raised: Boolean = false, shimmer: Boolean = true) {
-    Box(modifier.clip(RoundedCornerShape(radius)).background(if (raised) Palette.raised else Palette.surface)
+    Box(modifier.testTag(LOADING_PLACEHOLDER_TAG).clip(RoundedCornerShape(radius)).background(if (raised) Palette.raised else Palette.surface)
         .then(if (shimmer && !LocalReducedMotion.current) rememberTvLoadingShimmer(1f) else Modifier))
 }
 
@@ -83,7 +86,8 @@ internal fun ReleaseRowSkeleton(phone: Boolean, modifier: Modifier = Modifier, r
 @Composable
 internal fun ListRowSkeleton(modifier: Modifier = Modifier, rows: Int = 4, artwork: Dp? = null, artworkRatio: Float = 16f / 9f,
     gap: Dp = 8.dp, scale: Float = 1f) {
-    Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }, verticalArrangement = Arrangement.spacedBy(gap)) {
+    Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true),
+        verticalArrangement = Arrangement.spacedBy(gap)) {
         repeat(rows) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp * scale), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {

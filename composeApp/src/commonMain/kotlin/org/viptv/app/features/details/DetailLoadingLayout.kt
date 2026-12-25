@@ -2,18 +2,20 @@ package org.viptv.app.features.details
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun DetailLoadingLayout(television: Boolean, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.fillMaxSize().semantics { contentDescription = "Loading title details" }) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds().semantics { contentDescription = "Loading title details" }) {
         val scale = if (television) maxWidth / 1920.dp else 1f
         val phone = !television && maxWidth < 640.dp
         val gutter = if (television) 96.dp * scale else if (phone) 20.dp else 40.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = gutter)
+        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).padding(horizontal = gutter)
             .padding(top = if (television) 172.dp * scale else if (phone) 220.dp else 100.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             DetailPlaceholder(Modifier.width(if (television) 560.dp * scale else 220.dp).height(66.dp * scale))

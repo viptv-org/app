@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
+import org.viptv.app.components.LOADING_PLACEHOLDER_TAG
 import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.components.Motion
 import org.viptv.app.components.PageMessage
@@ -37,7 +38,6 @@ import org.viptv.app.theme.Palette
 internal const val DetailGoBack = "Go back"
 internal const val DetailUnavailableTitle = "This title couldn’t load"
 private const val DetailUnavailableMessage = "The provider didn’t return this title’s details."
-internal const val DETAIL_PLACEHOLDER_TAG = "detail-placeholder"
 private const val LoadingTitleDetails = "Loading title details"
 
 @Composable
@@ -50,7 +50,7 @@ internal fun rememberContentReveal(loaded: Boolean): State<Float> {
 
 @Composable
 internal fun DetailPlaceholder(modifier: Modifier) {
-    Box(modifier.testTag(DETAIL_PLACEHOLDER_TAG).background(Palette.raised, RoundedCornerShape(8.dp)))
+    Box(modifier.testTag(LOADING_PLACEHOLDER_TAG).background(Palette.raised, RoundedCornerShape(8.dp)))
 }
 
 @Composable
