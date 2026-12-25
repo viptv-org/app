@@ -51,7 +51,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)?,
     addonsManageable: Boolean,
     addonsProfileChangesAvailable: Boolean,
-    addonsLoaded: Boolean,
+    addonsLoaded: Boolean, retryAddons: () -> Unit,
     addonTarget: String?,
     configurableAddons: Set<String>, configureAddon: (String) -> Unit,
     addonConfigure: org.viptv.app.state.AddonConfigureRequest?, dismissAddonConfigure: () -> Unit,
@@ -193,7 +193,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
             // Add-ons and the approved-titles page own a LazyColumn: nesting it in the page's scrolling column hands the list an infinite height.
             if (section == TvSettingsSection.Addons && !failedPreferences) Box(pageArea) {
                 TvAddonSettings(addons, enabled, local, busy, scale, first, sidebar, addonInfo, toggle,
-                    { installing = true }, placeholderQr, loaded = addonsLoaded, error = error, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
+                    { installing = true }, placeholderQr, loaded = addonsLoaded, error = error, retry = retryAddons, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
                     initialAddonId = addonTarget, configurableAddons = configurableAddons, configure = configureAddon,
                     addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon,
                     reorder = reorderAddons,

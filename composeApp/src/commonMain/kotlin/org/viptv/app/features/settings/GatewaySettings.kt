@@ -184,7 +184,13 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
             Text("Grant access to another account ID. Revoked accounts lose this gateway at their next playback.", color = Palette.secondary)
             if (gateway.share_with_all_accounts) Text("Every account on this server can already use this gateway. Accounts granted here keep access if you stop sharing.",
                 color = Palette.secondary)
-            (gatewayCodeMessage(errorCode) ?: error)?.let { Text(it, color = Palette.danger) }
+            (gatewayCodeMessage(errorCode) ?: error)?.let { message ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(message, Modifier.weight(1f, fill = false), color = Palette.danger)
+                    if (grantees == null) TextButton(load, enabled = !busy) { Text("Retry") }
+                }
+            }
+            if (grantees == null && busy) ListRowSkeleton(rows = 1)
             val ids = grantees ?: emptyList()
             if (ids.isEmpty() && grantees != null) Text("No account has access yet.", color = Palette.secondary)
             ids.forEach { id ->

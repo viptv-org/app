@@ -51,7 +51,7 @@ internal fun PreviewTvSettings(variant: String, go: (Screen) -> Unit) {
         accountRequested = null, adminSettingsRequested = null, accountDashboard = null, accountAccessRequested = null, gatewaysRequested = null,
         dashboardAddress = null, preferencesError = null, retryPreferences = null, installWithCompletion = null, devicePlayback = null,
         profilePage = null, profileTitles = null, tvDevices = null, vodMatches = null,
-        addonsManageable = true, addonsProfileChangesAvailable = true, addonsLoaded = true, addonTarget = null,
+        addonsManageable = true, addonsProfileChangesAvailable = true, addonsLoaded = true, retryAddons = {}, addonTarget = null,
         configurableAddons = emptySet(), configureAddon = {}, addonConfigure = null, dismissAddonConfigure = {}, removeAddon = {},
         reorderAddons = null, addonLogos = emptyMap(), sectionShown = {}, addonTracking = emptyMap(), previewAddon = null,
         installWithConsent = null, setTrackingConsent = null, retryTrackingConsent = null, changeServer = null,
