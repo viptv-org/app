@@ -80,13 +80,13 @@ private fun ApplicationController.resumeHeld(held: HeldSession, lost: Boolean) {
     if (lost) probeBackend() else checkServer()
     if (held.readingLibrary) readLibrary()
     val screen = held.state.screen
-    if ((held.state.busy || held.state.liveAwaiting) && screen in serverPages) navigate(screen, record = false)
+    if (screen in serverPages && (held.state.busy || held.state.listAwaiting(screen))) navigate(screen, record = false)
     else if (!lost) requestQuiet(QuietWork.Refresh)
 }
 
 private fun ApplicationState.settled(): ApplicationState = copy(busy = false, mutations = PendingMutations(), pendingAction = null,
     openingSource = null, findingSources = false, playback = null, playbackFailure = null, settingsReturnsToPlayer = false,
-    liveReconnecting = false, liveAwaiting = false, liveGuideLoading = false, nextEpisodeLoading = false, homeRowBusy = emptySet(),
+    liveReconnecting = false, liveGuideLoading = false, nextEpisodeLoading = false, homeRowBusy = emptySet(),
     detailLoadingOffset = null, offlineRetrying = false, householdPinTitle = null)
 
 internal fun ApplicationController.signInStore(): RemoteSessionStore =

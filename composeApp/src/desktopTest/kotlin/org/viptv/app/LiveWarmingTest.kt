@@ -54,7 +54,7 @@ class LiveWarmingTest {
                 liveRecent = listOf(channel("three")),
                 liveFavoritesAvailable = true,
                 preferences = PreferencesSnapshot(),
-            )
+            ).answering(Screen.Live)
         }
         fun close() {
             controller.job?.cancel()

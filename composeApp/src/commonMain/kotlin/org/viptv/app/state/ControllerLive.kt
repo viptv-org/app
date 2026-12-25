@@ -56,8 +56,8 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
             throw LocalFailure("The server returned channels from a different TV source. Refresh Live TV.")
         wanted = wanted.copy(connection_id = selected)
         channels = (channels + page.channels).distinctBy { it.id }
-        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null, liveAwaiting = false)
-            .let { if (append) it else it.listed(Screen.Live, rules) } }
+        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null)
+            .let { if (append) it.answering(Screen.Live) else it.listed(Screen.Live, rules) } }
         if (!favoritesLoaded) { loadLiveFavorites(context); favoritesLoaded = true }
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
         val state = mutable.value

@@ -54,7 +54,7 @@ internal suspend fun ApplicationController.loadLibraryPage(query: LibraryQuery =
         else -> page
     }
     updateState { next -> next.copy(libraryQuery = page.query.copy(offset = 0), libraryPage = combined, libraryPageError = null)
-        .let { if (append) it else it.listed(Screen.Library, rules) } }
+        .let { if (append) it.answering(Screen.Library) else it.listed(Screen.Library, rules) } }
     if (retainPages && removed > 0 && movedCursor == null) previous?.let { loadLibraryPage(it.query, append = true) }
 }
 

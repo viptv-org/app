@@ -3,6 +3,8 @@ package org.viptv.app
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.viptv.app.connection.BrowseQuery
+import org.viptv.app.connection.calendarMonthWindow
+import org.viptv.app.connection.calendarWindow
 import org.viptv.app.features.calendar.CALENDAR_EMPTY_DAY_ALL
 import org.viptv.app.features.calendar.CALENDAR_EMPTY_DAY_YOUR_SHOWS
 import org.viptv.app.features.calendar.CALENDAR_EMPTY_WEEK
@@ -12,12 +14,22 @@ import org.viptv.app.features.library.MY_LIST_EMPTY_TITLE
 import org.viptv.app.features.live.LiveNoChannelsHeadline
 import org.viptv.app.features.live.LiveNoSourceHeadline
 import org.viptv.app.guardrails.TestTimeout
+import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
+import org.viptv.app.state.LISTS
 import org.viptv.app.state.Screen
+import org.viptv.app.state.asks
+import org.viptv.app.state.browseFilter
+import org.viptv.app.state.calendarCategory
+import org.viptv.app.state.calendarMonth
+import org.viptv.app.state.calendarWeek
+import org.viptv.app.state.filterLive
 import org.viptv.app.state.libraryQuery
 import org.viptv.app.state.navigate
 import org.viptv.app.state.navigateBack
 import org.viptv.app.state.search
+import org.viptv.app.state.searchLive
+import org.viptv.engine.wire.LiveGroup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -210,4 +222,79 @@ class ListLeftUnansweredTest {
         } }
         assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
     }
+
+    private class Older(val list: Screen, val filter: String, val value: () -> String, val change: ApplicationController.() -> Unit,
+        val first: ApplicationController.() -> Unit = {}) {
+        override fun toString() = "$list by $filter"
+    }
+
+    private val olderLists = listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime).map { tab ->
+        Older(tab, "genre", { "Drama" }, { browseFilter("genre", "Drama") })
+    } + listOf(
+        Older(Screen.Library, "show", { "watched" }, { libraryQuery(state.value.libraryQuery.copy(show = "watched")) }),
+        Older(Screen.Search, "query", { "orbit" }, { search("orbit") }),
+        Older(Screen.Live, "group_id", { "news" }, { filterLive("news") }),
+        Older(Screen.Live, "search", { "harbor" }, { searchLive("harbor") }),
+        Older(Screen.Calendar, "type", { "movie" }, { calendarCategory("movie") }),
+        Older(Screen.Calendar, "month", { calendarMonthWindow(1).month!! }, { calendarMonth(1) }),
+        Older(Screen.Calendar, "start", { calendarWindow(7).start }, { calendarWeek(1) }, first = { calendarWeek(0) }))
+
+    private fun RetryApp.settles(condition: () -> Boolean): Boolean {
+        repeat(200) { frames(); if (condition()) return true; clock.pass(16.milliseconds) }
+        return false
+    }
+
+    private fun RetryApp.showsNewerRows(older: Older): List<String> {
+        val list = page(older.list)
+        val name = "older-${older.list}-${older.filter}"
+        server.groups = listOf(LiveGroup("news", "News"), LiveGroup("films", "Films"))
+        server.says = { ask -> if (list.reads(ask)) if ("${older.filter}=${older.value()}" in ask) "Newer" else "Older" else null }
+        frames(10)
+        open(list)
+        older.first(controller)
+        until("the older list") { !state.busy && shows("Older ${list.title}") }
+        controller.navigate(Screen.Home)
+        waitAWhile(10)
+        open(list)
+        older.change(controller)
+        until("the newer list") { !state.busy && shows("Newer ${list.title}") }
+        capture("$name-1-newer")
+        val held = holdAnswers()
+        val before = asks(list).size
+        val problems = mutableSetOf<String>()
+        controller.navigateBack()
+        frames(4)
+        controller.navigateBack()
+        repeat(40) {
+            frames()
+            if (state.screen != older.list) problems += "Back opened ${state.screen}"
+            if (shows("Newer ")) problems += "Back shows the newer rows"
+            if (empty.any(::shows)) problems += "Back says the list is empty"
+            if (!shows("Older ${list.title}") && !loading()) problems += "Back shows neither the older rows nor that they load"
+            clock.pass(16.milliseconds)
+        }
+        capture("$name-2-back")
+        val asked = asks(list).drop(before)
+        if (asked.size != 1) problems += "Back asked $asked"
+        release(held)
+        if (!settles { !state.busy && shows("Older ${list.title}") }) problems += "the older rows never come back"
+        waitAWhile()
+        capture("$name-3-later")
+        if (shows("Newer ")) problems += "the newer rows stay"
+        val sent = asks(list).drop(before)
+        if (sent.distinct() != sent) problems += "asked twice: $sent"
+        return problems.map { "$older on $surface: $it" }
+    }
+
+    private fun backToAnOlderFilter(surface: TestSurface) {
+        val filtered = LISTS.filter { ApplicationState(selectedProfile = "1", searchTerm = "harbor").asks(it)?.filter != null }
+        assertEquals(filtered.toSet(), olderLists.map { it.list }.toSet(), "the lists a filter can change")
+        val problems = olderLists.flatMap { older -> RetryApp(surface, images, density = 1f).use { app ->
+            try { app.showsNewerRows(older) } catch (problem: Throwable) { listOf("$older on $surface: ${problem.message}") }
+        } }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+    }
+
+    @Test fun backToAnOlderFilterNeverShowsTheNewerRowsOnThePhone() = backToAnOlderFilter(Surfaces.phone)
+    @Test fun backToAnOlderFilterNeverShowsTheNewerRowsOnTheTv() = backToAnOlderFilter(Surfaces.tv)
 }

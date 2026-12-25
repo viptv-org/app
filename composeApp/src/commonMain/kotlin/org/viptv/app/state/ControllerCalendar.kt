@@ -12,29 +12,28 @@ import org.viptv.engine.wire.*
 
 fun ApplicationController.calendarCategory(type: String) {
     if (type != CALENDAR_TYPE_ALL && type !in CalendarTypeRequests || mutable.value.calendarType == type) return
-    updateState { next -> next.copy(calendarType = type) }
-    readList(Screen.Calendar) { loadCalendar() }
+    askCalendar { it.copy(calendarType = type) }
 }
+
+internal fun ApplicationController.askCalendar(change: (ApplicationState) -> ApplicationState = { it }) =
+    readList(Screen.Calendar, pending = { change(it).awaitingCalendar() }) { loadCalendar() }
 
 fun ApplicationController.retryCalendar() { if (!reading(Screen.Calendar)) rolloverCalendar() }
 
 fun ApplicationController.rolloverCalendar() {
-    if (mutable.value.screen != Screen.Calendar) return
-    readList(Screen.Calendar) { loadCalendar() }
+    if (mutable.value.screen == Screen.Calendar) askCalendar()
 }
 
 fun ApplicationController.calendarWeek(change: Int) {
     if (change !in -1..1) return
     val week = if (change == 0) 0 else (mutable.value.calendarWeek + change).coerceIn(-CALENDAR_WEEK_LIMIT, CALENDAR_WEEK_LIMIT)
-    updateState { next -> next.copy(calendarWeek = week, calendarUseWeek = true) }
-    readList(Screen.Calendar) { loadCalendar() }
+    askCalendar { it.copy(calendarWeek = week, calendarUseWeek = true) }
 }
 
 fun ApplicationController.calendarMonth(change: Int) {
     if (change !in -1..1) return
     val month = if (change == 0) 0 else (mutable.value.calendarMonth + change).coerceIn(-CALENDAR_MONTH_LIMIT, CALENDAR_MONTH_LIMIT)
-    updateState { next -> next.copy(calendarMonth = month, calendarUseWeek = false) }
-    readList(Screen.Calendar) { loadCalendar() }
+    askCalendar { it.copy(calendarMonth = month, calendarUseWeek = false) }
 }
 
 fun ApplicationController.calendarFilter(filter: CalendarFilter) {
@@ -46,20 +45,10 @@ internal suspend fun ApplicationController.loadCalendar(inPlace: Boolean = false
     calendarReread?.cancel(); calendarReread = null
     val remote = connection ?: return
     val state = mutable.value
-    val window = if (state.calendarUseWeek) calendarWindow(state.calendarWeek * 7)
-        else calendarMonthWindow(state.calendarMonth)
+    val window = state.askedCalendarWindow()
     val profile = state.selectedProfile
     val operation = generation
     val rules = state.listingRules
-    if (!inPlace) updateState { current ->
-        current.copy(
-            calendarDays = window.days,
-            calendarMonthLabel = window.monthLabel,
-            calendarEntries = emptyList(),
-            calendarSources = null,
-            calendarAvailable = true,
-        )
-    }
     val context=currentCoroutineContext()
     try {
         val read = calendarRead(remote, window, state.calendarType) { entries ->
