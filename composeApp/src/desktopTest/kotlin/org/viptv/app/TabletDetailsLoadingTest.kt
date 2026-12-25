@@ -73,7 +73,8 @@ class TabletDetailsLoadingTest {
         Title("series without a season", series, emptyList()),
     )
 
-    private val tablets = listOf(800 to 1280, 960 to 600, 1024 to 768, 1280 to 800).flatMap { (width, height) ->
+    private val sizes = listOf(800 to 1280, 960 to 600, 1024 to 768, 1280 to 800)
+    private val tablets = sizes.flatMap { (width, height) ->
         listOf(1f, 1.3f).map { scale -> TestSurface("tablet-${width}x$height@$scale", width, height, 1f, FormFactor.Touch, fontScale = scale) }
     }
 
@@ -129,7 +130,7 @@ class TabletDetailsLoadingTest {
         override fun close() = scene.close()
     }
 
-    private fun onEveryTablet(check: (Page, Title, String) -> Unit) = tablets.forEach { surface ->
+    private fun onEveryTablet(width: Int? = null, check: (Page, Title, String) -> Unit) = tablets.filter { width == null || it.widthDp == width }.forEach { surface ->
         titles.forEach { title -> Page(surface, title).use { check(it, title, "$surface ${title.name}") } }
     }
 
@@ -149,7 +150,12 @@ class TabletDetailsLoadingTest {
         assertEquals(emptyList(), page.offscreen(), "$what: a placeholder leaves the screen sideways")
     }
 
-    @Test fun titleTextAndActionsStayPutWhenTheContentArrives() = onEveryTablet { page, title, what ->
+    @Test fun contentArrivingMovesNothingAt800() = contentArrivingMovesNothing(800)
+    @Test fun contentArrivingMovesNothingAt960() = contentArrivingMovesNothing(960)
+    @Test fun contentArrivingMovesNothingAt1024() = contentArrivingMovesNothing(1024)
+    @Test fun contentArrivingMovesNothingAt1280() = contentArrivingMovesNothing(1280)
+
+    private fun contentArrivingMovesNothing(width: Int) = onEveryTablet(width) { page, title, what ->
         page.show(title.loading, busy = true)
         val loading = page.positions()
         val firstLine = page.placeholders().map { it.bounds }.filter { it.top > loading.metadata.bottom && it.left < loading.play.right }.minByOrNull { it.top }
@@ -167,7 +173,12 @@ class TabletDetailsLoadingTest {
         }
     }
 
-    @Test fun titleAndActionsStayPutWhenLoadingFailsAndIsTriedAgain() = onEveryTablet { page, title, what ->
+    @Test fun aFailureMovesNothingAt800() = aFailureMovesNothing(800)
+    @Test fun aFailureMovesNothingAt960() = aFailureMovesNothing(960)
+    @Test fun aFailureMovesNothingAt1024() = aFailureMovesNothing(1024)
+    @Test fun aFailureMovesNothingAt1280() = aFailureMovesNothing(1280)
+
+    private fun aFailureMovesNothing(width: Int) = onEveryTablet(width) { page, title, what ->
         page.show(title.loading, busy = true)
         val loading = page.positions()
         page.show(title.loading, error = failed)

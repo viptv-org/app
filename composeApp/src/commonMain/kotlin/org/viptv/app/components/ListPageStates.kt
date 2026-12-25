@@ -31,6 +31,9 @@ internal fun listPageState(shown: Int, busy: Boolean, error: String?, answered: 
 
 internal const val LOADING_PLACEHOLDER_TAG = "loading-placeholder"
 
+// A squeezed aspectRatio keeps its shape and spills over its neighbours.
+internal fun Modifier.cutOffBelow(): Modifier = clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)
+
 @Composable
 internal fun ListSkeletonTile(modifier: Modifier, radius: Dp = 8.dp, raised: Boolean = false, shimmer: Boolean = true) {
     Box(modifier.testTag(LOADING_PLACEHOLDER_TAG).clip(RoundedCornerShape(radius)).background(if (raised) Palette.raised else Palette.surface)
@@ -62,7 +65,7 @@ internal fun PosterSkeleton(phone: Boolean, modifier: Modifier = Modifier, colum
 // The calendar's release rows: a time, a poster and two lines of copy.
 @Composable
 internal fun ReleaseRowSkeleton(phone: Boolean, modifier: Modifier = Modifier, rows: Int = 4, scale: Float = 1f) {
-    Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading },
+    Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.cutOffBelow(),
         verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
         repeat(rows) {
             Row(Modifier.fillMaxWidth().height(if (phone) 100.dp else 86.dp * scale)
@@ -86,8 +89,7 @@ internal fun ReleaseRowSkeleton(phone: Boolean, modifier: Modifier = Modifier, r
 @Composable
 internal fun ListRowSkeleton(modifier: Modifier = Modifier, rows: Int = 4, artwork: Dp? = null, artworkRatio: Float = 16f / 9f,
     gap: Dp = 8.dp, scale: Float = 1f) {
-    Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true),
-        verticalArrangement = Arrangement.spacedBy(gap)) {
+    Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.cutOffBelow(), verticalArrangement = Arrangement.spacedBy(gap)) {
         repeat(rows) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp * scale), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
