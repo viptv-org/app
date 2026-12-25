@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,7 +61,7 @@ import org.viptv.app.features.entry.DeviceApprovalPage
 import org.viptv.app.features.entry.NEW_ACCOUNT_RECOVERY
 import org.viptv.app.features.entry.RecoveryCodesScreen
 import org.viptv.app.features.settings.AccountConfirmations
-import org.viptv.app.features.settings.AddonTrackingInstallBlock
+import org.viptv.app.features.settings.AddonInstallForm
 import org.viptv.app.features.settings.NewRecoveryCodeScreen
 import org.viptv.app.features.settings.PasskeyCopy
 import org.viptv.app.features.settings.PasskeySettingsModel
@@ -281,8 +282,9 @@ class CheckboxRowUiTest {
             }.use(inspect)
             AlignedScreen.AddonTracking -> Harness(clock, layout) {
                 Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    AddonTrackingInstallBlock(trackingPreview(), allowChecked = false, onAllowChange = {},
-                        overlapChecked = false, onOverlapChange = {}, enabled = true)
+                    AddonInstallForm(address = rememberTextFieldState("https://fixture.example/manifest.json"), busy = false,
+                        install = {}, compact = layout.width < 640, preview = trackingPreview(),
+                        allowTracking = false, onAllowTrackingChange = {}, overlapOptIn = false, onOverlapOptInChange = {})
                 }
             }.use(inspect)
             AlignedScreen.StremioImport -> {
