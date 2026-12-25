@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
@@ -147,7 +148,10 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         else InputAlertDialog(onDismissRequest = { if (!busy) choice = null },
             title = { Text(title) },
             text = { Text(body) },
-            confirmButton = { TextButton(run, enabled = !busy) { Text(action) } },
+            confirmButton = {
+                if (selected.action == "revoke") DangerConfirmButton(action, onClick = run, enabled = !busy)
+                else TextButton(run, enabled = !busy) { Text(action) }
+            },
             dismissButton = { TextButton({ choice = null }, enabled = !busy) { Text("Cancel") } })
     }
 }
