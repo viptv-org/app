@@ -33,6 +33,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.features.player.NextEpisodeCountdown
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
@@ -271,10 +272,10 @@ class PlayerControlBaselinesUiTest {
         for ((fontScale, scale) in tvScales) {
             tvScene(fontScale) {
                 TvPlaybackTrackPicker(PlaybackTracks(audio = listOf(PlaybackTrack(1, "English", true, "en")),
-                    subtitles = listOf(PlaybackTrack(-1, "English", true, "en"))), 1f, 1f, {}, {}, dismissChanged = {}, openSettings = {})
+                    subtitles = listOf(PlaybackTrack(-1, "English", true, "en"))), ProfilePreferences(), {}, 1f, {}, {}, dismissChanged = {}, openSettings = {})
             }.use { scene ->
                 frames(scene, 40)
-                for (label in listOf("Off", "Extra large", PLAYER_SETTINGS_LINK))
+                for (label in listOf("Off", "Size  Medium", "Text colour  White", PLAYER_SETTINGS_LINK))
                     assertTvLabel(scene, "track picker $scale", label, inset = TvSheetInset)
             }
         }

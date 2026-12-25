@@ -34,7 +34,7 @@ class Media3SubtitleClearanceTest {
         val scope = CoroutineScope(Dispatchers.Main)
         val input = PlaybackInput("clearance", "file:///none")
         val tracks = Media3Tracks(player, input) { }
-        val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, Media3CaptionStyle(ProfilePreferences()), { 0L }) { _, _ -> }
+        val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, Media3CaptionStyle(captionLook(ProfilePreferences())), { 0L }) { _, _ -> }
         val view = PlayerView(context)
         try {
             view.player = player

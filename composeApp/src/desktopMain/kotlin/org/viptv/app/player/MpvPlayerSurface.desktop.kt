@@ -53,7 +53,9 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 subtitleFiles.forEach { it.delete() }
             }
         }
-        Canvas(modifier.onSizeChanged { renderer.desiredWidth = it.width; renderer.desiredHeight = it.height; host.redraw() }) {
+        val cover = rememberCaptionCover()
+        val look by rememberUpdatedState(LocalCaptionLook.current ?: captionLook(input.preferences))
+        Canvas(modifier.then(cover.modifier).onSizeChanged { renderer.desiredWidth = it.width; renderer.desiredHeight = it.height; host.redraw() }) {
             revision // A native update invalidates this draw, independently of progress polling.
             drawIntoCanvas { target ->
                 renderer.image?.let { image ->
@@ -116,6 +118,17 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                     session.property("sub-delay", (offsets.subtitleUs / 1_000_000.0).toString())
                 } catch (error: CancellationException) { throw error }
                 catch (error: Exception) { input.controlFailed(PlaybackControl.Sync, error.controlCause(), latestObserve) }
+            }
+        }
+        LaunchedEffect(opened, session) {
+            if (!opened) return@LaunchedEffect
+            var applied = mpvCaptionOptions(captionLook(input.preferences))
+            snapshotFlow { mpvCaptionOptions(look, cover.covered) }.collect { options ->
+                val changed = options.filter { (name, value) -> applied[name] != value }
+                applied = options
+                try { changed.forEach { (name, value) -> session.property(name, value) } }
+                catch (error: CancellationException) { throw error }
+                catch (error: Exception) { input.controlFailed(PlaybackControl.SubtitleStyle, error.controlCause(), latestObserve) }
             }
         }
         var fillSettled by remember { mutableStateOf(false) }
@@ -183,12 +196,6 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                         }
                         is PlayerCommand.Volume -> session.property("volume", (command.value.coerceIn(0f, 1f) * 100).toString())
                         is PlayerCommand.Speed -> session.property("speed", command.value.coerceIn(.25, 2.0).toString())
-                        is PlayerCommand.SubtitleSize -> session.property("sub-scale", command.value.coerceIn(.5f, 2f).toString())
-                        is PlayerCommand.SubtitleBackground -> {
-                            val backing = captionBacking(command.color)
-                            session.property("sub-ass-override", if (backing is CaptionBacking.Box) "force" else "no")
-                            mpvCaptionBackingOptions(backing).forEach { (name, value) -> session.property(name, value) }
-                        }
                         is PlayerCommand.SelectTrack -> if (command.kind == PlaybackTrackKind.Audio) {
                             requiredAudio.userSelected()
                             session.property("aid", command.id?.toString() ?: "no")

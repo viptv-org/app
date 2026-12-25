@@ -5,6 +5,7 @@ import org.viptv.app.connection.FeatureAvailability
 import org.viptv.app.connection.ParentAccess
 import org.viptv.app.connection.ProfileCapabilities
 import org.viptv.app.connection.ProfileManagement
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.ServerProfile
 import org.viptv.app.connection.SourceCredentialField
 import org.viptv.app.connection.SourceIntegrationSchema
@@ -16,7 +17,7 @@ import org.viptv.engine.wire.*
 
 @Composable
 internal fun PreviewTvSettings(variant: String, go: (Screen) -> Unit) {
-    var prefs by remember { mutableStateOf(TvSettingsPreferences()) }
+    var prefs by remember { mutableStateOf(TvSettingsPreferences(subtitleStyle = ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0))) }
     var enabled by remember { mutableStateOf(setOf("addon-a", "addon-b")) }
     val addons = remember { listOf(
         IntegrationConnection("addon-a", "stremio", "preview", null, "[Add-on A]", true, 1, listOf(Capability.METADATA, Capability.SOURCES)),

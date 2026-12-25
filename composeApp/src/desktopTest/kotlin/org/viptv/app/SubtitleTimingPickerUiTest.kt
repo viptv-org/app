@@ -44,7 +44,7 @@ class SubtitleTimingPickerUiTest {
         val session = session(true)
         var selectionCalls = 0
         val scene = uiScene(1280, 720, Density(1f)) { ViptvTheme {
-            PlaybackTrackPicker(tracks, { selectionCalls++ }, {}, false, {}, ProfilePreferences(), {}, {},
+            PlaybackTrackPicker(tracks, { selectionCalls++ }, {}, false, ProfilePreferences(), {}, "#BF000000",
                 WindowInsets(0, 0, 0, 0), subtitleSync = session)
         } }
         try {
@@ -78,7 +78,7 @@ class SubtitleTimingPickerUiTest {
     @Test fun unavailableAudioOffersManualTimingWithoutOn() {
         val session = session(false)
         val scene = uiScene(1280, 720, Density(1f)) { ViptvTheme {
-            PlaybackTrackPicker(tracks, {}, {}, false, {}, ProfilePreferences(), {}, {},
+            PlaybackTrackPicker(tracks, {}, {}, false, ProfilePreferences(), {}, "#BF000000",
                 WindowInsets(0, 0, 0, 0), subtitleSync = session)
         } }
         try {
@@ -100,7 +100,7 @@ class SubtitleTimingPickerUiTest {
         var closed = 0
         val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             focusedManager = LocalFocusManager.current
-            if (open) TvPlaybackTrackPicker(tracks, 1f, 1f, {}, { closed++; open = false },
+            if (open) TvPlaybackTrackPicker(tracks, ProfilePreferences(), {}, 1f, {}, { closed++; open = false },
                 dismissChanged = { dismiss = it }, subtitleSync = session)
         } }
         fun focused() = nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let { node ->

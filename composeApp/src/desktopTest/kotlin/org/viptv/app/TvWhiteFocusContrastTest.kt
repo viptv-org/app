@@ -41,6 +41,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.SearchableSelect
@@ -149,7 +150,7 @@ class TvWhiteFocusContrastTest {
         },
         Specimen("playback-error", 1920, 1080, "Subtitles English") {
             TvPlaybackTrackPicker(PlaybackTracks(audio = listOf(PlaybackTrack(1, "Dialogue English", true)),
-                subtitles = listOf(PlaybackTrack(3, "English", true), PlaybackTrack(4, "Subtitles English", false))), 1f, 1f, {}, {},
+                subtitles = listOf(PlaybackTrack(3, "English", true), PlaybackTrack(4, "Subtitles English", false))), ProfilePreferences(), {}, 1f, {}, {},
                 dismissChanged = {}, subtitleError = SubtitleSelection.Track(4))
         },
         Specimen("live-guide-lit", 1200, 320, null) {

@@ -13,8 +13,9 @@ class CastLoadDataTest {
     private val profile = Profile("p1", "Emma", null, avatarUrl = "https://viptv.test/api/profiles/p1/avatar")
     private val artwork = buildJsonObject { put("logo", "/api/cast/artwork/x/logo?exp=1&sig=a") }
 
-    private fun facts(target: CastTarget, live: Boolean, server: ServerIdentity = ServerIdentity("viptv.test", "home")) = CastLoadFacts("play-1", "tok", live, target, profile, origin, "Pixel 9", artwork,
-        ProfilePreferences(subtitle_font_scale = 1.25, subtitle_text_color = "#FFFF00", subtitle_background_color = "#000000CC"), 20, "p1", server)
+    private fun facts(target: CastTarget, live: Boolean, server: ServerIdentity = ServerIdentity("viptv.test", "home"),
+        preferences: ProfilePreferences = ProfilePreferences(subtitle_font_scale = 1.25, subtitle_text_color = "#FFFF00", subtitle_background_color = "#000000CC"),
+    ) = CastLoadFacts("play-1", "tok", live, target, profile, origin, "Pixel 9", artwork, preferences, 20, "p1", server)
 
     @Test
     fun liveLoadCarriesTheChannelAndNoProgress() {
@@ -28,8 +29,17 @@ class CastLoadDataTest {
         assertEquals("Pixel 9", data["sender_name"]?.jsonPrimitive?.content)
         assertEquals(artwork, data["artwork"])
         assertEquals(1.25, data["subtitle_appearance"]?.jsonObject?.get("font_scale")?.jsonPrimitive?.double)
+        assertEquals("auto" to 0, data["subtitle_appearance"]?.jsonObject?.let { it["edge_style"]?.jsonPrimitive?.content to it["lift"]?.jsonPrimitive?.int })
         assertEquals(20, data["renew_after_seconds"]?.jsonPrimitive?.int)
         assertNull(data["progress"])
+    }
+
+    @Test
+    fun theLoadCarriesAStoredEdgeStyleAndLift() {
+        val card = Card(MediaIdentity("film", "movie", emptyList()), provider_id = "meta", title = "Harbour Lights", badges = emptyList())
+        val style = castCustomData(facts(CastTarget(card), live = false, preferences = ProfilePreferences(subtitle_edge_style = "shadow",
+            subtitle_lift = 10)))["subtitle_appearance"]?.jsonObject
+        assertEquals("shadow" to 10, style?.get("edge_style")?.jsonPrimitive?.content to style?.get("lift")?.jsonPrimitive?.int)
     }
 
     @Test

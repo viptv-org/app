@@ -5,9 +5,6 @@ import org.viptv.app.connection.subtitleMode
 import org.viptv.engine.wire.SubtitleCandidate
 import java.util.Locale
 
-internal data class SubtitleStyleOverride(val primaryColor: Int?, val backgroundColor: Int?)
-internal data class SubtitleConfig(val preferredLanguages: List<String>, val autoSelect: Boolean, val autoSelectForced: Boolean, val fontScale: Float, val style: SubtitleStyleOverride?, val typesetting: Boolean)
-
 internal sealed interface DesktopAutoSubtitle {
     data object Keep : DesktopAutoSubtitle
     data object Off : DesktopAutoSubtitle
@@ -73,21 +70,4 @@ internal fun desktopAutoSubtitleDecision(
         selectedSubtitle == null -> DesktopAutoSubtitle.Auto
         else -> DesktopAutoSubtitle.Keep
     }
-}
-
-internal fun desktopSubtitleConfig(preferences: ProfilePreferences): SubtitleConfig {
-    val foreground = captionTextArgb(preferences.subtitle_text_color).takeUnless { it == CAPTION_WHITE }
-    val background = (captionBacking(preferences.subtitle_background_color) as? CaptionBacking.Box)?.argb
-    val style = if (foreground != null || background != null)
-        SubtitleStyleOverride(primaryColor = foreground, backgroundColor = background) else null
-    val enabled = preferences.subtitleMode != "never"
-    return SubtitleConfig(
-        preferredLanguages = if (enabled) listOfNotNull(preferences.preferred_subtitle_language) else emptyList(),
-        autoSelect = enabled,
-        autoSelectForced = enabled,
-        fontScale = preferences.subtitle_font_scale.takeIf { it.isFinite() }?.coerceIn(.5, 2.0)?.toFloat() ?: 1f,
-        style = style,
-        // Explicit overrides use libass forced styles; defaults preserve authored ASS.
-        typesetting = style == null,
-    )
 }

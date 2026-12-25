@@ -192,7 +192,7 @@ class PanelBackTest {
         tv("Update notice, TV") { if (open) UpdateNotice("Update available", "Fixture", "Update", "Later", {}, dismiss, true) },
         phone("Avatar picker") { if (open) AvatarPicker(PreviewData.profile, false, AvatarPickerLayout.Phone, dismiss, { _, _ -> }) },
         phone("Track picker") {
-            if (open) PlaybackTrackPicker(PlaybackTracks(), {}, dismiss, true, {}, ProfilePreferences(), {}, {}, WindowInsets(0, 0, 0, 0))
+            if (open) PlaybackTrackPicker(PlaybackTracks(), {}, dismiss, true, ProfilePreferences(), {}, "#BF000000", WindowInsets(0, 0, 0, 0))
         },
         phone("Episode picker, phone") { if (open) PhoneEpisodePicker(episodes[1], episodes, {}, dismiss, WindowInsets(0, 0, 0, 0)) },
         tv("Episode picker, TV") { if (open) TvPlayerEpisodePicker(episodes, 1f, episodes[1], {}, dismiss) },

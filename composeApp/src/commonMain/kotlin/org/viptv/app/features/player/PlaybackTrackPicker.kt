@@ -43,16 +43,22 @@ import org.viptv.app.connection.subtitleMode
 import org.viptv.app.features.settings.PhonePreferenceDialog
 import org.viptv.app.features.settings.PhonePreferenceField
 import org.viptv.app.features.settings.PhonePreferenceSegments
+import org.viptv.app.features.settings.SubtitleColourSwatches
+import org.viptv.app.features.settings.SubtitleShadowNote
+import org.viptv.app.features.settings.SubtitleStyleSetting
+import org.viptv.app.features.settings.choosePanel
+import org.viptv.app.features.settings.panelChoices
+import org.viptv.app.features.settings.panelSelected
 import org.viptv.app.features.settings.phonePreferenceLanguage
 import org.viptv.app.features.settings.subtitleModeLabel
+import org.viptv.app.features.settings.subtitleStyleSettings
 import org.viptv.app.player.*
 import org.viptv.app.theme.Palette
 
 @Composable
 internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.SelectTrack) -> Unit,
-    close: () -> Unit, phone: Boolean, setSize: (Float) -> Unit,
-    preferences: ProfilePreferences, onPreferences: (ProfilePreferences) -> Unit,
-    setBackground: (String?) -> Unit, insets: WindowInsets, bottomInset: Dp = 76.dp, openSettings: (() -> Unit)? = null,
+    close: () -> Unit, phone: Boolean,
+    preferences: ProfilePreferences, onPreferences: (ProfilePreferences) -> Unit, shownBox: String, insets: WindowInsets, bottomInset: Dp = 76.dp, openSettings: (() -> Unit)? = null,
     pendingSubtitle: SubtitleSelection? = null, subtitleError: SubtitleSelection? = null, retrySubtitle: () -> Unit = {},
     pendingAudio: Int? = null, audioError: Int? = null, retryAudio: () -> Unit = {}, subtitleSync: SubtitleSyncSession? = null,
     offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, onExternalScreen: Boolean = false) {
@@ -78,8 +84,9 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
     org.viptv.app.components.InputPopup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize().alpha(reveal)) {
             Box(Modifier.fillMaxSize().dismissScrim(close))
+            val short = !phone && maxHeight - bottomInset < ShortPanelHeight * LocalDensity.current.fontScale
             val panel = if (phone) Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.82f)
-                else Modifier.align(Alignment.BottomEnd).padding(end = 150.dp, bottom = bottomInset).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 520.dp)
+                else Modifier.align(Alignment.BottomEnd).padding(end = 150.dp, bottom = bottomInset).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 600.dp)
             Column(panel.clip(RoundedCornerShape(if (phone) 0.dp else 12.dp)).background(Palette.surface)
                 .semantics { paneTitle = if (showTiming) "Subtitle timing" else "Audio and subtitles" }
                 .border(1.dp, Palette.raised, RoundedCornerShape(if (phone) 0.dp else 12.dp))
@@ -99,13 +106,14 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         AudioColumn(tracks.audio, select, scrollable = false, pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
                         SubtitlesColumn(tracks.subtitles, select, scrollable = false, pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow, onExternalScreen = onExternalScreen)
-                        SubtitleSettings(draft, apply, setSize, setBackground, row = false) { dialog = it }
+                        SubtitleSettings(draft, apply, shownBox, row = false) { dialog = it }
                         if (onExternalScreen) CaptionLookNote()
                     }
-                } else Column(Modifier.weight(1f, fill = false).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                } else Column(Modifier.weight(1f, fill = false).fillMaxWidth().then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     var audioWidth by remember { mutableStateOf<Float?>(null) }
                     val dividerGap = with(LocalDensity.current) { 8.dp.toPx() }
-                    Row(Modifier.weight(1f, fill = false).fillMaxWidth()
+                    Row((if (short) Modifier else Modifier.weight(1f, fill = false)).fillMaxWidth()
                         .drawWithContent {
                             drawContent()
                             audioWidth?.let { width ->
@@ -116,11 +124,11 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                         AudioColumn(tracks.audio, select,
                             (if (tracks.audio.size <= 1 && audioSync == null) Modifier else Modifier.weight(1f))
                                 .onGloballyPositioned { audioWidth = it.size.width.toFloat() },
-                            pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
-                        SubtitlesColumn(tracks.subtitles, select, Modifier.weight(1.4f), pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow, onExternalScreen = onExternalScreen)
+                            scrollable = !short, pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
+                        SubtitlesColumn(tracks.subtitles, select, Modifier.weight(1.4f), scrollable = !short, pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow, onExternalScreen = onExternalScreen)
                     }
                     HorizontalDivider(color = Palette.raised)
-                    SubtitleSettings(draft, apply, setSize, setBackground, row = true) { dialog = it }
+                    SubtitleSettings(draft, apply, shownBox, row = true) { dialog = it }
                     if (onExternalScreen) CaptionLookNote()
                 }
                 if (!showTiming && timing?.providerSelected == true && !onExternalScreen) PlaybackTrackRow(subtitleTimingLabel(timing), null, false) { showTiming = true }
@@ -133,6 +141,9 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
         PhonePreferenceDialog(field, draft, busy = false, update = apply, close = { dialog = null })
     }
 }
+
+// Below this the track lists would have no room beside the settings.
+private val ShortPanelHeight = 480.dp
 
 internal const val PLAYER_SETTINGS_LINK = "Subtitles & audio settings"
 
@@ -237,40 +248,30 @@ private fun groupRow(group: SubtitleGroup, select: (PlayerCommand.SelectTrack) -
 private fun CaptionLookNote() = Text(ExternalScreenCaptionLook, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary)
 
 @Composable
-private fun SubtitleSettings(preferences: ProfilePreferences, update: (ProfilePreferences) -> Unit,
-    setSize: (Float) -> Unit, setBackground: (String?) -> Unit, row: Boolean,
+private fun SubtitleSettings(preferences: ProfilePreferences, update: (ProfilePreferences) -> Unit, shownBox: String, row: Boolean,
     openChoice: (PhonePreferenceField) -> Unit) {
-    val sections: List<Pair<String, @Composable (Modifier) -> Unit>> = listOf(
-        "Show subtitles" to { modifier ->
-            SettingsSelectRow(subtitleModeLabel(preferences.subtitleMode, preferences.preferred_audio_language), modifier) { openChoice(PhonePreferenceField.SubtitleMode) }
-        },
-        "Language" to { modifier ->
-            SettingsSelectRow(phonePreferenceLanguage(preferences.preferred_subtitle_language, false), modifier) { openChoice(PhonePreferenceField.SubtitleLanguage) }
-        },
-        "Size" to { modifier ->
-            PhonePreferenceSegments(listOf("0.75" to "Small", "1.0" to "Medium", "1.25" to "Large"),
-                preferences.subtitle_font_scale.toString(), true, modifier) { value ->
-                val scale = value.toFloatOrNull() ?: return@PhonePreferenceSegments
-                setSize(scale)
-                update(preferences.copy(subtitle_font_scale = scale.toDouble()))
+    val style = subtitleStyleSettings(preferences)
+    @Composable fun Section(label: String, modifier: Modifier) = SettingSection(label, modifier) { content ->
+        when (val setting = style.firstOrNull { it.row == label }) {
+            null -> if (label == "Language") SettingsSelectRow(phonePreferenceLanguage(preferences.preferred_subtitle_language, false), content) { openChoice(PhonePreferenceField.SubtitleLanguage) }
+                else SettingsSelectRow(subtitleModeLabel(preferences.subtitleMode, preferences.preferred_audio_language), content) { openChoice(PhonePreferenceField.SubtitleMode) }
+            SubtitleStyleSetting.TextColour -> SubtitleColourSwatches(setting.selected(preferences), true, content, 40.dp) { update(setting.choose(preferences, it)) }
+            else -> {
+                PhonePreferenceSegments(setting.panelChoices.map { it to it }, setting.panelSelected(preferences), true, content) {
+                    update(setting.choosePanel(preferences, it, shownBox)) }
+                if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(preferences)
             }
-        },
-        "Background" to { modifier ->
-            PhonePreferenceSegments(listOf("none" to "None", "box" to "Box"),
-                if (preferences.subtitle_background_color.equals("#00000000", true)) "none" else "box", true, modifier) { selected ->
-                val background = if (selected == "none") "#00000000" else
-                    preferences.subtitle_background_color.takeUnless { it.equals("#00000000", true) } ?: "#B3000000"
-                setBackground(if (selected == "none") null else background)
-                update(preferences.copy(subtitle_background_color = background))
-            }
-        })
-    val weights = listOf(1.3f, 1f, 1.5f, 1f)
-    if (row) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        sections.forEachIndexed { index, (label, content) ->
-            SettingSection(label, Modifier.weight(weights[index]), content)
         }
-    } else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        sections.forEach { (label, content) -> SettingSection(label, Modifier, content) }
+    }
+    val rows = listOf(listOf("Show subtitles" to 1.3f, "Language" to 1f, "Size" to 1.5f, "Background" to 1f),
+        listOf("Text colour" to null, "Edge style" to 1f, "Position" to 1f)).map { line ->
+            line.filter { (label, _) -> label in listOf("Show subtitles", "Language") || style.any { it.row == label } } }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        rows.forEach { line ->
+            if (row) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                line.forEach { (label, weight) -> Section(label, if (weight == null) Modifier.width(IntrinsicSize.Max) else Modifier.weight(weight)) }
+            } else line.forEach { (label, _) -> Section(label, Modifier) }
+        }
     }
 }
 

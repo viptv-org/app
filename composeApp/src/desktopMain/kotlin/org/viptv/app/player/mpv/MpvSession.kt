@@ -73,13 +73,7 @@ internal class MpvSession(input: PlaybackInput) {
             option("sub-auto", "no"); option("sid", "no")
             val slang = desktopSubtitleLanguages(input.preferences)
             if (slang.isNotEmpty()) option("slang", slang.joinToString(","))
-            val caption = desktopSubtitleConfig(input.preferences)
-            subtitleOption("sub-scale", caption.fontScale.toString())
-            caption.style?.let { style ->
-                subtitleOption("sub-ass-override", "force")
-                style.primaryColor?.let { subtitleOption("sub-color", mpvSubtitleColour(it)) }
-            }
-            mpvCaptionBackingOptions(captionBacking(input.preferences.subtitle_background_color)).forEach { (name, value) -> subtitleOption(name, value) }
+            mpvCaptionOptions(captionLook(input.preferences)).forEach { (name, value) -> subtitleOption(name, value) }
             if (input.headers.isNotEmpty()) setHeaders(input.headers)
             mpvCheck(api.mpv_initialize(handle))
         } catch (failure: Throwable) {

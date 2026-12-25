@@ -121,7 +121,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
             TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
                 previewFrame = previewFrame, initialFacts = listOfNotNull(preview), externalFacts = externalFacts, playbackKey = playbackKey,
-                trackChosen = trackChosen, canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
+                trackChosen = trackChosen, preferences = preferences, updatePreferences = updatePreferences,
+                canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
                 fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
                 slateProvider = slateProvider, configureSource = configureSource,
                 failure = failure, failedSource = failedSource, tryAgain = tryAgain, startup = startup,
@@ -175,7 +176,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val devicePlayback = org.viptv.app.features.settings.rememberDevicePlaybackState()
     var volume by remember { mutableStateOf(devicePlayback.value.volume.coerceIn(0f, 1f)) }
     var unmutedVolume by remember { mutableStateOf(devicePlayback.value.unmutedVolume.coerceIn(0.05f, 1f)) }
-    var subtitleSize by remember { mutableStateOf(1f) }
     var speed by remember { mutableStateOf(session?.speed ?: 1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
     val playerFocus = remember { FocusRequester() }
@@ -371,7 +371,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 volume = fact.volume
                 if (fact.volume > 0f) unmutedVolume = fact.volume
                 speed = fact.speed
-                subtitleSize = fact.subtitleSize
             }
             is PlayerFact.Tracks -> {
                 tracks = fact.options
@@ -635,7 +634,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val elsewhere = pictureElsewhere(externalScreen, picture?.place == PicturePlace.Window, tracks.hasProviderSubtitle)
     val elsewhereInHeader = elsewhere != null && with(LocalDensity.current) {
         pictureElsewhereLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
-    CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
+    val shownBox = rememberShownSubtitleBox(preferences)
+    CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() }),
+        LocalCaptionLook provides preferences?.let(::captionLook)) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (rendering != null && !stopped) {
@@ -879,9 +880,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else choice.id?.let(::chooseAudio) ?: send(choice)
                     trackChosen(choice.kind, (if (choice.kind == PlaybackTrackKind.Audio) tracks.audio else tracks.subtitles)
                         .firstOrNull { it.id == choice.id }?.language)
-                }, { showTracks = false }, phone, { send(PlayerCommand.SubtitleSize(it)) },
-                    preferences ?: rendering?.preferences ?: ProfilePreferences(), updatePreferences,
-                    { background -> send(PlayerCommand.SubtitleBackground(background)) }, controlInsets, bottomInset = panelBottomInset, openSettings,
+                }, { showTracks = false }, phone,
+                    preferences ?: rendering?.preferences ?: ProfilePreferences(), updatePreferences, shownBox, controlInsets, bottomInset = panelBottomInset, openSettings,
                     pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = ::retrySubtitle,
                     pendingAudio = pendingAudio, audioError = audioError, retryAudio = ::retryAudio, subtitleSync = rendering?.subtitleSync,
                     offsets = rendering?.offsets, openSync = { kind -> showTracks = false; visible = false; sync = kind },
