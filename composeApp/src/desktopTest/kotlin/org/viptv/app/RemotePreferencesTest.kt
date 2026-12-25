@@ -36,7 +36,7 @@ class RemotePreferencesTest {
         "max_quality_height", "subtitle_font_scale", "subtitle_text_color", "subtitle_background_color", "hdr_preference", "subtitle_mode",
         "next_episode_button", "skip_intros", "skip_credits", "remembered_source_reuse", "match_frame_rate")
 
-    private fun strictServer(keys: Set<String>, stored: MutableMap<String, JsonElement>, refused: MutableList<Set<String>>) =
+    private fun strictServer(keys: Set<String>, stored: MutableMap<String, JsonElement>, refused: EngineRequests<Set<String>>) =
         HttpClient(MockEngine { request ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             if (request.method == HttpMethod.Put) {
@@ -56,14 +56,14 @@ class RemotePreferencesTest {
             "skip_credits" to JsonPrimitive(true))
         for (newer in listOf(false, true)) {
             val stored = (if (newer) old + style else old).toMutableMap<String, JsonElement>()
-            val refused = mutableListOf<Set<String>>()
+            val refused = EngineRequests<Set<String>>()
             val remote = RemoteConnection("https://watch.example", NoSession,
                 strictServer(if (newer) storedKeys + style.keys else storedKeys, stored, refused), browserMode = false)
             try {
                 val loaded = remote.profilePreferences("12").preferences
                 val saved = remote.updateProfilePreferences("12", 8,
                     SubtitleStyleSetting.Size.choose(loaded, "Large")).preferences
-                assertEquals(emptyList(), refused)
+                assertEquals(emptyList(), refused.snapshot())
                 assertEquals(1.25, saved.subtitle_font_scale)
                 assertEquals("#B3000000", saved.subtitle_background_color)
                 assertEquals(if (newer) style else emptyMap(), stored.filterKeys(style::containsKey))

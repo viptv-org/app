@@ -68,7 +68,7 @@ internal fun PhonePreferenceSegments(values: List<Pair<String, String>>, selecte
     // Measure the labels so each segment gets its text plus the minimum M3 padding.
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    val labelStyle = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
     val sizes = values.map { (_, label) -> measurer.measure(label, labelStyle, maxLines = 1, softWrap = false).size }
     val labels = sizes.map { it.width }
     val height = with(density) { maxOf(32.dp, sizes.maxOf { it.height }.toDp() + 4.dp) }

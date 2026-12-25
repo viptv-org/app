@@ -1,10 +1,10 @@
 package org.viptv.app.features.player
 
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.settings.SubtitleStyleSetting
 import org.viptv.app.features.settings.subtitleStyleSettings
@@ -15,13 +15,13 @@ internal fun TvSubtitleStyleColumn(preferences: ProfilePreferences, update: (Pro
     var draft by remember(preferences) { mutableStateOf(preferences) }
     var returnTo by remember { mutableStateOf<SubtitleStyleSetting?>(null) }
     val focus = remember { FocusRequester() }
-    val settings = rememberLazyListState()
+    val settings = rememberPageListState()
     if (opened == null) TvTrackColumn("Subtitle style", modifier, scale, settings) {
         if (timing != null) item(key = "timing") { timing() }
         items(subtitleStyleSettings(draft), key = { it.name }) { setting ->
             TvTrackRow("${setting.row}  ${setting.label(draft)}", false, scale, focus.takeIf { setting == returnTo }) { open(setting) }
         }
-    } else TvTrackColumn(opened.row, modifier, scale, key(opened) { rememberLazyListState() }) {
+    } else TvTrackColumn(opened.row, modifier, scale, key(opened) { rememberPageListState() }) {
         val selected = opened.selected(draft)
         items(opened.choices, key = { it }) { choice ->
             TvTrackRow(choice, choice == selected, scale, focus.takeIf { choice == (selected ?: opened.choices.first()) }) {

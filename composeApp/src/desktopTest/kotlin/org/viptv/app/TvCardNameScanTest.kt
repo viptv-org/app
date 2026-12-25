@@ -34,7 +34,6 @@ class TvCardNameScanTest {
         "features/player/TvPlayerScreen.kt" to "the paused preview frame of the playing title",
         "features/player/TvSeekPreview.kt" to "the seek thumbnail",
         "features/search/TvSearchChannel.kt" to "the channel tile draws its name under the logo, always",
-        "features/settings/TvSubtitleSettings.kt" to "the subtitle style preview",
     )
 
     @Test fun noCaptionIsGatedOnFocus() {

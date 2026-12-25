@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.rememberTvDrawerMotion
 import org.viptv.app.components.tvBackdropBlur
 import org.viptv.app.components.tvSurfaceInk
@@ -113,7 +114,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
 }
 
 @Composable
-internal fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, list: LazyListState = rememberLazyListState(),
+internal fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, list: LazyListState = rememberPageListState(),
     content: LazyListScope.() -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
         Text(label, Modifier.padding(start = 20.dp * scale), color = Palette.secondary, fontSize = (24 * scale).sp,
