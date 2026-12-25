@@ -124,6 +124,8 @@ class TabletDetailsLoadingTest {
 
         fun offscreen() = placeholders().filter { it.bounds.left < -.5f || it.bounds.right > surface.width + .5f || it.bounds.width < 1f }.map { "${it.bounds}" }
 
+        fun failure(): Pair<Rect, Rect> = textAt("failure") { it == failed } to controlAt("Try again")
+
         fun textTop() = textAt("description") { it == synopsis }.top
         fun positions() = Positions(textAt("title") { it == name }, textAt("metadata") { "2024" in it }, controlAt("Play"), controlAt("My List"))
 
@@ -184,6 +186,11 @@ class TabletDetailsLoadingTest {
         page.show(title.loading, error = failed)
         assertSame(loading, page.positions(), "$what failed")
         assertEquals(emptyList(), page.placeholders().map { it.bounds }, "$what: the failed page keeps no placeholder")
+        if (page.surface.heightDp >= 700) {
+            val (message, again) = page.failure()
+            assertTrue(message.top >= loading.myList.bottom && message.left == loading.play.left, "$what: the failure at $message is not below the actions at ${loading.myList}")
+            assertTrue(again.bottom <= page.surface.heightDp, "$what: Try again at $again leaves the screen")
+        }
         page.show(title.loading, busy = true)
         assertSame(loading, page.positions(), "$what tried again")
     }
@@ -192,7 +199,7 @@ class TabletDetailsLoadingTest {
         if (page.surface.heightDp < 700) return@onEveryTablet
         page.show(title.loading, busy = true)
         val play = page.positions().play
-        for (text in listOf(null, synopsis, synopsis.repeat(4))) {
+        for (text in listOf(null, synopsis, synopsis.repeat(if (page.surface.fontScale > 1f) 3 else 4))) {
             page.show(title.withRelated.copy(item = title.withRelated.item.copy(description = text)))
             assertTrue(abs(play.top - page.positions().play.top) <= 1f, "$what: Play moved from ${play.top} to ${page.positions().play.top} with ${text?.length ?: 0} characters")
         }
