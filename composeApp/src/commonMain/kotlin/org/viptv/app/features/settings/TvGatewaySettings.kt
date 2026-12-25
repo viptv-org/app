@@ -50,12 +50,12 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
             subtitle = if (!secretStorageConfigured) "Secret storage is unavailable, so no gateway can be registered." else "Gateways transcode and deliver streams this device cannot play directly.",
             reserveSubtitle = true)
         if (failure != null) {
-            Text(failure, color = Palette.danger, fontSize = (22 * scale).sp)
+            Text(if (busy) "Loading gateways…" else failure, color = if (busy) Palette.secondary else Palette.danger, fontSize = (22 * scale).sp)
             Spacer(Modifier.height(12.dp * scale))
             DisposableEffect(Unit) { onDispose { onRetry = false } }
-            TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = first, left = left, enabled = !busy, keepFocus = true,
-                onFocusedChanged = { onRetry = it }, activate = refresh) { tint ->
-                Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+            TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = first, left = left,
+                onFocusedChanged = { onRetry = it }, activate = { if (!busy) refresh() }) { tint ->
+                Text(if (busy) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }
         } else if (error != null) {
             Text(gatewayCodeMessage(errorCode) ?: error, color = Palette.danger, fontSize = (22 * scale).sp)

@@ -37,18 +37,15 @@ fun ApplicationController.retryBrowse() {
     val state = mutable.value
     if (state.busy) return
     updateState { it.copy(browseControls = it.browseControls?.takeIf { controls -> controls.lists(it.browseQuery) }) }
-    readBrowse(askedBrowse())
+    readBrowse(state.askedBrowse())
 }
-
-internal fun ApplicationController.askedBrowse(): BrowseQuery =
-    mutable.value.let { state -> browseAsked?.takeIf { it.first == state.screen }?.second ?: state.browseQuery }
 
 internal fun ApplicationState.browseFailed(): Boolean = error != null && browseCards.isEmpty()
 
 private fun DiscoveryControls.lists(query: BrowseQuery) = discovery.availability == "Available" && missingRequired(query).isEmpty()
 
-private fun ApplicationController.readBrowse(query: BrowseQuery) =
-    run(pending = { it.awaitingBrowse() }) { loadBrowse(query.firstPage()) }
+internal fun ApplicationController.readBrowse(query: BrowseQuery, pending: (ApplicationState) -> ApplicationState = { it.awaitingBrowse() }) =
+    readList(mutable.value.screen, pending = { pending(it).copy(browseAsked = it.screen to query.firstPage()) }) { loadBrowse(query.firstPage()) }
 
 fun ApplicationController.browseMore() {
     if (mutable.value.busy) return
@@ -61,7 +58,7 @@ fun ApplicationController.browseMore() {
 }
 
 internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append: Boolean = false, inPlace: Boolean = false) {
-    if (!append) { browseAsked = mutable.value.screen to query; rememberNavigation(query) }
+    if (!append) rememberNavigation(query)
     val rules = mutable.value.listingRules
     val profile = requireNotNull(mutable.value.selectedProfile)
     val controls = mutable.value.let { state -> state.browseControls.takeIf { !state.outdated(state.screen) && state.sharesControls(query) } }

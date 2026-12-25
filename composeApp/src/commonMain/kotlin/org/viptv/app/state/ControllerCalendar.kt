@@ -13,28 +13,28 @@ import org.viptv.engine.wire.*
 fun ApplicationController.calendarCategory(type: String) {
     if (type != CALENDAR_TYPE_ALL && type !in CalendarTypeRequests || mutable.value.calendarType == type) return
     updateState { next -> next.copy(calendarType = type) }
-    run { loadCalendar() }
+    readList(Screen.Calendar) { loadCalendar() }
 }
 
-fun ApplicationController.retryCalendar() = rolloverCalendar()
+fun ApplicationController.retryCalendar() { if (!reading(Screen.Calendar)) rolloverCalendar() }
 
 fun ApplicationController.rolloverCalendar() {
     if (mutable.value.screen != Screen.Calendar) return
-    run { loadCalendar() }
+    readList(Screen.Calendar) { loadCalendar() }
 }
 
 fun ApplicationController.calendarWeek(change: Int) {
     if (change !in -1..1) return
     val week = if (change == 0) 0 else (mutable.value.calendarWeek + change).coerceIn(-CALENDAR_WEEK_LIMIT, CALENDAR_WEEK_LIMIT)
     updateState { next -> next.copy(calendarWeek = week, calendarUseWeek = true) }
-    run { loadCalendar() }
+    readList(Screen.Calendar) { loadCalendar() }
 }
 
 fun ApplicationController.calendarMonth(change: Int) {
     if (change !in -1..1) return
     val month = if (change == 0) 0 else (mutable.value.calendarMonth + change).coerceIn(-CALENDAR_MONTH_LIMIT, CALENDAR_MONTH_LIMIT)
     updateState { next -> next.copy(calendarMonth = month, calendarUseWeek = false) }
-    run { loadCalendar() }
+    readList(Screen.Calendar) { loadCalendar() }
 }
 
 fun ApplicationController.calendarFilter(filter: CalendarFilter) {

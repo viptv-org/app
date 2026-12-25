@@ -26,10 +26,12 @@ internal fun sourceListState(known: Int?, busy: Boolean, error: String?): Source
     else -> SourceListState.Shown
 }
 
-internal class SourceListCopy(val notLoaded: String, val none: String, val cardHeight: Dp)
+internal class SourceListCopy(val loading: String, val notLoaded: String, val none: String, val cardHeight: Dp)
 
-internal val xtreamListCopy = SourceListCopy("Connections are not loaded.", "No Xtream connections yet. Add one to browse its catalogues.", 181.dp)
-internal val playlistListCopy = SourceListCopy("Sources are not loaded.", "No playlists or sources available on this connection.", 157.dp)
+internal val xtreamListCopy = SourceListCopy("Loading connections…", "Connections are not loaded.",
+    "No Xtream connections yet. Add one to browse its catalogues.", 181.dp)
+internal val playlistListCopy = SourceListCopy("Loading sources…", "Sources are not loaded.",
+    "No playlists or sources available on this connection.", 157.dp)
 
 @Composable
 internal fun SourceListStatus(state: SourceListState, copy: SourceListCopy, error: String?, busy: Boolean, retry: () -> Unit) {
@@ -40,8 +42,8 @@ internal fun SourceListStatus(state: SourceListState, copy: SourceListCopy, erro
         SourceListState.None -> Text(copy.none, fontSize = 13.sp, lineHeight = 19.sp, color = Palette.secondary)
         SourceListState.Failed, SourceListState.NotLoaded -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(error ?: copy.notLoaded, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 19.sp,
-                color = if (error != null) Palette.danger else Palette.secondary)
+            Text(if (busy) copy.loading else error ?: copy.notLoaded, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 19.sp,
+                color = if (error != null && !busy) Palette.danger else Palette.secondary)
             TextButton(retry, enabled = !busy) { Text("Retry") }
         }
     }
@@ -55,11 +57,12 @@ internal fun TvSourceListStatus(state: SourceListState, copy: SourceListCopy, er
         SourceListState.Loading -> placeholders()
         SourceListState.None -> Text(copy.none, color = Palette.secondary, fontSize = (22 * scale).sp)
         SourceListState.Failed, SourceListState.NotLoaded -> Column(verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-            Text(error ?: copy.notLoaded, color = if (error != null) Palette.danger else Palette.secondary, fontSize = (22 * scale).sp)
+            Text(if (busy) copy.loading else error ?: copy.notLoaded,
+                color = if (error != null && !busy) Palette.danger else Palette.secondary, fontSize = (22 * scale).sp)
             DisposableEffect(Unit) { onDispose { retryFocused(false) } }
             TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = requester, left = left,
-                enabled = !busy, keepFocus = true, onFocusedChanged = retryFocused, activate = retry) { tint ->
-                Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                onFocusedChanged = retryFocused, activate = { if (!busy) retry() }) { tint ->
+                Text(if (busy) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
     }

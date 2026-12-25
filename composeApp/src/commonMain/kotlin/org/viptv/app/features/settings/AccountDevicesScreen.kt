@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +118,7 @@ internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, erro
             item { DeviceGroupLabel("This device", compact) }
             item {
                 DeviceCard(compact) {
-                    if (loading) DeviceSkeletonRow(compact)
+                    if (loading) DeviceSkeletonRow(compact, Modifier.semantics { contentDescription = "Loading devices" })
                     else groups?.current?.let { device ->
                         AccountDeviceRow(device, now, clock24, compact, returns.getOrPut(device.id) { FocusRequester() },
                             rename = if (permissions?.rename?.invoke(device) == true) ({ open(DeviceDialog.Rename(device.id), device.id) }) else null,
@@ -214,8 +215,8 @@ private fun DeviceCard(compact: Boolean, content: @Composable ColumnScope.() -> 
 private fun DeviceHairline() = HorizontalDivider(color = Palette.text.copy(alpha = .08f))
 
 @Composable
-private fun DeviceSkeletonRow(compact: Boolean) {
-    Row(Modifier.loadingRow().fillMaxWidth().heightIn(min = if (compact) 72.dp else 68.dp).padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 14.dp),
+private fun DeviceSkeletonRow(compact: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.loadingRow().fillMaxWidth().heightIn(min = if (compact) 72.dp else 68.dp).padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.size(40.dp).background(Palette.text.copy(alpha = .08f), RoundedCornerShape(10.dp)))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

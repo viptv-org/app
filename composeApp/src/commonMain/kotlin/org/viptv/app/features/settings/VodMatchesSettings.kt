@@ -33,7 +33,6 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
     closeForm: () -> Unit, changeMetadata: (String) -> Unit, save: () -> Unit, compact: Boolean = false, canManage: Boolean = true) {
     val providers = remember(state.providers) { state.providers.map { SelectOption(it.id.toString(), it.name) } }
     val pane = settingsPanePadding(compact)
-    val waiting = !state.loaded && state.error == null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pane,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -49,7 +48,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                         { ids -> typeChanged(ids.firstOrNull()) }, anyLabel = "All types")
                 }
                 AppTextField(state.query, { search(it.take(128)) }, label = "Search titles", modifier = Modifier.fillMaxWidth())
-                if (state.loading && !waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.loading && !state.waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.error?.let { Text(it, color = Palette.danger) }
                 state.notice?.let { Text(it, color = Palette.secondary) }
             }
@@ -57,13 +56,13 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
         if (state.error != null) {
             item { OutlinedButton({ retry() }) { Text("Retry") } }
         }
-        if (state.loaded && state.rows.isEmpty() && state.error == null) {
+        if (state.loaded && !state.loading && state.rows.isEmpty() && state.error == null) {
             item {
                 Text(if (state.filtered) "No matching titles. Change the filters or search."
                     else "No unmatched titles.", color = Palette.secondary)
             }
         }
-        if (waiting) item(key = "loading") { ListRowSkeleton(gap = 12.dp, card = VodMatchSkeleton) }
+        if (state.waiting) item(key = "loading") { ListRowSkeleton(gap = 12.dp, card = VodMatchSkeleton) }
         items(state.rows, key = { it.vodId }) { row ->
             VodMatchCard(row, state.providerName(row.providerId), state.saving || !canManage) { openForm(row) }
         }

@@ -38,6 +38,6 @@ internal fun LibraryRoute(state: ApplicationState, controller: ApplicationContro
         remove = controller::removeFromMyList, retry = controller::retryLibrary, pageError = state.libraryPageError,
         segment = segment, selectSegment = { segment = it },
         continueWatching = ContinueWatchingSection(continuePage, controller::continueTitle,
-            if (list?.next != null) controller::continueWatchingMore else null, { controller.loadContinueWatching() },
+            if (list?.next != null) controller::continueWatchingMore else null, controller::retryContinueWatching,
             if (state.localMode) null else controller::removeFromContinueWatching, { controller.navigate(Screen.Home) }))
 }

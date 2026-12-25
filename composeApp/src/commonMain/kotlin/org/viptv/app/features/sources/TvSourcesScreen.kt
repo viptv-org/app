@@ -46,7 +46,11 @@ import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.components.rememberTvDrawerMotion
 import org.viptv.app.components.rememberTvLoadingShimmer
+import org.viptv.app.components.TvStandInTile
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.requestPlacedFocus
+import org.viptv.app.components.retryState
 import org.viptv.app.features.details.TvDetailsScreen
 import org.viptv.app.features.details.TvDetailExtras
 import org.viptv.app.state.OpenFailure
@@ -107,11 +111,9 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 if (failure == null) return@LaunchedEffect
                 withFrameTimeoutOrNull(1500) { while (!failureFocus.requestPlacedFocus()) withFrameNanos { } }
             }
-            LaunchedEffect(rows.firstOrNull()?.key, error, failed) {
-                if (rows.isEmpty()) return@LaunchedEffect
-                if (navigated || failure != null) return@LaunchedEffect
+            suspend fun landOnSource() {
                 val target = rows.firstOrNull { it.source.matchesSourceKey(selectedSource) }
-                    ?: rows.firstOrNull { it.source.id !in failed } ?: rows.firstOrNull() ?: return@LaunchedEffect
+                    ?: rows.firstOrNull { it.source.id !in failed } ?: rows.firstOrNull() ?: return
                 val index = rows.indexOfFirst { it.key == target.key } + if (error != null) 1 else 0
                 val shown = listState.layoutInfo.visibleItemsInfo.any {
                     it.key == target.key && it.offset >= listState.layoutInfo.viewportStartOffset &&
@@ -126,6 +128,13 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                         withFrameNanos { }
                     }
                 }
+            }
+            LaunchedEffect(rows.firstOrNull()?.key, error, failed) {
+                if (!navigated && failure == null) landOnSource()
+            }
+            val loadFailureFocus = remember { FocusRequester() }
+            val standIn = rememberTvStandIn(retryState(error != null && visible.isEmpty(), finding && rows.isEmpty()), failure = loadFailureFocus) {
+                if (rows.isNotEmpty()) landOnSource() else if (!emptyState) filterFocus.claim()
             }
             LaunchedEffect(noSources, torrentOnly) {
                 if (!noSources && !torrentOnly) return@LaunchedEffect
@@ -184,7 +193,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                         contentPadding = PaddingValues(bottom = 56.dp * scale)) {
                         error?.let {
                             item(key = "error") {
-                                if (visible.isEmpty()) TvLoadFailure(it, retry, scale, title = "Couldn’t load sources", icon = Lucide.CloudOff)
+                                if (visible.isEmpty()) TvLoadFailure(it, retry, scale, standIn.watch(), title = "Couldn’t load sources", icon = Lucide.CloudOff, requester = loadFailureFocus)
                                 else TvFailureMessage(it, scale)
                             }
                         }
@@ -206,9 +215,11 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                                 menu = source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
                                 playing = source.matchesSourceKey(playingSource), download = row.download)
                         }
-                        if (finding) items(3) {
-                            Box(Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)
-                                .semantics { contentDescription = "Loading source" })
+                        if (finding) items(3) { index ->
+                            val row = Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)
+                            val remote = standIn.placeholder.takeIf { index == 0 }
+                            if (remote != null) TvStandInTile(remote.then(row).focusProperties { up = filterFocus }, scale, 14.dp * scale, "Loading source")
+                            else Box(row.semantics { contentDescription = "Loading source" })
                         }
                         if (!busy && !loadingMore && visible.isEmpty() && error == null && sources.isNotEmpty() && notice == null) item {
                             Text("No sources match these filters.", color = Palette.secondary, fontSize = (22 * scale).sp)

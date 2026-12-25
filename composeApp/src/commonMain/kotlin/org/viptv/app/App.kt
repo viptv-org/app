@@ -407,7 +407,7 @@ fun App(
                                 // The hero rotates while the viewer is present, so an idle window draws nothing; TV keeps its own timer.
                                 if (!television) LaunchedEffect(controller) { controller.trackViewerPresence() }
                                 val viewerPresent = controller.viewerPresent
-                                val homeContent: @Composable () -> Unit = { HomeScreen(state.home, television, controller::open, controller::refresh, desktopChrome, busy = state.busy, error = state.error,
+                                val homeContent: @Composable () -> Unit = { HomeScreen(state.home, television, controller::open, controller::retryHome, desktopChrome, busy = state.busy, error = state.error,
                                 play = controller::continueTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
                                 summaryCards = state.summaryCards, enrichSummary = controller::enrichSummary, heroRotates = viewerPresent, heroCovered = contentScreen != Screen.Home, heroShown = heroShown,
                                 seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { list ->

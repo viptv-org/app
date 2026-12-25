@@ -12,6 +12,11 @@ import org.viptv.engine.wire.LiveQuery
 internal fun ApplicationState.awaitingBrowse(): ApplicationState =
     copy(browseCards = emptyList(), browseNext = null, browseFailures = emptyList(), browsePageError = null, browseFor = null)
 
+internal fun ApplicationState.askedBrowse(page: Screen = screen): BrowseQuery =
+    browseAsked?.takeIf { it.first == page }?.second ?: browseQuery
+
+internal fun ApplicationState.askedList(page: Screen): BrowseQuery = if (browseFor == page) browseQuery else askedBrowse(page)
+
 internal fun ApplicationState.sharesControls(query: BrowseQuery): Boolean =
     browseQuery.type.equals(query.type, ignoreCase = true) && browseQuery.genre == query.genre
 
