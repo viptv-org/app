@@ -188,7 +188,7 @@ internal fun ApplicationController.showAvatarAt(id: String, style: String, choic
 internal fun profileMutationTarget(action: String) = MutationTarget(MutationKind.Profile, action)
 
 internal val ApplicationState.profileEditFailure: String?
-    get() = profileEdits.firstNotNullOfOrNull(mutations::failure)
+    get() = mutations.failure(profileMutationTarget(PROFILE_AVATAR))
 
 private val profileEdits get() = listOf(PROFILE_RENAME, PROFILE_AVATAR, PROFILE_PIN, PROFILE_DELETE).map(::profileMutationTarget)
 
@@ -197,7 +197,7 @@ internal const val PROFILE_RENAME = "Rename profile"
 internal const val PROFILE_AVATAR = "Set avatar"
 internal const val PROFILE_DELETE = "Delete profile"
 internal const val PROFILE_PIN = "Profile PIN"
-internal const val PROFILE_KIDS = "Kids profile"
+internal const val PROFILE_LIMITS = "Profile limits"
 
 fun ApplicationController.profileSettings(section: String) {
     if (mutable.value.busy || section !in listOf("Subtitles & audio", "Parental controls")) return

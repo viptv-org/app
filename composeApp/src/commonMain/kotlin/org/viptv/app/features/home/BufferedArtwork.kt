@@ -33,7 +33,7 @@ internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignm
     val status by incoming.state.collectAsState()
     LaunchedEffect(url, status) {
         val error = status as? AsyncImagePainter.State.Error
-        if (error != null && url != null) onError(url, error.result.throwable)
+        if (error != null && url != null && error.result.request.data == url) onError(url, error.result.throwable)
     }
     val ready = (status as? AsyncImagePainter.State.Success)?.takeIf { it.result.request.data == url }
     ArtworkDissolve(if (ready != null && url != null) LoadedArtwork(url, ready.painter) else null,
@@ -85,7 +85,7 @@ private fun LegacyBufferedArtwork(url: String?, modifier: Modifier, alignment: A
     LaunchedEffect(url, status) {
         if (url == null) { shown = null; outgoing = null; return@LaunchedEffect }
         val error = status as? AsyncImagePainter.State.Error
-        if (error != null) onError(url, error.result.throwable)
+        if (error != null && error.result.request.data == url) onError(url, error.result.throwable)
         val ready = status as? AsyncImagePainter.State.Success
         if (ready != null && ready.result.request.data == url && shown?.url != url) {
             outgoing = shown

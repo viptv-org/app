@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
 import org.viptv.app.components.InputAlertDialog
@@ -75,7 +76,7 @@ internal fun RenameDeviceDialog(current: String, sheet: Boolean, pending: Boolea
         AppTextField(typed, { typed = cleanDeviceName(it) }, Modifier.fillMaxWidth(), enabled = !locked, label = "Device name",
             isError = failure != null, onEscape = close)
         Text("Only shown in your account's device list.", color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp)
-        failure?.let { Text(it, color = Palette.danger, fontSize = 13.sp, lineHeight = 18.sp) }
+        FormFailure(failure, fontSize = 13.sp, lineHeight = 18.sp)
     }
     val saveLabel = @Composable {
         if (locked) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Saving…") } else Text("Save")

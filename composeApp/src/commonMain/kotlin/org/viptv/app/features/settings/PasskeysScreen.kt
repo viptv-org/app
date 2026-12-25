@@ -26,7 +26,7 @@ import com.composables.icons.lucide.KeyRound
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
-import org.viptv.app.components.Checkbox
+import org.viptv.app.components.CheckboxRow
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Switch
@@ -187,8 +187,8 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -
             title = { Text("Turn on passkey-only sign-in?") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(PasskeyCopy.turnOnBody)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(saved, { saved = it }, enabled = !busy)
+                CheckboxRow(saved, { saved = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                    boxModifier = Modifier.minimumInteractiveComponentSize()) {
                     Text("I have my recovery code saved")
                 }
                 if (makeRecoveryCode != null) TextButton({ if (model.leaveTurnOnForRecovery()) makeRecoveryCode() }, enabled = !busy,

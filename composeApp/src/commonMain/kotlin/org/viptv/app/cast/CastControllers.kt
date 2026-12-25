@@ -1,5 +1,6 @@
 package org.viptv.app.cast
 
+import org.viptv.app.components.CardPicture
 import org.viptv.app.components.ImageWithFallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -38,6 +39,7 @@ import org.viptv.app.components.CoversScreen
 import org.viptv.app.components.FittedPair
 import org.viptv.app.components.NoticeText
 import org.viptv.app.components.PairFit
+import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberTextFit
@@ -81,11 +83,12 @@ internal fun OnTvLabel(modifier: Modifier = Modifier) {
 @Composable
 internal fun CastArt(target: CastTarget, size: Dp, radius: Dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(Palette.raised), contentAlignment = Alignment.Center) {
-        val art = target.art
-        ImageWithFallback(art, null, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(if (target.live) size / 8 else 0.dp),
-            contentScale = if (target.live) ContentScale.Fit else ContentScale.Crop) {
-            Text(target.card.title.take(1).uppercase(), fontSize = (size.value / 2.4f).sp, fontWeight = FontWeight.Bold, color = Palette.secondary)
+        val initial: @Composable BoxScope.() -> Unit = {
+            Text(target.card.title.take(1).uppercase(), Modifier.align(Alignment.Center), fontSize = (size.value / 2.4f).sp,
+                fontWeight = FontWeight.Bold, color = Palette.secondary)
         }
+        if (target.live) ImageWithFallback(target.art, null, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(size / 8), fallback = initial)
+        else CardPicture(target.card, null, frame = PictureFrame.Backdrop, plate = initial)
     }
 }
 
@@ -141,9 +144,9 @@ internal fun CastExpandedController(session: CastSession, controller: CastContro
     var sheet by remember { mutableStateOf<CastSheet?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background)
         .pointerClickable(hover = null, onClick = {}).semantics { contentDescription = session.castingLine }) {
-        session.target.art?.let { art ->
-            AsyncImage(art, null, Modifier.fillMaxSize().blur(40.dp), contentScale = ContentScale.Crop, alpha = 0.4f)
-        }
+        val behind = Modifier.fillMaxSize().blur(40.dp)
+        if (session.target.live) session.target.art?.let { AsyncImage(it, null, behind, contentScale = ContentScale.Crop, alpha = 0.4f) }
+        else CardPicture(session.target.card, null, behind, PictureFrame.Backdrop, alpha = 0.4f)
         val wide = maxWidth >= 720.dp && maxWidth > maxHeight
         val artHeight = maxHeight * 0.45f
         val artWidth = (maxWidth - 48.dp).coerceAtMost(560.dp)
@@ -180,7 +183,7 @@ internal fun CastExpandedController(session: CastSession, controller: CastContro
 private fun ExpandedArt(target: CastTarget, width: Dp) {
     if (target.live) CastArt(target, 160.dp, 24.dp)
     else Box(Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Palette.raised)) {
-        target.art?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        CardPicture(target.card, null)
     }
 }
 

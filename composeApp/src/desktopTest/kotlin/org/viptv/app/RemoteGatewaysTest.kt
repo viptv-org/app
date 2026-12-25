@@ -4,9 +4,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
+import org.viptv.app.state.*
 import kotlin.test.*
 
 class RemoteGatewaysTest {
@@ -76,6 +78,40 @@ class RemoteGatewaysTest {
         assertEquals(fakeKey, registration.getValue("integration_key").jsonPrimitive.content)
         assertEquals("""{"account_id":9,"enabled":true}""", Json.parseToJsonElement(calls[6].body!!).let { it.toString() })
         assertEquals("""{"account_id":7,"enabled":false}""", Json.parseToJsonElement(calls[7].body!!).let { it.toString() })
+    }
+
+    @Test fun theAccessFormClosesOnTheAnswerAndKeepsTheReasonOfARefusal() = runBlocking {
+        var refused = true
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val store = object : RemoteSessionStore {
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+        }
+        val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine { request ->
+            when {
+                request.method == HttpMethod.Get -> respond("""{"items":[{"account_id":7,"enabled":true},{"account_id":9,"enabled":true}],"next_cursor":null}""", headers = json)
+                refused -> respond("""{"error":"Refused"}""", HttpStatusCode.UnprocessableEntity, json)
+                else -> respond("{}", headers = json)
+            }
+        }) { configureTransport() }, browserMode = false)
+        val controller = ApplicationController(this, store)
+        controller.connection = remote
+        controller.mutable.value = ApplicationState(gatewayGrants = mapOf("g1" to listOf(7L)))
+        val target = gatewayTarget("g1", gatewayGrantTarget(9))
+        suspend fun answered() = controller.state.first { !it.mutations.isPending(target) }
+        try {
+            var closed = 0
+            controller.grantGatewayAccess("g1", 9) { closed++ }
+            assertNotNull(answered().mutations.failure(target))
+            assertEquals(0, closed, "a refused form stays open")
+            assertEquals(listOf(7L), controller.state.value.gatewayGrants["g1"])
+            refused = false
+            controller.grantGatewayAccess("g1", 9) { closed++ }
+            assertNull(answered().mutations.failure(target))
+            assertEquals(1, closed)
+            assertEquals(listOf(7L, 9L), controller.state.value.gatewayGrants["g1"])
+        } finally { remote.close() }
     }
 
     @Test fun listWithoutSecretStorageReportsIt() = runBlocking {
