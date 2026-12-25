@@ -105,6 +105,18 @@ class OneProfilesLimitsTest {
         assertEquals(places, places())
     }
 
+    @Test fun longerLimitsMoveNoOtherProfile() = household(pages, LIMITS) {
+        fun others() = places().filterIndexed { index, _ -> index != 4 }
+        val places = others()
+        server.failing = { false }
+        server.limits = { parentKids(it.kids, 7, movie = "PG-13") }
+        press()
+        until("the limits") { shows("Kids profile · movies PG-13 · other titles up to age 7") }
+        frames(20)
+        capture("limits 4 longer")
+        assertEquals(places, others())
+    }
+
     @Test fun anUnreadLeavePinIsAskedForAloneAndNotGuessed() = household(pages, LEAVE_PIN) {
         capture("leave PIN 1 not read")
         assertTrue(shows("Kids profile · up to age 7") && shows("Leave PIN status unavailable"))

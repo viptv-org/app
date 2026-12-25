@@ -12,8 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.*
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.PARENT_PIN_TARGET
@@ -61,15 +63,15 @@ internal fun ParentControlsSettings(snapshot: ProfileManagement?, controls: Map<
                 val unread = (current?.policy == null || snapshot.profilePinAvailable && current.leavePin == null) &&
                     (current != null || !loading && error == null)
                 Surface(shape = MaterialTheme.shapes.medium, color = Palette.surface) {
-                    Column(Modifier.fillMaxWidth().keepsHeightOnceRead(unread).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val spare = if (compact && profile.kids && current?.policy == null) LocalTextStyle.current.lineHeight else 0.sp
+                    Column(Modifier.fillMaxWidth().keepsHeightOnceRead(unread, spare).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(profile.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            if (unread) TextButton({ ask(profile.id) }, Modifier.takesNoHeight().widthIn(min = 112.dp), enabled = !reading) {
+                            if (unread) TextButton({ ask(profile.id) }, Modifier.offset(x = 12.dp).takesNoHeight(), enabled = !reading) {
                                 FormSaveLabel(reading, LOAD_RETRY, "Loading…")
                             }
                         }
-                        Text(kidsSummary(profile, current?.policy, reading), color = Palette.secondary,
-                            minLines = if (compact && unread && current?.policy == null) 2 else 1)
+                        Text(kidsSummary(profile, current?.policy, reading), Modifier.keepsHeightOnceRead(unread), color = Palette.secondary)
                         if (snapshot.profilePinAvailable) Text(leavePinSummary(current?.leavePin, reading), color = Palette.secondary)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton({ editing = profile }, enabled = !busy && current?.policy != null) { Text("Edit restrictions") }
@@ -114,13 +116,13 @@ internal fun readsParentControls(busy: Boolean, load: () -> Unit): Boolean {
 private class KeptHeight { var width = 0; var height = 0 }
 
 @Composable
-private fun Modifier.keepsHeightOnceRead(unread: Boolean): Modifier {
+private fun Modifier.keepsHeightOnceRead(unread: Boolean, spare: TextUnit = 0.sp): Modifier {
     val kept = remember { KeptHeight() }
     return layout { measurable, constraints ->
         if (kept.width != constraints.maxWidth) { kept.width = constraints.maxWidth; kept.height = 0 }
-        val placeable = measurable.measure(constraints.copy(minHeight = constraints.constrainHeight(kept.height)))
-        if (unread) kept.height = placeable.height
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        val placeable = measurable.measure(constraints)
+        if (unread) kept.height = maxOf(kept.height, placeable.height + spare.roundToPx())
+        layout(placeable.width, constraints.constrainHeight(maxOf(placeable.height, kept.height))) { placeable.place(0, 0) }
     }
 }
 

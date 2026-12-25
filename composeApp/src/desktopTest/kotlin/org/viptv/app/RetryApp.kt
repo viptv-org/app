@@ -36,12 +36,14 @@ import org.viptv.app.connection.CalendarRelease
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
 import org.viptv.app.connection.FeatureAvailability
+import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.connection.SearchSnapshot
 import org.viptv.app.connection.SearchStreamPlan
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.ServerProfile
 import org.viptv.app.connection.appDateClock
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.connection.deviceCapability
@@ -85,6 +87,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var hold: CompletableDeferred<Unit>? = null
     var discovery = "Available"
     var household = parentFixture()
+    var limits: (ServerProfile) -> KidsPolicy = { parentKids(it.kids, it.max_age ?: 12) }
     var size = 24
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
@@ -185,7 +188,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path.startsWith("/api/meta/") -> path.removePrefix("/api/meta/").split('/').let { (type, id) -> json(Json.encodeToString(detail(type, id.substringAfter('-').toInt(), query["offset"]?.toInt() ?: 0))) }
             path == "/api/profiles/1/preferences" -> json("""{"revision":1,"preferences":{}}""")
             path == "/api/profiles" -> json(Json.encodeToString(household))
-            path.endsWith("/kids") -> json(Json.encodeToString(household.profiles.first { path == "/api/profiles/${it.id}/kids" }.let { parentKids(it.kids, it.max_age ?: 12) }))
+            path.endsWith("/kids") -> json(Json.encodeToString(household.profiles.first { path == "/api/profiles/${it.id}/kids" }.let(limits)))
             path.endsWith("/pin") -> json("""{"availability":"Available","configured":false}""")
             path == "/api/auth/admin/settings" -> json("""{"registration_enabled":true}""")
             path == "/api/account/devices" -> json(accountFixture)
