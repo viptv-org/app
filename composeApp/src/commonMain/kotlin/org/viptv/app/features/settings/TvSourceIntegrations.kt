@@ -17,7 +17,10 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvRetryAction
 import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
@@ -29,6 +32,7 @@ import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamScopes
 import org.viptv.app.state.sourceIntegrationConfigureTarget
+import org.viptv.app.state.xtreamActionTarget
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -42,6 +46,9 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
     onOpenLiveOrganize: (() -> Unit)? = null) {
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
+    val mutations = LocalPendingMutation.current
+    val rowFocus = remember { mutableMapOf<Long, FocusRequester>() }
+    var returnTo by remember { mutableStateOf<Long?>(null) }
     var editingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var deletingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     val addFocus = remember { FocusRequester() }
@@ -50,11 +57,26 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
     val reading = busy || !asked
     val open = openId?.let { id -> connections?.find { it.id == id } }
     LaunchedEffect(connections, openId) { if (openId != null && connections != null && open == null) openId = null }
+    LaunchedEffect(openId, creating, returnTo, connections, mutations) {
+        if (openId != null || creating) return@LaunchedEffect
+        val targetId = returnTo ?: return@LaunchedEffect
+        if (connections?.any { it.id == targetId } == true) {
+            repeat(3) {
+                withFrameNanos { }
+                if (runCatching { rowFocus[targetId]?.requestFocus() == true }.getOrDefault(false)) { returnTo = null; return@LaunchedEffect }
+            }
+            return@LaunchedEffect
+        }
+        val target = xtreamActionTarget(targetId)
+        if (connections == null || mutations.isPending(target) || mutations.failure(target) != null) return@LaunchedEffect
+        returnTo = null
+        repeat(3) { withFrameNanos { }; if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
+    }
     if (creating || open != null) {
         TvXtreamPage(open, creating, defaultLive == open?.id, busy, null, xtreamCanManage, manageNote.orEmpty(), scale,
             close = { creating = false; openId = null }, create = createXtream, update = updateXtream,
             replacePassword = replacePassword, sync = sync, setDefault = setDefault,
-            remove = { id -> removeXtream(id); creating = false; openId = null })
+            remove = { id -> returnTo = id; removeXtream(id); creating = false; openId = null }, check = check)
         return
     }
     val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
@@ -79,32 +101,42 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                 TvSourceListStatus(state, xtreamListCopy, connectionsError, busy, retry, scale, artwork = 30.dp, rowHeight = 110.dp,
                     requester = first, left = sidebar, retryFocused = { onRetry = it })
                 list.forEachIndexed { index, connection ->
-                    val requester = if (index == 0 && !state.retryable) first else null
+                    val own = remember(connection.id) { FocusRequester() }
+                    val requester = if (index == 0 && !state.retryable) first else own
+                    SideEffect { rowFocus[connection.id] = requester }
+                    val target = xtreamActionTarget(connection.id)
+                    val failure = mutations.failure(target)
                     var focused by remember { mutableStateOf(false) }
-                    TvAction(Modifier.fillMaxWidth().heightIn(min = 110.dp * scale), scale, requester = requester,
-                        left = sidebar, ring = false, background = Palette.surface,
-                        arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-                        enabled = !busy, keepFocus = true, onFocusedChanged = { focused = it }, activate = { openId = connection.id }) { tint ->
-                        Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
-                        Spacer(Modifier.width(20.dp * scale))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-                            TvTileLabelRow(
-                                labels = listOfNotNull(
-                                    TvTileLabel(connection.name, color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.readsInFull(focused)),
-                                    if (defaultLive == connection.id) TvTileLabel("Default live", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp) else null,
-                                    if (connection.filterAdult) TvTileLabel("XXX filtered", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp) else null,
-                                ),
-                                scale = scale,
-                                gap = 10.dp * scale,
-                            )
-                            Text(xtreamStatusLabel(connection) + " · " + xtreamScopeSummary(connection.scopes),
-                                Modifier.readsInFull(focused), color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            xtreamCountsLabel(connection.refresh.counts)?.let {
-                                Text(it, Modifier.readsInFull(focused), color = tint.copy(alpha = 0.65f), fontSize = (18 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+                        TvAction(Modifier.fillMaxWidth().heightIn(min = 110.dp * scale), scale, requester = requester,
+                            left = sidebar, ring = false, background = Palette.surface,
+                            arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
+                            enabled = !busy, keepFocus = true, onFocusedChanged = { focused = it }, activate = { returnTo = connection.id; openId = connection.id }) { tint ->
+                            Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
+                            Spacer(Modifier.width(20.dp * scale))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+                                TvTileLabelRow(
+                                    labels = listOfNotNull(
+                                        TvTileLabel(connection.name, color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.readsInFull(focused)),
+                                        if (defaultLive == connection.id) TvTileLabel("Default live", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp) else null,
+                                        if (connection.filterAdult) TvTileLabel("XXX filtered", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp) else null,
+                                    ),
+                                    scale = scale,
+                                    gap = 10.dp * scale,
+                                )
+                                Text(xtreamStatusLabel(connection) + " · " + xtreamScopeSummary(connection.scopes),
+                                    Modifier.readsInFull(focused), color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                xtreamCountsLabel(connection.refresh.counts)?.let {
+                                    Text(it, Modifier.readsInFull(focused), color = tint.copy(alpha = 0.65f), fontSize = (18 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
+                            Icon(Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
                         }
-                        Icon(Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
+                        if (failure != null) {
+                            MutationFailure(target, Modifier.padding(horizontal = 24.dp * scale), scale = scale * 1.7f, retry = false)
+                            TvRetryAction(target, scale, Modifier.fillMaxWidth().padding(horizontal = 24.dp * scale))
+                        }
                     }
                 }
                 if (xtreamCanManage) TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale)

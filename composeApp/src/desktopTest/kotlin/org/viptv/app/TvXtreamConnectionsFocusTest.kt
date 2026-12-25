@@ -89,6 +89,8 @@ class TvXtreamConnectionsFocusTest {
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Remove connection")
             press(scene, Key.DirectionDown)
+            assertFocused(scene, "Check info")
+            press(scene, Key.DirectionDown)
             assertFocused(scene, "Back")
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Back")

@@ -85,7 +85,7 @@ fun ApplicationController.replaceXtreamPassword(id: Long, password: String, onSa
     profileConfigurationChanged()
 }
 
-fun ApplicationController.checkXtreamConnection(id: Long) = mutate(MutationTarget(MutationKind.Xtream, xtreamTarget(id)),
+fun ApplicationController.checkXtreamConnection(id: Long) = mutate(xtreamActionTarget(id),
     ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
@@ -97,7 +97,7 @@ fun ApplicationController.checkXtreamConnection(id: Long) = mutate(MutationTarge
     profileConfigurationChanged()
 }
 
-fun ApplicationController.syncXtreamConnection(id: Long) = mutate(MutationTarget(MutationKind.Xtream, xtreamTarget(id)),
+fun ApplicationController.syncXtreamConnection(id: Long) = mutate(xtreamActionTarget(id),
     ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
@@ -110,7 +110,7 @@ fun ApplicationController.syncXtreamConnection(id: Long) = mutate(MutationTarget
 
 fun ApplicationController.setXtreamDefaultLive(id: Long) {
     val before = mutable.value
-    mutate(MutationTarget(MutationKind.Xtream, xtreamTarget(id)),
+    mutate(xtreamActionTarget(id),
         optimistic = { it.copy(xtreamDefaultLive = id) },
         revert = { it.copy(xtreamDefaultLive = before.xtreamDefaultLive) },
         ownsControllerJob = true) {
@@ -126,7 +126,7 @@ fun ApplicationController.setXtreamDefaultLive(id: Long) {
 
 fun ApplicationController.deleteXtreamConnection(id: Long) {
     val before = mutable.value
-    mutate(MutationTarget(MutationKind.Xtream, xtreamTarget(id)),
+    mutate(xtreamActionTarget(id),
         optimistic = { state -> state.copy(xtreamConnections = state.xtreamConnections?.filterNot { it.id == id },
             xtreamDefaultLive = state.xtreamDefaultLive.takeUnless { it == id }) },
         revert = { it.copy(xtreamConnections = before.xtreamConnections, xtreamDefaultLive = before.xtreamDefaultLive) },
@@ -143,3 +143,4 @@ fun ApplicationController.deleteXtreamConnection(id: Long) {
 }
 
 internal fun xtreamTarget(id: Long) = "Xtream connection $id"
+internal fun xtreamActionTarget(id: Long) = MutationTarget(MutationKind.Xtream, xtreamTarget(id))

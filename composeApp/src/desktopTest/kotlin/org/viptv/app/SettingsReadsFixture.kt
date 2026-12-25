@@ -24,9 +24,16 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.encodedPath
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
@@ -37,8 +44,10 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.state.SettingsPage
 import org.viptv.app.state.openSettingsSection
+import org.viptv.app.state.retryMutation
 import org.viptv.app.state.showSettingsPage
 import org.viptv.app.theme.LocalTvTextScale
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -53,6 +62,9 @@ internal class SettingsReadsServer {
     val asked = EngineRequests<String>()
     val failing = mutableSetOf<String>()
     var down = false
+    var refuseActions = false
+    var unreachableActions = false
+    var defaultCatalog = 1L
     val held = mutableMapOf<String, CompletableDeferred<Unit>>()
     var gateways = listOf("Harbor transcoder", "Lighthouse edge")
     var connections = listOf("Harbor TV", "Meadow TV")
@@ -68,6 +80,10 @@ internal class SettingsReadsServer {
         val path = request.url.encodedPath
         asked += "${request.method.value} $path"
         held[path]?.await()
+        val action = request.method != HttpMethod.Get &&
+            (path.startsWith("/api/iptv/connections/") || path == "/api/iptv/live-default")
+        if (action && unreachableActions) throw IOException("unreachable")
+        if (action && refuseActions) return@with json("""{"error":"The server refused this change."}""", HttpStatusCode.Forbidden)
         if (down || path in failing) json("""{"error":"The server did not answer."}""", HttpStatusCode.BadGateway)
         else when (path) {
             ACCOUNT -> json("""{"account":{"id":"1","username":"sam","name":"Sam","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_integrations":true,"manage_own_account":true}}""")
@@ -77,7 +93,23 @@ internal class SettingsReadsServer {
                 connections = connections + "Willow TV"
                 json(connection(connections.lastIndex, "Willow TV"))
             } else json(connections.withIndex().joinToString(",", """{"items":[""", "]}") { (index, name) -> connection(index, name) })
-            "/api/iptv/live-default" -> json("""{"catalog_id":${if (connections.isEmpty()) "null" else "1"}}""")
+            "/api/iptv/live-default" -> if (request.method == HttpMethod.Put) {
+                val wanted = (request.body as? TextContent)?.text?.takeIf { it.isNotBlank() }
+                    ?.let { runCatching { Json.parseToJsonElement(it).jsonObject["catalog_id"]?.jsonPrimitive?.intOrNull }.getOrNull() }
+                if (wanted != null) defaultCatalog = wanted.toLong()
+                json("""{"catalog_id":$defaultCatalog}""")
+            } else json("""{"catalog_id":${if (connections.isEmpty()) "null" else defaultCatalog}}""")
+            "/api/iptv/connections/1/refresh", "/api/iptv/connections/2/refresh" -> json("""{"state":"queued","error":null}""")
+            "/api/iptv/connections/1/check" -> json(connection(0, "Harbor TV"))
+            "/api/iptv/connections/2/check" -> json(connection(1, "Meadow TV"))
+            "/api/iptv/connections/1", "/api/iptv/connections/2" -> {
+                val index = path.substringAfterLast('/').toInt() - 1
+                val name = listOf("Harbor TV", "Meadow TV")[index]
+                when (request.method) {
+                    HttpMethod.Delete -> { connections = connections.filterNot { it == name }; json("""{"ok":true}""") }
+                    else -> json(connection(index, name))
+                }
+            }
             SOURCES -> json(sources.withIndex().joinToString(",", """{"revision":1,"connections":[],"schemas":[""", "]}") { (index, name) ->
                 """{"plugin_id":"source$index","name":"$name","state":"Ready","runtime_enabled":true,"connection_id":"source$index"}""" })
             "/api/profiles/1/integrations" -> json("""{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Sam","browsing_plugin":"stremio","assignments":[]},"connections":[]}""")
@@ -116,8 +148,10 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
             CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 surface.Themed {
                     val shown by controller.state.collectAsState()
-                    if (shown.screen == Screen.Settings) SettingsRoute(shown, controller, browser = surface.browser,
-                        television = surface.television, compact = surface.compact, desktop = surface.desktop)
+                    CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(shown.mutations, controller::retryMutation)) {
+                        if (shown.screen == Screen.Settings) SettingsRoute(shown, controller, browser = surface.browser,
+                            television = surface.television, compact = surface.compact, desktop = surface.desktop)
+                    }
                 }
             }
         }
