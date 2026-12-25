@@ -50,7 +50,7 @@ internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean
                 if (compact) FlowRow {
                     activity.forEachIndexed { index, part ->
                         Text(if (index < activity.lastIndex) "$part · " else part, color = Palette.tertiary, fontSize = 13.sp,
-                            lineHeight = 18.sp, fontWeight = FontWeight.Medium, softWrap = false)
+                            lineHeight = 18.sp, fontWeight = FontWeight.Medium)
                     }
                 } else Text(activity.joinToString(" · "), color = Palette.tertiary, fontSize = 13.sp, lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
