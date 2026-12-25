@@ -62,8 +62,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     nextEpisodeLoading: Boolean = false, nextEpisodePlayable: Boolean = true,
     playerNotice: AppNotice? = null,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {},
-    surface: @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, Flow<PlayerCommand>) -> Unit =
-        { input, paused, fill, modifier, observe, commands -> PlayerSurface(input, paused, fill, modifier, observe, commands) }) {
+    surface: PlaybackSurface = DevicePlaybackSurface) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput

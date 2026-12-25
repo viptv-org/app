@@ -105,7 +105,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
     externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
-    picture: PlayerPicture? = LocalPlayerSession.current?.picture) {
+    picture: PlayerPicture? = LocalPlayerSession.current?.picture,
+    surface: PlaybackSurface = DevicePlaybackSurface) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -129,7 +130,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
                 replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
                 nextEpisodePlayable = nextEpisodePlayable, playerNotice = playerNotice,
-                sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
+                sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker, surface = surface)
         }
         return
     }
