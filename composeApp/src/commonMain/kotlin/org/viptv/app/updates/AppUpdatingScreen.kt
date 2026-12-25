@@ -25,7 +25,7 @@ import org.viptv.app.components.NoticeLayer
 import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
-import org.viptv.app.components.TvFocusColumn
+import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.noticePlace
 import org.viptv.app.components.rememberNoticeSpace
@@ -139,8 +139,8 @@ private fun TvUpdating(title: String, body: String, detail: String, fraction: Fl
         // The screen itself takes focus while nothing can be chosen, so the page behind it is inert.
         LaunchedEffect(action) { if (action == null) runCatching { screen.requestFocus() } }
         UpdatingSurface(Modifier.fillMaxSize().focusRequester(screen).focusable()) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 120.dp * scale), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
+            TvScrollColumn(scale, Modifier.fillMaxSize().padding(horizontal = 120.dp * scale), Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally, margin = 54.dp * scale) {
                 BrandMark(120.dp * scale)
                 Spacer(Modifier.height(40.dp * scale))
                 Text(title, color = Palette.text, fontSize = (56 * scale).sp, lineHeight = (68 * scale).sp, fontWeight = FontWeight.Bold,
@@ -153,15 +153,13 @@ private fun TvUpdating(title: String, body: String, detail: String, fraction: Fl
                 Text(detail, color = Palette.tertiary, fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, textAlign = TextAlign.Center)
                 if (act != null && action != null) {
                     Spacer(Modifier.height(48.dp * scale))
-                    TvFocusColumn(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale, Alignment.CenterHorizontally)) {
-                            TvAction(Modifier.widthIn(min = 320.dp * scale).heightIn(min = 80.dp * scale), scale, requester = first, activate = act) {
-                                Text(action, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
-                            }
-                            dismiss?.let { leave ->
-                                TvAction(Modifier.widthIn(min = 200.dp * scale).heightIn(min = 80.dp * scale), scale, activate = leave) {
-                                    Text(secondary, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
-                                }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale, Alignment.CenterHorizontally)) {
+                        TvAction(Modifier.widthIn(min = 320.dp * scale).heightIn(min = 80.dp * scale), scale, requester = first, activate = act) {
+                            Text(action, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
+                        }
+                        dismiss?.let { leave ->
+                            TvAction(Modifier.widthIn(min = 200.dp * scale).heightIn(min = 80.dp * scale), scale, activate = leave) {
+                                Text(secondary, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
