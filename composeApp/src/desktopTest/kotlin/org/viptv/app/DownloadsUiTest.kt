@@ -571,7 +571,7 @@ class DownloadsUiTest {
         for (line in lines) {
             val found = drawn.filter { it.layoutInput.text.text == line }
             assertTrue(found.isNotEmpty(), "$where: no '$line'")
-            assertTrue(found.none { it.hasVisualOverflow || it.isLineEllipsized(it.lineCount - 1) }, "$where: '$line' is cut")
+            assertTrue(found.none { it.didOverflowHeight || it.isLineEllipsized(it.lineCount - 1) }, "$where: '$line' is cut")
         }
     }
 

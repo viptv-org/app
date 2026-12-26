@@ -9,8 +9,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import java.io.IOException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
@@ -98,11 +100,12 @@ class SavedPlaceTest {
         Silent(null),
     }
 
-    private class Server(var resume: Answer) {
+    private class Server(var resume: Answer, private val network: StateFlow<DownloadNetwork>) {
         var progress = HttpStatusCode.OK
         val writes = EngineRequests<Pair<Long, Boolean>>()
 
         suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData = with(scope) {
+            if (network.value == DownloadNetwork.None) throw IOException("no connection")
             val sent = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             val path = request.url.encodedPath
             val (body, status) = when {
@@ -127,8 +130,8 @@ class SavedPlaceTest {
     }
 
     private class Device(val clock: ControllerClock, resume: Answer, kind: DownloadNetwork, vararg records: DownloadRecord) {
-        val server = Server(resume)
         val network = MutableStateFlow(kind)
+        val server = Server(resume, network)
         val files = Files()
         val opened = EngineRequests<Long?>()
         private val client = clock.server { request -> server.answer(this, request) }
