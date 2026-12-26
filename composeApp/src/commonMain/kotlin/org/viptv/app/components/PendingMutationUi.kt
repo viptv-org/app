@@ -125,14 +125,17 @@ internal fun MutationFailure(target: MutationTarget, modifier: Modifier = Modifi
     }
 }
 
-/** Scrolls a control and why its write failed into view when the answer comes: the press can be on the last row of the screen. */
+/**
+ * Scrolls a control and why its write failed into view when the answer comes: the press can be on the last row of the screen.
+ * A title stands in several rows at once, so only the card that was [pressed] scrolls.
+ */
 @Composable
-internal fun Modifier.revealedOnFailure(target: MutationTarget): Modifier {
+internal fun Modifier.revealedOnFailure(target: MutationTarget, pressed: Boolean = true): Modifier {
     val failure = LocalPendingMutation.current.failure(target)
     val view = remember { BringIntoViewRequester() }
     var seen by remember(target) { mutableStateOf(failure) }
     LaunchedEffect(target, failure) {
-        val arrived = failure != null && failure != seen
+        val arrived = pressed && failure != null && failure != seen
         seen = failure
         if (arrived) { withFrameNanos { }; view.bringIntoView() }
     }

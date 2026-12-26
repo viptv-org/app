@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
@@ -29,7 +30,9 @@ import org.viptv.app.components.WrappingActions
 import org.viptv.app.components.pageRow
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestFocusWhenPlaced
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.connection.AddonTrackingStatus
+import org.viptv.app.state.ADDON_ORDER_TARGET
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
 import org.viptv.app.theme.Palette
@@ -55,6 +58,7 @@ internal fun AddonSettingsRow(
     profileChangesAvailable: Boolean = manageable,
     compact: Boolean = false,
     reorder: AddonRowReorder? = null,
+    moved: Boolean = false,
     tracking: AddonTrackingStatus? = null,
     onOpenDetails: (() -> Unit)? = null,
     rowFocusRequester: FocusRequester? = null,
@@ -75,7 +79,7 @@ internal fun AddonSettingsRow(
         modifier = if (highlighted) Modifier.border(2.dp, Palette.accent, shape).testTag(ADDON_TARGET_ROW_TAG) else Modifier,
     ) {
         Column(
-            Modifier.pageRow().fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.pageRow().revealedOnFailure(ADDON_ORDER_TARGET, moved).fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val body: @Composable (Modifier) -> Unit = { modifier ->
@@ -151,6 +155,7 @@ internal fun AddonSettingsRow(
             if (compact && hasActions && reorder == null) {
                 WrappingActions(Modifier.fillMaxWidth(), actions = actions)
             }
+            if (moved) MutationFailure(ADDON_ORDER_TARGET)
         }
     }
 }

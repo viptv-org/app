@@ -50,6 +50,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
     val type = LocalLiveGuideType.current
     val television = type == LiveGuideType.Tv
+    val star = remember { FocusRequester() }
     val imageWidth = livePanelArtWidth(maxWidth)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
         val tileFrame = Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))
@@ -79,7 +80,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
                         Icon(Lucide.Layers, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Sources (${channel.sourceCount})", fontSize = type.action)
                     }
                 }
-                favourite?.let { save -> Button(save, Modifier.panelAction(focus), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
+                favourite?.let { save -> Button(save, Modifier.panelAction(focus, star), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
                     if (favoritePending) MutationSpinner(16.dp, color = Palette.text)
                     else FavouriteStar(channel.favorite, 16.dp, Palette.text)
                     Spacer(Modifier.width(8.dp)); Text(if (favoritePending) "Saving…" else favouriteActionLabel(channel.favorite), fontSize = type.action)
@@ -89,7 +90,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
                     Icon(Lucide.LayoutGrid, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Full guide", fontSize = type.action)
                 }
             }
-            MutationFailure(favoriteTarget)
+            MutationFailure(favoriteTarget, control = star.takeIf { television })
         }
     }
     }
