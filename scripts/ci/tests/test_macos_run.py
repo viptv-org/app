@@ -19,14 +19,42 @@ HUMAN = ['The run was canceled by @someone.', CAPACITY]
 NOW = 1_800_000_000
 MINUTE = 60
 DAY = 24 * 60 * MINUTE
+# The simulator job's steps, as GitHub lists them for a run that went all the way.
+SIMULATOR_STEPS = [
+    ('Set up job', 'success'), ('Run actions/checkout@v7', 'success'), ('Install Java', 'success'),
+    ('Run gradle/actions/setup-gradle@v4', 'success'), ('Run actions/setup-python@v7', 'success'),
+    ('Compute the Kotlin/Native cache hash', 'success'),
+    ('Restore Kotlin/Native and its compiled dependency caches', 'success'),
+    ('Build iOS simulator app', 'success'), ("Check the built app's Info.plist", 'success'),
+    ('Save Kotlin/Native and its compiled dependency caches', 'skipped'), ('Upload simulator app', 'success'),
+    ('Run iOS simulator tests', 'success'), ('Upload iOS test results', 'success'),
+    ('Check whether the iOS shell or its capture changed', 'success'),
+    ('Launch simulator app and capture screenshots', 'success'), ('Capture the iPad screenshots', 'skipped'),
+    ('Upload simulator screenshot', 'success'), ('Post Run actions/setup-python@v7', 'success'),
+    ('Post Run gradle/actions/setup-gradle@v4', 'success'), ('Post Run actions/checkout@v7', 'success'),
+    ('Complete job', 'success'),
+]
+
+
+def simulator_steps(failed, conclusion='failure'):
+    """The job's steps when it stopped at <failed>: the later ones are skipped, as GitHub lists them."""
+    stopped = [name for name, _ in SIMULATOR_STEPS].index(failed) + 1
+    return [{'number': number, 'name': name, 'conclusion': conclusion if number == stopped else 'skipped' if number > stopped else found}
+            for number, (name, found) in enumerate(SIMULATOR_STEPS, 1)]
+
+
+SETUP_FAILED = simulator_steps('Run actions/checkout@v7')
+TESTS_FAILED = simulator_steps('Run iOS simulator tests')
+TESTS_HUNG = simulator_steps('Run iOS simulator tests', 'cancelled')
 
 
 def stamp(age):
     return datetime.fromtimestamp(NOW - age, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
-def job(job_id, name=macos.SIMULATOR_JOB, conclusion='success', notes=(), steps=0):
-    return {'id': job_id, 'name': name, 'conclusion': conclusion, 'notes': list(notes), 'steps': [{}] * steps}
+def job(job_id, name=macos.SIMULATOR_JOB, conclusion='success', notes=(), steps=0, attempt=1):
+    return {'id': job_id, 'name': name, 'conclusion': conclusion, 'run_attempt': attempt, 'notes': list(notes),
+            'steps': list(steps) if isinstance(steps, list) else [{}] * steps}
 
 
 def push(run_id, state, branch='edge', sha=None, age=60 * MINUTE, event='push'):
@@ -48,12 +76,12 @@ def app_checks(run_id, sha, wait='failure', other='success', event='push'):
             'updated_at': stamp(60 * MINUTE), 'html_url': f'https://example.test/{run_id}', 'jobs': jobs}
 
 
-def pull_request(run_id, conclusion='CANCELLED', notes=LOST, age=60 * MINUTE, steps=0, others=(), listed=True):
+def pull_request(run_id, conclusion='CANCELLED', notes=LOST, age=60 * MINUTE, steps=0, others=(), listed=True, attempt=1):
     """The checks on a pull request's head whose simulator run is run_id; others are (check id, name, conclusion)."""
     suite = {'conclusion': 'FAILURE', 'workflowRun': {'databaseId': run_id, 'url': f'https://example.test/{run_id}'}}
     simulator = {'databaseId': run_id * 10, 'name': macos.SIMULATOR_JOB, 'conclusion': conclusion,
                  'completedAt': stamp(age) if conclusion else None, 'checkSuite': suite,
-                 'jobs': [job(run_id * 10, conclusion=conclusion and conclusion.lower(), notes=notes, steps=steps)]}
+                 'jobs': [job(run_id * 10, conclusion=conclusion and conclusion.lower(), notes=notes, steps=steps, attempt=attempt)]}
     checks = [{'databaseId': check_id, 'name': name, 'conclusion': found, 'completedAt': None, 'checkSuite': suite} for check_id, name, found in others]
     return checks + ([simulator] if listed else [])
 
@@ -159,6 +187,35 @@ class SweepPullRequestTest(unittest.TestCase):
             with self.subTest(conclusion=conclusion, notes=notes):
                 self.assertEqual([], sweep(pulls=[pull_request(7, conclusion, notes, steps=steps)]))
         self.assertEqual([], sweep(pulls=[pull_request(7, listed=False, others=[(1, 'desktop test shard 0', 'SUCCESS')])]))
+
+    def test_a_job_that_failed_before_its_build_step_is_requeued_within_two_attempts(self):
+        for attempt in (1, 2):
+            with self.subTest(attempt):
+                self.assertEqual([(7, 70)], sweep(pulls=[pull_request(7, 'FAILURE', (), steps=SETUP_FAILED, attempt=attempt)]))
+        self.assertGreater(len(SETUP_FAILED), 1)
+        self.assertEqual('skipped', next(step['conclusion'] for step in SETUP_FAILED if step['name'] == macos.BUILD_STEP))
+
+    def test_a_setup_failure_on_a_third_attempt_is_left_alone(self):
+        self.assertEqual([], sweep(pulls=[pull_request(7, 'FAILURE', (), steps=SETUP_FAILED, attempt=3)]))
+
+    def test_a_failure_or_timeout_at_or_after_the_build_step_is_left_alone(self):
+        for conclusion, steps in (('FAILURE', TESTS_FAILED), ('TIMED_OUT', TESTS_HUNG),
+                                  ('FAILURE', simulator_steps('Build iOS simulator app')),
+                                  ('FAILURE', [{'number': 1, 'name': 'Set up job', 'conclusion': 'success'},
+                                               {'number': 2, 'name': 'Check out the sources', 'conclusion': 'failure'}]),
+                                  ('FAILURE', [])):
+            with self.subTest(conclusion=conclusion, steps=steps):
+                self.assertEqual([], sweep(pulls=[pull_request(7, conclusion, (), steps=steps)]))
+
+    def test_a_setup_failure_waits_for_another_failed_check_and_for_an_edge_run_without_a_runner(self):
+        self.assertEqual([], sweep(pulls=[pull_request(7, 'FAILURE', (), steps=SETUP_FAILED,
+                                                       others=[(1, 'desktop test shard 0', 'FAILURE')])]))
+        self.assertEqual([], sweep(simulator=[push(9, 'queued')],
+                                   pulls=[pull_request(7, 'FAILURE', (), steps=SETUP_FAILED, age=0)]))
+
+    def test_the_simulator_workflow_still_has_the_build_step(self):
+        workflow = (ROOT / '.github/workflows/ios-simulator.yml').read_text()
+        self.assertIn(f'- name: {macos.BUILD_STEP}', workflow)
 
     def test_a_pull_request_with_another_failed_check_does_not_take_a_macos_runner(self):
         for failed in ('FAILURE', 'TIMED_OUT'):
