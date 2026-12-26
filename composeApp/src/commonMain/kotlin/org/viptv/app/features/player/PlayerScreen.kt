@@ -303,7 +303,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     LaunchedEffect(stopped) {
         if (stopped) {
             showTracks = false; locked = false; sync = null; menuOpen = false; episodesOpen = false; restorePanel = null
-            upNext.close()
+            upNext.stop()
         }
     }
     LaunchedEffect(paused) { if (paused) visible = true }

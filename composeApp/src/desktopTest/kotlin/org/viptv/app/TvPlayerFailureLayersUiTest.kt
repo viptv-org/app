@@ -163,12 +163,12 @@ class TvPlayerFailureLayersUiTest {
                 }
             }
             try {
-                frames(scene, 20)
-                click(scene, "Episodes")
-                frames(scene, 40)
+                var frame = frames(scene, 20)
+                frame = click(scene, "Episodes", frame)
+                frame = frames(scene, 40, frame)
                 assertTrue(nodes(scene).any { label(it) == "Close episodes" }, "$name: the picker is open: ${labels(scene)}")
                 failure.value = PlaybackFailure.DownloadFailed
-                frames(scene, 20)
+                frame = frames(scene, 20, frame)
                 assertFalse(nodes(scene).any { label(it) == "Close episodes" }, "$name: the failure page replaces the episode picker")
             } finally { scene.close() }
         }
@@ -365,8 +365,9 @@ class TvPlayerFailureLayersUiTest {
         it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate
     }
 
-    private fun frames(scene: ImageComposeScene, count: Int) {
-        repeat(count) { scene.renderFrame(it * FRAME_NANOS) }
+    private fun frames(scene: ImageComposeScene, count: Int, from: Int = 0): Int {
+        repeat(count) { scene.renderFrame((from + it) * FRAME_NANOS) }
+        return from + count
     }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
@@ -386,11 +387,10 @@ class TvPlayerFailureLayersUiTest {
     private fun hasTestTag(scene: ImageComposeScene, tag: String): Boolean =
         nodes(scene).any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
-    private fun click(scene: ImageComposeScene, label: String) {
-        val node = assertNotNull(nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) },
-            "no clickable \"$label\": ${labels(scene)}")
-        node.config[SemanticsActions.OnClick].action!!.invoke()
-    }
+    private fun click(scene: ImageComposeScene, name: String, from: Int): Int =
+        scene.clickWhenReady(what = "a clickable \"$name\"", from = from.toLong()) {
+            nodes(scene).firstOrNull { text(it) == name && it.config.contains(SemanticsActions.OnClick) }
+        }.toInt()
 
     private companion object {
         const val PROFILE = "12"

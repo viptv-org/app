@@ -17,6 +17,8 @@ import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.features.player.TvPlayerScreen
+import org.viptv.app.features.player.TvSkipKind
+import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
@@ -82,6 +84,19 @@ class PlayerFailureClosesPanelsUiTest {
         }
     }
 
+    @Test fun theNextEpisodeCardStillComesUpAtTheCreditsAfterATryAgain() {
+        for (layout in Layout.entries) {
+            Case(layout, Panel.Tracks).use { case ->
+                case.fail()
+                assertTrue(headline in case.labels(), "${layout.label}: the failure page is drawn: ${case.labels()}")
+                case.click("Try again")
+                assertNull(case.failure.value, "${layout.label}: Try again clears the failure")
+                case.progress(CREDITS_START + 10_000)
+                assertTrue(case.nextCardShown(), "${layout.label}: the next-episode card comes up at the credits: ${case.labels()}")
+            }
+        }
+    }
+
     private inner class Case(private val layout: Layout, private val panel: Panel) : AutoCloseable {
         val failure = mutableStateOf<PlaybackFailure?>(null)
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
@@ -93,7 +108,8 @@ class PlayerFailureClosesPanelsUiTest {
         private val scene: ImageComposeScene
 
         init {
-            val extras = TvPlaybackExtras(episodes = listOf(current, next), nextEpisode = next, fallbackLabel = "Harbor 720p")
+            val extras = TvPlaybackExtras(episodes = listOf(current, next), nextEpisode = next, fallbackLabel = "Harbor 720p",
+                skips = listOf(TvSkipRange(CREDITS_START, CREDITS_START + 60_000, TvSkipKind.Credits)))
             val tryAgain: () -> Unit = { tryAgains++; failure.value = null }
             val close: () -> Unit = { closes++ }
             val backChanged: ((() -> Unit)?) -> Unit = { back = it }
@@ -140,15 +156,23 @@ class PlayerFailureClosesPanelsUiTest {
             frames(30)
         }
 
+        fun progress(position: Long) {
+            assertTrue(facts.tryEmit(PlayerFact.Progress(position, LENGTH)), "the progress fact")
+            frames(40)
+        }
+
+        fun nextCardShown(): Boolean = if (layout.television) "Play next episode" in labels() else "Up next" in labels()
+
         fun back() {
             assertNotNull(back, "the player registers a Back handler").invoke()
             frames(20)
         }
 
         fun click(name: String) {
-            await("a clickable \"$name\"") { nodes().any { it.config.contains(SemanticsActions.OnClick) && label(it) == name } }
-            val node = nodes().first { it.config.contains(SemanticsActions.OnClick) && label(it) == name }
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "${layout.label}: press $name")
+            val frame = scene.clickWhenReady(what = "${layout.label}: a clickable \"$name\"", from = time / FRAME_NANOS) {
+                nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && label(it) == name }
+            }
+            time = frame * FRAME_NANOS
             frames(20)
         }
 
@@ -182,5 +206,6 @@ class PlayerFailureClosesPanelsUiTest {
 
     private companion object {
         const val LENGTH = 1_800_000L
+        const val CREDITS_START = 1_500_000L
     }
 }

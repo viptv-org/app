@@ -103,7 +103,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         showEpisodes = false
         sync = null
         scrub = null
-        upNext.close()
+        upNext.stop()
         autoSkip.notice = null
     }
     fun keepWatching() { upNext.dismiss(); visible = false }
