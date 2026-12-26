@@ -43,7 +43,6 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
     subtitleError: SubtitleSelection? = null, pendingAudio: Int? = null, audioError: Int? = null, subtitleSync: SubtitleSyncSession? = null,
     offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, discovery: ProviderSubtitleDiscovery = ProviderSubtitleDiscovery.Ready,
     retryDiscovery: () -> Unit = {}, restoreSync: SyncKind? = null, restoreSettings: Boolean = false, presses: TrackPanelPresses = remember { TrackPanelPresses() }) {
-    val select = { choice: PlayerCommand.SelectTrack -> presses.pressed(choice); send(choice) }
     val timing = subtitleSync?.ui?.collectAsState()?.value
     val support = offsets?.supported?.collectAsState()?.value
     val audioTiming = offsets?.audioUi?.collectAsState()?.value
@@ -98,10 +97,11 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                 TvTrackColumn("Audio", Modifier.weight(1f), scale) {
                     if (tracks.audio.size <= 1) item { TvTrackHeading("Default audio", scale) }
                     else items(tracks.audio, key = { it.id }) { track ->
-                        val unsaved = presses.unsaved(PlaybackTrackKind.Audio, listOf(track.id))
+                        val unsaved = presses.unsavedAudio(track.id)
                         TvTrackRow(track.name ?: track.label, track.selected, scale, null, secondary = track.detail, modifier = unsaved.reveal,
                             pending = pendingAudio == track.id, error = if (audioError == track.id) audioTrackErrorCopy else unsaved.reason) {
-                            select(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id))
+                            presses.audio = track.id
+                            send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id))
                         }
                     }
                 }
@@ -120,12 +120,12 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                 }
                 TvTrackColumn("Subtitles", Modifier.weight(1f), scale, rememberPageListState((selectedIndex - 2).coerceAtLeast(0))) {
                     item(key = "off") { TvSubtitleChoice(null, "Off", null, tracks.subtitles.none { it.selected }, scale,
-                        initial.takeIf { selected == null }, pendingSubtitle, subtitleError, presses, select) }
+                        initial.takeIf { selected == null }, pendingSubtitle, subtitleError, send) }
                     item(key = "embedded") { TvTrackHeading("Embedded tracks", scale) }
                     if (embedded.isEmpty()) item(key = "no-embedded") { TvTrackHeading("No embedded subtitle tracks", scale) }
                     items(embedded, key = { it.id }) { track ->
                         TvSubtitleChoice(track.id, track.embeddedSubtitleTitle(), track.embeddedSubtitleDetail(), track.selected, scale,
-                            initial.takeIf { selected?.id == track.id }, pendingSubtitle, subtitleError, presses, select)
+                            initial.takeIf { selected?.id == track.id }, pendingSubtitle, subtitleError, send)
                     }
                     item(key = "providers") { TvTrackHeading("Provider subtitles", scale) }
                     if (providers.isEmpty() || discovery != ProviderSubtitleDiscovery.Ready) item(key = "discovery") {
@@ -139,10 +139,9 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                     providers.forEach { group ->
                         val releases = group.releases
                         if (releases.size > 1) item(key = group.language) {
-                            val unsaved = presses.unsaved(PlaybackTrackKind.Subtitle, releases.map { it.track.id }.takeIf { expanded != group.language }.orEmpty())
                             TvTrackRow(group.language, false, scale,
                                 providerFocus.takeIf { usedLanguage == group.language }, secondary = "${releases.size} releases",
-                                modifier = unsaved.reveal, error = unsaved.reason, expanded = expanded == group.language) {
+                                expanded = expanded == group.language) {
                                 usedLanguage = group.language
                                 expanded = group.language.takeUnless { it == expanded }
                             }
@@ -155,7 +154,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                                 else -> null
                             }
                             TvSubtitleChoice(release.track.id, release.title, release.detail, release.track.selected, scale, request,
-                                pendingSubtitle, subtitleError, presses, select)
+                                pendingSubtitle, subtitleError, send)
                         }
                     }
                 }
@@ -231,12 +230,11 @@ internal fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, list
 
 @Composable
 private fun TvSubtitleChoice(id: Int?, title: String, secondary: String?, selected: Boolean, scale: Float, requester: FocusRequester?,
-    pending: SubtitleSelection?, error: SubtitleSelection?, presses: TrackPanelPresses, select: (PlayerCommand.SelectTrack) -> Unit) {
+    pending: SubtitleSelection?, error: SubtitleSelection?, send: (PlayerCommand) -> Unit) {
     val choice = SubtitleSelection.of(id)
-    val unsaved = presses.unsaved(PlaybackTrackKind.Subtitle, listOf(id))
-    TvTrackRow(title, selected, scale, requester, pending = pending == choice, modifier = unsaved.reveal,
-        error = if (error == choice) subtitleTrackErrorCopy else unsaved.reason, selectionState = selected, secondary = secondary) {
-        select(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id))
+    TvTrackRow(title, selected, scale, requester, pending = pending == choice,
+        error = subtitleTrackErrorCopy.takeIf { error == choice }, selectionState = selected, secondary = secondary) {
+        send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id))
     }
 }
 

@@ -7,14 +7,13 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.viptv.app.features.player.PlayerNoticeTag
 import org.viptv.app.guardrails.TestTimeout
-import org.viptv.app.player.PlaybackTrackKind
+import org.viptv.app.state.AUDIO_LANGUAGE_TARGET
 import org.viptv.app.state.FailureKind
 import org.viptv.app.state.NoticeAction
 import org.viptv.app.state.SETTINGS_CHANGED
 import org.viptv.app.state.preferenceTarget
-import org.viptv.app.state.rememberTrackChoice
+import org.viptv.app.state.rememberAudioLanguage
 import org.viptv.app.state.savePlaybackPreferences
-import org.viptv.app.state.trackChoiceTarget
 import org.viptv.app.state.PLAYER_SETTINGS_TARGET
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,7 +30,7 @@ internal class PlayerChoiceNotSavedTest {
     @get:Rule val images = DeterministicImageLoaderRule()
 
     private val layouts = settingsLayouts
-    private val audio = trackChoiceTarget(PlaybackTrackKind.Audio)
+    private val audio = preferenceTarget(AUDIO_LANGUAGE_TARGET)
     private val setting = preferenceTarget(PLAYER_SETTINGS_TARGET)
     private val lists = listOf("every setting", "Size", "Background")
 
@@ -70,7 +69,7 @@ internal class PlayerChoiceNotSavedTest {
 
     @Test fun aChoiceThatFailsAfterThePlayerClosedIsToldOnThePageWithRetry() = app(player = false) {
         server.unreachable = { it.startsWith("PUT $PREFERENCES") }
-        controller.rememberTrackChoice(PlaybackTrackKind.Audio, "es")
+        controller.rememberAudioLanguage("es")
         until("the reason") { says(WHAT) }
         assertEquals(NoticeAction.Retry, state.notice?.action)
         server.unreachable = { false }
@@ -82,12 +81,12 @@ internal class PlayerChoiceNotSavedTest {
 
     @Test fun theReasonLeavesWithTheNextChoiceEvenWhenThatIsAlreadySaved() = app {
         server.refusing = { it.startsWith("PUT $PREFERENCES") }
-        controller.rememberTrackChoice(PlaybackTrackKind.Audio, "es")
+        controller.rememberAudioLanguage("es")
         controller.savePlaybackPreferences(state.preferences!!.preferences.copy(subtitle_font_scale = 1.5))
         clock.settle()
         assertEquals(FailureKind.Refused, state.mutations.failed(audio)?.kind)
         val saved = state.preferences!!.preferences
-        controller.rememberTrackChoice(PlaybackTrackKind.Audio, saved.preferred_audio_language)
+        controller.rememberAudioLanguage(saved.preferred_audio_language)
         assertNull(state.mutations.failed(audio), "the row of the saved language would say it was not saved")
         assertNotNull(state.mutations.failed(setting))
         controller.savePlaybackPreferences(saved)

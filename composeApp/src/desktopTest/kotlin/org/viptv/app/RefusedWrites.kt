@@ -26,10 +26,10 @@ import org.viptv.app.features.continuewatching.REMOVE_CONTINUE_LABEL
 import org.viptv.app.features.library.REMOVE_LIBRARY_LABEL
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.WATCH_ACTIVITY_CHECKBOX_LABEL
-import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.state.ADDON_INSTALL_TARGET
 import org.viptv.app.state.ADDON_ORDER_TARGET
 import org.viptv.app.state.ALLOW_NEW_ACCOUNTS_TARGET
+import org.viptv.app.state.AUDIO_LANGUAGE_TARGET
 import org.viptv.app.state.GATEWAY_CHECK_ACTION
 import org.viptv.app.state.GATEWAY_DELETE_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
@@ -58,7 +58,6 @@ import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.state.refresh
 import org.viptv.app.state.saveTarget
 import org.viptv.app.state.sourceIntegrationTarget
-import org.viptv.app.state.trackChoiceTarget
 import org.viptv.app.state.undoTarget
 import org.viptv.app.state.watchedTarget
 import org.viptv.engine.wire.QueueVisibilityReceipt
@@ -335,9 +334,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         answers = mapOf(CORRECTION to """{"watched":true}"""), onTv = Retries.InItsMenu, menu = { openTitleMenu(FIRST_CARD) }, menuSpot = MARK_WATCHED_LABEL,
         asTheServerHasIt = { state.home!!.rows.none { row -> row.cards.any { it.isFinished() } } },
         open = { list(Screen.Home) }) { openTitleMenu(FIRST_CARD); tap(MARK_WATCHED_LABEL) },
-    playerWrite("An audio language in the player", "rememberTrackChoice", "Spanish", trackChoiceTarget(PlaybackTrackKind.Audio)) { tap("Spanish") },
-    playerWrite("A subtitle language in the player", "rememberTrackChoice", "German", trackChoiceTarget(PlaybackTrackKind.Subtitle)) { tap("German") },
-    playerWrite("Subtitles off in the player", "rememberTrackChoice", "Off", trackChoiceTarget(PlaybackTrackKind.Subtitle)) { tap("Off") },
+    playerWrite("An audio language in the player", "rememberAudioLanguage", "Spanish", preferenceTarget(AUDIO_LANGUAGE_TARGET)) { tap("Spanish") },
     playerWrite("A subtitle setting in the player", "savePlaybackPreferences", "Large", preferenceTarget(PLAYER_SETTINGS_TARGET),
         onTv = Retries.OnItsOwn, open = { if (surface.television) { tap("Size"); until("the sizes") { control("Large") != null } } }) { tap("Large") },
 )

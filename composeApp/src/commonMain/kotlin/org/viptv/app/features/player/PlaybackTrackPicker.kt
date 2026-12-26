@@ -63,7 +63,7 @@ import org.viptv.app.player.*
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun PlaybackTrackPicker(tracks: PlaybackTracks, choose: (PlayerCommand.SelectTrack) -> Unit,
+internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.SelectTrack) -> Unit,
     close: () -> Unit, phone: Boolean,
     preferences: ProfilePreferences, onPreferences: (ProfilePreferences) -> Unit, shownBox: String, insets: WindowInsets, bottomInset: Dp = 76.dp, openSettings: (() -> Unit)? = null,
     pendingSubtitle: SubtitleSelection? = null, subtitleError: SubtitleSelection? = null, retrySubtitle: () -> Unit = {},
@@ -71,7 +71,6 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, choose: (PlayerCommand.
     offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, onExternalScreen: Boolean = false,
     discovery: ProviderSubtitleDiscovery = ProviderSubtitleDiscovery.Ready, retryDiscovery: () -> Unit = {},
     restoreSync: SyncKind? = null, restoreSettings: Boolean = false, presses: TrackPanelPresses = remember { TrackPanelPresses() }) {
-    val select = { choice: PlayerCommand.SelectTrack -> presses.pressed(choice); choose(choice) }
     val support = offsets?.supported?.collectAsState()?.value
     val audioTiming = offsets?.audioUi?.collectAsState()?.value
     val mutations = LocalPendingMutation.current
@@ -131,7 +130,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, choose: (PlayerCommand.
                     AudioColumn(tracks.audio, select, presses, Modifier.fillMaxWidth(), pendingAudio, audioError, retryAudio, rowHeight, stacked)
                 }
                 val subtitles: @Composable () -> Unit = {
-                    SubtitlesColumn(tracks.subtitles, groups, select, presses, Modifier.fillMaxWidth(), pendingSubtitle, subtitleError, retrySubtitle,
+                    SubtitlesColumn(tracks.subtitles, groups, select, Modifier.fillMaxWidth(), pendingSubtitle, subtitleError, retrySubtitle,
                         onExternalScreen, expanded, { expanded = it }, initial, groupFocus, rowHeight, discovery, retryDiscovery, stacked)
                 }
                 val appearance: @Composable () -> Unit = {
@@ -264,10 +263,11 @@ private fun AudioColumn(tracks: List<PlaybackTrack>, select: (PlayerCommand.Sele
         if (tracks.size <= 1) Text("Default audio", fontSize = 14.sp, lineHeight = 20.sp, color = Palette.secondary)
         else tracks.forEach { track ->
             key(track.id) {
-                val unsaved = presses.unsaved(PlaybackTrackKind.Audio, listOf(track.id))
+                val unsaved = presses.unsavedAudio(track.id)
                 PlaybackTrackRow(track.name ?: track.label, track.detail, track.selected, unsaved.reveal, pending = pending == track.id,
                     error = if (failure == track.id) audioTrackErrorCopy else unsaved.reason, retry = if (failure == track.id) retry else unsaved.retry,
                     minimumHeight = rowHeight) {
+                    presses.audio = track.id
                     select(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id))
                 }
             }
@@ -277,7 +277,7 @@ private fun AudioColumn(tracks: List<PlaybackTrack>, select: (PlayerCommand.Sele
 
 @Composable
 private fun SubtitlesColumn(tracks: List<PlaybackTrack>, groups: List<ProviderSubtitleGroup>, select: (PlayerCommand.SelectTrack) -> Unit,
-    presses: TrackPanelPresses, modifier: Modifier, pending: SubtitleSelection?, failure: SubtitleSelection?, retry: () -> Unit, external: Boolean,
+    modifier: Modifier, pending: SubtitleSelection?, failure: SubtitleSelection?, retry: () -> Unit, external: Boolean,
     expanded: String?, expand: (String?) -> Unit, initial: FocusRequester, groupFocus: FocusRequester, rowHeight: Dp,
     discovery: ProviderSubtitleDiscovery, retryDiscovery: () -> Unit, showHeading: Boolean) {
     val selectedTrack = tracks.firstOrNull { it.selected }
@@ -286,10 +286,8 @@ private fun SubtitlesColumn(tracks: List<PlaybackTrack>, groups: List<ProviderSu
     val defaultModifier = Modifier.focusRequester(initial)
     @Composable fun Track(id: Int?, title: String, detail: String?, enabled: Boolean, focus: Modifier) {
         val choice = SubtitleSelection.of(id)
-        val unsaved = presses.unsaved(PlaybackTrackKind.Subtitle, listOf(id))
-        PlaybackTrackRow(title, detail, selectedTrack?.id == id, focus.then(unsaved.reveal), pending = pending == choice,
-            error = if (failure == choice) subtitleTrackErrorCopy else unsaved.reason, retry = if (failure == choice) retry else unsaved.retry,
-            enabled = enabled, minimumHeight = rowHeight) {
+        PlaybackTrackRow(title, detail, selectedTrack?.id == id, focus, pending = pending == choice,
+            error = subtitleTrackErrorCopy.takeIf { failure == choice }, retry = retry, enabled = enabled, minimumHeight = rowHeight) {
             select(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id))
         }
     }
@@ -307,10 +305,9 @@ private fun SubtitlesColumn(tracks: List<PlaybackTrack>, groups: List<ProviderSu
         groups.forEach { group -> key(group.language) {
             val releases = group.releases
             if (releases.size > 1) {
-                val unsaved = presses.unsaved(PlaybackTrackKind.Subtitle, releases.map { it.track.id }.takeIf { expanded != group.language }.orEmpty())
                 PlaybackTrackRow(group.language, "${releases.size} releases", selected = false,
-                    (if (lastGroup.value == group.language) Modifier.focusRequester(groupFocus) else Modifier).then(unsaved.reveal),
-                    error = unsaved.reason, retry = unsaved.retry, action = true, minimumHeight = rowHeight, expanded = expanded == group.language) {
+                    if (lastGroup.value == group.language) Modifier.focusRequester(groupFocus) else Modifier,
+                    action = true, minimumHeight = rowHeight, expanded = expanded == group.language) {
                     lastGroup.value = group.language
                     expand(group.language.takeUnless { it == expanded })
                 }
