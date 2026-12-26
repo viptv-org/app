@@ -24,6 +24,8 @@ import org.viptv.app.components.Checkbox
 import org.viptv.app.components.FilterChip
 import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.LocalUnreadAccess
+import org.viptv.app.components.UnreadPartLine
 import org.viptv.app.components.rememberFormSave
 import org.viptv.app.state.sourceIntegrationConfigureTarget
 import org.viptv.app.state.xtreamFormTarget
@@ -153,7 +155,9 @@ private fun XtreamAccountsSection(connections: List<XtreamConnection>?, error: S
             Icon(Lucide.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text("Add Xtream account", fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        if (error == null) settingsGateMessage(canManage, manageNote, null)?.let { Text(it.text, fontSize = 13.sp, color = Palette.secondary) }
+        val unread = LocalUnreadAccess.current.sources
+        if (unread != null) UnreadPartLine(unread)
+        else if (error == null) settingsGateMessage(canManage, manageNote, null)?.let { Text(it.text, fontSize = 13.sp, color = Palette.secondary) }
         if (canManage && onOpenLiveOrganize != null) TextButton({ onOpenLiveOrganize() }, enabled = !busy) {
             Icon(Lucide.List, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Organize live channels")
         }

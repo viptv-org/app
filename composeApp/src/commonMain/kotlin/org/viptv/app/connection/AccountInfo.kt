@@ -13,6 +13,6 @@ internal suspend fun RemoteConnection.accountIdentity(): AccountIdentity {
         ?: (account as? JsonObject)?.get("role")?.jsonPrimitive?.contentOrNull ?: "member"
     if (accessEpoch == accountAccessEpoch) recordAccountAccess((capabilities?.get("manage_account") as? JsonPrimitive)?.booleanOrNull, role,
         (capabilities?.get("manage_integrations") as? JsonPrimitive)?.booleanOrNull,
-        manageOwnAccount = (capabilities?.get("manage_own_account") as? JsonPrimitive)?.booleanOrNull)
+        (capabilities?.get("manage_own_account") as? JsonPrimitive)?.booleanOrNull)
     return identity.copy(security = accountSecurity(value["security"]))
 }

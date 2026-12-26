@@ -149,23 +149,25 @@ class AccountCapabilityTest {
         }
     }
 
+    private suspend fun RemoteConnection.readAccess(): AccountAccess { accountIdentity(); return accountAccess!! }
+
     @Test fun ownIntegrationAuthorityIsExplicitAndDoesNotGrantGlobalAdministration(): Unit = runBlocking {
         Server("""{"manage_account":false,"manage_integrations":true}""", "member", "member", browser = false).use { server ->
-            val access = server.remote.accountAccess()
+            val access = server.remote.readAccess()
             assertTrue(access.managesSources)
             assertFalse(access.manageAccount)
         }
         Server("""{"manage_account":true,"manage_integrations":false}""", "owner", "owner", browser = false).use { server ->
-            assertFalse(server.remote.accountAccess().managesSources)
+            assertFalse(server.remote.readAccess().managesSources)
         }
         Server("""{"manage_account":true}""", "owner", "owner", browser = false).use { server ->
-            assertTrue(server.remote.accountAccess().managesSources)
+            assertTrue(server.remote.readAccess().managesSources)
         }
         Server("""{"manage_account":true}""", "member", "member", browser = false).use { server ->
-            assertFalse(server.remote.accountAccess().managesSources)
+            assertFalse(server.remote.readAccess().managesSources)
         }
         Server("""{"manage_account":true,"manage_integrations":true}""", "owner", "device", browser = false).use { server ->
-            assertTrue(server.remote.accountAccess().managesSources, "a paired session follows the server's flag")
+            assertTrue(server.remote.readAccess().managesSources, "a paired session follows the server's flag")
         }
     }
 

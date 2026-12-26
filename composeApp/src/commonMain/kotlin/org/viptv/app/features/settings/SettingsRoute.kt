@@ -12,7 +12,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.getsFocusBack
+import org.viptv.app.components.rememberUnreadAccess
 import org.viptv.app.state.*
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.addonLogo
@@ -82,7 +84,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val ownGate = state.ownAccountGate
     val ownLockedNote = parentLockedNote.takeIf { ownGate == OwnAccountGate.ParentLocked }
     val xtreamCanManage = integrationWrites
-    val xtreamManageNote = xtreamReadOnly
+    val unread = rememberUnreadAccess(state, controller)
+    val xtreamManageNote = unread.sources?.note ?: xtreamReadOnly
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
     if (organizeOpen && !state.localMode) {
         if (television) TvLiveOrganizeScreen(
@@ -95,7 +98,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
             onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
             onStartHealthCheck = { controller.startLiveHealthCheck() },
-            onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
+            onRefreshHealthCheck = controller::askForLiveHealth,
             onRunEpgHeal = controller::runLiveEpgHeal,
             onCancelHealthCheck = controller::cancelLiveHealthCheck,
         ) else LiveOrganizeScreen(
@@ -111,7 +114,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             onCreateCustomCategory = { name, saved -> controller.createLiveCustomCategory(name, onSaved = saved) },
             onDeleteCustomCategory = controller::deleteLiveCustomCategory,
             onStartHealthCheck = { controller.startLiveHealthCheck() },
-            onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
+            onRefreshHealthCheck = controller::askForLiveHealth,
             onRunEpgHeal = controller::runLiveEpgHeal,
             onPinEpg = controller::pinLiveEpg,
             onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },
@@ -120,7 +123,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         return
     }
     ReadMissingSettings(state, controller, pageReadsAddons = browser && !television)
-    CompositionLocalProvider(LocalAddonLogos provides logos) {
+    CompositionLocalProvider(LocalAddonLogos provides logos, LocalUnreadAccess provides unread) {
     val escapeReturns = returnsToPlayer && (desktop || browser) && !television
     val keyboard = remember { FocusRequester() }
     var pageFocused by remember { mutableStateOf(false) }

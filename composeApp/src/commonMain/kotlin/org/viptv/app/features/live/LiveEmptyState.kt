@@ -25,7 +25,11 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.ServerMessages
+import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvUnreadPart
+import org.viptv.app.components.UnreadPart
+import org.viptv.app.components.UnreadPartLine
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import org.viptv.app.components.pageBottomClearance
@@ -36,6 +40,7 @@ import org.viptv.app.components.PageState
 import org.viptv.app.components.PageStateAction
 import org.viptv.app.components.pageStateLayout
 import org.viptv.app.components.ScrollAwayHeader
+import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.connection.AccountAccess
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Availability
@@ -141,7 +146,7 @@ private val LivePhoneArtToCopy = 20.dp
 
 @Composable
 internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local: Boolean, returnFocus: Boolean,
-    setUp: () -> Unit, addons: () -> Unit, requestAccess: () -> Unit, focusTaken: () -> Unit) {
+    setUp: () -> Unit, addons: () -> Unit, requestAccess: () -> Unit, focusTaken: () -> Unit, unread: UnreadPart? = null) {
     LaunchedEffect(Unit) { requestAccess() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = if (television) maxWidth / 1920.dp else 1f
@@ -159,6 +164,7 @@ internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local
             if (television && actions && (returnFocus || !hadActions.value)) { withFrameNanos { }; runCatching { primary.requestFocus() }; focusTaken() }
             hadActions.value = actions
         }
+        val nav = LocalTvTabFocus.current?.tab
         val metrics = if (television) LiveEmptyMetrics.television(scale) else LiveEmptyMetrics.wide(compact)
         val full = if (compact) Modifier.fillMaxWidth() else Modifier
         val gutter = pageGutter(television = false, tablet = false, browser = false, maxWidth = maxWidth)
@@ -171,6 +177,9 @@ internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local
             Spacer(Modifier.height(metrics.headlineToBody))
             Text(LiveNoSourceBody, color = Palette.body, fontSize = metrics.body, lineHeight = metrics.bodyLine, maxLines = metrics.bodyLines)
             Spacer(Modifier.height(metrics.bodyToActions))
+            if (television) Box(if (unread == null) Modifier else Modifier.heightIn(min = metrics.actionBlock)) {
+                TvUnreadPart(unread, scale) { if (!actions) nav?.requestPlacedFocus() }
+            }
             when {
                 actions -> {
                     LiveEmptyPrimary(television, scale, metrics, primary, setUp, full)
@@ -179,7 +188,8 @@ internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local
                 }
                 who != null -> Text(who, Modifier.heightIn(min = metrics.actionBlock), color = Palette.secondary,
                     fontSize = metrics.body, lineHeight = metrics.bodyLine)
-                else -> Spacer(Modifier.height(metrics.actionBlock))
+                unread == null -> Spacer(Modifier.height(metrics.actionBlock))
+                !television -> UnreadPartLine(unread, Modifier.heightIn(min = metrics.actionBlock))
             }
         }
         Box(Modifier.fillMaxSize().focusGroup()) {
