@@ -60,7 +60,7 @@ class DownloadEngineTest {
         val done = engine.awaitState(id, DownloadState.Completed)
         assertEquals(payload.size.toLong(), done.bytesDone)
         assertContentEquals(payload, files.bytes(engine.record(id)!!.fileName))
-        assertEquals("bytes=100000-", requests.last().headers[HttpHeaders.Range])
+        assertEquals("bytes=34464-", requests.last().headers[HttpHeaders.Range])
         assertEquals(files.path(engine.record(id)!!.fileName), engine.localFile(id))
     }
 
@@ -79,7 +79,7 @@ class DownloadEngineTest {
         val id = engine.enqueue(listOf(DownloadRequest("p", episode(1), "Show"))).single()
         engine.awaitState(id, DownloadState.Completed)
         assertEquals(2, resolutions)
-        assertEquals("bytes=120000-", requests.last().headers[HttpHeaders.Range])
+        assertEquals("bytes=54464-", requests.last().headers[HttpHeaders.Range])
         assertContentEquals(payload, files.bytes(engine.record(id)!!.fileName))
     }
 

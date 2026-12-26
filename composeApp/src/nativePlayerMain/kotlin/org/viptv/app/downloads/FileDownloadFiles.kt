@@ -3,6 +3,7 @@ package org.viptv.app.downloads
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 
 internal class FileDownloadFiles(private val directory: File, private val bookFile: File = File(directory, "downloads.json")) : DownloadFiles {
     init { directory.mkdirs() }
@@ -33,6 +34,23 @@ internal class FileDownloadFiles(private val directory: File, private val bookFi
     }
 
     override fun read(name: String): ByteArray? = File(directory, name).takeIf { it.isFile }?.readBytes()
+
+    override fun readRange(name: String, offset: Long, count: Int): ByteArray {
+        val file = File(directory, name).takeIf { it.isFile } ?: return ByteArray(0)
+        if (offset < 0 || count <= 0 || offset >= file.length()) return ByteArray(0)
+        val length = minOf(count.toLong(), file.length() - offset).toInt()
+        RandomAccessFile(file, "r").use { access ->
+            access.seek(offset)
+            val bytes = ByteArray(length)
+            var read = 0
+            while (read < length) {
+                val step = access.read(bytes, read, length - read)
+                if (step <= 0) break
+                read += step
+            }
+            return if (read == length) bytes else bytes.copyOf(read)
+        }
+    }
 
     override fun delete(name: String) { File(directory, name).delete() }
 
