@@ -81,7 +81,8 @@ internal fun MobileProfileEdit(
     if (pickingAvatar) AvatarPicker(profile, busy, AvatarPickerLayout.Phone, { pickingAvatar = false }, { pick, pin ->
         setAvatar(pick.style, pick.choice, pin); pickingAvatar = false
     }, pinAvailable = pinAvailable)
-    val blocked = busy || profileWriteRunning()
+    val writeRunning = profileWriteRunning()
+    val blocked = busy || writeRunning
     if (editingName) NameDialog(profile, blocked, pinAvailable, { editingName = false }, rename)
     if (editingPin) PinDialog(profile, blocked, { editingPin = false }, setPin)
     guidance?.let { ProfilePreferenceGuidance(it, pinAvailable, editingCurrent, profile?.name, { guidance = null }, openSettings) }

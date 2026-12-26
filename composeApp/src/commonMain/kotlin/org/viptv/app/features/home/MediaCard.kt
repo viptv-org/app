@@ -119,7 +119,8 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
     val press = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val pointerHovered = hover.pointerHovered()
-    val focusVisible = focused && isKeyboardFocusVisible()
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focusVisible = focused && keyboardFocus
     val hoverFade by animateFloatAsState(if (pointerHovered) 1f else 0f, responseSpec(), label = "Card hover")
     val ringFade by animateFloatAsState(if (pointerHovered && !(focusVisible && showFocusOutline)) 1f else 0f, responseSpec(), label = "Card hover ring")
     LaunchedEffect(hovered) { onHover(hovered) }

@@ -208,7 +208,8 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val window = state.focus.window
         val focusedTarget = state.target(rows, limit)
         val numberWidth = tvGuideNumberWidth(rows)
-        val lit = state.focused && isKeyboardFocusVisible()
+        val keyboardFocus = isKeyboardFocusVisible()
+        val lit = state.focused && keyboardFocus
         Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused; if (!it.isFocused) okPressed = false }
             .tvHold(enabled = rows.isNotEmpty() && menuChannel == null) {
                 okPressed = false
