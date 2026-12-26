@@ -29,7 +29,7 @@ internal suspend fun matroskaSeeking(ranges: ByteRanges, length: Long, readLimit
     return MatroskaSeeking(reason, ClusterSeeker(length, first, header.primary, header.nanosPerTick, durationUs))
 }
 
-internal class ClusterSeeker(private val length: Long, private val first: Long, private val primary: Long?, private val nanosPerTick: Long, val durationUs: Long?) {
+internal class ClusterSeeker(private val length: Long, val first: Long, private val primary: Long?, private val nanosPerTick: Long, val durationUs: Long?) {
     suspend fun before(ranges: ByteRanges, timeUs: Long, readLimit: Long = LOOKUP_BYTES): SeekPlace {
         val clusters = MatroskaClusters(ranges.limited(readLimit), length, latest = durationUs?.let { ticks(it + PAST_THE_LENGTH_US) } ?: Long.MAX_VALUE)
         val target = ticks(timeUs)
@@ -67,7 +67,7 @@ private val BESIDE_CLUSTERS = TOP_LEVEL + PASSED_OVER
 private val CLUSTER_CONTENT = setOf(Matroska.SIMPLE_BLOCK, Matroska.BLOCK_GROUP, Matroska.ENCRYPTED_BLOCK, Matroska.POSITION,
     Matroska.PREVIOUS_SIZE, Matroska.SILENT_TRACKS, Matroska.VOID, Matroska.CRC)
 
-private class ReadLimit : Exception()
+internal class ReadLimit : Exception()
 
 private fun ByteRanges.limited(bytes: Long): ByteRanges {
     var left = bytes

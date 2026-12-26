@@ -2,10 +2,13 @@ package org.viptv.app.player
 
 enum class PlaybackControl { PlayPause, Seek, Volume, Speed, SubtitleStyle, Track, Fill, Sync }
 
+internal const val seekErrorCopy = "The stream could not seek there."
 internal const val playbackControlErrorCopy = "Could not apply this playback control."
 internal const val playbackControlErrorVisibleMillis = 5_000L
 internal const val controlsAutoHideMillis = 5_000L
 internal const val pointerControlsAutoHideMillis = 4_000L
+
+internal val PlaybackControl.errorCopy: String get() = if (this == PlaybackControl.Seek) seekErrorCopy else playbackControlErrorCopy
 
 internal val PlayerCommand.control: PlaybackControl get() = when (this) {
     is PlayerCommand.Seek -> PlaybackControl.Seek

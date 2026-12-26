@@ -73,7 +73,6 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         }
     }
     if (!live) TvPlaybackTimeline(state, extras, scale, timeline, audio, previewCommand)
-    state.controlError?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 170.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
 }
 
 @Composable

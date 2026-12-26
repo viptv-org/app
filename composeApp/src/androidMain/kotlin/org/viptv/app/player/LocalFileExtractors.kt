@@ -5,8 +5,10 @@ import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.mkv.MatroskaExtractor
@@ -40,7 +42,7 @@ internal fun localFileExtractors(report: (String) -> Unit, places: (LocalFilePla
             val clusters = seeking?.clusters ?: return plain.createExtractors(uri, responseHeaders)
             val found = LocalFilePlaces(file, clusters).also(places)
             return withoutCues.createExtractors(uri, responseHeaders)
-                .map { if (it.underlyingImplementation is MatroskaExtractor) ClusterSeekingExtractor(it, found) else it }.toTypedArray()
+                .map { if (it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> found } else it }.toTypedArray()
         }
     }
 }
@@ -49,13 +51,18 @@ private fun <T> File.ranges(read: suspend (ByteRanges) -> T): T = RandomAccessFi
     runBlocking { read { offset, count -> file.range(offset, count) } }
 }
 
-private const val FARTHEST_BEFORE_US = 120_000_000L
+internal const val FARTHEST_BEFORE_US = 120_000_000L
 
 @UnstableApi
-private class ClusterSeekingExtractor(private val extractor: Extractor, private val clusters: SeekMap) : Extractor by extractor {
+internal class SeekMapExtractor(private val extractor: Extractor, private val replace: (found: SeekMap, length: Long) -> SeekMap) : Extractor by extractor {
+    private var length = C.LENGTH_UNSET.toLong()
     override fun init(output: ExtractorOutput) = extractor.init(object : ExtractorOutput by output {
-        override fun seekMap(seekMap: SeekMap) = output.seekMap(clusters)
+        override fun seekMap(seekMap: SeekMap) = output.seekMap(replace(seekMap, length))
     })
+    override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+        length = input.length
+        return extractor.read(input, seekPosition)
+    }
     override fun getSniffFailureDetails() = extractor.sniffFailureDetails
     override fun getUnderlyingImplementation(): Extractor = extractor.underlyingImplementation
 }
