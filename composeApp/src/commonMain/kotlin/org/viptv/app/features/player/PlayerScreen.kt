@@ -87,7 +87,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
     pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
-    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null,
+    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null, waitNotice: String? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
     desktopShortcuts: Boolean = false, liveSurf: org.viptv.app.features.live.LiveSurf? = null,
     guide: (@Composable ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
@@ -126,7 +126,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
                 fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
                 slateProvider = slateProvider, configureSource = configureSource,
-                failure = failure, failedSource = failedSource, tryAgain = tryAgain, startup = startup,
+                failure = failure, failedSource = failedSource, tryAgain = tryAgain, waitNotice = waitNotice, startup = startup,
                 stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
                 guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
                 replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
@@ -162,6 +162,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val pictureInPictureWindow by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
     var interaction by remember { mutableStateOf(0) }
+    var seekHeld by remember { mutableStateOf(false) }
     val previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null
     val nextChannel = if (isLive && liveSurf != null) ({ liveSurf.step(1); interaction++; visible = true }) else null
     var playbackActive by remember(playbackKey) { mutableStateOf(false) }
@@ -345,9 +346,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         pendingAudio = id; audioError = null; controlError = null; send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id))
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
-    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false) { if (chrome.showsSeek) {
+    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false, chosen: Boolean = !automatic) { if (chrome.showsSeek) {
         val target = value.coerceIn(0, duration ?: Long.MAX_VALUE)
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
+        rendering?.place?.sought(target, chosen)
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }
         if (reveal) send(PlayerCommand.Seek(target)) else { commands.tryEmit(PlayerCommand.Seek(target, automatic)); interaction++; if (!automatic) controlError = null }
     } }
@@ -359,7 +361,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         val callback = latestReplay
         if (callback != null) callback() else if (paused) toggle()
     }
-    fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false) }
+    fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false, chosen = false) }
     val nothingFollows = !hasNextEpisode && !nextEpisodeLoading
     LaunchedEffect(rendering, position, skips, tvExtras.skipIntros, tvExtras.skipCredits, nothingFollows, paused) {
         val due = autoSkip.due(rendering, position, skips) { it.skipsItself(tvExtras.skipIntros, tvExtras.skipCredits, fileLength, nothingFollows) }
@@ -388,7 +390,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     position = fact.positionMillis; seekTarget = null
                 }
             }
-            is PlayerFact.Startup -> Unit
+            is PlayerFact.Startup, is PlayerFact.Working -> Unit
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.name == "Ended")
@@ -398,7 +400,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.ControlFailed -> when {
                 fact.control == PlaybackControl.Track && pendingSubtitle != null -> { subtitleError = pendingSubtitle; pendingSubtitle = null }
                 fact.control == PlaybackControl.Track && pendingAudio != null -> { audioError = pendingAudio; pendingAudio = null }
-                else -> controlError = playbackControlErrorCopy
+                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = playbackControlErrorCopy }
             }
             PlayerFact.ProbableErrorSlate -> slateNotice = true
             PlayerFact.Failed, PlayerFact.Undecodable -> if (!fact.stopsRenderer(rendering)) buffering = true else {
@@ -415,7 +417,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val browserFullscreenHost = LocalBrowserPlayerFullscreenHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val reconnecting = liveReconnecting && !stopped
-    val controlsShown = visible && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
+    val controlsShown = (visible || seekHeld) && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = sourcesOpen || menuOpen || showTracks || phonePanel != null || showEnded || sync != null || stopped || startup != null
     val displayedLiveChannel = liveSurf?.view?.shown ?: liveChannel
     val reconnectLabel = liveReconnectingLabel(displayedLiveChannel?.name ?: title?.title)
@@ -612,7 +614,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
-    val shouldAutoHide = visible && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
+    val shouldAutoHide = visible && !seekHeld && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
         !stopped && startup == null && hasPlayback && screenPicker?.choosing != true &&
         (!pointerHover || !controlsHovered && !menuOpen && !pointerPressed)
     LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
@@ -846,7 +848,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                         unplayable = displayedLiveChannel != null && displayedLiveChannel.id == liveSurf?.view?.unplayable,
                                         onLast = liveSurf?.let { surf -> { surf.last(); interaction++; visible = true } },
                                     )
-                                } else PlaybackTimeline(position, duration, ::seek, remaining = phone, skips = skips, buffered = buffered)
+                                } else PlaybackTimeline(position, duration, ::seek, remaining = phone, skips = skips, buffered = buffered,
+                                    held = { seekHeld = it; revealControls() })
                             }
                             if (phone) {
                                 PhonePlaybackToolbar(speed, { speed = it; send(PlayerCommand.Speed(it)) }, { locked = true }, { showTracks = true },
@@ -943,9 +946,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
-                playerNotice?.let { notice ->
+                (playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
                     val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
-                    PlayerNoticePill(notice.text, television = false, phone = phone, topInset = topInset)
+                    PlayerNoticePill(notice, television = false, phone = phone, topInset = topInset)
                 }
             }
         }

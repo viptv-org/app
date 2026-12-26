@@ -1,0 +1,463 @@
+package org.viptv.app
+
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import org.viptv.app.connection.DeviceCapability
+import org.viptv.app.connection.PreferencesSnapshot
+import org.viptv.app.connection.RankedSources
+import org.viptv.app.connection.RemoteConnection
+import org.viptv.app.connection.RemotePlaybackLease
+import org.viptv.app.connection.RemoteSessionStore
+import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.downloads.DownloadBook
+import org.viptv.app.downloads.DownloadEngine
+import org.viptv.app.downloads.DownloadFiles
+import org.viptv.app.downloads.DownloadNetwork
+import org.viptv.app.downloads.DownloadRecord
+import org.viptv.app.downloads.DownloadState
+import org.viptv.app.downloads.downloadId
+import org.viptv.app.features.home.CONTINUE_ROW
+import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.features.player.TvPlayerScene
+import org.viptv.app.features.player.TvPlayerState
+import org.viptv.app.features.player.TvSkipKind
+import org.viptv.app.features.player.TvSkipRange
+import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlayerCommand
+import org.viptv.app.player.PlayerFact
+import org.viptv.app.state.ApplicationController
+import org.viptv.app.state.ApplicationState
+import org.viptv.app.state.NextSourcePreparer
+import org.viptv.app.state.PlaybackLeaseOpener
+import org.viptv.app.state.PreparedNextSource
+import org.viptv.app.state.Screen
+import org.viptv.app.state.closePlayer
+import org.viptv.app.state.downloadTitle
+import org.viptv.app.state.observePlayback
+import org.viptv.app.state.playDownload
+import org.viptv.app.state.playEpisode
+import org.viptv.app.state.playSource
+import org.viptv.app.state.playTitle
+import org.viptv.app.state.playTitleFromStart
+import org.viptv.app.state.savePosition
+import org.viptv.app.state.tryPlaybackAgain
+import org.viptv.app.state.updateState
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.EpisodeCoordinates
+import org.viptv.engine.wire.EpisodeSeason
+import org.viptv.engine.wire.HomeBrowseAction
+import org.viptv.engine.wire.HomeBrowseTarget
+import org.viptv.engine.wire.HomeRow
+import org.viptv.engine.wire.HomeSnapshot
+import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.RowState
+import org.viptv.engine.wire.Scope
+import org.viptv.engine.wire.SourceCandidate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+class SavedPlaceTest {
+    private class Store : RemoteSessionStore {
+        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun save(session: SavedRemoteSession) = Unit
+        override suspend fun clear() = Unit
+    }
+
+    private enum class Answer(val body: String?, val status: HttpStatusCode = HttpStatusCode.OK) {
+        Half("""{"position_seconds":720.0,"reason":"found"}"""),
+        Older("""{"position_seconds":300.0,"reason":"found"}"""),
+        NoRecord("""{"position_seconds":0.0,"reason":"no_record"}"""),
+        KeyMismatch("""{"position_seconds":0.0,"reason":"key_mismatch"}"""),
+        Failed("""{"error":"boom"}""", HttpStatusCode.InternalServerError),
+        Limited("""{"error":"later"}""", HttpStatusCode.TooManyRequests),
+        Silent(null),
+    }
+
+    private class Server(var resume: Answer) {
+        var progress = HttpStatusCode.OK
+        val writes = EngineRequests<Pair<Long, Boolean>>()
+
+        suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData = with(scope) {
+            val sent = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+            val path = request.url.encodedPath
+            val (body, status) = when {
+                path == "/api/resume" -> (resume.body ?: awaitCancellation()) to resume.status
+                path == "/api/profiles/12/progress" && request.method == HttpMethod.Put -> {
+                    val payload = Json.parseToJsonElement(sent).jsonObject
+                    if (progress == HttpStatusCode.OK) writes += payload.getValue("record").jsonObject.getValue("position_millis").jsonPrimitive.long to
+                        payload.getValue("ended").jsonPrimitive.boolean
+                    "{}" to progress
+                }
+                path == "/api/meta/series/show" -> Json.encodeToString(DetailSnapshot.serializer(), detail) to HttpStatusCode.OK
+                path == "/api/segments" -> """{"segments":[]}""" to HttpStatusCode.OK
+                else -> "{}" to HttpStatusCode.OK
+            }
+            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+    }
+
+    private class Files(private val memory: MemoryDownloadFiles = MemoryDownloadFiles()) : DownloadFiles by memory {
+        var unreadable = false
+        override fun path(name: String) = if (unreadable) error("the file can't be opened") else memory.path(name)
+    }
+
+    private class Device(val clock: ControllerClock, resume: Answer, kind: DownloadNetwork, vararg records: DownloadRecord) {
+        val server = Server(resume)
+        val network = MutableStateFlow(kind)
+        val files = Files()
+        val opened = EngineRequests<Long?>()
+        private val client = clock.server { request -> server.answer(this, request) }
+        lateinit var engine: DownloadEngine
+        lateinit var controller: ApplicationController
+        val state get() = controller.state.value
+
+        init {
+            store(*records)
+            start()
+        }
+
+        fun store(vararg records: DownloadRecord) {
+            records.filter { it.state == DownloadState.Completed }.forEach { files.write(it.fileName, ByteArray(10)) }
+            files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records.toList())))
+        }
+
+        fun start() {
+            engine = DownloadEngine(files, client, network, clock.scope, clock = ::now, retryDelays = listOf(10), saveDelayMillis = 10)
+            controller = ApplicationController(clock.scope, Store(), downloads = engine, bestMatchNoticeMillis = 50).also {
+                it.clockMillis = ::now
+                it.capability = { DeviceCapability() }
+                it.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
+                it.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> PreparedNextSource(stream, RankedSources(listOf(stream), bestMatchFullyMatches = true)) }
+                it.leaseOpener = PlaybackLeaseOpener { remote, _, profile, _, position, _ ->
+                    opened += position
+                    RemotePlaybackLease(PlaybackInput("stream-${opened.size}", "https://cdn.test/stream", positionMillis = position ?: HALF, profileId = profile,
+                        durationMillis = LENGTH), 3_600, remote, gateway = false)
+                }
+                it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+            }
+            clock.settle()
+        }
+
+        private fun now() = FakeDownloads.NOW + clock.now.inWholeMilliseconds
+
+        fun does(action: ApplicationController.() -> Unit) = clock.act { controller.action() }
+
+        fun opens(action: ApplicationController.() -> Unit): PlaybackInput {
+            does(action)
+            clock.until("the player") { state.playback != null }
+            return state.playback!!
+        }
+
+        fun streams(): PlaybackInput = opens {
+            updateState { it.copy(screen = Screen.Sources, sources = listOf(stream), sourceTitle = first, preferences = PreferencesSnapshot()) }
+            playSource(stream)
+        }
+
+        fun plays(vararg positions: Long) = positions.forEach { position -> does { observePlayback(PlayerFact.Progress(position, LENGTH)) } }
+
+        fun leaves() {
+            does { closePlayer() }
+            clock.pass(1.seconds)
+            assertNull(state.playback)
+        }
+
+        fun remote() = TvPlayerState(state.playback, listOf(PlayerFact.Progress(0, LENGTH)), TvPlayerScene.Controls)
+
+        fun showsHalfOnHome() = does { updateState { it.copy(home = home(first.copy(progress = 0.5))) } }
+
+        fun place() = engine.record(id)!!.positionMillis
+    }
+
+    private fun device(resume: Answer = Answer.Half, kind: DownloadNetwork = DownloadNetwork.Unmetered, vararg records: DownloadRecord = arrayOf(record()),
+        test: Device.() -> Unit) = ControllerClock().use { clock -> Device(clock, resume, kind, *records).test() }
+
+    private val offlineRoutes: Map<String, Device.() -> PlaybackInput> = mapOf(
+        "Continue Watching" to { showsHalfOnHome(); opens { playTitle(first.copy(progress = 0.5)) } },
+        "the title page" to {
+            does { updateState { it.copy(screen = Screen.Details, detail = detail.copy(episodes = listOf(first.copy(progress = 0.5), second))) } }
+            opens { playTitle(first) }
+        },
+        "the downloads page" to { showsHalfOnHome(); does { updateState { it.copy(screen = Screen.Downloads) } }; opens { playDownload(id) } },
+        "the next episode" to {
+            showsHalfOnHome()
+            opens { playDownload(downloadId("12", before)) }
+            does { playEpisode(first) }
+            clock.until("the next episode") { state.sourceTitle == first && state.playback != null }
+            state.playback!!
+        },
+    )
+
+    private val routes = offlineRoutes + mapOf<String, Device.() -> PlaybackInput>(
+        "the downloaded row in the source list" to {
+            showsHalfOnHome()
+            does { playTitle(first) }
+            clock.until("the downloaded row") { state.screen == Screen.Sources && state.downloadedSources.isNotEmpty() }
+            opens { playSource(state.value.sources.single { it.id in state.value.downloadedSources }) }
+        },
+    )
+
+    @Test fun theShownPlaceOpensWhenTheServerCannotSay() {
+        for (answer in listOf(Answer.NoRecord, Answer.KeyMismatch, Answer.Failed, Answer.Limited, Answer.Silent)) for ((route, open) in routes)
+            device(answer, records = arrayOf(record(before), record())) {
+                assertEquals(HALF, open().positionMillis, "$answer from $route")
+            }
+    }
+
+    @Test fun theShownPlaceOpensOffline() {
+        for ((route, open) in offlineRoutes) device(kind = DownloadNetwork.None, records = arrayOf(record(before), record())) {
+            assertEquals(HALF, open().positionMillis, route)
+        }
+    }
+
+    @Test fun startingOverFromTheDownloadedRowStartsAtTheBeginning() = device(records = arrayOf(record(positionMillis = HALF))) {
+        does { playTitleFromStart(first) }
+        clock.until("the downloaded row") { state.screen == Screen.Sources && state.downloadedSources.isNotEmpty() }
+        assertEquals(0, opens { playSource(state.value.sources.single { it.id in state.value.downloadedSources }) }.positionMillis)
+        plays(0, 500, 40_000)
+        leaves()
+        assertEquals(listOf(40_000L to false), server.writes.snapshot())
+    }
+
+    @Test fun aRestartKeepsThePlaceTheServerNeverGot() = device(Answer.Older) {
+        server.progress = HttpStatusCode.ServiceUnavailable
+        streams()
+        plays(HALF, HALF + 500)
+        leaves()
+        controller.progressRetryJob?.cancel()
+        clock.pass(1.seconds)
+        start()
+        assertEquals(HALF + 500, opens { playDownload(id) }.positionMillis, "the server only has the older place")
+        leaves()
+        server.progress = HttpStatusCode.OK
+        network.value = DownloadNetwork.None
+        clock.pass(1.seconds)
+        network.value = DownloadNetwork.Unmetered
+        clock.pass(5.seconds)
+        assertEquals(HALF + 500 to false, server.writes.snapshot().lastOrNull())
+    }
+
+    @Test fun aStreamedPlaceReachesADownloadThatFinishesLater() = device(records = arrayOf(record().copy(state = DownloadState.Paused, bytesDone = 0))) {
+        streams()
+        plays(HALF, HALF + 500)
+        leaves()
+        val unfinished = assertNotNull(engine.record(id))
+        assertEquals(HALF + 500, unfinished.positionMillis)
+        store(unfinished.copy(state = DownloadState.Completed, bytesDone = 10))
+        network.value = DownloadNetwork.None
+        start()
+        assertEquals(HALF + 500, opens { playDownload(id) }.positionMillis)
+    }
+
+    @Test fun aTitleFinishedOnAStreamKeepsItsUnfinishedDownload() = device(records = arrayOf(record().copy(state = DownloadState.Paused, bytesDone = 0))) {
+        streams()
+        plays(HALF, HALF + 500, LENGTH - 1_000)
+        leaves()
+        val unfinished = assertNotNull(engine.record(id))
+        assertEquals(0, unfinished.positionMillis)
+        assertNull(unfinished.watchedAtMillis)
+    }
+
+    @Test fun aNewDownloadLearnsThePlaceTheAccountHas() = device(records = emptyArray()) {
+        does { downloadTitle(first) }
+        clock.pass(1.seconds)
+        assertEquals(HALF, place())
+    }
+
+    @Test fun aDownloadThatCannotOpenStreamsFromTheAccountsPlace() = device(records = arrayOf(record(positionMillis = HALF))) {
+        files.unreadable = true
+        opens { playDownload(id) }
+        assertEquals(listOf<Long?>(null), opened.snapshot())
+    }
+
+    private fun Device.waits(seconds: Int) {
+        does { observePlayback(PlayerFact.Status("Buffering")) }
+        repeat(seconds) { second -> does { observePlayback(PlayerFact.Working(second.toLong(), 0, fed = true)) }; clock.pass(1.seconds) }
+    }
+
+    @Test fun aDownloadOnASlowDeviceStaysOnTheDeviceAndTriesAgainFromItsPlace() {
+        for (kind in listOf(DownloadNetwork.Unmetered, DownloadNetwork.None)) device(kind = kind, records = arrayOf(record(positionMillis = HALF))) {
+            val input = opens { playDownload(id) }
+            plays(HALF)
+            waits(32)
+            assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure, "$kind")
+            clock.pass(5.seconds)
+            assertEquals(emptyList(), opened.snapshot(), "$kind: the file is fine, so nothing streams instead")
+            does { tryPlaybackAgain() }
+            assertNull(state.playbackFailure, "$kind")
+            assertNull(state.playerNotice, "$kind")
+            assertSame(input, state.playback, "$kind")
+            assertEquals(HALF, input.positionMillis, "$kind")
+        }
+    }
+
+    @Test fun aDownloadThatFailsOfflineSaysSoAndTriesTheFileAgainFromItsPlace() =
+        device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
+            val input = opens { playDownload(id) }
+            plays(HALF + 5_000)
+            does { observePlayback(PlayerFact.Failed) }
+            assertEquals(PlaybackFailure.DownloadFailed, state.playbackFailure)
+            does { tryPlaybackAgain() }
+            clock.until("the file again") { state.playback != null && state.playback !== input }
+            assertNull(state.playbackFailure)
+            assertEquals(HALF + 5_000, state.playback!!.positionMillis)
+        }
+
+    @Test fun aDownloadThatFailsOnlineStreamsInsteadWithoutNamingASource() = device(records = arrayOf(record(positionMillis = HALF))) {
+        opens { playDownload(id) }
+        plays(HALF)
+        does { observePlayback(PlayerFact.Failed) }
+        clock.until("the notice") { state.fallbackNotice != null }
+        assertEquals("This download could not play. Trying the next best source…", state.fallbackNotice?.message)
+        clock.until("the stream") { opened.snapshot().isNotEmpty() }
+        assertEquals(listOf<Long?>(HALF), opened.snapshot())
+    }
+
+    private fun Device.startsAtZeroInsteadOf(open: Device.() -> PlaybackInput) {
+        showsHalfOnHome()
+        assertEquals(HALF, open().positionMillis)
+        plays(HALF, HALF, 0, 500, 15_000)
+    }
+
+    private val starts: Map<String, Device.() -> PlaybackInput> = mapOf(
+        "a download" to { opens { playDownload(id) } },
+        "a stream" to { streams() },
+    )
+
+    private fun everyStart(kind: DownloadNetwork = DownloadNetwork.Unmetered, test: Device.(String, Device.() -> PlaybackInput) -> Unit) =
+        starts.forEach { (name, open) -> device(kind = kind, records = arrayOf(record(positionMillis = HALF))) { test(name, open) } }
+
+    @Test fun aStartThatLandsAtZeroNeverOverwritesThePlace() = everyStart { name, open ->
+        startsAtZeroInsteadOf(open)
+        does { savePosition() }
+        clock.pass(20.seconds)
+        plays(35_000, 36_000)
+        leaves()
+        assertEquals(emptyList(), server.writes.snapshot(), name)
+        assertEquals(emptyList(), engine.pendingProgress(), name)
+        assertEquals(HALF, place(), name)
+        assertEquals(0.5, state.home!!.rows.single().cards.single().progress, name)
+        assertEquals(HALF, open().positionMillis, "$name opens at the same place again")
+    }
+
+    @Test fun offlineADownloadThatLandsAtZeroNeverOverwritesThePlace() = device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
+        startsAtZeroInsteadOf { opens { playDownload(id) } }
+        leaves()
+        assertEquals(emptyList(), engine.pendingProgress())
+        assertEquals(HALF, place())
+    }
+
+    @Test fun playingOnToThePlaceSavesAgain() = everyStart { name, open ->
+        startsAtZeroInsteadOf(open)
+        plays(HALF - 10_000, HALF - 9_500)
+        leaves()
+        assertEquals(listOf(HALF - 9_500 to false), server.writes.snapshot(), name)
+    }
+
+    @Test fun theViewersOwnSeekSavesFromThere() = everyStart { name, open ->
+        startsAtZeroInsteadOf(open)
+        remote().send(PlayerCommand.Seek(100_000), null)
+        plays(100_000, 100_500)
+        leaves()
+        assertEquals(listOf(100_500L to false), server.writes.snapshot(), name)
+    }
+
+    @Test fun seekingBackSavesTheEarlierPlace() = everyStart { name, open ->
+        open()
+        plays(HALF, HALF + 500)
+        remote().send(PlayerCommand.Seek(60_000), null)
+        plays(60_000, 60_500)
+        leaves()
+        assertEquals(listOf(60_500L to false), server.writes.snapshot(), name)
+    }
+
+    @Test fun aSeekThatFallsBackToZeroKeepsTheLastPlaceReached() = everyStart { name, open ->
+        open()
+        plays(HALF, HALF + 500)
+        remote().send(PlayerCommand.Seek(1_000_000), null)
+        plays(1_000_000, 0, 500, 15_000)
+        leaves()
+        assertEquals(listOf(HALF + 500 to false), server.writes.snapshot(), name)
+    }
+
+    @Test fun skippingTheIntroAfterAMissedStartSavesNothing() = everyStart { name, open ->
+        startsAtZeroInsteadOf(open)
+        remote().skip(intro)
+        plays(90_000, 90_500, 120_000)
+        leaves()
+        assertEquals(emptyList(), server.writes.snapshot(), name)
+        assertEquals(HALF, place(), name)
+    }
+
+    @Test fun skippingTheIntroFromTheBeginningSaves() = device(Answer.NoRecord) {
+        opens { playDownload(id, startOver = true) }
+        plays(0, 500, 10_000)
+        remote().skip(intro)
+        plays(90_000, 90_500)
+        leaves()
+        assertEquals(listOf(90_500L to false), server.writes.snapshot())
+    }
+
+    @Test fun anEndReachedBeforeThePlaceIsNotFinished() = everyStart { name, open ->
+        startsAtZeroInsteadOf(open)
+        does { observePlayback(PlayerFact.Status("Ended")) }
+        leaves()
+        assertEquals(emptyList(), server.writes.snapshot(), name)
+        assertEquals(HALF, place(), name)
+        assertNull(engine.record(id)!!.watchedAtMillis, name)
+    }
+
+    @Test fun goingOnToTheNextEpisodeFinishesTheOneThatMissedItsPlace() =
+        device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF), record(second))) {
+            startsAtZeroInsteadOf { opens { playDownload(id) } }
+            clock.until("the next episode") { state.nextEpisode == second }
+            does { playEpisode(second) }
+            clock.until("the next episode's player") { state.sourceTitle == second && state.playback != null }
+            assertEquals(0, state.playback!!.positionMillis)
+            assertNotNull(engine.record(id)!!.watchedAtMillis)
+            assertTrue(engine.pendingProgress().single { it.card == first }.ended)
+        }
+
+    private companion object {
+        const val LENGTH = 1_440_000L
+        const val HALF = 720_000L
+        val show = MediaIdentity("show", "series", emptyList())
+        val before = episode(1)
+        val first = episode(2)
+        val second = episode(3)
+        val id = downloadId("12", first)
+        val intro = TvSkipRange(10_000, 90_000, TvSkipKind.Intro)
+        val stream = SourceCandidate("stream", "addon", "1080p")
+        val detail = DetailSnapshot(Card(show, provider_id = "catalog", title = "Show", badges = emptyList()), episodes = listOf(before, first, second),
+            seasons = listOf(EpisodeSeason(1, 3, 0)))
+
+        fun episode(number: Long) = Card(MediaIdentity("show:1:$number", "series", emptyList(), episode = EpisodeCoordinates("aired", 1, number)),
+            provider_id = "catalog", title = "Episode $number", badges = emptyList(), parent_identity = show)
+
+        fun record(card: Card = first, positionMillis: Long = 0) = DownloadRecord(downloadId("12", card), "12", card, "Show", DownloadState.Completed,
+            bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = 1, positionMillis = positionMillis, durationMillis = LENGTH,
+            subtitlesFetched = true, segments = emptyList())
+
+        fun home(card: Card) = HomeSnapshot(Scope("viptv:remote", "account", "12", 1), 1, rows = listOf(HomeRow(browse = HomeBrowseAction(HomeBrowseTarget.CONTINUE),
+            id = CONTINUE_ROW, title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = listOf(card))), complete = true)
+    }
+}

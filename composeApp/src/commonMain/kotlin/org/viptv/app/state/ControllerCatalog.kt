@@ -575,6 +575,9 @@ internal fun ApplicationController.takeStartOver(): Boolean {
     return startOver
 }
 
+internal fun ApplicationController.takeRestart(): Boolean =
+    takeStartOver() || mutable.value.bestMatch?.let { it.exhausted && it.startOver } == true
+
 fun ApplicationController.openRemoteIdentity(kind: String, id: String) {
     beginDetails()
     val navigation = navigationGeneration

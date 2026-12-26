@@ -16,10 +16,14 @@ internal enum class PlaybackFailureOrigin(val wire: String, val failure: Playbac
     Renderer("renderer", PlaybackFailure.Failed, true),
     Undecodable("undecodable", PlaybackFailure.Undecodable, true),
     Stall("stall", PlaybackFailure.Failed, false),
+    DeviceStall("stall", PlaybackFailure.DeviceStalled, false),
     StartTimeout("start_timeout", PlaybackFailure.Timeout, false),
     OpenFailed("open_failed", PlaybackFailure.Failed, false),
     StandIn("open_failed", PlaybackFailure.NotReady, false),
 }
+
+internal val PlaybackFailureOrigin.downloadFailure: PlaybackFailure
+    get() = if (failure == PlaybackFailure.Failed) PlaybackFailure.DownloadFailed else failure
 
 internal data class PlaybackFailureRecord(val origin: PlaybackFailureOrigin, val operation: String?, val status: Int?,
     val positionMillis: Long?, val firstFrameSeen: Boolean, val playbackId: String?, val detail: String? = null)
@@ -89,9 +93,24 @@ internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
         is PlayerFact.Status -> fact.name == "Playing"
         else -> false
     }
-    if (!advancing) return
+    if (advancing) continueAfterFailure(input)
+}
+
+fun ApplicationController.tryPlaybackAgain() {
+    val state = mutable.value
+    if (state.playbackFailure == PlaybackFailure.NotReady) return retryStandIn()
+    val input = state.playback ?: return
+    val download = input.downloadId()
+    when {
+        download == null -> if (!rejectOfflinePlayerAction()) continueAfterFailure(input)
+        state.playbackFailure == PlaybackFailure.DownloadFailed -> playDownload(download, placeToReopen() ?: input.titlePositionMillis)
+        else -> continueAfterFailure(input)
+    }
+}
+
+private fun ApplicationController.continueAfterFailure(input: PlaybackInput) {
     declaredFailure = null
-    input.reopenAt(lastProgress?.positionMillis, input.preferences)
+    input.reopenAt(placeToReopen(), input.preferences)
     updateState { state ->
         val playing = state.playingSource
         val cleared = state.failedOpens.filter { id ->

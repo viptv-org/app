@@ -8,6 +8,7 @@ import org.viptv.app.connection.*
 import org.viptv.app.downloads.OfflineProgress
 import org.viptv.app.features.player.endCreditsStart
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlayerFact
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.RowState
 import kotlinx.coroutines.sync.withLock
@@ -21,7 +22,7 @@ internal fun ApplicationController.releaseRemotePlayback(): Job? {
     sourceChoice = SourceChoice.None
     backgroundPlayback = null
     resumeAfterRenewal = null
-    val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, lastProgress, ended = completionSeen) else null
+    val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, trackedProgress(), ended = completionSeen && !missedPlace()) else null
     tracking = null
     val acknowledgment = frameAcknowledgment
     acknowledgment?.cancel(); frameAcknowledgment = null
@@ -52,7 +53,7 @@ internal fun ApplicationController.detachRemotePlaybackForPromotion(): Pair<Remo
     sourceChoice = SourceChoice.None
     backgroundPlayback = null
     resumeAfterRenewal = null
-    val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, lastProgress, ended = completionSeen) else null
+    val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, trackedProgress(), ended = completionSeen && !missedPlace()) else null
     tracking = null
     val acknowledgment = frameAcknowledgment
     acknowledgment?.cancel(); frameAcknowledgment = null
@@ -80,14 +81,38 @@ internal fun ApplicationController.saveLeavingProgress(acceptedNext: Boolean = f
     if (completionSeen) return progressJob
     val watched = acceptedNext || leavingInEndCredits()
     if (watched && mutable.value.playback?.live == false) completionSeen = true
+    if (acceptedNext) mutable.value.playback?.place?.sought(0, chosen = true)
     return saveProgress(watched, final = true)
 }
 
 internal fun ApplicationController.leavingInEndCredits(): Boolean {
-    val snapshot = lastProgress ?: return false
+    val snapshot = savableProgress() ?: return false
     val duration = snapshot.durationMillis?.takeIf { it > 0 } ?: return false
     val creditsStart = mutable.value.currentPlayback().segments.endCreditsStart(credits = true, durationMillis = duration)
     return playbackProgressState(snapshot.positionMillis, duration, creditsStartMillis = creditsStart) is PlaybackProgressState.Finished
+}
+
+internal fun ApplicationController.savableProgress(): PlayerFact.Progress? {
+    val progress = lastProgress ?: return null
+    val input = mutable.value.playback ?: return progress
+    return if (input.live) progress else input.place.toSave(progress)
+}
+
+internal fun ApplicationController.trackedProgress(): PlayerFact.Progress? {
+    val progress = lastProgress ?: return null
+    val input = mutable.value.playback ?: return progress
+    return if (input.live) progress else input.place.toTrack(progress)
+}
+
+internal fun ApplicationController.placeToReopen(): Long? {
+    val progress = lastProgress ?: return null
+    val input = mutable.value.playback ?: return progress.positionMillis
+    return if (input.live) progress.positionMillis else input.place.toReopen(progress)
+}
+
+internal fun ApplicationController.missedPlace(): Boolean {
+    val progress = lastProgress ?: return false
+    return mutable.value.playback?.let { !it.live && it.place.missed(progress) } == true
 }
 
 internal data class ProgressWrite(val sequence: Long, val input: PlaybackInput, val card: Card, val positionMillis: Long, val durationMillis: Long?,
@@ -105,7 +130,7 @@ private fun sentProgress(input: PlaybackInput, card: Card?, positionMillis: Long
 internal fun ApplicationController.saveProgress(completed: Boolean, final: Boolean = false): Job? {
     val input=mutable.value.playback ?: return null
     if (input.live || input.playsAnotherTitle(mutable.value.sourceTitle)) return null
-    val observed = lastProgress ?: return null
+    val observed = savableProgress() ?: return null
     val finished = completed || leavingInEndCredits()
     val duration = observed.durationMillis?.takeIf { it > 0 } ?: input.durationMillis?.takeIf { it > 0 }
     val unchanged = sentProgress(input, mutable.value.sourceTitle, if (finished && duration != null) duration else observed.positionMillis)
@@ -120,15 +145,14 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
         it.identity.id == sourceTitle.parent_identity?.id && it.identity.kind == sourceTitle.parent_identity?.kind && it.metadata_origin == sourceTitle.metadata_origin
     }
     val title = if (parent != null) sourceTitle.copy(title = parent.title) else sourceTitle
-    val snapshot=lastProgress ?: return null
     val store=local
     val remote=connection
     if(store==null && remote==null)return null
-    val position=if(finished && snapshot.durationMillis!=null) snapshot.durationMillis else snapshot.positionMillis
+    val position=if(finished && observed.durationMillis!=null) observed.durationMillis else observed.positionMillis
     if(position<=0)return null
-    val write=ProgressWrite(++progressSequence, input, title, position, snapshot.durationMillis, finished, remote, store, progressEventAtMillis())
+    val write=ProgressWrite(++progressSequence, input, title, position, observed.durationMillis, finished, remote, store, progressEventAtMillis())
     if (store == null) queueUntilSent(write)
-    noteStreamedProgress(input, sourceTitle, position, snapshot.durationMillis, finished)
+    noteStreamedProgress(input, sourceTitle, position, observed.durationMillis, finished)
     reflectSavedProgress(sourceTitle, if (completed) position else observed.positionMillis, duration, completed)
     progressSavedAt=freshness.time.markNow()
     return scope.launch(start = if (final) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
@@ -136,10 +160,10 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     }.also { progressJob=it }
 }
 
-private fun ApplicationController.queueUntilSent(write: ProgressWrite) {
+private fun ApplicationController.queueUntilSent(write: ProgressWrite, failed: Boolean = false) {
     val engine = downloadEngine ?: return
     val profile = write.input.profileId ?: return
-    if (!write.completed && engine.pendingProgress(profile, write.card.identity).isEmpty()) return
+    if (!failed && !write.completed && engine.pendingProgress(profile, write.card.identity).isEmpty()) return
     engine.queueProgress(OfflineProgress(profile, write.card, write.positionMillis, write.durationMillis, ended = write.completed, atMillis = write.atMillis,
         report = write.input.finishReport))
 }
@@ -147,6 +171,7 @@ private fun ApplicationController.queueUntilSent(write: ProgressWrite) {
 private suspend fun ApplicationController.settleProgress(write: ProgressWrite) {
     val failure = writeProgress(write)
     if (failure != null && failure.transientFailure()) {
+        if (write.store == null) queueUntilSent(write, failed = true)
         if ((pendingProgress?.sequence ?: 0) <= write.sequence) pendingProgress = write
         retryProgress()
     } else clearPendingProgress(write.sequence)
@@ -185,7 +210,7 @@ private fun ApplicationController.reflectSavedProgress(card: Card, positionMilli
     updateState { current -> current.withReflectedProgress(card, progress, finished = finished, rewatched = rewatched) }
 }
 
-private fun sameContinuingCard(existing: Card, played: Card): Boolean =
+internal fun sameContinuingCard(existing: Card, played: Card): Boolean =
     if (played.identity.episode == null && played.identity.kind != "series")
         continuesMovieCard(played, existing)
     else sameLookupIdentity(existing.identity, played.identity)
@@ -296,7 +321,7 @@ internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double
 
 private fun ApplicationController.latestPosition(write: ProgressWrite): ProgressWrite {
     if (mutable.value.playback !== write.input) return write
-    val snapshot = lastProgress ?: return write
+    val snapshot = savableProgress() ?: return write
     val position = if (write.completed && snapshot.durationMillis != null) snapshot.durationMillis else snapshot.positionMillis
     return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationMillis ?: write.durationMillis, atMillis = progressEventAtMillis())
 }

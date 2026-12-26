@@ -275,15 +275,15 @@ class DownloadControllerTest {
         assertEquals(0, fromStart.playback!!.positionMillis)
     }
 
-    @Test fun nonFoundResumeReasonsStartAtZeroWithoutPagingHistory() = runBlocking<Unit> {
+    @Test fun onlyATitleTheAccountStartsOverBeatsThePlaceOnTheDownload() = runBlocking<Unit> {
         network.value = DownloadNetwork.Unmetered
-        for (reason in listOf("not_resumable", "key_mismatch", "no_record")) {
+        for ((reason, expected) in listOf("not_resumable" to 0L, "key_mismatch" to 120_000L, "no_record" to 120_000L)) {
             requests.clear()
             resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"$reason"}"""
             val engine = engine(MemoryFiles(), completed(episodes[0]).copy(positionMillis = 120_000))
             val app = signedIn(engine)
             app.playDownload(downloadId("12", episodes[0]))
-            assertEquals(0L, app.state.first { it.playback != null }.playback!!.positionMillis, reason)
+            assertEquals(expected, app.state.first { it.playback != null }.playback!!.positionMillis, reason)
             assertEquals(1, requests.count { it.first.url.encodedPath == "/api/resume" }, reason)
             assertTrue(requests.none { it.first.url.encodedPath.endsWith("/history") }, reason)
             app.closePlayer()
@@ -423,7 +423,7 @@ class DownloadControllerTest {
         val local = app.state.first { it.playback != null }.playback!!
         app.observePlaybackFor(local, PlayerFact.Failed)
         val failed = app.state.value
-        assertEquals(org.viptv.app.features.player.PlaybackFailure.Failed, failed.playbackFailure)
+        assertEquals(org.viptv.app.features.player.PlaybackFailure.DownloadFailed, failed.playbackFailure)
         assertEquals(null, failed.fallbackNotice)
         assertTrue(failed.playback!!.uri.startsWith("file://"))
     }

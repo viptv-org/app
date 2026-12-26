@@ -102,11 +102,16 @@ internal fun ApplicationController.startBestMatch(ranked: RankedSources, target:
 }
 
 internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, input: PlaybackInput?, dolbyVision: Boolean = false,
-    operation: String? = null, status: Int? = null) {
+    operation: String? = null, status: Int? = null, detail: String? = null) {
     if (recoverLive(origin, input, operation, status)) return
-    if (!declarePlaybackFailure(origin, input, operation, status)) return
-    if (input?.downloadId() != null && streamInsteadOfDownload(origin, input)) return
-    val cause = origin.failure
+    if (!declarePlaybackFailure(origin, input, operation, status, detail)) return
+    if (origin == PlaybackFailureOrigin.DeviceStall) {
+        updateState { it.copy(playbackFailure = origin.failure, paused = true) }
+        return
+    }
+    val download = input?.downloadId() != null
+    if (download && streamInsteadOfDownload(origin, input)) return
+    val cause = if (download) origin.downloadFailure else origin.failure
     val reason = cause.reason
     val session = mutable.value.bestMatch
     val playing = session?.playingId
@@ -171,7 +176,7 @@ internal fun ApplicationController.armStartDeadline(input: org.viptv.app.player.
     if ((mutable.value.bestMatch == null && !liveDirect) || source.delivery == "torrent") return
     startDeadlineJob = scope.launch {
         delay(if (liveDirect) liveDirectStartMillis else startDeadlineMillis)
-        if (mutable.value.playback === input && !firstFrameSeen) startFailed(PlaybackFailureOrigin.StartTimeout, input)
+        if (mutable.value.playback === input && !firstFrameSeen && !decodingFedPlayback()) startFailed(PlaybackFailureOrigin.StartTimeout, input)
     }
 }
 

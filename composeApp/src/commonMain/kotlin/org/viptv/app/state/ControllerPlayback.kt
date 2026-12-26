@@ -11,8 +11,6 @@ import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
 
-internal const val PLAYBACK_STALL_WINDOW_MILLIS = 30_000L
-
 fun ApplicationController.playSource(source: SourceCandidate) = playSource(source, forceGateway = false)
 
 fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean) = playSource(source, forceGateway, SourceChoice.Manual)
@@ -26,7 +24,7 @@ internal fun ApplicationController.playSource(source: SourceCandidate, forceGate
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
     cancelLiveRecovery()
-    val restart = takeStartOver() || mutable.value.bestMatch?.let { it.exhausted && it.startOver } == true
+    val restart = takeRestart()
     clearBestMatchSession()
     openSource(current, forceGateway, positionMillis = if (restart) 0L else null, choice = choice)
 }
@@ -56,7 +54,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
             if (forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && downloadsOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
-                if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run
+                if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
             if (!failOpen(source, error)) throw error
         }
@@ -271,6 +269,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.fraction != startupBuffered) { startupBuffered = fact.fraction; updateState { it } }
         return
     }
+    if (fact is PlayerFact.Working) return watchPlaybackStall(fact)
     if (fact is PlayerFact.Presentation && !firstFrameSeen) {
         presentedPlayback = mutable.value.presentedPlayback()
         updateState { next -> next.copy(presentation = fact, openingSource = null) }
@@ -282,7 +281,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         }
         startDeadlineJob?.cancel(); startDeadlineJob = null
         rememberSourceChoice()
-        if (!mutable.value.paused) tracking?.transition(PlaybackEvent.Start, lastProgress)
+        if (!mutable.value.paused) tracking?.transition(PlaybackEvent.Start, trackedProgress())
         val capturedInput = mutable.value.playback
         remotePlayback?.let { lease -> frameAcknowledgment = scope.launch {
             fun active() = remotePlayback === lease && mutable.value.playback === capturedInput
@@ -295,6 +294,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         val finalBackgroundSample = backgroundPlayback === mutable.value.playback && backgroundPlayback != null && fact != lastProgress
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
+        mutable.value.playback?.place?.observe(fact)
         tracking?.progressed(fact)
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
         val creditsReached = leavingInEndCredits() && !possibleStandIn(fact.durationMillis)
@@ -310,14 +310,15 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     }
     if (fact is PlayerFact.Status && fact.name in listOf("Playing", "Paused") && mutable.value.playback != null) {
         updateState { next -> next.copy(paused = fact.name == "Paused", playbackEnded = if (fact.name == "Playing") false else next.playbackEnded) }
-        if (firstFrameSeen) tracking?.transition(if (fact.name == "Paused") PlaybackEvent.Pause else PlaybackEvent.Start, lastProgress)
+        if (firstFrameSeen) tracking?.transition(if (fact.name == "Paused") PlaybackEvent.Pause else PlaybackEvent.Start, trackedProgress())
     }
     if (fact is PlayerFact.Status && fact.name=="Ended" && !completionSeen) {
         completionSeen=true
-        if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, lastProgress, ended = true)
+        val watched = !missedPlace()
+        if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, trackedProgress(), ended = watched)
         updateState { next -> next.copy(paused = true, playbackEnded = true) }
         if (mutable.value.nextEpisode == null) loadNextEpisode(force = true)
-        saveProgress(true)
+        saveProgress(watched)
     }
     if (fact is PlayerFact.Tracks) {
         fact.options.audio.firstOrNull { it.selected }?.language?.let { mutable.value.playback?.selectedAudioLanguage = it }
@@ -328,41 +329,6 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     clearDisprovedFailure(fact)
     noteLiveRecoveryHealth(fact)
     watchPlaybackStall(fact)
-}
-
-// A renderer that keeps waiting on a dead socket reports a waiting status and no failure: a window without progress is the failure.
-private fun ApplicationController.watchPlaybackStall(fact: PlayerFact) {
-    // A torrent buffers while its runtime gathers pieces, on its own 120 s startup budget, and reports its own failures.
-    if (mutable.value.playingSource?.delivery == "torrent") return
-    when (fact) {
-        is PlayerFact.Status -> {
-            playbackWaiting = fact.name in PlaybackWaitingStatuses
-            if (playbackWaiting) armPlaybackStall(lastProgress?.positionMillis ?: 0L) else cancelPlaybackStall()
-        }
-        is PlayerFact.Progress -> if (playbackWaiting && mutable.value.playbackFailure == null && fact.positionMillis != playbackStallPosition) armPlaybackStall(fact.positionMillis)
-        PlayerFact.Failed, PlayerFact.Undecodable -> cancelPlaybackStall()
-        else -> Unit
-    }
-}
-
-private fun ApplicationController.armPlaybackStall(positionMillis: Long) {
-    val input = mutable.value.playback ?: return cancelPlaybackStall()
-    if (playbackStall?.isActive == true && playbackStallPosition == positionMillis) return
-    playbackStallPosition = positionMillis
-    playbackStall?.cancel()
-    playbackStall = scope.launch {
-        delay(PLAYBACK_STALL_WINDOW_MILLIS)
-        playbackStall = null
-        if (mutable.value.playback !== input || mutable.value.paused) return@launch
-        if ((lastProgress?.positionMillis ?: positionMillis) != positionMillis) return@launch
-        sourceChoice = SourceChoice.None
-        startFailed(PlaybackFailureOrigin.Stall, input, operation = "stall_window")
-    }
-}
-
-internal fun ApplicationController.cancelPlaybackStall() {
-    playbackWaiting = false
-    playbackStall?.cancel(); playbackStall = null
 }
 
 fun ApplicationController.closePlayer() {

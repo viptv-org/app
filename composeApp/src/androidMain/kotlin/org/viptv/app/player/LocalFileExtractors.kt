@@ -1,0 +1,91 @@
+package org.viptv.app.player
+
+import android.net.Uri
+import android.os.SystemClock
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.SeekPoint
+import androidx.media3.extractor.mkv.MatroskaExtractor
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.viptv.app.downloads.ByteRanges
+import org.viptv.app.downloads.ClusterSeeker
+import org.viptv.app.downloads.SeekPlace
+import org.viptv.app.downloads.matroskaSeeking
+import org.viptv.app.downloads.range
+
+@UnstableApi
+internal fun localFileExtractors(report: (String) -> Unit, places: (LocalFilePlaces) -> Unit = {},
+    extractors: (matroskaFlags: Int) -> ExtractorsFactory): ExtractorsFactory {
+    val plain = extractors(0)
+    val withoutCues = extractors(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
+    return object : ExtractorsFactory {
+        override fun createExtractors(): Array<Extractor> = plain.createExtractors()
+
+        override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> {
+            val file = uri.path?.takeIf { uri.scheme == "file" }?.let(::File) ?: return plain.createExtractors(uri, responseHeaders)
+            val started = SystemClock.elapsedRealtime()
+            val seeking = try { file.ranges { matroskaSeeking(it, file.length()) } } catch (_: IOException) { null }
+            report("local_file_seeking=${seeking?.reason ?: "NotMatroska"} local_file_check_ms=${SystemClock.elapsedRealtime() - started}")
+            val clusters = seeking?.clusters ?: return plain.createExtractors(uri, responseHeaders)
+            val found = LocalFilePlaces(file, clusters).also(places)
+            return withoutCues.createExtractors(uri, responseHeaders)
+                .map { if (it.underlyingImplementation is MatroskaExtractor) ClusterSeekingExtractor(it, found) else it }.toTypedArray()
+        }
+    }
+}
+
+private fun <T> File.ranges(read: suspend (ByteRanges) -> T): T = RandomAccessFile(this, "r").use { file ->
+    runBlocking { read { offset, count -> file.range(offset, count) } }
+}
+
+private const val FARTHEST_BEFORE_US = 120_000_000L
+
+@UnstableApi
+private class ClusterSeekingExtractor(private val extractor: Extractor, private val clusters: SeekMap) : Extractor by extractor {
+    override fun init(output: ExtractorOutput) = extractor.init(object : ExtractorOutput by output {
+        override fun seekMap(seekMap: SeekMap) = output.seekMap(clusters)
+    })
+    override fun getSniffFailureDetails() = extractor.sniffFailureDetails
+    override fun getUnderlyingImplementation(): Extractor = extractor.underlyingImplementation
+}
+
+@UnstableApi
+internal class LocalFilePlaces(private val file: File, private val clusters: ClusterSeeker) : SeekMap {
+    @Volatile private var found: Pair<Long, SeekPlace>? = null
+    @Volatile private var closed = false
+
+    override fun isSeekable() = true
+    override fun getDurationUs() = clusters.durationUs ?: C.TIME_UNSET
+    override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints {
+        val place = try { known(timeUs) ?: file.ranges { clusters.before(it.whileOpen(), timeUs) }.also { found = timeUs to it } }
+            catch (_: IOException) { found?.second?.takeIf { it.timeUs <= timeUs } ?: return SeekMap.SeekPoints(SeekPoint.START) }
+        return SeekMap.SeekPoints(SeekPoint(place.timeUs, place.offset))
+    }
+
+    suspend fun reaches(timeUs: Long): Boolean {
+        val place = known(timeUs) ?: withContext(Dispatchers.IO) {
+            RandomAccessFile(file, "r").use { source ->
+                clusters.before({ offset, count -> currentCoroutineContext().ensureActive(); source.range(offset, count) }, timeUs)
+            }
+        }
+        found = timeUs to place
+        return timeUs - place.timeUs <= FARTHEST_BEFORE_US
+    }
+
+    fun close() { closed = true }
+
+    private fun known(timeUs: Long) = found?.takeIf { it.first == timeUs }?.second
+
+    private fun ByteRanges.whileOpen() = ByteRanges { offset, count -> if (closed) throw IOException("closed") else read(offset, count) }
+}

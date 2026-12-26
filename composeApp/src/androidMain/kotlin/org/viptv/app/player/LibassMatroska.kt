@@ -27,12 +27,12 @@ internal interface LibassEvents {
 }
 
 @UnstableApi
-internal fun libassExtractors(base: ExtractorsFactory, parsers: SubtitleParser.Factory, handler: AssHandler, events: LibassEvents) =
-    ExtractorsFactory { base.createExtractors().map { if (it is MatroskaExtractor) LibassMatroskaExtractor(parsers, handler, events) else it }.toTypedArray() }
+internal fun libassExtractors(base: ExtractorsFactory, parsers: SubtitleParser.Factory, handler: AssHandler, events: LibassEvents, matroskaFlags: Int = 0) =
+    ExtractorsFactory { base.createExtractors().map { if (it is MatroskaExtractor) LibassMatroskaExtractor(parsers, handler, events, matroskaFlags) else it }.toTypedArray() }
 
 @UnstableApi
-internal class LibassMatroskaExtractor(parsers: SubtitleParser.Factory, private val handler: AssHandler, private val events: LibassEvents) :
-    AssMatroskaExtractor(parsers, handler, 0) {
+internal class LibassMatroskaExtractor(parsers: SubtitleParser.Factory, private val handler: AssHandler, private val events: LibassEvents, flags: Int = 0) :
+    AssMatroskaExtractor(parsers, handler, flags) {
 
     override fun startMasterElement(id: Int, contentPosition: Long, contentSize: Long) {
         val before = OutputField.get(this) as ExtractorOutput?

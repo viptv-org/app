@@ -231,6 +231,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             if (opened) latestObserve(input.mediaProgress(state.positionMs, state.durationMs))
             if (state.error != null) latestObserve(PlayerFact.Failed)
             else if (opened && transport.accept(state.status)) latestObserve(PlayerFact.Status(state.status))
+            if (opened && state.buffering) latestObserve(PlayerFact.Working(state.cacheAheadMs ?: 0, decoded = null, fed = false))
             if (opened) state.startupFill?.let { latestObserve(PlayerFact.Startup(it)) }
             if (opened) state.reportStats(input.stats, presented.get(), lastDropped)
             latestObserve(PlayerFact.Properties(state.volume, state.speed, state.subtitleScale))

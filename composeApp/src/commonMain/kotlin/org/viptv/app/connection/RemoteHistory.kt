@@ -87,7 +87,7 @@ internal suspend fun RemoteConnection.savedPosition(card: Card): Long? {
     val answer = resumeCodec.decodeFromJsonElement<ResumeResponse>(body)
     return when (answer.reason) {
         "found" -> answer.position_seconds?.let { it * 1000.0 }?.takeIf { it.isFinite() && it >= 0.0 }?.roundToLong()
-        "not_resumable", "key_mismatch", "no_record" -> 0L
+        "not_resumable" -> 0L
         else -> null
     }
 }

@@ -1,11 +1,9 @@
 package org.viptv.app
 
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
@@ -17,6 +15,10 @@ internal const val xtreamConnectionsFixture = """{"items":[
 {"id":2,"name":"Bedroom","enabled":true,"enable_live":true,"enable_movies":false,"enable_series":false,"credentials_encrypted":true,"refresh":{"state":"failed","error":"The provider catalog could not be refreshed."}}],"next_cursor":null}"""
 
 private const val xtreamCreated = """{"id":3,"name":"Garage","enabled":true,"enable_live":true,"enable_movies":false,"enable_series":false,"credentials_encrypted":true,"refresh":{"state":"queued","error":null}}"""
+
+private const val xtreamIntegrations = """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Parent","assignments":[],"browsing_plugin":"stremio"},"connections":[]}"""
+private const val xtreamDiscoveryControls = """{"provider_id":"stremio","media_types":["movie"],"controls":[],"discovery":{"availability":"Available"},"search":{"availability":"Available"},"filters":{"availability":"Available"},"calendar":{"availability":"Unsupported"}}"""
+private const val xtreamBootstrap = """{"identity":{"profiles":[{"id":"1","name":"Parent"}],"profile_id":"1"},"home":null,"integrations":[]}"""
 
 private fun xtreamRecord(id: Int, name: String, live: Boolean = true, movies: Boolean = true, series: Boolean = true) =
     """{"id":$id,"name":"$name","enabled":true,"enable_live":$live,"enable_movies":$movies,"enable_series":$series,"credentials_encrypted":true,"refresh":{"state":"succeeded","error":null}}"""
@@ -30,19 +32,19 @@ class XtreamConnectionsTest {
 
     private data class Sent(val path: String, val method: HttpMethod, val body: JsonObject?)
 
-    private fun client(log: EngineRequests<Sent>, handle: MockRequestHandleScope.(HttpRequestData) -> io.ktor.client.request.HttpResponseData) =
-        HttpClient(MockEngine { request ->
+    private fun ControllerClock.client(log: EngineRequests<Sent>, handle: MockRequestHandleScope.(HttpRequestData) -> io.ktor.client.request.HttpResponseData) =
+        server { request ->
             val body = (request.body as? TextContent)?.text?.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).jsonObject }
             log.add(Sent(request.url.encodedPath, request.method, body))
             handle(request)
-        }) { configureTransport() }
+        }
 
     private fun MockRequestHandleScope.json(value: String) =
         respond(value, headers = headersOf(HttpHeaders.ContentType, "application/json"))
 
-    @Test fun thePageListsTheAccountsConnectionsAndSendsEachWriteOnce() = runBlocking {
+    @Test fun thePageListsTheAccountsConnectionsAndSendsEachWriteOnce() = ControllerClock().use { clock ->
         val log = EngineRequests<Sent>()
-        val remote = RemoteConnection("https://watch.example", store, client(log) { request ->
+        val remote = RemoteConnection("https://watch.example", store, clock.client(log) { request ->
             when (request.url.encodedPath) {
                 "/api/iptv/connections" -> when (request.method) {
                     HttpMethod.Get -> json(xtreamConnectionsFixture)
@@ -61,36 +63,43 @@ class XtreamConnectionsTest {
                     else -> json("""{"catalog_id":1}""")
                 }
                 "/api/profiles/1/source-integrations" -> json("""{"revision":1,"schemas":[],"connections":[]}""")
-                "/api/bootstrap" -> json("""{"identity":{"profiles":[{"id":"1","name":"Parent"}],"profile_id":"1"},"home":null,"integrations":[]}""")
+                "/api/profiles/1/integrations" -> json(xtreamIntegrations)
+                "/api/discovery-controls" -> json(xtreamDiscoveryControls)
+                "/api/bootstrap" -> json(xtreamBootstrap)
                 else -> error("Unexpected request ${request.url.encodedPath}")
             }
         }, browserMode = true)
-        val controller = ApplicationController(this, store)
+        val controller = ApplicationController(clock.scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
-            controller.refreshServerSources(); controller.job!!.join()
+            clock.act { controller.refreshServerSources(); controller.job!!.join() }
             assertEquals(listOf("Living room", "Bedroom"), controller.state.value.xtreamConnections?.map { it.name })
             assertEquals(1L, controller.state.value.xtreamDefaultLive)
             assertEquals("Sync failed", controller.state.value.xtreamConnections?.last()?.let(::xtreamStatusLabel))
 
-            controller.createXtreamConnection("Garage", "https://garage.example:8080", "viewer", "fixture-password",
-                XtreamScopes(enabled = true, live = true, movies = false, series = false)); controller.job!!.join()
+            clock.act {
+                controller.createXtreamConnection("Garage", "https://garage.example:8080", "viewer", "fixture-password",
+                    XtreamScopes(enabled = true, live = true, movies = false, series = false))
+                controller.job!!.join()
+            }
             assertEquals(listOf("Living room", "Bedroom", "Garage"), controller.state.value.xtreamConnections?.map { it.name })
 
-            controller.updateXtreamConnection(1, "Living room TV", XtreamScopes(enabled = true, live = true, movies = false, series = true))
-            controller.job!!.join()
+            clock.act {
+                controller.updateXtreamConnection(1, "Living room TV", XtreamScopes(enabled = true, live = true, movies = false, series = true))
+                controller.job!!.join()
+            }
             assertEquals("Living room TV", controller.state.value.xtreamConnections?.first()?.name)
             assertFalse(controller.state.value.xtreamConnections!!.first().scopes.movies)
 
-            controller.replaceXtreamPassword(2, "replacement-password"); controller.job!!.join()
-            controller.syncXtreamConnection(2); controller.job!!.join()
+            clock.act { controller.replaceXtreamPassword(2, "replacement-password"); controller.job!!.join() }
+            clock.act { controller.syncXtreamConnection(2); controller.job!!.join() }
             assertEquals("queued", controller.state.value.xtreamConnections?.last()?.refresh?.state)
-            controller.setXtreamDefaultLive(2); controller.job!!.join()
+            clock.act { controller.setXtreamDefaultLive(2); controller.job!!.join() }
             assertEquals(2L, controller.state.value.xtreamDefaultLive)
-            controller.deleteXtreamConnection(1); controller.job!!.join()
+            clock.act { controller.deleteXtreamConnection(1); controller.job!!.join() }
             assertEquals(listOf("Bedroom", "Garage"), controller.state.value.xtreamConnections?.map { it.name })
-            while (true) { val running = controller.quietJob ?: break; running.join(); if (controller.quietJob === running) break }
+            clock.settle()
 
             val writes = log.filter { it.method != HttpMethod.Get }
             assertEquals(1, writes.count { it.path == "/api/iptv/connections" && it.method == HttpMethod.Post })
@@ -123,10 +132,10 @@ class XtreamConnectionsTest {
 
             assertEquals(2, writes.single { it.path == "/api/iptv/live-default" }.body!!["catalog_id"]?.jsonPrimitive?.int)
             assertNull(writes.single { it.path == "/api/iptv/connections/2/refresh" }.body)
-        } finally { remote.close() }
+        } finally { controller.disconnect(); remote.close() }
     }
 
-    @Test fun accountInfoAndAdultFilterSurviveTheListAndAConnectionCheck() = runBlocking {
+    @Test fun accountInfoAndAdultFilterSurviveTheListAndAConnectionCheck() = ControllerClock().use { clock ->
         val detail = """{"id":9,"name":"Premium","enabled":true,"enable_live":true,"enable_movies":true,"enable_series":true,
 "credentials_encrypted":true,"filter_adult":false,"max_connections":3,
 "refresh":{"state":"succeeded","error":null,"finished_at":"2026-12-01T00:00:00Z","next_at":"2026-12-08T00:00:00Z",
@@ -134,7 +143,7 @@ class XtreamConnectionsTest {
 "account_info":{"status":"Active","exp_date":"1767225600","is_trial":false,"active_cons":ACTIVE,"max_connections":3,
 "created_at":"2024-01-01","allowed_output_formats":["ts","m3u8"],"server_host":"provider.example","server_protocol":"https","server_timezone":"UTC","checked_at":"2026-12-10T00:00:00Z"}}"""
         val log = EngineRequests<Sent>()
-        val remote = RemoteConnection("https://watch.example", store, client(log) { request ->
+        val remote = RemoteConnection("https://watch.example", store, clock.client(log) { request ->
             when (request.url.encodedPath) {
                 "/api/iptv/connections" -> when (request.method) {
                     HttpMethod.Get -> json("""{"items":[${detail.replace("ACTIVE", "1")}],"next_cursor":null}""")
@@ -143,14 +152,18 @@ class XtreamConnectionsTest {
                 }
                 "/api/iptv/connections/9/check" -> json(detail.replace("ACTIVE", "2"))
                 "/api/iptv/live-default" -> json("""{"catalog_id":9}""")
+                "/api/profiles/1/source-integrations" -> json("""{"revision":1,"schemas":[],"connections":[]}""")
+                "/api/profiles/1/integrations" -> json(xtreamIntegrations)
+                "/api/discovery-controls" -> json(xtreamDiscoveryControls)
+                "/api/bootstrap" -> json(xtreamBootstrap)
                 else -> error("Unexpected request ${request.url.encodedPath}")
             }
         }, browserMode = true)
-        val controller = ApplicationController(this, store)
+        val controller = ApplicationController(clock.scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
-            controller.refreshServerSources(); controller.job!!.join()
+            clock.act { controller.refreshServerSources(); controller.job!!.join() }
             val listed = controller.state.value.xtreamConnections!!.single()
             assertFalse(listed.filterAdult, "the persisted adult filter is not forced back on")
             assertEquals(3, listed.maxConnections)
@@ -162,41 +175,46 @@ class XtreamConnectionsTest {
             assertEquals("provider.example", listed.accountInfo?.serverHost)
             assertEquals(1, listed.accountInfo?.activeCons)
 
-            controller.checkXtreamConnection(9); controller.job!!.join()
+            clock.act { controller.checkXtreamConnection(9); controller.job!!.join() }
             assertEquals(2, controller.state.value.xtreamConnections!!.single().accountInfo?.activeCons,
                 "POST /check replaces the connection's live account info")
             assertEquals("Connection info checked.", controller.state.value.xtreamNotice)
             assertEquals(1, log.count { it.path == "/api/iptv/connections/9/check" && it.method == HttpMethod.Post })
 
-            controller.createXtreamConnection("Premium 2", "https://provider.example", "viewer", "secret",
-                XtreamScopes(filterAdult = false)); controller.job!!.join()
+            clock.act {
+                controller.createXtreamConnection("Premium 2", "https://provider.example", "viewer", "secret",
+                    XtreamScopes(filterAdult = false))
+                controller.job!!.join()
+            }
             val posted = log.single { it.method == HttpMethod.Post && it.path == "/api/iptv/connections" }.body!!
             assertEquals(false, posted["filter_adult"]?.jsonPrimitive?.boolean, "the toggle is sent on creation")
-        } finally { remote.close() }
+        } finally { controller.disconnect(); remote.close() }
     }
 
-    @Test fun aRejectedProviderLoginSaysWhatToCheck() = runBlocking {
-        val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine {
+    @Test fun aRejectedProviderLoginSaysWhatToCheck() = ControllerClock().use { clock ->
+        val remote = RemoteConnection("https://watch.example", store, clock.server {
             respond("""{"error":"The IPTV provider rejected access.","error_code":"provider_credentials_rejected"}""",
                 HttpStatusCode.UnprocessableEntity, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }, browserMode = true)
-        val controller = ApplicationController(this, store)
+        }, browserMode = true)
+        val controller = ApplicationController(clock.scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
-            controller.createXtreamConnection("Garage", "https://garage.example", "viewer", "wrong", XtreamScopes())
-            controller.job!!.join()
+            clock.act {
+                controller.createXtreamConnection("Garage", "https://garage.example", "viewer", "wrong", XtreamScopes())
+                controller.job!!.join()
+            }
             assertEquals("The provider rejected this login. Check the username, password and subscription.",
                 controller.state.value.mutations.failure(xtreamFormTarget(null)))
             assertNull(controller.state.value.error, "the form shows the reason, so the page does not repeat it")
             assertNull(controller.state.value.xtreamConnections)
-        } finally { remote.close() }
+        } finally { controller.disconnect(); remote.close() }
     }
 
-    @Test fun aFormClosesOnTheAnswerAndNotOnARefusalOrTheReloads() = runBlocking {
+    @Test fun aFormClosesOnTheAnswerAndNotOnARefusalOrTheReloads() = ControllerClock().use { clock ->
         val log = EngineRequests<Sent>()
         var refused = true
-        val remote = RemoteConnection("https://watch.example", store, client(log) { request ->
+        val remote = RemoteConnection("https://watch.example", store, clock.client(log) { request ->
             when {
                 request.method != HttpMethod.Get && refused -> respond("""{"error":"Refused"}""", HttpStatusCode.UnprocessableEntity,
                     headersOf(HttpHeaders.ContentType, "application/json"))
@@ -205,10 +223,9 @@ class XtreamConnectionsTest {
                 else -> respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
             }
         }, browserMode = true)
-        val controller = ApplicationController(this, store)
+        val controller = ApplicationController(clock.scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
-        suspend fun reloads() { while (true) { val running = controller.quietJob ?: break; running.join(); if (controller.quietJob === running) break } }
         val sentWhenClosed = mutableListOf<Int>()
         val close = { sentWhenClosed += log.size }
         val forms = listOf<Pair<MutationTarget, () -> Unit>>(
@@ -217,35 +234,35 @@ class XtreamConnectionsTest {
             xtreamFormTarget(1) to { controller.replaceXtreamPassword(1, "fixture-password", close) })
         try {
             for ((target, save) in forms) {
-                save(); controller.job!!.join()
+                clock.act { save(); controller.job!!.join() }
                 assertNotNull(controller.state.value.mutations.failure(target), "a refusal leaves its reason for the form")
             }
             assertTrue(sentWhenClosed.isEmpty(), "a refused form stays open")
             refused = false
             for ((_, save) in forms) {
                 val before = log.size
-                save(); controller.job!!.join()
+                clock.act { save(); controller.job!!.join() }
                 assertEquals(before + 1, sentWhenClosed.last(), "the form closes on its own answer, not on the reloads after it")
-                reloads()
+                clock.settle()
             }
             assertEquals(forms.size, sentWhenClosed.size, "each saved form closes once")
-        } finally { remote.close() }
+        } finally { controller.disconnect(); remote.close() }
     }
 
-    @Test fun aRefusedListShowsTheServerRefusalOnce() = runBlocking {
-        val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine {
+    @Test fun aRefusedListShowsTheServerRefusalOnce() = ControllerClock().use { clock ->
+        val remote = RemoteConnection("https://watch.example", store, clock.server {
             respond("""{"error":"Use an account session.","error_code":"account_session_required"}""",
                 HttpStatusCode.Forbidden, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }, browserMode = true)
-        val controller = ApplicationController(this, store)
+        }, browserMode = true)
+        val controller = ApplicationController(clock.scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
-            controller.refreshServerSources(); controller.job!!.join()
+            clock.act { controller.refreshServerSources(); controller.job!!.join() }
             assertEquals(ServerMessages.REQUEST_REFUSED, controller.state.value.xtreamConnectionsError)
             assertNull(controller.state.value.error)
             assertNull(controller.state.value.xtreamConnections)
-        } finally { remote.close() }
+        } finally { controller.disconnect(); remote.close() }
     }
 }
 

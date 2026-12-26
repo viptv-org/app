@@ -45,7 +45,7 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if (rejectOfflinePlayerAction()) return
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
-    val position = if (live) null else lastProgress?.positionMillis ?: refusedPlayback()?.chosenPositionMillis
+    val position = if (live) null else placeToReopen() ?: refusedPlayback()?.chosenPositionMillis
     if (!live && !completionSeen && lastProgress != null) saveProgress(false)
     cancelSeekReopen()
     cancelLiveRecovery()
