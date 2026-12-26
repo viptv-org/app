@@ -47,7 +47,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val mediaSession = AndroidMediaSession(application, player, titleClock = { position, duration ->
         input.mediaProgress(position, duration, windowOffsetMillis())
     }, seek = { position ->
-        if (!closed && seekable) scope.launch { command(PlayerCommand.Seek(position)) }
+        if (!closed && seekable) scope.launch { seek(position) }
     }, skip = { deltaMillis ->
         if (!closed) scope.launch { skip(deltaMillis) }
     })
@@ -274,7 +274,11 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (!seekable) return
         val progress = input.mediaProgress(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
         val target = progress.positionMillis + deltaMillis
-        command(PlayerCommand.Seek(progress.durationMillis?.let { target.coerceIn(0, it) } ?: target.coerceAtLeast(0)))
+        seek(progress.durationMillis?.let { target.coerceIn(0, it) } ?: target.coerceAtLeast(0))
+    }
+    private suspend fun seek(titleMillis: Long) {
+        input.place.sought(titleMillis, chosen = true)
+        command(PlayerCommand.Seek(titleMillis))
     }
     // Audio starts this much earlier in the media so the shifted clock lands the picture on the requested frame.
     private fun audioClockStart(mediaMillis: Long): Long =

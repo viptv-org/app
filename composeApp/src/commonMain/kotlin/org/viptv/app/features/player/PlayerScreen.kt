@@ -345,9 +345,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         pendingAudio = id; audioError = null; controlError = null; send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id))
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
-    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false) { if (chrome.showsSeek) {
+    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false, chosen: Boolean = !automatic) { if (chrome.showsSeek) {
         val target = value.coerceIn(0, duration ?: Long.MAX_VALUE)
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
+        rendering?.place?.sought(target, chosen)
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }
         if (reveal) send(PlayerCommand.Seek(target)) else { commands.tryEmit(PlayerCommand.Seek(target, automatic)); interaction++; if (!automatic) controlError = null }
     } }
@@ -359,7 +360,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         val callback = latestReplay
         if (callback != null) callback() else if (paused) toggle()
     }
-    fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false) }
+    fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false, chosen = false) }
     val nothingFollows = !hasNextEpisode && !nextEpisodeLoading
     LaunchedEffect(rendering, position, skips, tvExtras.skipIntros, tvExtras.skipCredits, nothingFollows, paused) {
         val due = autoSkip.due(rendering, position, skips) { it.skipsItself(tvExtras.skipIntros, tvExtras.skipCredits, fileLength, nothingFollows) }

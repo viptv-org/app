@@ -1,0 +1,112 @@
+package org.viptv.app.player
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PlaybackPlaceTest {
+    private val length = 1_440_000L
+    private val half = 720_000L
+
+    private fun at(positionMillis: Long, durationMillis: Long? = length) = PlayerFact.Progress(positionMillis, durationMillis)
+
+    private fun PlaybackPlace.plays(vararg positions: Long): PlayerFact.Progress {
+        positions.forEach { observe(at(it)) }
+        return at(positions.last())
+    }
+
+    private fun PlaybackPlace.saves(vararg positions: Long): Long? = toSave(plays(*positions))?.positionMillis
+
+    @Test fun aStartThatLandsFarBeforeItsTargetSavesNothing() {
+        val place = PlaybackPlace(half)
+        assertNull(place.saves(0, 500, 15_000))
+        assertNull(place.saves(300_000, 689_999))
+        assertEquals(half, place.toTrack(at(15_000)).positionMillis)
+        assertEquals(half, place.toReopen(at(15_000)))
+    }
+
+    @Test fun thePositionReportedWhileOpeningIsNotALanding() {
+        val place = PlaybackPlace(half)
+        assertNull(place.saves(half, half, 0, 500, 15_000))
+    }
+
+    @Test fun playingOnToTheTargetSavesAgain() {
+        val place = PlaybackPlace(half)
+        assertNull(place.saves(0, 500))
+        assertEquals(695_000, place.saves(690_000, 695_000))
+        assertEquals(695_500, place.saves(695_500))
+    }
+
+    @Test fun aStartThatLandsNearItsTargetSavesFromTheFirstReport() {
+        val place = PlaybackPlace(half)
+        assertEquals(half - 4_000, place.saves(half - 4_000))
+        assertEquals(half - 3_000, place.saves(half - 3_000))
+    }
+
+    @Test fun aStartFromTheBeginningAlwaysSaves() {
+        assertEquals(500, PlaybackPlace(0).saves(0, 500))
+        assertEquals(500, PlaybackPlace(20_000).saves(500))
+    }
+
+    @Test fun theViewersOwnSeekMovesThePlaceEitherWay() {
+        val place = PlaybackPlace(half)
+        place.plays(half, half + 500)
+        place.sought(60_000, chosen = true)
+        assertEquals(60_500, place.saves(60_000, 60_500))
+        place.sought(1_200_000, chosen = true)
+        assertEquals(1_200_500, place.saves(1_200_000, 1_200_500))
+    }
+
+    @Test fun theViewersOwnSeekAfterAMissedStartSavesFromThere() {
+        val place = PlaybackPlace(half)
+        assertNull(place.saves(0, 500))
+        place.sought(100_000, chosen = true)
+        assertEquals(100_500, place.saves(100_000, 100_500))
+    }
+
+    @Test fun aSeekThatFallsBackKeepsTheLastPlaceReached() {
+        val place = PlaybackPlace(half)
+        place.plays(half, half + 500)
+        place.sought(1_200_000, chosen = true)
+        assertEquals(half + 500, place.saves(1_200_000, 0, 500, 15_000))
+        assertEquals(half + 500, place.toTrack(at(15_000)).positionMillis)
+        assertEquals(1_200_000, place.toReopen(at(15_000)))
+    }
+
+    @Test fun skippingTheIntroNeverStandsInForTheViewersChoice() {
+        val place = PlaybackPlace(half)
+        place.plays(0, 500)
+        place.sought(90_000, chosen = false)
+        assertNull(place.saves(90_000, 90_500, 120_000))
+        assertEquals(half, place.toReopen(at(120_000)))
+    }
+
+    @Test fun skippingTheIntroOfATitlePlayedFromTheBeginningSaves() {
+        val place = PlaybackPlace(0)
+        place.plays(0, 500, 10_000)
+        place.sought(90_000, chosen = false)
+        assertEquals(90_500, place.saves(90_000, 90_500))
+    }
+
+    @Test fun startingOverAfterAMissedStartSaves() {
+        val place = PlaybackPlace(half)
+        assertNull(place.saves(0, 500))
+        place.sought(0, chosen = true)
+        assertEquals(1_000, place.saves(1_000))
+    }
+
+    @Test fun aFileShorterThanTheTargetIsReachedAtItsEnd() {
+        val place = PlaybackPlace(half)
+        val end = at(600_000, 600_000)
+        assertFalse(place.missed(end))
+        assertTrue(place.missed(at(500_000, 600_000)))
+    }
+
+    @Test fun anUnknownLengthStillMissesTheTarget() {
+        val place = PlaybackPlace(half)
+        assertTrue(place.missed(at(15_000, null)))
+        assertFalse(place.missed(at(half, null)))
+    }
+}

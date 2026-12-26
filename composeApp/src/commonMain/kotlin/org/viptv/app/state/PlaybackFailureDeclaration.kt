@@ -91,7 +91,7 @@ internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
     }
     if (!advancing) return
     declaredFailure = null
-    input.reopenAt(lastProgress?.positionMillis, input.preferences)
+    input.reopenAt(placeToReopen(), input.preferences)
     updateState { state ->
         val playing = state.playingSource
         val cleared = state.failedOpens.filter { id ->

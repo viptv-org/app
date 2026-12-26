@@ -346,6 +346,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
 
     private fun seekedOutside(positionMillis: Long) {
         position = positionMillis
+        playback?.input?.place?.sought(positionMillis, chosen = true)
         rule?.upNext?.seeked(positionMillis)
         if (playback?.attached == true) sought?.invoke(positionMillis)
         offer()

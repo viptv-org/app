@@ -33,6 +33,7 @@ internal data class DownloadRecord(
     val keep: Boolean = false,
     val lastPlayedAtMillis: Long? = null,
     val positionMillis: Long = 0,
+    val positionAtMillis: Long = 0,
     val durationMillis: Long? = null,
     val smart: Boolean = false,
     val retryAtMillis: Long? = null,

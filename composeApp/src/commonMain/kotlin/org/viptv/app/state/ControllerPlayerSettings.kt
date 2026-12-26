@@ -22,7 +22,7 @@ internal fun ApplicationController.visitSettingsFromPlayer(section: String, addo
     if (!state.paused) {
         updateState { state -> state.copy(paused = true) }
         // The renderer unmounts with Settings and never reports this pause itself.
-        if (firstFrameSeen) tracking?.transition(PlaybackEvent.Pause, lastProgress)
+        if (firstFrameSeen) tracking?.transition(PlaybackEvent.Pause, trackedProgress())
         if (!completionSeen) saveProgress(false)
     }
     playerVisitTracks = mutable.value.preferences?.preferences?.serverTracks()
@@ -41,11 +41,11 @@ internal fun ApplicationController.returnToPlayer() {
         preferences.serverTracks() != (playerVisitTracks ?: input.preferences.serverTracks())
     playerVisitTracks = null
     // Before the player recomposes: its renderer opens with these.
-    if (!reopen && input != null && preferences != null) input.reopenAt(lastProgress?.positionMillis, preferences)
+    if (!reopen && input != null && preferences != null) input.reopenAt(placeToReopen(), preferences)
     updateState { state -> state.copy(paused = true) }
     navigate(Screen.Player, record = false)
     if (reopen && input != null && source != null) {
-        val position = if (input.live) null else lastProgress?.positionMillis ?: (input.positionMillis + input.timelineOffsetMillis)
+        val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
         if (!completionSeen) saveProgress(false)
         openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = true)
     }
