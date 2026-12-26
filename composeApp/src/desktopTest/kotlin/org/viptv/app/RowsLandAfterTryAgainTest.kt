@@ -13,6 +13,7 @@ import org.viptv.engine.wire.ControlKind
 import org.viptv.engine.wire.QueryControl
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -39,7 +40,64 @@ class RowsLandAfterTryAgainTest {
 
     @Test fun vodMatches() = settingsRowsLand(VOD_MATCHES, "The Glass Harbour") { "VOD matches" }
 
-    @Test fun addons() = settingsRowsLand(ADDONS, "Quiet Orbit", tvWaitsOn = "Add-ons") { "Add-ons" }
+    @Test fun addons() = settingsRowsLand(ADDONS, "Quiet Orbit") { "Add-ons" }
+
+    @Test fun addonsFailsAgain() = onEverySettingsLayout { surface ->
+        val server = SettingsReadsServer().apply { connections = listOf("Harbor TV"); addonCapabilities = listOf("Discovery", "Sources"); failing += ADDONS }
+        SettingsReadsPage(surface, images, "Add-ons", server).use { page -> with(page) {
+            settled()
+            server.failing.clear()
+            server.hold(ADDONS)
+            press("Retry")
+            frames(30)
+            if (surface.television) assertTrue(focused().singleOrNull().orEmpty().startsWith("Loading"), "the remote waits on ${focused()}")
+            assertNotNull(everyNode().loadingStart(), "no placeholders after Retry")
+            capture("addons-again-1-waiting")
+            server.failing += ADDONS
+            server.release(ADDONS)
+            until("the failure again") { state.error != null && !state.busy && button("Retry") != null }
+            frames(30)
+            capture("addons-again-2-failed")
+            if (surface.television) assertTrue(focused().singleOrNull().orEmpty().startsWith("Retry"), "the remote goes back to Retry on ${focused()}")
+        } }
+    }
+
+    @Test fun addonsEmpty() = onEverySettingsLayout { surface ->
+        val server = SettingsReadsServer().apply { connections = listOf("Harbor TV"); addonCapabilities = listOf("Discovery", "Sources"); addons = emptyList(); failing += ADDONS }
+        SettingsReadsPage(surface, images, "Add-ons", server).use { page -> with(page) {
+            settled()
+            server.failing.clear()
+            server.hold(ADDONS)
+            press("Retry")
+            frames(30)
+            if (surface.television) assertTrue(focused().singleOrNull().orEmpty().startsWith("Loading"), "the remote waits on ${focused()}")
+            assertNotNull(everyNode().loadingStart(), "no placeholders after Retry")
+            capture("addons-empty-1-waiting")
+            server.release(ADDONS)
+            until("the empty answer") { !state.busy && state.addonsLoaded && !loading() }
+            frames(30)
+            capture("addons-empty-2-landed")
+            assertFalse(shows("The server did not answer."), "$surface: an empty list reads as a failure")
+            if (surface.television) assertTrue(focused().singleOrNull().orEmpty().contains("Add an add-on"), "the remote lands on ${focused()}")
+        } }
+    }
+
+    @Test fun addonsRetryAnswerLeavesTheRemoteWhereItWasMoved() {
+        val server = SettingsReadsServer().apply { connections = listOf("Harbor TV"); addonCapabilities = listOf("Discovery", "Sources"); failing += ADDONS }
+        SettingsReadsPage(Surfaces.tv, images, "Add-ons", server).use { page -> with(page) {
+            settled()
+            server.failing.clear()
+            server.hold(ADDONS)
+            press("Retry")
+            frames(30)
+            assertTrue(focused().singleOrNull().orEmpty().startsWith("Loading"), "the remote waits on the placeholder: ${focused()}")
+            toSidebar("About")
+            server.release(ADDONS)
+            until("the add-ons") { !state.busy && shows("Quiet Orbit") }
+            frames(10)
+            assertEquals(listOf("About"), focused(), "the answer took the remote from the row it was moved to")
+        } }
+    }
 
     @Test fun gateways() = settingsRowsLand(GATEWAYS, "Harbor transcoder", tvKeepsTheButton = true) {
         if (it.television) TvSettingsSection.Gateways.label else "Gateways"
@@ -77,7 +135,7 @@ class RowsLandAfterTryAgainTest {
         } }
     }
 
-    private fun settingsRowsLand(path: String, first: String, tvKeepsTheButton: Boolean = false, tvWaitsOn: String = "Loading",
+    private fun settingsRowsLand(path: String, first: String, tvKeepsTheButton: Boolean = false,
         opened: SettingsReadsPage.() -> Unit = {}, section: (TestSurface) -> String) = onEverySettingsLayout { surface ->
         val server = SettingsReadsServer().apply { connections = listOf("Harbor TV"); addonCapabilities = listOf("Discovery", "Sources"); failing += path }
         SettingsReadsPage(surface, images, section(surface), server).use { page -> with(page) {
@@ -91,7 +149,7 @@ class RowsLandAfterTryAgainTest {
             frames(30)
             val remote = focused()
             val loading = everyNode().loadingStart()
-            if (surface.television) assertTrue(remote.singleOrNull().orEmpty().startsWith(tvWaitsOn), "the remote waits on $remote")
+            if (surface.television) assertTrue(remote.singleOrNull().orEmpty().startsWith("Loading"), "the remote waits on $remote")
             if (surface.television && tvKeepsTheButton) assertEquals(null, loading, "placeholders under the pressed button")
             else assertNotNull(loading, "no placeholders after Retry")
             server.release(path)

@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +41,10 @@ import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusAfterAnswer
+import org.viptv.app.components.claim
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.retryState
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.components.tvHold
@@ -85,9 +87,18 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     val loading = !loaded && error == null && addons.isEmpty()
     val failedEmpty = error != null && addons.isEmpty()
     var onAdd by remember { mutableStateOf(false) }
-    var onRetry by remember { mutableStateOf(false) }
+    val searchChip = remember { FocusRequester() }
+    val standIn = rememberTvStandIn(retryState(error != null, loading), failure = initial) {
+        val target = when {
+            targetRow >= 0 -> targetFocus
+            shown.isNotEmpty() || (addons.isEmpty() && manage) -> initial
+            addons.isNotEmpty() -> searchChip
+            else -> sidebar
+        }
+        if (!target.claim()) sidebar.claim()
+    }
     TvFocusAfterAnswer(listOf(loading, error != null), waiting = loading, first = initial, section = sidebar,
-        replaced = (onAdd || onRetry) && targetRow < 0, opensPage = targetRow < 0) { listState.scrollToItem(0) }
+        replaced = onAdd && targetRow < 0, opensPage = targetRow < 0) { listState.scrollToItem(0) }
     val movedRow = shown.indexOfFirst { it.id == moved }
     LaunchedEffect(movedRow) {
         if (movedRow >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == movedRow && it.offset >= 0 }) listState.animateScrollToItem(movedRow)
@@ -104,7 +115,6 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
             }
         }
     }
-    val searchChip = remember { FocusRequester() }
     val clear = { query = ""; provides = null }
     // Leaving the keyboard returns the D-pad to the chip that opened it.
     LaunchedEffect(searching) {
@@ -115,9 +125,8 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         TvSettingsHeading("Add-ons", scale)
         if (error != null) {
             Text(error, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp)
-            DisposableEffect(Unit) { onDispose { onRetry = false } }
-            TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = initial.takeIf { failedEmpty },
-                left = sidebar, enabled = !busy, keepFocus = true, onFocusedChanged = { onRetry = it }, activate = retry) { tint ->
+            TvAction(standIn.watch().heightIn(min = 60.dp * scale).widthIn(min = 200.dp * scale), scale, requester = initial.takeIf { failedEmpty },
+                left = sidebar, enabled = !busy, keepFocus = true, activate = retry) { tint ->
                 Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -174,7 +183,8 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                     if (loading) item(key = "loading") {
                         ListRowSkeleton(rows = 3, artwork = 60.dp * scale, artworkRatio = 1f, gap = 12.dp * scale, scale = scale,
                             artworkGap = 20.dp * scale, artworkRadius = 14.dp * scale, card = SkeletonCard(12.dp * scale,
-                                PaddingValues(horizontal = 24.dp * scale, vertical = 14.dp * scale), height = 100.dp * scale, color = Color(0xFF191919)))
+                                PaddingValues(horizontal = 24.dp * scale, vertical = 14.dp * scale), height = 100.dp * scale, color = Color(0xFF191919)),
+                            remote = standIn.placeholder)
                     }
                     if (addons.isNotEmpty() && shown.isEmpty()) item(key = "no-matches") {
                         Text("No add-ons match.", Modifier.padding(horizontal = 24.dp * scale), fontSize = (22 * scale).sp, color = Palette.secondary)
