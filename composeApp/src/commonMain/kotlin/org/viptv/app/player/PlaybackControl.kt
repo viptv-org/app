@@ -24,6 +24,7 @@ internal fun PlayerCommand.failureObserver(observe: (PlayerFact) -> Unit): ((Pla
 
 // Only a control the viewer asked for is observable; automatic and teardown work passes no observer and stays in diagnostics.
 internal fun PlaybackInput.controlFailed(control: PlaybackControl, cause: String, observe: ((PlayerFact) -> Unit)?) {
+    if (control == PlaybackControl.Track && observe != null) viewerTrackChoiceRefused()
     diagnostics?.invoke("control_failed control=${control.name} cause=$cause user=${observe != null}")
     observe?.invoke(PlayerFact.ControlFailed(control))
 }

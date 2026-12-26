@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -42,6 +44,7 @@ import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.components.TITLE_LOGO_TAG
 import org.viptv.app.components.TvOfflineBanner
 import org.viptv.app.connection.Profile
+import org.viptv.app.features.home.TvBrowseSummary
 import org.viptv.app.features.home.TvHomeScreen
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.FailureKind
@@ -126,6 +129,11 @@ class TvHomeTitleOverlapTest {
         } }
 
     private fun surface(textScale: Float) = TestSurface("tv-$textScale", 960, 540, 2f, FormFactor.Television, tvTextScale = textScale)
+
+    private fun ImageComposeScene.summaryScene(surface: TestSurface, card: Card, maxBottom: Dp) =
+        surface.scene(deterministicImages) { surface.Themed {
+            Box(Modifier.fillMaxSize()) { TvBrowseSummary(card, 0.5f, maxBottom) }
+        } }
 
     private fun ImageComposeScene.nodes(): List<SemanticsNode> = semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
 
@@ -323,34 +331,47 @@ class TvHomeTitleOverlapTest {
         }
     }
 
-    @Test fun aLogoStaysInsideTheBlockAndLoadsOnce() {
+    @Test fun aLogoStaysInsideTheBlock() {
         val url = "https://fixture.test/title-logo.png"
+        val surface = surface(1f)
+        val (snapshot, first) = snapshot(descriptionText)
+        val summaryCards = mapOf(first.identity.id to first.copy(logo = url))
+        val scene = scene(surface, snapshot, { true }, failures(first, true), summaryCards)
+        try {
+            var frame = scene.focusFirstCard(0)
+            frame = scene.renderFrames(frame, 30)
+            val logo = assertNotNull(scene.blockNodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG },
+                "the title logo is drawn inside the block")
+            assertTrue(logo.boundsInRoot.bottom <= scene.heading().boundsInRoot.top + .5f, "the title logo stays above the first row")
+            checkTitleBlockDoesNotCoverFirstRow(scene, "logo banner failure")
+            checkNothingIsCutByBlock(scene, "logo banner failure")
+        } finally { scene.close() }
+    }
+
+    @Test fun theTitleLogoStartsOneImageRequest() {
+        val url = "https://fixture.test/title-logo.png"
+        val surface = surface(1f)
+        val (_, first) = snapshot(descriptionText)
+        val card = first.copy(logo = url)
         withCountingLoader(url) { requests ->
-            val surface = surface(1f)
-            val (snapshot, first) = snapshot(descriptionText)
-            val summaryCards = mapOf(first.identity.id to first.copy(logo = url))
-            val scene = scene(surface, snapshot, { true }, failures(first, true), summaryCards)
+            val scene = summaryScene(surface, card, 400.dp)
             try {
-                var frame = scene.focusFirstCard(0)
-                frame = scene.renderFrames(frame, 30)
+                val shown = scene.renderUntil(what = "the title logo") {
+                    scene.unmerged().any { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG }
+                }
+                scene.renderFrames(shown, 30)
                 assertEquals(1, requests(), "the title logo starts one image request")
-                val logo = assertNotNull(scene.blockNodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG },
-                    "the title logo is drawn inside the block")
-                assertTrue(logo.boundsInRoot.bottom <= scene.heading().boundsInRoot.top + .5f, "the title logo stays above the first row")
-                checkTitleBlockDoesNotCoverFirstRow(scene, "logo banner failure")
-                checkNothingIsCutByBlock(scene, "logo banner failure")
             } finally { scene.close() }
         }
     }
 
     @Test fun theTitleIsComposedOncePerCard() {
         val surface = surface(1f)
-        val (snapshot, first) = snapshot(descriptionText)
-        val scene = scene(surface, snapshot, { false }, failures(first, false))
+        val (_, first) = snapshot(descriptionText)
+        val scene = summaryScene(surface, first, 400.dp)
         try {
-            scene.focusFirstCard(0)
-            val block = assertNotNull(scene.block(), "the browse summary is drawn")
-            val titles = scene.unmerged().filter { it.inside(block) && it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG }
+            scene.renderFrames(0, 10)
+            val titles = scene.unmerged().filter { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG }
             assertEquals(1, titles.size, "the browse summary composes the title once per card")
         } finally { scene.close() }
     }

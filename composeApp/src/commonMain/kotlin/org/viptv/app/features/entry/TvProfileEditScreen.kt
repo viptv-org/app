@@ -39,7 +39,8 @@ internal fun TvProfileEditScreen(profile: Profile?, count: Int, busy: Boolean, e
     val currentBack by rememberUpdatedState(back)
     val mutations = LocalPendingMutation.current
     val avatarTarget = profileAvatarTarget(profile?.id.orEmpty())
-    val blocked = busy || profileWriteRunning()
+    val writeRunning = profileWriteRunning()
+    val blocked = busy || writeRunning
     DisposableEffect(Unit) { backChanged { currentBack() }; onDispose { backChanged(null) } }
     // Wait until the row is placed, otherwise the page opens with no focused control.
     LaunchedEffect(profile?.id) {

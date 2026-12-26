@@ -125,7 +125,10 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         return
     }
     ReadMissingSettings(state, controller, pageReadsAddons = browser && !television)
-    CompositionLocalProvider(LocalAddonLogos provides logos, LocalUnreadAccess provides unread) {
+    val syncSettings = SubtitleTimingSettings(state.playback.takeIf { returnsToPlayer },
+        state.selectedProfile?.let(controller.sourceMemory::automaticSubtitleTiming), controller::setAutomaticSubtitleTiming,
+        controller::adjustTimingFromSettings)
+    CompositionLocalProvider(LocalAddonLogos provides logos, LocalUnreadAccess provides unread, LocalSubtitleTimingSettings provides syncSettings) {
     val escapeReturns = returnsToPlayer && (desktop || browser) && !television
     val keyboard = remember { FocusRequester() }
     var pageFocused by remember { mutableStateOf(false) }

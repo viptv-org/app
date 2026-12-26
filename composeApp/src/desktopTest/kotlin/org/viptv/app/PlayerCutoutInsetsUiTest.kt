@@ -56,7 +56,7 @@ class PlayerCutoutInsetsUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun panelsReachTheEdgeButKeepTheirContentOutOfTheCutout() {
+    @Test fun theTrackAndEpisodeSheetsFitInsideTheCutoutAndKeepTheirInsets() {
         val insets = WindowInsets(right = cutout.dp, bottom = bottomBar.dp)
         val scene = scene(insets) { PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = true,
             preview = PlayerFact.Progress(842_000, 3_132_000), tvExtras = TvPlaybackExtras(episodes = listOf(episode(24), episode(25)), nextEpisode = episode(25)),
@@ -64,10 +64,10 @@ class PlayerCutoutInsetsUiTest {
         try {
             frames(scene)
             click(scene, "Audio & subtitles"); frames(scene, 20); capture(scene, "phone-player-cutout-tracks")
-            assertControlsInside(scene, "right"); assertSurface(scene, width - 5, height / 2)
+            assertSheet(scene, "Audio and subtitles", width - cutout - 32)
             click(scene, "Close track selection"); frames(scene, 40)
             click(scene, "Episodes"); frames(scene, 60); capture(scene, "phone-player-cutout-episodes")
-            assertControlsInside(scene, "right"); assertSurface(scene, width - 5, height / 2)
+            assertSheet(scene, "Episodes", 480)
         } finally { scene.close() }
     }
 
@@ -100,8 +100,15 @@ class PlayerCutoutInsetsUiTest {
         scene.render(3_000_000_000L).use { image -> org.jetbrains.skia.Bitmap.makeFromImage(image).use { it.getColor(x, y) } }
     private fun assertBlack(scene: ImageComposeScene, x: Int, y: Int) =
         assertEquals(0xFF000000.toInt(), pixel(scene, x, y), "Pixel ($x, $y) must be the player's black")
-    private fun assertSurface(scene: ImageComposeScene, x: Int, y: Int) {
-        assertEquals(Palette.surface.toArgb(), pixel(scene, x, y), "The panel surface must reach the screen edge at ($x, $y)")
+    private fun assertSheet(scene: ImageComposeScene, name: String, expectedWidth: Int) {
+        assertControlsInside(scene, "right")
+        val sheet = nodes(scene).single { it.config.getOrNull(SemanticsProperties.PaneTitle) == name }.boundsInWindow
+        assertEquals(expectedWidth.toFloat(), sheet.width, 1f, name)
+        assertEquals((width - cutout) / 2f, sheet.center.x, 1f, name)
+        assertEquals((height - bottomBar - 16).toFloat(), sheet.bottom, 1f, name)
+        assertTrue(sheet.height <= height * .8f + 1f, "$name at $sheet leaves too little picture")
+        assertEquals(Palette.surface.toArgb(), pixel(scene, sheet.right.toInt() - 4, sheet.center.y.toInt()), name)
+        assertBlack(scene, width - 5, height / 2)
     }
     private fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
     private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }

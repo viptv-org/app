@@ -113,7 +113,7 @@ internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogPropert
     WindowInUse()
     TakesRemote {
         Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-            WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, isPage, onDismissRequest), content)
+            WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, isPage, close = onDismissRequest), content)
         }
     }
 }

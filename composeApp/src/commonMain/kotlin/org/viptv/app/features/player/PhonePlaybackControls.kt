@@ -85,7 +85,7 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
     nextEnabled: Boolean = false, episodesFocus: FocusRequester? = null, nextFocus: FocusRequester? = null,
     fill: Boolean = false, toggleFill: () -> Unit = {},
     live: Boolean = false, streams: (() -> Unit)? = null,
-    streamsFocus: FocusRequester? = null, streamsFocusedChanged: ((Boolean) -> Unit)? = null) {
+    streamsFocus: FocusRequester? = null, streamsFocusedChanged: ((Boolean) -> Unit)? = null, tracksFocus: FocusRequester? = null) {
     var speeds by remember { mutableStateOf(false) }
     val episodeAction: @Composable () -> Unit = {
         if (episodes != null) TextButton(episodes, enabled = episodesEnabled, pressedScale = Motion.control,
@@ -94,7 +94,7 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
         }
     }
     val tracksAction: @Composable () -> Unit = {
-        TextButton(onClick = tracks, pressedScale = Motion.control) {
+        TextButton(onClick = tracks, modifier = tracksFocus?.let { Modifier.focusRequester(it) } ?: Modifier, pressedScale = Motion.control) {
             Icon(Lucide.Captions, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Audio & subtitles")
         }
     }

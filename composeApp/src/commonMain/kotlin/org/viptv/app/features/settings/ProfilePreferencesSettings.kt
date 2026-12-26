@@ -37,9 +37,9 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact = false, fallback = 24.dp)).pageBottomClearance(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             SettingsPaneTitle(section)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(it, color = Palette.danger) }
             val value = draft
-            if (value == null || error != null) TextButton(retry, enabled = !busy) { Text(if (value == null && error == null) "Load settings" else "Retry settings") }
+            if (value == null || section != "Subtitles & audio") error?.let { Text(it, color = Palette.danger) }
+            if (value == null || error != null && section != "Subtitles & audio") TextButton(retry, enabled = !busy) { Text(if (value == null && error == null) "Load settings" else "Retry settings") }
             if (section == "Playback" && devicePlayback != null) {
                 PhonePreferenceGroup { PhonePreferenceSwitchRow(autoplayNextRow, autoplayNextDescription, devicePlayback.value.autoplayNext, devicePlayback::setAutoplayNext) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -52,24 +52,42 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
             }
             if (value != null) {
                 if (section == "Subtitles & audio") {
-                    SubtitleStylePreview(value)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        subtitleStyleSettings(value).forEach { setting ->
-                            PreferenceSelect(setting.row, setting.choices.map { SelectOption(it, it) }, listOfNotNull(setting.selected(value)),
-                                { ids -> ids.firstOrNull()?.let { apply(setting.choose(value, it), setting.row) } },
-                                anyLabel = null, placeholder = setting.label(value))
-                            if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(value)
+                    Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SubtitleSettingsHeading("Language")
+                            PreferenceSelect("Preferred audio", languageOptions, listOfNotNull(languageCode(value.preferred_audio_language) ?: value.preferred_audio_language),
+                                { ids -> apply(value.copy(preferred_audio_language = ids.firstOrNull()), "Preferred audio") },
+                                anyLabel = "Original language", searchPlaceholder = "Search audio languages")
+                            PreferenceSelect("Subtitle language", languageOptions, listOfNotNull(languageCode(value.preferred_subtitle_language) ?: value.preferred_subtitle_language),
+                                { ids -> apply(value.copy(preferred_subtitle_language = ids.firstOrNull()), "Subtitle language") },
+                                anyLabel = "Default", searchPlaceholder = "Search subtitle languages")
+                            PreferenceSelect("Show subtitles", subtitleModeChoices(value.preferred_audio_language).map { (mode, label) -> SelectOption(mode, label, note = subtitleModeNote(mode)) },
+                                listOf(value.subtitleMode), { ids -> ids.firstOrNull()?.let { mode -> apply(value.withSubtitleMode(mode), "Show subtitles") } },
+                                anyLabel = null, placeholder = "Choose")
                         }
-                        PreferenceSelect("Audio language", languageOptions, listOfNotNull(languageCode(value.preferred_audio_language) ?: value.preferred_audio_language),
-                            { ids -> apply(value.copy(preferred_audio_language = ids.firstOrNull()), "Audio language") },
-                            anyLabel = "Original language", searchPlaceholder = "Search audio languages")
-                        PreferenceSelect("Subtitles", subtitleModeChoices(value.preferred_audio_language).map { (mode, label) -> SelectOption(mode, label, note = subtitleModeNote(mode)) },
-                            listOf(value.subtitleMode),
-                            { ids -> ids.firstOrNull()?.let { mode -> apply(value.withSubtitleMode(mode), "Subtitles") } },
-                            anyLabel = null, placeholder = "Choose")
-                        PreferenceSelect("Subtitle language", languageOptions, listOfNotNull(languageCode(value.preferred_subtitle_language) ?: value.preferred_subtitle_language),
-                            { ids -> apply(value.copy(preferred_subtitle_language = ids.firstOrNull()), "Subtitle language") },
-                            anyLabel = "Default", searchPlaceholder = "Search subtitle languages")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SubtitleSettingsHeading("Appearance")
+                            val choices: @Composable () -> Unit = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    subtitleStyleSettings(value).forEach { setting ->
+                                        PreferenceSelect(setting.row, setting.choices.map { SelectOption(it, it) }, listOfNotNull(setting.selected(value)),
+                                            { ids -> ids.firstOrNull()?.let { apply(setting.choose(value, it), setting.row) } },
+                                            anyLabel = null, placeholder = setting.label(value))
+                                        if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(value)
+                                    }
+                                }
+                            }
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                if (maxWidth >= 640.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                    SubtitleStylePreview(value, Modifier.width(320.dp))
+                                    Box(Modifier.weight(1f)) { choices() }
+                                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SubtitleStylePreview(value, Modifier.widthIn(max = 320.dp).fillMaxWidth())
+                                    choices()
+                                }
+                            }
+                        }
+                        SubtitleSynchronizationSettings()
                     }
                 } else {
                     PhonePreferenceGroup {

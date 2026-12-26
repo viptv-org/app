@@ -123,7 +123,7 @@ class AndroidSubtitleSyncWorkerTest {
             engineFactory = { throw UnsatisfiedLinkError("owned failure") })
         try {
             runCurrent(); session.setAutomatic(true); runCurrent()
-            assertEquals(SubtitleSyncAvailability.Unavailable, session.availability)
+            assertEquals(SubtitleSyncAvailability.Failed, session.availability)
             assertEquals("failed", worker.stats.value.nativeStatus)
             assertTrue(capture.handleBuffer(ByteBuffer.wrap(ByteArray(3840)), 0, 1))
             assertEquals(1, forwarded)
@@ -149,7 +149,7 @@ class AndroidSubtitleSyncWorkerTest {
             advanceTimeBy(200); runCurrent()
             assertEquals(9, forwarded)
             assertEquals(1, created)
-            assertEquals(SubtitleSyncAvailability.Unavailable, session.availability)
+            assertEquals(SubtitleSyncAvailability.Failed, session.availability)
             assertEquals(0L, worker.stats.value.spans)
             advanceTimeBy(200); runCurrent()
             assertEquals(1, created)

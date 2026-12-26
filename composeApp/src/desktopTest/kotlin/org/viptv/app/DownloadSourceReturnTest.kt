@@ -65,7 +65,7 @@ class DownloadSourceReturnTest {
         override fun writeBook(text: String) { book = text }
     }
 
-    private class Harness {
+    private class Harness(endsAtMillis: Long?) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private val client = HttpClient(MockEngine {
             respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -80,7 +80,7 @@ class DownloadSourceReturnTest {
         init {
             val record = DownloadRecord(downloadId("p1", card), "p1", card, seriesTitle = "Severance",
                 state = DownloadState.Completed, bytesDone = 2_000_000, bytesTotal = 2_000_000,
-                addedAtMillis = NOW - 3_600_000L, source = source, pinned = true)
+                addedAtMillis = NOW - 3_600_000L, source = source, pinned = true, endsAtMillis = endsAtMillis)
             files.write(record.fileName, ByteArray(record.bytesDone.toInt()))
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
             engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), scope, clock = { NOW },
@@ -96,7 +96,7 @@ class DownloadSourceReturnTest {
         }
     }
 
-    private fun harness(block: Harness.() -> Unit) = Harness().let { harness ->
+    private fun harness(endsAtMillis: Long? = null, block: Harness.() -> Unit) = Harness(endsAtMillis).let { harness ->
         try { harness.block() } finally { harness.close() }
     }
 
@@ -119,6 +119,26 @@ class DownloadSourceReturnTest {
         assertEquals(Screen.Downloads, controller.mutable.value.screen)
         assertEquals(DownloadState.Queued, engine.records().single().state)
         assertEquals("s2", engine.records().single().source?.id)
+    }
+
+    private fun Harness.picksItsOwnSource() {
+        controller.mutable.value = controller.mutable.value.copy(screen = Screen.Sources, sourceTitle = card, sources = listOf(source),
+            sourcesForDownload = true, sourceReturnScreen = Screen.Downloads, findingSources = false)
+        assertEquals(setOf(source.id), controller.mutable.value.downloadedSources.keys)
+        controller.pickDownloadSource(source)
+    }
+
+    @Test fun pickingTheSourceOfAnIncompleteDownloadFetchesItAgain() = harness(endsAtMillis = 750_000) {
+        picksItsOwnSource()
+        assertEquals(Screen.Downloads, controller.mutable.value.screen)
+        assertEquals(DownloadState.Queued, engine.records().single().state)
+        assertEquals(source, engine.records().single().source)
+    }
+
+    @Test fun pickingTheSourceOfAWholeDownloadChangesNothing() = harness {
+        picksItsOwnSource()
+        assertEquals(Screen.Sources, controller.mutable.value.screen)
+        assertEquals(DownloadState.Completed, engine.records().single().state)
     }
 
     @Test fun choosingASourceFromDetailsStillReturnsToDetails() = harness {

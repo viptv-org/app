@@ -237,6 +237,8 @@ internal class DownloadEngine(
 
     fun serves(server: ServerIdentity): Boolean = synchronized(lock) { book.server }?.sameServer(server) != false
 
+    fun onDevice(): Boolean = synchronized(lock) { book.server?.sameServer(ServerIdentity.Device) == true }
+
     private fun probePending() = all().filter { it.state == DownloadState.Completed && !it.probed }.forEach { probeTracks(it) }
 
     fun host(available: Boolean) {
@@ -386,15 +388,16 @@ internal class DownloadEngine(
 
     fun replaceSource(id: String, source: SourceCandidate): Boolean {
         val current = record(id) ?: return false
-        if (current.state != DownloadState.Failed && current.source != null && sameRelease(current.source, listOf(source)) != null) return false
-        return fetchInstead(id, source, again = false)
+        val same = current.state != DownloadState.Failed && current.source != null && sameRelease(current.source, listOf(source)) != null
+        if (same && !current.incomplete) return false
+        return fetchInstead(id, source, again = same)
     }
 
     override fun downloadAgain(id: String) {
-        record(id)?.takeIf { it.state == DownloadState.Completed }?.source?.let { fetchInstead(id, it, again = true) }
+        record(id)?.takeIf { it.state == DownloadState.Completed }?.let { fetchInstead(id, it.source, again = true) }
     }
 
-    private fun fetchInstead(id: String, source: SourceCandidate, again: Boolean): Boolean {
+    private fun fetchInstead(id: String, source: SourceCandidate?, again: Boolean): Boolean {
         remove(all().filter { it.replaces == id }.map { it.id }.toSet())
         var dropped: DownloadRecord? = null
         interrupt(id, erased = {
@@ -408,8 +411,9 @@ internal class DownloadEngine(
                 DownloadPrevious(it.revision, it.source, it.mimeType, it.bytesDone, it.subtitles, it.tracks, it.subtitlesFetched,
                     it.probeVersion, it.subtitlesListed, it.subtitlesUnanswered, it.endsAtMillis)
             })?.copy(again = again)
-            record.copy(revision = maxOf(record.revision, kept?.revision ?: 0) + 1, previous = kept, source = source, pinned = true,
-                release = source, url = null, headers = emptyMap(), mimeType = null, state = DownloadState.Queued, bytesDone = 0,
+            record.copy(revision = maxOf(record.revision, kept?.revision ?: 0) + 1, previous = kept, source = source, pinned = source != null,
+                release = source ?: record.release, rejected = if (source == null) emptyList() else record.rejected,
+                url = null, headers = emptyMap(), mimeType = null, state = DownloadState.Queued, bytesDone = 0,
                 bytesTotal = null, serverTotal = null, failure = null, retryAtMillis = null, smartRetries = 0, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
                 subtitlesUnanswered = false, probeVersion = 0, subtitlesListed = false, endsAtMillis = null)
         } ?: return false

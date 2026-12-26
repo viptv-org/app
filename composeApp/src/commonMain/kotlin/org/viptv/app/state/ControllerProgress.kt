@@ -14,7 +14,10 @@ import org.viptv.engine.wire.RowState
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
 
-internal fun ApplicationController.releaseRemotePlayback(): Job? {
+internal fun ApplicationController.releaseRemotePlayback(keepEpisodeLease: RemotePlaybackLease? = null, carryEpisodeSwitch: Boolean = false,
+    retainTimingFor: PlaybackInput? = null): Job? {
+    val closingParked = if (carryEpisodeSwitch) null else abandonEpisodeSwitch(keepEpisodeLease)
+    if (!carryEpisodeSwitch) mutable.value.playback?.takeUnless { it === retainTimingFor }?.revokeTiming()
     endDownloadPlayback(mutable.value.playback)
     cancelNextEpisode()
     cancelPlaybackSeason()
@@ -28,9 +31,16 @@ internal fun ApplicationController.releaseRemotePlayback(): Job? {
     acknowledgment?.cancel(); frameAcknowledgment = null
     subtitleDiscovery?.cancel(); subtitleDiscovery = null
     playbackRenewal?.cancel(); playbackRenewal = null
-    val lease = remotePlayback ?: return null
+    val lease = remotePlayback
     remotePlayback = null
-    return scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { withTimeoutOrNull(5_000) { try { trackingStop?.join(); acknowledgment?.join(); lease.close() } catch (_: Exception) { } } } }
+    val closingCurrent = lease?.takeUnless { it === keepEpisodeLease }
+    if (closingCurrent == null && trackingStop == null) return closingParked
+    return scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        withContext(NonCancellable) {
+            withTimeoutOrNull(5_000) { try { trackingStop?.join(); acknowledgment?.join(); closingCurrent?.close() } catch (_: Exception) { } }
+            closingParked?.join()
+        }
+    }
 }
 
 internal fun ApplicationController.releasePlaybackSession(): Job? {
@@ -201,7 +211,7 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite, ne
     catch (error: Exception) { error }
 }
 
-private fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
+internal fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
     val state = playbackProgressState(positionMillis, durationMillis, ended = completed)
     val finished = state is PlaybackProgressState.Finished
     val progress = (state as? PlaybackProgressState.Resume)?.progress

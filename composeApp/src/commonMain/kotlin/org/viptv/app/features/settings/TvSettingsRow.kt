@@ -48,7 +48,7 @@ private fun rowPadding(scale: Float) = PaddingValues(horizontal = 28.dp * scale,
 @Composable
 internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float, value: String? = null,
     checked: Boolean? = null, requester: FocusRequester? = null, left: FocusRequester? = null,
-    leading: ImageVector? = null, rowHeight: Int = 96, labelColor: Color? = null, pending: Boolean = false, activate: () -> Unit) {
+    leading: ImageVector? = null, rowHeight: Int = 96, labelColor: Color? = null, pending: Boolean = false, enabled: Boolean = true, activate: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val fallback = remember { FocusRequester() }
     val target = requester ?: fallback
@@ -70,7 +70,7 @@ internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float
             clip = false
         }
         .background(if (focused) Palette.text else TvSettingsRowFill, rowShape(scale))
-        .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = activate, shape = rowShape(scale))
+        .pointerClickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { if (!pending) activate() }, shape = rowShape(scale))
         .padding(rowPadding(scale)), contentAlignment = Alignment.CenterStart) {
         TvSettingsRowContent(label, subtitle, scale, labelInk, leading) {
             when {
@@ -91,20 +91,20 @@ internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float
 @Composable
 internal fun TvSettingsWriteRow(target: MutationTarget, label: String, subtitle: String? = null, scale: Float, value: String? = null,
     checked: Boolean? = null, requester: FocusRequester? = null, left: FocusRequester? = null, leading: ImageVector? = null,
-    activate: () -> Unit) {
+    rowHeight: Int = 96, activate: () -> Unit) {
     val mutations = LocalPendingMutation.current
     val fallback = remember { FocusRequester() }
     val row = requester ?: fallback
     Column(Modifier.revealedOnFailure(target), verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-        TvSettingsRow(label, subtitle, scale, value, checked, row, left, leading, pending = mutations.isPending(target), activate = activate)
+        TvSettingsRow(label, subtitle, scale, value, checked, row, left, leading, rowHeight = rowHeight, pending = mutations.isPending(target), activate = activate)
         MutationFailure(target, Modifier.padding(horizontal = 28.dp * scale), scale = scale * 1.7f, retry = false)
         TvRetryAction(target, scale, Modifier.fillMaxWidth(), left = left) { row.requestFocus(); mutations.retry(target) }
     }
 }
 
 @Composable
-internal fun TvSettingsActionsRow(label: String, subtitle: String?, scale: Float, actions: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).background(TvSettingsRowFill, rowShape(scale)).padding(rowPadding(scale)),
+internal fun TvSettingsActionsRow(label: String, subtitle: String?, scale: Float, rowHeight: Int = 96, actions: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = rowHeight.dp * scale).background(TvSettingsRowFill, rowShape(scale)).padding(rowPadding(scale)),
         contentAlignment = Alignment.CenterStart) {
         TvSettingsRowContent(label, subtitle, scale, tvSurfaceInk().ink, lineGap = 14.dp * scale, trailing = actions)
     }

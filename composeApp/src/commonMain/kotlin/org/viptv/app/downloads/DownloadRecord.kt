@@ -63,6 +63,8 @@ internal data class DownloadRecord(
 
     val probed: Boolean get() = probeVersion >= DOWNLOAD_PROBE_VERSION
 
+    val incomplete: Boolean get() = state == DownloadState.Completed && endsAtMillis != null
+
     val storedBytes: Long get() = bytesDone + (previous?.bytes ?: 0)
 
     val previousFileName: String? get() = previous?.let { downloadFileName(id, it.revision) }
@@ -121,7 +123,7 @@ internal data class DownloadPrevious(val revision: Int, val source: SourceCandid
 
 @Serializable
 internal data class OfflineProgress(val profileId: String, val card: Card, val positionMillis: Long, val durationMillis: Long?,
-    val ended: Boolean, val atMillis: Long, @Transient val report: FinishReport? = null) {
+    val ended: Boolean, val atMillis: Long, @Transient val report: FinishReport? = null, val queuedAtMillis: Long = 0) {
     val finishes: Boolean get() = playbackProgressState(positionMillis, durationMillis, ended = ended) is PlaybackProgressState.Finished
     val rewatches: Boolean get() = !finishes && reachedRewatchThreshold(positionMillis, durationMillis)
 }

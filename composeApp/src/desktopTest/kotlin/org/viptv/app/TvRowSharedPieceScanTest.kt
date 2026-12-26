@@ -33,7 +33,6 @@ class TvRowSharedPieceScanTest {
         "features/entry/TvProfiles.kt" to "profiles",
         "features/home/TvHomeShelf.kt" to "continue-watching",
         "features/live/TvLiveOrganizeScreen.kt" to "organizer-tabs",
-        "features/player/TvPlayerEpisodePicker.kt" to "player-episodes",
         "features/search/TvSearchLoading.kt" to null,
         "features/search/TvSearchScreen.kt" to "search-titles",
         "features/settings/TvAddonSettings.kt" to "addon-filters",

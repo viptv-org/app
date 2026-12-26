@@ -99,9 +99,9 @@ internal interface VizioSetupEngine {
 internal expect fun vizioSetupEngine(context: PlatformContext): VizioSetupEngine?
 
 @Composable
-internal fun rememberVizioSetupEngine(): VizioSetupEngine? {
+internal fun rememberVizioSetupEngine(provided: VizioSetupEngine? = null, own: Boolean = true): VizioSetupEngine? {
     val context = LocalPlatformContext.current
-    return remember(context) { vizioSetupEngine(context) }
+    return remember(provided, context, own) { provided ?: if (own) vizioSetupEngine(context) else null }
 }
 
 internal const val vizioSearchLimit = 16

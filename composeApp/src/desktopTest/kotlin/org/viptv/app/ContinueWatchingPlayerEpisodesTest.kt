@@ -237,7 +237,13 @@ class ContinueWatchingPlayerEpisodesTest {
                 java.io.File(path).mkdirs()
                 scene.render(3_000_000_000L).use { image -> image.encodeToData()!!.use { java.io.File(path, "$capture.png").writeBytes(it.bytes) } }
             }
-            click("Episodes"); click("${pick.identity.episode!!.episode}. ${pick.title}")
+            click("Episodes")
+            val index = episodes.indexOf(pick)
+            val list = nodes().first { it.config.contains(SemanticsActions.ScrollToIndex) }
+            list.config[SemanticsActions.ScrollToIndex].action!!.invoke(index)
+            val coordinates = requireNotNull(pick.identity.episode)
+            val prefix = coordinates.season?.let { "S$it " }.orEmpty()
+            click("${prefix}E${coordinates.episode} ${pick.title}")
             if (nextEnabled) click("Next episode")
             return played
         } finally { scene.close() }

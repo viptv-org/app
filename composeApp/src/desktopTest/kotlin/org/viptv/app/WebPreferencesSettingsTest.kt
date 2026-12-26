@@ -40,11 +40,10 @@ class WebPreferencesSettingsTest {
                 })
         }.use { ui ->
             val triggers = ui.triggers()
-            assertEquals(listOf("Size: Medium", "Background: None", "Text colour: White", "Edge style: Outline", "Position: Bottom",
-                "Audio language: Original language", "Subtitles: Always", "Subtitle language: Default"), triggers)
-            assertTrue(ui.nodes().any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Subtitle style preview") == true },
-                "the live subtitle preview renders over the still frame")
-            assertTrue(ui.nodes().any { ui.text(it) == "I didn’t hear you come in." })
+            assertEquals(listOf("Preferred audio: Original language", "Subtitle language: Default", "Show subtitles: Always",
+                "Size: Medium", "Background: None", "Text colour: White", "Edge style: Outline", "Position: Bottom"), triggers)
+            assertTrue(ui.nodes().any { ui.text(it) == "This is how your subtitles look." })
+            assertTrue(ui.nodes().any { ui.text(it) == "Synchronization" })
         }
     }
 
@@ -77,7 +76,7 @@ class WebPreferencesSettingsTest {
                 ProfilePreferencesSettings("Subtitles & audio", PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, { next, _ -> saved += next })
             }
         }.use { ui ->
-            ui.open("Audio language: Original language")
+            ui.open("Preferred audio: Original language")
             ui.type("jap")
             ui.click("Japanese")
             assertEquals(ProfilePreferences(preferred_audio_language = "ja"), saved.last())
