@@ -35,8 +35,10 @@ abstract class SeekingTest {
 
     internal class Playing(val input: PlaybackInput, val session: AndroidPlaybackSession, val scope: CoroutineScope) {
         val player get() = session.player
-        fun ready() = idleUntil { player.playbackState == Player.STATE_READY && !player.currentTracks.isEmpty }
-        fun lands(positionMillis: Long) = idleUntil { player.playbackState == Player.STATE_READY && player.currentPosition == positionMillis }
+        // A skip lands inside what the player has read ahead, so every step waits until it reads no further.
+        private val settled get() = player.playbackState == Player.STATE_READY && !player.isLoading
+        fun ready() = idleUntil { settled && !player.currentTracks.isEmpty }
+        fun lands(positionMillis: Long) = idleUntil { settled && player.currentPosition == positionMillis }
         fun asks(command: PlayerCommand) {
             val asked = scope.launch { session.command(command) }
             idleUntil { asked.isCompleted }
