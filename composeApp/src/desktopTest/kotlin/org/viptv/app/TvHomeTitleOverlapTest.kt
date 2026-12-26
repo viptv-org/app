@@ -130,7 +130,7 @@ class TvHomeTitleOverlapTest {
 
     private fun surface(textScale: Float) = TestSurface("tv-$textScale", 960, 540, 2f, FormFactor.Television, tvTextScale = textScale)
 
-    private fun ImageComposeScene.summaryScene(surface: TestSurface, card: Card, maxBottom: Dp) =
+    private fun summaryScene(surface: TestSurface, card: Card, maxBottom: Dp) =
         surface.scene(deterministicImages) { surface.Themed {
             Box(Modifier.fillMaxSize()) { TvBrowseSummary(card, 0.5f, maxBottom) }
         } }
