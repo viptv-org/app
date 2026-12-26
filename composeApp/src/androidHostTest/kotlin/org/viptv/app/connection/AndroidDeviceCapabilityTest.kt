@@ -143,7 +143,7 @@ class AndroidDeviceCapabilityTest {
             audioCodecs = audioCodecSupports(emptyList(), setOf(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_E_AC3)),
         )
         val base = buildJsonObject {
-            put("platform", "android")
+            put("platform", "android_tv")
             put("can_play_direct", true)
             put("supports_required_audio_index", true)
             put("max_width", 1920)

@@ -69,13 +69,13 @@ class PlaybackClientFactsTest {
             ),
         )
 
-        val enriched = enrichPlaybackClientFacts(baseFacts("android", canPlayDirect = true, width = 1920, height = 1080), capability)
-        assertEquals("android", enriched.getValue("platform").jsonPrimitive.content)
+        val enriched = enrichPlaybackClientFacts(baseFacts("android_tv", canPlayDirect = true, width = 1920, height = 1080), capability)
+        assertEquals("android_tv", enriched.getValue("platform").jsonPrimitive.content)
         assertTrue(enriched.getValue("can_play_direct").jsonPrimitive.boolean)
         assertTrue(enriched.getValue("supports_required_audio_index").jsonPrimitive.boolean)
         assertEquals(3840, enriched.getValue("max_width").jsonPrimitive.int)
         assertEquals(2160, enriched.getValue("max_height").jsonPrimitive.int)
-        assertEquals(listOf("hls_fmp4", "hls_ts"), enriched.getValue("containers").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("hls_fmp4", "hls_ts", "mp4"), enriched.getValue("containers").jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("h264", "hevc", "vp9"), enriched.getValue("video_codecs").jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("aac", "ac3", "eac3"), enriched.getValue("audio_codecs").jsonArray.map { it.jsonPrimitive.content })
 
