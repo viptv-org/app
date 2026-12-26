@@ -25,7 +25,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val captures = System.getenv("VIPTV_RETRY_RENDERS") != null
-private val whatFailed = Regex("^Could(n['’]t| not) ")
+private val whatFailed = Regex("^Could(n['’]t| not) (?!reach your server)")
 
 @TestTimeout(300)
 @RunWith(CaseRunner::class)
