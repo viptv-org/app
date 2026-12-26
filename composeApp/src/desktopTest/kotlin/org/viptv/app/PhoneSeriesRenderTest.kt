@@ -13,9 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.getAllSemanticsNodes
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.features.details.DetailsScreen
@@ -70,14 +68,14 @@ class PhoneSeriesRenderTest {
         val dir = System.getenv("VIPTV_560_RENDER_DIR")?.let(::File) ?: return@runBlocking
         dir.mkdirs()
 
-        val scrollTop = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+        val scrollTop = uiScene(390, 844) { ViptvTheme(false) {
             Surface(color = Palette.background, modifier = Modifier.fillMaxSize()) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, continuing = resuming,
                     sourcePreview = preview)
             }
         } }
         var frame = 0L
-        suspend fun frames(count: Int = 12) = repeat(count) { scrollTop.render(frame++ * 16_666_667L).close(); yield() }
+        fun frames(count: Int = 12) = repeat(count) { scrollTop.renderFrame(frame++ * 16_666_667L) }
         frames(); frame = scrollTop.awaitRender(from = frame, what = "the scrollable details") { scrollable(scrollTop) }; frames()
         scrollTopNode(scrollTop)
         frames()
@@ -86,16 +84,16 @@ class PhoneSeriesRenderTest {
         }
         scrollTop.close()
 
-        val scrolled = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+        val scrolled = uiScene(390, 844) { ViptvTheme(false) {
             Surface(color = Palette.background, modifier = Modifier.fillMaxSize()) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, continuing = resuming,
                     sourcePreview = preview)
             }
         } }
         var scrolledFrame = 0L
-        repeat(12) { scrolled.render(scrolledFrame++ * 16_666_667L).close(); yield() }
+        repeat(12) { scrolled.renderFrame(scrolledFrame++ * 16_666_667L) }
         scrolledFrame = scrolled.awaitRender(from = scrolledFrame, what = "the title") { titled(scrolled) }
-        repeat(12) { scrolled.render(scrolledFrame++ * 16_666_667L).close(); yield() }
+        repeat(12) { scrolled.renderFrame(scrolledFrame++ * 16_666_667L) }
         scrolled.render(scrolledFrame++ * 16_666_667L).use { image ->
             image.encodeToData()!!.use { File(dir, "phone-series-after-scrolled.png").writeBytes(it.bytes) }
         }
