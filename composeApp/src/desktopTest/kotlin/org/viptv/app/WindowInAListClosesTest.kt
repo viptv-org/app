@@ -53,6 +53,7 @@ class WindowInAListClosesTest {
         Popup(window = { InputPopup({}) { Panel() } }),
         PlacedPopup(window = { InputPopup(OnTheCard, {}) { Panel() } }),
         Menu(window = { InputMenu(true, {}, containerColor = WINDOW) { Panel() } }),
+        PopupWithAMenu(window = { InputPopup({}) { Panel(); InputMenu(true, {}, containerColor = WINDOW) { Panel() } } }),
         Dialog(window = { InputDialog({}, DialogProperties(animateTransition = false)) { Panel() } }),
         AlertDialog(fadesOut = true, window = { InputAlertDialog({}, { Panel() }, containerColor = WINDOW) }),
     }
