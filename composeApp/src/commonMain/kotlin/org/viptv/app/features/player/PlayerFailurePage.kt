@@ -114,7 +114,7 @@ internal data class PlayerFailureStyle(
     val titleSize: TextUnit,
     val titleLine: TextUnit,
     val titleTracking: TextUnit = 0.sp,
-    val titleHeight: Dp? = null,
+    val titleMinHeight: Dp? = null,
     val textSize: TextUnit,
     val textLine: TextUnit,
     val gap: Dp,
@@ -149,7 +149,7 @@ internal val DesktopFailureStyle = PlayerFailureStyle(PlayerFailureLayout.Deskto
 
 internal fun tvFailureStyle(scale: Float) = PlayerFailureStyle(PlayerFailureLayout.Tv, scale, scrim = .85f, icon = 44.dp * scale,
     iconDisc = 88.dp * scale, titleSize = (48 * scale).sp, titleLine = (55.2f * scale).sp, titleTracking = (-.96f * scale).sp,
-    titleHeight = 55.2.dp * scale, textSize = (28 * scale).sp, textLine = (40.6f * scale).sp,
+    titleMinHeight = 55.2.dp * scale, textSize = (28 * scale).sp, textLine = (40.6f * scale).sp,
     gap = 18.dp * scale, actionTop = 18.dp * scale, actionGap = 16.dp * scale, actionHeight = 72.dp * scale,
     actionWidth = 380.dp * scale, backWidth = 200.dp * scale, actionText = (26 * scale).sp, actionLine = (37.7f * scale).sp,
     actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = TvActionPadding * scale,
@@ -178,8 +178,8 @@ internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, fail
             .semantics { liveRegion = LiveRegionMode.Assertive },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(style.gap)) {
             FailureAlert(style)
-            Text(headline, Modifier.then(style.titleHeight?.let { height ->
-                Modifier.height(height).wrapContentHeight(Alignment.CenterVertically, unbounded = true) } ?: Modifier),
+            Text(headline, Modifier.then(style.titleMinHeight?.let { height ->
+                Modifier.heightIn(min = height).wrapContentHeight(Alignment.CenterVertically, unbounded = true) } ?: Modifier),
                 fontSize = style.titleSize, lineHeight = style.titleLine, letterSpacing = style.titleTracking,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(description ?: failureDescription(failure, source, positionMillis, live), fontSize = style.textSize, lineHeight = style.textLine, color = Palette.secondary,
