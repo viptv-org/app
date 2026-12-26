@@ -240,9 +240,11 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
     playSource(source)
 }
 
-internal fun ApplicationController.desktopLocalPlayback(source: SourceCandidate?): Boolean =
-    source?.id?.let { connection?.playbackRoute(it) }?.let { it == PlaybackRoute.DesktopLocal }
-        ?: (remotePlayback == null && connection?.browserSession != true && playbackPlatform.isNativeDesktop)
+internal fun ApplicationController.desktopLocalPlayback(source: SourceCandidate?): Boolean {
+    if (local != null || !playbackPlatform.isNativeDesktop) return false
+    return source?.id?.let { connection?.playbackRoute(it) }?.let { it == PlaybackRoute.DesktopLocal }
+        ?: (remotePlayback == null && connection?.browserSession != true)
+}
 
 fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.paused)
 

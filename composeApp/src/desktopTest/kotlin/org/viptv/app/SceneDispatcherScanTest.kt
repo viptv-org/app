@@ -283,7 +283,6 @@ class SceneDispatcherScanTest {
             "PlayerControlsMotionTest",
             "PlayerCutoutInsetsUiTest",
             "PlayerEpisodePickerUiTest",
-            "PlayerFailureOwnershipUiTest",
             "PlayerFailurePageTest",
             "PlayerFitFillUiTest",
             "PlayerMediaSessionUiTest",

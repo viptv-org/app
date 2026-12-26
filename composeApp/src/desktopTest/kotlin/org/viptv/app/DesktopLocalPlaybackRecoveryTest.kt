@@ -23,6 +23,7 @@ class DesktopLocalPlaybackRecoveryTest {
         val releases = EngineRequests<String>()
         var refused = false
         var expired = false
+        var gatewaySourceId: String? = null
         private val client = fixture.clock.server { request ->
             val path = request.url.encodedPath
             val headers = headersOf(HttpHeaders.ContentType, "application/json")
@@ -30,7 +31,10 @@ class DesktopLocalPlaybackRecoveryTest {
                 path == "/api/playback" && request.method == HttpMethod.Post -> {
                     val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                     admissions += body
-                    if (refused) respond(
+                    if (body["stream_id"]?.jsonPrimitive?.content == gatewaySourceId) {
+                        respond("""{"id":"unexpected-gateway","status":"ready","delivery":{"kind":"gateway",
+                            "url":"https://gw.example/stream.m3u8"}}""", headers = headers)
+                    } else if (refused) respond(
                         """{"error_code":"delivery_unsupported","error":"This source cannot be played locally."}""",
                         HttpStatusCode.NotAcceptable, headers,
                     ) else if (body.getValue("client").jsonObject["native_torrent"] != null) {
@@ -81,6 +85,33 @@ class DesktopLocalPlaybackRecoveryTest {
                 assertNull(body["audio_track"])
                 assertNull(body["subtitle_track"])
             }
+        }
+    }
+
+    @Test fun bestMatchContinuesToTheNextLocalSourceWhenAnAlternativeOffersAGateway() {
+        val fixture = LocalSetupFixture()
+        val server = Server(fixture, source, alternate, live = false).apply { gatewaySourceId = alternate.id }
+        val app = server.app
+        val clock = fixture.clock
+        val finalSource = source.copy(id = "final", provider_id = "addon:3")
+        val rows = listOf(source, alternate, finalSource)
+        try {
+            clock.act {
+                app.updateState { it.copy(sources = rows) }
+                app.startBestMatch(RankedSources(rows, interimSourceGroups(rows)), source)
+            }
+            val first = assertNotNull(app.state.value.playback)
+            clock.act { app.observePlaybackFor(first, PlayerFact.Undecodable) }
+            assertEquals(alternate.id, app.state.value.fallbackNotice?.next?.id)
+            clock.until("the final ranked source opens locally") {
+                app.state.value.playingSource?.id == finalSource.id && app.state.value.playback?.id == "lease-3"
+            }
+            assertEquals(rows.map { it.id }, server.admissions.map { it.getValue("stream_id").jsonPrimitive.content })
+            assertTrue(server.admissions.all { it["force_gateway"] == JsonPrimitive(false) })
+            assertTrue("/api/playback/unexpected-gateway" in server.releases)
+            assertFalse(assertNotNull(app.remotePlayback).gateway)
+        } finally {
+            fixture.close(app)
         }
     }
 
