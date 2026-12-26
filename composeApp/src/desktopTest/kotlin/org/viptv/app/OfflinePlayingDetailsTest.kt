@@ -233,6 +233,7 @@ class OfflinePlayingDetailsTest {
             h.network.value = DownloadNetwork.Unmetered
             h.clock.until(what = "the first Details request") { h.detailRequests.size == 1 }
             h.awaitServerQuiet(allSegments = true)
+            val discovered = assertNotNull(h.app.subtitleDiscovery)
             h.app.backendOutcome(false)
             h.clock.until(what = "offline again while the answer is in flight") { h.app.state.value.offline }
             h.app.backendOutcome(true)
@@ -247,6 +248,7 @@ class OfflinePlayingDetailsTest {
             h.app.backendOutcome(true)
             h.clock.until(what = "online again after Details loaded") { !h.app.state.value.offline }
             assertEquals(1, h.detailRequests.size, "loaded Details are never refetched")
+            assertSame(discovered, h.app.subtitleDiscovery, "reconnecting keeps the completed subtitle lookup")
             h.app.closePlayer()
             h.clock.settle()
             assertEquals(2, h.detailRequests.size, "closing the player refreshes the shown Details once")

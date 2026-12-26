@@ -232,11 +232,12 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     loadSkipTimes(input, card, lease)
     if (openedEpisode?.reuseInput == true && input.providerDiscovery.value == org.viptv.app.player.ProviderSubtitleDiscovery.Finding)
         input.reportProviderDiscovery(org.viptv.app.player.ProviderSubtitleDiscovery.Failed)
-    if ((openedEpisode?.reuseInput != true || input.providerSubtitles.value.isEmpty()) && (download == null || downloadsOnline()))
+    if (openedEpisode?.reuseInput != true || input.providerSubtitles.value.isEmpty()) {
         discoverPlaybackSubtitles(input, profile) {
-        val snapshot = store?.subtitles(profile, card) ?: requireNotNull(remote).subtitles(card)
-        val stored = download?.providerSubtitles?.value.orEmpty()
-        snapshot.copy(candidates = (stored + snapshot.candidates).distinctBy { it.id })
+            val snapshot = store?.subtitles(profile, card) ?: requireNotNull(remote).subtitles(card)
+            val stored = download?.providerSubtitles?.value.orEmpty()
+            snapshot.copy(candidates = (stored + snapshot.candidates).distinctBy { it.id })
+        }
     }
 }
 
@@ -283,6 +284,7 @@ private fun ApplicationController.discoverPlaybackSubtitles(input: PlaybackInput
     discover: suspend () -> org.viptv.engine.wire.SubtitleSnapshot) {
     fun discoverForCurrentPlayback() {
         if (mutable.value.playback !== input || mutable.value.selectedProfile != profile ||
+            (input.downloadId() != null && !downloadsOnline()) ||
             input.providerDiscovery.value == org.viptv.app.player.ProviderSubtitleDiscovery.Finding) return
         input.reportProviderDiscovery(org.viptv.app.player.ProviderSubtitleDiscovery.Finding)
         subtitleDiscovery?.cancel()

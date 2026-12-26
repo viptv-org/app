@@ -47,7 +47,11 @@ internal fun ApplicationController.updateConnectivity(change: (ApplicationState)
         reached = before.offline && !next.offline
         next
     }
-    if (reached) resumePlayingDetail()
+    if (reached) {
+        resumePlayingDetail()
+        val input = mutable.value.playback
+        if (input?.downloadId() != null && subtitleDiscovery == null) input.retryProviderDiscovery()
+    }
 }
 
 internal fun ApplicationController.connectivityChanged(state: ApplicationState): Boolean =
