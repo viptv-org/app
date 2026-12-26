@@ -17,17 +17,22 @@ internal fun TvLeaveConfirmation(local: Boolean, scale: Float, confirm: () -> Un
 internal data class TvSettingsChoice(val title: String, val values: List<String>, val current: String?, val select: (String) -> Unit)
 
 @Composable
-internal fun TvSettingsChoiceDialog(choice: TvSettingsChoice, scale: Float, dismiss: () -> Unit) {
+internal fun TvSettingsChoiceDialog(choice: TvSettingsChoice, scale: Float, keepOpen: Boolean = false,
+    preview: (@Composable () -> Unit)? = null, pending: Boolean = false, dismiss: () -> Unit) {
     val stops = rememberTvDialogStops(choice.values.size + 1)
     val checked = choice.values.indexOf(choice.current)
     val cancel = stops.last()
-    TvDialogPanel(scale, choice.title, stops = stops, focus = stops.getOrElse(checked) { stops.first() }, dismiss = dismiss, actions = {
-        TvDialogAction(scale, "Cancel", stop = cancel) { dismiss() }
+    val initial = remember(choice.title) { stops.getOrElse(checked) { stops.first() } }
+    TvDialogPanel(scale, choice.title, stops = stops, focus = initial, dismiss = dismiss, actions = {
+        TvDialogAction(scale, if (keepOpen) "Done" else "Cancel", stop = cancel) { dismiss() }
     }) {
         Column(verticalArrangement = Arrangement.spacedBy((8 * scale).dp)) {
+            preview?.invoke()
             choice.values.forEachIndexed { index, value ->
                 TvDialogChoiceRow(value, selected = index == checked, scale = scale, stop = stops[index],
-                    detail = subtitleModeNote(subtitleModeValue(value))) { choice.select(value); dismiss() }
+                    detail = if (pending && index == checked) "Saving…" else subtitleModeNote(subtitleModeValue(value))) {
+                    if (!pending) { choice.select(value); if (!keepOpen) dismiss() }
+                }
             }
         }
     }

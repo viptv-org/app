@@ -25,3 +25,15 @@ internal external fun listenForHlsEvent(hls: Hls, event: String, callback: () ->
 
 @JsFun("""(hls, event, listener) => { hls.off(event, listener); }""")
 internal external fun removeHlsListener(hls: Hls, event: String, listener: JsAny)
+@JsFun("""(hls, event, callback) => {
+ const listener = (_, data) => {
+   const fragments = data?.details?.fragments || [];
+   const first = fragments[0];
+   const retained = first?.sn === 0 && fragments.every((f, index) => f.sn === index && f.cc === first.cc && !f.initSegment &&
+       !f.encrypted && f.duration > 0 && f.duration <= 10 && /\.ts(?:[?#]|$)/i.test(f.relurl || ''));
+   callback(retained === true);
+ };
+ hls.on(event, listener);
+ return listener;
+}""")
+internal external fun listenForRetainedHlsAudio(hls: Hls, event: String, callback: (Boolean) -> Unit): JsAny

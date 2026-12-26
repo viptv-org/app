@@ -262,13 +262,13 @@ internal fun ApplicationController.offlineWithoutCopy(): Boolean {
     return true
 }
 
-internal suspend fun ApplicationController.openDownload(id: String, profile: String, positionMillis: Long?): PlaybackInput {
+internal suspend fun ApplicationController.openDownload(id: String, profile: String, positionMillis: Long?, markPlaying: Boolean = true): PlaybackInput {
     val engine = requireNotNull(downloadEngine)
     val record = engine.record(id)?.takeIf { it.state == DownloadState.Completed && it.profileId == profile } ?: throw LocalFailure(DOWNLOAD_GONE)
     engine.probeIfMissing(id)
     val resume = positionMillis ?: localResume(record, profile)
-    engine.playing(id)
-    val path = engine.localFile(id) ?: run { engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
+    if (markPlaying) engine.playing(id)
+    val path = engine.localFile(id) ?: run { if (markPlaying) engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
     val opened = engine.record(id) ?: record
     val input = PlaybackInput("$DOWNLOAD_PLAYBACK_PREFIX${kotlin.uuid.Uuid.random()}:$id", "file://$path", positionMillis = resume, profileId = profile,
         durationMillis = record.durationMillis, mimeType = opened.mimeType)
@@ -337,11 +337,21 @@ internal suspend fun ApplicationController.downloadSkipTimes(downloadId: String,
     return fetched
 }
 
+internal fun ApplicationController.downloadSubtitleRemote(profile: String?): RemoteConnection? {
+    val state = mutable.value
+    if (profile == null || (state.selectedProfile ?: state.playback?.profileId) != profile) return null
+    if (connection != null) return connection?.takeIf { downloadsOnline() }
+    return offeredPlayback?.takeIf { it.profile == profile && downloadEngine?.online == true }?.remote
+}
+
 internal suspend fun ApplicationController.downloadSubtitleContent(input: PlaybackInput, card: Card, subtitleId: String): ByteArray {
     val id = requireNotNull(input.downloadId())
     downloadEngine?.subtitleBytes(id, subtitleId)?.let { return it }
-    val remote = connection?.takeIf { downloadsOnline() } ?: return ByteArray(0)
-    return remote.subtitleContent(subtitleId).encodeToByteArray().also { content -> storeDownloadSubtitle(input, card, subtitleId, content) }
+    val remote = downloadSubtitleRemote(input.profileId) ?: return ByteArray(0)
+    val content = remote.subtitleContent(subtitleId).encodeToByteArray()
+    if (remote !== downloadSubtitleRemote(input.profileId)) return ByteArray(0)
+    storeDownloadSubtitle(input, card, subtitleId, content)
+    return content
 }
 
 internal fun ApplicationController.downloadedNextEpisode(profile: String, card: Card, follows: (Card, Card) -> Boolean = ::validNextEpisode): Card? =
