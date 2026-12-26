@@ -184,6 +184,7 @@ class PlaybackStallTest {
     private fun decodes(second: Int) = PlayerFact.Working(loaded = 9_000_000, decoded = 100L + second, fed = true)
     private fun idles(second: Int) = PlayerFact.Working(loaded = 9_000_000L + second, decoded = 100, fed = true)
     private fun loads(second: Int) = PlayerFact.Working(loaded = 1_000L * second, decoded = 100, fed = false)
+    private fun hangs(second: Int) = PlayerFact.Working(loaded = 0, decoded = 0, fed = false, silentMillis = 1_000L * second)
 
     private fun waiting(live: Boolean = false, test: TestScope.(ApplicationController, PlaybackInput, Server) -> Unit) = runTest {
         val server = Server()
@@ -269,11 +270,71 @@ class PlaybackStallTest {
         assertEquals(PlaybackWaitNotice.Device, controller.state.value.waitNotice)
     }
 
-    @Test fun aLiveChannelKeepsItsOwnRule() = waiting(live = true) { controller, input, _ ->
-        waits(controller, input, 31, work = ::decodes)
+    @Test fun aLiveChannelKeepsItsOwnRule() {
+        for ((work, operation) in listOf(::decodes to "stall_no_movement", ::hangs to "stall_no_answer", ::loads to "stall_slow_data"))
+            waiting(live = true) { controller, input, server ->
+                waits(controller, input, 29, work = work)
+                assertTrue(server.failures.isEmpty(), operation)
+                waits(controller, input, 2, from = 29, work = work)
+                val state = controller.state.value
+                assertTrue(state.liveReconnecting, "$operation: 30 s without a picture ended the wait")
+                assertNull(state.waitNotice, operation)
+                assertEquals(operation, server.failure("operation"))
+            }
+    }
+
+    @Test fun aPlayerThatNoLongerAnswersIsTheDevicesFault() = waiting { controller, input, server ->
+        waits(controller, input, 12, work = ::hangs)
+        assertEquals(PlaybackWaitNotice.Device, controller.state.value.waitNotice)
+        waits(controller, input, 17, from = 12, work = ::hangs)
+        assertNull(controller.state.value.playbackFailure)
+        waits(controller, input, 2, from = 29, work = ::hangs)
         val state = controller.state.value
-        assertTrue(state.liveReconnecting || state.playbackFailure == stalled, "30 s without a picture ended the wait")
-        assertNull(state.waitNotice)
+        assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure)
+        assertTrue(state.failedOpens.isEmpty(), "the source did nothing wrong")
+        assertEquals("stall_no_answer", server.failure("operation"))
+        assertEquals("fed=false;frames=0;loaded=false;silent=29000", server.failure("detail"))
+    }
+
+    @Test fun aPlayerThatAnswersAgainGetsAnotherWindow() = waiting { controller, input, server ->
+        waits(controller, input, 20, work = ::hangs)
+        waits(controller, input, 29, from = 20) { hangs(0) }
+        assertNull(controller.state.value.playbackFailure, "it answered 29 s ago")
+        waits(controller, input, 2, from = 49) { hangs(0) }
+        assertEquals(stalled, controller.state.value.playbackFailure)
+        assertEquals("stall_no_data", server.failure("operation"))
+    }
+
+    private val lateReports = listOf(PlayerFact.Stuck, PlayerFact.Failed, PlayerFact.Undecodable)
+
+    @Test fun laterReportsOfTheSamePlayerLeaveTheFirstReason() {
+        for (late in lateReports) waiting { controller, input, server ->
+            waits(controller, input, 31, work = ::idles)
+            controller.observePlaybackFor(input, late); runCurrent()
+            val state = controller.state.value
+            assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure, "$late")
+            assertTrue(state.failedOpens.isEmpty(), "$late")
+            assertEquals("stall_no_frames", server.failure("operation"), "$late")
+            controller.tryPlaybackAgain(); runCurrent()
+            assertNull(controller.state.value.playbackFailure, "$late")
+            assertSame(input, controller.state.value.playback, "$late")
+        }
+    }
+
+    @Test fun aPlayerThatGivesUpByItselfIsTheDevice() = waiting { controller, input, server ->
+        controller.observePlaybackFor(input, PlayerFact.Status("Playing"))
+        input.failureDetail = PlaybackErrorDetail("ERROR_CODE_TIMEOUT", detail = "cause=StuckPlayerException")
+        repeat(2) { attempt ->
+            controller.observePlaybackFor(input, PlayerFact.Stuck); runCurrent()
+            val state = controller.state.value
+            assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure, "$attempt")
+            assertTrue(state.failedOpens.isEmpty(), "$attempt")
+            controller.tryPlaybackAgain(); runCurrent()
+            assertNull(controller.state.value.playbackFailure, "$attempt")
+        }
+        assertEquals(1, server.opens.size)
+        assertEquals(List(2) { "stall_player_gave_up" }, server.failures.map { it.getValue("operation").jsonPrimitive.content })
+        assertEquals(List(2) { "cause=StuckPlayerException" }, server.failures.map { it.getValue("detail").jsonPrimitive.content })
     }
 
     @Test fun tryAgainRestartsTheSameStreamAtTheWantedPlace() = waiting { controller, input, server ->

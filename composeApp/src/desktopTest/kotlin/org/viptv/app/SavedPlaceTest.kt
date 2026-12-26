@@ -312,6 +312,17 @@ class SavedPlaceTest {
         }
     }
 
+    @Test fun aDownloadWhosePlayerGivesUpStaysOnTheDevice() = device(records = arrayOf(record(positionMillis = HALF))) {
+        opens { playDownload(id) }
+        plays(HALF)
+        does { observePlayback(PlayerFact.Stuck); observePlayback(PlayerFact.Failed) }
+        clock.pass(5.seconds)
+        assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure)
+        assertNull(state.fallbackNotice)
+        assertEquals(emptyList(), opened.snapshot(), "the file is fine, so nothing streams instead")
+        assertEquals(HALF, place())
+    }
+
     @Test fun aDownloadThatFailsOfflineSaysSoAndTriesTheFileAgainFromItsPlace() =
         device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
             val input = opens { playDownload(id) }

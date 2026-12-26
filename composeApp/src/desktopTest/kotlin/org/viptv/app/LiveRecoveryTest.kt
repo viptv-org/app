@@ -169,6 +169,30 @@ class LiveRecoveryTest {
         controller.closePlayer()
     }
 
+    @Test fun aSlowDeviceStaysOnItsChannelsSource() {
+        for (shown in listOf(true, false)) runTest {
+            val server = Server()
+            val controller = controller(server)
+            controller.playSource(news); runCurrent()
+            controller.livePlaybackChannel = "news"
+            controller.liveAutoFailover = true
+            controller.liveGatewayFallback += news.id
+            if (shown) present(controller)
+            for ((attempt, wait) in liveRecoveryDelaysMillis.withIndex()) {
+                controller.observePlaybackFor(assertNotNull(controller.state.value.playback), PlayerFact.Stuck); runCurrent()
+                assertTrue(controller.state.value.liveReconnecting, "shown=$shown attempt=$attempt")
+                advanceTimeBy(wait + 1); runCurrent()
+                assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown attempt=$attempt")
+            }
+            controller.observePlaybackFor(assertNotNull(controller.state.value.playback), PlayerFact.Stuck); runCurrent()
+            assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "shown=$shown")
+            advanceTimeBy(60_000); runCurrent()
+            assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown")
+            assertEquals(1 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
+            controller.closePlayer()
+        }
+    }
+
     @Test fun aFailedReopenKeepsRecovering() = runTest {
         val server = Server()
         val controller = controller(server)
