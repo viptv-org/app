@@ -6,14 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.configureTransport
@@ -43,15 +36,14 @@ import kotlin.test.assertTrue
 class DownloadStorageTest {
     private val capacity = 10L shl 30
     private val now = 1_000_000_000L
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
 
-    private fun runtime(seed: () -> Harness, block: (Harness) -> Unit) = runBlocking {
-        val harness = seed()
-        try { block(harness) } finally { harness.engine.flush(); scope.cancel() }
+    private fun runtime(seed: (ControllerClock) -> Harness, block: (Harness) -> Unit) = ControllerClock().use { clock ->
+        val harness = seed(clock)
+        try { block(harness) } finally { harness.engine.flush() }
     }
 
-    private inner class Harness(records: List<DownloadRecord> = emptyList(), initial: Map<String, ByteArray> = emptyMap()) {
+    private inner class Harness(clock: ControllerClock, records: List<DownloadRecord> = emptyList(), initial: Map<String, ByteArray> = emptyMap()) {
         val files = TrackingFiles(capacity, initial)
         val engine: DownloadEngine
 
@@ -60,7 +52,7 @@ class DownloadStorageTest {
             val client = HttpClient(MockEngine { request ->
                 respond(payload, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, payload.size.toString()))
             }) { configureTransport() }
-            engine = DownloadEngine(files, client, network, scope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
+            engine = DownloadEngine(files, client, network, clock.scope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
         }
 
         fun assertStorageMatchesFiles() {
@@ -73,10 +65,10 @@ class DownloadStorageTest {
     private fun completed(id: String, bytes: Int, watchedAt: Long? = null) = DownloadRecord(id, "p", episode(1),
         state = DownloadState.Completed, bytesDone = bytes.toLong(), bytesTotal = bytes.toLong(), addedAtMillis = 1, watchedAtMillis = watchedAt)
 
-    @Test fun deletingADownloadPublishesTheSpaceItFreed() = runtime({
+    @Test fun deletingADownloadPublishesTheSpaceItFreed() = runtime({ clock ->
         val a = completed("a", 4_000_000)
         val b = completed("b", 1_000_000)
-        Harness(listOf(a, b), mapOf(a.fileName to ByteArray(4_000_000), b.fileName to ByteArray(1_000_000)))
+        Harness(clock, listOf(a, b), mapOf(a.fileName to ByteArray(4_000_000), b.fileName to ByteArray(1_000_000)))
     }) { harness ->
         harness.assertStorageMatchesFiles()
         assertEquals(capacity - 5_000_000, harness.engine.storage.value.freeBytes)
@@ -87,11 +79,11 @@ class DownloadStorageTest {
         assertEquals(capacity - 1_000_000, harness.engine.storage.value.freeBytes)
     }
 
-    @Test fun deletingSeveralExpiredDownloadsPublishesAllTheSpaceTheyFreed() = runtime({
+    @Test fun deletingSeveralExpiredDownloadsPublishesAllTheSpaceTheyFreed() = runtime({ clock ->
         val old = now - 2 * 86_400_000L
         val a = completed("a", 2_000_000, watchedAt = old)
         val b = completed("b", 3_000_000, watchedAt = old)
-        Harness(listOf(a, b), mapOf(a.fileName to ByteArray(2_000_000), b.fileName to ByteArray(3_000_000)))
+        Harness(clock, listOf(a, b), mapOf(a.fileName to ByteArray(2_000_000), b.fileName to ByteArray(3_000_000)))
     }) { harness ->
         harness.engine.sweep()
 
@@ -100,9 +92,9 @@ class DownloadStorageTest {
         assertEquals(capacity, harness.engine.storage.value.freeBytes)
     }
 
-    @Test fun replacingAPartialSourcePublishesTheSpaceItFreed() = runtime({
+    @Test fun replacingAPartialSourcePublishesTheSpaceItFreed() = runtime({ clock ->
         val partial = DownloadRecord("a", "p", episode(1), state = DownloadState.Queued, bytesDone = 1_500_000, addedAtMillis = 1)
-        Harness(listOf(partial), mapOf(partial.fileName to ByteArray(1_500_000)))
+        Harness(clock, listOf(partial), mapOf(partial.fileName to ByteArray(1_500_000)))
     }) { harness ->
         val id = harness.engine.records().single().id
         val file = harness.engine.records().single().fileName
@@ -114,19 +106,19 @@ class DownloadStorageTest {
         assertEquals(capacity, harness.engine.storage.value.freeBytes)
     }
 
-    @Test fun evictingADownloadToMakeSpacePublishesTheSpaceItFreed() = runBlocking<Unit> {
+    @Test fun evictingADownloadToMakeSpacePublishesTheSpaceItFreed() = ControllerClock().use { clock ->
         val first = completed("a", 2_000_000).copy(source = source, url = "https://media.test/a")
         val settings = DownloadSettings(storageLimitBytes = 3_500_000, deleteWatchedAfterMillis = null).record()
         val files = TrackingFiles(capacity, mapOf(first.fileName to ByteArray(2_000_000)))
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(first), settings)))
-        val client = HttpClient(MockEngine { request ->
+        val client = clock.server { request ->
             respond(payload, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, payload.size.toString()))
-        }) { configureTransport() }
-        val engine = DownloadEngine(files, client, network, scope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
+        }
+        val engine = DownloadEngine(files, client, network, clock.scope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
         try {
             engine.resolver = DownloadResolver { _, _ -> DownloadResolution(source, "https://media.test/b", emptyMap(), "video/mp4", payload.size.toLong()) }
             val id = engine.enqueue(listOf(DownloadRequest("p", episode(2), "Show"))).single()
-            withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == id && it.state == DownloadState.Completed } } }
+            clock.until("the completed replacement") { engine.items.value.any { it.id == id && it.state == DownloadState.Completed } }
             assertNull(engine.record(first.id))
             assertEquals(1, engine.evictionNotice.value)
             assertEquals(DownloadStorage(engine.records().sumOf { it.storedBytes }, files.freeBytes()), engine.storage.value)
