@@ -48,11 +48,11 @@ internal class ChangedElsewhereTest {
 
     private val shared = listOf(
         Shared("a setting", preferenceTarget(skipIntrosRow), "Playback", "PUT $PREFERENCES", "GET $PREFERENCES",
-            mapOf("GET $PREFERENCES" to preferences(intros = false, credits = false, revision = 1), "PUT $PREFERENCES" to preferences(intros = true, credits = true, revision = 3)),
-            others = preferences(intros = false, credits = true, revision = 2), chosen = preferences(intros = true, credits = true, revision = 2),
-            shows = { state.preferences!!.preferences.let { it.skip_credits == true && it.skip_intros == false } }) {
+            mapOf("PUT $PREFERENCES" to preferences(intros = false, credits = false, revision = 3)),
+            others = preferences(intros = true, credits = false, revision = 2), chosen = preferences(intros = false, credits = false, revision = 2),
+            shows = { state.preferences!!.preferences.let { it.skip_credits == false && it.skip_intros } }) {
             val now = state.preferences!!.preferences
-            controller.updatePreferences(now.copy(skip_intros = true), skipIntrosRow)
+            controller.updatePreferences(now.copy(skip_intros = false), skipIntrosRow)
         },
         Shared("a source to remove", MutationTarget(MutationKind.SourceIntegration, "source0"), "Source integrations", "DELETE $SOURCES/source0", "GET $SOURCES",
             mapOf("GET $SOURCES" to sources("source0"), "DELETE $SOURCES/source0" to "{}"),

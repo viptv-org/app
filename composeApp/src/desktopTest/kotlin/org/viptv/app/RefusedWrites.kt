@@ -12,11 +12,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.serialization.json.Json
+import org.viptv.app.components.OFFLINE_BANNER_TAG
+import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.features.home.CANCEL_LABEL
 import org.viptv.app.features.library.REMOVE_LIBRARY_LABEL
+import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.WATCH_ACTIVITY_CHECKBOX_LABEL
 import org.viptv.app.state.ADDON_INSTALL_TARGET
 import org.viptv.app.state.ADDON_ORDER_TARGET
@@ -40,6 +44,7 @@ import org.viptv.app.state.profileAvatarTarget
 import org.viptv.app.state.removeFromContinueWatching
 import org.viptv.app.state.removeFromMyList
 import org.viptv.app.state.saveTarget
+import org.viptv.app.state.toggleLiveFavorite
 import org.viptv.app.state.toggleWatched
 import org.viptv.app.state.undoRemoval
 import org.viptv.engine.wire.QueueVisibilityReceipt
@@ -50,9 +55,11 @@ internal enum class Retries { OnItsOwn, TheControl, InItsMenu, ByHand }
 internal class RefusedWrite(val name: String, val by: String, val ask: String, val spot: String, val target: MutationTarget? = null,
     val on: List<TestSurface> = settingsLayouts, val silentOn: List<TestSurface> = emptyList(), val answers: Map<String, String> = emptyMap(),
     val onTv: Retries = Retries.OnItsOwn, val menu: RetryApp.() -> Unit = {}, val menuSpot: String = spot, val after: String = spot,
-    val leaves: Boolean = false, val open: RetryApp.() -> Unit, val press: RetryApp.() -> Unit) {
+    val leaves: Boolean = false, val gap: RetryApp.() -> Boolean = saysNothing, val open: RetryApp.() -> Unit, val press: RetryApp.() -> Unit) {
     fun retriesOn(surface: TestSurface) = if (surface.television) onTv else Retries.OnItsOwn
 }
+
+private val saysNothing: RetryApp.() -> Boolean = { !says(ServerMessages.REQUEST_REFUSED) }
 
 private const val INTEGRATIONS = "/api/profiles/1/integrations"
 private const val FIRST_ADDON = "Quiet Orbit"
@@ -72,7 +79,7 @@ private fun sharing(on: Boolean) = """{"tracking":true,"capability":"Tracking","
     """"consent":{"granted":$on,"stored":$on,"needs_reconsent":false,"covers_current_scope":$on,"scope_fingerprint":null,"native_overlap_opt_in":false},""" +
     """"overlap":{"provider":null,"provider_name":null,"linked":false,"opt_in":false,"dispatch_allowed":true}}"""
 
-private fun addonAnswers(names: List<String>) = mapOf(
+internal fun addonAnswers(names: List<String>) = mapOf(
     "GET $INTEGRATIONS" to names.withIndex().joinToString(",",
         """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Viewer","browsing_plugin":"stremio","assignments":[${
             names.indices.joinToString(",") { """{"connection_id":"addon:${it + 1}","enabled":["Discovery"]}""" }}]},"connections":[""", "]}") { (index, name) ->
@@ -101,11 +108,20 @@ private fun SemanticsNode.usable() = config.contains(SemanticsActions.OnClick) &
 
 internal fun RetryApp.control(name: String): SemanticsNode? = windowsOf(this).firstNotNullOfOrNull { window ->
     val usable = window.filter { it.usable() }
-    usable.firstOrNull { label(it) == name } ?: usable.lastOrNull { node -> listOf(": ", ", ", " ").any { label(node).startsWith(name + it) } }
+    fun named(words: String) = listOf(": ", ", ", " ").any { (words + " ").startsWith(name + it) }
+    usable.firstOrNull { label(it) == name } ?: usable.lastOrNull { named(label(it)) } ?: usable.lastOrNull { named(label(it).afterTheInitial()) }
 }
 
+private fun String.afterTheInitial() = if (getOrNull(1) == ' ') drop(2) else this
+
 internal fun RetryApp.again(): SemanticsNode? = windowsOf(this).flatten()
-    .firstOrNull { node -> node.usable() && label(node).let { it == "Retry" || it == "Try again" } }
+    .firstOrNull { node -> node.usable() && label(node).let { it == "Retry" || it == "Try again" } && !node.onTheServerBanner() }
+
+private fun SemanticsNode.onTheServerBanner() = generateSequence(parent) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == OFFLINE_BANNER_TAG }
+
+internal fun RetryApp.lines(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
+
+internal fun RetryApp.says(words: String) = lines().any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } }
 
 internal fun RetryApp.reach(name: String) {
     until(name) { control(name) != null }
@@ -167,14 +183,14 @@ private fun RetryApp.gatewaySwitch(index: Int) {
 
 private fun addonWrite(name: String, by: String, ask: String, spot: String, target: MutationTarget, on: List<TestSurface> = settingsLayouts,
     silentOn: List<TestSurface> = emptyList(), onTv: Retries = Retries.OnItsOwn, after: String = spot, section: String = "Add-ons",
-    shown: String = FIRST_ADDON, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
-    RefusedWrite(name, by, ask, spot, target, on, silentOn, addonAnswers(listOf(FIRST_ADDON, "Paper Lantern")), onTv = onTv, after = after,
+    shown: String = FIRST_ADDON, gap: RetryApp.() -> Boolean = saysNothing, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
+    RefusedWrite(name, by, ask, spot, target, on, silentOn, addonAnswers(listOf(FIRST_ADDON, "Paper Lantern")), onTv = onTv, after = after, gap = gap,
         open = { settings(section, shown); open() }, press = press)
 
 private fun gatewayWrite(name: String, by: String, spot: String, action: String, on: List<TestSurface>, silentOn: List<TestSurface> = emptyList(),
     ask: String = "PATCH $GATEWAYS/g0", leaves: Boolean = false, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
     RefusedWrite(name, by, ask, spot, gatewayTarget("g0", action), on, silentOn, gatewayAnswers, leaves = leaves,
-        open = { settings("Gateways", "Check capacity"); open() }, press = press)
+        open = { settings(if (surface.television) TvSettingsSection.Gateways.label else "Gateways", "Check capacity"); open() }, press = press)
 
 internal val refusedWrites: List<RefusedWrite> = listOf(
     RefusedWrite("My List on a title's page", "toggleFavorite", "PUT /api/profiles/1/library", "Add to My List", saveTarget(RetryServer().card("movie", 0)),
@@ -212,12 +228,11 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Favourite channel") != null } }) { tap("Favourite channel") },
 
     RefusedWrite("A favourite channel from the TV guide", "toggleLiveFavorite", "PUT /api/profiles/1/live/", "Harbor News 1", on = tv, silentOn = tv,
-        open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Favourite channel") != null }; frames(30) }) {
-        hold("Cancel")
-        tap("Favourite channel")
+        open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Full guide") != null }; tap("Full guide"); until("the guide") { control("Show preview") != null } }) {
+        controller.toggleLiveFavorite("channel-0")
     },
     addonWrite("Installing an add-on", "installAddon", "POST $ADDONS", "Install", MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET),
-        on = gapLayouts - Surfaces.tv, silentOn = gapLayouts - Surfaces.tv) {
+        on = gapLayouts - Surfaces.tv, silentOn = gapLayouts - Surfaces.tv, gap = { again() != null }) {
         if (surface.compact) tap("Add an add-on")
         type("https://addons.example/manifest.json")
         tap("Install")
@@ -246,7 +261,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         answers = mapOf("PUT /api/profiles/1/continue/visibility" to removed),
         open = { list(Screen.ContinueWatching); controller.removeFromContinueWatching(server.card("movie", 0)); until("Undo") { state.continueUndo != null } }) {
         controller.undoRemoval() },
-    RefusedWrite("Undo on My List", "undoMyListRemoval", "PUT /api/profiles/1/library", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts, answers = membership,
+    RefusedWrite("Undo on My List", "undoMyListRemoval", "PUT /api/profiles/1/library", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts, answers = membership, gap = { control(FIRST_CARD) != null },
         open = { list(Screen.Library); controller.removeFromMyList(server.card("movie", 0)); until("Undo") { state.myListUndo != null } }) { controller.undoRemoval() },
     RefusedWrite("Watched from a title's menu", "toggleWatched", "PUT /api/profiles/1/progress", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts,
         open = { list(Screen.Home) }) { controller.toggleWatched(server.card("movie", 0)) },

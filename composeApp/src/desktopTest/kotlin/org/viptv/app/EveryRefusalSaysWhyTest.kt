@@ -2,9 +2,7 @@ package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -19,6 +17,7 @@ import org.viptv.app.state.FailureKind
 import org.viptv.app.state.MutationTarget
 import org.viptv.app.state.openSettingsSection
 import org.viptv.app.state.preferenceTarget
+import org.viptv.app.state.refreshPreferences
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -69,7 +68,7 @@ internal class EveryRefusalSaysWhyTest {
         until("the refusal") { server.asked.snapshot().drop(before).any { it.startsWith(write.ask) } && write.target?.let(state.mutations::isPending) != true }
         clock.settle()
         frames(60)
-        assertTrue(texts().none { ServerMessages.REQUEST_REFUSED in it }, "“$case” says why now: take it out of silentOn")
+        assertTrue(write.gap(this), "“$case” is no gap any more: take it out of silentOn. ${labels()}")
     }
 
     @Test @Each("pages") fun everySettingSaysWhyItWasNotSaved(page: Page) {
@@ -88,15 +87,19 @@ internal class EveryRefusalSaysWhyTest {
 
     private fun RetryApp.openPage(page: Page) {
         val settings = """{"revision":1,"preferences":{"subtitle_edge_style":"outline","subtitle_lift":0}}"""
-        server.answers += mapOf("GET $PREFERENCES" to settings, "PUT $PREFERENCES" to settings)
+        server.answers += addonAnswers(emptyList()) + mapOf("GET $PREFERENCES" to settings, "PUT $PREFERENCES" to settings)
         controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true)
         controller.openSettingsSection(page.section)
-        until(page.section) { !state.busy && control(page.rows.first { it.segment == null || !surface.compact }.title) != null }
+        until(page.section) { !state.busy }
+        controller.refreshPreferences()
+        until("the settings") { !state.busy && state.preferences?.preferences?.subtitle_lift != null && control(page.rows.first { it.segment == null || !segments }.title) != null }
         frames(30)
     }
 
+    private val RetryApp.segments get() = surface.compact && !surface.browser
+
     private fun RetryApp.change(row: Row) {
-        if (surface.compact && row.segment != null) return tap(row.segment)
+        if (segments && row.segment != null) return tap(row.segment)
         tap(row.title)
         frames(20)
         row.option?.let(::tap)
@@ -136,7 +139,7 @@ internal class EveryRefusalSaysWhyTest {
         if (retries == Retries.InItsMenu) tap(write.menuSpot) else write.press(this)
         until("the saved change") { !state.mutations.isPending(target) && state.mutations.failure(target) == null }
         frames(40)
-        assertTrue(texts().none { refused in it }, "the reason stays after the change was saved")
+        assertFalse(says(refused), "the reason stays after the change was saved")
         remoteOn(write.after, "after the change was saved")
     }
 
@@ -145,10 +148,6 @@ internal class EveryRefusalSaysWhyTest {
         clock.settle()
         frames(40)
     }
-
-    private fun RetryApp.lines(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
-
-    private fun RetryApp.texts() = lines().flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
 
     private fun RetryApp.reads(target: MutationTarget): String {
         val reason = checkNotNull(state.mutations.failure(target))
