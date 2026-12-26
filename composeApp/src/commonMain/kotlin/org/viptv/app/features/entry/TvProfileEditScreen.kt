@@ -13,10 +13,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvPlacedPage
+import org.viptv.app.components.TvRetryAction
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.settings.TvSettingsRow
+import org.viptv.app.state.profileAvatarTarget
 import org.viptv.app.theme.Palette
 
 internal enum class TvProfileEditAction { Name, Pin, Delete, Maturity, Language }
@@ -33,6 +37,9 @@ internal fun TvProfileEditScreen(profile: Profile?, count: Int, busy: Boolean, e
     var restore by remember { mutableStateOf<FocusRequester?>(null) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val currentBack by rememberUpdatedState(back)
+    val mutations = LocalPendingMutation.current
+    val avatarTarget = profileAvatarTarget(profile?.id.orEmpty())
+    val blocked = busy || profileWriteRunning()
     DisposableEffect(Unit) { backChanged { currentBack() }; onDispose { backChanged(null) } }
     // Wait until the row is placed, otherwise the page opens with no focused control.
     LaunchedEffect(profile?.id) {
@@ -55,10 +62,12 @@ internal fun TvProfileEditScreen(profile: Profile?, count: Int, busy: Boolean, e
                 verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                 ProfileAvatar(profile, 280.dp * scale, 36.dp * scale)
                 TvAction(Modifier.widthIn(min = 280.dp * scale).heightIn(min = 72.dp * scale).focusProperties { right = first }, scale,
-                    requester = avatarFocus, enabled = !busy, keepFocus = true, activate = { avatar = true }) {
+                    requester = avatarFocus, enabled = !blocked, keepFocus = true, activate = { avatar = true }) {
                     Icon(Lucide.Pencil, null, Modifier.size(28.dp * scale), it); Spacer(Modifier.width(12.dp * scale))
                     Text("Change avatar", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }
+                MutationFailure(avatarTarget, scale = scale * 1.7f, retry = false)
+                TvRetryAction(avatarTarget, scale) { avatarFocus.requestFocus(); mutations.retry(avatarTarget) }
             }
             Column(Modifier.at(220, x = 640).width(1184.dp * scale), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                 TvSettingsRow("Name", scale = scale, value = profile?.name ?: "Unavailable",
@@ -82,7 +91,7 @@ internal fun TvProfileEditScreen(profile: Profile?, count: Int, busy: Boolean, e
         action?.let { selected -> TvProfileEditDialog(selected, profile, busy,
             { restore = targets.getValue(selected); action = null }, rename, setPin, delete, pinAvailable, editingCurrent, openSettings, scale) }
     }
-    if (avatar) AvatarPicker(profile, busy, AvatarPickerLayout.Television, { restore = avatarFocus; avatar = false }, { pick, pin ->
+    if (avatar) AvatarPicker(profile, blocked, AvatarPickerLayout.Television, { restore = avatarFocus; avatar = false }, { pick, pin ->
         setAvatar(pick.style, pick.choice, pin); restore = avatarFocus; avatar = false
     }, pinAvailable = pinAvailable)
 }

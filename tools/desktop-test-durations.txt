@@ -120,6 +120,7 @@
 1.781 org.viptv.app.ChangeConnectionDialogUiTest
 3.214 org.viptv.app.ChangePasswordTest
 125.367 org.viptv.app.ChangeServerWalkTest
+12.000 org.viptv.app.ChangedElsewhereTest
 1.024 org.viptv.app.CheckboxRowScanTest
 17.325 org.viptv.app.CheckboxRowUiTest
 0.432 org.viptv.app.ChromeFontScaleUiTest
@@ -258,6 +259,7 @@
 0.407 org.viptv.app.EpisodeWatchedStateUiTest
 0.033 org.viptv.app.ErrorSlateDetectTest
 11.338 org.viptv.app.ErrorSlateNoticeUiTest
+180.000 org.viptv.app.EveryRefusalSaysWhyTest
 32.968 org.viptv.app.EveryRetryAsksAgainTest
 21.380 org.viptv.app.ExternalScreenPickerUiTest
 3.664 org.viptv.app.ExternalScreenUiTest
@@ -577,6 +579,7 @@
 1.189 org.viptv.app.RecordedListScanTest
 0.247 org.viptv.app.RecoveryCodeFileUiTest
 0.043 org.viptv.app.ReduceMotionSettingTest
+0.500 org.viptv.app.RefusedWriteScanTest
 0.018 org.viptv.app.ReleaseDateLabelsTest
 0.030 org.viptv.app.ReleaseFactsTest
 0.072 org.viptv.app.ReleaseOffsetsMemoryTest

@@ -8,16 +8,12 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.home.HomeScreen
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.*
 import java.io.File
 import java.awt.EventQueue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import kotlin.test.*
 
@@ -25,7 +21,7 @@ import kotlin.test.*
 class HomeRecoveryUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
-    private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
+    private fun onEdt(block: () -> Unit) = block()
     private val scope = Scope("local", "device", "one", 1)
     private val card = Card(MediaIdentity("tt1", "movie", emptyList()), provider_id = "simkl", title = "Cached title", badges = emptyList())
     private fun home(rows: List<HomeRow> = emptyList()) = HomeSnapshot(scope, 1, rows = rows, complete = true)
@@ -34,7 +30,7 @@ class HomeRecoveryUiTest {
     @Test fun heroLessReadyHomeFocusesShelfAndUpReturnsToVisibleNavigationWithoutRefocusingShelf() = onEdt {
         var snapshot by mutableStateOf(home(listOf(row)))
         var back: (() -> Unit)? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(snapshot, true, {}, {}, busy = false, backChanged = { back = it })
         } }
         try {
@@ -53,7 +49,7 @@ class HomeRecoveryUiTest {
 
     @Test fun heroLessReadyHomeBackReturnsToVisibleNavigation() = onEdt {
         var back: (() -> Unit)? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(home(listOf(row)), true, {}, {}, busy = false, backChanged = { back = it })
         } }
         try {
@@ -67,7 +63,7 @@ class HomeRecoveryUiTest {
     @Test fun heroLessHomeWaitsForReadyShelfAfterPendingOrFailedLeadingRows() = onEdt {
         for (leading in listOf(RowState.PENDING, RowState.FAILED)) {
             val snapshot = home(listOf(row.copy(id = "leading", cards = emptyList(), state = leading), row))
-            val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+            val scene = uiScene(1920, 1080) { ViptvTheme(true) {
                 HomeScreen(snapshot, true, {}, {}, busy = false)
             } }
             try {
@@ -81,7 +77,7 @@ class HomeRecoveryUiTest {
         var snapshot by mutableStateOf<HomeSnapshot?>(null)
         var error by mutableStateOf<String?>("Could not reach your server. Check the connection and try again.")
         var busy by mutableStateOf(false); var retried = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(snapshot, true, {}, { retried++; busy = true; error = null }, busy = busy, error = error)
         } }
         try {
@@ -100,7 +96,7 @@ class HomeRecoveryUiTest {
 
     @Test fun completeEmptyTvHomeDistinguishesUnconfiguredCatalogsFromEmptyResults() = onEdt {
         var snapshot by mutableStateOf(home()); var destination: Screen? = null; var retried = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(snapshot, true, {}, { retried++ }, navigate = { destination = it }, busy = false)
         } }
         try {
@@ -113,7 +109,7 @@ class HomeRecoveryUiTest {
     }
 
     @Test fun phoneRefreshFailureRetainsCachedShelfWithNoPageState() = onEdt {
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             HomeScreen(home(listOf(row)), false, {}, {}, busy = false, error = "Could not refresh these titles.")
         } }
         try {
@@ -126,7 +122,7 @@ class HomeRecoveryUiTest {
     }
 
     @Test fun cachedTvHomeKeepsItsHeroWithNoPageState() = onEdt {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(home(listOf(row)).copy(hero = card), true, {}, {}, busy = false,
                 error = "Could not refresh these titles.")
         } }
@@ -142,7 +138,7 @@ class HomeRecoveryUiTest {
 
     @Test fun allFailedTvCatalogsFocusRetryWithoutATopLevelTransportError() = onEdt {
         var retried = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(home(listOf(row.copy(state = RowState.FAILED, cards = emptyList()))), true, {}, { retried++ }, busy = false)
         } }
         try {
@@ -156,7 +152,7 @@ class HomeRecoveryUiTest {
     @Test fun idleHomeWithoutSnapshotOffersRecoveryOnPhoneAndTv() = onEdt {
         for (tv in listOf(false, true)) {
             var retried = 0
-            val scene = ImageComposeScene(if (tv) 1920 else 390, if (tv) 1080 else 844, Density(1f)) { ViptvTheme(tv) {
+            val scene = uiScene(if (tv) 1920 else 390, if (tv) 1080 else 844) { ViptvTheme(tv) {
                 HomeScreen(null, tv, {}, { retried++ }, busy = false)
             } }
             try { frames(scene); click(scene, "Try again"); assertEquals(1, retried) } finally { scene.close() }
@@ -169,7 +165,7 @@ class HomeRecoveryUiTest {
         val failed = row.copy(id = "failed", title = "Failed row", state = RowState.FAILED, cards = emptyList())
         val pending = row.copy(id = "loading", title = "Loading row", state = RowState.PENDING, cards = emptyList())
         var snapshot by mutableStateOf(home(listOf(empty, ready, failed, pending)))
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             HomeScreen(snapshot, false, {}, {}, busy = false)
         } }
         try {
@@ -197,7 +193,7 @@ class HomeRecoveryUiTest {
                 row.copy(id = "empty", title = "Empty row", state = RowState.EMPTY, cards = emptyList()),
                 row.copy(id = "failed", title = "Failed row", state = RowState.FAILED, cards = emptyList()),
             )
-            val scene = ImageComposeScene(if (tv) 1920 else 390, if (tv) 1080 else 844, Density(1f)) { ViptvTheme(tv) {
+            val scene = uiScene(if (tv) 1920 else 390, if (tv) 1080 else 844) { ViptvTheme(tv) {
                 HomeScreen(home(hidden), tv, {}, { retried++ }, busy = false)
             } }
             try {
@@ -216,7 +212,7 @@ class HomeRecoveryUiTest {
         val firstRow = row.copy(id = "first", title = "First row", cards = listOf(firstCard))
         val secondRow = row.copy(id = "second", title = "Second row", cards = listOf(secondCard))
         var snapshot by mutableStateOf(home(listOf(firstRow, secondRow)))
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
             HomeScreen(snapshot, true, {}, {}, busy = false)
         } }
@@ -238,7 +234,7 @@ class HomeRecoveryUiTest {
         val firstRow = row.copy(id = "first", title = "First row", cards = listOf(firstCard))
         val secondRow = row.copy(id = "second", title = "Second row", cards = listOf(secondCard))
         var snapshot by mutableStateOf(home(listOf(firstRow, secondRow)))
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
             HomeScreen(snapshot, true, {}, {}, busy = false)
         } }
@@ -270,21 +266,16 @@ class HomeRecoveryUiTest {
         })
     }
 
-    private suspend fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) {
+    private fun frames(scene: ImageComposeScene, start: Long = 0L) = repeat(16) {
         check(EventQueue.isDispatchThread())
-        scene.render((start + it) * 16_666_667L).close(); delay(4)
+        scene.renderFrame((start + it) * FRAME_NANOS)
     }
-    private suspend fun awaitState(scene: ImageComposeScene, description: String, start: Int, condition: () -> Boolean): Int {
-        val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
-        var frame = start
-        do {
-            check(EventQueue.isDispatchThread())
-            scene.render(frame++ * 16_666_667L).close()
-            if (condition()) return frame
-            delay(4)
-        } while (System.nanoTime() < deadline)
-        fail("$description timed out; focused=" + nodes(scene).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
-            .map { text(it) to it.config.getOrNull(SemanticsProperties.ContentDescription) } + "; visible texts=" + nodes(scene).map(::text).filter { it.isNotBlank() })
+    private fun awaitState(scene: ImageComposeScene, description: String, start: Long, condition: () -> Boolean): Long {
+        check(EventQueue.isDispatchThread())
+        return scene.renderUntil(from = start, what = description + "; focused=" +
+            nodes(scene).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                .map { text(it) to it.config.getOrNull(SemanticsProperties.ContentDescription) } +
+            "; visible texts=" + nodes(scene).map(::text).filter { it.isNotBlank() }, condition = condition)
     }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
@@ -303,6 +294,6 @@ class HomeRecoveryUiTest {
         }
     }
     private fun capture(scene: ImageComposeScene, name: String) { System.getenv("VIPTV_HOME_CAPTURE_DIR")?.let { path ->
-        File(path).mkdirs(); scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
+        File(path).mkdirs(); scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }; pumpSceneEvents()
     } }
 }

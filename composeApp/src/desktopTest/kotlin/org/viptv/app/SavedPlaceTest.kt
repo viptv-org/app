@@ -31,6 +31,7 @@ import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.home.CONTINUE_ROW
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerState
 import org.viptv.app.features.player.TvSkipKind
@@ -44,7 +45,9 @@ import org.viptv.app.state.NextSourcePreparer
 import org.viptv.app.state.PlaybackLeaseOpener
 import org.viptv.app.state.PreparedNextSource
 import org.viptv.app.state.Screen
+import org.viptv.app.state.Freshness
 import org.viptv.app.state.closePlayer
+import org.viptv.app.state.dismissPlayerNotice
 import org.viptv.app.state.downloadTitle
 import org.viptv.app.state.observePlayback
 import org.viptv.app.state.playDownload
@@ -53,6 +56,7 @@ import org.viptv.app.state.playSource
 import org.viptv.app.state.playTitle
 import org.viptv.app.state.playTitleFromStart
 import org.viptv.app.state.savePosition
+import org.viptv.app.state.tryPlaybackAgain
 import org.viptv.app.state.updateState
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
@@ -70,6 +74,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -140,7 +145,7 @@ class SavedPlaceTest {
 
         fun start() {
             engine = DownloadEngine(files, client, network, clock.scope, clock = ::now, retryDelays = listOf(10), saveDelayMillis = 10)
-            controller = ApplicationController(clock.scope, Store(), downloads = engine, bestMatchNoticeMillis = 50).also {
+            controller = ApplicationController(clock.scope, Store(), downloads = engine, bestMatchNoticeMillis = 50, freshness = Freshness(clock.timeSource)).also {
                 it.clockMillis = ::now
                 it.capability = { DeviceCapability() }
                 it.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
@@ -286,6 +291,49 @@ class SavedPlaceTest {
         assertEquals(listOf<Long?>(null), opened.snapshot())
     }
 
+    private fun Device.waits(seconds: Int) {
+        does { observePlayback(PlayerFact.Status("Buffering")) }
+        repeat(seconds) { second -> does { observePlayback(PlayerFact.Working(second.toLong(), 0, fed = true)) }; clock.pass(1.seconds) }
+    }
+
+    @Test fun aDownloadOnASlowDeviceStaysOnTheDeviceAndTriesAgainFromItsPlace() {
+        for (kind in listOf(DownloadNetwork.Unmetered, DownloadNetwork.None)) device(kind = kind, records = arrayOf(record(positionMillis = HALF))) {
+            val input = opens { playDownload(id) }
+            plays(HALF)
+            waits(32)
+            assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure, "$kind")
+            clock.pass(5.seconds)
+            assertEquals(emptyList(), opened.snapshot(), "$kind: the file is fine, so nothing streams instead")
+            does { tryPlaybackAgain() }
+            assertNull(state.playbackFailure, "$kind")
+            assertNull(state.playerNotice, "$kind")
+            assertSame(input, state.playback, "$kind")
+            assertEquals(HALF, input.positionMillis, "$kind")
+        }
+    }
+
+    @Test fun aDownloadThatFailsOfflineSaysSoAndTriesTheFileAgainFromItsPlace() =
+        device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
+            val input = opens { playDownload(id) }
+            plays(HALF + 5_000)
+            does { observePlayback(PlayerFact.Failed) }
+            assertEquals(PlaybackFailure.DownloadFailed, state.playbackFailure)
+            does { tryPlaybackAgain() }
+            clock.until("the file again") { state.playback != null && state.playback !== input }
+            assertNull(state.playbackFailure)
+            assertEquals(HALF + 5_000, state.playback!!.positionMillis)
+        }
+
+    @Test fun aDownloadThatFailsOnlineStreamsInsteadWithoutNamingASource() = device(records = arrayOf(record(positionMillis = HALF))) {
+        opens { playDownload(id) }
+        plays(HALF)
+        does { observePlayback(PlayerFact.Failed) }
+        clock.until("the notice") { state.fallbackNotice != null }
+        assertEquals("This download could not play. Trying the next best source…", state.fallbackNotice?.message)
+        clock.until("the stream") { opened.snapshot().isNotEmpty() }
+        assertEquals(listOf<Long?>(HALF), opened.snapshot())
+    }
+
     private fun Device.startsAtZeroInsteadOf(open: Device.() -> PlaybackInput) {
         showsHalfOnHome()
         assertEquals(HALF, open().positionMillis)
@@ -311,6 +359,43 @@ class SavedPlaceTest {
         assertEquals(HALF, place(), name)
         assertEquals(0.5, state.home!!.rows.single().cards.single().progress, name)
         assertEquals(HALF, open().positionMillis, "$name opens at the same place again")
+    }
+
+    @Test fun watchingOnFromTheBeginningKeepsThePlaceHoweverLongItTakes() = everyStart { name, open ->
+        startsAtZeroInsteadOf(open)
+        for (position in listOf(60_000L, 300_000L, 600_000L, 685_000L)) {
+            clock.pass(20.seconds)
+            plays(position, position + 500)
+            does { savePosition() }
+        }
+        leaves()
+        assertEquals(emptyList(), server.writes.snapshot(), name)
+        assertEquals(emptyList(), engine.pendingProgress(), name)
+        assertEquals(HALF, place(), name)
+        assertEquals(0.5, state.home!!.rows.single().cards.single().progress, name)
+    }
+
+    @Test fun aStartThatPlaysFromTheBeginningSaysSoOnce() = everyStart { name, open ->
+        open()
+        plays(HALF, HALF, 0, 500)
+        assertNull(state.playerNotice, name)
+        plays(1_000)
+        assertEquals("Couldn't continue from 12:00. Playing from the beginning.", state.playerNotice?.text, name)
+        does { dismissPlayerNotice() }
+        plays(15_000, 35_000, 60_000)
+        assertNull(state.playerNotice, name)
+    }
+
+    @Test fun aStartThatReachesItsPlaceSaysNothing() = everyStart { name, open ->
+        open()
+        plays(0, 0, HALF - 4_000, HALF, HALF + 5_000)
+        assertNull(state.playerNotice, name)
+    }
+
+    @Test fun startingOverSaysNothing() = device(records = arrayOf(record(positionMillis = HALF))) {
+        opens { playDownload(id, startOver = true) }
+        plays(0, 1_000, 5_000)
+        assertNull(state.playerNotice)
     }
 
     @Test fun offlineADownloadThatLandsAtZeroNeverOverwritesThePlace() = device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {

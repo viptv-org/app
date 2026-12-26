@@ -34,7 +34,7 @@ fun ApplicationController.signOutDevice(id: String) {
     val device = mutable.value.accountDevices?.devices?.singleOrNull { it.id == id }
     val label = device?.displayName() ?: "this device"
     mutate(MutationTarget(MutationKind.Account, signOutDeviceTarget(id)),
-        message = { failure -> deviceWriteMessage(failure) ?: "Could not sign out $label. Try again." },
+        message = { failure -> deviceWriteMessage(failure) ?: couldNot("Could not sign out $label.", failure) },
         ownsControllerJob = true) {
         if (device == null) throw LocalFailure("Refresh the device list and try again.")
         if (device.current || !device.can_sign_out) throw LocalFailure("Use Sign out to leave this browser.")
@@ -49,7 +49,7 @@ fun ApplicationController.signOutDevice(id: String) {
 }
 
 fun ApplicationController.signOutOtherDevices() = mutate(MutationTarget(MutationKind.Account, SIGN_OUT_OTHERS_TARGET),
-    message = { failure -> deviceWriteMessage(failure) ?: "Could not sign out the other devices. Try again." },
+    message = { failure -> deviceWriteMessage(failure) ?: couldNot("Could not sign out the other devices.", failure) },
     ownsControllerJob = true) {
     val devices = mutable.value.accountDevices
     if (devices?.can_sign_out_others != true) throw LocalFailure("Refresh the device list and try again.")
@@ -94,7 +94,7 @@ private fun deviceWriteMessage(failure: Exception): String? = when {
 private fun renameFailureMessage(failure: Exception): String = deviceWriteMessage(failure) ?: when ((failure as? RemoteFailure)?.status) {
     400 -> "Use 1 to 80 characters."
     404 -> "This device is no longer signed in."
-    else -> "Could not rename the device. Try again."
+    else -> couldNot("Could not rename the device.", failure)
 }
 
 private suspend fun ApplicationController.reloadDevicesQuietly() {

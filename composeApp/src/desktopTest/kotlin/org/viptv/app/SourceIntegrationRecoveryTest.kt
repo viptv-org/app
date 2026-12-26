@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import kotlin.test.*
+import org.viptv.app.components.ServerMessages
 
 class SourceIntegrationRecoveryTest {
     private class Store : RemoteSessionStore {
@@ -56,7 +57,7 @@ class SourceIntegrationRecoveryTest {
             assertSame(remote, controller.connection)
             assertEquals(Screen.Settings, controller.state.value.screen)
             assertEquals(retained, controller.state.value.sourceIntegrations)
-            assertEquals("This request could not be completed. Try again.", controller.state.value.sourceIntegrationError)
+            assertEquals(ServerMessages.REQUEST_REFUSED, controller.state.value.sourceIntegrationError)
             assertNull(controller.state.value.error)
         } finally { remote.close() }
     }

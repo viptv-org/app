@@ -7,12 +7,8 @@ import org.viptv.app.connection.*
 internal suspend fun ApplicationController.loadSourceIntegrations(operation: AddonOperationOwner? = null) {
     val owner = operation ?: addonOperationOwner()
     owner.requireCurrent(this)
-    val profile = requireNotNull(owner.profile)
-    try {
-        val result = owner.device?.sourceIntegrationSchemas(profile) ?: requireNotNull(owner.remote).sourceIntegrationSchemas(profile)
-        owner.requireCurrent(this)
-        updateState { next -> next.copy(sourceIntegrations = result, sourceIntegrationsLoaded = true, sourceIntegrationError = null) }
-    } catch (error: CancellationException) { throw error }
+    try { readSourceIntegrations(owner) }
+    catch (error: CancellationException) { throw error }
     catch (error: Exception) {
         owner.requireCurrent(this)
         if (error is RemoteFailure && error.status == 401) throw error
@@ -22,13 +18,24 @@ internal suspend fun ApplicationController.loadSourceIntegrations(operation: Add
     }
 }
 
+private suspend fun ApplicationController.readSourceIntegrations(owner: AddonOperationOwner) {
+    val profile = requireNotNull(owner.profile)
+    val result = owner.device?.sourceIntegrationSchemas(profile) ?: requireNotNull(owner.remote).sourceIntegrationSchemas(profile)
+    owner.requireCurrent(this)
+    updateState { next -> next.copy(sourceIntegrations = result, sourceIntegrationsLoaded = true, sourceIntegrationError = null) }
+}
+
 fun ApplicationController.refreshSourceIntegrations() = runOnce("Source integrations") { loadSourceIntegrations() }
 
 internal fun sourceIntegrationConfigureTarget(plugin: String) = MutationTarget(MutationKind.SourceIntegration, "configure:$plugin")
 
 fun ApplicationController.configureSourceIntegration(plugin: String, configuration: JsonObject, onSaved: () -> Unit = {}) {
     val controller = this
-    mutate(sourceIntegrationConfigureTarget(plugin), ownsControllerJob = true) {
+    mutate(sourceIntegrationConfigureTarget(plugin), ownsControllerJob = true,
+        changed = ChangedElsewhere("Your sources were changed on another device. Save again to keep your changes.") {
+            readSourceIntegrations(addonOperationOwner())
+            false
+        }) {
         val owner = addonOperationOwner()
         val profile = requireNotNull(owner.profile)
         val revision = mutable.value.sourceIntegrations.revision
@@ -41,7 +48,14 @@ fun ApplicationController.configureSourceIntegration(plugin: String, configurati
 }
 
 fun ApplicationController.removeSourceIntegration(connectionId: String) = mutate(MutationTarget(MutationKind.SourceIntegration, connectionId),
-    ownsControllerJob = true) {
+    ownsControllerJob = true,
+    changed = ChangedElsewhere("Your sources were changed on another device. Retry to remove this one.") {
+        val owner = addonOperationOwner()
+        readSourceIntegrations(owner)
+        val gone = mutable.value.sourceIntegrations.schemas.none { it.connection_id == connectionId }
+        if (gone) profileConfigurationChanged(owner)
+        gone
+    }) {
     val owner = addonOperationOwner()
     val profile = requireNotNull(owner.profile)
     val revision = mutable.value.sourceIntegrations.revision

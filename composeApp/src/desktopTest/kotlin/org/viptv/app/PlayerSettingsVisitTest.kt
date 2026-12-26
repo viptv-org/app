@@ -12,6 +12,7 @@ import org.viptv.app.player.PlayerFact
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
+import org.viptv.app.features.settings.rememberedSourceRow
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerSettingsVisitTest {
@@ -163,7 +164,7 @@ class PlayerSettingsVisitTest {
         assertEquals(1.0, input.preferences.subtitle_font_scale)
         controller.openPlayerSettings(); runCurrent()
         val current = assertNotNull(controller.state.value.preferences).preferences
-        controller.updatePreferences(current.copy(subtitle_font_scale = 1.5, subtitle_text_color = "#FFFF00")); runCurrent()
+        controller.updatePreferences(current.copy(subtitle_font_scale = 1.5, subtitle_text_color = "#FFFF00"), "Size"); runCurrent()
         assertEquals(1.5, server.preferences.preferences.subtitle_font_scale)
         controller.navigateBack(); runCurrent()
         val playback = assertNotNull(controller.state.value.playback)
@@ -173,14 +174,15 @@ class PlayerSettingsVisitTest {
         controller.closePlayer()
     }
 
-    @Test fun aRejectedPreferenceSaveShowsAnErrorAndDoesNotKeepTheRejectedValue() = runTest {
+    @Test fun aRejectedPreferenceSaveSaysWhyOnItsRowAndDoesNotKeepTheRejectedValue() = runTest {
         val server = Server().apply { rejectPreferences = true }
         val controller = controller(server)
         val before = assertNotNull(controller.state.value.preferences)
-        controller.updatePreferences(before.preferences.copy(remembered_source_reuse = false)); runCurrent()
+        controller.updatePreferences(before.preferences.copy(remembered_source_reuse = false), rememberedSourceRow); runCurrent()
         val state = controller.state.value
-        assertEquals("Could not save profile preferences. Try again.", state.preferencesError)
-        assertNull(state.error, "A rejected save is a preferences error, not a page error")
+        assertEquals("$SETTING_NOT_SAVED The server could not complete this request.", state.mutations.failure(preferenceTarget(rememberedSourceRow)))
+        assertNull(state.preferencesError, "A rejected save belongs to its row, not to the page")
+        assertNull(state.error)
         assertNotSame(before, state.preferences, "The snapshot is republished so settings drafts revert to the last saved value")
         assertEquals(before.revision, state.preferences?.revision)
         assertTrue(requireNotNull(state.preferences).preferences.remembered_source_reuse, "The rejected off value is not kept")
@@ -234,7 +236,7 @@ class PlayerSettingsVisitTest {
         assertEquals(600_000L, input.timelineOffsetMillis)
         controller.openPlayerSettings(); runCurrent()
         val current = assertNotNull(controller.state.value.preferences).preferences
-        controller.updatePreferences(current.copy(subtitle_font_scale = 1.25)); runCurrent()
+        controller.updatePreferences(current.copy(subtitle_font_scale = 1.25), "Size"); runCurrent()
         controller.navigateBack(); runCurrent()
         assertSame(input, controller.state.value.playback, "Size and colours are drawn by this device: no new lease")
         assertEquals(1, server.opens.size)
@@ -249,7 +251,7 @@ class PlayerSettingsVisitTest {
         play(controller, positionMillis = 801_500)
         controller.openPlayerSettings(); runCurrent()
         val current = assertNotNull(controller.state.value.preferences).preferences
-        controller.updatePreferences(current.copy(preferred_audio_language = "ja")); runCurrent()
+        controller.updatePreferences(current.copy(preferred_audio_language = "ja"), "Audio language"); runCurrent()
         controller.navigateBack(); runCurrent()
         assertEquals(2, server.opens.size)
         assertEquals(801.5, server.opens[1].getValue("position").jsonPrimitive.double)

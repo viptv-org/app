@@ -16,6 +16,7 @@ import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
 import org.viptv.app.state.MutationKind
+import org.viptv.app.state.profileAvatarTarget
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -23,6 +24,7 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
     retry: (() -> Unit)?, actions: ProfilePageActions, scale: Float, first: FocusRequester, sidebar: FocusRequester,
     openParental: () -> Unit) {
     val saving = LocalPendingMutation.current.pending.running(MutationKind.Profile)
+    val blocked = busy || saving
     val dialogs = rememberProfileDialogs(values?.profile?.id.orEmpty(), saved)
     if (values == null) {
         TvSettingsHeading("Profile", scale)
@@ -51,11 +53,12 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         TvSettingsHeading("Profile", scale)
         Spacer(Modifier.height(24.dp * scale))
         TvSettingsRow("Name", scale = scale, value = values.profile.name, requester = first, left = sidebar) {
-            if (!busy) openDialog(first) { dialogs.name = true }
+            if (!blocked) openDialog(first) { dialogs.name = true }
         }
         Spacer(Modifier.height(8.dp * scale))
-        TvSettingsRow("Avatar", scale = scale, value = "Change", left = sidebar, leading = Lucide.Pencil, requester = avatarRow) {
-            if (!busy) openDialog(avatarRow) { dialogs.avatar = true }
+        TvSettingsWriteRow(profileAvatarTarget(values.profile.id), "Avatar", scale = scale, value = "Change", left = sidebar,
+            leading = Lucide.Pencil, requester = avatarRow) {
+            if (!blocked) openDialog(avatarRow) { dialogs.avatar = true }
         }
         if (!values.local) {
             Spacer(Modifier.height(8.dp * scale))
@@ -84,7 +87,7 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         Spacer(Modifier.height(8.dp * scale))
         if (values.local) {
             TvSettingsRow("Profile lock", "Ask for a PIN before this profile opens", scale, checked = values.profile.locked,
-                left = sidebar, requester = lockRow) { if (!busy) openDialog(lockRow) { dialogs.lock = true } }
+                left = sidebar, requester = lockRow) { if (!blocked) openDialog(lockRow) { dialogs.lock = true } }
         } else {
             TvSettingsRow("Profile lock", "Ask for a PIN before this profile opens", scale, left = sidebar, requester = lockRow) {
                 if (!busy) openDialog(lockRow) { openParental() }
@@ -103,7 +106,7 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         if (values.canDelete) {
             Spacer(Modifier.height(40.dp * scale))
             TvSettingsRow("Delete profile", scale = scale, rowHeight = 80, labelColor = Palette.danger, left = sidebar,
-                requester = deleteRow) { if (!busy) openDialog(deleteRow) { dialogs.delete = true } }
+                requester = deleteRow) { if (!blocked) openDialog(deleteRow) { dialogs.delete = true } }
         }
     }
     TvProfileDialogsContent(dialogs, values, busy, error, actions, scale)
