@@ -62,6 +62,7 @@ import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.LocalNextEpisodes
 import org.viptv.app.components.Motion
 import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.TvCardFailure
 import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.resumableFraction
@@ -196,7 +197,8 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = !television)
+        if (television) TvCardFailure(saveTarget(card), width.dp, scale, labelScale.coerceAtLeast(1f))
+        else MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = true)
         if (menu) {
             val present: @Composable () -> Unit = {
                 CardMenu(card, saved, removal, actions,

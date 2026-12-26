@@ -43,7 +43,7 @@ import org.viptv.app.components.tvHold
 import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.LocalNextEpisodes
-import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.TvCardFailure
 import org.viptv.app.components.TvMediaBadge
 import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.caughtUpNextCaption
@@ -95,7 +95,8 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     val logo = rememberCardLogo(card.logo.takeUnless { portrait })
     val pictureFrame = if (portrait) PictureFrame.Poster else PictureFrame.Wide
     val picture = rememberPictureChoice(card, pictureFrame)
-    Column(modifier.width(artworkWidth ?: (if (portrait) 232 else 384).dp * scale)
+    val cardWidth = artworkWidth ?: (if (portrait) 232 else 384).dp * scale
+    Column(modifier.width(cardWidth)
         .tvHold(enabled = menu, onHold = { menuOpen = true })
         // Clearing semantics also drops the focusable node's own properties, so the focus state is restated here.
         .onPreviewKeyEvent { event ->
@@ -149,7 +150,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             }
         }
         CardCaptions(card, states, look, scale)
-        MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
+        TvCardFailure(saveTarget(card), cardWidth, scale, scale * 1.7f)
         if (menu && menuOpen) {
             InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {
                 CardMenu(card, saved, removal, actions,
