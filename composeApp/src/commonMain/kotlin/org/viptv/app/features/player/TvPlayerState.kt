@@ -98,6 +98,14 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         }
     }
     fun restart() { failed = false; undecodable = false }
+    fun closePanels() {
+        showTracks = false
+        showEpisodes = false
+        sync = null
+        scrub = null
+        upNext.close()
+        autoSkip.notice = null
+    }
     fun keepWatching() { upNext.dismiss(); visible = false }
     fun reveal(audio: Boolean = false) { focusAudio = audio; visible = true; interaction++ }
     fun send(command: PlayerCommand, preview: ((PlayerCommand) -> Unit)?, chosen: Boolean = !command.isAutomatic) {

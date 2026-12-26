@@ -104,14 +104,16 @@ class TvPlayerFailureLayersUiTest {
     }
 
     @Test fun theFailurePageAfterAWaitThatRanOutHidesTheRingForDeviceSourceAndDownloadFailures() {
+        val wrong = mutableListOf<String>()
         for (kind in Wait.entries) Waiting(kind).use { player ->
             player.waiting()
             player.waitOut()
-            assertTrue(kind.headline in player.labels(), "${kind.name}: the page explains the failure: ${player.labels()}")
-            assertFalse(player.ring(), "${kind.name}: the failure page draws no buffering ring")
-            assertFalse(player.hasTestTag(PlayerNoticeTag), "${kind.name}: the waiting notice pill is gone with the wait")
-            assertEquals(kind.failure, player.controller.state.value.playbackFailure, kind.name)
+            if (kind.headline !in player.labels()) wrong += "${kind.name}: the page explains the failure: ${player.labels()}"
+            if (player.ring()) wrong += "${kind.name}: the failure page draws a buffering ring"
+            if (player.hasTestTag(PlayerNoticeTag)) wrong += "${kind.name}: the waiting notice pill stays with the failure page"
+            if (kind.failure != player.controller.state.value.playbackFailure) wrong += "${kind.name}: the failure is ${player.controller.state.value.playbackFailure}"
         }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }
 
     @Test fun tryingAgainBringsTheRingBackWhileItLoads() {

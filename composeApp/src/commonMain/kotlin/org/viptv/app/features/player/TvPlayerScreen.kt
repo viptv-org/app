@@ -76,6 +76,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null
+    LaunchedEffect(stopped) { if (stopped) state.closePanels() }
     val reconnecting = liveReconnecting && !stopped
     val isLive = state.live || rendering?.live == true || liveReconnecting || liveSurf?.playing != null ||
         (title?.isLiveCard() == true && state.duration == null)

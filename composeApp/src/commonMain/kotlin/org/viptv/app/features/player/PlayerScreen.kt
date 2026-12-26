@@ -300,6 +300,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     LaunchedEffect(showEnded) {
         if (showEnded) { showTracks = false; locked = false; sync = null }
     }
+    LaunchedEffect(stopped) {
+        if (stopped) {
+            showTracks = false; locked = false; sync = null; menuOpen = false; episodesOpen = false; restorePanel = null
+            upNext.close()
+        }
+    }
     LaunchedEffect(paused) { if (paused) visible = true }
     var sourcesWereOpen by remember { mutableStateOf(false) }
     LaunchedEffect(sourcesOpen) {
