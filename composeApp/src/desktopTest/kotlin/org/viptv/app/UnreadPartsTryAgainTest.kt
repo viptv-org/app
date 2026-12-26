@@ -33,6 +33,7 @@ class UnreadPartsTryAgainTest {
             activate("Health & EPG")
             until("the health card") { shows("Check stream health") }
             frames(20)
+            reveal("Check stream health")
             capture("health-1-unread")
             assertFalse(shows("Idle") || shows("Alive"), "$surface: an unread status is shown as an answer: ${labels()}")
             asksAgain(HEALTH, "health", lands = "Check stream health")
@@ -181,6 +182,15 @@ class UnreadPartsTryAgainTest {
         capture("$name-3-answered")
         assertNull(tryAgain(), "$surface: $LOAD_RETRY stays after the answer")
         if (surface.television) assertTrue(focused().singleOrNull().orEmpty().contains(lands), "$surface: the remote lands on ${focused()}")
+    }
+
+    private fun SettingsReadsPage.reveal(text: String) {
+        val node = nodes().last { text in label(it) }
+        val below = node.positionInRoot.y + node.size.height - surface.height * 0.8f
+        if (below <= 0f) return
+        nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && it.config.contains(SemanticsActions.ScrollBy) }
+            .maxBy { it.size.width * it.size.height }.config[SemanticsActions.ScrollBy].action!!.invoke(0f, below)
+        frames(40)
     }
 
     private fun SettingsReadsPage.nothingKnown() {

@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -248,7 +249,8 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
                 TextButton(password, enabled = editable) { Text("Password") }
                 if (connection.scopes.enabled && connection.scopes.live && !defaultLive)
                     TextButton(useDefault, enabled = canManage && !busy && !pending) { Text("Set default") }
-                TextButton(remove, enabled = editable && !pending) { Text("Remove", color = Palette.danger) }
+                val removable = editable && !pending
+                TextButton(remove, enabled = removable) { Text("Remove", color = if (removable) Palette.danger else Color.Unspecified) }
             }
             MutationFailure(target)
         }
