@@ -86,7 +86,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
         state.sourceTitle?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
-    val localFailure = state.playbackFailure != null && controller.desktopLocalPlayback(state.playingSource)
+    val localFailure = state.playbackFailure != null && state.playbackFailure !in TryAgainFirst &&
+        controller.desktopLocalPlayback(state.playingSource)
     val retrySource = if (localFailure) state.playingSource else fallback ?: state.playingSource?.takeIf { isLive }
     val retry = retrySource?.let { { controller.retrySource(it) } }
     val hasRelated = state.sourceTitle?.let { card ->
@@ -101,7 +102,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             nextEpisode = playing.next.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
             failureDescription = state.openFailureDescription() ?: state.standInDescription()),
         chooseSources = if (state.sourceTitle?.direct_play == true && !isLive && !localFailure) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
-        retry = retry, tryAgain = controller::retryStandIn, backChanged = backChanged,
+        retry = retry, tryAgain = controller::tryPlaybackAgain, waitNotice = state.waitNotice?.text, backChanged = backChanged,
         playbackKey = playerScreenKey(current.key, state.playbackFailure),
         trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,
         preferences = state.preferences?.preferences, updatePreferences = controller::savePlaybackPreferences,

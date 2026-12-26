@@ -23,6 +23,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.BottomBarHeight
@@ -32,6 +34,8 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.SearchResultRow
+import org.viptv.app.connection.SearchSnapshot
 import org.viptv.app.connection.configureTransport
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
@@ -132,6 +136,9 @@ class SearchPhoneNavTest {
             title = "Result $index", badges = emptyList())
     }
 
+    private fun searchSnapshot() = Json.encodeToString(SearchSnapshot(listOf(
+        SearchResultRow("addon:1", "Addon", "stremio", addon_id = 1, cards = results()))))
+
     private inner class Shell(val width: Int = 390, val height: Int = 844) : AutoCloseable {
         private val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
@@ -139,8 +146,15 @@ class SearchPhoneNavTest {
             override suspend fun clear() = Unit
         }
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        private val client = HttpClient(MockEngine {
-            respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        private val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/search/stream" -> respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+                "/api/search" -> {
+                    assertEquals(query, request.url.parameters["query"])
+                    respond(searchSnapshot(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+                else -> respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
         }) { configureTransport() }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)

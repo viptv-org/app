@@ -65,6 +65,8 @@ sealed interface PlayerFact {
     data class Status(val name: String) : PlayerFact
     // The renderer's own share of the buffer it needs before a first frame; a renderer without that measure sends nothing.
     data class Startup(val fraction: Float) : PlayerFact
+    // Sent while waiting. fed: the renderer holds enough media to play on; decoded is null where it cannot be counted.
+    data class Working(val loaded: Long, val decoded: Long?, val fed: Boolean) : PlayerFact
     data class Properties(val volume: Float, val speed: Double, val subtitleSize: Float = 1f) : PlayerFact
     data class Tracks(val options: PlaybackTracks) : PlayerFact
     data object Failed : PlayerFact
