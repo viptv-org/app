@@ -50,7 +50,7 @@ internal class ListChangeNotSavedTest {
         until("the title") { control(FIRST_CARD) != null && state.mutations.entries.isEmpty() }
         frames(40)
         assertNull(state.notice, "the notice stays after the title came back")
-        if (surface.television) assertEquals(1, focused().size, "the remote is on nothing")
+        if (surface.television) assertEquals(listOf("Continue Watching"), focused(), "the remote did not go back to the page")
     }
 
     @Test fun anUndoWhileTheRemovalFailsHasNothingToReport() = app {

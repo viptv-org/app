@@ -174,21 +174,22 @@ fun App(
     val focusLost = { !appHasFocus && corner?.focused == null }
     val aboveHeader = {
         when {
+            notice?.action != null && !noticeFocus.focused.value -> noticeFocus.requester.requestPlacedFocus()
             tvBanner -> bannerFocus.requester.requestPlacedFocus()
-            notice?.action != null -> noticeFocus.requester.requestPlacedFocus()
             else -> false
+        }
+    }
+    val backToPage = {
+        if (!tvTabFocus.enterPage()) {
+            tvTabFocus.tab.requestPlacedFocus()
+            focusManager.moveFocus(FocusDirection.Down)
         }
     }
     if (corner != null) SideEffect {
         corner.page = TvCornerPage(
             above = { tvTabFocus.tab.requestPlacedFocus() || aboveHeader() },
             below = { tvTabFocus.enterPage() || focusManager.moveFocus(FocusDirection.Down) },
-            resume = {
-                if (!appHasFocus && !tvTabFocus.enterPage()) {
-                    tvTabFocus.tab.requestPlacedFocus()
-                    focusManager.moveFocus(FocusDirection.Down)
-                }
-            })
+            resume = { if (!appHasFocus) backToPage() })
     }
     var bannerHadFocus by remember { mutableStateOf(false) }
     var noticeHadFocus by remember { mutableStateOf(false) }
@@ -201,14 +202,14 @@ fun App(
         bannerHadFocus = false
         // The banner's Retry leaves composition while it holds focus, so Compose clears focus with it: put the D-pad back on the page.
         repeat(2) { withFrameNanos { } }
-        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
+        if (focusLost()) backToPage()
     }
     // The notice's action leaves the same way when it is pressed or expires while the D-pad is on it, also when another notice follows at once.
     LaunchedEffect(notice?.serial) {
         if (noticeHadFocus) {
             repeat(2) { withFrameNanos { } }
             noticeHadFocus = false
-            if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
+            if (focusLost()) backToPage()
         }
         if (notice != null) snapshotFlow { noticeFocus.focused.value }.collect { if (it) noticeHadFocus = true }
     }
@@ -238,7 +239,7 @@ fun App(
             .onKeyEvent { event ->
                 if (!television || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) false
                 else if (corner?.besidePage == null && !tvBanner && notice?.action == null) false
-                else focusManager.moveFocus(FocusDirection.Up) ||
+                else noticeFocus.focused.value && tvBanner && aboveHeader() || focusManager.moveFocus(FocusDirection.Up) ||
                     !bannerFocus.focused.value && (!tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader())
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
