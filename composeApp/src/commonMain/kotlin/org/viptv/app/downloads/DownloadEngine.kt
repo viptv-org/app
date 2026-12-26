@@ -99,6 +99,7 @@ private class OutOfSpace : Exception()
 private class TransferFailed(val status: Int) : Exception("The download server answered $status.")
 private class NetworkLost : Exception()
 private class RestartTransfer : Exception()
+private class ContinueTransfer : Exception()
 private class DamagedTransfer : Exception()
 private class SourceRejected : Exception()
 
@@ -808,9 +809,11 @@ internal class DownloadEngine(
         var record = update(start.id) { it.copy(state = DownloadState.Downloading, bytesDone = start.bytesDone) }
         val url = requireNotNull(record.url)
         var restarted = false
+        var continued = false
+        var from = record.bytesDone.takeIf { it > 0 }?.let { maxOf(0L, it - OVERLAP_BYTES) }
         while (true) {
             val before = record
-            val askedFrom = if (!restarted && before.bytesDone > 0) maxOf(0L, before.bytesDone - OVERLAP_BYTES) else null
+            val askedFrom = from
             try {
                 return client.prepareGet(url) {
                     before.headers.forEach { (key, value) -> header(key, value) }
@@ -821,7 +824,18 @@ internal class DownloadEngine(
             } catch (_: RestartTransfer) {
                 if (restarted) rejectDamaged(before)
                 restarted = true
+                from = null
                 record = update(before.id) { it }
+            } catch (_: ContinueTransfer) {
+                record = update(before.id) { it }
+                if (continued) {
+                    if (restarted) rejectDamaged(before)
+                    restarted = true
+                    from = null
+                } else {
+                    continued = true
+                    from = record.bytesDone.takeIf { it > 0 }
+                }
             }
         }
     }
@@ -895,13 +909,15 @@ internal class DownloadEngine(
             ?: throw if (askedFrom != null) RestartTransfer() else DamagedTransfer()
         val total = range.total ?: (range.end + 1)
         val disk = before.bytesDone
+        val end = range.end + 1
         if (askedFrom != null) {
-            if (range.start > disk || range.end + 1 <= disk) throw RestartTransfer()
+            if (range.start > disk) throw RestartTransfer()
             if (before.serverTotal != null && before.serverTotal != total) throw RestartTransfer()
         } else {
             if (range.start != 0L) throw DamagedTransfer()
-            if (disk > 0 && range.end + 1 <= disk) throw RestartTransfer()
         }
+        if (total < disk || end < disk) throw RestartTransfer()
+        if (end == disk && total == disk && before.serverTotal != null && before.serverTotal != disk) throw RestartTransfer()
         val append = disk > 0
         val name = before.fileName
         val buffer = ByteArray(BUFFER_BYTES)
@@ -926,6 +942,7 @@ internal class DownloadEngine(
                     at = check
                 }
                 if (at < read) {
+                    if (pos >= end) throw DamagedTransfer()
                     if (sink == null) {
                         update(before.id) { it.copy(bytesDone = done, bytesTotal = total, serverTotal = total) }
                         sink = files.open(name, append = append)
@@ -950,6 +967,10 @@ internal class DownloadEngine(
             if (sink != null) update(before.id) { it.copy(bytesDone = done) }
         }
         if (pos < disk) throw RestartTransfer()
+        if (end == disk && total > disk) {
+            update(before.id) { it.copy(bytesDone = done, bytesTotal = total, serverTotal = total) }
+            throw ContinueTransfer()
+        }
         val record = update(before.id) { it.copy(bytesDone = done, bytesTotal = total, serverTotal = total) }
         validateEnd(record, done, status)
         return finish(before.id)
