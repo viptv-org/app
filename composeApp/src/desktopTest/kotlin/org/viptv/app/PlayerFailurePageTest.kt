@@ -66,6 +66,21 @@ class PlayerFailurePageTest {
             }
     }
 
+    @Test fun desktopLocalFailureOffersSameSourceRetryAndSourceSelection() {
+        val clicks = Clicks()
+        scene(1280, 800) {
+            PlayerScreen(null, false, {}, {}, {}, title, retry = { clicks.retry++ }, chooseSources = { clicks.choose++ },
+                failure = PlaybackFailure.Failed, failedSource = source, localFailure = true, failurePositionMillis = 72_000)
+        }.use { scene ->
+            assertPage(scene, "$source didn’t respond. Choose another source to continue from 1:12.",
+                listOf("Try again", "Choose source"), headline = "Can’t play this source on this device.")
+            click(scene, "Try again")
+            click(scene, "Choose source")
+            assertEquals(1, clicks.retry)
+            assertEquals(1, clicks.choose)
+        }
+    }
+
     @Test fun webDrawsTheSharedPageAtBothWidthsWithoutOverflowing() {
         for ((width, height) in listOf(1440 to 900, 390 to 844)) {
             scene(width, height) { PlayerScreen(null, true, {}, {}, {}, title, canvasColor = androidx.compose.ui.graphics.Color.Transparent,

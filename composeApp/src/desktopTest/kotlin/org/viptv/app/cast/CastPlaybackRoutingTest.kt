@@ -79,9 +79,44 @@ class CastPlaybackRoutingTest {
         awaitState(what = what) { condition() }
     }
 
-    @Test fun playWhileConnectedGoesToTheTvAndPlayHereComesBack() = runBlocking<Unit> {
+    @Test fun desktopPlayStaysLocalUntilCastingIsExplicitlyRequested() = runBlocking<Unit> {
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(this, store)
+        controller.connection = remote
+        controller.capability = { DeviceCapability() }
+        val source = stream.copy(delivery = "direct")
+        controller.mutable.value = ApplicationState(screen = Screen.Sources, sourceReturnScreen = Screen.Details, selectedProfile = "2",
+            sourceTitle = movie, sources = listOf(source), preferences = PreferencesSnapshot())
+        val sender = Sender()
+        controller.cast.attach(sender)
+        until("connected receiver") { controller.cast.state.value.connected }
+        sender.events.emit(CastEvent.Facts(defaultReceiverFacts))
+        try {
+            controller.playSource(source)
+            until("desktop local playback or an unexpected cast") {
+                controller.state.value.playback != null || playbacks.isNotEmpty()
+            }
+            assertEquals(JsonPrimitive(false), playbacks.single()["force_gateway"])
+            assertEquals(JsonPrimitive("desktop"), playbacks.single().getValue("client").jsonObject["platform"])
+            until("desktop local playback") { controller.state.value.playback != null }
+            assertTrue(sender.loads.isEmpty())
+
+            controller.castFromPlayer()
+            until("explicit cast load") { sender.loads.isNotEmpty() }
+            assertEquals(2, playbacks.size)
+            assertEquals(JsonPrimitive(true), playbacks.last()["force_gateway"])
+            assertEquals(JsonPrimitive("cast_receiver"), playbacks.last().getValue("client").jsonObject["kind"])
+        } finally {
+            controller.job?.cancel()
+            controller.releaseRemotePlayback()
+            coroutineContext.cancelChildren()
+            remote.close()
+        }
+    }
+
+    @Test fun playWhileConnectedGoesToTheTvAndPlayHereComesBack() = runBlocking<Unit> {
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val controller = ApplicationController(this, store, playbackPlatform = ClientPlatform.AndroidPhone)
         controller.connection = remote
         controller.leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
             connection.openPlayback(candidate, profile, buildJsonObject { put("platform", "android"); put("can_play_direct", true) },
@@ -135,7 +170,7 @@ class CastPlaybackRoutingTest {
 
     private suspend fun castOnce(defaultReceiver: Boolean, check: suspend (ApplicationController, Sender) -> Unit) = coroutineScope {
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val controller = ApplicationController(this, store)
+        val controller = ApplicationController(this, store, playbackPlatform = ClientPlatform.Web)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Sources, sourceReturnScreen = Screen.Details, selectedProfile = "2",
             sourceTitle = movie, sources = listOf(stream), preferences = PreferencesSnapshot(preferences = ProfilePreferences()))

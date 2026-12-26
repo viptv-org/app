@@ -37,7 +37,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val seekCapacityRetryDelays: List<Long> = listOf(500L, 1_000L, 1_500L, 2_000L),
     internal val launchOrigin: () -> String? = ::browserOrigin,
     downloads: org.viptv.app.downloads.Downloads? = org.viptv.app.downloads.platformDownloads(),
-    internal val passwordSaver: PasswordSaver = platformPasswordSaver()) {
+    internal val passwordSaver: PasswordSaver = platformPasswordSaver(),
+    internal val playbackPlatform: ClientPlatform = defaultClientPlatform()) {
     internal val downloadEngine = downloads as? org.viptv.app.downloads.DownloadEngine
     internal val mutable = MutableStateFlow(ApplicationState(starting = true))
     val state = mutable.asStateFlow()

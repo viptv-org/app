@@ -169,7 +169,7 @@ fun ApplicationController.playLive(channel: String) {
         return
     }
     val profile = mutable.value.selectedProfile ?: return
-    val enterPlayer = !cast.state.value.connected || castBypass
+    val enterPlayer = !castFollowsPlayback()
     cancelLiveRecovery()
     livePlaybackChannel = channel
     liveFailoverTried.clear()

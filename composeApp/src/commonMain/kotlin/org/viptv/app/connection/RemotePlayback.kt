@@ -22,7 +22,8 @@ private data class WireVideoFact(
 )
 
 internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapability): JsonObject {
-    if ((base["kind"] as? JsonPrimitive)?.contentOrNull == "cast_receiver" || "video" in base) return base
+    if (base.castReceiver || "video" in base) return base
+    val desktopLocal = base.desktopLocalPlayback
 
     val baseMaxHeight = (base["max_height"] as? JsonPrimitive)?.intOrNull
     val baseMaxWidth = (base["max_width"] as? JsonPrimitive)?.intOrNull
@@ -57,12 +58,12 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
 
     val videoEntries = buildList {
         val h264 = supportedVideoByCodec["h264"]
-        add(
+        if (!desktopLocal || capability.videoCodecs.isEmpty() || h264 != null) add(
             WireVideoFact(
                 codec = "h264",
                 maxHeight = wireHeight(h264?.maxHeight) ?: fallbackHeight,
                 maxLevel = h264?.maxLevel?.takeIf { it > 0 },
-                tenBit = false,
+                tenBit = desktopLocal && h264?.tenBit == true,
                 hdr = emptyList(),
             ),
         )
@@ -84,14 +85,14 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
         .filter { it.support == DecodeSupport.SUPPORTED }
         .map { it.codec.lowercase() }
         .toSet()
-    val audioCodecs = buildList {
+    val audioCodecs = if (desktopLocal && capability.audioCodecs.isNotEmpty()) supportedAudio.toList() else buildList {
         add("aac")
         for (codec in PLAYBACK_EXTRA_AUDIO_CODECS) {
             if (codec in supportedAudio) add(codec)
         }
     }
 
-    val raisedHeight = videoEntries.maxOf { it.maxHeight }.coerceAtMost(2160)
+    val raisedHeight = (videoEntries.maxOfOrNull { it.maxHeight } ?: fallbackHeight).coerceAtMost(2160)
     val shouldRaiseBounds = baseMaxHeight != null && raisedHeight > baseMaxHeight
     val effectiveHeight = if (shouldRaiseBounds) raisedHeight else baseMaxHeight
     val effectiveWidth = if (shouldRaiseBounds) {
@@ -133,14 +134,18 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
 
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
-    private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null) {
+    private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null,
+    private val desktopAdmission: PlaybackAdmission? = null) {
     private val path = "/api/playback/${input.id.encodeURLPathPart()}"
     suspend fun firstFrame() { if (local != null) local.firstFrame() else if (gateway) remote.call("$path/first-frame", HttpMethod.Post, buildJsonObject {}) }
     suspend fun segments(): List<org.viptv.app.features.player.TvSkipRange> = remote.playbackSegments(input.id)
     suspend fun renew() {
         val stats = input.stats.drain()
         if (local != null) local.renew(stats)
-        else remote.withHeartbeatStats(stats) { body -> remote.call("$path/heartbeat", HttpMethod.Post, body) }
+        else {
+            val response = remote.withHeartbeatStats(stats) { body -> remote.call("$path/heartbeat", HttpMethod.Post, body) }
+            if (desktopAdmission != null) remote.checkPlaybackRenewal(path, desktopAdmission, response)
+        }
     }
     suspend fun close() {
         try { local?.close() } finally { remote.call(path, HttpMethod.Delete) }
@@ -155,7 +160,10 @@ internal class PreparedPlaybackLease(
     private val admission: PlaybackAdmission,
 ) {
     private val path = "/api/playback/${id.encodeURLPathPart()}"
-    suspend fun renew() { remote.call("$path/heartbeat", HttpMethod.Post) }
+    suspend fun renew() {
+        val response = remote.call("$path/heartbeat", HttpMethod.Post)
+        remote.checkPlaybackRenewal(path, admission, response)
+    }
     suspend fun release() { remote.call(path, HttpMethod.Delete) }
     suspend fun promote(replaces: String?): RemotePlaybackLease =
         remote.promotePreparedPlayback(id, profile, admission, replaces)
@@ -171,7 +179,34 @@ internal suspend fun <T> RemoteConnection.withHeartbeatStats(stats: JsonObject?,
     }
 }
 
-internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean)
+internal enum class PlaybackRoute { DesktopLocal, Direct, Gateway }
+
+internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean, val desktopLocal: Boolean = false) {
+    private fun supportsLocalKind(kind: String?): Boolean = kind == "direct" && canPlayDirect ||
+        kind == "native_torrent" && native != null
+
+    fun checkLocalDelivery(response: JsonObject, requirePlan: Boolean = false) {
+        if (!desktopLocal) return
+        val plan = response["plan"] as? JsonObject
+        val delivery = response["delivery"] as? JsonObject
+        val ready = response.stringField("status") == "ready"
+        if ((requirePlan || plan != null) && !supportsLocalKind(plan?.stringField("kind")) ||
+            (ready || delivery != null) && !supportsLocalKind(delivery?.stringField("kind"))) {
+            throw desktopDeliveryUnsupported()
+        }
+    }
+}
+
+internal const val DESKTOP_PLAYBACK_UNAVAILABLE = "Can’t play this source on this device."
+
+private fun desktopDeliveryUnsupported() = RemoteFailure(406, DESKTOP_PLAYBACK_UNAVAILABLE, "delivery_unsupported")
+
+private fun JsonObject.stringField(name: String): String? = (get(name) as? JsonPrimitive)?.contentOrNull
+
+private val JsonObject.castReceiver: Boolean get() = stringField("kind") == "cast_receiver"
+
+private val JsonObject.desktopLocalPlayback: Boolean
+    get() = stringField("platform") == "desktop" && !castReceiver
 
 private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject?, forceGateway: Boolean, positionMillis: Long?, torrents: LocalTorrents?, capability: suspend () -> DeviceCapability = ::deviceCapability): PlaybackAdmission {
     val requestId = kotlin.uuid.Uuid.random().toString()
@@ -179,8 +214,15 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     val negotiatedFacts = if (requiredAudioIndexSupported) resolvedFacts
         else JsonObject(resolvedFacts - "supports_required_audio_index")
     val canPlayDirect = resolvedFacts["can_play_direct"]?.jsonPrimitive?.booleanOrNull == true
-    val gateway = forceGateway || !canPlayDirect
-    directAdmissions[source.id] = !gateway
+    val desktopLocal = resolvedFacts.desktopLocalPlayback
+    if (desktopLocal && listOf("video_codecs", "audio_codecs").any { (resolvedFacts[it] as? JsonArray)?.isEmpty() == true })
+        throw desktopDeliveryUnsupported()
+    val gateway = !desktopLocal && (forceGateway || !canPlayDirect)
+    if (!resolvedFacts.castReceiver) rememberPlaybackRoute(source.id, when {
+        desktopLocal -> PlaybackRoute.DesktopLocal
+        gateway -> PlaybackRoute.Gateway
+        else -> PlaybackRoute.Direct
+    })
     val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
@@ -189,7 +231,7 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
         put("force_gateway", gateway)
         put("position", (positionMillis ?: 0).coerceAtLeast(0) / 1000.0); put("resume", positionMillis == null)
     }
-    return PlaybackAdmission(request, native, canPlayDirect)
+    return PlaybackAdmission(request, native, canPlayDirect, desktopLocal)
 }
 
 internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject? = null, forceGateway: Boolean = false, positionMillis: Long? = null,
@@ -201,18 +243,11 @@ internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, prof
         return withTimeout(if (admission.native == null) 60_000 else 150_000) {
             val response = call("/api/playback", HttpMethod.Post, admission.request).jsonObject
             playbackId = response.getValue("id").jsonPrimitive.content
-            val ready = awaitReadyPlayback(requireNotNull(playbackId), response)
+            val ready = awaitReadyPlayback(requireNotNull(playbackId), response, admission)
             playbackLease(requireNotNull(playbackId), profile, admission, ready, stage)
         }
     } catch (error: Exception) {
-        withContext(NonCancellable) {
-            withTimeoutOrNull(5_000) {
-                try {
-                    playbackId?.let { call("/api/playback/${it.encodeURLPathPart()}", HttpMethod.Delete) }
-                        ?: call("/api/playback-requests/${requestId.encodeURLPathPart()}", HttpMethod.Delete)
-                } catch (_: Exception) { }
-            }
-        }
+        cancelPlayback(playbackCancellationPath(playbackId, requestId))
         throw error
     }
 }
@@ -224,27 +259,63 @@ internal suspend fun RemoteConnection.preparePlayback(source: SourceCandidate, p
         admission.request.forEach { (key, value) -> put(key, value) }
         put("prepare", true)
     }
-    val response = call("/api/playback", HttpMethod.Post, request).jsonObject
-    val id = response.getValue("id").jsonPrimitive.content
-    if (response.getValue("status").jsonPrimitive.content != "prepared")
-        throw RemoteFailure(502, "This source could not prepare the next episode.")
-    return PreparedPlaybackLease(id, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, profile, admission)
+    var playbackId: String? = null
+    try {
+        val response = call("/api/playback", HttpMethod.Post, request).jsonObject
+        val id = response.getValue("id").jsonPrimitive.content
+        playbackId = id
+        if (response.getValue("status").jsonPrimitive.content != "prepared")
+            throw RemoteFailure(502, "This source could not prepare the next episode.")
+        admission.checkLocalDelivery(response, requirePlan = true)
+        return PreparedPlaybackLease(id, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, profile, admission)
+    } catch (error: Exception) {
+        cancelPlayback(playbackCancellationPath(playbackId, request.getValue("request_id").jsonPrimitive.content))
+        throw error
+    }
 }
 
 private suspend fun RemoteConnection.promotePreparedPlayback(id: String, profile: String, admission: PlaybackAdmission, replaces: String?): RemotePlaybackLease {
     val body = replaces?.let { buildJsonObject { put("replaces", it) } }
-    val response = call("/api/playback/${id.encodeURLPathPart()}/promote", HttpMethod.Post, body).jsonObject
-    val ready = awaitReadyPlayback(id, response)
-    return playbackLease(id, profile, admission, ready) { }
+    val path = "/api/playback/${id.encodeURLPathPart()}"
+    try {
+        val response = call("$path/promote", HttpMethod.Post, body).jsonObject
+        val ready = awaitReadyPlayback(id, response, admission)
+        return playbackLease(id, profile, admission, ready) { }
+    } catch (error: Exception) {
+        cancelPlayback(path)
+        throw error
+    }
 }
 
-private suspend fun RemoteConnection.awaitReadyPlayback(id: String, first: JsonObject): JsonObject {
+private fun playbackCancellationPath(playbackId: String?, requestId: String): String =
+    playbackId?.let { "/api/playback/${it.encodeURLPathPart()}" }
+        ?: "/api/playback-requests/${requestId.encodeURLPathPart()}"
+
+private suspend fun RemoteConnection.cancelPlayback(path: String) = withContext(NonCancellable) {
+    withTimeoutOrNull(5_000) {
+        try { call(path, HttpMethod.Delete) } catch (_: Exception) { }
+    }
+}
+
+private suspend fun RemoteConnection.checkPlaybackRenewal(path: String, admission: PlaybackAdmission, response: JsonElement) {
+    if (response !is JsonObject) return
+    try { admission.checkLocalDelivery(response) }
+    catch (failure: RemoteFailure) {
+        cancelPlayback(path)
+        throw failure
+    }
+}
+
+private suspend fun RemoteConnection.awaitReadyPlayback(id: String, first: JsonObject, admission: PlaybackAdmission): JsonObject {
     var response = first
     while (true) {
+        admission.checkLocalDelivery(response)
         when (response.getValue("status").jsonPrimitive.content) {
             "ready" -> return response.withCastAdmission(first)
             "starting" -> {}
-            else -> throw RemoteFailure(502, "This source could not play through the server gateway.")
+            else -> throw if (admission.desktopLocal) RemoteFailure(502, DESKTOP_PLAYBACK_UNAVAILABLE,
+                (response["error_code"] as? JsonPrimitive)?.contentOrNull)
+            else RemoteFailure(502, "This source could not play through the server gateway.")
         }
         delay(250)
         response = call("/api/playback/${id.encodeURLPathPart()}").jsonObject
@@ -276,7 +347,8 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         requiredAudioIndex = if (kind == "direct") delivery.requiredAudioIndex() else null)
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
-        castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject)
+        castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
+        desktopAdmission = admission.takeIf { it.desktopLocal })
 }
 
 private fun JsonObject.selectedAudioLanguage(): String? =
