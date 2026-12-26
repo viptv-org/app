@@ -31,6 +31,7 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.ListRemoval
 import org.viptv.app.components.ListRemovalConfirmation
 import org.viptv.app.components.LocalListRemoval
+import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PageState
@@ -43,6 +44,7 @@ import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
+import org.viptv.app.state.saveTarget
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
 import org.viptv.app.features.continuewatching.ContinueWatchingState
@@ -52,6 +54,8 @@ import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.claim
+import org.viptv.app.components.landOnItem
+import org.viptv.app.components.shows
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.ListSkeletonTile
 import org.viptv.app.components.loadingRow
@@ -140,11 +144,31 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     } else LaunchedEffect(shown.isEmpty(), pageState) {
         if (shown.isEmpty() && pageState != ListPageState.Loading && !standIn.held && !standIn.movedAway) claim(segmentEntry)
     }
+    val mutations = LocalPendingMutation.current
+    var gone by remember { mutableStateOf<Card?>(null) }
+    var landed by remember { mutableStateOf<Card?>(null) }
+    var gridHasRemote by remember { mutableStateOf(false) }
     LaunchedEffect(shown) {
+        gone?.let { card ->
+            val index = shown.indexOfFirst { cardLookupKey(it) == cardLookupKey(card) }
+            if (index < 0) return@let
+            gone = null
+            val moved = landed != null && !(gridHasRemote && lastFocused == landed)
+            if (moved || mutations.failure(saveTarget(card)) == null) return@let
+            restore.mark(cardLookupKey(card), index)
+            withFrameNanos { }
+            if (!grid.shows(index)) grid.landOnItem(index)
+            claim(restore.focus)
+            return@LaunchedEffect
+        }
         val lost = lastFocused ?: return@LaunchedEffect
-        if (shown.isEmpty() || shown.any { cardLookupKey(it) == cardLookupKey(lost) }) return@LaunchedEffect
+        if (shown.any { cardLookupKey(it) == cardLookupKey(lost) }) return@LaunchedEffect
+        gone = lost
+        landed = null
+        if (shown.isEmpty()) return@LaunchedEffect
         lastFocused = null
         claim(restore.focus)
+        landed = lastFocused
     }
     AutomaticPage(shown.size, barBusy, moreAction) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
@@ -213,7 +237,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                     )
                 } else {
                     LazyVerticalGrid(GridCells.Fixed(columns), (if (saved) Modifier.width(1720.dp * scale) else Modifier.fillMaxWidth())
-                        .weight(1f).focusGroup(),
+                        .weight(1f).onFocusChanged { gridHasRemote = it.hasFocus }.focusGroup(),
                         state = grid,
                         entry = gridFocus,
                         horizontalArrangement = Arrangement.spacedBy((if (saved) 16f else CONTINUE_GAP).dp * scale),

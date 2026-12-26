@@ -7,6 +7,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -98,9 +102,17 @@ internal fun TvAddonManageDialog(
     val dismissStop = stops[cursor]
     val first = stops.first()
 
+    val other = { stop: TvDialogStop -> if (stop === upStop) downStop else upStop }
+    var pressedAtEdge by remember { mutableStateOf<TvDialogStop?>(null) }
     LaunchedEffect(moveUp == null, moveDown == null) {
-        if (moveUp == null && upStop?.focused == true) downStop?.focus()
-        if (moveDown == null && downStop?.focused == true) upStop?.focus()
+        val pressed = upStop.takeIf { moveUp == null && it?.focused == true } ?: downStop.takeIf { moveDown == null && it?.focused == true }
+        if (pressed != null) { other(pressed)?.focus(); pressedAtEdge = pressed }
+    }
+    val orderFailure = mutations.failure(ADDON_ORDER_TARGET)
+    LaunchedEffect(orderFailure) {
+        val pressed = pressedAtEdge.takeIf { orderFailure != null } ?: return@LaunchedEffect
+        if (other(pressed)?.focused == true) pressed.focus()
+        pressedAtEdge = null
     }
 
     TvDialogPanel(scale, "Manage ${addon.name}", stops, first, { if (!trackingPending) dismiss() }, actions = {
@@ -128,8 +140,8 @@ internal fun TvAddonManageDialog(
             }
         }
         if (reorderable) {
-            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null && !trackingPending) { moveUp?.invoke() }
-            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null && !trackingPending) { moveDown?.invoke() }
+            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null && !trackingPending) { pressedAtEdge = null; moveUp?.invoke() }
+            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null && !trackingPending) { pressedAtEdge = null; moveDown?.invoke() }
         }
         if (configureStop != null) TvDialogAction(scale, "Reconfigure", configureStop, enabled = !busy && !trackingPending) { reconfigure() }
         if (removeStop != null) TvDialogAction(scale, "Remove add-on", removeStop, danger = true, enabled = !busy && !trackingPending) { remove() }
