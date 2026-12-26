@@ -35,6 +35,8 @@ internal data class SourceMemoryRecord(
     val lastManual: Map<String, RememberedSource> = emptyMap(),
     val affinity: Map<String, String> = emptyMap(),
     val offsets: Map<String, RememberedOffsets> = emptyMap(),
+    val exactOffsets: Map<String, Long> = emptyMap(),
+    val automaticSubtitleTiming: Map<String, Boolean> = emptyMap(),
     val recentChannels: Map<String, List<String>> = emptyMap(),
     val server: ServerIdentity? = null,
 )
@@ -192,6 +194,25 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         persist()
     }
 
+    fun automaticSubtitleTiming(profile: String): Boolean? = record.automaticSubtitleTiming[profile]
+
+    fun setAutomaticSubtitleTiming(profile: String, enabled: Boolean) {
+        if (automaticSubtitleTiming(profile) == enabled) return
+        record = record.copy(automaticSubtitleTiming = (record.automaticSubtitleTiming - profile + (profile to enabled)).keepNewest(MAX_PROFILES))
+        persist()
+    }
+
+    fun timingOffset(release: String, audio: String, subtitle: String?): Long? =
+        exactOffsetKey(release, audio, subtitle)?.let(record.exactOffsets::get)
+
+    fun rememberTimingOffset(release: String, audio: String, subtitle: String?, offset: Long?) {
+        val key = exactOffsetKey(release, audio, subtitle) ?: return
+        if (record.exactOffsets[key] == offset) return
+        val next = record.exactOffsets - key + if (offset == null) emptyMap() else mapOf(key to clampOffset(offset))
+        record = record.copy(exactOffsets = next.keepNewest(MAX_OFFSETS))
+        persist()
+    }
+
     override fun forgetProfile(profile: String) {
         val prefix = profileMemoryPrefix(profile)
         val next = record.copy(
@@ -201,6 +222,8 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
             lastManual = record.lastManual - profile,
             affinity = record.affinity - profile,
             offsets = record.offsets.filterKeys { !it.startsWith(prefix) },
+            exactOffsets = record.exactOffsets.filterKeys { !it.startsWith(prefix) },
+            automaticSubtitleTiming = record.automaticSubtitleTiming - profile,
             recentChannels = record.recentChannels - profile,
         )
         if (next == record) return
@@ -243,6 +266,8 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
 
 private fun SourceMemoryRecord.withoutOldest(): SourceMemoryRecord? = when {
     entries.isNotEmpty() -> copy(entries = entries.withoutOldest()!!)
+    exactOffsets.isNotEmpty() -> copy(exactOffsets = exactOffsets.withoutOldest()!!)
+    automaticSubtitleTiming.isNotEmpty() -> copy(automaticSubtitleTiming = automaticSubtitleTiming.withoutOldest()!!)
     offsets.isNotEmpty() -> copy(offsets = offsets.withoutOldest()!!)
     lastManual.isNotEmpty() -> copy(lastManual = lastManual.withoutOldest()!!)
     crossTitle.isNotEmpty() -> copy(crossTitle = crossTitle.withoutOldest()!!)
@@ -315,3 +340,16 @@ internal fun releaseKey(profile: String, source: SourceCandidate): String? {
 }
 
 private fun String.durableSourceText(): Boolean = isNotBlank() && length <= 256 && !contains("://") && none { it.isISOControl() }
+
+internal fun exactTimingRelease(profile: String, card: Card, source: SourceCandidate): String? {
+    val fingerprint = source.source_fingerprint?.takeIf { it.durableSourceText() } ?: return null
+    val identity = card.identity
+    val media = listOf(identity.kind, card.provider_id, identity.id).takeIf { it.all(String::durableSourceText) } ?: return null
+    val episode = identity.episode?.let { listOf(it.order, it.season.toString(), it.episode.toString()) }.orEmpty()
+    return profileMemoryPrefix(profile) + (media + episode + fingerprint).joinToString("\u001F")
+}
+
+private fun exactOffsetKey(release: String, audio: String, subtitle: String?): String? {
+    if (!audio.startsWith("exact:") || subtitle?.startsWith("exact:") == false) return null
+    return listOfNotNull(release, audio, subtitle).joinToString("\u001F")
+}

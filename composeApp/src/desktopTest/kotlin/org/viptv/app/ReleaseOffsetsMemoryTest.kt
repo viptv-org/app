@@ -2,8 +2,7 @@ package org.viptv.app
 
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
-import org.viptv.app.player.PlaybackInput
-import org.viptv.app.player.TimingOffsets
+import org.viptv.app.player.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -37,7 +36,7 @@ class ReleaseOffsetsMemoryTest {
         assertEquals(TimingOffsets(), SourceMemoryBook(memory).offsets("default", row("e4", binge = "subsplease-1080")))
     }
 
-    @Test fun theNextEpisodeOfTheSameReleaseStartsWithTheCorrectionAndAnotherSourceStartsAtZero() = runBlocking<Unit> {
+    @Test fun playbackRestoresOnlyAnAcknowledgedOffsetOnTheExactEpisodeAndTracks() = runBlocking<Unit> {
         val fixture = LocalSetupFixture()
         val device = object : LocalConnection by fixture.local {
             override suspend fun openSource(id: String): PlaybackInput = PlaybackInput(id, "https://media.example/$id", profileId = "default")
@@ -49,31 +48,34 @@ class ReleaseOffsetsMemoryTest {
             it.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "default", localMode = true,
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
         }
+        val subtitle = PlaybackTrack(3, "English", true, "en", timingIdentity = "exact:test:subtitle:3")
+        fun tracks(audio: Int) = PlaybackTracks(listOf(PlaybackTrack(audio, "Audio", true, timingIdentity = "exact:test:audio:$audio")), listOf(subtitle))
         suspend fun play(card: Card, source: SourceCandidate): PlaybackInput {
             controller.updateState { it.copy(sourceTitle = card, sources = listOf(source)) }
             controller.playSource(source)
-            return withTimeout(WAIT_TIMEOUT) {
-                while (controller.state.value.playback?.id != source.id) delay(10)
-                requireNotNull(controller.state.value.playback)
-            }
+            awaitState { controller.state.value.playback?.id == source.id }
+            return requireNotNull(controller.state.value.playback).also { it.reportTimingTracks(tracks(1)) }
         }
-        suspend fun until(condition: () -> Boolean) = awaitState(condition = condition)
         try {
-            val first = play(episode(1), row("e1", binge = "release"))
-            assertEquals(TimingOffsets(), first.offsets.state.value)
-            repeat(3) { first.offsets.shiftAudio(100_000) }
+            val first = play(episode(1), row("e1", binge = "release", fingerprint = "file"))
+            first.offsets.shiftAudio(300_000)
             first.offsets.shiftSubtitle(-500_000)
-            until { controller.sourceMemory.offsets("default", row("any", binge = "release")) == TimingOffsets(300_000, -500_000) }
-            assertEquals("e1", controller.state.value.playback?.id, "Changing the offsets never reopens the stream")
+            first.offsets.audioRendered(first.offsets.audioRequests.value)
+            first.subtitleSync.rendered(first.subtitleSync.requests.value, 10_000_000L)
+            assertEquals("e1", controller.state.value.playback?.id)
             controller.closePlayer()
 
-            val next = play(episode(2), row("e2", binge = "release"))
-            assertEquals(TimingOffsets(300_000, -500_000), next.offsets.state.value)
-            assertEquals(next.offsets.state.value, next.offsets.remembered)
+            val reopened = play(episode(1), row("e1-again", binge = "release", fingerprint = "file"))
+            assertEquals(300_000L, reopened.offsets.audioUs)
+            assertEquals(-500_000L, reopened.offsets.subtitleUs)
+            reopened.reportTimingTracks(tracks(2))
+            assertEquals(0L, reopened.offsets.audioUs)
+            assertEquals(0L, reopened.offsets.subtitleUs)
             controller.closePlayer()
 
-            val other = play(episode(2), row("o2", provider = "addon:b", binge = "release"))
-            assertEquals(TimingOffsets(), other.offsets.state.value)
+            val other = play(episode(2), row("e2", binge = "release", fingerprint = "file"))
+            assertEquals(0L, other.offsets.audioUs)
+            assertEquals(0L, other.offsets.subtitleUs)
         } finally { fixture.close(controller) }
     }
 }

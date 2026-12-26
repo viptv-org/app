@@ -86,10 +86,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             // Validate and select embedded tracks before clearing a working provider choice.
             tracks.select(PlaybackTrackKind.Subtitle, id)
             clear()
-        } else {
-            clear()
-            attach(candidate, chosen = true)
-        }
+        } else attach(candidate, chosen = true)
     }
 
     fun autoSelect(values: List<SubtitleCandidate>) {
@@ -158,15 +155,16 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         pending = candidate.id
         job = scope.launch {
             try {
-                val parsed = cache[candidate.id] ?: loadSidecar(candidate.id).also { if (generation == operation) cache[candidate.id] = it }
+                val parsed = cache[candidate.id] ?: (withTimeoutOrNull(8_000) { loadSidecar(candidate.id) }
+                    ?: error("Subtitle load timed out")).also { if (generation == operation) cache[candidate.id] = it }
                 ensureActive()
                 if (closed || generation != operation || input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
                 // Only text selection changes: the media item, seek position and audio override do not.
                 tracks.select(PlaybackTrackKind.Subtitle, null)
-                input.subtitleSync.select(SubtitleSyncIdentity(input.id, selectedAudioIdentity(), candidate.id), parsed.timeline.intervals())
                 libassSidecar(parsed.ass)
                 timeline = parsed.timeline; desired = candidate.id; shown = null
                 tracks.providerSelected(desired)
+                input.providerCueTiming(candidate.id, parsed.timeline.intervals().takeUnless { signsOnlySubtitle(candidate.label, false) }.orEmpty())
                 render()
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { if (!closed && generation == operation) failed(error, chosen) }
@@ -190,10 +188,16 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         if (bytes != null && libass.sidecarActive) input.diagnostics?.invoke("subtitle_ass_renderer=libass subtitle_ass_source=sidecar")
     }
 
-    private fun assRequest(): AssRequest? = libass?.request(
-        sidecarTimeMs = { input.subtitleSync.subtitleTimeUs(positionMillis().coerceAtLeast(0) * 1000) / 1000 },
-        embeddedTimeMs = { player.currentPosition - input.offsets.subtitleUs / 1000 },
-        fontScale = captionStyle.look.scale)
+    private fun assRequest(): AssRequest? {
+        val renderer = libass ?: return null
+        val titleUs = positionMillis().coerceAtLeast(0) * 1000
+        val timing = input.subtitleSync.renderTiming(titleUs)
+        return renderer.request(
+            sidecarTimeMs = { timing.timing.subtitleTimeUs(titleUs) / 1000 },
+            embeddedTimeMs = { player.currentPosition - (timing.timing.manualUs ?: 0) / 1000 },
+            fontScale = captionStyle.look.scale,
+            applied = { input.subtitleSync.rendered(timing, titleUs) })
+    }
 
     fun clearance(top: Int?) {
         clearanceTop = top
@@ -244,22 +248,24 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     }
 
     private fun clear() { libass?.sidecar(null); timeline = null; desired = null; shown = null; input.subtitleSync.select(null); tracks.providerSelected(null); render() }
-    fun audioChanged() { input.subtitleSync.audioChanged(selectedAudioIdentity()) }
-    private fun selectedAudioIdentity() = player.currentTracks.groups.withIndex().filter { it.value.type == C.TRACK_TYPE_AUDIO }
-        .flatMap { (groupIndex, group) -> (0 until group.length).filter(group::isTrackSelected)
-            .map { index -> "$groupIndex:${group.mediaTrackGroup.id}:$index" } }.joinToString()
     private fun render() {
         if (closed) return
         embeddedLayer?.visibility = if (timeline == null) View.VISIBLE else View.INVISIBLE
         val titleUs = positionMillis().coerceAtLeast(0) * 1000
         lift()
-        val drawn = timeline?.takeUnless { libass?.sidecarActive == true }
-        var cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs)) ?: emptyList()
-        if (cues.isEmpty()) cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs, cueGap = true)) ?: emptyList()
-        if (cues !== shown) {
-            overlay?.let { captionStyle.show(it, cues) }; shown = cues
-            input.diagnostics?.invoke("sidecar_active=${timeline != null} sidecar_cues=${cues.size} sidecar_position_ms=${positionMillis()}")
+        val drawn = timeline?.takeUnless { libass?.sidecarActive == true } ?: return
+        val layer = overlay ?: return
+        var request = input.subtitleSync.renderTiming(titleUs)
+        var cues = drawn.cuesAt(request.timing.subtitleTimeUs(titleUs))
+        if (cues.isEmpty()) {
+            request = input.subtitleSync.renderTiming(titleUs, cueGap = true)
+            cues = drawn.cuesAt(request.timing.subtitleTimeUs(titleUs))
         }
+        if (cues !== shown) {
+            captionStyle.show(layer, cues); shown = cues
+            input.diagnostics?.invoke("sidecar_active=true sidecar_cues=${cues.size} sidecar_position_ms=${positionMillis()}")
+        }
+        input.subtitleSync.rendered(request, titleUs)
     }
     fun close() {
         if (closed) return

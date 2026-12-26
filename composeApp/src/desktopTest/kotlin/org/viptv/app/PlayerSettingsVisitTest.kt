@@ -116,7 +116,7 @@ class PlayerSettingsVisitTest {
         controller.closePlayer()
     }
 
-    @Test fun backReturnsToThePlayerAtTheSamePositionPaused() = runTest {
+    @Test fun backReturnsToThePlayerAtTheSamePositionAndResumesPlayback() = runTest {
         val server = Server()
         val controller = controller(server)
         play(controller)
@@ -128,7 +128,7 @@ class PlayerSettingsVisitTest {
         assertEquals(Screen.Player, state.screen, "Back from the visit goes to the player, not Sources or Home")
         assertSame(input, state.playback)
         assertEquals(801_500L, state.playback?.positionMillis, "The player reopens where the viewer left it")
-        assertTrue(state.paused)
+        assertFalse(state.paused)
         assertFalse(state.settingsReturnsToPlayer)
         assertNull(state.settingsEntrySection)
         assertNull(state.error)
@@ -221,7 +221,7 @@ class PlayerSettingsVisitTest {
         assertEquals(Screen.Player, state.screen)
         assertEquals("lease-2", state.playback?.id)
         assertEquals(754_000L, state.playback?.positionMillis)
-        assertTrue(state.paused)
+        assertFalse(state.paused)
         assertNull(state.error)
         controller.closePlayer()
     }
@@ -243,23 +243,23 @@ class PlayerSettingsVisitTest {
         controller.closePlayer()
     }
 
-    @Test fun aLanguageChangedForAGatewayStreamReopensItAtTheSamePositionPaused() = runTest {
+    @Test fun changedProfileLanguagePreservesCurrentGatewayTracksAndPosition() = runTest {
         val server = Server().apply { gateway = true; offsetSeconds = 600.0 }
         val controller = controller(server)
         play(controller, positionMillis = 801_500)
+        val input = assertNotNull(controller.state.value.playback)
         controller.openPlayerSettings(); runCurrent()
         val current = assertNotNull(controller.state.value.preferences).preferences
         controller.updatePreferences(current.copy(preferred_audio_language = "ja")); runCurrent()
         controller.navigateBack(); runCurrent()
-        assertEquals(2, server.opens.size)
-        assertEquals(801.5, server.opens[1].getValue("position").jsonPrimitive.double)
         val state = controller.state.value
-        assertEquals(Screen.Player, state.screen)
-        assertEquals("lease-2", state.playback?.id)
-        assertEquals("ja", state.playback?.preferences?.preferred_audio_language)
-        assertTrue(state.paused)
-        assertNull(state.error)
-        assertEquals(listOf("lease-1"), server.released)
+        assertSame(input, state.playback)
+        assertEquals(1, server.opens.size)
+        assertEquals(201_500L, input.positionMillis)
+        assertEquals(current.preferred_audio_language, input.preferences.preferred_audio_language)
+        assertEquals("ja", state.preferences?.preferences?.preferred_audio_language)
+        assertFalse(state.paused)
+        assertTrue(server.released.isEmpty())
         controller.closePlayer()
     }
 

@@ -6,7 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.state.preferenceTarget
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,43 +31,75 @@ import org.viptv.app.components.TextButton
 
 @Composable
 internal fun PhoneSubtitlePreferences(value: ProfilePreferences, busy: Boolean, update: (ProfilePreferences, String) -> Unit,
-    dialog: (PhonePreferenceField) -> Unit) {
-    SubtitleStylePreview(value)
-    PhonePreferenceGroup {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            subtitleStyleSettings(value).forEach { setting ->
-                val choose = { choice: String -> update(setting.choose(value, choice), setting.row) }
-                PhoneSubtitleStyleSetting(setting.row, enabled = !busy, custom = when (setting) {
-                    SubtitleStyleSetting.Background -> "Custom background" to { dialog(PhonePreferenceField.BackgroundColour) }
-                    SubtitleStyleSetting.TextColour -> "Custom colour" to { dialog(PhonePreferenceField.TextColour) }
-                    else -> null
-                }) {
-                    if (setting == SubtitleStyleSetting.TextColour) SubtitleColourSwatches(setting.selected(value), !busy, choose = choose)
-                    else PhonePreferenceSegments(setting.choices.map { it to (shortSizes[it] ?: it) }, setting.selected(value).orEmpty(), !busy, choose = choose)
-                    if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(value)
-                }
+    dialog: (PhonePreferenceField) -> Unit, desktop: Boolean = false, short: Boolean = false) {
+    val mutations = LocalPendingMutation.current
+    var styleChoice by remember { mutableStateOf<SubtitleStyleSetting?>(null) }
+    Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubtitleSettingsHeading("Language")
+            PhonePreferenceGroup {
+                PhonePreferenceRow("Preferred audio", phonePreferenceLanguage(value.preferred_audio_language, true), !busy,
+                    pending = mutations.isPending(preferenceTarget("Preferred audio"))) { dialog(PhonePreferenceField.AudioLanguage) }
+                PhonePreferenceDivider()
+                PhonePreferenceRow("Subtitle language", phonePreferenceLanguage(value.preferred_subtitle_language, false), !busy,
+                    pending = mutations.isPending(preferenceTarget("Subtitle language"))) { dialog(PhonePreferenceField.SubtitleLanguage) }
+                PhonePreferenceDivider()
+                PhonePreferenceRow("Show subtitles", subtitleModeLabel(value.subtitleMode, value.preferred_audio_language), !busy,
+                    pending = mutations.isPending(preferenceTarget("Show subtitles"))) { dialog(PhonePreferenceField.SubtitleMode) }
             }
         }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubtitleSettingsHeading("Appearance")
+            SubtitleStylePreview(value, Modifier.widthIn(max = if (desktop) 320.dp else 356.dp).fillMaxWidth(),
+                compactHeight = 120.dp.takeIf { short })
+            PhonePreferenceGroup {
+                subtitleStyleSettings(value).forEachIndexed { index, setting ->
+                    if (index > 0) PhonePreferenceDivider()
+                    val target = preferenceTarget(setting.row)
+                    PhonePreferenceRow(setting.row, setting.label(value), !busy, pending = mutations.isPending(target)) { styleChoice = setting }
+                    if (mutations.failure(target) != null) SubtitleSettingFailure { mutations.retry(target) }
+                }
+            }
+            SubtitleShadowNote(value)
+        }
+        SubtitleSynchronizationSettings()
     }
-    PhonePreferenceGroup {
-        PhonePreferenceRow("Audio language", phonePreferenceLanguage(value.preferred_audio_language, true), !busy) { dialog(PhonePreferenceField.AudioLanguage) }
-        PhonePreferenceDivider()
-        PhonePreferenceRow("Subtitles", subtitleModeLabel(value.subtitleMode, value.preferred_audio_language), !busy) { dialog(PhonePreferenceField.SubtitleMode) }
-        PhonePreferenceDivider()
-        PhonePreferenceRow("Subtitle language", phonePreferenceLanguage(value.preferred_subtitle_language, false), !busy) { dialog(PhonePreferenceField.SubtitleLanguage) }
+    styleChoice?.let { setting ->
+        val target = preferenceTarget(setting.row)
+        val pending = mutations.isPending(target)
+        val selected = setting.selected(value)
+        InputAlertDialog(onDismissRequest = { styleChoice = null }, title = { Text(setting.row) }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SubtitleStylePreview(value, Modifier.widthIn(max = 320.dp).fillMaxWidth(), compactHeight = 120.dp.takeIf { short })
+                Column(Modifier.heightIn(max = if (short) 95.dp else 250.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
+                    setting.choices.forEach { choice ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .pointerSelectable(selected == choice, enabled = !pending, role = Role.RadioButton, onClick = {
+                                if (selected != choice) update(setting.choose(value, choice), setting.row)
+                            }), verticalAlignment = Alignment.CenterVertically) {
+                            if (selected == choice && pending) MutationSpinner(24.dp) else RadioButton(selected == choice, onClick = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(choice)
+                        }
+                    }
+                }
+                if (mutations.failure(target) != null) SubtitleSettingFailure { mutations.retry(target) }
+                val custom = when (setting) {
+                    SubtitleStyleSetting.Background -> "Custom background" to PhonePreferenceField.BackgroundColour
+                    SubtitleStyleSetting.TextColour -> "Custom colour" to PhonePreferenceField.TextColour
+                    else -> null
+                }
+                if (custom != null) TextButton({ styleChoice = null; dialog(custom.second) }, enabled = !pending) { Text(custom.first) }
+            }
+        }, confirmButton = { TextButton({ styleChoice = null }) { Text("Done") } })
     }
 }
 
-private val shortSizes = mapOf("Small" to "S", "Medium" to "M", "Large" to "L", "Extra large" to "XL")
-
 @Composable
-private fun PhoneSubtitleStyleSetting(label: String, enabled: Boolean, custom: Pair<String, () -> Unit>?, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, Modifier.align(Alignment.CenterVertically), color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            custom?.let { (name, open) -> TextButton(open, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text(name, fontSize = 12.sp) } }
-        }
-        content()
+internal fun SubtitleSettingFailure(retry: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Couldn't save this setting. Try again.", Modifier.weight(1f), color = Palette.danger, fontSize = 14.sp)
+        TextButton(retry) { Text("Try again") }
     }
 }
 

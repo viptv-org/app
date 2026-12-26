@@ -92,7 +92,7 @@ class PlaybackPreferenceMappingTest {
         assertFalse("Start with subtitles" in tvPlaybackRows())
         assertEquals(listOf("Next episode button", autoplayNextRow, stillWatchingRow, "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", crossTitleSourceRow, "Default source", "Preferred quality",
             "HDR and Dolby Vision", "Match frame rate"), tvPlaybackRows(deviceRows = true))
-        val older = listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour")
+        val older = listOf("Preferred audio", "Subtitle language", "Show subtitles", "Size", "Background", "Text colour")
         assertEquals(older, tvSubtitleRows(ProfilePreferences()))
         assertEquals(older + listOf("Edge style", "Position"), tvSubtitleRows(ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)))
     }

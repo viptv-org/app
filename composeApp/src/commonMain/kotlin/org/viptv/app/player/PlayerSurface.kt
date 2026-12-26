@@ -30,6 +30,58 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         private set
     internal val subtitleSync = SubtitleSyncSession()
     val offsets = PlaybackOffsets(offsets, subtitleSync)
+    internal var stableFileTracks = false
+    internal var returnToTrackSettings = false
+    internal var returnToSync: org.viptv.app.features.player.SyncKind? = null
+    internal var lastTimingTracks = PlaybackTracks()
+        private set
+    private var restoreAudio: PlaybackTrack? = null
+    private var restoreSubtitle: PlaybackTrack? = null
+    private var restoreSubtitleOff = false
+
+    internal fun restoreCurrentTrackChoices() {
+        restoreAudio = lastTimingTracks.audio.firstOrNull { it.selected }
+        restoreSubtitle = lastTimingTracks.subtitles.firstOrNull { it.selected }
+        restoreSubtitleOff = restoreSubtitle == null
+    }
+
+    internal fun restoredTrackCommands(tracks: PlaybackTracks): List<PlayerCommand.SelectTrack> = buildList {
+        fun PlaybackTrack.matches(previous: PlaybackTrack) = id == previous.id && language == previous.language && name == previous.name
+        val audio = restoreAudio
+        tracks.audio.firstOrNull { audio != null && it.matches(audio) }?.let { track ->
+            restoreAudio = null
+            add(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id))
+        }
+        val subtitle = restoreSubtitle
+        tracks.subtitles.firstOrNull { subtitle != null && it.matches(subtitle) }?.let { track ->
+            restoreSubtitle = null
+            add(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, track.id))
+        }
+        if (restoreSubtitleOff) {
+            restoreSubtitleOff = false
+            add(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, null))
+        }
+    }
+
+    private var timingAudio = "session:unknown"
+
+    internal fun reportTimingTracks(tracks: PlaybackTracks) {
+        lastTimingTracks = tracks
+        val selectedAudio = tracks.audio.firstOrNull { it.selected }
+        val subtitle = tracks.subtitles.firstOrNull { it.selected }
+        timingAudio = selectedAudio?.timingKey() ?: "session:unknown"
+        offsets.scopeAudio(selectedAudio?.timingKey())
+        val identity = subtitle?.let { SubtitleSyncIdentity(id, timingAudio, it.timingKey()) }
+        subtitleSync.selectTrack(identity, subtitle?.fromProvider == true)
+    }
+
+    internal fun providerCueTiming(track: String, cues: List<SubtitleCueInterval>) {
+        subtitleSync.select(SubtitleSyncIdentity(id, timingAudio, "session:provider:$track"), cues)
+    }
+
+    private fun PlaybackTrack.timingKey(): String = if (fromProvider) "session:provider:${providerSubtitleId(id)}"
+        else (timingIdentity?.takeIf { stableFileTracks } ?: "session:track:$id")
+
     internal val stats = stats
     internal var failureDetail: PlaybackErrorDetail? = null
     internal val place = PlaybackPlace(positionMillis + timelineOffsetMillis)

@@ -28,8 +28,8 @@ internal val PhonePreferenceField.row: String
         PhonePreferenceField.Source -> "Default source"
         PhonePreferenceField.Quality -> "Preferred quality"
         PhonePreferenceField.Hdr -> "HDR and Dolby Vision"
-        PhonePreferenceField.SubtitleMode -> "Subtitles"
-        PhonePreferenceField.AudioLanguage -> "Audio language"
+        PhonePreferenceField.SubtitleMode -> "Show subtitles"
+        PhonePreferenceField.AudioLanguage -> "Preferred audio"
         PhonePreferenceField.SubtitleLanguage -> "Subtitle language"
         PhonePreferenceField.TextColour -> "Text colour"
         PhonePreferenceField.BackgroundColour -> "Background"
@@ -45,8 +45,8 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
     update: (ProfilePreferences) -> Unit, close: () -> Unit) {
     val title = when (field) {
         PhonePreferenceField.Source -> "Default source"; PhonePreferenceField.Quality -> "Preferred quality"
-        PhonePreferenceField.Hdr -> "HDR and Dolby Vision"; PhonePreferenceField.SubtitleMode -> "Subtitles"
-        PhonePreferenceField.AudioLanguage -> "Audio language"; PhonePreferenceField.SubtitleLanguage -> "Subtitle language"
+        PhonePreferenceField.Hdr -> "HDR and Dolby Vision"; PhonePreferenceField.SubtitleMode -> "Show subtitles"
+        PhonePreferenceField.AudioLanguage -> "Preferred audio"; PhonePreferenceField.SubtitleLanguage -> "Subtitle language"
         PhonePreferenceField.TextColour -> "Text colour"; PhonePreferenceField.BackgroundColour -> "Background colour"
     }
     val current = when (field) {

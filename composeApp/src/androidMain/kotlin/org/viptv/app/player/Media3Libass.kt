@@ -35,7 +35,7 @@ internal object LibassAvailability {
 }
 
 internal class AssRequest(val fixed: AssRender?, val lifted: AssRender?, val timeMs: Long, val storageWidth: Int, val storageHeight: Int,
-    val fontScale: Float)
+    val fontScale: Float, val applied: () -> Unit = {})
 
 private class AssPart(val track: AssTrack, val render: AssRender) {
     fun release() { render.release(); track.release() }
@@ -115,16 +115,18 @@ internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnos
         } catch (error: Throwable) { track.release(); throw error }
     }
 
-    fun request(sidecarTimeMs: () -> Long, embeddedTimeMs: () -> Long, fontScale: Float): AssRequest? {
+    val embeddedActive: Boolean get() = selected != null && !failed
+
+    fun request(sidecarTimeMs: () -> Long, embeddedTimeMs: () -> Long, fontScale: Float, applied: () -> Unit = {}): AssRequest? {
         if (failed || closed) return null
         return try {
             val video = player?.videoSize
             val width = video?.width ?: 0
             val height = video?.height ?: 0
             when {
-                sidecarLoaded -> AssRequest(sidecarFixed?.render, sidecarLifted?.render, sidecarTimeMs(), width, height, fontScale)
+                sidecarLoaded -> AssRequest(sidecarFixed?.render, sidecarLifted?.render, sidecarTimeMs(), width, height, fontScale, applied)
                 handler.track == null -> null
-                else -> handler.render?.let { fixed -> AssRequest(fixed, embeddedLifted(), embeddedTimeMs(), width, height, fontScale) }
+                else -> handler.render?.let { fixed -> AssRequest(fixed, embeddedLifted(), embeddedTimeMs(), width, height, fontScale, applied) }
             }
         } catch (error: Throwable) { fail(error); null }
     }
@@ -238,6 +240,7 @@ internal class AssLayer(context: Context, private val source: () -> AssRequest?,
                     val nextFixed = fixedResult?.next(fixed)
                     val nextLifted = liftedResult?.next(lifted)
                     if (nextFixed !== fixed || nextLifted !== lifted) { fixed = nextFixed; lifted = nextLifted; invalidate() }
+                    request.applied()
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) { busy.set(false) }

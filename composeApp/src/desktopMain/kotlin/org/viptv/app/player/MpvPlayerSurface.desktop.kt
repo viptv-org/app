@@ -112,12 +112,22 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         LaunchedEffect(session) { input.offsets.supports(audio = true, subtitles = true) }
         LaunchedEffect(opened, session) {
             if (!opened) return@LaunchedEffect
-            input.offsets.state.collect { offsets ->
+            input.offsets.audioRequests.collect { request ->
                 try {
-                    session.property("audio-delay", (offsets.audioUs / 1_000_000.0).toString())
-                    session.property("sub-delay", (offsets.subtitleUs / 1_000_000.0).toString())
+                    session.property("audio-delay", (request.timing / 1_000_000.0).toString())
+                    input.offsets.audioRendered(request)
                 } catch (error: CancellationException) { throw error }
-                catch (error: Exception) { input.controlFailed(PlaybackControl.Sync, error.controlCause(), latestObserve) }
+                catch (_: Exception) { input.offsets.audioRefused(request) }
+            }
+        }
+        LaunchedEffect(opened, session) {
+            if (!opened) return@LaunchedEffect
+            input.subtitleSync.requests.collect { request ->
+                try {
+                    session.property("sub-delay", ((request.timing.manualUs ?: 0) / 1_000_000.0).toString())
+                    input.subtitleSync.rendered(request, input.mediaProgress(session.state.value.positionMs, null).positionMillis * 1000)
+                } catch (error: CancellationException) { throw error }
+                catch (_: Exception) { input.subtitleSync.refused(request) }
             }
         }
         LaunchedEffect(opened, session) {
@@ -191,6 +201,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                     when (command) {
                         is PlayerCommand.Seek -> {
                             slateDetector.reset()
+                            input.subtitleSync.discontinuity()
                             input.diagnostics?.invoke("seek_requested target_ms=${command.positionMillis} opened=$opened")
                             session.command("seek", (command.positionMillis.coerceAtLeast(0) / 1000.0).toString(), "absolute+exact")
                         }
@@ -234,9 +245,10 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             if (opened) state.startupFill?.let { latestObserve(PlayerFact.Startup(it)) }
             if (opened) state.reportStats(input.stats, presented.get(), lastDropped)
             latestObserve(PlayerFact.Properties(state.volume, state.speed, state.subtitleScale))
-            latestObserve(PlayerFact.Tracks(PlaybackTracks(state.audio,
-                state.subtitles.filterNot { it.id in providerIds.values } + input.providerTracks(
-                    providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key))))
+            val tracks = PlaybackTracks(state.audio, state.subtitles.filterNot { it.id in providerIds.values } + input.providerTracks(
+                providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key))
+            if (opened) input.reportTimingTracks(tracks)
+            latestObserve(PlayerFact.Tracks(tracks))
         }
         LaunchedEffect(session) {
             while (true) {

@@ -109,6 +109,24 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
     private var output: AVPlayerItemLegibleOutput? = null
     private var item: AVPlayerItem? = null
     private var closed = false
+    private data class Transition(val at: Double, val cues: List<String>)
+    private val transitions = ArrayDeque<Transition>()
+    private var shown: Transition? = null
+
+    fun resetTiming() {
+        transitions.clear()
+        shown = null
+        captions.flushEmbedded()
+    }
+
+    fun render(seconds: Double) {
+        val next = transitions.lastOrNull { it.at <= seconds }
+        if (next !== shown) {
+            shown = next
+            if (next != null) captions.deliverEmbedded(next.cues, next.at) else captions.flushEmbedded()
+        }
+        while (transitions.size > 1 && transitions[1].at < seconds - 25) transitions.removeFirst()
+    }
 
     fun attach(item: AVPlayerItem) {
         if (closed) return
@@ -130,6 +148,7 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
     private fun connect(item: AVPlayerItem) {
         val legible = AVPlayerItemLegibleOutput()
         legible.suppressesPlayerRendering = !captions.onExternalScreen
+        if (!captions.onExternalScreen) legible.advanceIntervalForDelegateInvocation = (OFFSET_LIMIT_US / 1_000_000).toDouble()
         legible.setDelegate(this, dispatch_get_main_queue())
         item.addOutput(legible)
         output = legible
@@ -143,6 +162,7 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
         if (currentItem != null && currentOutput != null) currentItem.removeOutput(currentOutput)
         output = null
         item = null
+        resetTiming()
     }
 
     fun close() {
@@ -154,12 +174,19 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
 
     override fun legibleOutput(output: AVPlayerItemLegibleOutput, didOutputAttributedStrings: List<*>, nativeSampleBuffers: List<*>, forItemTime: CValue<CMTime>) {
         if (closed || output != this.output) return
-        captions.deliverEmbedded(didOutputAttributedStrings.mapNotNull { (it as? NSAttributedString)?.string },
-            CMTimeGetSeconds(forItemTime).takeIf { it.isFinite() })
+        val at = CMTimeGetSeconds(forItemTime).takeIf { it.isFinite() } ?: return
+        val cues = didOutputAttributedStrings.mapNotNull { (it as? NSAttributedString)?.string }
+        val transition = Transition(at, cues)
+        if (transitions.lastOrNull()?.at?.let { it > at } == true) {
+            val insertion = transitions.indexOfFirst { it.at >= at }
+            if (transitions[insertion].at == at) transitions[insertion] = transition else transitions.add(insertion, transition)
+        } else if (transitions.lastOrNull()?.at == at) transitions[transitions.lastIndex] = transition
+        else transitions.addLast(transition)
+        if (transitions.size > 512) transitions.removeFirst()
     }
 
     override fun outputSequenceWasFlushed(output: AVPlayerItemOutput) {
         if (closed || output != this.output) return
-        captions.flushEmbedded()
+        resetTiming()
     }
 }

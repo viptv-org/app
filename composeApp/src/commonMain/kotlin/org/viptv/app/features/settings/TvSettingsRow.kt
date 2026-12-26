@@ -43,7 +43,7 @@ private fun rowPadding(scale: Float) = PaddingValues(horizontal = 28.dp * scale,
 @Composable
 internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float, value: String? = null,
     checked: Boolean? = null, requester: FocusRequester? = null, left: FocusRequester? = null,
-    leading: ImageVector? = null, rowHeight: Int = 96, labelColor: Color? = null, pending: Boolean = false, activate: () -> Unit) {
+    leading: ImageVector? = null, rowHeight: Int = 96, labelColor: Color? = null, pending: Boolean = false, enabled: Boolean = true, activate: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val fallback = remember { FocusRequester() }
     val target = requester ?: fallback
@@ -65,7 +65,7 @@ internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float
             clip = false
         }
         .background(if (focused) Palette.text else TvSettingsRowFill, rowShape(scale))
-        .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = activate, shape = rowShape(scale))
+        .pointerClickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { if (!pending) activate() }, shape = rowShape(scale))
         .padding(rowPadding(scale)), contentAlignment = Alignment.CenterStart) {
         TvSettingsRowContent(label, subtitle, scale, labelInk, leading) {
             when {

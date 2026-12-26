@@ -75,17 +75,18 @@ class TvPreferenceRowsUiTest {
         val scene = tvSettings("Subtitles & audio", { prefs }) { updated, _ -> prefs = updated }
         try {
             frames(scene)
-            assertFocused(scene, "Audio language")
+            assertFocused(scene, "Preferred audio")
             val rows = tvSubtitleRows(prefs.subtitleStyle)
             assertEquals("Position", rows.last())
             for (row in rows.drop(1)) { press(scene, Key.DirectionDown); assertFocused(scene, row) }
-            press(scene, Key.DirectionDown); assertFocused(scene, "Position")
+            assertFocused(scene, "Position")
             press(scene, Key.Enter); frames(scene, 20)
             click(scene, "High"); frames(scene, 40)
             assertEquals(20, prefs.subtitleStyle.subtitle_lift)
+            click(scene, "Done"); frames(scene, 40)
             assertFocused(scene, "Position")
-            repeat(rows.indexOf("Position") - rows.indexOf("Subtitles")) { press(scene, Key.DirectionUp) }
-            assertFocused(scene, "Subtitles")
+            repeat(rows.indexOf("Position") - rows.indexOf("Show subtitles")) { press(scene, Key.DirectionUp) }
+            assertFocused(scene, "Show subtitles")
             assertTrue(focused(scene)!!.let(::text).contains("Always"))
             press(scene, Key.Enter); frames(scene, 20)
             click(scene, "When audio isn’t French Signs & songs on dubs"); frames(scene, 40)

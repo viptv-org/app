@@ -202,6 +202,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var completionSeen = false
     internal var creditsSaved: org.viptv.app.player.PlaybackInput? = null
     internal var playerVisitTracks: ServerTracks? = null
+    internal var playerVisitPaused: Boolean? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null
     internal val downloadLimits = DownloadLimitRounds(freshness.time)

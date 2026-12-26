@@ -32,6 +32,10 @@ import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.*
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.features.settings.SubtitleSettingFailure
+import org.viptv.app.state.PLAYER_SETTINGS_TARGET
+import org.viptv.app.state.preferenceTarget
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.pointerClickable
@@ -61,9 +65,13 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
     pendingSubtitle: SubtitleSelection? = null, subtitleError: SubtitleSelection? = null, retrySubtitle: () -> Unit = {},
     pendingAudio: Int? = null, audioError: Int? = null, retryAudio: () -> Unit = {}, subtitleSync: SubtitleSyncSession? = null,
     offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, onExternalScreen: Boolean = false,
-    discovery: ProviderSubtitleDiscovery = ProviderSubtitleDiscovery.Ready, retryDiscovery: () -> Unit = {}) {
+    discovery: ProviderSubtitleDiscovery = ProviderSubtitleDiscovery.Ready, retryDiscovery: () -> Unit = {},
+    restoreSync: SyncKind? = null, restoreSettings: Boolean = false) {
     val support = offsets?.supported?.collectAsState()?.value
-    val values = offsets?.state?.collectAsState()?.value
+    val audioTiming = offsets?.audioUi?.collectAsState()?.value
+    val mutations = LocalPendingMutation.current
+    val saveTarget = preferenceTarget(PLAYER_SETTINGS_TARGET)
+    val saving = mutations.isPending(saveTarget)
     val timing = subtitleSync?.ui?.collectAsState()?.value
     val selectedSubtitle = tracks.subtitles.firstOrNull { it.selected }
     val groups = remember(tracks.subtitles) { providerSubtitleGroups(tracks.subtitles) }
@@ -74,6 +82,9 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
     val apply = { next: ProfilePreferences -> draft = next; onPreferences(next) }
     val initial = remember { FocusRequester() }
     val groupFocus = remember { FocusRequester() }
+    val settingsFocus = remember { FocusRequester() }
+    val syncFocus = remember { FocusRequester() }
+    val closeFocus = remember { FocusRequester() }
     val latestClose by rememberUpdatedState(close)
     val dismissBack = {
         if (expanded != null) {
@@ -91,7 +102,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
             val panel = Modifier.align(if (stacked) Alignment.BottomCenter else Alignment.BottomEnd)
                 .padding(start = 16.dp, end = if (stacked) 16.dp else 24.dp, bottom = if (stacked) 16.dp else bottomInset)
                 .then(if (stacked) Modifier.windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) else Modifier)
-                .widthIn(max = 680.dp).fillMaxWidth().heightIn(max = panelHeight)
+                .then(if (stacked) Modifier else Modifier.widthIn(max = 680.dp)).fillMaxWidth().heightIn(max = panelHeight)
             Column(panel.clip(RoundedCornerShape(16.dp)).background(Palette.surface)
                 .semantics { paneTitle = "Audio and subtitles" }
                 .border(1.dp, Palette.raised, RoundedCornerShape(16.dp))
@@ -104,7 +115,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                     }
                 } else Modifier), verticalAlignment = Alignment.CenterVertically) {
                     Text("Audio & subtitles", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    AccessibleIconButton(Lucide.X, "Close track selection", close, iconSize = 18.dp, wash = null)
+                    AccessibleIconButton(Lucide.X, "Close track selection", close, modifier = Modifier.focusRequester(closeFocus), iconSize = 18.dp, wash = null)
                 }
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -130,7 +141,8 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                     }
                     HorizontalDivider(color = Palette.raised)
                     SectionLabel("Appearance")
-                    SubtitleSettings(draft, apply, shownBox, row = !stacked) { dialog = it }
+                    SubtitleSettings(draft, apply, shownBox, row = !stacked, saving = saving) { dialog = it }
+                    if (mutations.failure(saveTarget) != null) SubtitleSettingFailure { mutations.retry(saveTarget) }
                     if (onExternalScreen) CaptionLookNote()
                     HorizontalDivider(color = Palette.raised)
                     Column {
@@ -142,18 +154,26 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                         }
                         val audioReason = "Audio timing unavailable here".takeUnless { support?.audio == true }
                         PlaybackTrackRow("Subtitle sync", subtitleReason ?: timing?.let(::subtitleTimingStatus) ?: "Original timing",
-                            false, action = true, enabled = subtitleReason == null) { openSync(SyncKind.Subtitle) }
-                        PlaybackTrackRow("Audio sync", audioReason ?: offsetLabel(values?.audioUs ?: 0), false,
+                            false, if (restoreSync == SyncKind.Subtitle) Modifier.focusRequester(syncFocus) else Modifier,
+                            action = true, enabled = subtitleReason == null) { openSync(SyncKind.Subtitle) }
+                        PlaybackTrackRow("Audio sync", audioReason ?: audioTiming?.let(::audioTimingStatus) ?: "Manual 0.0 s", false, if (restoreSync == SyncKind.Audio) Modifier.focusRequester(syncFocus) else Modifier,
                             action = true, enabled = audioReason == null) { openSync(SyncKind.Audio) }
                     }
                 }
-                if (openSettings != null) PlaybackSettingsLink(openSettings)
+                if (openSettings != null) PlaybackSettingsLink(openSettings, settingsFocus)
             }
         }
-        LaunchedEffect(Unit) { initial.focusWhenPlaced() }
+        LaunchedEffect(Unit) {
+            val target = when {
+                restoreSettings && openSettings != null -> settingsFocus
+                restoreSync != null -> syncFocus
+                else -> initial
+            }
+            if (!target.focusWhenPlaced()) closeFocus.focusWhenPlaced()
+        }
     }
     dialog?.let { field ->
-        PhonePreferenceDialog(field, draft, busy = false, update = apply, close = { dialog = null })
+        PhonePreferenceDialog(field, draft, busy = saving, update = apply, close = { dialog = null })
     }
 }
 
@@ -164,10 +184,10 @@ internal const val subtitleTrackErrorCopy = "Couldn't select this track. Try aga
 internal const val audioTrackErrorCopy = "Couldn't switch audio."
 
 @Composable
-private fun PlaybackSettingsLink(open: () -> Unit) {
+private fun PlaybackSettingsLink(open: () -> Unit, requester: FocusRequester) {
     var focused by remember { mutableStateOf(false) }
     HorizontalDivider(color = Palette.raised)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).onFocusChanged { focused = it.isFocused }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(requester).onFocusChanged { focused = it.isFocused }
         .insetFocusOutline(focused, 8.dp, width = 2.dp).clip(RoundedCornerShape(8.dp))
         .pointerClickable(role = Role.Button, onClick = open, shape = RoundedCornerShape(8.dp)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -272,16 +292,16 @@ private fun SectionNote(label: String) = Text(label, fontSize = 14.sp, lineHeigh
 private fun CaptionLookNote() = Text(ExternalScreenCaptionLook, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary)
 
 @Composable
-private fun SubtitleSettings(preferences: ProfilePreferences, update: (ProfilePreferences) -> Unit, shownBox: String, row: Boolean,
+private fun SubtitleSettings(preferences: ProfilePreferences, update: (ProfilePreferences) -> Unit, shownBox: String, row: Boolean, saving: Boolean,
     openChoice: (PhonePreferenceField) -> Unit) {
     val style = subtitleStyleSettings(preferences)
     @Composable fun Section(label: String, modifier: Modifier) = SettingSection(label, modifier) { content ->
         when (val setting = style.firstOrNull { it.row == label }) {
             null -> if (label == "Language") SettingsSelectRow(phonePreferenceLanguage(preferences.preferred_subtitle_language, false), content) { openChoice(PhonePreferenceField.SubtitleLanguage) }
                 else SettingsSelectRow(subtitleModeLabel(preferences.subtitleMode, preferences.preferred_audio_language), content) { openChoice(PhonePreferenceField.SubtitleMode) }
-            SubtitleStyleSetting.TextColour -> SubtitleColourSwatches(setting.selected(preferences), true, content, 40.dp) { update(setting.choose(preferences, it)) }
+            SubtitleStyleSetting.TextColour -> SubtitleColourSwatches(setting.selected(preferences), !saving, content, 44.dp) { update(setting.choose(preferences, it)) }
             else -> {
-                PhonePreferenceSegments(setting.panelChoices.map { it to it }, setting.panelSelected(preferences), true, content) {
+                PhonePreferenceSegments(setting.panelChoices.map { it to it }, setting.panelSelected(preferences), !saving, content) {
                     update(setting.choosePanel(preferences, it, shownBox)) }
                 if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(preferences)
             }

@@ -28,11 +28,12 @@ internal fun PhonePreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun PhonePreferenceRow(label: String, value: String, enabled: Boolean, choose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerClickable(enabled = enabled, onClick = choose).padding(horizontal = 16.dp, vertical = 8.dp),
+internal fun PhonePreferenceRow(label: String, value: String, enabled: Boolean, pending: Boolean = false, choose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerClickable(enabled = enabled, onClick = { if (!pending) choose() }).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         SettingsValueRow(label, value, Modifier.weight(1f))
-        Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
+        if (pending) org.viptv.app.components.MutationSpinner(20.dp)
+        else Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }
 }
 

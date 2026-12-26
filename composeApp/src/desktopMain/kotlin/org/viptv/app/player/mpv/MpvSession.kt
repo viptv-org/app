@@ -125,9 +125,11 @@ internal class MpvSession(input: PlaybackInput) {
             val title = track["title"]?.jsonPrimitive?.contentOrNull
             val language = track["lang"]?.jsonPrimitive?.contentOrNull
             val selected = track["selected"]?.jsonPrimitive?.booleanOrNull == true
-            if (type == "sub") embeddedSubtitleTrack(id, ordinal + 1, title, language, selected,
+            val option = if (type == "sub") embeddedSubtitleTrack(id, ordinal + 1, title, language, selected,
                 track["forced"]?.jsonPrimitive?.booleanOrNull == true, track["default"]?.jsonPrimitive?.booleanOrNull == true)
             else audioTrack(id, ordinal + 1, title, language, track["demux-channel-count"]?.jsonPrimitive?.intOrNull, selected)
+            val stream = track["ff-index"]?.jsonPrimitive?.intOrNull?.takeIf { it >= 0 }
+            option.copy(timingIdentity = stream?.let { "exact:mpv:$type:$it" })
         }
         val buffering = text("paused-for-cache") == "yes"
         return MpvState(loaded, ((number("time-pos") ?: 0.0) * 1000).toLong(), ((number("video-pts") ?: number("time-pos") ?: 0.0) * 1000).toLong(),

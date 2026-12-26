@@ -22,8 +22,8 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
 
     val captions = AVCaptionLayer()
     private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
-    private val subtitles = AVProviderSubtitles(player, input, scope, captions, ::report)
     private val embeddedCaptions = AVEmbeddedCaptions(captions)
+    private val subtitles = AVProviderSubtitles(player, input, scope, captions, embeddedCaptions::resetTiming, ::report)
     private val center = NSNotificationCenter.defaultCenter
     private var tokens = emptyList<Any>()
     private var timeObserver: Any? = null
@@ -57,6 +57,8 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         timeObserver = player.addPeriodicTimeObserverForInterval(CMTimeMakeWithSeconds(0.05, 600), queue = null) { time -> item?.let { tick(it, time) } }
         report(PlayerFact.Tracks(PlaybackTracks()))
         scope.launch { input.providerSubtitles.collect { subtitles.sourcesChanged() } }
+        scope.launch { input.subtitleSync.requests.collect { renderSubtitles(CMTimeGetSeconds(player.currentTime())) } }
+        input.monitorTimingRequests(scope)
     }
 
     private fun tick(item: AVPlayerItem, time: CValue<CMTime>) {
@@ -75,13 +77,25 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         }
         val seconds = CMTimeGetSeconds(time)
         if (seconds.isFinite()) {
-            subtitles.render(((seconds * 1000).toLong() + input.timelineOffsetMillis) * 1000)
+            renderSubtitles(seconds)
             if (progressTicks++ % 10 != 0) return
             subtitles.refresh()
             val duration = CMTimeGetSeconds(item.duration).takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() }
             report(input.mediaProgress((seconds * 1000).toLong(), duration))
         }
         report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
+    }
+
+    private fun renderSubtitles(seconds: Double) {
+        val available = seconds.isFinite() && !captions.onExternalScreen && picture.place != PicturePlace.Window
+        input.offsets.supports(audio = false, subtitles = available)
+        if (!available) return
+        val titleUs = (seconds * 1_000_000).toLong() + input.timelineOffsetMillis * 1000
+        if (!subtitles.render(titleUs)) {
+            val timing = input.subtitleSync.renderTiming(titleUs)
+            embeddedCaptions.render(seconds - (timing.timing.manualUs ?: 0) / 1_000_000.0)
+            input.subtitleSync.rendered(timing, titleUs)
+        }
     }
 
     override fun close() {

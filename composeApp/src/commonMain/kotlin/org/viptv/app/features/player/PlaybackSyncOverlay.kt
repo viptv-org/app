@@ -1,11 +1,13 @@
 package org.viptv.app.features.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -13,138 +15,270 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.X
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.viptv.app.components.TvActionPadding
+import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.getsFocusBack
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
-import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.tvFocusOutline
-import org.viptv.app.player.OFFSET_STEP_US
-import org.viptv.app.player.PlaybackOffsets
-import org.viptv.app.player.offsetLabel
+import org.viptv.app.player.*
 import org.viptv.app.theme.Palette
 
 internal enum class SyncKind { Audio, Subtitle }
+internal enum class SyncAction { Earlier, Later, Auto, Reset, Undo, Close }
 
-internal const val syncOverlayIdleMillis = 5_000L
+internal class SyncFocusMemory {
+    private var scope = -1L
+    private var kind: SyncKind? = null
+    private var action = SyncAction.Earlier
+
+    fun last(kind: SyncKind, scope: Long) = action.takeIf { this.kind == kind && this.scope == scope } ?: SyncAction.Earlier
+
+    fun remember(kind: SyncKind, scope: Long, action: SyncAction) {
+        this.kind = kind
+        this.scope = scope
+        this.action = action
+    }
+}
+
+internal const val SUBTITLES_OFF = "Select subtitles first"
 internal const val syncRepeatDelayMillis = 400L
 internal const val syncRepeatMillis = 100L
-// Captions sit about 8 % up the picture; the bar clears two caption lines so they stay readable.
-internal const val syncBarLift = .25f
-internal const val syncBarTvLift = .21f
-internal const val SUBTITLES_OFF = "Subtitles off"
-internal const val SYNC_SAVED = "Saved for this release"
+private const val FastRepeatAfterMillis = 1_500L
+private val syncActivationKeys = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
 
 internal fun syncTitle(kind: SyncKind) = if (kind == SyncKind.Audio) "Audio sync" else "Subtitle sync"
 
-private fun PlaybackOffsets.shift(kind: SyncKind, steps: Int) =
-    if (kind == SyncKind.Audio) shiftAudio(steps * OFFSET_STEP_US) else shiftSubtitle(steps * OFFSET_STEP_US)
-
-private fun PlaybackOffsets.reset(kind: SyncKind) = if (kind == SyncKind.Audio) resetAudio() else resetSubtitle()
-
 @Composable
 internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close: () -> Unit, modifier: Modifier = Modifier,
-    scale: Float = 1f, tv: Boolean = false) {
-    val state by offsets.state.collectAsState()
-    val value = if (kind == SyncKind.Audio) state.audioUs else state.subtitleUs
-    val remembered = if (kind == SyncKind.Audio) offsets.remembered.audioUs else offsets.remembered.subtitleUs
-    var inputs by remember(kind) { mutableIntStateOf(0) }
+    scale: Float = 1f, tv: Boolean = false, phone: Boolean = false, focusMemory: SyncFocusMemory? = null) {
+    val subtitle by offsets.subtitles.ui.collectAsState()
+    val audio by offsets.audioUi.collectAsState()
+    val hasAuto = kind == SyncKind.Subtitle
+    val value = if (hasAuto) subtitle.appliedUs else audio.appliedUs
+    val failed = if (hasAuto) subtitle.failed else audio.failed
+    val applying = if (hasAuto) subtitle.applying else audio.applying
+    val canUndo = if (hasAuto) subtitle.canUndo else audio.canUndo
+    val status = if (hasAuto) subtitleTimingStatus(subtitle) else audioTimingStatus(audio)
+    val autoReason = if (hasAuto) automaticTimingReason(subtitle) else null
+    val canAuto = hasAuto && subtitle.trackCanBeAnalysed && subtitle.localAudioAvailable
+    val experimental = canAuto && !subtitle.qualified || subtitle.experimental
+    val requesters = remember { SyncAction.entries.associateWith { FocusRequester() } }
+    val scope = rememberCoroutineScope()
     val latestClose by rememberUpdatedState(close)
-    LaunchedEffect(kind, inputs) { frameDelay(syncOverlayIdleMillis); latestClose() }
-    val adjuster = remember { FocusRequester() }
-    val reset = remember { FocusRequester() }
-    var adjusterFocused by remember { mutableStateOf(false) }
-    var resetFocused by remember { mutableStateOf(false) }
-    val press: (Int) -> Unit = { steps -> offsets.shift(kind, steps); inputs++ }
-    val clear: () -> Unit = { offsets.reset(kind); inputs++ }
-    LaunchedEffect(kind) { repeat(30) { withFrameNanos { }; if (adjuster.requestPlacedFocus()) return@LaunchedEffect } }
-    val text = (if (tv) 26 else 15) * scale
-    val small = (if (tv) 20 else 12) * scale
-    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Row(Modifier.padding(bottom = maxHeight * (if (tv) syncBarTvLift else syncBarLift)).padding(horizontal = 16.dp * scale).widthIn(max = (if (tv) 960 else 520).dp * scale).fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp * scale)).background(Palette.surface.copy(alpha = .94f))
-            .pointerInput(Unit) { detectTapGestures { } }
-            .semantics { paneTitle = syncTitle(kind) }
-            .padding(start = (if (tv) 16 else 14).dp * scale, end = (if (tv) 8 else 4).dp * scale, top = 8.dp * scale, bottom = 8.dp * scale),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((if (tv) 8 else 4).dp * scale)) {
-            Column(Modifier.weight(1f)) {
-                Text(syncTitle(kind), fontSize = text.sp, lineHeight = (text * 1.25f).sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = Palette.text)
-                if (value != 0L && value == remembered) Text(SYNC_SAVED, fontSize = small.sp, lineHeight = (small * 1.3f).sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = Palette.secondary)
+    val timingScope = if (hasAuto) subtitle.scopeRevision else audio.scopeRevision
+    val latestFocused: (SyncAction) -> Unit = { action -> focusMemory?.remember(kind, timingScope, action) }
+    var direction by remember { mutableStateOf<Key?>(null) }
+    var repeat by remember { mutableStateOf<Job?>(null) }
+    var discreteKey by remember { mutableStateOf<Key?>(null) }
+    var holding by remember { mutableStateOf(false) }
+    fun stopHold() {
+        direction = null
+        repeat?.cancel()
+        repeat = null
+        holding = false
+    }
+    val adjust = { step: Int, newGesture: Boolean ->
+        if (hasAuto) offsets.subtitles.adjustManual(step * OFFSET_STEP_US, newGesture)
+        else offsets.adjustAudio(step * OFFSET_STEP_US, newGesture)
+    }
+    fun startHold(step: Int) {
+        latestFocused(if (step < 0) SyncAction.Earlier else SyncAction.Later)
+        repeat?.cancel()
+        holding = true
+        adjust(step, true)
+        repeat = scope.launch {
+            var held = syncRepeatDelayMillis
+            frameDelay(held)
+            while (isActive) {
+                adjust(step * if (held >= FastRepeatAfterMillis) 5 else 1, false)
+                frameDelay(syncRepeatMillis)
+                held += syncRepeatMillis
             }
-            Row(Modifier.focusRequester(adjuster).onFocusLook { adjusterFocused = it }
-                .tvFocusOutline(adjusterFocused && tv, 28.dp * scale, scale, width = 3.dp)
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key) {
-                        Key.DirectionLeft, Key.Minus -> { press(-1); true }
-                        Key.DirectionRight, Key.Plus, Key.Equals -> { press(1); true }
-                        Key.DirectionDown -> { reset.requestFocus(); inputs++; true }
-                        else -> false
+        }
+    }
+    fun act(action: SyncAction) {
+        if (action != SyncAction.Close) latestFocused(action)
+        when (action) {
+            SyncAction.Auto -> offsets.subtitles.resumeAutomatic()
+            SyncAction.Reset -> if (hasAuto) offsets.resetSubtitle() else offsets.resetAudio()
+            SyncAction.Undo -> if (hasAuto) offsets.subtitles.undo() else offsets.undoAudio()
+            SyncAction.Close -> latestClose()
+            SyncAction.Earlier -> adjust(-1, true)
+            SyncAction.Later -> adjust(1, true)
+        }
+    }
+    fun enabled(action: SyncAction) = when (action) {
+        SyncAction.Auto -> canAuto
+        SyncAction.Undo -> canUndo
+        else -> true
+    }
+    val actions = remember(hasAuto) { SyncAction.entries.filter { hasAuto || it != SyncAction.Auto } }
+    LaunchedEffect(kind, timingScope) {
+        stopHold()
+        val action = focusMemory?.last(kind, timingScope) ?: SyncAction.Earlier
+        requesters.getValue(action.takeIf { it in actions && enabled(it) } ?: SyncAction.Earlier).focusWhenPlaced()
+    }
+    val horizontal = (if (tv) 96 else if (phone) 16 else 24).dp * scale
+    val space = (if (tv) 16 else 12).dp * scale
+    val minTarget = (if (tv) 64 else if (phone) 44 else 48).dp * scale
+    val titleSize = (if (tv) 28 else 18).sp * scale
+    val statusSize = (if (tv) 22 else 14).sp * scale
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = if (phone) Alignment.BottomCenter else Alignment.BottomEnd) {
+        Box(Modifier.matchParentSize().dismissScrim { stopHold(); latestClose() })
+        val bottom = (if (tv) 180 else if (phone) 16 else 100).dp * scale
+        val panelHeight = (maxHeight - bottom - 16.dp * scale).coerceAtLeast(0.dp)
+        val availableWidth = if (phone) 360.dp else if (tv) 640.dp * scale else 360.dp
+        val padding = (if (tv) 32 else if (phone) 16 else 20).dp * scale
+        val compact = maxHeight < 460.dp
+        var announced by remember { mutableStateOf(status) }
+        LaunchedEffect(status, holding, applying) {
+            if (!holding && !applying) { frameDelay(160L); announced = status }
+        }
+        fun nav(modifier: Modifier, action: SyncAction): Modifier = modifier.focusRequester(requesters.getValue(action))
+            .focusProperties {
+                val ordered = actions.filter(::enabled)
+                val index = ordered.indexOf(action)
+                next = requesters.getValue(ordered[(index + 1).mod(ordered.size)])
+                previous = requesters.getValue(ordered[(index - 1).mod(ordered.size)])
+                if (tv) when (action) {
+                    SyncAction.Earlier, SyncAction.Later -> {
+                        up = requesters.getValue(SyncAction.Close)
+                        down = requesters.getValue(if (action == SyncAction.Earlier && canAuto) SyncAction.Auto else SyncAction.Reset)
                     }
-                }.getsFocusBack().focusable().semantics(mergeDescendants = false) { contentDescription = "${syncTitle(kind)} ${offsetLabel(value)}" },
-                verticalAlignment = Alignment.CenterVertically) {
-                SyncStepButton(Lucide.Minus, "Earlier", scale, tv) { press(-1) }
-                Text(offsetLabel(value), Modifier.widthIn(min = (if (tv) 120 else 58).dp * scale), textAlign = TextAlign.Center,
-                    fontSize = text.sp, lineHeight = (text * 1.25f).sp, fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1)
-                SyncStepButton(Lucide.Plus, "Later", scale, tv) { press(1) }
-            }
-            Text("Reset", Modifier.focusRequester(reset).onFocusLook { resetFocused = it }
-                .tvFocusOutline(resetFocused && tv, 20.dp * scale, scale, width = 3.dp)
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key) {
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { clear(); true }
-                        Key.DirectionUp, Key.DirectionLeft -> { adjuster.requestFocus(); inputs++; true }
-                        else -> false
-                    }
+                    SyncAction.Close -> down = requesters.getValue(SyncAction.Earlier)
+                    else -> up = requesters.getValue(if (action == SyncAction.Auto) SyncAction.Earlier else SyncAction.Later)
                 }
-                .clip(RoundedCornerShape(20.dp * scale))
-                .pointerClickable(role = Role.Button, shape = RoundedCornerShape(20.dp * scale), onClick = clear)
-                .padding(horizontal = (if (tv) TvActionPadding else 10.dp) * scale, vertical = 8.dp * scale),
-                fontSize = text.sp, lineHeight = (text * 1.25f).sp, fontWeight = FontWeight.Medium,
-                color = if (value == 0L) Palette.tertiary else Palette.accent)
+            }.onFocusLook { focused ->
+                if (focused) latestFocused(action) else { stopHold(); discreteKey = null }
+            }.onPreviewKeyEvent { event ->
+                val navigation = when {
+                    event.key == Key.DirectionDown && (action == SyncAction.Earlier || action == SyncAction.Later) ->
+                        if (action == SyncAction.Earlier && canAuto) SyncAction.Auto else SyncAction.Reset
+                    event.key == Key.DirectionDown && action == SyncAction.Close -> SyncAction.Earlier
+                    event.key == Key.DirectionUp && (action == SyncAction.Earlier || action == SyncAction.Later) -> SyncAction.Close
+                    event.key == Key.DirectionUp && action != SyncAction.Close -> if (action == SyncAction.Auto) SyncAction.Earlier else SyncAction.Later
+                    event.key in setOf(Key.DirectionLeft, Key.DirectionRight) && action in setOf(SyncAction.Auto, SyncAction.Reset, SyncAction.Undo) -> {
+                        val row = actions.filter { it in setOf(SyncAction.Auto, SyncAction.Reset, SyncAction.Undo) && enabled(it) }
+                        row.getOrNull(row.indexOf(action) + if (event.key == Key.DirectionLeft) -1 else 1)
+                    }
+                    else -> null
+                }
+                val step = when {
+                    action != SyncAction.Earlier && action != SyncAction.Later -> 0
+                    event.key == Key.DirectionLeft || event.key == Key.Minus -> -1
+                    event.key == Key.DirectionRight || event.key == Key.Plus || event.key == Key.Equals -> 1
+                    event.key in syncActivationKeys -> if (action == SyncAction.Earlier) -1 else 1
+                    else -> 0
+                }
+                when {
+                    event.key == Key.Back || event.key == Key.Escape -> {
+                        if (event.type == KeyEventType.KeyUp) { stopHold(); latestClose() }
+                        true
+                    }
+                    tv && navigation != null -> {
+                        if (event.type == KeyEventType.KeyDown) {
+                            stopHold()
+                            requesters.getValue(navigation).requestFocus()
+                        }
+                        true
+                    }
+                    step != 0 -> {
+                        if (event.type == KeyEventType.KeyDown && direction != event.key) { startHold(step); direction = event.key }
+                        else if (event.type == KeyEventType.KeyUp && direction == event.key) stopHold()
+                        true
+                    }
+                    event.key in syncActivationKeys -> {
+                        if (event.type == KeyEventType.KeyDown && discreteKey == null) { discreteKey = event.key; act(action) }
+                        if (event.type == KeyEventType.KeyUp) discreteKey = null
+                        true
+                    }
+                    else -> false
+                }
+            }
+        Column(Modifier.padding(start = horizontal, end = horizontal, bottom = bottom).widthIn(max = availableWidth).fillMaxWidth()
+            .heightIn(max = panelHeight).subtitleObstacle().focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+            .clip(RoundedCornerShape(16.dp * scale)).background(Palette.surface.copy(alpha = .97f))
+            .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = syncTitle(kind) }
+            .padding(horizontal = padding, vertical = if (compact) 8.dp else padding), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else space)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(syncTitle(kind), Modifier.weight(1f), fontSize = titleSize, fontWeight = FontWeight.SemiBold, color = Palette.text)
+                AccessibleIconButton(Lucide.X, "Close ${syncTitle(kind).lowercase()}", latestClose, modifier = nav(Modifier.size(minTarget), SyncAction.Close),
+                    iconSize = (if (tv) 26 else 18).dp * scale, wash = null)
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+                Text(status, Modifier.clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = announced },
+                    color = if (failed) Palette.danger else Palette.text, fontSize = statusSize, fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum"))
+                if (applying || failed || if (hasAuto) !subtitle.manual && !subtitle.corrected || subtitle.availability == SubtitleSyncAvailability.Failed else false) {
+                    Text("Applied: ${offsetLabel(value)}", fontSize = statusSize, color = Palette.secondary, style = TextStyle(fontFeatureSettings = "tnum"))
+                }
+                if (hasAuto && subtitle.manual) Text("Auto paused", fontSize = statusSize, color = Palette.secondary)
+                if (hasAuto && autoReason != null) Text(autoReason, fontSize = statusSize, color = Palette.secondary)
+                if (experimental) Text(EXPERIMENTAL_SUBTITLE_SYNC, fontSize = statusSize, color = Palette.secondary)
+                Text("100 ms per press · Hold to adjust faster", fontSize = (if (tv) 18 else 12).sp * scale, color = Palette.secondary)
+                if (failed) SyncButton("Try again", minTarget, statusSize.value, { if (hasAuto) offsets.subtitles.retry() else offsets.retryAudio() })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(space)) {
+                listOf(SyncAction.Earlier, SyncAction.Later).forEach { action ->
+                    val sign = if (action == SyncAction.Earlier) -1 else 1
+                    SyncButton(action.name, minTarget, statusSize.value, { act(action) }, nav(Modifier.weight(1f), action), tv, scale,
+                        step = { startHold(sign) }, stop = ::stopHold, kind = action)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(space)) {
+                actions.filter { it == SyncAction.Auto || it == SyncAction.Reset || it == SyncAction.Undo }.forEach { action ->
+                    SyncButton(action.name, minTarget, statusSize.value, { act(action) }, nav(Modifier.weight(1f), action), tv, scale,
+                        enabled = enabled(action))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SyncStepButton(icon: ImageVector, label: String, scale: Float, tv: Boolean, step: () -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun SyncButton(label: String, minimum: androidx.compose.ui.unit.Dp, textSize: Float, click: () -> Unit,
+    modifier: Modifier = Modifier, tv: Boolean = false, scale: Float = 1f, enabled: Boolean = true,
+    step: (() -> Unit)? = null, stop: (() -> Unit)? = null, kind: SyncAction? = null) {
+    var focused by remember { mutableStateOf(false) }
+    val latestClick by rememberUpdatedState(click)
     val latestStep by rememberUpdatedState(step)
-    val size = (if (tv) 64 else 44).dp * scale
-    Box(Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = .1f))
-        .semantics { role = Role.Button; contentDescription = label; onClick { latestStep(); true } }
-        .pointerInput(Unit) {
-            detectTapGestures(onPress = {
-                latestStep()
-                val repeat: Job = scope.launch {
-                    frameDelay(syncRepeatDelayMillis)
-                    while (isActive) { latestStep(); frameDelay(syncRepeatMillis) }
-                }
-                tryAwaitRelease()
-                repeat.cancel()
-            })
-        }, contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(size * .45f), tint = Palette.text)
+    val latestStop by rememberUpdatedState(stop)
+    val shape = RoundedCornerShape(12.dp * scale)
+    val pointer = if (step == null) Modifier.pointerClickable(enabled = enabled, role = Role.Button, shape = shape, onClick = click)
+    else Modifier.getsFocusBack().focusable(enabled).semantics { role = Role.Button; contentDescription = label; onClick { latestClick(); true } }
+        .pointerInput(Unit) { detectTapGestures(onPress = {
+            latestStep?.invoke()
+            try { tryAwaitRelease() } finally { latestStop?.invoke() }
+        }) }
+    val ink = if (tv && focused) Palette.background else if (enabled) Palette.text else Palette.tertiary
+    Row(modifier.heightIn(min = minimum).onFocusLook { focused = it }.then(
+        if (tv) Modifier.tvFocusOutline(focused, 12.dp * scale, scale) else Modifier.insetFocusOutline(focused, 12.dp * scale, width = 2.dp))
+        .clip(shape).background(if (tv && focused) Palette.text else Palette.raised).then(pointer)
+        .padding(horizontal = 8.dp * scale, vertical = 4.dp * scale), horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically) {
+        if (kind != null) {
+            Icon(if (kind == SyncAction.Earlier) Lucide.Minus else Lucide.Plus, null, Modifier.size(16.dp * scale), ink)
+            Spacer(Modifier.width(6.dp * scale))
+        }
+        Text(label, color = ink, fontSize = textSize.sp, fontWeight = FontWeight.Medium)
     }
 }

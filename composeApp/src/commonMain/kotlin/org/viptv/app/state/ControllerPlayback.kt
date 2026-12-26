@@ -7,6 +7,7 @@ import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.possibleStandIn
+import org.viptv.app.player.isHlsPlaylist
 import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
@@ -122,7 +123,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         opened.revision, timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = preferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
         requiredAudioIndex = opened.requiredAudioIndex, localTorrent = opened.localTorrent, title = card.title, startChosen = positionMillis != null,
-        offsets = sourceMemory.offsets(profile, source), stats = opened.stats, owner = playbackKey(card, source),
+        stats = opened.stats, owner = playbackKey(card, source),
         remoteSeek = if (lease?.reopensForSeek == true) seekByReopening(source, profile) else null,
         subtitleContent = { id ->
             // A device-local store owns its subtitles: a missing track is empty, never a remote call it cannot make.
@@ -130,10 +131,11 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             else if (store != null) store.subtitleContent(id, opened) ?: ByteArray(0)
             else requireNotNull(remote).subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } }
         })
+    input.stableFileTracks = lease?.gateway != true && !input.live && !input.isHlsPlaylist()
     input.selectedAudioLanguage = opened.selectedAudioLanguage
     input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
-    rememberPlaybackOffsets(input, profile, source)
+    rememberPlaybackOffsets(input, profile, card, source)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, when {
         download != null -> "local"
@@ -180,11 +182,11 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = preferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
         requiredAudioIndex = opened.requiredAudioIndex, localTorrent = opened.localTorrent, title = card.title,
-        offsets = sourceMemory.offsets(profile, source), stats = opened.stats, owner = playbackKey(card, source),
+        stats = opened.stats, owner = playbackKey(card, source),
         remoteSeek = if (lease.reopensForSeek) seekByReopening(source, profile) else null,
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
-    rememberPlaybackOffsets(input, profile, source)
+    rememberPlaybackOffsets(input, profile, card, source)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
     val events = RemotePlaybackEvents(remote, input, card)

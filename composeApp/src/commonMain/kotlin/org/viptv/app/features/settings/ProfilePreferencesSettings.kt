@@ -13,17 +13,19 @@ import org.viptv.app.components.SelectOption
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.connection.*
-import org.viptv.app.player.languageCode
 import org.viptv.app.theme.Palette
 
 private val sourceOptions = listOf(SelectOption("best", "Best match"), SelectOption("ask", "Always ask"))
 private val hdrOptions = hdrPreferenceChoices.map { (value, label) -> SelectOption(value, label) }
-private val languageOptions = languageChoices.map { (tag, name) -> SelectOption(tag, name) }
 
 @Composable
 internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSnapshot?, busy: Boolean, error: String?,
     retry: () -> Unit, save: (ProfilePreferences) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null,
     saveRow: ((ProfilePreferences, String) -> Unit)? = null) {
+    if (section == "Subtitles & audio") {
+        PhoneProfilePreferences(section, snapshot, busy, error, retry, save, devicePlayback, profileId, saveRow, subtitleDesktop = true)
+        return
+    }
     val sourceMemory = remember { org.viptv.app.state.SourceMemory.book() }
     var draft by remember(snapshot) { mutableStateOf(snapshot?.preferences) }
     val deviceHeight = remember { deviceMaxVideoHeight() }
@@ -49,27 +51,6 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
                 }
             }
             if (value != null) {
-                if (section == "Subtitles & audio") {
-                    SubtitleStylePreview(value)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        subtitleStyleSettings(value).forEach { setting ->
-                            SearchableSelect(setting.row, setting.choices.map { SelectOption(it, it) }, listOfNotNull(setting.selected(value)),
-                                { ids -> ids.firstOrNull()?.let { apply(setting.choose(value, it), setting.row) } },
-                                anyLabel = null, placeholder = setting.label(value))
-                            if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(value)
-                        }
-                        SearchableSelect("Audio language", languageOptions, listOfNotNull(languageCode(value.preferred_audio_language) ?: value.preferred_audio_language),
-                            { ids -> apply(value.copy(preferred_audio_language = ids.firstOrNull()), "Audio language") },
-                            anyLabel = "Original language", searchPlaceholder = "Search audio languages")
-                        SearchableSelect("Subtitles", subtitleModeChoices(value.preferred_audio_language).map { (mode, label) -> SelectOption(mode, label, note = subtitleModeNote(mode)) },
-                            listOf(value.subtitleMode),
-                            { ids -> ids.firstOrNull()?.let { mode -> apply(value.withSubtitleMode(mode), "Subtitles") } },
-                            anyLabel = null, placeholder = "Choose")
-                        SearchableSelect("Subtitle language", languageOptions, listOfNotNull(languageCode(value.preferred_subtitle_language) ?: value.preferred_subtitle_language),
-                            { ids -> apply(value.copy(preferred_subtitle_language = ids.firstOrNull()), "Subtitle language") },
-                            anyLabel = "Default", searchPlaceholder = "Search subtitle languages")
-                    }
-                } else {
                     PhonePreferenceGroup {
                         PhonePreferenceSwitchRow(nextEpisodeButtonRow, nextEpisodeButtonDescription, value.next_episode_button) { apply(value.copy(next_episode_button = it), nextEpisodeButtonRow) }
                         PhonePreferenceDivider()
@@ -96,7 +77,6 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
                             { ids -> ids.firstOrNull()?.let { apply(value.copy(hdr_preference = it), "HDR and Dolby Vision") } },
                             anyLabel = null, placeholder = "Choose")
                     }
-                }
             }
         }
     }

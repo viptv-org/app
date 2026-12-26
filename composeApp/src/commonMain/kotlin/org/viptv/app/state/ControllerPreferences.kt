@@ -56,13 +56,16 @@ fun ApplicationController.refreshPreferences() = runOnce("Preferences") { loadPr
 
 internal const val PREFERENCES_TARGET = "Profile preferences"
 private const val PREFERENCES_FAILED = "Could not save profile preferences. Try again."
+internal const val SUBTITLE_SETTING_FAILED = "Couldn't save this setting. Try again."
+private val subtitleSettingsRows = setOf("Preferred audio", "Subtitle language", "Show subtitles", "Size", "Background", "Text colour", "Edge style", "Position")
 
 // The row that was changed names the write, so only it draws the pending state and only it drops a repeat press.
 // The subtitle look is stepped through while it is watched, so every press of it counts.
 fun ApplicationController.updatePreferences(preferences: ProfilePreferences, target: String = PREFERENCES_TARGET) {
     val current = mutable.value.preferences ?: return
     val base = (preferenceConfirmed ?: current).preferences.styledAs(current.preferences)
-    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), PREFERENCES_FAILED, ownsControllerJob = true,
+    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base),
+        if (target in subtitleSettingsRows) SUBTITLE_SETTING_FAILED else PREFERENCES_FAILED, ownsControllerJob = true,
         follows = preferences.styledAs(current.preferences) != preferences)
 }
 
@@ -255,7 +258,7 @@ internal const val PLAYER_SETTINGS_TARGET = "Player settings"
 fun ApplicationController.savePlaybackPreferences(preferences: ProfilePreferences) {
     val snapshot = mutable.value.preferences ?: return
     if (preferences == snapshot.preferences) return
-    val failed = "Could not save this subtitle setting to the profile."
+    val failed = SUBTITLE_SETTING_FAILED
     enqueuePreferenceWrite(preferenceTarget(PLAYER_SETTINGS_TARGET),
         preferenceChanges(preferences, snapshot.preferences), failed, ownsControllerJob = false, follows = true)
 }

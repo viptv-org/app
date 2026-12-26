@@ -43,7 +43,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
     retryDiscovery: () -> Unit = {}, restoreSync: SyncKind? = null, restoreSettings: Boolean = false) {
     val timing = subtitleSync?.ui?.collectAsState()?.value
     val support = offsets?.supported?.collectAsState()?.value
-    val values = offsets?.state?.collectAsState()?.value
+    val audioTiming = offsets?.audioUi?.collectAsState()?.value
     val selected = tracks.subtitles.firstOrNull { it.id == initialSubtitle } ?: tracks.subtitles.firstOrNull { it.selected }
     val embedded = tracks.subtitles.filterNot { it.fromProvider }
     val providers = remember(tracks.subtitles) { providerSubtitleGroups(tracks.subtitles) }
@@ -167,7 +167,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                 }
                 Box(Modifier.weight(1f)) {
                     TvTrackRow("Audio sync", false, scale, audioSync, enabled = support?.audio == true,
-                        secondary = if (support?.audio == true) offsetLabel(values?.audioUs ?: 0) else "Audio timing unavailable here") { openSync(SyncKind.Audio) }
+                        secondary = if (support?.audio == true) audioTiming?.let(::audioTimingStatus) ?: "Manual 0.0 s" else "Audio timing unavailable here") { openSync(SyncKind.Audio) }
                 }
                 if (openSettings != null) TvAction(Modifier.weight(1.3f).heightIn(min = 72.dp * scale), scale, requester = settings, activate = openSettings,
                     background = Color.Transparent, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 12.dp * scale)) { tint ->
