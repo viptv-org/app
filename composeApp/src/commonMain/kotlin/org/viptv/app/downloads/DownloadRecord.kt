@@ -55,6 +55,7 @@ internal data class DownloadRecord(
     val unfit: List<SourceCandidate> = emptyList(),
     val rejected: List<SourceCandidate> = emptyList(),
     val verdict: DownloadVerdict? = null,
+    val serverTotal: Long? = null,
 ) {
     val fileName: String get() = downloadFileName(replaces ?: id, revision)
 
@@ -75,7 +76,7 @@ internal data class DownloadRecord(
         }
 
     fun replacedBy(file: DownloadRecord): DownloadRecord = copy(revision = file.revision, source = file.source, mimeType = file.mimeType,
-        bytesDone = file.bytesDone, bytesTotal = file.bytesTotal, subtitles = file.subtitles, tracks = file.tracks,
+        bytesDone = file.bytesDone, bytesTotal = file.bytesTotal, serverTotal = file.serverTotal, subtitles = file.subtitles, tracks = file.tracks,
         probeVersion = file.probeVersion, subtitlesListed = file.subtitlesListed, subtitlesFetched = file.subtitlesFetched,
         subtitlesUnanswered = file.subtitlesUnanswered, failure = null)
 

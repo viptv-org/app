@@ -242,7 +242,7 @@ class DownloadHostingTest {
         queue.stall = false
         val next = HostedJob(DownloadJobs.TRANSFER)
         await("completion") { queue.state(id) == DownloadState.Completed }
-        assertEquals(listOf("start", "bytes=${DownloadQueueFixture.STALLED_AFTER}-"), queue.ranges.snapshot())
+        assertEquals(listOf("start", "bytes=${DownloadQueueFixture.STALLED_AFTER - 64 * 1024}-"), queue.ranges.snapshot())
         await("the end of the job") { idle(6_000); next.finished }
     }
 
@@ -292,7 +292,7 @@ class DownloadHostingTest {
         queue.stall = false
         HostedJob(DownloadJobs.BACKGROUND)
         await("completion") { queue.state(id) == DownloadState.Completed }
-        assertEquals("bytes=${DownloadQueueFixture.STALLED_AFTER}-", queue.ranges.last())
+        assertEquals("bytes=${DownloadQueueFixture.STALLED_AFTER - 64 * 1024}-", queue.ranges.last())
     }
 
     @Test fun aLostNetworkWaitsAndTheQueueContinuesWhenItIsBack() {
@@ -382,7 +382,7 @@ class DownloadHostingTest {
         assertFalse(HostedJob(DownloadJobs.BACKGROUND).accepted)
         openApp()
         Host()
-        await("the rest") { queue.ranges.snapshot() == listOf("bytes=${DownloadQueueFixture.STALLED_AFTER}-") }
+        await("the rest") { queue.ranges.snapshot() == listOf("bytes=${DownloadQueueFixture.STALLED_AFTER - 64 * 1024}-") }
     }
 
     @Config(sdk = [34, 36]) @Test fun aJobStoppedByTheUserIsNotRunAgain() {
@@ -435,7 +435,7 @@ class DownloadHostingTest {
             holds("the job is kept") { scheduler.allPendingJobs.map { it.id } == listOf(DownloadJobs.TRANSFER) }
         }
         assertTrue(HostedJob(DownloadJobs.TRANSFER).accepted)
-        await("the rest") { queue.ranges.snapshot() == listOf("bytes=${DownloadQueueFixture.STALLED_AFTER}-") }
+        await("the rest") { queue.ranges.snapshot() == listOf("bytes=${DownloadQueueFixture.STALLED_AFTER - 64 * 1024}-") }
     }
 
     @Test fun anUpdateDuringADownloadContinuesItWithTheNewHost() {
@@ -451,7 +451,7 @@ class DownloadHostingTest {
             holds("the old service transfers nothing") { queue.ranges.isEmpty() }
             assertTrue(HostedJob(DownloadJobs.TRANSFER).accepted)
         }
-        await("the rest") { queue.ranges.snapshot() == listOf("bytes=${DownloadQueueFixture.STALLED_AFTER}-") }
+        await("the rest") { queue.ranges.snapshot() == listOf("bytes=${DownloadQueueFixture.STALLED_AFTER - 64 * 1024}-") }
         assertNull(job(DownloadJobs.BACKGROUND))
     }
 
