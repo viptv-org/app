@@ -299,7 +299,7 @@ class AddonTrackingSettingsUiTest {
             frames(scene)
             assertEquals(listOf(Triple<String, Boolean?, Boolean?>("addon:1", false, null)), calls)
 
-            pending = pending.failed(addonTrackingTarget("addon:1"), ADDON_TRACKING_FAILURE)
+            pending = pending.unanswered(addonTrackingTarget("addon:1"), ADDON_TRACKING_FAILURE)
             frames(scene)
             assertTrue(hasText(scene, ADDON_TRACKING_FAILURE))
             click(scene, "Try again")

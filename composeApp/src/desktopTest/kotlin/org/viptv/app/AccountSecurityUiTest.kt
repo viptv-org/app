@@ -15,6 +15,8 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
 import org.junit.Rule
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.AccountConfirmations
 import org.viptv.app.features.settings.AccountSecurityActions
@@ -436,7 +438,9 @@ class AccountSecurityUiTest {
         val scene = ImageComposeScene(1280, 1400, Density(1f)) {
             val state by controller.state.collectAsState()
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                SettingsRoute(state, controller, browser = false, television = false, desktop = true)
+                CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(state.mutations, controller::retryMutation)) {
+                    SettingsRoute(state, controller, browser = false, television = false, desktop = true)
+                }
             } }
         }
         try {
@@ -460,7 +464,7 @@ class AccountSecurityUiTest {
             assertEquals(ToggleableState.On, ui.toggleState("Allow new accounts"))
             assertTrue(ui.has("Allow new accounts Anyone who can reach this server can create an account."))
             fail.complete(HttpStatusCode.InternalServerError to """{"error":"boom"}""")
-            ui.await("reverted with failure copy") { ui.has(allowNewAccountsFailed) }
+            ui.await("reverted with failure copy") { ui.has("$allowNewAccountsFailed Try again.") }
             assertEquals(ToggleableState.Off, ui.toggleState("Allow new accounts"))
             assertTrue(ui.has("Allow new accounts Nobody can create a new account on this server."))
 

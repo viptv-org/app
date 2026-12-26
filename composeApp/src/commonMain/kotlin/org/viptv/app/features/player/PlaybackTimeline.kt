@@ -1,6 +1,7 @@
 package org.viptv.app.features.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -10,13 +11,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.player.BufferedRange
@@ -27,10 +31,14 @@ private val SeekPreviewGap = 6.dp
 
 @Composable
 internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> Unit, remaining: Boolean = false,
-    skips: List<TvSkipRange> = emptyList(), buffered: List<BufferedRange> = emptyList()) {
+    skips: List<TvSkipRange> = emptyList(), buffered: List<BufferedRange> = emptyList(), held: (Boolean) -> Unit = {}) {
     var scrub by remember { mutableStateOf<Float?>(null) }
     var hover by remember { mutableStateOf<Float?>(null) }
-    val length = duration?.takeIf { it > 0 }
+    var bar by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val length by rememberUpdatedState(duration?.takeIf { it > 0 })
+    val latestSeek by rememberUpdatedState(seek)
+    val latestHeld by rememberUpdatedState(held)
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     fun at(fraction: Float?) = fraction?.let { value -> length?.let { (value.toDouble() * it).toLong() } }
     val target = at(scrub)
     val preview = at(scrub ?: hover)
@@ -38,31 +46,72 @@ internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> U
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(playbackTime(shown), fontSize = 12.sp, color = Palette.text)
         BoxWithConstraints(Modifier.weight(1f)
-            .pointerInput(Unit) {
+            .pointerInput(rightToLeft) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.lastOrNull() ?: continue
                         when {
                             event.type == PointerEventType.Exit -> hover = null
-                            change.pressed -> hover = null
-                            else -> hover = fractionAt(change.position, size.width.toFloat(), SeekPreviewInset.toPx())
+                            change.pressed || change.type == PointerType.Touch -> hover = null
+                            else -> hover = fractionAt(change.position.x, size.width, rightToLeft)
                         }
                     }
                 }
             }) {
-            PlaybackSlider(value = scrub ?: if (length != null) (position.toDouble() / length).toFloat().coerceIn(0f, 1f) else 0f,
+            PlaybackSlider(value = scrub ?: length?.let { (position.toDouble() / it).toFloat().coerceIn(0f, 1f) } ?: 0f,
                 change = { scrub = it }, modifier = Modifier.fillMaxWidth(), enabled = length != null,
-                finish = { scrub?.let { value -> if (length != null) seek((value * length).toLong()) }; scrub = null },
+                finish = { at(scrub)?.let(seek); scrub = null },
                 accent = Palette.accent, segments = skips.timelineSegments(length), buffered = buffered, duration = length)
             if (preview != null) SeekPreviewBubble(playbackTime(preview), scrub ?: hover ?: 0f, maxWidth)
+            if (length != null) Box(Modifier.matchParentSize().onPlaced { bar = it }.pointerInput(rightToLeft) {
+                seekGestures(rightToLeft, rootX = { bar?.localToRoot(it)?.x ?: it.x }, held = { latestHeld(it) }, follow = { scrub = it },
+                    release = { at(it)?.let(latestSeek) })
+            })
         }
         Text(length?.let { if (remaining) "-" + playbackTime((it - shown).coerceAtLeast(0)) else playbackTime(it) } ?: "--:--", fontSize = 12.sp, color = Palette.secondary)
     }
 }
 
-private fun fractionAt(position: Offset, width: Float, inset: Float): Float =
-    ((position.x - inset) / (width - inset * 2).coerceAtLeast(1f)).coerceIn(0f, 1f)
+private fun PointerInputScope.fractionAt(x: Float, width: Int, rightToLeft: Boolean): Float {
+    val inset = SeekPreviewInset.toPx()
+    val fraction = ((x - inset) / (width - inset * 2).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    return if (rightToLeft) 1f - fraction else fraction
+}
+
+private suspend fun PointerInputScope.seekGestures(rightToLeft: Boolean, rootX: (Offset) -> Float, held: (Boolean) -> Unit,
+    follow: (Float?) -> Unit, release: (Float) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown()
+    down.consume()
+    // The time labels change width during a drag, which moves the bar under a finger that rests.
+    val left = rootX(Offset.Zero)
+    val width = size.width
+    fun aimed(change: PointerInputChange) = fractionAt(rootX(change.position) - left, width, rightToLeft)
+    held(true)
+    try {
+        val start = if (down.type == PointerType.Mouse) down
+            else awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+        val end = if (start != null) {
+            follow(aimed(start))
+            followToRelease(start.id) { follow(aimed(it)) }
+        } else currentEvent.changes.firstOrNull { it.changedToUp() && !it.isOutOfBounds(size, extendedTouchPadding) }
+        end?.let { release(aimed(it)) }
+    } finally {
+        follow(null)
+        held(false)
+    }
+}
+
+private suspend fun AwaitPointerEventScope.followToRelease(pointer: PointerId, follow: (PointerInputChange) -> Unit): PointerInputChange? {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == pointer }
+        if (change == null || change.isConsumed) return null
+        val lifted = change.changedToUp()
+        change.consume()
+        if (lifted) return change
+        follow(change)
+    }
+}
 
 @Composable
 private fun BoxScope.SeekPreviewBubble(text: String, fraction: Float, trackWidth: Dp) {

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -47,12 +49,14 @@ import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.PlayerNoticePill
 import org.viptv.app.features.player.PlayerNoticeTag
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.PictureInPictureWindow
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlaybackWaitNotice
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
@@ -378,20 +382,49 @@ class PlayerOfflineNoticeUiTest {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
             val result = layouts.first()
-            val truncated = result.didOverflowHeight || (if (result.lineCount > 1) result.isLineEllipsized(1) else result.isLineEllipsized(0))
+            val truncated = result.didOverflowHeight || result.isLineEllipsized(result.lineCount - 1)
             return NoticeDraw(pill, node.boundsInRoot, result.lineCount, truncated,
                 "size=${result.size} overflowW=${result.didOverflowWidth} overflowH=${result.didOverflowHeight} constraints=${result.layoutInput.constraints}")
         } finally { scene.close() }
     }
 
-    @Test fun aLongerPlayerNoticeWrapsToTwoLinesAndEllipsizesAfterThat() {
-        val long = "This is a much longer player notice that has to wrap onto more lines than the pill can show here, so it keeps going and going. ".repeat(3)
+    @Test fun aLongWaitIsSaidInFullInEveryLayoutUntilThePictureStops() {
+        for (layout in pillLayouts + Layout("desktop", 1440, 900, false, false)) for (notice in PlaybackWaitNotice.entries) {
+            for (fontScale in listOf(1f, 1.3f, 2f)) assertFalse(noticeDraw(layout, notice.text, fontScale).truncated, "${layout.name} cuts \"${notice.text}\" at text $fontScale")
+            var paused by mutableStateOf(false)
+            var failure by mutableStateOf<PlaybackFailure?>(null)
+            val input = PlaybackInput("waiting", "https://media.example/film", durationMillis = 1_800_000)
+            val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+                ViptvTheme(television = layout.television) {
+                    Box(Modifier.fillMaxSize().background(Palette.background)) {
+                        PlayerScreen(input, paused, {}, {}, {}, title = show, phone = layout.phone, television = layout.television, canvasColor = Color.Transparent,
+                            surface = { _, _, _, _, _, _ -> }, waitNotice = notice.text, failure = failure, controlInsets = WindowInsets(0, 0, 0, 0))
+                    }
+                }
+            }
+            var time = 0L
+            fun shown(): Boolean {
+                repeat(4) { scene.render(time).close(); time += FRAME_NANOS }
+                return scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.any { it.config.getOrNull(SemanticsProperties.TestTag) == PlayerNoticeTag }
+            }
+            try {
+                assertTrue(shown(), "${layout.name}: ${notice.text}")
+                paused = true
+                assertFalse(shown(), "${layout.name}: a paused player waits for the viewer")
+                paused = false; failure = PlaybackFailure.DeviceStalled
+                assertFalse(shown(), "${layout.name}: the failure page says it now")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun aLongerPlayerNoticeWrapsToFourLinesAndEllipsizesAfterThat() {
+        val long = "This is a much longer player notice that has to wrap onto more lines than the pill can show here, so it keeps going and going. ".repeat(6)
         for (layout in pillLayouts) for (fontScale in listOf(1f, 2f)) {
             val short = noticeDraw(layout, OFFLINE_ACTION_REASON, fontScale)
             val wrapped = noticeDraw(layout, long, fontScale)
             val name = "${layout.name} at text $fontScale"
             assertTrue(short.lines == 1 && !short.truncated, "$name: the connection notice stays on one line, saw ${short.lines} lines, truncated ${short.truncated}, pill ${short.pill}, label ${short.label}, ${short.detail}")
-            assertTrue(wrapped.lines == 2 && wrapped.truncated, "$name: the long notice wraps to two lines and ellipsizes, saw ${wrapped.lines} lines, truncated ${wrapped.truncated}, ${wrapped.detail}")
+            assertTrue(wrapped.lines == 4 && wrapped.truncated, "$name: the long notice wraps to four lines and ellipsizes, saw ${wrapped.lines} lines, truncated ${wrapped.truncated}, ${wrapped.detail}")
             assertTrue(wrapped.pill.height >= wrapped.label.height, "$name: the wrapped text is cut: text ${wrapped.label.height} pill ${wrapped.pill.height}")
             assertTrue(wrapped.label.left >= wrapped.pill.left - 0.5f && wrapped.label.right <= wrapped.pill.right + 0.5f &&
                 wrapped.label.top >= wrapped.pill.top - 0.5f && wrapped.label.bottom <= wrapped.pill.bottom + 0.5f,

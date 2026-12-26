@@ -100,6 +100,7 @@ data class ApplicationState(
     val myListUndo: MyListUndo? = null,
     val notice: AppNotice? = null,
     val playerNotice: AppNotice? = null,
+    val waitNotice: org.viptv.app.player.PlaybackWaitNotice? = null,
     val continueNext: NextEpisodes = NextEpisodes.Empty,
     val results: List<Card> = emptyList(),
     val searchRows: List<SearchResultRow> = emptyList(),
