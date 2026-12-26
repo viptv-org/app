@@ -128,8 +128,8 @@ class PartialFileTest : SeekingTest() {
             assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
         }
 
-    private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, check: Playing.() -> Unit) =
-        opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, check)
+    private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, check: Playing.() -> Unit) =
+        opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, fails, check)
 
     private fun Playing.playsUntil(condition: () -> Boolean) {
         player.play()
