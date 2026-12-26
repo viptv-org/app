@@ -62,14 +62,14 @@ class PhonePlayerActionsUiTest {
         } }
         try {
             frames(scene); click(scene, "Episodes"); frames(scene, 20)
-            val selected = action(scene, "80. Episode 80 Now playing")
+            val selected = action(scene, "S1 E80 Episode 80 Playing")
             assertEquals(true, selected.config.getOrNull(SemanticsProperties.Selected))
             assertEquals(true, selected.config.getOrNull(SemanticsProperties.Focused))
             assertTrue(selected.boundsInRoot.top >= 0 && selected.boundsInRoot.bottom <= 390)
             capture(scene, "phone-player-episodes-current")
             back!!(); frames(scene, 40); assertEquals(0, closed); assertNull(played)
             assertEquals(true, action(scene, "Episodes").config.getOrNull(SemanticsProperties.Focused))
-            click(scene, "Episodes"); frames(scene, 60); click(scene, "81. Episode 81")
+            click(scene, "Episodes"); frames(scene, 60); click(scene, "S1 E81 Episode 81")
             assertEquals(episode(81), played)
         } finally { scene.close() }
     }
@@ -82,7 +82,10 @@ class PhonePlayerActionsUiTest {
         } }
         try {
             frames(scene)
-            assertTrue(action(scene, "Episodes").config.contains(SemanticsProperties.Disabled))
+            assertFalse(action(scene, "Episodes").config.contains(SemanticsProperties.Disabled))
+            click(scene, "Episodes"); frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "No episodes available" })
+            click(scene, "Close episodes")
             assertFalse(nodes(scene).any { text(it) == "Next episode" }, "no next episode: the Next button is hidden")
             assertFalse(nodes(scene).any { text(it) == "Finding next episode…" || text(it) == "Next episode unavailable" })
             nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }.forEach {
@@ -136,10 +139,10 @@ class PhonePlayerActionsUiTest {
             key = "new"; current = episode(40); next = episode(41); episodes = listOf(episode(40), episode(41)); frames(scene, 60)
             assertEquals(0, played); assertFalse(nodes(scene).any { text(it) == "Up next" })
             click(scene, "Episodes"); frames(scene, 80)
-            assertTrue(nodes(scene).any { text(it) == "41. Episode 41" })
+            assertTrue(nodes(scene).any { text(it) == "S1 E41 Episode 41" })
             episodes = listOf(episode(40)); frames(scene, 100); assertEquals(0, played)
-            assertFalse(nodes(scene).any { text(it) == "41. Episode 41" })
-            click(scene, "40. Episode 40 Now playing"); assertEquals(1, played)
+            assertFalse(nodes(scene).any { text(it) == "S1 E41 Episode 41" })
+            click(scene, "S1 E40 Episode 40 Playing"); assertEquals(0, played)
         } finally { scene.close() }
     }
 
@@ -160,7 +163,8 @@ class PhonePlayerActionsUiTest {
     private fun action(scene: ImageComposeScene, label: String) = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
     private fun click(scene: ImageComposeScene, label: String) {
         scene.clickWhenReady(what = "a clickable '$label'") {
-            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+            nodes(scene).firstOrNull { (text(it) == label || label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()) &&
+                it.config.contains(SemanticsActions.OnClick) }
         }
     }
     private fun capture(scene: ImageComposeScene, name: String) {

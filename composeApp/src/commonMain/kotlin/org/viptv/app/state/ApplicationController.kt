@@ -136,6 +136,10 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var subtitleDiscovery: Job? = null
     internal var playbackSegmentsJob: Job? = null
     internal var nextEpisodeJob: Job? = null
+    internal val episodeSwitch = MutableStateFlow<EpisodeSwitch?>(null)
+    internal val episodeMetadata = MutableStateFlow(org.viptv.app.features.player.EpisodeMetadataState.Ready)
+    internal var episodeSwitchJob: Job? = null
+    internal var episodeRollback: EpisodeSwitchRollback? = null
     internal var nextEpisodeKey: NextEpisodeKey? = null
     internal var nextEpisodeGeneration = 0L
     internal var nextEpisodePreparationJob: Job? = null

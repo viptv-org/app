@@ -65,8 +65,9 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
 }
 
 internal suspend fun ApplicationController.openSourceNow(requested: SourceCandidate, forceGateway: Boolean, positionMillis: Long?, pausedAfterOpen: Boolean,
-    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false) {
+    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false, openedEpisode: OpenedEpisodePlayback? = null) {
     var source = requested
+    if (openedEpisode == null) episodeRollback = null
     progressJob?.join()
     val stopping = releaseRemotePlayback()
     this.sourceChoice = choice
@@ -85,6 +86,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val owner = mutable.value.selectedProfile
     val profile = requireNotNull(owner ?: localCopy?.let { downloadEngine?.record(it)?.profileId })
     val title = mutable.value.sourceTitle
+    if (openedEpisode != null && (generation != openedEpisode.generation || owner != openedEpisode.profile ||
+            !sameTitle(title, openedEpisode.episode) || mutable.value.screen != Screen.Player)) return
     if (mutable.value.preferences == null && owner != null && (localCopy == null || downloadsOnline())) loadPreferences()
     val profilePreferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
     val reuseAudio = mutable.value.bestMatch?.reuseAudioLanguages?.get(source.id) ?: remote?.reuseAudioLanguages?.get(source.id)
@@ -98,8 +101,13 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         updateState { next -> next.copy(playingSource = found, openingSource = found) }
         return found
     }
-    val download = localCopy?.let { openDownload(it, profile, positionMillis) }
-    val lease = if (store == null && download == null) try {
+    val download = localCopy?.let { id ->
+        if (openedEpisode?.download == id) {
+            downloadEngine?.playing(id)
+            openedEpisode.input
+        } else openDownload(id, profile, positionMillis)
+    }
+    val lease = if (openedEpisode != null) openedEpisode.lease else if (store == null && download == null) try {
         if (resolveAgain) lease(rediscover(null))
         else try { lease(source) }
         catch (stale: RemoteFailure) {
@@ -108,13 +116,13 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
     val localStoreOpen = download == null && store != null
-    val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
+    val opened = openedEpisode?.input ?: download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
     val startPosition = if (localStoreOpen) positionMillis ?: opened.positionMillis else opened.positionMillis
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
     if (mutable.value.viewerMovedOn(owner, title)) {
         sourceChoice = SourceChoice.None
         endDownloadPlayback(download)
-        withContext(NonCancellable) { runCatching { lease?.close() } }
+        if (openedEpisode == null) withContext(NonCancellable) { runCatching { lease?.close() } }
         if (mutable.value.screen == Screen.Player && mutable.value.playback == null) updateState { it.copy(screen = Screen.Sources, openingSource = null) }
         return
     }
@@ -289,6 +297,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         return
     }
     if (fact is PlayerFact.Presentation && !firstFrameSeen) {
+        if (episodeRollback?.replacementId == mutable.value.playback?.id) episodeRollback = null
         presentedPlayback = mutable.value.presentedPlayback()
         updateState { next -> next.copy(presentation = fact, openingSource = null) }
         firstFrameSeen = true

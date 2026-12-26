@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
 
 internal fun ApplicationController.releaseRemotePlayback(): Job? {
+    cancelEpisodeSwitch()
     endDownloadPlayback(mutable.value.playback)
     cancelNextEpisode()
     cancelPlaybackSeason()
@@ -34,6 +35,7 @@ internal fun ApplicationController.releaseRemotePlayback(): Job? {
 }
 
 internal fun ApplicationController.releasePlaybackSession(): Job? {
+    episodeRollback = null
     presentedPlayback = null
     val releasingPrepared = cancelNextEpisodePreparation()
     val releasingPlayback = releaseRemotePlayback()

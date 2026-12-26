@@ -105,6 +105,7 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     operation: String? = null, status: Int? = null) {
     if (recoverLive(origin, input, operation, status)) return
     if (!declarePlaybackFailure(origin, input, operation, status)) return
+    if (!firstFrameSeen && input != null && rollbackEpisodeSwitch(input)) return
     if (input?.downloadId() != null && streamInsteadOfDownload(origin, input)) return
     val cause = origin.failure
     val reason = cause.reason

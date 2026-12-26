@@ -99,13 +99,18 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
         if (playingDetailJob?.isActive == true && playingDetailCard?.let { sameTitle(it, card) } == true) return
         playingDetailJob?.cancel()
         playingDetailCard = card
+        if (card.identity.episode != null) episodeMetadata.value = org.viptv.app.features.player.EpisodeMetadataState.Loading
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val self = currentCoroutineContext()[Job]
             try {
                 val detail = try { withTimeoutOrNull(12_000) { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) } }
                     catch (error: CancellationException) { throw error }
-                    catch (_: Exception) { null } ?: return@launch
-                if (!detail.ownsCard(card)) return@launch
+                    catch (_: Exception) { null }
+                if (detail == null || !detail.ownsCard(card)) {
+                    if (card.identity.episode != null && sameTitle(mutable.value.sourceTitle, card) && mutable.value.playback === state.playback)
+                        episodeMetadata.value = org.viptv.app.features.player.EpisodeMetadataState.Failed
+                    return@launch
+                }
                 var shown = false
                 updateState { now ->
                     val playing = now.screen == Screen.Player || now.inPlayerSettings()
@@ -118,7 +123,10 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
                             detailReturnScreen = now.playerReturn.takeUnless { it in PLAYBACK_FLOW_SCREENS } ?: now.detailReturnScreen).inNewTitleVisit()
                     }
                 }
-                if (shown) loadPlaybackSeason()
+                if (shown) {
+                    episodeMetadata.value = org.viptv.app.features.player.EpisodeMetadataState.Ready
+                    loadPlaybackSeason()
+                }
             } finally {
                 synchronized(playingDetailGate) {
                     if (playingDetailJob === self) {

@@ -68,8 +68,18 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
-    val state = remember(playbackKey, rendering != null) { TvPlayerState(input, initialFacts, scene, title, UpNext(stillWatching)) }
-    SideEffect { state.rendering = rendering }
+    val state = remember(playbackKey, rendering != null) {
+        TvPlayerState(input, initialFacts, scene, title, UpNext(stillWatching)).also { state ->
+            state.sync = rendering?.returnToSync
+            state.restoreTrackSettings = rendering?.returnToTrackSettings == true
+            if (state.restoreTrackSettings && state.sync == null) state.showTracks = true
+            state.showEpisodes = rendering?.returnToEpisodePicker == true
+        }
+    }
+    SideEffect { state.rendering = rendering; rendering?.returnToTrackSettings = false; rendering?.returnToSync = null; rendering?.returnToEpisodePicker = false }
+    LaunchedEffect(rendering, state.tracks, state.hasPresented) {
+        if (state.hasPresented) rendering?.restoredTrackCommands(state.tracks)?.forEach { state.send(it, previewCommand) }
+    }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null
     val reconnecting = liveReconnecting && !stopped
@@ -99,9 +109,13 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         val callback = latestReplay
         if (callback != null) callback() else if (paused) toggle()
     }
+    val episodePicker = LocalEpisodePicker.current
     val back = {
         if (latestSourcesOpen) {
             latestCloseSources()
+        } else if (state.showEpisodes) {
+            episodePicker.cancel()
+            state.dismissEpisodes()
         } else if (latestShowEnded) {
             latestBackToDetails()
         } else if (state.back(latestClose, latestChromeDrawn)) scope.launch {
@@ -138,7 +152,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     LaunchedEffect(audioPromptActive) { if (audioPromptActive) { withFrameNanos { }; audioRequester.requestFocus() } }
     UpNextEffects(state.upNext, upNextTerms(extras.nextEpisode.takeIf { hasNextEpisode && !isLive }, skips, extras.skipCredits,
         state.position.takeIf { state.progressed }, state.duration, stopped, nextEpisodeAutoplays(autoplayNext, title, isLive) && nextEpisodePlayable, stillWatchingEpisodes),
-        paused, shown = !stopped && !reconnecting && !opening && !(state.buffering && !state.hasPresented)) { playEpisode?.invoke(it) }
+        paused, shown = !stopped && !reconnecting && !opening && !(state.buffering && !state.hasPresented), held = state.showEpisodes) { playEpisode?.invoke(it) }
     LaunchedEffect(showEnded) {
         if (showEnded) { state.showTracks = false; state.showEpisodes = false; state.scrub = null; state.sync = null; state.visible = false }
     }
@@ -176,7 +190,10 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }
     LaunchedEffect(state.visible, state.buffering, stopped, reconnecting, state.showTracks, state.showNext, state.showEpisodes, showEnded, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding, isLive, sourcesOpen) {
         if (guiding || state.sync != null || showEnded || sourcesOpen || returningToSource) Unit
-        else if (state.visible && !opening && !reconnecting && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
+        else if (state.restoreEpisodesFocus) {
+            state.episodesFocus.focusWhenPlaced()
+            state.restoreEpisodesFocus = false
+        } else if (state.visible && !opening && !reconnecting && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
             if (!state.focusAudio && (state.duration ?: 0) > 0 && !isLive) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
         }
         else if (!state.showTracks && !state.showNext && !stopped && !state.showEpisodes && !skipActive && !audioPromptActive) root.focusWhenPlaced()
@@ -188,7 +205,11 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.upNext.countdown.cancel() }
         val surfing = liveSurf?.takeIf { it.playing != null && !state.showTracks && state.sync == null && !state.showEpisodes && !state.showNext && !showEnded }
         if (event.type == KeyEventType.KeyDown && surfing != null && surfing.key(event.key, dpad = (!state.visible || !latestChromeDrawn) && !stopped && !slateNotice)) true
-        else if ((state.showTracks || state.sync != null) && event.key != Key.Escape) false
+        else if (state.sync != null) false
+        else if (state.showTracks && event.key != Key.Escape) false
+        else if (state.showTracks && event.type == KeyEventType.KeyDown) {
+            state.showTracks = false; state.reveal(audio = true); true
+        }
         else if (event.type == KeyEventType.KeyUp && event.key in listOf(Key.DirectionLeft, Key.DirectionRight) &&
             (state.timelineFocused || state.scrub != null)) true
         else if (event.type != KeyEventType.KeyDown) false else when (event.key) {
@@ -290,17 +311,20 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                     trackChosen(pick.kind, (if (pick.kind == PlaybackTrackKind.Audio) state.tracks.audio else state.tracks.subtitles)
                         .firstOrNull { it.id == pick.id }?.language)
                 }
-            }, { state.showTracks = false; state.reveal() }, trackFocus,
+            }, { state.showTracks = false; state.restoreTiming = null; state.restoreTrackSettings = false; state.reveal(audio = true) }, trackFocus,
             dismissChanged = { state.dismissTracks = it }, openSettings = openSettings,
             pendingSubtitle = state.pendingSubtitle, subtitleError = state.subtitleError, subtitleSync = rendering?.subtitleSync,
             pendingAudio = state.pendingAudio, audioError = state.audioError,
             offsets = rendering?.offsets, openSync = { kind -> state.showTracks = false; state.visible = false; state.sync = kind },
             discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
-            retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() })
+            retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = state.restoreTiming, restoreSettings = state.restoreTrackSettings)
         val syncing = state.sync
         if (syncing != null && rendering != null && !stopped)
-            PlaybackSyncOverlay(syncing, rendering.offsets, { state.sync = null }, scale = scale, tv = true)
-        if (state.showEpisodes) TvPlayerEpisodePicker(extras.episodes, scale, title, { state.showEpisodes = false; playEpisode?.invoke(it) }, { state.showEpisodes = false })
+            PlaybackSyncOverlay(syncing, rendering.offsets, state::dismissTiming, scale = scale, tv = true, focusMemory = state.syncFocus)
+        if (state.showEpisodes && !sourcesOpen) TvPlayerEpisodePicker(extras.episodes, scale, title, { episode ->
+            val choose = episodePicker.choose
+            if (choose != null) choose(episode) else { state.dismissEpisodes(); playEpisode?.invoke(episode) }
+        }, { episodePicker.cancel(); state.dismissEpisodes() }, show, state.episodeMemory)
         if (slateNotice && !stopped && !showEnded && !state.showTracks && !state.showNext && !state.showEpisodes)
             TvSlateNotice(slateProvider, scale, configureSource, chooseSources, slateConfigure, slateChoose) { slateFocused = it }
         else if (!showEnded) audioPrompt?.let { TvAudioNotice(it, scale, nextSource, audioRequester) }

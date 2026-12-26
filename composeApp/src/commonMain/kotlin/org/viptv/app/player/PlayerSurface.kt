@@ -32,6 +32,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     val offsets = PlaybackOffsets(offsets, subtitleSync)
     internal var stableFileTracks = false
     internal var returnToTrackSettings = false
+    internal var returnToEpisodePicker = false
     internal var returnToSync: org.viptv.app.features.player.SyncKind? = null
     internal var lastTimingTracks = PlaybackTracks()
         private set
@@ -63,7 +64,14 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         }
     }
 
+    private val providerTimingIdentity = mutableMapOf<String, String>()
     private var timingAudio = "session:unknown"
+
+    internal fun identifyProviderTiming(id: String, digest: String) {
+        providerTimingIdentity[id] = "exact:subtitle-content:$digest"
+    }
+
+    private fun providerTimingKey(id: String) = providerTimingIdentity[id] ?: "session:provider:$id"
 
     internal fun reportTimingTracks(tracks: PlaybackTracks) {
         lastTimingTracks = tracks
@@ -76,10 +84,10 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     }
 
     internal fun providerCueTiming(track: String, cues: List<SubtitleCueInterval>) {
-        subtitleSync.select(SubtitleSyncIdentity(id, timingAudio, "session:provider:$track"), cues)
+        subtitleSync.select(SubtitleSyncIdentity(id, timingAudio, providerTimingKey(track)), cues)
     }
 
-    private fun PlaybackTrack.timingKey(): String = if (fromProvider) "session:provider:${providerSubtitleId(id)}"
+    private fun PlaybackTrack.timingKey(): String = if (fromProvider) providerSubtitleId(id)?.let(::providerTimingKey) ?: "session:track:$id"
         else (timingIdentity?.takeIf { stableFileTracks } ?: "session:track:$id")
 
     internal val stats = stats

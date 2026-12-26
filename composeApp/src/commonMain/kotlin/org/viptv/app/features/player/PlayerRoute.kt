@@ -1,6 +1,8 @@
 package org.viptv.app.features.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +93,19 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     val hasRelated = state.sourceTitle?.let { card ->
         detail?.takeIf { detailMatchesPlayback(it, card) }?.recommendations?.isNotEmpty() == true
     } == true
+    val switching = controller.episodeSwitch.collectAsState().value?.takeIf { it.current === current.input }
+    val metadata = controller.episodeMetadata.collectAsState().value
+    val episodeSources = switching?.takeIf { it.phase == EpisodeSwitchPhase.Choosing }?.let { selection ->
+        val ranked = selection.sources ?: return@let null
+        state.copy(sourceTitle = selection.episode, sourceListOwner = null, playingSource = null, findingSources = false,
+            error = null, openFailure = null, failedOpens = emptyList(), downloadedSources = emptyMap())
+            .withSourceList(selection.episode, rows = ranked.rows, groups = ranked.groups, complete = true)
+    }
+    val closeSources = if (episodeSources != null) controller::cancelEpisodeSwitch else controller::closePlayerSources
+    val episodePicker = EpisodePickerState(metadata, pending = switching?.key?.takeUnless { switching.phase == EpisodeSwitchPhase.Failed },
+        failed = switching?.key?.takeIf { switching.phase == EpisodeSwitchPhase.Failed }, choose = controller::choosePlayerEpisode,
+        cancel = controller::cancelEpisodeSwitch, retryMetadata = controller::retryEpisodeMetadata)
+    CompositionLocalProvider(LocalEpisodePicker provides episodePicker) {
     PlayerScreen(current.input, state.paused, controller::pausePlayback,
         observe, close,
         playing.card, phone = phone, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
@@ -126,11 +141,13 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         moreLikeThis = if (hasRelated) ({ controller.openDetailsFromPlayer(focusRelated = true) }) else null,
         nextEpisodeLoading = state.nextEpisodeLoading,
         nextEpisodePlayable = nextPlayable, playerNotice = state.playerNotice, dismissPlayerNotice = controller::dismissPlayerNotice,
-        sourcesOpen = state.playerSources, closeSources = controller::closePlayerSources,
-        sourcePicker = { PlayerSourcePicker(state, television, tablet = phone, browser = browser,
-            choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,
+        sourcesOpen = state.playerSources || episodeSources != null, closeSources = closeSources,
+        sourcePicker = { PlayerSourcePicker(episodeSources ?: state, television, tablet = phone, browser = browser,
+            choose = if (episodeSources != null) controller::pickEpisodeSource else controller::pickPlayerSource,
+            close = closeSources, retry = if (episodeSources != null) controller::cancelEpisodeSwitch else controller::retryPlayerSources,
             manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) },
         mediaCard = state.sourceTitle, surface = surface)
+    }
 }
 
 internal fun SourceCandidate.failureName(): String {

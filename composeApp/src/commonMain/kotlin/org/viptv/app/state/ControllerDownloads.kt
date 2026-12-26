@@ -245,13 +245,13 @@ internal fun ApplicationController.offlineWithoutCopy(): Boolean {
     return true
 }
 
-internal suspend fun ApplicationController.openDownload(id: String, profile: String, positionMillis: Long?): PlaybackInput {
+internal suspend fun ApplicationController.openDownload(id: String, profile: String, positionMillis: Long?, markPlaying: Boolean = true): PlaybackInput {
     val engine = requireNotNull(downloadEngine)
     val record = engine.record(id)?.takeIf { it.state == DownloadState.Completed && it.profileId == profile } ?: throw LocalFailure(DOWNLOAD_GONE)
     engine.probeIfMissing(id)
     val resume = positionMillis ?: localResume(record, profile)
-    engine.playing(id)
-    val path = engine.localFile(id) ?: run { engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
+    if (markPlaying) engine.playing(id)
+    val path = engine.localFile(id) ?: run { if (markPlaying) engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
     val opened = engine.record(id) ?: record
     val input = PlaybackInput("$DOWNLOAD_PLAYBACK_PREFIX${kotlin.uuid.Uuid.random()}:$id", "file://$path", positionMillis = resume, profileId = profile,
         durationMillis = record.durationMillis, mimeType = opened.mimeType)
