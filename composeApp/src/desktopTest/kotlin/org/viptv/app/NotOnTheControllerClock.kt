@@ -107,7 +107,6 @@ internal val notOnTheControllerClock = setOf(
     "PreferredSourceRecoveryTest",
     "ProfileConfigurationRefreshTest",
     "ProfilePageRetryTest",
-    "ReleaseOffsetsMemoryTest",
     "RememberedSourcePlaybackTest",
     "RemoteSourceStartPositionTest",
     "ResumePreferredSourceParityTest",

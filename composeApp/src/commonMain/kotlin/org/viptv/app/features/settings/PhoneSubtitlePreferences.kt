@@ -50,15 +50,25 @@ internal fun PhoneSubtitlePreferences(value: ProfilePreferences, busy: Boolean, 
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SubtitleSettingsHeading("Appearance")
-            SubtitleStylePreview(value, Modifier.widthIn(max = if (desktop) 320.dp else 356.dp).fillMaxWidth(),
-                compactHeight = 120.dp.takeIf { short })
-            PhonePreferenceGroup {
-                subtitleStyleSettings(value).forEachIndexed { index, setting ->
-                    if (index > 0) PhonePreferenceDivider()
-                    val target = preferenceTarget(setting.row)
-                    PhonePreferenceRow(setting.row, setting.label(value), !busy, pending = mutations.isPending(target)) { styleChoice = setting }
-                    if (mutations.failure(target) != null) SubtitleSettingFailure { mutations.retry(target) }
+            val options: @Composable () -> Unit = {
+                PhonePreferenceGroup {
+                    subtitleStyleSettings(value).forEachIndexed { index, setting ->
+                        if (index > 0) PhonePreferenceDivider()
+                        val target = preferenceTarget(setting.row)
+                        PhonePreferenceRow(setting.row, setting.label(value), !busy, pending = mutations.isPending(target)) { styleChoice = setting }
+                        if (mutations.failure(target) != null) SubtitleSettingFailure { mutations.retry(target) }
+                    }
                 }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val preview: @Composable () -> Unit = {
+                    SubtitleStylePreview(value, Modifier.widthIn(max = if (desktop) 320.dp else 356.dp).fillMaxWidth(),
+                        compactHeight = 120.dp.takeIf { short })
+                }
+                if (desktop && maxWidth >= 640.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Box(Modifier.width(320.dp)) { preview() }
+                    Box(Modifier.weight(1f)) { options() }
+                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { preview(); options() }
             }
             SubtitleShadowNote(value)
         }

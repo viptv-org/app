@@ -53,6 +53,7 @@ class SubtitleStyleUiTest {
         fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
         fun until(what: String, condition: () -> Boolean) { frame = scene.renderUntil(from = frame, what = what, condition = condition) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+        fun unmerged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
         fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
         fun find(label: String) = nodes().firstOrNull { label(it) == label && it.config.contains(SemanticsActions.OnClick) }
@@ -234,8 +235,9 @@ class SubtitleStyleUiTest {
                 "Edge style None" to listOf("Outline", "Shadow"), "Position Bottom" to listOf("Bottom", "Raised", "High"))) {
                 ui.click(row)
                 for (label in labels) {
+                    ui.until("the '$label' choice") { ui.find(label)?.boundsInRoot?.height?.let { it > 0 } == true }
                     val node = assertNotNull(ui.find(label), "No $label")
-                    val labelLayout = ui.nodes().first { ui.label(it) == label && it.config.contains(SemanticsActions.GetTextLayoutResult) }
+                    val labelLayout = ui.unmerged().first { ui.label(it) == label && it.config.contains(SemanticsActions.GetTextLayoutResult) }
                     val width = layout(labelLayout).multiParagraph.intrinsics.maxIntrinsicWidth
                     assertTrue(node.boundsInRoot.width >= width, "$label needs $width, has ${node.boundsInRoot.width}")
                     assertTrue(node.boundsInRoot.left >= 0 && node.boundsInRoot.right <= 360)
@@ -243,7 +245,7 @@ class SubtitleStyleUiTest {
                 ui.click("Done")
             }
             for (name in SubtitleStyleSetting.entries.map { it.row }) {
-                val node = ui.nodes().first { ui.label(it) == name }
+                val node = ui.unmerged().first { ui.label(it) == name }
                 assertEquals(1, layout(node).lineCount, "$name stays on one line")
             }
             ui.capture("phone-page-text-$fontScale")

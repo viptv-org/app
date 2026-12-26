@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -8,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.features.player.repeatPlayerRows
 import org.viptv.app.state.preferenceTarget
 
 internal fun tvSubtitleRows(style: ProfilePreferences): List<String> =
@@ -25,7 +27,7 @@ internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, init
         if (mutations.failure(target) != null) TvSettingsRow("Couldn't save this setting. Try again.", scale = scale,
             value = "Try again", rowHeight = 72, left = sidebar) { mutations.retry(target) }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+    Column(Modifier.repeatPlayerRows().focusGroup(), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
         TvSettingsHeading("Subtitles & audio", scale)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
             SubtitleSettingsHeading("Language", scale, television = true)

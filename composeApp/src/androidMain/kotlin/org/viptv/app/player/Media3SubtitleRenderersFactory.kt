@@ -15,7 +15,7 @@ internal class Media3SubtitleRenderersFactory(context: Context, private val offs
     private val embeddedApplied: (RendererTimingRequest<SubtitleTiming>) -> Unit, private val ready: (Media3PcmProbe) -> Unit) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? =
         super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)?.let { sink ->
-            media3AudioSink(sink, offsets, openingSpeed, audioApplied).also { it.observe(false); ready(it) }
+            media3AudioSink(sink, offsets, audioApplied, openingSpeed).also { it.observe(false); ready(it) }
         }
 
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: Looper, extensionRendererMode: Int,
@@ -37,8 +37,8 @@ internal class Media3SubtitleRenderersFactory(context: Context, private val offs
 }
 
 @UnstableApi
-internal fun media3AudioSink(sink: AudioSink, offsets: PlaybackOffsets, openingSpeed: () -> Float,
-    applied: (RendererTimingRequest<Long>) -> Unit): Media3PcmProbe {
+internal fun media3AudioSink(sink: AudioSink, offsets: PlaybackOffsets, applied: (RendererTimingRequest<Long>) -> Unit = {},
+    openingSpeed: () -> Float): Media3PcmProbe {
     var seen = -1L
     return Media3PcmProbe(Media3AudioDelaySink(Media3PassthroughSink(sink, openingSpeed)) {
         val request = offsets.audioRequests.value

@@ -141,6 +141,39 @@ class SubtitleSyncTest {
         assertFalse(session.ui.value.manual)
     }
 
+    @Test fun aConfirmedDubChangeKeepsProviderCueEvidenceButClearsTheOldMapping() {
+        val input = PlaybackInput("film", "file:///film.mkv", providerSubtitles = listOf(
+            org.viptv.engine.wire.SubtitleCandidate("sub", "provider", "en", "English")))
+        fun tracks(dub: Int) = PlaybackTracks(audio = listOf(PlaybackTrack(dub, "Dub", true)), subtitles = input.providerTracks("sub"))
+        input.reportTimingTracks(tracks(1))
+        val evidence = listOf(SubtitleCueInterval(0, 1_000_000))
+        input.providerCueTiming("sub", evidence)
+        val sync = input.subtitleSync
+        sync.setLocalAudioAvailable(true)
+        sync.resumeAutomatic()
+        val previous = sync.epoch
+        sync.offer(previous, 1, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000))
+        sync.subtitleTimeUs(1_000_000, true)
+        input.reportTimingTracks(tracks(2))
+        assertEquals(evidence, sync.target.value?.cues)
+        assertEquals(1_000_000L, sync.subtitleTimeUs(1_000_000, true))
+        assertFalse(sync.offer(previous, 2, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000)))
+    }
+
+    @Test fun anAudioDelayFencesTheUnacknowledgedSubtitleRequestWithoutMovingAcceptedCues() {
+        val sync = session()
+        val offsets = PlaybackOffsets(TimingOffsets(), sync)
+        sync.offer(sync.epoch, 1, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000))
+        sync.subtitleTimeUs(10_000_000, true)
+        sync.offer(sync.epoch, 2, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 2_000_000))
+        val previous = sync.renderTiming(10_000_000, true)
+        offsets.shiftAudio(100_000)
+        offsets.audioRendered(offsets.audioRequests.value)
+        sync.rendered(previous, 10_000_000)
+        assertEquals(400_000L, sync.ui.value.appliedUs)
+        assertEquals(9_600_000L, sync.subtitleTimeUs(10_000_000))
+    }
+
     @Test fun vttAndSrtCanonicalOverlapAndBounds() {
         val timeline = parseProviderTextCues("WEBVTT\n\nfirst\n00:01.000 --> 00:03.000 align:center\n<v Person>Hello &amp; welcome</v>\n\n00:00:02.000 --> 00:00:04.000\nOther".encodeToByteArray())
         assertEquals(listOf("Hello & welcome", "Other"), timeline.cuesAt(2_000_000))

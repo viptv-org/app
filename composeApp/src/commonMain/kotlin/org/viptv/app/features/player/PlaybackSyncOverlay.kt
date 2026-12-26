@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
@@ -29,7 +32,6 @@ import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.X
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.dismissScrim
@@ -60,8 +62,6 @@ internal class SyncFocusMemory {
 }
 
 internal const val SUBTITLES_OFF = "Select subtitles first"
-internal const val syncRepeatDelayMillis = 400L
-internal const val syncRepeatMillis = 100L
 private const val FastRepeatAfterMillis = 1_500L
 private val syncActivationKeys = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
 
@@ -78,6 +78,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
     val applying = if (hasAuto) subtitle.applying else audio.applying
     val canUndo = if (hasAuto) subtitle.canUndo else audio.canUndo
     val status = if (hasAuto) subtitleTimingStatus(subtitle) else audioTimingStatus(audio)
+    val hasSignedStatus = status.startsWith("Manual ") || status.startsWith("Synced ")
     val autoReason = if (hasAuto) automaticTimingReason(subtitle) else null
     val canAuto = hasAuto && subtitle.trackCanBeAnalysed && subtitle.localAudioAvailable
     val experimental = canAuto && !subtitle.qualified || subtitle.experimental
@@ -105,15 +106,9 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
         repeat?.cancel()
         holding = true
         adjust(step, true)
-        repeat = scope.launch {
-            var held = syncRepeatDelayMillis
-            frameDelay(held)
-            while (isActive) {
-                adjust(step * if (held >= FastRepeatAfterMillis) 5 else 1, false)
-                frameDelay(syncRepeatMillis)
-                held += syncRepeatMillis
-            }
-        }
+        repeat = scope.launch { repeatPlayerInput { held ->
+            adjust(step * if (held >= FastRepeatAfterMillis) 5 else 1, false)
+        } }
     }
     fun act(action: SyncAction) {
         if (action != SyncAction.Close) latestFocused(action)
@@ -145,10 +140,11 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = if (phone) Alignment.BottomCenter else Alignment.BottomEnd) {
         Box(Modifier.matchParentSize().dismissScrim { stopHold(); latestClose() })
         val bottom = (if (tv) 180 else if (phone) 16 else 100).dp * scale
-        val panelHeight = (maxHeight - bottom - 16.dp * scale).coerceAtLeast(0.dp)
+        val compact = phone && maxHeight < 460.dp
+        val panelHeight = if (compact) (maxHeight / 2 - bottom - 8.dp).coerceAtLeast(0.dp)
+            else (maxHeight - bottom - 16.dp * scale).coerceAtLeast(0.dp)
         val availableWidth = if (phone) 360.dp else if (tv) 640.dp * scale else 360.dp
         val padding = (if (tv) 32 else if (phone) 16 else 20).dp * scale
-        val compact = maxHeight < 460.dp
         var announced by remember { mutableStateOf(status) }
         LaunchedEffect(status, holding, applying) {
             if (!holding && !applying) { frameDelay(160L); announced = status }
@@ -159,14 +155,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                 val index = ordered.indexOf(action)
                 next = requesters.getValue(ordered[(index + 1).mod(ordered.size)])
                 previous = requesters.getValue(ordered[(index - 1).mod(ordered.size)])
-                if (tv) when (action) {
-                    SyncAction.Earlier, SyncAction.Later -> {
-                        up = requesters.getValue(SyncAction.Close)
-                        down = requesters.getValue(if (action == SyncAction.Earlier && canAuto) SyncAction.Auto else SyncAction.Reset)
-                    }
-                    SyncAction.Close -> down = requesters.getValue(SyncAction.Earlier)
-                    else -> up = requesters.getValue(if (action == SyncAction.Auto) SyncAction.Earlier else SyncAction.Later)
-                }
+
             }.onFocusLook { focused ->
                 if (focused) latestFocused(action) else { stopHold(); discreteKey = null }
             }.onPreviewKeyEvent { event ->
@@ -218,17 +207,25 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
             .heightIn(max = panelHeight).subtitleObstacle().focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
             .clip(RoundedCornerShape(16.dp * scale)).background(Palette.surface.copy(alpha = .97f))
             .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = syncTitle(kind) }
-            .padding(horizontal = padding, vertical = if (compact) 8.dp else padding), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else space)) {
+            .padding(horizontal = padding, vertical = if (compact) 4.dp else padding), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else space)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(syncTitle(kind), Modifier.weight(1f), fontSize = titleSize, fontWeight = FontWeight.SemiBold, color = Palette.text)
+                Column(Modifier.weight(1f).then(if (compact && failed) Modifier.pointerClickable(role = Role.Button, onClick = {
+                    if (hasAuto) offsets.subtitles.retry() else offsets.retryAudio()
+                }) else Modifier)) {
+                    Text(syncTitle(kind), fontSize = titleSize, fontWeight = FontWeight.SemiBold, color = Palette.text)
+                    if (compact) Text(if (hasSignedStatus) status else "$status · Applied: ${offsetLabel(value)}",
+                        Modifier.clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = announced },
+                        fontSize = 13.sp, lineHeight = 16.sp, color = if (failed) Palette.danger else Palette.secondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"))
+                }
                 AccessibleIconButton(Lucide.X, "Close ${syncTitle(kind).lowercase()}", latestClose, modifier = nav(Modifier.size(minTarget), SyncAction.Close),
                     iconSize = (if (tv) 26 else 18).dp * scale, wash = null)
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+            if (!compact) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                 Text(status, Modifier.clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = announced },
                     color = if (failed) Palette.danger else Palette.text, fontSize = statusSize, fontWeight = FontWeight.SemiBold,
                     style = TextStyle(fontFeatureSettings = "tnum"))
-                if (applying || failed || if (hasAuto) !subtitle.manual && !subtitle.corrected || subtitle.availability == SubtitleSyncAvailability.Failed else false) {
+                if (!hasSignedStatus) {
                     Text("Applied: ${offsetLabel(value)}", fontSize = statusSize, color = Palette.secondary, style = TextStyle(fontFeatureSettings = "tnum"))
                 }
                 if (hasAuto && subtitle.manual) Text("Auto paused", fontSize = statusSize, color = Palette.secondary)
@@ -241,13 +238,22 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                 listOf(SyncAction.Earlier, SyncAction.Later).forEach { action ->
                     val sign = if (action == SyncAction.Earlier) -1 else 1
                     SyncButton(action.name, minTarget, statusSize.value, { act(action) }, nav(Modifier.weight(1f), action), tv, scale,
-                        step = { startHold(sign) }, stop = ::stopHold, kind = action)
+                        step = { startHold(sign) }, stop = ::stopHold, kind = action,
+                        description = "${if (hasAuto) "Subtitles" else "Audio"} ${action.name.lowercase()} by 100 ms")
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(space)) {
                 actions.filter { it == SyncAction.Auto || it == SyncAction.Reset || it == SyncAction.Undo }.forEach { action ->
                     SyncButton(action.name, minTarget, statusSize.value, { act(action) }, nav(Modifier.weight(1f), action), tv, scale,
                         enabled = enabled(action))
+                }
+            }
+            if (compact) {
+                val extra = listOfNotNull("Auto paused".takeIf { hasAuto && subtitle.manual },
+                    EXPERIMENTAL_SUBTITLE_SYNC.takeIf { experimental }, autoReason, "100 ms per press · Hold to adjust faster")
+                Row(Modifier.heightIn(min = 14.dp).horizontalScroll(rememberScrollState()).semantics { contentDescription = extra.joinToString(" · ") },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    extra.forEach { Text(it, Modifier.clearAndSetSemantics { }, fontSize = 11.sp, lineHeight = 14.sp, color = Palette.secondary, maxLines = 1) }
                 }
             }
         }
@@ -257,14 +263,14 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
 @Composable
 private fun SyncButton(label: String, minimum: androidx.compose.ui.unit.Dp, textSize: Float, click: () -> Unit,
     modifier: Modifier = Modifier, tv: Boolean = false, scale: Float = 1f, enabled: Boolean = true,
-    step: (() -> Unit)? = null, stop: (() -> Unit)? = null, kind: SyncAction? = null) {
+    step: (() -> Unit)? = null, stop: (() -> Unit)? = null, kind: SyncAction? = null, description: String? = null) {
     var focused by remember { mutableStateOf(false) }
     val latestClick by rememberUpdatedState(click)
     val latestStep by rememberUpdatedState(step)
     val latestStop by rememberUpdatedState(stop)
     val shape = RoundedCornerShape(12.dp * scale)
     val pointer = if (step == null) Modifier.pointerClickable(enabled = enabled, role = Role.Button, shape = shape, onClick = click)
-    else Modifier.getsFocusBack().focusable(enabled).semantics { role = Role.Button; contentDescription = label; onClick { latestClick(); true } }
+    else Modifier.getsFocusBack().focusable(enabled).semantics { role = Role.Button; contentDescription = description ?: label; onClick { latestClick(); true } }
         .pointerInput(Unit) { detectTapGestures(onPress = {
             latestStep?.invoke()
             try { tryAwaitRelease() } finally { latestStop?.invoke() }
@@ -279,6 +285,7 @@ private fun SyncButton(label: String, minimum: androidx.compose.ui.unit.Dp, text
             Icon(if (kind == SyncAction.Earlier) Lucide.Minus else Lucide.Plus, null, Modifier.size(16.dp * scale), ink)
             Spacer(Modifier.width(6.dp * scale))
         }
-        Text(label, color = ink, fontSize = textSize.sp, fontWeight = FontWeight.Medium)
+        Text(label, if (description == null) Modifier else Modifier.clearAndSetSemantics { }, color = ink,
+            fontSize = textSize.sp, fontWeight = FontWeight.Medium)
     }
 }

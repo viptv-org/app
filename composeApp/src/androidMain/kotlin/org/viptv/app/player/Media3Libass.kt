@@ -35,7 +35,7 @@ internal object LibassAvailability {
 }
 
 internal class AssRequest(val fixed: AssRender?, val lifted: AssRender?, val timeMs: Long, val storageWidth: Int, val storageHeight: Int,
-    val fontScale: Float, val applied: () -> Unit = {})
+    val fontScale: Float, val current: () -> Boolean = { true }, val applied: () -> Unit = {})
 
 private class AssPart(val track: AssTrack, val render: AssRender) {
     fun release() { render.release(); track.release() }
@@ -117,16 +117,17 @@ internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnos
 
     val embeddedActive: Boolean get() = selected != null && !failed
 
-    fun request(sidecarTimeMs: () -> Long, embeddedTimeMs: () -> Long, fontScale: Float, applied: () -> Unit = {}): AssRequest? {
+    fun request(sidecarTimeMs: () -> Long, embeddedTimeMs: () -> Long, fontScale: Float,
+        current: () -> Boolean = { true }, applied: () -> Unit = {}): AssRequest? {
         if (failed || closed) return null
         return try {
             val video = player?.videoSize
             val width = video?.width ?: 0
             val height = video?.height ?: 0
             when {
-                sidecarLoaded -> AssRequest(sidecarFixed?.render, sidecarLifted?.render, sidecarTimeMs(), width, height, fontScale, applied)
+                sidecarLoaded -> AssRequest(sidecarFixed?.render, sidecarLifted?.render, sidecarTimeMs(), width, height, fontScale, current, applied)
                 handler.track == null -> null
-                else -> handler.render?.let { fixed -> AssRequest(fixed, embeddedLifted(), embeddedTimeMs(), width, height, fontScale, applied) }
+                else -> handler.render?.let { fixed -> AssRequest(fixed, embeddedLifted(), embeddedTimeMs(), width, height, fontScale, current, applied) }
             }
         } catch (error: Throwable) { fail(error); null }
     }
@@ -230,12 +231,12 @@ internal class AssLayer(context: Context, private val source: () -> AssRequest?,
                 }
                 post {
                     busy.set(false)
+                    if (!running || !request.current()) return@post
                     result.exceptionOrNull()?.let { error ->
                         fixed = null; lifted = null; invalidate()
                         failed(error)
                         return@post
                     }
-                    if (!running) return@post
                     val (fixedResult, liftedResult) = result.getOrThrow()
                     val nextFixed = fixedResult?.next(fixed)
                     val nextLifted = liftedResult?.next(lifted)

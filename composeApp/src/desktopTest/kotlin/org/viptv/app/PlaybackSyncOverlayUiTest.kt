@@ -32,7 +32,7 @@ class PlaybackSyncOverlayUiTest {
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun texts(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
     private fun described(scene: ImageComposeScene, label: String) = nodes(scene).firstOrNull {
-        it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true && it.config.contains(SemanticsActions.OnClick)
+        it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { description -> description.contains(label, ignoreCase = true) } == true && it.config.contains(SemanticsActions.OnClick)
     }
     private fun labelled(scene: ImageComposeScene, label: String) = nodes(scene).firstOrNull { node ->
         node.config.contains(SemanticsActions.OnClick) && flatten(node).any { label in texts(it) }
@@ -58,13 +58,15 @@ class PlaybackSyncOverlayUiTest {
             scene.sendPointerEvent(PointerEventType.Press, earlier)
             scene.frame()
             assertEquals(0L, offsets.audioUs)
-            scene.frames(1_000)
+            scene.frames(1_800)
             scene.sendPointerEvent(PointerEventType.Release, earlier)
             scene.frame()
             val held = offsets.audioUs
-            assertTrue(held <= -500_000L, "holding repeats every 0.1 s after a short wait, saw $held")
+            assertTrue(held <= -2_000_000L, "holding accelerates after 1.5 s, saw $held")
             scene.frames(500)
             assertEquals(held, offsets.audioUs, "releasing stops the repeat")
+            assertTrue(labelled(scene, "Undo")!!.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(100_000L, offsets.audioUs, "One undo restores the timing before the hold")
             assertTrue(labelled(scene, "Reset")!!.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(0L, offsets.audioUs)
         } finally { scene.close() }

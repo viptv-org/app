@@ -1,5 +1,6 @@
 package org.viptv.app.player
 
+import java.security.MessageDigest
 import android.view.View
 import android.view.ViewGroup
 import androidx.media3.common.*
@@ -28,7 +29,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     private var touched = false
     private var pending: String? = null
     private var desired: String? = null
-    private class Sidecar(val timeline: SidecarCueTimeline<Cue>, val ass: ByteArray?)
+    private class Sidecar(val timeline: SidecarCueTimeline<Cue>, val ass: ByteArray?, val digest: String)
     private val cache = mutableMapOf<String, Sidecar>()
     private var timeline: SidecarCueTimeline<Cue>? = null
     private var view: PlayerView? = null
@@ -163,6 +164,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
                 tracks.select(PlaybackTrackKind.Subtitle, null)
                 libassSidecar(parsed.ass)
                 timeline = parsed.timeline; desired = candidate.id; shown = null
+                input.identifyProviderTiming(candidate.id, parsed.digest)
                 tracks.providerSelected(desired)
                 input.providerCueTiming(candidate.id, parsed.timeline.intervals().takeUnless { signsOnlySubtitle(candidate.label, false) }.orEmpty())
                 render()
@@ -174,7 +176,10 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
 
     private suspend fun loadSidecar(id: String): Sidecar {
         val bytes = requireNotNull(input.subtitleContent)(id)
-        return withContext(Dispatchers.Default) { Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA }) }
+        return withContext(Dispatchers.Default) {
+            Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA },
+                MessageDigest.getInstance("SHA-256").digest(bytes).toHexString())
+        }
     }
 
     private fun libassSidecar(bytes: ByteArray?) {
@@ -196,6 +201,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             sidecarTimeMs = { timing.timing.subtitleTimeUs(titleUs) / 1000 },
             embeddedTimeMs = { player.currentPosition - (timing.timing.manualUs ?: 0) / 1000 },
             fontScale = captionStyle.look.scale,
+            current = { timing == input.subtitleSync.requests.value },
             applied = { input.subtitleSync.rendered(timing, titleUs) })
     }
 
@@ -253,8 +259,15 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         embeddedLayer?.visibility = if (timeline == null) View.VISIBLE else View.INVISIBLE
         val titleUs = positionMillis().coerceAtLeast(0) * 1000
         lift()
-        val drawn = timeline?.takeUnless { libass?.sidecarActive == true } ?: return
         val layer = overlay ?: return
+        val drawn = timeline?.takeUnless { libass?.sidecarActive == true }
+        if (drawn == null) {
+            if (shown?.isEmpty() != true) {
+                shown = emptyList()
+                captionStyle.show(layer, emptyList())
+            }
+            return
+        }
         var request = input.subtitleSync.renderTiming(titleUs)
         var cues = drawn.cuesAt(request.timing.subtitleTimeUs(titleUs))
         if (cues.isEmpty()) {

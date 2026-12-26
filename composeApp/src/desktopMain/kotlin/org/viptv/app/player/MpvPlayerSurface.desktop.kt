@@ -13,6 +13,7 @@ import org.viptv.app.connection.subtitleMode
 import org.viptv.app.player.mpv.*
 import org.viptv.engine.wire.SubtitleCandidate
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -153,7 +154,8 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         }
         suspend fun attach(candidate: SubtitleCandidate): Int {
             providerIds[candidate.id]?.let { return it }
-            val content = shiftSubtitleBytes(requireNotNull(input.subtitleContent)(candidate.id), input.timelineOffsetMillis)
+            val original = withTimeoutOrNull(8_000) { requireNotNull(input.subtitleContent)(candidate.id) } ?: error("Subtitle load timed out")
+            val content = shiftSubtitleBytes(original, input.timelineOffsetMillis)
             var temporary: File? = null
             val file = try {
                 withContext(Dispatchers.IO) {
@@ -170,13 +172,15 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             currentCoroutineContext().ensureActive()
             val before = session.state.value.subtitles.map { it.id }.toSet()
             session.command("sub-add", file.absolutePath, "cached", candidate.label, candidate.language ?: "")
-            val id = withTimeout(5_000) {
+            val id = withTimeoutOrNull(5_000) {
                 while (true) {
-                    session.state.value.subtitles.firstOrNull { it.id !in before }?.let { return@withTimeout it.id }
+                    session.state.value.subtitles.firstOrNull { it.id !in before }?.let { return@withTimeoutOrNull it.id }
                     delay(25)
                 }
                 @Suppress("UNREACHABLE_CODE") 0
-            }
+            } ?: error("Subtitle renderer could not open the track")
+            val digest = withContext(Dispatchers.Default) { MessageDigest.getInstance("SHA-256").digest(original).toHexString() }
+            input.identifyProviderTiming(candidate.id, digest)
             providerIds[candidate.id] = id
             return id
         }
@@ -212,7 +216,8 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                             session.property("aid", command.id?.toString() ?: "no")
                         } else {
                             subtitleTouched = true
-                            selectSubtitle(input.providerSubtitle(command.id), command.id?.takeIf { it >= 0 }, chosen = true)
+                            val provider = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
+                            selectSubtitle(provider, command.id?.takeIf { it >= 0 }, chosen = true)
                         }
                     }
                 } catch (error: CancellationException) { throw error }

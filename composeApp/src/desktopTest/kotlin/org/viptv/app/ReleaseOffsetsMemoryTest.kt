@@ -1,6 +1,5 @@
 package org.viptv.app
 
-import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.*
 import org.viptv.app.state.*
@@ -36,7 +35,7 @@ class ReleaseOffsetsMemoryTest {
         assertEquals(TimingOffsets(), SourceMemoryBook(memory).offsets("default", row("e4", binge = "subsplease-1080")))
     }
 
-    @Test fun playbackRestoresOnlyAnAcknowledgedOffsetOnTheExactEpisodeAndTracks() = runBlocking<Unit> {
+    @Test fun playbackRestoresOnlyAnAcknowledgedOffsetOnTheExactEpisodeAndTracks() {
         val fixture = LocalSetupFixture()
         val device = object : LocalConnection by fixture.local {
             override suspend fun openSource(id: String): PlaybackInput = PlaybackInput(id, "https://media.example/$id", profileId = "default")
@@ -50,10 +49,12 @@ class ReleaseOffsetsMemoryTest {
         }
         val subtitle = PlaybackTrack(3, "English", true, "en", timingIdentity = "exact:test:subtitle:3")
         fun tracks(audio: Int) = PlaybackTracks(listOf(PlaybackTrack(audio, "Audio", true, timingIdentity = "exact:test:audio:$audio")), listOf(subtitle))
-        suspend fun play(card: Card, source: SourceCandidate): PlaybackInput {
-            controller.updateState { it.copy(sourceTitle = card, sources = listOf(source)) }
-            controller.playSource(source)
-            awaitState { controller.state.value.playback?.id == source.id }
+        fun play(card: Card, source: SourceCandidate): PlaybackInput {
+            fixture.clock.act {
+                controller.updateState { it.copy(sourceTitle = card, sources = listOf(source)) }
+                controller.playSource(source)
+            }
+            fixture.clock.until { controller.state.value.playback?.id == source.id }
             return requireNotNull(controller.state.value.playback).also { it.reportTimingTracks(tracks(1)) }
         }
         try {
@@ -63,7 +64,7 @@ class ReleaseOffsetsMemoryTest {
             first.offsets.audioRendered(first.offsets.audioRequests.value)
             first.subtitleSync.rendered(first.subtitleSync.requests.value, 10_000_000L)
             assertEquals("e1", controller.state.value.playback?.id)
-            controller.closePlayer()
+            fixture.clock.act { controller.closePlayer() }
 
             val reopened = play(episode(1), row("e1-again", binge = "release", fingerprint = "file"))
             assertEquals(300_000L, reopened.offsets.audioUs)
@@ -71,7 +72,7 @@ class ReleaseOffsetsMemoryTest {
             reopened.reportTimingTracks(tracks(2))
             assertEquals(0L, reopened.offsets.audioUs)
             assertEquals(0L, reopened.offsets.subtitleUs)
-            controller.closePlayer()
+            fixture.clock.act { controller.closePlayer() }
 
             val other = play(episode(2), row("e2", binge = "release", fingerprint = "file"))
             assertEquals(0L, other.offsets.audioUs)

@@ -75,7 +75,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
         }
         onDispose { dismissChanged(null) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+    BoxWithConstraints(Modifier.fillMaxSize().repeatPlayerRows().focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
         .semantics { paneTitle = "Audio and subtitles" }) {
         Box(Modifier.fillMaxSize().dismissScrim(motion.dismiss))
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 96.dp * scale, vertical = 54.dp * scale)
@@ -112,7 +112,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                         index
                     }
                 }
-                TvTrackColumn("Subtitles", Modifier.weight(1f), scale, rememberPageListState(selectedIndex)) {
+                TvTrackColumn("Subtitles", Modifier.weight(1f), scale, rememberPageListState((selectedIndex - 2).coerceAtLeast(0))) {
                     item(key = "off") { TvSubtitleChoice(null, "Off", null, tracks.subtitles.none { it.selected }, scale,
                         initial.takeIf { selected == null }, pendingSubtitle, subtitleError, send) }
                     item(key = "embedded") { TvTrackHeading("Embedded tracks", scale) }
@@ -133,8 +133,9 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                     providers.forEach { group ->
                         val releases = group.releases
                         if (releases.size > 1) item(key = group.language) {
-                            TvTrackRow(group.language, group.selected, scale,
-                                providerFocus.takeIf { usedLanguage == group.language }, secondary = "${releases.size} releases") {
+                            TvTrackRow(group.language, false, scale,
+                                providerFocus.takeIf { usedLanguage == group.language }, secondary = "${releases.size} releases",
+                                expanded = expanded == group.language) {
                                 usedLanguage = group.language
                                 expanded = group.language.takeUnless { it == expanded }
                             }
@@ -221,8 +222,11 @@ private fun TvSubtitleChoice(id: Int?, title: String, secondary: String?, select
 @Composable
 internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester: FocusRequester?,
     pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true,
-    secondary: String? = null, choose: () -> Unit) {
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale).semantics { selectionState?.let { this.selected = it } },
+    secondary: String? = null, expanded: Boolean? = null, choose: () -> Unit) {
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale).semantics {
+        selectionState?.let { this.selected = it }
+        expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" }
+    },
         scale, requester = requester, activate = choose, enabled = enabled, keepFocus = enabled,
         background = if (selected) Palette.raised else Color.Transparent, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 16.dp * scale)) { tint ->
@@ -242,5 +246,6 @@ internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requeste
                 lineHeight = (24 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (error != null) Text(error, color = surface.danger, fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp)
         }
+        if (expanded != null) Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
     }
 }

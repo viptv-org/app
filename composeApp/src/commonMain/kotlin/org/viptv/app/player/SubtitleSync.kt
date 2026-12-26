@@ -119,7 +119,10 @@ internal class SubtitleSyncSession {
     }
 
     fun selectTrack(value: SubtitleSyncIdentity?, providerTrack: Boolean) {
-        if (identity != value || provider != providerTrack) select(value, emptyList(), providerTrack)
+        if (identity != value || provider != providerTrack) {
+            val sameProvider = provider && providerTrack && identity?.media == value?.media && identity?.subtitle == value?.subtitle
+            select(value, if (sameProvider) cues else emptyList(), providerTrack)
+        }
     }
 
     fun audioChanged(audio: String) { identity?.let { select(it.copy(audio = audio), cues, provider) } }
@@ -187,7 +190,7 @@ internal class SubtitleSyncSession {
         failed = null
     }
 
-    fun audioTimingChanged() = restart()
+    fun audioTimingChanged() = discontinuity()
 
     fun discontinuity() {
         request(wanted.copy(correction = applied.correction), force = true)
