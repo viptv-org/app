@@ -4,13 +4,13 @@ import androidx.compose.runtime.Immutable
 import kotlin.concurrent.Volatile
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -73,14 +73,21 @@ private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 internal suspend fun deviceCapability(): DeviceCapability {
     probed?.let { return it }
     val pending = synchronized(probeLock) { probing ?: startProbe().also { probing = it } }
-    return withContext(Dispatchers.Default) { withTimeoutOrNull(CAPABILITY_PROBE_TIMEOUT_MILLIS) { pending.await() } }
-        ?: probed ?: DeviceCapability()
+    return pending.await()
 }
 
-private fun startProbe(): Deferred<DeviceCapability> = probeScope.async {
-    val result = try { platformDeviceCapability() } catch (_: Throwable) { DeviceCapability() }
-    probed = result
-    result
+private fun startProbe(): Deferred<DeviceCapability> {
+    val answer = CompletableDeferred<DeviceCapability>()
+    probeScope.launch {
+        val result = try { platformDeviceCapability() } catch (_: Throwable) { DeviceCapability() }
+        probed = result
+        answer.complete(result)
+    }
+    probeScope.launch {
+        delay(CAPABILITY_PROBE_TIMEOUT_MILLIS)
+        answer.complete(DeviceCapability())
+    }
+    return answer
 }
 
 internal fun rankingContextJson(context: RankingContext): JsonObject = buildJsonObject {
