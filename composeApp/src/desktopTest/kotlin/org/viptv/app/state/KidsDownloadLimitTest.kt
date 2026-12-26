@@ -106,8 +106,8 @@ class KidsDownloadLimitTest {
             if (drifts && path == "/api/profiles/12/revisions") revisions = base + ("policy" to "${revisions.getValue("policy")}1")
             val title = path.substringAfterLast('/')
             when {
-                request.url.host == "cdn.test" && request.headers[HttpHeaders.Range] == "bytes=4-" -> respond(ByteArray(6), HttpStatusCode.PartialContent,
-                    headersOf(HttpHeaders.ContentRange, "bytes 4-9/10"))
+                request.url.host == "cdn.test" && request.headers[HttpHeaders.Range] == "bytes=0-" -> respond(ByteArray(10), HttpStatusCode.PartialContent,
+                    headersOf(HttpHeaders.ContentRange, "bytes 0-9/10"))
                 request.url.host == "cdn.test" -> respond(ByteChannel(autoFlush = true).also { it.writeFully(ByteArray(4)) }, HttpStatusCode.OK,
                     headersOf(HttpHeaders.ContentLength, "10"))
                 path == "/api/profiles/12/revisions" -> json(revisionsJson().toString())

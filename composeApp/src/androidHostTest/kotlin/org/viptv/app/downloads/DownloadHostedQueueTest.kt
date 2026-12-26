@@ -37,7 +37,7 @@ class DownloadHostedQueueTest {
         queue.stall = false
         engine.host(true)
         awaitState { queue.state(id) == DownloadState.Completed }
-        assertEquals(listOf("start", "bytes=${DownloadQueueFixture.STALLED_AFTER}-"), queue.ranges.snapshot())
+        assertEquals(listOf("start", "bytes=${DownloadQueueFixture.STALLED_AFTER - 64 * 1024}-"), queue.ranges.snapshot())
         assertContentEquals(queue.payload, queue.files.bytes(engine.record(id)!!.fileName))
     }
 
