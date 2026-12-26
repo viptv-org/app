@@ -42,6 +42,14 @@ class DownloadPresentationTest {
         assertEquals("Watched · kept", line(DownloadState.Completed, watchedAt = NOW - 3_600_000L, expiresAt = NOW + 23 * 3_600_000L, keep = true))
     }
 
+    @Test fun aCutFileSaysWhereItEndsBeforeAnythingElse() {
+        val cut = item(movie(), DownloadState.Completed, done = 2L * GIB, endsAt = 6_480_000, watchedAt = NOW - 3_600_000L, keep = true)
+        assertEquals("Incomplete · ends at 1:48:00", downloadStateLine(cut, settings, NOW))
+        assertEquals("Incomplete · ends at 1:48:00", downloadRowStatus(cut.copy(watchedAtMillis = null, sourceProvider = "Example"), settings, NOW))
+        assertEquals("Download incomplete", controlName(cut.card, cut, requested = false))
+        assertFalse(cut.copy(state = DownloadState.Downloading).incomplete, "a new file has no known cut")
+    }
+
     @Test fun expiryCountsInMinutesHoursAndDays() {
         assertEquals("45 min", expiryLabel(45 * 60_000L))
         assertEquals("1 min", expiryLabel(5_000L))

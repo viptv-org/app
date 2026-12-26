@@ -27,7 +27,10 @@ import org.viptv.app.downloads.matroskaSeeking
 import org.viptv.app.downloads.range
 
 @UnstableApi
-internal fun localFileExtractors(report: (String) -> Unit, places: (LocalFilePlaces) -> Unit = {},
+internal class LocalFile(val places: LocalFilePlaces?, val end: LocalFileEnd)
+
+@UnstableApi
+internal fun localFileExtractors(report: (String) -> Unit, opened: (LocalFile) -> Unit,
     extractors: (matroskaFlags: Int) -> ExtractorsFactory): ExtractorsFactory {
     val plain = extractors(0)
     val withoutCues = extractors(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
@@ -39,15 +42,17 @@ internal fun localFileExtractors(report: (String) -> Unit, places: (LocalFilePla
             val started = SystemClock.elapsedRealtime()
             val seeking = try { file.ranges { matroskaSeeking(it, file.length()) } } catch (_: IOException) { null }
             report("local_file_seeking=${seeking?.reason ?: "NotMatroska"} local_file_check_ms=${SystemClock.elapsedRealtime() - started}")
-            val clusters = seeking?.clusters ?: return plain.createExtractors(uri, responseHeaders)
-            val found = LocalFilePlaces(file, clusters).also(places)
-            return withoutCues.createExtractors(uri, responseHeaders)
-                .map { if (it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> found } else it }.toTypedArray()
+            val places = seeking?.clusters?.let { LocalFilePlaces(file, it) }
+            val end = LocalFileEnd(file, seeking)
+            opened(LocalFile(places, end))
+            return (if (places != null) withoutCues else plain).createExtractors(uri, responseHeaders)
+                .map { if (places != null && it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> places } else it }
+                .map { PartialFileExtractor(it, end) }.toTypedArray()
         }
     }
 }
 
-private fun <T> File.ranges(read: suspend (ByteRanges) -> T): T = RandomAccessFile(this, "r").use { file ->
+internal fun <T> File.ranges(read: suspend (ByteRanges) -> T): T = RandomAccessFile(this, "r").use { file ->
     runBlocking { read { offset, count -> file.range(offset, count) } }
 }
 
@@ -81,13 +86,15 @@ internal class LocalFilePlaces(private val file: File, private val clusters: Clu
     }
 
     suspend fun reaches(timeUs: Long): Boolean {
-        val place = known(timeUs) ?: withContext(Dispatchers.IO) {
-            RandomAccessFile(file, "r").use { source ->
-                clusters.before({ offset, count -> currentCoroutineContext().ensureActive(); source.range(offset, count) }, timeUs)
-            }
-        }
+        val place = known(timeUs) ?: look { clusters.before(it, timeUs) }
         found = timeUs to place
-        return timeUs - place.timeUs <= FARTHEST_BEFORE_US
+        return timeUs - place.timeUs <= FARTHEST_BEFORE_US || look { clusters.after(it, place.offset + 1) }.let { it == null || it.timeUs > timeUs }
+    }
+
+    private suspend fun <T> look(find: suspend (ByteRanges) -> T): T = withContext(Dispatchers.IO) {
+        RandomAccessFile(file, "r").use { source ->
+            find { offset, count -> currentCoroutineContext().ensureActive(); source.range(offset, count) }
+        }
     }
 
     fun close() { closed = true }

@@ -7,7 +7,8 @@ internal object MatroskaFile {
     fun number(value: Int, length: Int) = ByteArray(length) { (value ushr (8 * (length - 1 - it))).toByte() }
 
     fun element(id: String, content: ByteArray) = hex(id) + byteArrayOf(0x08) + number(content.size, 4) + content
-    fun segment(content: ByteArray) = hex("18538067") + hex("01FFFFFFFFFFFFFF") + content
+    fun segment(content: ByteArray, sized: Boolean = false) =
+        hex("18538067") + (if (sized) hex("01") + number(0, 3) + number(content.size, 4) else hex("01FFFFFFFFFFFFFF")) + content
     fun cluster() = element("1F43B675", ByteArray(50))
     fun tracks(entries: ByteArray) = element("1654AE6B", entries)
     fun videoEntry() = element("AE", element("83", byteArrayOf(1)))

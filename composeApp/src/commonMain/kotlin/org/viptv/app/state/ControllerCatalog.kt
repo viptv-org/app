@@ -635,7 +635,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
     val download = pickerDownloadFor(card, mutable.value.pickerDownload)
     if (download == null) cancelDownloadGrace()
-    val enterPlayer = (quiet || startPlayback) && !forDownload && !forCast && (!cast.state.value.connected || castBypass)
+    val enterPlayer = (quiet || startPlayback) && !forDownload && !forCast && !castFollowsPlayback()
     updateState {
         val screen = when {
             enterPlayer -> Screen.Player

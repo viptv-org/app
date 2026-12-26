@@ -8,6 +8,7 @@ import org.viptv.app.components.isKeyboardFocusVisible
 @Composable
 internal fun LiveProgramCell(program: LiveProgram, modifier: Modifier, activate: () -> Unit, selected: Boolean = false, onNow: Boolean = true) {
     var focused by remember { mutableStateOf(false) }
-    val mark = when { focused && isKeyboardFocusVisible() -> LiveGuideMark.Lit; selected -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
+    val keyboardFocus = isKeyboardFocusVisible()
+    val mark = when { focused && keyboardFocus -> LiveGuideMark.Lit; selected -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
     LiveGuideProgrammeBlock(program, mark, onNow, modifier.onFocusChanged { focused = it.isFocused }, onClick = activate)
 }

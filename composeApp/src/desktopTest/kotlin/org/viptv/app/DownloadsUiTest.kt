@@ -12,7 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.FakeDownloads.Companion.GIB
@@ -236,6 +238,62 @@ class DownloadsUiTest {
             assertEquals(2, shown.count { it == "Checking tracks…" }, "$shown")
             assertTrue(shown.none { it.startsWith("No ") }, "$shown")
             assertTrue("Play" in shown, "the old file still plays: $shown")
+        } finally { scene.close() }
+    }
+
+    @Test fun aCutDownloadShowsWhereItEndsAndIsFetchedAgainFromItsMenuAndDetails() {
+        val cut = item(episode(1, 3), DownloadState.Completed, done = 2 * GIB, endsAt = 1_510_000).copy(sourceProvider = "Example")
+        val fake = FakeDownloads(listOf(cut))
+        val actions = fake.actions()
+        val scene = scene(actions, height = 900) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            assertTrue(texts(scene).any { it.contains("Incomplete · ends at 25:10") }, "${texts(scene)}")
+            click(described(scene, "Download incomplete"))
+            frames(scene)
+            val menu = texts(scene)
+            assertTrue(menu.indexOf(DOWNLOAD_AGAIN) in 0 until menu.indexOf("Play"), "$menu")
+            assertTrue(CHANGE_SOURCE in menu, "$menu")
+            click(menuRow(scene, DOWNLOAD_AGAIN))
+            frames(scene)
+            click(clickable(scene) { it.contains("S1 E3") })
+            frames(scene)
+            assertEquals(2, texts(scene).count { it.contains("Incomplete · ends at 25:10") }, "${texts(scene)}")
+            click(button(scene, DOWNLOAD_AGAIN))
+            assertEquals(listOf("again:${cut.id}", "opened:${cut.id}", "again:${cut.id}"), fake.calls.snapshot())
+        } finally { scene.close() }
+    }
+
+    @Test fun aCutDownloadsLinesAreWholeAtEveryTextSize() {
+        val lines = listOf("Incomplete · ends at 1:48:00", "Couldn't download again: The source stopped working.")
+        val cut = item(FakeDownloads.movie(), DownloadState.Completed, done = 2 * GIB, endsAt = 6_480_000, failure = lines[1])
+        for (textSize in listOf(1f, 1.3f, 2f)) for (offline in listOf(false, true)) {
+            val actions = FakeDownloads(listOf(cut)).actions()
+            val scene = scene(actions, width = 390, height = 1600, textSize = textSize) { DownloadsScreen(actions, offline, browse = {}, showTitle = false) }
+            try {
+                frames(scene)
+                assertWhole(scene, lines, "row at text $textSize")
+                click(clickable(scene) { it.contains("Arrival") })
+                frames(scene)
+                assertWhole(scene, lines + DOWNLOAD_AGAIN, "details at text $textSize")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun offlineACutDownloadPlaysButIsNotFetchedAgain() {
+        val cut = item(episode(1, 3), DownloadState.Completed, done = 2 * GIB, endsAt = 1_510_000)
+        val fake = FakeDownloads(listOf(cut))
+        val actions = fake.actions()
+        val scene = scene(actions, height = 900) { DownloadsScreen(actions, offline = true, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            click(described(scene, "Download incomplete"))
+            frames(scene)
+            val again = menuRow(scene, DOWNLOAD_AGAIN)
+            assertTrue(again.config.contains(SemanticsProperties.Disabled))
+            assertTrue(text(again).contains(OFFLINE_ACTION_REASON), text(again))
+            click(menuRow(scene, "Play"))
+            assertEquals(listOf("play:${cut.id}"), fake.calls.snapshot())
         } finally { scene.close() }
     }
 
@@ -497,13 +555,25 @@ class DownloadsUiTest {
         assertTrue(action.action())
     }
 
-    private fun scene(actions: DownloadActions, width: Int = 400, height: Int = 600, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+    private fun scene(actions: DownloadActions, width: Int = 400, height: Int = 600, textSize: Float = 1f,
+        content: @Composable () -> Unit) =
+        ImageComposeScene(width, height, Density(1f, textSize)) { ViptvTheme {
             val index = rememberDownloadIndex(actions)
             CompositionLocalProvider(LocalDownloadActions provides actions, LocalDownloadIndex provides index) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
             }
         } }
+
+    private fun assertWhole(scene: ImageComposeScene, lines: List<String>, where: String) {
+        val drawn = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }.flatMap { node ->
+            mutableListOf<TextLayoutResult>().also { node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) }
+        }
+        for (line in lines) {
+            val found = drawn.filter { it.layoutInput.text.text == line }
+            assertTrue(found.isNotEmpty(), "$where: no '$line'")
+            assertTrue(found.none { it.didOverflowHeight || it.isLineEllipsized(it.lineCount - 1) }, "$where: '$line' is cut")
+        }
+    }
 
     private fun frames(scene: ImageComposeScene) = repeat(12) { scene.render(it * 16_666_667L).close() }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }

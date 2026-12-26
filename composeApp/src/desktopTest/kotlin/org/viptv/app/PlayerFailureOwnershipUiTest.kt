@@ -11,12 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.junit.runner.RunWith
+import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.connection.DESKTOP_PLAYBACK_UNAVAILABLE
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -31,6 +29,7 @@ import org.viptv.engine.wire.*
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class PlayerFailureOwnershipUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -44,34 +43,35 @@ class PlayerFailureOwnershipUiTest {
     private val source = SourceCandidate("opaque-stream", "addon:1", "Torrentio TB 1080p")
     private val headline = "This source stopped working"
 
-    @Test fun aGlobalErrorDuringPlaybackNeverDrawsTheFailurePage() {
-        for ((name, layout) in layouts) {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val controller = ApplicationController(scope, store)
+    @Test @Each("layouts") fun aGlobalErrorDuringPlaybackNeverDrawsTheFailurePage(layout: Layout) {
+        ControllerClock().use { clock ->
+            val controller = ApplicationController(clock.scope, store, playbackPlatform = layout.platform)
             controller.mutable.value = ApplicationState(screen = Screen.Player, selectedProfile = "profile", sourceTitle = title,
                 sources = listOf(source), playingSource = source, preferences = PreferencesSnapshot(),
                 presentation = PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted),
                 error = "Could not load the next episode.")
-            val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) { ViptvTheme(television = layout.television) {
+            val scene = uiScene(layout.width, layout.height) { ViptvTheme(television = layout.television) {
                 val state by controller.state.collectAsState()
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     PlayerRoute(state, controller, layout.television, layout.phone, browser = false, backChanged = {})
                 }
             } }
             try {
-                repeat(20) { scene.render(it * 16_666_667L).close() }
-                assertFalse(headline in texts(scene), "$name: an unrelated error leaves the player alone; saw ${texts(scene)}")
-                controller.mutable.value = controller.state.value.copy(playbackFailure = PlaybackFailure.Failed)
-                scene.renderUntil(what = "$name failure page") { headline in texts(scene) }
-                assertTrue(texts(scene).any { "Torrentio" in it }, "$name: the page names the playing source; saw ${texts(scene)}")
-            } finally { scene.close(); scope.cancel() }
+                val frame = scene.renderUntil(clock, what = { "the $layout player title" }) { title.title in texts(scene) }
+                assertFalse(headline in texts(scene) || DESKTOP_PLAYBACK_UNAVAILABLE in texts(scene),
+                    "$layout: an unrelated error leaves the player alone; saw ${texts(scene)}")
+                clock.act { controller.updateState { it.copy(playbackFailure = PlaybackFailure.Failed) } }
+                scene.renderUntil(clock, from = frame, what = { "the $layout failure page" }) { headline in texts(scene) }
+                assertTrue(texts(scene).any { "Torrentio" in it }, "$layout: the page names the playing source; saw ${texts(scene)}")
+            } finally { scene.close() }
         }
     }
 
-    private class Layout(val width: Int, val height: Int, val phone: Boolean, val television: Boolean)
-    private val layouts = mapOf(
-        "phone" to Layout(844, 390, phone = true, television = false),
-        "television" to Layout(1920, 1080, phone = false, television = true))
+    enum class Layout(val width: Int, val height: Int, val platform: ClientPlatform, val phone: Boolean, val television: Boolean) {
+        Phone(844, 390, ClientPlatform.AndroidPhone, phone = true, television = false),
+        Television(1920, 1080, ClientPlatform.AndroidTv, phone = false, television = true),
+    }
+    private val layouts = Layout.entries
 
     private fun texts(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.map(::text)
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

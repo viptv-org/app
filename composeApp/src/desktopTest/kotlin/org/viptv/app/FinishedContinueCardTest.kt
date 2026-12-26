@@ -161,7 +161,14 @@ class FinishedContinueCardTest {
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records, progress = unsent)))
             DownloadEngine(files, client, network, clock.scope, clock = { FakeDownloads.NOW }, retryDelays = listOf(10), saveDelayMillis = 10)
         }
-        val controller = ApplicationController(clock.scope, Store(), downloads = engine).also { it.capability = { clock.away { deviceCapability() } } }
+        private val platform = when {
+            surface.desktop -> defaultClientPlatform()
+            surface.television -> ClientPlatform.AndroidTv
+            else -> ClientPlatform.AndroidPhone
+        }
+        val controller = ApplicationController(clock.scope, Store(), downloads = engine, playbackPlatform = platform).also {
+            it.capability = { clock.away { deviceCapability() } }
+        }
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         private var frame = 0L

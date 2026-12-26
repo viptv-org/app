@@ -101,7 +101,8 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
     val inverted = focused || selected
     val foreground = (if (inverted) Palette.background else Palette.text).let { if (download is SourceRowDownload.Blocked) it.copy(alpha = .5f) else it }
     val interaction = remember { MutableInteractionSource() }
-    val reading = focused || (pointer && interaction.pointerHovered())
+    val hovered = interaction.pointerHovered()
+    val reading = focused || (pointer && hovered)
     val look = SourceLabelLook(11.sp, badgeLine = 14.sp, padH = 7.dp, badgePadV = 2.dp, badgeRadius = if (television) 0.dp else 4.dp,
         titleGap = 8.dp, tagGap = 6.dp, tagHeight = RowTagHeight, tagRadius = 4.dp, outline = 1.dp)
     val status = if (inverted) Palette.background else Palette.accent

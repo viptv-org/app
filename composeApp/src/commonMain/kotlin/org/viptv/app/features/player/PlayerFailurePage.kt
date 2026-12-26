@@ -32,24 +32,28 @@ import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
+import org.viptv.app.connection.DESKTOP_PLAYBACK_UNAVAILABLE
 import org.viptv.app.state.FALLBACK_REASON_DEVICE_STALLED
+import org.viptv.app.state.FALLBACK_REASON_INCOMPLETE
 import org.viptv.app.state.FALLBACK_REASON_NOT_READY
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
 internal enum class PlayerFailureLayout { Phone, Desktop, Tv }
 
-enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, DeviceStalled, DownloadFailed }
+enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, DeviceStalled, DownloadFailed, DownloadIncomplete }
 
 internal const val ChooseAnotherSource = "Choose another source"
 
 internal class PlayerFailureAction(val label: String, val icon: ImageVector?, val activate: () -> Unit)
 
-internal fun failureHeadline(live: Boolean = false, failure: PlaybackFailure? = null): String = when {
+internal fun failureHeadline(live: Boolean = false, failure: PlaybackFailure? = null, localFailure: Boolean = false): String = when {
+    localFailure && failure?.usesDedicatedRetry != true -> DESKTOP_PLAYBACK_UNAVAILABLE
     live -> "Can’t play this channel"
     failure == PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
     failure == PlaybackFailure.DeviceStalled -> FALLBACK_REASON_DEVICE_STALLED
     failure == PlaybackFailure.DownloadFailed -> "This download stopped working"
+    failure == PlaybackFailure.DownloadIncomplete -> FALLBACK_REASON_INCOMPLETE
     else -> "This source stopped working"
 }
 
@@ -76,18 +80,30 @@ internal fun failureDescription(failure: PlaybackFailure?, source: String?, posi
     return listOfNotNull(cause, action).joinToString(" ")
 }
 
-internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, retry: (() -> Unit)?, fallbackLabel: String?): PlayerFailureAction? =
-    if (failure in TryAgainFirst) tryAgain?.let(::tryAgainAction) else retry?.let { retryAction(fallbackLabel, it) }
+internal fun incompleteDescription(endMillis: Long, offline: Boolean): String = "The file on this device ends at ${playbackTime(endMillis)}. " +
+    if (offline) "Download it again when you’re connected." else "Download it again, or choose another source."
+
+internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, retry: (() -> Unit)?, fallbackLabel: String?,
+    localFailure: Boolean = false): PlayerFailureAction? = when {
+    failure == PlaybackFailure.DownloadIncomplete -> null
+    failure?.usesDedicatedRetry == true -> tryAgain?.let(::tryAgainAction)
+    localFailure -> retry?.let(::tryAgainAction)
+    else -> retry?.let { retryAction(fallbackLabel, it) }
+}
 
 private val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed)
+
+internal val PlaybackFailure.usesDedicatedRetry: Boolean get() = this in TryAgainFirst
 
 internal fun retryAction(fallbackLabel: String?, activate: () -> Unit) =
     PlayerFailureAction(fallbackLabel?.let { "Try $it" } ?: "Retry", Lucide.RefreshCw, activate)
 
 internal fun tryAgainAction(activate: () -> Unit) = PlayerFailureAction("Try again", Lucide.RefreshCw, activate)
 
-internal fun chooseSourceAction(activate: () -> Unit) =
-    PlayerFailureAction(ChooseAnotherSource, Lucide.SlidersHorizontal, activate)
+internal fun chooseSourceAction(activate: () -> Unit) = chooseSourceAction(localFailure = false, activate = activate)
+
+internal fun chooseSourceAction(localFailure: Boolean, activate: () -> Unit) =
+    PlayerFailureAction(if (localFailure) "Choose source" else ChooseAnotherSource, Lucide.SlidersHorizontal, activate)
 
 internal data class PlayerFailureStyle(
     val layout: PlayerFailureLayout,

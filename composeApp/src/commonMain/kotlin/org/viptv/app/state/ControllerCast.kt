@@ -7,6 +7,7 @@ import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.deviceDisplayName
+import org.viptv.app.connection.isNativeDesktop
 import org.viptv.app.connection.recordProgress
 import org.viptv.app.connection.openPlayback
 import org.viptv.app.features.live.liveClock
@@ -132,6 +133,7 @@ internal fun ApplicationController.castInstead(source: SourceCandidate, position
         backSources()
         return true
     }
+    if (!state.sourcesForCast && !castFollowsPlayback()) return false
     val castSwitching = state.sourcesForCast || (castFrom != null && state.playback === castFrom)
     if (!connected || (state.playback != null && !castSwitching)) return false
     val card = state.sourceTitle ?: return false
@@ -147,6 +149,9 @@ internal fun ApplicationController.castInstead(source: SourceCandidate, position
     updateState { it.copy(screen = it.screen.castReturn(it), playingSource = source, openingSource = null, findingSources = false, pendingAction = null, sourcesForCast = false) }
     return true
 }
+
+internal fun ApplicationController.castFollowsPlayback(): Boolean =
+    !playbackPlatform.isNativeDesktop && cast.state.value.connected && !castBypass
 
 private fun ApplicationController.castTarget(card: Card, source: SourceCandidate): CastTarget {
     val existing = cast.state.value.session?.target?.takeIf { it.channelId != null && it.card.identity.id == card.identity.id }
