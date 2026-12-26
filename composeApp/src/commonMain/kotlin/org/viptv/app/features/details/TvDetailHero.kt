@@ -28,7 +28,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
-import org.viptv.app.components.TvRetryAction
+import org.viptv.app.components.TvRetryLabel
+import org.viptv.app.components.TvRetryPadding
 import org.viptv.app.components.saveActionName
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.TvAction
@@ -169,16 +170,18 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                     )
                 }
             }
-            if (failure != null) TvRetryAction(mutationTarget, scale, Modifier.heightIn(min = 72.dp * scale))
-            else TvAction(
-                modifier = Modifier.heightIn(min = 72.dp * scale).saveActionName(actions.saved),
+            val retry = mutations.canRetry(mutationTarget)
+            // One control through every state, so the remote stays on it.
+            TvAction(
+                modifier = Modifier.heightIn(min = 72.dp * scale).then(if (retry) Modifier else Modifier.saveActionName(actions.saved)),
                 scale = scale,
                 cornerRadius = 36.dp * scale,
                 ring = false,
-                activate = save,
-                contentPadding = PaddingValues(horizontal = 24.dp * scale),
+                activate = { if (retry) mutations.retry(mutationTarget) else save() },
+                contentPadding = PaddingValues(horizontal = TvRetryPadding * scale),
             ) { ink ->
-                if (actions.savePending) MutationSpinner(30.dp, scale = scale, strokeWidth = 3.dp)
+                if (retry) TvRetryLabel(ink, scale)
+                else if (actions.savePending) MutationSpinner(30.dp, scale = scale, strokeWidth = 3.dp)
                 else Icon(if (actions.saved) Lucide.Check else Lucide.Plus, null, Modifier.size(30.dp * scale), ink)
                 Spacer(Modifier.width(12.dp * scale))
                 TvHeroActionLabel(if (actions.savePending) "Saving…" else actions.saveLabel, ink, scale)

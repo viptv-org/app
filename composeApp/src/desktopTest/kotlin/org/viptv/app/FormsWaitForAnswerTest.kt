@@ -92,7 +92,7 @@ class FormsWaitForAnswerTest {
             mutations = mutations.starting(target)
         }
 
-        fun refuse() { mutations = mutations.failed(target, REASON) }
+        fun refuse() { mutations = mutations.refused(target, REASON) }
 
         fun accept() {
             saved()

@@ -18,7 +18,7 @@ internal val ALLOW_NEW_ACCOUNTS_TARGET = MutationTarget(MutationKind.Account, "A
 internal const val allowNewAccountsOnNote = "Anyone who can reach this server can create an account."
 internal const val allowNewAccountsOffNote = "Nobody can create a new account on this server."
 internal const val allowNewAccountsUnread = "Could not load this setting."
-internal const val allowNewAccountsFailed = "Could not change who can create accounts. Try again."
+internal const val allowNewAccountsFailed = "Could not change who can create accounts."
 internal const val allowNewAccountsOwnerOnly = "Only the server owner can do this."
 
 internal fun usernameChangedNotice(username: String) = "Username changed to @$username."
@@ -71,7 +71,7 @@ internal fun ApplicationController.holdsUnsavedRecoveryCode(page: SettingsPage):
 
 internal fun allowNewAccountsFailureMessage(error: Exception): String =
     if (error is RemoteFailure && error.code == ownerRequiredCode) allowNewAccountsOwnerOnly
-    else allowNewAccountsFailed
+    else couldNot(allowNewAccountsFailed, error)
 
 fun ApplicationController.refreshAdminServerSettings() = askOnce("Admin settings") { loadAdminServerSettings(); adminSettingsJob }
 
