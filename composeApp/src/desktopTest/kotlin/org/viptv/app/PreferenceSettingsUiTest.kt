@@ -111,13 +111,16 @@ class PreferenceSettingsUiTest {
             frames(scene); assertFalse(nodes(scene).any { text(it) == "Save preferences" })
             click(scene, "Size Medium"); click(scene, "Large"); frames(scene, 10); assertEquals(1.25, saved.last().subtitle_font_scale)
             click(scene, "Done")
-            click(scene, "Text colour White"); click(scene, "Yellow"); frames(scene, 20); assertEquals("#FFE16B", saved.last().subtitle_text_color)
+            click(scene, "Text colour Custom"); click(scene, "Yellow"); frames(scene, 20); assertEquals("#FFE16B", saved.last().subtitle_text_color)
             click(scene, "Done")
             click(scene, "Show subtitles Always"); frames(scene, 30); click(scene, "Never"); frames(scene, 40)
             assertEquals(false, saved.last().subtitles_enabled)
             click(scene, "Preferred audio cs-CZ"); frames(scene, 50); type(scene, "Language tag", "pt-BR"); frames(scene, 60)
             click(scene, "Use value"); frames(scene, 70); assertEquals("pt-BR", saved.last().preferred_audio_language)
-            click(scene, "Background None"); click(scene, "Custom background"); frames(scene, 80); type(scene, "Background colour", "#40223344"); frames(scene, 90)
+            scene.clickWhenReady(what = "the background setting") { nodes(scene).firstOrNull {
+                text(it).startsWith("Background ") && it.config.contains(SemanticsActions.OnClick)
+            } }
+            click(scene, "Custom background"); frames(scene, 80); type(scene, "Background colour", "#40223344"); frames(scene, 90)
             click(scene, "Use value"); frames(scene, 100); assertEquals("#40223344", saved.last().subtitle_background_color)
             val results = mutableListOf<TextLayoutResult>()
             nodes(scene).single { text(it) == "This is how your subtitles look." }.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
@@ -160,7 +163,7 @@ class PreferenceSettingsUiTest {
             frames(scene); click(scene, "Playback"); frames(scene, 20)
             assertTrue(nodes(scene).any { text(it) == "Sources" }); assertFalse(nodes(scene).any { text(it) == "Size" })
             back(scene); frames(scene, 40); click(scene, "Subtitles & audio"); frames(scene, 60)
-            assertTrue(nodes(scene).any { text(it) == "Size" }); assertFalse(nodes(scene).any { text(it) == "Sources" })
+            assertTrue(nodes(scene).any { text(it).startsWith("Size ") }); assertFalse(nodes(scene).any { text(it) == "Sources" })
         } finally { scene.close() }
     }
 

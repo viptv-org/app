@@ -260,6 +260,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             if (rendering != null && !stopped) surface(rendering, paused || input == null, LocalFitToScreen.current, Modifier.fillMaxSize().guideWindow(stage, window.takeIf { guiding }), {
                 if (input === rendering) { noteSlate(it); state.observe(it); observe(it) }
             }, state.commands)
+            if (input != null && previewFrame != null && episodePicker.awaitingPresentation)
+                AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         if (state.showNext) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .35f),
             .45f to Color.Black.copy(alpha = .55f), 1f to Color.Black.copy(alpha = .82f))))

@@ -192,7 +192,7 @@ class PlayerEpisodePickerUiTest {
 
     @Test fun aFailedSeasonPageKeepsLoadedRowsAndOffersRetryAtTheEnd() {
         var retries = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
             CompositionLocalProvider(LocalEpisodePicker provides EpisodePickerState(metadata = EpisodeMetadataState.Failed,
                 retryMetadata = { retries++ })) {
                 PhoneEpisodePicker(current, listOf(current), {}, {}, WindowInsets(0, 0, 0, 0))

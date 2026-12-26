@@ -16,10 +16,8 @@ import kotlin.time.Duration.Companion.seconds
 
 internal fun ApplicationController.releaseRemotePlayback(keepEpisodeLease: RemotePlaybackLease? = null, carryEpisodeSwitch: Boolean = false,
     retainTimingFor: PlaybackInput? = null): Job? {
-    if (!carryEpisodeSwitch) {
-        abandonEpisodeSwitch()
-        mutable.value.playback?.takeUnless { it === retainTimingFor }?.revokeTiming()
-    }
+    val closingParked = if (carryEpisodeSwitch) null else abandonEpisodeSwitch(keepEpisodeLease)
+    if (!carryEpisodeSwitch) mutable.value.playback?.takeUnless { it === retainTimingFor }?.revokeTiming()
     endDownloadPlayback(mutable.value.playback)
     cancelNextEpisode()
     cancelPlaybackSeason()
@@ -33,10 +31,16 @@ internal fun ApplicationController.releaseRemotePlayback(keepEpisodeLease: Remot
     acknowledgment?.cancel(); frameAcknowledgment = null
     subtitleDiscovery?.cancel(); subtitleDiscovery = null
     playbackRenewal?.cancel(); playbackRenewal = null
-    val lease = remotePlayback ?: return null
+    val lease = remotePlayback
     remotePlayback = null
-    if (lease === keepEpisodeLease) return trackingStop
-    return scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { withTimeoutOrNull(5_000) { try { trackingStop?.join(); acknowledgment?.join(); lease.close() } catch (_: Exception) { } } } }
+    val closingCurrent = lease?.takeUnless { it === keepEpisodeLease }
+    if (closingCurrent == null && trackingStop == null) return closingParked
+    return scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        withContext(NonCancellable) {
+            withTimeoutOrNull(5_000) { try { trackingStop?.join(); acknowledgment?.join(); closingCurrent?.close() } catch (_: Exception) { } }
+            closingParked?.join()
+        }
+    }
 }
 
 internal fun ApplicationController.releasePlaybackSession(): Job? {

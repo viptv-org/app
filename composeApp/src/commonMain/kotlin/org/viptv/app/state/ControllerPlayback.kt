@@ -67,7 +67,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     var source = requested
     fun admissionCurrent(): Boolean = openedEpisode == null || (generation == openedEpisode.generation &&
         mutable.value.selectedProfile == openedEpisode.profile && sameTitle(mutable.value.sourceTitle, openedEpisode.episode) &&
-        mutable.value.screen == Screen.Player)
+        mutable.value.screen == Screen.Player && episodeSwitch.value === openedEpisode.selection)
     if (!admissionCurrent()) return
     progressJob?.join()
     currentCoroutineContext().ensureActive()
@@ -75,7 +75,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val episodeHandoff = openedEpisode != null && !openedEpisode.reuseInput
     val reused = openedEpisode?.takeIf { it.reuseInput }
     val parked = if (episodeHandoff) episodeRollback?.previousLease else reused?.lease
-    val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = episodeHandoff, retainTimingFor = reused?.input)
+    val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null, retainTimingFor = reused?.input)
     this.sourceChoice = choice
     firstFrameSeen = false
     updateState { next ->
@@ -327,6 +327,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
             catch (_: Exception) { }
         } }
     }
+    if (fact is PlayerFact.Progress && !firstFrameSeen && episodeRollback?.replacementId == mutable.value.playback?.id && episodeRollback != null) return
     if (fact is PlayerFact.Progress) {
         val finalBackgroundSample = backgroundPlayback === mutable.value.playback && backgroundPlayback != null && fact != lastProgress
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()

@@ -7,7 +7,7 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
-internal enum class EpisodeSwitchPhase { Finding, Choosing, Opening, Starting, Failed }
+internal enum class EpisodeSwitchPhase { Finding, Choosing, Opening, Starting, Restoring, Failed }
 
 internal data class EpisodeSwitch(
     val current: PlaybackInput,
@@ -20,7 +20,7 @@ internal data class EpisodeSwitch(
 }
 
 internal data class OpenedEpisodePlayback(val input: PlaybackInput, val lease: RemotePlaybackLease?, val download: String?,
-    val profile: String, val episode: Card, val generation: Long, val reuseInput: Boolean = false)
+    val profile: String, val episode: Card, val generation: Long, val selection: EpisodeSwitch, val reuseInput: Boolean = false)
 
 internal data class EpisodeSwitchRollback(
     val previous: ApplicationState,
@@ -83,15 +83,19 @@ internal fun ApplicationController.cancelEpisodeSwitch() {
     if (!rollbackEpisodeSwitch(null, failed = false)) abandonEpisodeSwitch()
 }
 
-internal fun ApplicationController.abandonEpisodeSwitch() {
+internal fun ApplicationController.abandonEpisodeSwitch(keep: RemotePlaybackLease? = null): Job? {
     episodeSwitchJob?.cancel()
     episodeSwitchJob = null
     episodeSwitch.value = null
-    val parked = episodeRollback?.previousLease
+    val parked = listOfNotNull(episodeRollback?.previousLease, restoringEpisodeLease).distinct()
+        .filterNot { it === remotePlayback || it === keep }
     episodeRollback = null
+    restoringEpisodeLease = restoringEpisodeLease.takeIf { it === keep }
     episodeLeaseRenewal?.cancel()
     episodeLeaseRenewal = null
-    if (parked != null && parked !== remotePlayback) scope.launch(start = CoroutineStart.UNDISPATCHED) { closePlaybackQuietly(parked) }
+    return if (parked.isEmpty()) null else scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        for (lease in parked) withTimeoutOrNull(5_000) { closePlaybackQuietly(lease) }
+    }
 }
 
 internal fun ApplicationController.confirmEpisodeSwitch(input: PlaybackInput?) {
@@ -161,7 +165,8 @@ private suspend fun ApplicationController.openPlayerEpisode(operation: EpisodeSw
         cancelLiveRecovery()
         clearBestMatchSession()
         episodeSwitchJob = null
-        episodeSwitch.value = operation.copy(phase = EpisodeSwitchPhase.Starting, ranked = ranked)
+        val starting = operation.copy(phase = EpisodeSwitchPhase.Starting, ranked = ranked)
+        episodeSwitch.value = starting
         val episode = operation.episode
         operation.current.restoreCurrentTrackChoices()
         val rollback = EpisodeSwitchRollback(state, episode, opened.id, previousPosition, remotePlayback)
@@ -174,7 +179,7 @@ private suspend fun ApplicationController.openPlayerEpisode(operation: EpisodeSw
         try {
             openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = state.paused,
                 choice = if (manual) SourceChoice.Manual else SourceChoice.None, localCopy = download,
-                openedEpisode = OpenedEpisodePlayback(opened, staged, download, operation.profile, episode, generation))
+                openedEpisode = OpenedEpisodePlayback(opened, staged, download, operation.profile, episode, generation, starting))
         } catch (error: Exception) {
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
             currentCoroutineContext().ensureActive()
@@ -198,37 +203,52 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
     episodeRollback = null
     episodeLeaseRenewal?.cancel()
     episodeLeaseRenewal = null
-    episodeSwitch.value = null
+    val parked = rollback.previousLease
+    restoringEpisodeLease = parked
+    val restoring = EpisodeSwitch(oldInput, rollback.replacement, profile, EpisodeSwitchPhase.Restoring)
+    episodeSwitch.value = restoring
     startDeadlineJob?.cancel()
     cancelPlaybackStall()
-    updateState { now -> now.copy(sourceTitle = title, detail = previous.detail, playbackFailure = null, openFailure = null,
-        playerSources = false, bestMatch = null, playingSource = source).withSourceList(title, rows = previous.sources,
-        groups = previous.sourceGroups, complete = previous.sourceListComplete()) }
+    updateState { now -> now.copy(sourceTitle = title, detail = previous.detail, playback = null, presentation = null,
+        playbackFailure = null, openFailure = null, playerSources = false, bestMatch = null, playingSource = source)
+        .withSourceList(title, rows = previous.sources, groups = previous.sourceGroups, complete = previous.sourceListComplete()) }
     run {
+        val ownerGeneration = generation
+        fun ownsRestore() = generation == ownerGeneration && episodeSwitch.value === restoring &&
+            mutable.value.screen == Screen.Player && mutable.value.selectedProfile == profile &&
+            mutable.value.playback == null && sameTitle(mutable.value.sourceTitle, title)
+        var reusedLease: RemotePlaybackLease? = null
         try {
-            val parked = rollback.previousLease
+            if (!ownsRestore()) return@run
             val restoreLease = try { parked?.renew(); parked }
-                catch (error: CancellationException) { closePlaybackQuietly(parked); throw error }
-                catch (_: Exception) { closePlaybackQuietly(parked); null }
+                catch (error: CancellationException) { if (error !is TimeoutCancellationException) throw error else null }
+                catch (_: Exception) { null }
+            currentCoroutineContext().ensureActive()
+            if (!ownsRestore()) return@run
             val download = oldInput.downloadId()
             val reuse = if (restoreLease != null || download != null || local != null) {
                 oldInput.returnToEpisodePicker = failed
-                OpenedEpisodePlayback(oldInput, restoreLease, download, profile, title, generation, reuseInput = true)
+                reusedLease = restoreLease
+                OpenedEpisodePlayback(oldInput, restoreLease, download, profile, title, ownerGeneration, restoring, reuseInput = true)
             } else null
-            try {
-                openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
-                    localCopy = download, openedEpisode = reuse)
-            } finally {
-                if (restoreLease != null && remotePlayback !== restoreLease) withContext(NonCancellable) { closePlaybackQuietly(restoreLease) }
-            }
+            openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
+                localCopy = download, openedEpisode = reuse)
+            if (generation != ownerGeneration || mutable.value.selectedProfile != profile || !sameTitle(mutable.value.sourceTitle, title)) return@run
             val restored = mutable.value.playback ?: return@run
+            if (restoringEpisodeLease === reusedLease) restoringEpisodeLease = null
+            episodeSwitch.value = null
             if (failed) {
                 restored.returnToEpisodePicker = true
                 episodeSwitch.value = EpisodeSwitch(restored, rollback.replacement, profile, EpisodeSwitchPhase.Failed)
             }
         } catch (error: Exception) {
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
-            if (!failOpen(source, error)) throw error
+            if (generation == ownerGeneration && sameTitle(mutable.value.sourceTitle, title) && !failOpen(source, error)) throw error
+        } finally {
+            if (parked != null && (restoringEpisodeLease === parked || reusedLease === parked) && remotePlayback !== parked) {
+                if (restoringEpisodeLease === parked) restoringEpisodeLease = null
+                closePlaybackQuietly(parked)
+            }
         }
     }
     return true

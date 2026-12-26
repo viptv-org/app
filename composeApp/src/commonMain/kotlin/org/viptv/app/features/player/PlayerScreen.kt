@@ -696,6 +696,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 }, commands)
             }
         }
+        if (input != null && previewFrame != null && episodePicker.awaitingPresentation)
+            AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (elsewhere != null && !stopped) {
             PictureElsewhereBackdrop()
             if (startup == null && !reconnecting && !showEnded && phonePanel == null && !(elsewhereInHeader && controlsShown))

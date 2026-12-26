@@ -40,12 +40,15 @@ class AudioSubtitlesPanelUiTest {
     private fun click(scene: ImageComposeScene, value: String) {
         scene.clickWhenReady(what = "a clickable '$value'") { clickable(scene, value) }
     }
-    private fun scrollToSettings(scene: ImageComposeScene) {
-        val scroller = nodes(scene).first { it.config.contains(SemanticsActions.ScrollBy) &&
-            (it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f }
-        scroller.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 5_000f)
-        scene.renderUntil { (clickable(scene, "Always")?.boundsInRoot?.height ?: 0f) >= 32f &&
-            (clickable(scene, "High")?.boundsInRoot?.height ?: 0f) >= 32f }
+    private fun reveal(scene: ImageComposeScene, label: String, minimumHeight: Float = 32f): SemanticsNode {
+        val control = assertNotNull(clickable(scene, label), "No $label control")
+        if (control.boundsInRoot.height < minimumHeight) {
+            assertTrue(control.config[SemanticsActions.RequestFocus].action!!.invoke())
+            frame = scene.renderUntil(from = frame, what = "complete '$label' control") {
+                (clickable(scene, label)?.boundsInRoot?.height ?: 0f) >= minimumHeight
+            }
+        }
+        return requireNotNull(clickable(scene, label))
     }
 
     private fun shows(scene: ImageComposeScene, value: String) = nodes(scene).any { texts(it).contains(value) }
@@ -74,7 +77,7 @@ class AudioSubtitlesPanelUiTest {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
                 assertTrue(shows(scene, "Audio & subtitles"))
                 val rows = listOf("Off", "English", "English (SDH)", "Spanish")
-                val heights = rows.map { label -> assertNotNull(clickable(scene, label), "No \"$label\" row at $width").boundsInRoot.run { bottom - top } }
+                val heights = rows.map { label -> reveal(scene, label, 63f).boundsInRoot.height }
                 assertTrue(heights.all { it == heights.first() }, "Rows must share one height at $width: $heights")
                 val link = assertNotNull(clickable(scene, PLAYER_SETTINGS_LINK)).boundsInRoot
                 assertTrue(link.right <= width && link.bottom <= 900, "The panel footer escapes the player at $width: $link")
@@ -92,16 +95,15 @@ class AudioSubtitlesPanelUiTest {
             try {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
                 val off = assertNotNull(clickable(scene, "Off"), "No subtitle rows at $width").boundsInRoot
-                scrollToSettings(scene)
                 val settings = listOf("Always", "Default", "Medium", "Box", "Text colour Yellow", "Shadow", "High")
-                val bounds = settings.associateWith { label -> assertNotNull(clickable(scene, label), "The $label setting is missing at $width").boundsInRoot }
+                val bounds = settings.associateWith { label -> reveal(scene, label).boundsInRoot }
                 bounds.forEach { (label, box) ->
                     assertTrue(box.height >= 32f, "$width: the $label setting is cut to ${box.height}")
                     assertTrue(off.height >= 48, "$width: Off is a full track row before scrolling")
                     assertTrue(box.bottom <= height && box.right <= width, "$width: the $label setting leaves the player: $box")
                 }
                 for (colour in listOf("White", "Yellow", "Blue", "Green")) {
-                    val swatch = assertNotNull(clickable(scene, "Text colour $colour"), "No $colour at $width").boundsInRoot
+                    val swatch = reveal(scene, "Text colour $colour", 43f).boundsInRoot
                     assertEquals(swatch.height, swatch.width, "$width: $colour is round")
                 }
                 val link = assertNotNull(clickable(scene, PLAYER_SETTINGS_LINK), "No footer at $width").boundsInRoot
@@ -204,10 +206,9 @@ class AudioSubtitlesPanelUiTest {
             val scene = scene(width, height, phone = false, audio = audio, subs = subtitles(3, 4, 5))
             try {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
-                scrollToSettings(scene)
-                val unmerged = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
                 for (label in listOf("Small", "Medium", "Large", "None", "Box", "Outline", "Shadow", "Bottom", "Raised", "High")) {
-                    val pill = assertNotNull(clickable(scene, label), "No $label pill at $width").boundsInRoot
+                    val pill = reveal(scene, label).boundsInRoot
+                    val unmerged = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
                     val text = assertNotNull(unmerged.firstOrNull { node ->
                         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true && node.boundsInRoot.width > 0f
                     }, "No $label label at $width")

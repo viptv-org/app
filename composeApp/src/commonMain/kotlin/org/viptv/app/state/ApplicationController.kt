@@ -141,6 +141,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var episodeSwitchJob: Job? = null
     internal var episodeRollback: EpisodeSwitchRollback? = null
     internal var episodeLeaseRenewal: Job? = null
+    internal var restoringEpisodeLease: RemotePlaybackLease? = null
     internal var nextEpisodeKey: NextEpisodeKey? = null
     internal var nextEpisodeGeneration = 0L
     internal var nextEpisodePreparationJob: Job? = null

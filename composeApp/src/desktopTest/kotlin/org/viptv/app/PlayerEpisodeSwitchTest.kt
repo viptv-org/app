@@ -1,5 +1,9 @@
 package org.viptv.app
 
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -137,6 +141,74 @@ class PlayerEpisodeSwitchTest {
             assertNull(controller.episodeSwitch.value)
             assertNull(controller.state.value.presentation)
         } finally { fixture.close(controller) }
+    }
+
+    @Test fun delayedRenewalCannotCommitRejectedRendererFactsToThePreviousEpisode() {
+        val fixture = LocalSetupFixture()
+        val renewing = CompletableDeferred<Unit>()
+        val renewal = CompletableDeferred<Unit>()
+        val remote = RemoteConnection("https://watch.example", fixture.store, fixture.clock.server { request ->
+            if (request.url.encodedPath == "/api/playback/old/heartbeat") { renewing.complete(Unit); renewal.await() }
+            respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }, browserMode = false)
+        val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+        try {
+            fixture.clock.act {
+                controller.connection = remote
+                controller.remotePlayback = RemotePlaybackLease(old, 20, remote)
+                controller.observePlaybackFor(old, PlayerFact.Progress(36_500, 120_000))
+                controller.choosePlayerEpisode(second)
+            }
+            val rejected = assertNotNull(controller.state.value.playback)
+            fixture.clock.act { controller.observePlaybackFor(rejected, PlayerFact.Failed) }
+            assertTrue(renewing.isCompleted)
+            assertEquals("episode-1", controller.state.value.sourceTitle?.identity?.id)
+            assertNull(controller.state.value.playback)
+            fixture.clock.act {
+                controller.observePlaybackFor(rejected, PlayerFact.Presentation(org.viptv.app.player.PresentationProof.DesktopDrawCompleted))
+                controller.observePlaybackFor(rejected, PlayerFact.Progress(750, 120_000))
+                renewal.complete(Unit)
+            }
+            assertSame(old, controller.state.value.playback)
+            assertEquals(36_500L, old.positionMillis)
+            assertNull(controller.state.value.presentation)
+        } finally { fixture.close(controller); remote.close() }
+    }
+
+    @Test fun closingDuringAnUnconfirmedEpisodeWaitsForBothLeaseReleases() {
+        val fixture = LocalSetupFixture()
+        val parkedDelete = CompletableDeferred<Unit>()
+        val currentDelete = CompletableDeferred<Unit>()
+        val requests = EngineRequests<String>()
+        val remote = RemoteConnection("https://watch.example", fixture.store, fixture.clock.server { request ->
+            if (request.method == HttpMethod.Delete) {
+                requests += request.url.encodedPath
+                when (request.url.encodedPath) {
+                    "/api/playback/old" -> parkedDelete.await()
+                    "/api/playback/candidate" -> currentDelete.await()
+                }
+            }
+            respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }, browserMode = false)
+        val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+        val candidate = PlaybackInput("candidate", "https://media.example/candidate.m3u8", profileId = "default")
+        var exited = false
+        try {
+            fixture.clock.act {
+                controller.connection = remote
+                controller.episodeRollback = EpisodeSwitchRollback(controller.state.value, second, candidate.id, 36_500,
+                    RemotePlaybackLease(old, 20, remote))
+                controller.remotePlayback = RemotePlaybackLease(candidate, 20, remote)
+                controller.mutable.value = controller.state.value.copy(playback = candidate, sourceTitle = second)
+                fixture.scope.launch { controller.closeForExit(5_000) { exited = true } }
+            }
+            assertEquals(setOf("/api/playback/old", "/api/playback/candidate"), requests.snapshot().toSet())
+            assertFalse(exited)
+            fixture.clock.act { currentDelete.complete(Unit) }
+            assertFalse(exited)
+            fixture.clock.act { parkedDelete.complete(Unit) }
+            assertTrue(exited)
+        } finally { fixture.close(controller); remote.close() }
     }
 
 }

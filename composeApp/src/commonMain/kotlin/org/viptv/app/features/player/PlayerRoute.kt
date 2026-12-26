@@ -94,7 +94,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         detail?.takeIf { detailMatchesPlayback(it, card) }?.recommendations?.isNotEmpty() == true
     } == true
     val switching = controller.episodeSwitch.collectAsState().value?.takeIf {
-        it.current === current.input || it.phase == EpisodeSwitchPhase.Starting && sameTitle(it.episode, state.sourceTitle)
+        it.current === current.input || it.phase == EpisodeSwitchPhase.Starting && sameTitle(it.episode, state.sourceTitle) ||
+            it.phase == EpisodeSwitchPhase.Restoring && current.input == null
     }
     val openingEpisode = switching?.phase == EpisodeSwitchPhase.Starting
     val previous = controller.episodeRollback?.previous.takeIf { openingEpisode }?.playingTitle()
@@ -113,7 +114,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     CompositionLocalProvider(LocalEpisodePicker provides episodePicker) {
     PlayerScreen(current.input, state.paused, controller::pausePlayback,
         observe, close,
-        playing.card, phone = phone, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
+        playing.card, phone = phone, previewFrame = if (switching?.phase == EpisodeSwitchPhase.Restoring) playing.card?.landscape
+            else previous?.card?.landscape, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
         tvExtras = TvPlaybackExtras(sourceLabel = state.playingSource?.providerLabel(),
             sourceQuality = state.playingSource?.qualityLabel(), episodes = playing.episodes,
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
