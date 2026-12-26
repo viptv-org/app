@@ -49,6 +49,7 @@ internal data class SourceLabelLook(val fontSize: TextUnit, val badgeLine: TextU
     }
 }
 
+@Composable
 internal fun cacheBadge(cache: CacheChip, ink: TvRowInk): SourceBadge {
     val service = cache.service?.let { " · $it" }.orEmpty()
     return when (cache.kind) {
