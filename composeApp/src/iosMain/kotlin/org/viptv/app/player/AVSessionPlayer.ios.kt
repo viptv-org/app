@@ -22,7 +22,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
 
     val captions = AVCaptionLayer()
     private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
-    private val embeddedCaptions = AVEmbeddedCaptions(captions)
+    private val embeddedCaptions = AVEmbeddedCaptions(captions) { input.subtitleSync.requests.value.timing.manualUs ?: 0L }
     private val subtitles = AVProviderSubtitles(player, input, scope, captions, embeddedCaptions::resetTiming, ::report)
     private val center = NSNotificationCenter.defaultCenter
     private var tokens = emptyList<Any>()
@@ -93,7 +93,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         val titleUs = (seconds * 1_000_000).toLong() + input.timelineOffsetMillis * 1000
         if (!subtitles.render(titleUs)) {
             val timing = input.subtitleSync.renderTiming(titleUs)
-            embeddedCaptions.render(seconds - (timing.timing.manualUs ?: 0) / 1_000_000.0)
+            embeddedCaptions.render(seconds)
             input.subtitleSync.rendered(timing, titleUs)
         }
     }

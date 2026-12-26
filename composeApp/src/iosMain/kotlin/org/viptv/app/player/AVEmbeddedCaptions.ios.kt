@@ -105,29 +105,32 @@ internal class AVCaptionLayer {
     }
 }
 
-internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObject(), AVPlayerItemLegibleOutputPushDelegateProtocol {
+internal class AVEmbeddedCaptions(
+    private val captions: AVCaptionLayer,
+    private val delayUs: () -> Long = { 0L },
+) : NSObject(), AVPlayerItemLegibleOutputPushDelegateProtocol {
     private var output: AVPlayerItemLegibleOutput? = null
     private var item: AVPlayerItem? = null
     private var closed = false
     private data class Transition(val at: Double, val cues: List<String>)
     private val transitions = ArrayDeque<Transition>()
     private var shown: Transition? = null
-    private var subtitleTime: Double? = null
-
-    private fun clearTransitions() {
-        transitions.clear()
-        shown = null
-        subtitleTime = null
-    }
+    private var itemSeconds: Double? = null
 
     fun resetTiming() {
-        clearTransitions()
+        transitions.clear()
+        shown = null
+        itemSeconds = null
         captions.flushEmbedded()
     }
 
     fun render(seconds: Double) {
         if (closed || captions.onExternalScreen || !seconds.isFinite()) return
-        subtitleTime = seconds
+        itemSeconds = seconds
+        showAt(seconds - delayUs() / 1_000_000.0)
+    }
+
+    private fun showAt(seconds: Double) {
         val next = transitions.lastOrNull { it.at <= seconds }
         if (next !== shown) {
             shown = next
@@ -146,10 +149,17 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
     fun follow(onExternalScreen: Boolean) {
         if (closed || onExternalScreen == captions.onExternalScreen) return
         val current = item
-        val seconds = itemTime()
+        val seconds = itemTime() ?: itemSeconds ?: 0.0
+        val adjusted = seconds - delayUs() / 1_000_000.0
         disconnect()
-        if (onExternalScreen) captions.leavePhone()
-        else captions.returnToPhone(seconds)
+        itemSeconds = seconds
+        if (onExternalScreen) {
+            while (transitions.lastOrNull()?.let { it.at > maxOf(seconds, adjusted) } == true) transitions.removeLast()
+            captions.leavePhone()
+        } else {
+            showAt(adjusted)
+            captions.returnToPhone(adjusted)
+        }
         current?.let(::connect)
     }
 
@@ -173,12 +183,11 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
         if (currentItem != null && currentOutput != null) currentItem.removeOutput(currentOutput)
         output = null
         item = null
-        clearTransitions()
     }
 
     fun detach() {
         disconnect()
-        captions.flushEmbedded()
+        resetTiming()
     }
 
     fun close() {
@@ -192,10 +201,6 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
         if (closed || output != this.output) return
         val at = CMTimeGetSeconds(forItemTime).takeIf { it.isFinite() } ?: return
         val cues = didOutputAttributedStrings.mapNotNull { (it as? NSAttributedString)?.string }
-        if (captions.onExternalScreen) {
-            captions.deliverEmbedded(cues, at)
-            return
-        }
         val transition = Transition(at, cues)
         if (transitions.lastOrNull()?.at?.let { it > at } == true) {
             val insertion = transitions.indexOfFirst { it.at >= at }
@@ -204,7 +209,7 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
         else transitions.addLast(transition)
         if (transitions.size > 512) transitions.removeFirst()
         // A paused player may never send another clock tick for this delivery.
-        render(subtitleTime ?: itemTime() ?: 0.0)
+        if (captions.onExternalScreen) itemSeconds = at else render(itemSeconds ?: itemTime() ?: 0.0)
     }
 
     override fun outputSequenceWasFlushed(output: AVPlayerItemOutput) {

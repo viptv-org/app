@@ -48,6 +48,27 @@ class AVEmbeddedCaptionsTest {
         captions.close()
     }
 
+    @Test fun manualOffsetAppliesBeforeTheFirstTickAfterAFlushOrScreenReturn() {
+        val layer = AVCaptionLayer()
+        val captions = AVEmbeddedCaptions(layer) { 2_000_000L }
+        val item = item("manual")
+        captions.attach(item)
+        val phone = item.outputs.single() as AVPlayerItemLegibleOutput
+        captions.outputSequenceWasFlushed(phone)
+        captions.deliver(phone, "Delayed")
+        assertEquals("", layer.text)
+        captions.follow(true)
+        val tv = item.outputs.single() as AVPlayerItemLegibleOutput
+        captions.deliver(tv, "During")
+        captions.follow(false)
+        assertEquals("", layer.text)
+        captions.render(1.9)
+        assertEquals("", layer.text)
+        captions.render(2.0)
+        assertEquals("During", layer.text)
+        captions.close()
+    }
+
     @Test fun aScreenChangeKeepsOnlyTheDisplayedCueAndRejectsLateCallbacks() {
         val layer = AVCaptionLayer()
         val captions = AVEmbeddedCaptions(layer)
