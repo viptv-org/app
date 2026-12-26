@@ -23,7 +23,7 @@ import org.viptv.app.state.MutationTarget
 import org.viptv.app.theme.Palette
 import kotlin.math.roundToInt
 
-private const val TvCardFailureWidth = 520f
+private const val TvCardFailureWidth = 600f
 private const val TvCardFailureGap = 10f
 private const val TvCardFailureMargin = 24f
 
@@ -51,13 +51,8 @@ private class TvCardFailurePosition(private val gap: Int, private val margin: In
         val x = anchorBounds.left.coerceIn(margin, maxX)
         val bottomLimit = windowSize.height - margin
         val below = anchorBounds.bottom + gap
-        val above = anchorBounds.top - gap - popupContentSize.height
-        val y = when {
-            below + popupContentSize.height <= bottomLimit -> below
-            above >= margin -> above
-            popupContentSize.height <= windowSize.height - margin * 2 -> (bottomLimit - popupContentSize.height).coerceAtLeast(margin)
-            else -> margin
-        }
+        val y = if (below + popupContentSize.height <= bottomLimit) below
+            else (bottomLimit - popupContentSize.height).coerceAtLeast(margin)
         return IntOffset(x, y)
     }
 }

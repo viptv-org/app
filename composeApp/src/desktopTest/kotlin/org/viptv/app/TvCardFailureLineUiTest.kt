@@ -187,17 +187,13 @@ class TvCardFailureLineUiTest {
         val surface = surface(2f)
         val lastCard = card("last", title)
         var mutations by mutableStateOf(PendingMutations())
-        val scene = ImageComposeScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
-            ViptvTheme(television = true) {
-                Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(mutations)) {
-                        Box(Modifier.fillMaxSize()) {
-                            TvCatalogCard(lastCard, 0.5f, portrait = true, Modifier.align(Alignment.TopEnd), focused = {}, open = {})
-                        }
-                    }
+        val scene = surface.scene(deterministicImages) { surface.Themed {
+            CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(mutations)) {
+                Box(Modifier.fillMaxSize()) {
+                    TvCatalogCard(lastCard, 0.5f, portrait = true, Modifier.align(Alignment.TopEnd), focused = {}, open = {})
                 }
             }
-        }
+        } }
         try {
             scene.renderFrames(0, 10)
             val cardBefore = scene.nodes().first { node -> texts(node).any { it.contains(title) } && node.config.contains(SemanticsActions.RequestFocus) }.boundsInRoot
@@ -214,17 +210,13 @@ class TvCardFailureLineUiTest {
         val surface = surface(2f)
         val cardAtBottom = card("bottom", title)
         var mutations by mutableStateOf(PendingMutations())
-        val scene = ImageComposeScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
-            ViptvTheme(television = true) {
-                Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(mutations)) {
-                        Box(Modifier.fillMaxSize()) {
-                            TvCatalogCard(cardAtBottom, 0.5f, portrait = true, Modifier.align(Alignment.BottomEnd), focused = {}, open = {})
-                        }
-                    }
+        val scene = surface.scene(deterministicImages) { surface.Themed {
+            CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(mutations)) {
+                Box(Modifier.fillMaxSize()) {
+                    TvCatalogCard(cardAtBottom, 0.5f, portrait = true, Modifier.align(Alignment.BottomEnd), focused = {}, open = {})
                 }
             }
-        }
+        } }
         try {
             scene.renderFrames(0, 10)
             mutations = failed(saveTarget(cardAtBottom))
@@ -238,18 +230,14 @@ class TvCardFailureLineUiTest {
         val surface = surface(2f)
         val mediaCard = card("search", title)
         var mutations by mutableStateOf(PendingMutations())
-        val scene = ImageComposeScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
-            ViptvTheme(television = true) {
-                Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(mutations)) {
-                        Box(Modifier.fillMaxSize()) {
-                            MediaCard(mediaCard, width = 106, portrait = true, open = {}, scale = 0.5f, labelScale = 0.85f,
-                                modifier = Modifier.align(Alignment.TopEnd))
-                        }
-                    }
+        val scene = surface.scene(deterministicImages) { surface.Themed {
+            CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(mutations)) {
+                Box(Modifier.fillMaxSize()) {
+                    MediaCard(mediaCard, width = 106, portrait = true, open = {}, scale = 0.5f, labelScale = 0.85f,
+                        modifier = Modifier.align(Alignment.TopEnd))
                 }
             }
-        }
+        } }
         try {
             scene.renderFrames(0, 10)
             val cardNode = scene.nodes().first { node -> texts(node).any { it.contains(title) } }
