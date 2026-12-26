@@ -8,12 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -24,7 +21,6 @@ import com.composables.icons.lucide.RotateCcw
 import org.viptv.app.components.Button
 import org.viptv.app.components.ButtonLabel
 import org.viptv.app.components.PageMessage
-import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
 import org.viptv.app.theme.Palette
@@ -188,24 +184,21 @@ internal fun PlaybackEndPanel(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            val actions: @Composable () -> Unit = {
-                PlaybackEndAction(style, PlaybackEndReplayLabel, Lucide.RotateCcw, primary = true, requester = initial, activate = replay)
-                PlaybackEndAction(style, PlaybackEndDetailsLabel, icon = null, primary = false, requester = null, activate = backToDetails)
-                moreLikeThis?.let { openRelated ->
-                    PlaybackEndAction(style, PlaybackEndMoreLikeThisLabel, icon = null, primary = false, requester = null, activate = openRelated)
-                }
-            }
+            val actions = listOfNotNull(
+                TvActionSpec("replay", PlaybackEndReplayLabel, Lucide.RotateCcw, true, initial, activate = replay),
+                TvActionSpec("details", PlaybackEndDetailsLabel, null, false, activate = backToDetails),
+                moreLikeThis?.let { openRelated -> TvActionSpec("more", PlaybackEndMoreLikeThisLabel, null, false, activate = openRelated) },
+            )
             if (style.layout == PlaybackEndLayout.Tv) {
-                Row(Modifier.padding(top = style.actionTop), horizontalArrangement = Arrangement.spacedBy(style.actionGap)) {
-                    actions()
-                }
+                TvActionRow(actions, style.scale, style.actionTop, style.actionGap, style.actionHeight, style.actionText, style.actionLine,
+                    style.actionIcon, style.actionIconGap, style.actionPadding, style.actionShadow, style.actionLift, style.corner)
             } else {
                 FlowRow(
                     Modifier.padding(top = style.actionTop).wrapContentWidth(),
                     horizontalArrangement = Arrangement.spacedBy(style.actionGap, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(style.actionGap),
                 ) {
-                    actions()
+                    actions.forEach { PlaybackEndAction(style, it) }
                 }
             }
         }
@@ -214,36 +207,16 @@ internal fun PlaybackEndPanel(
 }
 
 @Composable
-private fun PlaybackEndAction(
-    style: PlaybackEndStyle,
-    label: String,
-    icon: ImageVector?,
-    primary: Boolean,
-    requester: FocusRequester?,
-    activate: () -> Unit,
-) {
+private fun PlaybackEndAction(style: PlaybackEndStyle, action: TvActionSpec) {
     val size = Modifier.heightIn(min = style.actionHeight)
     val ink: @Composable (Color) -> Unit = { color ->
-        icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
-        ButtonLabel(label, color, style.actionText, lineHeight = style.actionLine,
-            maxLines = if (style.layout == PlaybackEndLayout.Tv) 1 else Int.MAX_VALUE)
+        action.icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
+        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine, maxLines = Int.MAX_VALUE)
     }
-    if (style.layout == PlaybackEndLayout.Tv) {
-        val modifier = size.then(style.actionShadow?.let { radius ->
-            Modifier.dropShadow(
-                RoundedCornerShape(style.corner),
-                Shadow(radius = radius, color = Color.Black.copy(alpha = .45f), offset = DpOffset(0.dp, style.actionLift)),
-            )
-        } ?: Modifier)
-        val padding = PaddingValues(horizontal = style.actionPadding)
-        if (primary) TvAction(modifier, style.scale, primary = true, requester = requester, activate = activate, contentPadding = padding) { color -> ink(color) }
-        else TvGlassAction(modifier, style.scale, requester = requester, activate = activate, contentPadding = padding, background = Color.White.copy(alpha = .16f)) { color -> ink(color) }
-    } else {
-        val shape = RoundedCornerShape(style.corner)
-        val modifier = size.then(requester?.let { Modifier.focusRequester(it) } ?: Modifier)
-        val padding = PaddingValues(horizontal = style.actionPadding)
-        val colors = if (primary) ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)
-        else ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)
-        Button(activate, modifier, shape = shape, contentPadding = padding, colors = colors) { ink(LocalContentColor.current) }
-    }
+    val shape = RoundedCornerShape(style.corner)
+    val modifier = size.then(action.requester?.let { Modifier.focusRequester(it) } ?: Modifier)
+    val padding = PaddingValues(horizontal = style.actionPadding)
+    val colors = if (action.primary) ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)
+    else ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)
+    Button(action.activate, modifier, shape = shape, contentPadding = padding, colors = colors) { ink(LocalContentColor.current) }
 }
