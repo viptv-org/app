@@ -167,12 +167,12 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                     else -> null
                 }
                 Box(Modifier.weight(1f)) {
-                    TvTrackRow("Subtitle sync", false, scale, subtitleTiming,
-                        enabled = reason == null, secondary = reason ?: timing?.let(::subtitleTimingStatus) ?: "Original timing") { openSync(SyncKind.Subtitle) }
+                    TvTimingEntry("Subtitle sync", reason, timing?.let(::subtitleTimingStatus) ?: "Original timing",
+                        scale, subtitleTiming) { openSync(SyncKind.Subtitle) }
                 }
                 Box(Modifier.weight(1f)) {
-                    TvTrackRow("Audio sync", false, scale, audioSync, enabled = support?.audio == true,
-                        secondary = if (support?.audio == true) audioTiming?.let(::audioTimingStatus) ?: "Manual 0.0 s" else "Audio timing unavailable here") { openSync(SyncKind.Audio) }
+                    TvTimingEntry("Audio sync", "Audio timing unavailable here".takeUnless { support?.audio == true },
+                        audioTiming?.let(::audioTimingStatus) ?: "Manual 0.0 s", scale, audioSync) { openSync(SyncKind.Audio) }
                 }
                 if (openSettings != null) TvAction(Modifier.weight(1.3f).heightIn(min = 72.dp * scale), scale, requester = settings, activate = openSettings,
                     background = Color.Transparent, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 12.dp * scale)) { tint ->
@@ -193,6 +193,18 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
             else -> initial
         }
         if (!target.focusWhenPlaced()) focus.moveFocus(FocusDirection.Enter)
+    }
+}
+
+@Composable
+private fun TvTimingEntry(label: String, unavailable: String?, status: String, scale: Float, focus: FocusRequester,
+    open: () -> Unit) {
+    if (unavailable == null) TvTrackRow(label, false, scale, focus, secondary = status, choose = open)
+    else Column(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale)
+        .padding(start = 64.dp * scale, end = 16.dp * scale, top = 10.dp * scale, bottom = 10.dp * scale),
+        verticalArrangement = Arrangement.Center) {
+        Text(label, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Medium)
+        Text(unavailable, color = Palette.secondary, fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp)
     }
 }
 

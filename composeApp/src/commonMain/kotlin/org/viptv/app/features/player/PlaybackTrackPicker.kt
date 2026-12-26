@@ -228,9 +228,9 @@ private fun SyncPanelEntry(title: String, label: String, enabled: Boolean, modif
     val shape = RoundedCornerShape(8.dp)
     Column(modifier.heightIn(min = 48.dp).onFocusChanged { focused = it.isFocused }.insetFocusOutline(focused, 8.dp, width = 2.dp)
         .clip(shape).then(if (enabled) Modifier.pointerClickable(role = Role.Button, onClick = open, shape = shape)
-            else Modifier.semantics(mergeDescendants = true) { disabled() }).padding(horizontal = 8.dp, vertical = 4.dp),
+            else Modifier).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.Center) {
-        Text(title, color = if (enabled) Palette.text else Palette.tertiary, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = if (enabled) Palette.text else Palette.secondary, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
         Text(label, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
