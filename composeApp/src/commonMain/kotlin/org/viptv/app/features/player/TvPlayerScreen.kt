@@ -66,10 +66,14 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {},
     surface: PlaybackSurface = DevicePlaybackSurface) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
+    var stateInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
     val state = remember(playbackKey, rendering != null) { TvPlayerState(input, initialFacts, scene, title, UpNext(stillWatching)) }
-    SideEffect { state.rendering = rendering }
+    SideEffect {
+        state.rendering = rendering
+        if (input != null && input !== stateInput) { state.restart(); stateInput = input }
+    }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null
     val reconnecting = liveReconnecting && !stopped
@@ -234,7 +238,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                 if (input === rendering) { noteSlate(it); state.observe(it); observe(it) }
             }, state.commands)
         }
-        if (state.showNext) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .35f),
+        if (state.showNext && !stopped) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .35f),
             .45f to Color.Black.copy(alpha = .55f), 1f to Color.Black.copy(alpha = .82f))))
         when {
             stopped ->
@@ -278,9 +282,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                 else if (!state.visible && skip != null) TvSkipPrompt(skip, state.position, scale) { state.skip(skip, previewCommand) }
             }
         }
-        if (!reconnecting && state.hasPresented && (state.buffering || input == null && rendering != null))
+        if (!stopped && !reconnecting && state.hasPresented && (state.buffering || input == null && rendering != null))
             androidx.compose.material3.CircularProgressIndicator(Modifier.align(androidx.compose.ui.Alignment.Center).size(48.dp * scale), color = Palette.text)
-        if (state.showTracks) TvPlaybackTrackPicker(state.tracks, preferences ?: rendering?.preferences ?: ProfilePreferences(), updatePreferences, scale,
+        if (state.showTracks && !stopped) TvPlaybackTrackPicker(state.tracks, preferences ?: rendering?.preferences ?: ProfilePreferences(), updatePreferences, scale,
             { choice ->
                 if (choice is PlayerCommand.SelectTrack) when (choice.kind) {
                     PlaybackTrackKind.Subtitle -> state.chooseSubtitle(choice.id, previewCommand)
@@ -298,11 +302,11 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         val syncing = state.sync
         if (syncing != null && rendering != null && !stopped)
             PlaybackSyncOverlay(syncing, rendering.offsets, { state.sync = null }, scale = scale, tv = true)
-        if (state.showEpisodes) TvPlayerEpisodePicker(extras.episodes, scale, title, { state.showEpisodes = false; playEpisode?.invoke(it) }, { state.showEpisodes = false })
+        if (state.showEpisodes && !stopped) TvPlayerEpisodePicker(extras.episodes, scale, title, { state.showEpisodes = false; playEpisode?.invoke(it) }, { state.showEpisodes = false })
         if (slateNotice && !stopped && !showEnded && !state.showTracks && !state.showNext && !state.showEpisodes)
             TvSlateNotice(slateProvider, scale, configureSource, chooseSources, slateConfigure, slateChoose) { slateFocused = it }
         else if (!showEnded) audioPrompt?.let { TvAudioNotice(it, scale, nextSource, audioRequester) }
-        if (guide != null) Box(Modifier.fillMaxSize().onGloballyPositioned { overlay = it }.drawBehind {
+        if (guide != null && !stopped) Box(Modifier.fillMaxSize().onGloballyPositioned { overlay = it }.drawBehind {
             val bounds = overlay?.let { from -> window?.takeIf { it.isAttached && from.isAttached }?.let { from.localBoundingBoxOf(it, false) } }
             if (bounds == null) drawRect(Palette.background)
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }

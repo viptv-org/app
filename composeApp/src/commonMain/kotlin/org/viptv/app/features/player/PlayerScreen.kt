@@ -896,12 +896,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 if (syncing != null && rendering != null && !stopped)
                     PlaybackSyncOverlay(syncing, rendering.offsets, { sync = null },
                         Modifier.windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
-                if (phonePanel == PhonePlaybackPanel.Episodes) PhoneEpisodePicker(title, episodes, { selected ->
+                if (phonePanel == PhonePlaybackPanel.Episodes && !stopped) PhoneEpisodePicker(title, episodes, { selected ->
                     if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey)) {
                         latestEpisodes.find { cardLookupKey(it) == cardLookupKey(selected) }?.let { episodesOpen = false; latestPlayEpisode?.invoke(it) }
                     }
                 }, ::dismissPanel, controlInsets)
-                upNext.episode?.let { candidate ->
+                if (!stopped) upNext.episode?.let { candidate ->
                     if (upNext.asking) StillWatchingPrompt(show, candidate, ::playUpNext, latestClose, controlInsets)
                     else PhoneNextEpisode(candidate, ::playUpNext, ::dismissPanel, controlInsets, upNext.countdown, reduceMotion)
                 }
