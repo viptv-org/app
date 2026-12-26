@@ -172,13 +172,8 @@ fun App(
     var appHasFocus by remember { mutableStateOf(false) }
     val corner = LocalTvCorner.current
     val focusLost = { !appHasFocus && corner?.focused == null }
-    val aboveHeader = {
-        when {
-            notice?.action != null && !noticeFocus.focused.value -> noticeFocus.requester.requestPlacedFocus()
-            tvBanner -> bannerFocus.requester.requestPlacedFocus()
-            else -> false
-        }
-    }
+    val enterNotice = { notice?.action != null && !noticeFocus.focused.value && noticeFocus.requester.requestPlacedFocus() }
+    val aboveHeader = { enterNotice() || tvBanner && bannerFocus.requester.requestPlacedFocus() }
     val backToPage = {
         if (!tvTabFocus.enterPage()) {
             tvTabFocus.tab.requestPlacedFocus()
@@ -359,7 +354,7 @@ fun App(
                     pictureInPicture = browser && browserPictureInPicture,
                     togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else null)
                 else -> org.viptv.app.components.BelowTvBanner(tvBanner, offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top),
-                    enter = { !tvTabFocus.headerFocused && corner?.enter() == true },
+                    enter = { !tvTabFocus.headerFocused && corner?.enter() == true || enterNotice() },
                     leave = { tvTabFocus.tab.requestPlacedFocus() || corner?.enter() == true || tvTabFocus.enterPage() }) {
                   val prefs = watchOnTvState.value
                   val remoteTvName = watchOnTvState.selected?.name
