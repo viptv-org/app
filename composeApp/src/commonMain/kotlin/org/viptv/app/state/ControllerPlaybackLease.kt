@@ -75,7 +75,7 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     awaitLeaseNeeded()
     job?.join()
     if (remotePlayback !== lease || mutable.value.playback !== input) return
-    val position = if (input.live) null else lastProgress?.positionMillis ?: input.positionMillis
+    val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
     val paused = mutable.value.paused && resumeAfterRenewal !== input
     resumeAfterRenewal = null
     if (!completionSeen) saveProgress(false)

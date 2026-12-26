@@ -31,9 +31,13 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     val offsets = PlaybackOffsets(offsets, subtitleSync)
     internal val stats = stats
     internal var failureDetail: PlaybackErrorDetail? = null
+    internal val place = PlaybackPlace(positionMillis + timelineOffsetMillis)
 
     internal fun reopenAt(titlePositionMillis: Long?, preferences: org.viptv.app.connection.ProfilePreferences) {
-        if (titlePositionMillis != null && !live) positionMillis = mediaSeekPosition(titlePositionMillis)
+        if (titlePositionMillis != null && !live) {
+            positionMillis = mediaSeekPosition(titlePositionMillis)
+            place.sought(titlePositionMillis, chosen = true)
+        }
         this.preferences = preferences
     }
     private val subtitleChoices = kotlinx.coroutines.flow.MutableStateFlow(providerSubtitles)

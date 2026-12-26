@@ -69,6 +69,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
     val state = remember(playbackKey, rendering != null) { TvPlayerState(input, initialFacts, scene, title, UpNext(stillWatching)) }
+    SideEffect { state.rendering = rendering }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null
     val reconnecting = liveReconnecting && !stopped
