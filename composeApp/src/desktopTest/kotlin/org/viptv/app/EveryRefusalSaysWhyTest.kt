@@ -114,7 +114,8 @@ internal class EveryRefusalSaysWhyTest {
         server.unreachable = { false }
         val unanswered = reads(target)
         assertTrue(unanswered.contains("try again", ignoreCase = true), "no answer reads “$unanswered”")
-        if (retries == Retries.OnItsOwn || retries == Retries.TheControl) assertTrue(again() != null, "no Retry after no answer: ${labels()}")
+        fun offered() = if (retries == Retries.TheControl) control("Retry ${write.spot}") else again()
+        if (retries == Retries.OnItsOwn || retries == Retries.TheControl) assertTrue(offered() != null, "no Retry after no answer: ${labels()}")
         else assertNull(again(), "a Retry the remote cannot reach")
         remoteOn(if (retries == Retries.TheControl) "Retry" else write.spot, "after no answer")
         capture("$name-no-answer")
@@ -130,7 +131,7 @@ internal class EveryRefusalSaysWhyTest {
         val refused = reads(target)
         assertTrue(ServerMessages.REQUEST_REFUSED in refused, "a refusal reads “$refused”")
         assertFalse(refused.contains("again", ignoreCase = true), "a refusal asks to try again: “$refused”")
-        assertNull(again(), "Retry stays after a refusal")
+        assertNull(offered(), "Retry stays after a refusal")
         remoteOn(if (retries == Retries.InItsMenu) write.menuSpot else write.spot, "after the refusal")
         capture("$name-refused")
         server.refusing = { false }

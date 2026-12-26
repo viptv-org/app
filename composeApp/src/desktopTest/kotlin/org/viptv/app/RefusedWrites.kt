@@ -64,6 +64,7 @@ private val saysNothing: RetryApp.() -> Boolean = { !says(ServerMessages.REQUEST
 private const val INTEGRATIONS = "/api/profiles/1/integrations"
 private const val FIRST_ADDON = "Quiet Orbit"
 private const val FIRST_CARD = "Harbor Lights 1"
+private const val SECOND_CARD = "Harbor Lights 2"
 
 private val tv = listOf(Surfaces.tv)
 private val pointerAndTouch = settingsLayouts - Surfaces.tv
@@ -155,7 +156,8 @@ private fun RetryApp.hold(opens: String) {
 private fun RetryApp.openTitleMenu(title: String) {
     reach(title)
     when {
-        surface.television -> hold(CANCEL_LABEL)
+        // The menu takes the key's release here, while Android also ends the press on the card behind it.
+        surface.television -> { control(SECOND_CARD)?.let(::focus); reach(title); hold(CANCEL_LABEL) }
         surface.pointer -> {
             val point = checkNotNull(control(title)).boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
@@ -183,8 +185,8 @@ private fun RetryApp.gatewaySwitch(index: Int) {
 
 private fun addonWrite(name: String, by: String, ask: String, spot: String, target: MutationTarget, on: List<TestSurface> = settingsLayouts,
     silentOn: List<TestSurface> = emptyList(), onTv: Retries = Retries.OnItsOwn, after: String = spot, section: String = "Add-ons",
-    shown: String = FIRST_ADDON, gap: RetryApp.() -> Boolean = saysNothing, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
-    RefusedWrite(name, by, ask, spot, target, on, silentOn, addonAnswers(listOf(FIRST_ADDON, "Paper Lantern")), onTv = onTv, after = after, gap = gap,
+    shown: String = FIRST_ADDON, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
+    RefusedWrite(name, by, ask, spot, target, on, silentOn, addonAnswers(listOf(FIRST_ADDON, "Paper Lantern")), onTv = onTv, after = after,
         open = { settings(section, shown); open() }, press = press)
 
 private fun gatewayWrite(name: String, by: String, spot: String, action: String, on: List<TestSurface>, silentOn: List<TestSurface> = emptyList(),
@@ -231,8 +233,8 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Full guide") != null }; tap("Full guide"); until("the guide") { control("Show preview") != null } }) {
         controller.toggleLiveFavorite("channel-0")
     },
-    addonWrite("Installing an add-on", "installAddon", "POST $ADDONS", "Install", MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET),
-        on = gapLayouts - Surfaces.tv, silentOn = gapLayouts - Surfaces.tv, gap = { again() != null }) {
+    addonWrite("Installing an add-on", "installAddon", "POST $ADDONS?", "Install", MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET),
+        on = gapLayouts - Surfaces.tv, silentOn = gapLayouts - Surfaces.tv) {
         if (surface.compact) tap("Add an add-on")
         type("https://addons.example/manifest.json")
         tap("Install")
