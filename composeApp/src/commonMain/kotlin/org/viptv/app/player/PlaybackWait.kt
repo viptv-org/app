@@ -17,9 +17,11 @@ internal enum class PlaybackWaitEnd(val operation: String, val device: Boolean =
     SlowData("stall_slow_data"),
     NoFrames("stall_no_frames", device = true),
     NoMovement("stall_no_movement", device = true),
+    NoAnswer("stall_no_answer", device = true),
 }
 
 internal const val PLAYBACK_FED_MILLIS = 5_000L
+internal const val PLAYER_SILENT_MILLIS = 5_000L
 
 internal fun bufferedWork(ranges: List<BufferedRange>, positionMillis: Long): PlayerFact.Working {
     val end = ranges.firstOrNull { positionMillis in it.startMillis..it.endMillis }?.endMillis ?: positionMillis
@@ -33,17 +35,18 @@ internal class PlaybackWait {
     private val work = Channel<Unit>(Channel.CONFLATED)
 
     var overdue = false
-    var decoding = false
-        private set
-    val fed: Boolean get() = last?.fed == true
+    private var decoding = false
+    private val silent: Boolean get() = last?.silent == true
+    val heldByDevice: Boolean get() = last?.fed == true || silent
     val notice: PlaybackWaitNotice? get() = when {
         !overdue -> null
-        fed -> PlaybackWaitNotice.Device
+        heldByDevice -> PlaybackWaitNotice.Device
         loading -> PlaybackWaitNotice.Loading
         else -> null
     }
     val detail: String? get() = last?.let { now ->
-        listOfNotNull("fed=${now.fed}", now.decoded?.let { "frames=${it - (first?.decoded ?: it)}" }, "loaded=$loading").joinToString(";")
+        listOfNotNull("fed=${now.fed}", now.decoded?.let { "frames=${it - (first?.decoded ?: it)}" }, "loaded=$loading",
+            "silent=${now.silentMillis}".takeIf { silent }).joinToString(";")
     }
 
     fun observe(fact: PlayerFact.Working) {
@@ -54,8 +57,10 @@ internal class PlaybackWait {
         val decoded = fact.decoded != before.decoded
         loading = loading || loaded
         decoding = decoding || decoded
-        if (decoded || loaded && !(before.fed && fact.fed)) work.trySend(Unit)
+        if (decoded || before.silent && !fact.silent || loaded && !(before.fed && fact.fed)) work.trySend(Unit)
     }
+
+    private val PlayerFact.Working.silent get() = silentMillis >= PLAYER_SILENT_MILLIS
 
     suspend fun end(windowMillis: Long, limitMillis: Long = PLAYBACK_WAIT_LIMIT_MILLIS): PlaybackWaitEnd {
         val quiet = withTimeoutOrNull(limitMillis) {
@@ -64,7 +69,8 @@ internal class PlaybackWait {
         } ?: false
         return when {
             last == null -> PlaybackWaitEnd.Unknown
-            !fed -> if (quiet) PlaybackWaitEnd.NoData else PlaybackWaitEnd.SlowData
+            silent -> PlaybackWaitEnd.NoAnswer
+            !heldByDevice -> if (quiet) PlaybackWaitEnd.NoData else PlaybackWaitEnd.SlowData
             decoding || last?.decoded == null -> PlaybackWaitEnd.NoMovement
             else -> PlaybackWaitEnd.NoFrames
         }

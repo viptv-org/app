@@ -169,6 +169,73 @@ class LiveRecoveryTest {
         controller.closePlayer()
     }
 
+    private fun TestScope.tune(controller: ApplicationController, shown: Boolean) {
+        controller.playSource(news); runCurrent()
+        controller.livePlaybackChannel = "news"
+        controller.liveAutoFailover = true
+        if (shown) present(controller)
+    }
+
+    private fun TestScope.showsNothing(controller: ApplicationController, work: PlayerFact.Working) {
+        val input = assertNotNull(controller.state.value.playback)
+        controller.observePlaybackFor(input, PlayerFact.Status("Buffering"))
+        controller.observePlaybackFor(input, work); runCurrent()
+        advanceTimeBy(PLAYBACK_STALL_WINDOW_MILLIS + 1); runCurrent()
+    }
+
+    @Test fun aPlayerThatHangsKeepsTheChannelOnItsSource() {
+        val hangs = listOf<TestScope.(ApplicationController) -> Unit>(
+            { it.observePlaybackFor(assertNotNull(it.state.value.playback), PlayerFact.Stuck); runCurrent() },
+            { showsNothing(it, PlayerFact.Working(0, 0, fed = false, silentMillis = 6_000)) },
+        )
+        for (shown in listOf(true, false)) for ((way, hang) in hangs.withIndex()) runTest {
+            val case = "shown=$shown way=$way"
+            val server = Server()
+            val controller = controller(server)
+            tune(controller, shown)
+            controller.liveGatewayFallback += news.id
+            for (wait in liveRecoveryDelaysMillis) {
+                hang(controller)
+                assertTrue(controller.state.value.liveReconnecting, case)
+                advanceTimeBy(wait + 1); runCurrent()
+                assertEquals(news.id, controller.state.value.playingSource?.id, case)
+            }
+            hang(controller)
+            assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, case)
+            advanceTimeBy(60_000); runCurrent()
+            assertEquals(news.id, controller.state.value.playingSource?.id, case)
+            assertEquals(1 + liveRecoveryDelaysMillis.size, server.opens, case)
+            controller.closePlayer()
+        }
+    }
+
+    @Test fun enoughMediaWithoutAPictureReconnectsOnceThenMovesToABackup() {
+        for (shown in listOf(true, false)) runTest {
+            val server = Server()
+            val controller = controller(server)
+            val noPicture = PlayerFact.Working(9_000_000, 0, fed = true)
+            tune(controller, shown)
+            showsNothing(controller, noPicture)
+            if (shown) {
+                advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
+                assertEquals(2, server.opens)
+                showsNothing(controller, noPicture)
+            }
+            assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown")
+            assertEquals(setOf(news.id), controller.liveGatewayFallback, "shown=$shown")
+            val opens = if (shown) 3 else 2
+            assertEquals(opens, server.opens, "shown=$shown")
+            showsNothing(controller, noPicture)
+            assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
+            assertEquals(opens + 1, server.opens, "shown=$shown")
+            repeat(20) { if (controller.state.value.playbackFailure == null) { showsNothing(controller, noPicture); advanceTimeBy(liveRecoveryDelaysMillis.last() + 1); runCurrent() } }
+            assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "shown=$shown")
+            assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
+            assertEquals(opens + 2 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
+            controller.closePlayer()
+        }
+    }
+
     @Test fun aFailedReopenKeepsRecovering() = runTest {
         val server = Server()
         val controller = controller(server)
