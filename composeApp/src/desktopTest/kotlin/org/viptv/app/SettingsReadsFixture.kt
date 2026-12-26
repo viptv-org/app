@@ -86,6 +86,7 @@ internal class SettingsReadsServer {
     var addonCapabilities = emptyList<String>()
     private var installed = 0
     var sources = listOf("VIPTV Sources")
+    val answers = mutableMapOf<String, String>()
 
     fun count(path: String) = asked.snapshot().count { it == "GET $path" }
 
@@ -104,7 +105,7 @@ internal class SettingsReadsServer {
         if (action && unreachableActions) throw IOException("unreachable")
         if (action && refuseActions) return@with json("""{"error":"The server refused this change."}""", HttpStatusCode.Forbidden)
         if (down || path in failing) json("""{"error":"The server did not answer."}""", HttpStatusCode.BadGateway)
-        else when (path) {
+        else answers[path]?.let { json(it) } ?: when (path) {
             ACCOUNT -> json("""{"account":{"id":"1","username":"sam","name":"Sam","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_integrations":true,"manage_own_account":true}}""")
             GATEWAYS -> json(gateways.withIndex().joinToString(",", """{"items":[""", """],"secret_storage_configured":true}""") { (index, name) ->
                 """{"id":"g$index","name":"$name","endpoint":"https://gateway.example/","namespace":"home","priority":${100 + index},"enabled":true,"revision":1,"can_manage":true}""" })

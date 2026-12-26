@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.LocalTvColumnFocus
+import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.claim
@@ -46,6 +47,7 @@ import org.viptv.app.components.readsInFull
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.TvUnreadPart
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.LocalPendingMutation
@@ -88,7 +90,8 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     val failedEmpty = error != null && addons.isEmpty()
     var onAdd by remember { mutableStateOf(false) }
     val searchChip = remember { FocusRequester() }
-    val standIn = rememberTvStandIn(retryState(error != null, loading), failure = initial) {
+    val unreadFocus = remember { FocusRequester() }
+    val land: suspend () -> Unit = {
         val target = when {
             targetRow >= 0 -> targetFocus
             shown.isNotEmpty() || (addons.isEmpty() && manage) -> initial
@@ -97,6 +100,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         }
         if (!target.claim()) sidebar.claim()
     }
+    val standIn = rememberTvStandIn(retryState(error != null, loading), failure = initial, land = land)
     TvFocusAfterAnswer(listOf(loading, error != null), waiting = loading, first = initial, section = sidebar,
         replaced = onAdd && targetRow < 0, opensPage = targetRow < 0) { listState.scrollToItem(0) }
     val movedRow = shown.indexOfFirst { it.id == moved }
@@ -130,6 +134,8 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                 Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
+        TvUnreadPart(LocalUnreadAccess.current.addons, scale, Modifier.width(760.dp * scale),
+            requester = if (addons.isEmpty() && !manage && !loading && !failedEmpty) initial else unreadFocus, left = sidebar, land = land)
         if (addons.isNotEmpty()) TvAddonFilterChips(Modifier.width(760.dp * scale), addons.size, query, provides, counts, searchChip, sidebar,
             searching, scale, startSearch = { searching = true }, select = { provides = it }, clear = clear)
         if (loading) ChipSkeleton(listOf(138.dp, 104.dp, 172.dp, 158.dp).map { it * scale }, 56.dp * scale, 28.dp * scale,
@@ -215,7 +221,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                 }
                 Text(if (placeholderQr) "Scan to add one from your phone" else "Add-on pairing is not available yet.",
                     fontSize = (24 * scale).sp, lineHeight = (35 * scale).sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text(if (placeholderQr) "or go to\nhttps://your-server.example/addons" else "Use Add an add-on to enter its address on this TV.",
+                if (placeholderQr || manage) Text(if (placeholderQr) "or go to\nhttps://your-server.example/addons" else "Use Add an add-on to enter its address on this TV.",
                     fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp, color = Palette.secondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }

@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.viptv.app.components.ServerMessages
+import org.viptv.app.components.rememberUnreadAccess
 import org.viptv.app.state.*
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Availability
@@ -20,9 +21,11 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
     var clock by remember { mutableStateOf(liveClock()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); clock = liveClock() } }
     var organizeOpen by remember { mutableStateOf(false) }
-    val canManageLiveOrganize = !state.localMode &&
-        state.livePage?.connections.orEmpty().isNotEmpty() &&
-        (state.accountAccess?.managesSources ?: state.managesOwnIntegrations)
+    val managesSources = state.accountAccess?.managesSources ?: state.managesOwnIntegrations
+    val unread = rememberUnreadAccess(state, controller).sources
+    LaunchedEffect(unread?.asked) { if (unread?.asked == false) controller.askForAccountAccess() }
+    val organizable = !state.localMode && state.livePage?.connections.orEmpty().isNotEmpty()
+    val canManageLiveOrganize = organizable && managesSources
     LaunchedEffect(canManageLiveOrganize) {
         if (!canManageLiveOrganize) organizeOpen = false
     }
@@ -38,7 +41,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
                 onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
                 onStartHealthCheck = { controller.startLiveHealthCheck() },
-                onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
+                onRefreshHealthCheck = controller::askForLiveHealth,
                 onRunEpgHeal = controller::runLiveEpgHeal,
                 onCancelHealthCheck = controller::cancelLiveHealthCheck,
             )
@@ -56,7 +59,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 onCreateCustomCategory = { name, saved -> controller.createLiveCustomCategory(name, onSaved = saved) },
                 onDeleteCustomCategory = controller::deleteLiveCustomCategory,
                 onStartHealthCheck = { controller.startLiveHealthCheck() },
-                onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
+                onRefreshHealthCheck = controller::askForLiveHealth,
                 onRunEpgHeal = controller::runLiveEpgHeal,
                 onPinEpg = controller::pinLiveEpg,
                 onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },
@@ -82,7 +85,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
             setUp = { controller.openLiveSetup(LiveSourceIntegrationsSection) },
             addons = { controller.openLiveSetup(LiveAddonsSection) },
             requestAccess = controller::loadLiveAccountAccess,
-            focusTaken = controller::consumeLiveSetupFocus)
+            focusTaken = controller::consumeLiveSetupFocus, unread = unread)
         return
     }
     if (spread == LiveSpread.NoChannels || spread == LiveSpread.Failed) LaunchedEffect(Unit) { controller.loadLiveAccountAccess() }
@@ -101,7 +104,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 guide?.availability == Availability.TEMPORARILYUNAVAILABLE -> controller::retryLiveGuide
                 else -> null
             }
-            val mayManageSources = state.localMode || state.accountAccess?.managesSources == true
+            val mayManageSources = state.localMode || managesSources
             val openOrganize: (() -> Unit)? = if (player == null && canManageLiveOrganize) ({
                 organizeOpen = true
                 controller.loadLiveOrganize()
@@ -126,6 +129,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 noChannelsReason = emptyReason,
                 noChannelsRetry = retry, sourceIntegrations = if (mayManageSources) ({ controller.openLiveSetup(LiveSourceIntegrationsSection) }) else null,
                 statusNotice = notice, noticeRetry = retry, pageError = state.livePageError,
+                unreadAccess = unread?.takeIf { it.asked && (empty || organizable && player == null) },
                 search = search, searchChanged = controller::searchLive, recent = state.selectedProfile?.let(controller.sourceMemory::recentChannels).orEmpty(),
                 recentChannels = recentChannels, recentWanted = controller::loadLiveRecent,
                 guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) },

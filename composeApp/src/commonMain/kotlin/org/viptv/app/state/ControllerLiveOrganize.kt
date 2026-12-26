@@ -14,13 +14,16 @@ data class LiveOrganizeState(
     val presets: List<LiveLineupPreset> = emptyList(),
     val customCategories: List<LiveCustomCategory> = emptyList(),
     val preview: LiveLineupPreview? = null,
-    val healthStatus: LiveHealthStatus = LiveHealthStatus(),
+    val healthStatus: LiveHealthStatus? = null,
+    val healthRead: PartRead = PartRead.Reading,
     val epgHealResult: LiveEpgHealResult? = null,
     val loaded: Boolean = false,
     val busy: Boolean = false,
     val notice: String? = null,
     val error: String? = null,
-)
+) {
+    internal val unreadHealth: PartRead? get() = healthRead.takeIf { healthStatus == null }
+}
 
 private fun ApplicationController.liveOrganizeRemote(): RemoteConnection =
     connection ?: throw LocalFailure("Live TV organizer needs a server account.")
@@ -95,32 +98,29 @@ private suspend fun ApplicationController.refreshLiveAfterOrganize(clearConnecti
     }
 }
 
-fun ApplicationController.loadLiveOrganize() = runLiveOrganize { remote ->
-    val settingsBeforeLoad = mutable.value.liveOrganize.settings
-    val (settings, categories, lineups, health) = coroutineScope {
-        val settingsJob = async { remote.liveViewSettings() }
-        val categoriesJob = async { remote.liveCategoryRules() }
-        val lineupsJob = async { remote.liveLineups() }
-        val healthJob = async {
-            try { remote.liveHealthStatus() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { LiveHealthStatus() }
+fun ApplicationController.loadLiveOrganize() {
+    askForLiveHealth()
+    runLiveOrganize { remote ->
+        val settingsBeforeLoad = mutable.value.liveOrganize.settings
+        val (settings, categories, lineups) = coroutineScope {
+            val settingsJob = async { remote.liveViewSettings() }
+            val categoriesJob = async { remote.liveCategoryRules() }
+            val lineupsJob = async { remote.liveLineups() }
+            LiveOrganizeSnapshot(settingsJob.await(), categoriesJob.await(), lineupsJob.await())
         }
-        LiveOrganizeSnapshot(settingsJob.await(), categoriesJob.await(), lineupsJob.await(), healthJob.await())
-    }
-    if (connection === remote) {
-        updateState { next ->
-            next.copy(
-                liveOrganize = next.liveOrganize.copy(
-                    settings = if (next.liveOrganize.settings === settingsBeforeLoad) settings else next.liveOrganize.settings,
-                    categories = categories,
-                    presets = lineups.presets,
-                    customCategories = lineups.customCategories,
-                    healthStatus = health,
-                    loaded = true,
-                    error = null,
-                ),
-            )
+        if (connection === remote) {
+            updateState { next ->
+                next.copy(
+                    liveOrganize = next.liveOrganize.copy(
+                        settings = if (next.liveOrganize.settings === settingsBeforeLoad) settings else next.liveOrganize.settings,
+                        categories = categories,
+                        presets = lineups.presets,
+                        customCategories = lineups.customCategories,
+                        loaded = true,
+                        error = null,
+                    ),
+                )
+            }
         }
     }
 }
@@ -129,7 +129,6 @@ private data class LiveOrganizeSnapshot(
     val settings: LiveViewSettings,
     val categories: List<LiveCategoryRuleItem>,
     val lineups: LiveLineupsCatalog,
-    val health: LiveHealthStatus,
 )
 
 fun ApplicationController.updateLiveViewSettings(settings: LiveViewSettings) {
@@ -393,47 +392,26 @@ fun ApplicationController.cancelLiveHealthCheck() = runLiveOrganize { remote ->
     }
 }
 
-fun ApplicationController.refreshLiveHealthCheck(silent: Boolean = false) {
-    if (!silent) {
-        runLiveOrganize(clearNotice = false) { remote ->
-            val status = remote.liveHealthStatus()
-            if (connection === remote) {
-                val wasRunning = mutable.value.liveOrganize.healthStatus.running
-                updateState { next ->
-                    next.copy(
-                        liveOrganize = next.liveOrganize.copy(
-                            healthStatus = status,
-                            notice = if (wasRunning && status.completed) "Stream health check complete." else next.liveOrganize.notice,
-                            error = null,
-                        ),
-                    )
-                }
-                if (wasRunning && status.completed) refreshLiveAfterOrganize()
-            }
-        }
-        return
-    }
-    val remote = connection ?: return
+fun ApplicationController.askForLiveHealth() = askOnce("Live health") {
+    val remote = connection ?: return@askOnce null
+    val profile = mutable.value.selectedProfile
+    val known = mutable.value.liveOrganize.healthStatus
+    updateState { it.copy(liveOrganize = it.liveOrganize.copy(healthRead = it.liveOrganize.healthRead.askedAgain())) }
     scope.launch {
-        try {
-            val status = remote.liveHealthStatus()
-            if (connection === remote) {
-                val wasRunning = mutable.value.liveOrganize.healthStatus.running
-                updateState { next ->
-                    next.copy(
-                        liveOrganize = next.liveOrganize.copy(
-                            healthStatus = status,
-                            notice = if (wasRunning && status.completed) "Stream health check complete." else next.liveOrganize.notice,
-                        ),
-                    )
-                }
-                if (wasRunning && status.completed) refreshLiveAfterOrganize()
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Silent background poll failures should not disrupt the current page.
+        val read = try { readOr(null) { remote.liveHealthStatus() } }
+            catch (_: RemoteFailure) { return@launch expireSession(remote, null) }
+        if (connection !== remote || mutable.value.selectedProfile != profile || mutable.value.liveOrganize.healthStatus !== known) return@launch
+        val finished = known?.running == true && read?.completed == true
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    healthStatus = read ?: known,
+                    healthRead = partRead(read),
+                    notice = if (finished) "Stream health check complete." else next.liveOrganize.notice,
+                ),
+            )
         }
+        if (finished) refreshLiveAfterOrganize()
     }
 }
 

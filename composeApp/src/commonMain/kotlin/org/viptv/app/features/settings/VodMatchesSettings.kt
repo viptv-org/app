@@ -13,11 +13,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.UnreadPartLine
 import org.viptv.app.components.pageRow
 import org.viptv.app.state.VodMatchRow
 import org.viptv.app.state.VodMatchesSearchLimit
@@ -45,6 +47,7 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                 if (!compact) SettingsPaneTitle("VOD matches")
                 Text("Provider titles without a metadata match. Set the metadata ID a title should resolve to.",
                     color = Palette.secondary)
+                LocalUnreadAccess.current.sources?.let { UnreadPartLine(it) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchableSelect("Provider", providers, listOfNotNull(state.providerId?.toString()),
                         { ids -> providerChanged(ids.firstOrNull()?.toLongOrNull()) }, anyLabel = "All providers",

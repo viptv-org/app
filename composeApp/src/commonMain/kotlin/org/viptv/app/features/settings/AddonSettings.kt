@@ -27,10 +27,12 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.LocalPointerHover
+import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.UnreadPartLine
 import org.viptv.app.components.SkeletonCard
 import org.viptv.app.connection.AddonInstallConsent
 import org.viptv.app.connection.AddonInstallPreview
@@ -295,7 +297,9 @@ internal fun AddonSettings(
                         previewError = previewError,
                     )
                     if (busy && !waiting) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
-                    settingsGateMessage(managementAvailable, addonManagementUnavailable, error)?.let { (text, failure) ->
+                    val unread = LocalUnreadAccess.current.addons
+                    unread?.let { UnreadPartLine(it) }
+                    settingsGateMessage(managementAvailable, addonManagementUnavailable.takeIf { unread == null }, error)?.let { (text, failure) ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(text, Modifier.weight(1f, fill = false), color = if (failure) Palette.danger else Palette.secondary)
                             if (failure) TextButton(retryInventory, enabled = !busy) { Text("Retry") }
