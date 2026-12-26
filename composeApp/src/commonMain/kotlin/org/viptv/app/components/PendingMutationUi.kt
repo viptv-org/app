@@ -18,8 +18,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -37,6 +40,7 @@ import org.viptv.app.theme.Palette
 internal class PendingMutationUi(val pending: PendingMutations = PendingMutations(), val retry: (MutationTarget) -> Unit = {}) {
     fun isPending(target: MutationTarget) = pending.isPending(target)
     fun failure(target: MutationTarget) = pending.failure(target)
+    fun canRetry(target: MutationTarget) = pending.canRetry(target)
 }
 
 internal val LocalPendingMutation = compositionLocalOf { PendingMutationUi() }
@@ -84,7 +88,8 @@ internal fun MutationSpinner(size: Dp, color: Color = Palette.text, strokeWidth:
 private fun InlineMutationError(message: String, retry: (() -> Unit)?, modifier: Modifier = Modifier, scale: Float = 1f) {
     val icon: @Composable () -> Unit = { Icon(Lucide.CircleAlert, null, Modifier.size(16.dp * scale), tint = Palette.danger) }
     val line: @Composable (Modifier) -> Unit = { text ->
-        Text(message, text, color = Palette.danger, fontSize = (13 * scale).sp, lineHeight = (18 * scale).sp)
+        Text(message, text.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger,
+            fontSize = (13 * scale).sp, lineHeight = (18 * scale).sp)
     }
     val again: @Composable () -> Unit = {
         if (retry != null) TextButton(onClick = retry, contentPadding = PaddingValues(horizontal = 8.dp * scale),
@@ -107,25 +112,49 @@ private fun InlineMutationError(message: String, retry: (() -> Unit)?, modifier:
 
 /**
  * The failure line a surface draws beside the control it acted on, and nothing while its write is well.
- * A TV card leaves [retry] to its title menu: a button nested in a grid cell never takes the D-pad.
+ * Retry is only offered where the same write can still go through. A TV card leaves [retry] to its title menu:
+ * a button nested in a grid cell never takes the D-pad. On TV [control] takes the remote back before Retry goes.
  */
 @Composable
-internal fun MutationFailure(target: MutationTarget, modifier: Modifier = Modifier, scale: Float = 1f, retry: Boolean = true) {
+internal fun MutationFailure(target: MutationTarget, modifier: Modifier = Modifier, scale: Float = 1f, retry: Boolean = true,
+    control: FocusRequester? = null) {
     val mutations = LocalPendingMutation.current
     mutations.failure(target)?.let { message ->
-        InlineMutationError(message, retry = if (retry) ({ mutations.retry(target) }) else null, modifier = modifier, scale = scale)
+        InlineMutationError(message, retry = if (retry && mutations.canRetry(target)) ({ control?.requestFocus(); mutations.retry(target) }) else null,
+            modifier = modifier, scale = scale)
     }
 }
 
-/** A failed TV save turns its control into Retry, so the remote can run the same write again. */
+/** Scrolls a control and why its write failed into view when the answer comes: the press can be on the last row of the screen. */
+@Composable
+internal fun Modifier.revealedOnFailure(target: MutationTarget): Modifier {
+    val failure = LocalPendingMutation.current.failure(target)
+    val view = remember { BringIntoViewRequester() }
+    var seen by remember(target) { mutableStateOf(failure) }
+    LaunchedEffect(target, failure) {
+        val arrived = failure != null && failure != seen
+        seen = failure
+        if (arrived) { withFrameNanos { }; view.bringIntoView() }
+    }
+    return bringIntoViewRequester(view)
+}
+
+/** Runs a failed TV write again, and is not there when that cannot help. */
 @Composable
 internal fun TvRetryAction(target: MutationTarget, scale: Float, modifier: Modifier = Modifier, ring: Boolean = false,
-    onRetry: (() -> Unit)? = null) {
+    left: FocusRequester? = null, onRetry: (() -> Unit)? = null) {
     val mutations = LocalPendingMutation.current
-    TvAction(modifier, scale, ring = ring, activate = { if (onRetry != null) onRetry() else mutations.retry(target) },
-        contentPadding = PaddingValues(horizontal = 24.dp * scale), arrangement = Arrangement.Start) { tint ->
-        Icon(Lucide.RotateCcw, null, Modifier.size(28.dp * scale), tint)
-        Spacer(Modifier.width(10.dp * scale))
-        Text("Retry", color = tint, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
-    }
+    if (!mutations.canRetry(target)) return
+    TvAction(modifier, scale, ring = ring, left = left, activate = { if (onRetry != null) onRetry() else mutations.retry(target) },
+        contentPadding = PaddingValues(horizontal = TvRetryPadding * scale), arrangement = Arrangement.Start) { tint -> TvRetryLabel(tint, scale) }
+}
+
+internal val TvRetryPadding = 24.dp
+
+/** What a TV control shows while a press on it runs its failed write again. */
+@Composable
+internal fun TvRetryLabel(tint: Color, scale: Float) {
+    Icon(Lucide.RotateCcw, null, Modifier.size(28.dp * scale), tint)
+    Spacer(Modifier.width(10.dp * scale))
+    Text("Retry", color = tint, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
 }

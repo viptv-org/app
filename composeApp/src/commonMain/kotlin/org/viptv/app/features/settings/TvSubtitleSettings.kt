@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.state.preferenceTarget
 
@@ -16,10 +15,9 @@ internal fun tvSubtitleRows(style: ProfilePreferences): List<String> =
 @Composable
 internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, initial: FocusRequester, sidebar: FocusRequester,
     change: (TvSettingsPreferences, String) -> Unit, choose: (String, List<String>, String?, (String) -> Unit) -> Unit) {
-    val mutations = LocalPendingMutation.current
     @Composable fun Row(row: String, value: String, choices: List<String>, requester: FocusRequester? = null,
         current: String? = value, apply: (TvSettingsPreferences, String) -> TvSettingsPreferences) =
-        TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = value, requester = requester, left = sidebar) {
+        TvSettingsWriteRow(preferenceTarget(row), row, scale = scale, value = value, requester = requester, left = sidebar) {
             choose(row, choices, current) { change(apply(prefs, it), row) }
         }
     Column(verticalArrangement = Arrangement.spacedBy(40.dp * scale)) {

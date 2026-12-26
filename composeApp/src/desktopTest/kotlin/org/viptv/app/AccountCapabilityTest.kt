@@ -16,6 +16,7 @@ import org.viptv.app.state.*
 import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
 import kotlin.test.*
+import org.viptv.app.components.ServerMessages
 
 @OptIn(ExperimentalComposeUiApi::class)
 class AccountCapabilityTest {
@@ -287,8 +288,8 @@ class AccountCapabilityTest {
             ui.render()
             ui.waitFor { ui.shows("Devices & sessions") }
             ui.click("Devices & sessions")
-            ui.waitFor { ui.shows("This request could not be completed. Try again.") }
-            assertEquals(1, ui.texts().count { it.contains("This request could not be completed. Try again.") }, ui.texts().toString())
+            ui.waitFor { ui.shows(ServerMessages.REQUEST_REFUSED) }
+            assertEquals(1, ui.texts().count { it.contains(ServerMessages.REQUEST_REFUSED) }, ui.texts().toString())
             assertFalse(ui.texts().any { it.contains("signed-in phone") })
             assertFalse(ui.shows("Retry"), "A refusal can never succeed")
         }

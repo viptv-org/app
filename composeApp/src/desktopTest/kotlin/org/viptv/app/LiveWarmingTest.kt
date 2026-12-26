@@ -12,6 +12,7 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
+import org.viptv.app.components.ServerMessages
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveWarmingTest {
@@ -228,7 +229,7 @@ class LiveWarmingTest {
             advanceUntilIdle()
             assertEquals(listOf("/api/profiles/1/live/one/sources"), f.paths.toList(), "forbidden is not retried")
             val state = f.controller.state.value
-            assertEquals("This request could not be completed. Try again.", state.error)
+            assertEquals(ServerMessages.REQUEST_REFUSED, state.error)
             assertEquals(listOf("one", "two"), state.livePage?.channels?.map { it.id })
             assertFalse(state.findingSources)
         } finally { f.close() }

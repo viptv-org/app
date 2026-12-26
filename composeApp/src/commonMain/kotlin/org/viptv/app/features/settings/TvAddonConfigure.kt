@@ -24,7 +24,6 @@ import org.viptv.app.connection.AddonTrackingState
 import org.viptv.app.connection.AddonTrackingStatus
 import org.viptv.app.state.ADDON_CONFIGURE_FAILURE
 import org.viptv.app.state.ADDON_ORDER_TARGET
-import org.viptv.app.state.ADDON_TRACKING_FAILURE
 import org.viptv.app.state.AddonConfigureRequest
 import org.viptv.app.state.addonTrackingTarget
 import org.viptv.app.theme.Palette
@@ -72,7 +71,7 @@ internal fun TvAddonManageDialog(
         ?.takeIf { profileChanges && setTrackingConsent != null }
         ?.let { tvTrackingActionLabel(it, trackingPending) }
     val hasTrackingAction = trackingActionLabel != null
-    val hasRetryAction = activeTracking != null && trackingFailure != null && profileChanges &&
+    val hasRetryAction = activeTracking != null && mutations.canRetry(trackingTarget) && profileChanges &&
         (retryTrackingConsent != null || setTrackingConsent != null)
     val showToggle = profileChanges
     val showConfigure = manageable && configurable
@@ -80,12 +79,14 @@ internal fun TvAddonManageDialog(
 
     val stopCount = (if (showToggle) 1 else 0) +
         (if (hasTrackingAction) 1 else 0) +
-        (if (hasRetryAction) 1 else 0) +
         (if (reorderable) 2 else 0) +
         (if (showConfigure) 1 else 0) +
         (if (showRemove) 1 else 0) +
         1
-    val stops = rememberTvDialogStops(stopCount)
+    // Kept apart from the counted stops: they are new objects when their number changes, and forget where the remote is.
+    val again = rememberTvDialogStop()
+    val counted = rememberTvDialogStops(stopCount)
+    val stops = if (hasRetryAction) counted.toMutableList().apply { add(listOf(showToggle, hasTrackingAction).count { it }, again) } else counted
     var cursor = 0
     val toggleStop = if (showToggle) stops[cursor++] else null
     val trackingStop = if (hasTrackingAction) stops[cursor++] else null
@@ -122,6 +123,7 @@ internal fun TvAddonManageDialog(
         }
         if (retryStop != null) {
             TvDialogAction(scale, "Try again", retryStop, enabled = !busy && !trackingPending) {
+                (trackingStop ?: first).focus()
                 retryTrackingConsent?.invoke() ?: mutations.retry(trackingTarget)
             }
         }
@@ -196,7 +198,7 @@ internal fun TvAddonManageDialog(
             if (trackingFailure != null) {
                 Spacer(Modifier.height((12 * scale).dp))
                 Text(
-                    ADDON_TRACKING_FAILURE,
+                    trackingFailure,
                     Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                     color = Palette.danger,
                     fontSize = (22 * scale).sp,

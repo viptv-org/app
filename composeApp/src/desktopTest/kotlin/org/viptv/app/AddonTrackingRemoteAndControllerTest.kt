@@ -171,7 +171,7 @@ class AddonTrackingRemoteAndControllerTest {
             val target = addonTrackingTarget("addon:1")
             waitUntil { !controller.mutable.value.mutations.isPending(target) }
             assertEquals(AddonTrackingState.Active, controller.mutable.value.addonTracking["addon:1"]?.state)
-            assertEquals(ADDON_TRACKING_FAILURE, controller.mutable.value.mutations.failure(target))
+            assertEquals("$ADDON_TRACKING_FAILURE Try again.", controller.mutable.value.mutations.failure(target))
 
             controller.retryMutation(target)
             waitUntil { !controller.mutable.value.mutations.isPending(target) }

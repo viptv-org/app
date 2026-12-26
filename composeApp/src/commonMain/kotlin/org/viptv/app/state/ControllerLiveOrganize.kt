@@ -72,7 +72,7 @@ private fun ApplicationController.runLiveOrganize(
                     updateState { next ->
                         next.copy(
                             liveOrganize = next.liveOrganize.copy(busy = false, error = message.takeIf { form == null }),
-                            mutations = if (form == null) next.mutations else next.mutations.failed(form, message),
+                            mutations = if (form == null) next.mutations else next.mutations.failed(form, WriteFailure(message, failureKind(error))),
                         )
                     }
                 }

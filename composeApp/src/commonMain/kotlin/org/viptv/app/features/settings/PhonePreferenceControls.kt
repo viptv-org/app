@@ -18,9 +18,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.components.pointerToggleable
+import org.viptv.app.components.revealedOnFailure
+import org.viptv.app.state.preferenceTarget
 
 @Composable
 internal fun PhonePreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
@@ -28,7 +31,7 @@ internal fun PhonePreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun PhonePreferenceRow(label: String, value: String, enabled: Boolean, choose: () -> Unit) {
+internal fun PhonePreferenceRow(label: String, value: String, enabled: Boolean, choose: () -> Unit) = PhonePreferenceWrite(label) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerClickable(enabled = enabled, onClick = choose).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         SettingsValueRow(label, value, Modifier.weight(1f))
@@ -37,7 +40,7 @@ internal fun PhonePreferenceRow(label: String, value: String, enabled: Boolean, 
 }
 
 @Composable
-internal fun PhonePreferenceSwitchRow(label: String, description: String, checked: Boolean, change: (Boolean) -> Unit) {
+internal fun PhonePreferenceSwitchRow(label: String, description: String, checked: Boolean, change: (Boolean) -> Unit) = PhonePreferenceWrite(label) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerToggleable(checked, role = Role.Switch, shape = RoundedCornerShape(14.dp), onValueChange = change).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -45,6 +48,15 @@ internal fun PhonePreferenceSwitchRow(label: String, description: String, checke
             Text(description, color = Palette.secondary, fontSize = 13.sp)
         }
         PhoneSwitch(checked, enabled = true, change = null)
+    }
+}
+
+@Composable
+private fun PhonePreferenceWrite(row: String, control: @Composable () -> Unit) {
+    val target = preferenceTarget(row)
+    Column(Modifier.revealedOnFailure(target)) {
+        control()
+        MutationFailure(target, Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp))
     }
 }
 

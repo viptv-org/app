@@ -18,7 +18,7 @@ internal object ServerMessages {
 
     const val GENERIC = "Something went wrong. Try again."
 
-    const val REQUEST_REFUSED = "This request could not be completed. Try again."
+    const val REQUEST_REFUSED = "Your server did not allow this."
 
     private const val MAX_LENGTH = 140
 

@@ -26,7 +26,6 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.connection.AddonTrackingState
 import org.viptv.app.connection.AddonTrackingStatus
-import org.viptv.app.state.ADDON_TRACKING_FAILURE
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
 
@@ -215,7 +214,7 @@ internal fun AddonDetailsOverlay(
     profileChangesAvailable: Boolean,
     configurable: Boolean,
     setTrackingConsent: (Boolean?, Boolean?) -> Unit,
-    retryTrackingConsent: () -> Unit,
+    retryTrackingConsent: (() -> Unit)?,
     reconfigure: () -> Unit,
     remove: () -> Unit,
     dismiss: () -> Unit,
@@ -339,7 +338,7 @@ internal fun AddonDetailsOverlay(
             }
         }
         trackingFailure?.let {
-            TrackingInlineError(retry = retryTrackingConsent, enabled = !busy && !trackingPending)
+            TrackingInlineError(it, retry = retryTrackingConsent, enabled = !busy && !trackingPending)
         }
         if (manageable) {
             HorizontalDivider(color = Palette.text.copy(alpha = 0.08f))
@@ -458,20 +457,20 @@ private fun TrackingSwitchRow(
 }
 
 @Composable
-private fun TrackingInlineError(retry: () -> Unit, enabled: Boolean) {
+private fun TrackingInlineError(reason: String, retry: (() -> Unit)?, enabled: Boolean) {
     Row(
         Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            ADDON_TRACKING_FAILURE,
+            reason,
             Modifier.weight(1f),
             color = Palette.danger,
             fontSize = 13.sp,
             lineHeight = 18.sp,
         )
-        TextButton(onClick = retry, enabled = enabled) {
+        if (retry != null) TextButton(onClick = retry, enabled = enabled) {
             Text("Try again")
         }
     }

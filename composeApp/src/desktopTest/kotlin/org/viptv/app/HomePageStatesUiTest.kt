@@ -48,6 +48,8 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.viptv.app.state.FailureKind
+import org.viptv.app.state.WriteFailure
 
 // One page state block on every layout: Home draws the same centred icon, headline, help line and action at 390, tablet,
 // desktop, web and 1920, and a failed action never replaces the hero and rows.
@@ -77,7 +79,7 @@ class HomePageStatesUiTest {
     private val content = home(hero = card("hero"), rows = listOf(row()))
 
     private val failedSave = PendingMutations(mapOf(
-        saveTarget(content.hero!!) to PendingMutation(MutationPhase.Failed, "The connection dropped.")))
+        saveTarget(content.hero!!) to PendingMutation(MutationPhase.Failed, WriteFailure("The connection dropped.", FailureKind.NoAnswer))))
 
     private enum class Case { NoCatalogs, NoTitles, FailedFirstLoad, FailedAction }
 

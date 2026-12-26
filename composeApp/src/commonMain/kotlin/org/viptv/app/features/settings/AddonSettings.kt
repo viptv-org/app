@@ -419,9 +419,9 @@ internal fun AddonSettings(
                 profileChangesAvailable = profileChangesAvailable && setTrackingConsent != null,
                 configurable = activeDetailsAddon.id in configurableAddons,
                 setTrackingConsent = { consented, overlap -> setTrackingConsent?.invoke(activeDetailsAddon.id, consented, overlap) },
-                retryTrackingConsent = {
+                retryTrackingConsent = if (mutations.canRetry(trackingTarget)) ({
                     retryTrackingConsent?.invoke(activeDetailsAddon.id) ?: mutations.retry(trackingTarget)
-                },
+                }) else null,
                 reconfigure = {
                     closeDetails()
                     configure(activeDetailsAddon.id)

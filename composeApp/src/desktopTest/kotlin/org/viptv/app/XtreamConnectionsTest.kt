@@ -10,6 +10,7 @@ import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import kotlin.test.*
+import org.viptv.app.components.ServerMessages
 
 internal const val xtreamConnectionsFixture = """{"items":[
 {"id":1,"name":"Living room","enabled":true,"enable_live":true,"enable_movies":true,"enable_series":true,"credentials_encrypted":true,"refresh":{"state":"succeeded","error":null}},
@@ -241,7 +242,7 @@ class XtreamConnectionsTest {
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
             controller.refreshServerSources(); controller.job!!.join()
-            assertEquals("This request could not be completed. Try again.", controller.state.value.xtreamConnectionsError)
+            assertEquals(ServerMessages.REQUEST_REFUSED, controller.state.value.xtreamConnectionsError)
             assertNull(controller.state.value.error)
             assertNull(controller.state.value.xtreamConnections)
         } finally { remote.close() }

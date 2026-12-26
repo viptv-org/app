@@ -120,11 +120,12 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
             if (removal != null) MenuItem(removal.label, Lucide.Trash2, onDismiss, action = { removal.request(card) }, danger = true, scale = scale, metrics = metrics)
             if (toggleSave != null) {
                 val pending = LocalPendingMutation.current.isPending(saveTarget(card))
+                val save = remember { FocusRequester() }
                 MenuItem(if (pending) "Saving…" else if (saved) "In My List" else "Add to My List",
-                    if (saved) Lucide.Check else Lucide.Plus, onDismiss, toggleSave, scale = scale, pending = pending, metrics = metrics)
+                    if (saved) Lucide.Check else Lucide.Plus, onDismiss, toggleSave, scale = scale, requester = save, pending = pending, metrics = metrics)
                 MutationFailure(saveTarget(card), Modifier.padding(start = if (television) metrics.rowPaddingH else 10.dp * scale,
                     end = if (television) metrics.rowPaddingH else 10.dp * scale, top = 2.dp * scale, bottom = 6.dp * scale),
-                    scale = if (television) scale * 1.7f else scale)
+                    scale = if (television) scale * 1.7f else scale, control = save)
             }
         }
         MenuDivider(metrics)
