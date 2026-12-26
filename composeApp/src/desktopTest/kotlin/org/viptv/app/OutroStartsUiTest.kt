@@ -248,6 +248,10 @@ class OutroStartsUiTest {
                     json(Json.encodeToString(if (follows) NextEpisodeResult(ContinuationStatus.NEXT, episode(2)) else NextEpisodeResult(ContinuationStatus.CAUGHTUP)))
                 }
                 path == "/api/profiles/1/progress" || path.startsWith("/api/playback/") -> json("{}")
+                path == "/api/streams" -> json("""{"id":"lookup","streams":[{"id":"source-2","source_addon_id":"addon:1","name":"Made-up source","quality_height":1080}],"done":true}""")
+                path == "/api/profiles/1/source-ranking" ->
+                    json("""{"streams":[{"id":"source-2"}],"best_match_ids":["source-2"],"best_match_id":"source-2","best_match_fully_matches":true,
+                        "source_reuse_supported":true,"source_reuse_ids":["source-2"],"source_reuse_preferred":true,"source_reuse_fully_matches":true}""")
                 else -> json("""{"error":"not in this fixture"}""", HttpStatusCode.NotFound)
             }
         }
