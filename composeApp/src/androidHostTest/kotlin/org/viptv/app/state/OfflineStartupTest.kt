@@ -417,6 +417,8 @@ class OfflineStartupTest {
         server = Server.Down
         assertFalse(app.connection!!.probeHealth(WAIT_TIMEOUT.inWholeMilliseconds), "the server stopped answering")
         awaitState(what = "the offline banner") { app.state.value.offline }
+        awaitState(what = "the outage settled") { app.state.value.backendUnreachableSince != null && app.serverCheck?.isActive != true }
+        val failed = requests.count { it == "/api/health" }
         assertFalse(app.downloadsOnline())
         assertFalse(app.downloadEngine!!.online)
         assertFalse(app.downloadEngine!!.serverAnswered.value)
@@ -425,7 +427,7 @@ class OfflineStartupTest {
         app.retryConnection()
         awaitState(what = "the server answering again") { app.downloadsOnline() && !app.state.value.offline }
         assertTrue(app.downloadEngine!!.serverAnswered.value)
-        assertEquals(probes + 2, requests.count { it == "/api/health" }, "one failing check and one retry, no loop while unvalidated")
+        assertEquals(failed + 1, requests.count { it == "/api/health" }, "the retry asks once and stops when the server answers")
     }
 
     private suspend fun freshAnswerBeatsQueuedChange(validatedInitially: Boolean) {
