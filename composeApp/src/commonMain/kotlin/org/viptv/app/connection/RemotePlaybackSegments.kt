@@ -21,11 +21,8 @@ private data class Segment(val kind: String = "", @SerialName("start_ms") val st
 
 private val segmentsCodec = Json { ignoreUnknownKeys = true }
 
-internal suspend fun RemoteConnection.playbackSegments(playbackId: String): List<TvSkipRange> {
-    val body = try { call("/api/playback/${playbackId.encodeURLPathPart()}/segments") }
-    catch (_: RemoteFailure) { return emptyList() }
-    return skipRanges(body)
-}
+internal suspend fun RemoteConnection.playbackSegments(playbackId: String): List<TvSkipRange> =
+    skipRanges(call("/api/playback/${playbackId.encodeURLPathPart()}/segments"))
 
 internal suspend fun RemoteConnection.titleSegments(card: Card): List<TvSkipRange> =
     skipRanges(call("/api/segments", HttpMethod.Post, buildJsonObject { put("card", Json.encodeToJsonElement(card)) }))

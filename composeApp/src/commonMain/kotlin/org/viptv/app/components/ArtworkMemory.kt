@@ -3,6 +3,7 @@ package org.viptv.app.components
 import coil3.network.HttpException
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import org.viptv.app.connection.isFinalRefusal
 import org.viptv.engine.wire.Card
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.hours
@@ -75,5 +76,5 @@ internal fun Throwable.isGoneArtwork(): Boolean {
 
 internal fun Throwable.isFinalArtFailure(): Boolean {
     val code = (this as? HttpException)?.response?.code ?: return false
-    return code in 400..499 && code != 408 && code != 429
+    return isFinalRefusal(code)
 }
