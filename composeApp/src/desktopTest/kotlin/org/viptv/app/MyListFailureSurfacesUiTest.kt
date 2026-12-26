@@ -80,7 +80,7 @@ class MyListFailureSurfacesUiTest {
         val failures = when {
             target == null -> PendingMutations()
             pending -> PendingMutations().starting(target)
-            else -> PendingMutations().failed(target, message)
+            else -> PendingMutations().unanswered(target, message)
         }
         return PendingMutationUi(failures, retry = { retried = it })
     }

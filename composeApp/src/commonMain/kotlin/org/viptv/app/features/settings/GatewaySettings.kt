@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.viptv.app.components.Button
 import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.pageRow
@@ -131,20 +132,25 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
     val checking = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION))
     Surface(Modifier.pageRow(), color = Palette.surface, shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(gateway.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(gateway.accessLine(), fontSize = 13.sp, color = Palette.secondary)
+            Column(Modifier.revealedOnFailure(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(gateway.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(gateway.accessLine(), fontSize = 13.sp, color = Palette.secondary)
+                    }
+                    if (enabling) MutationSpinner(20.dp, color = Palette.secondary)
+                    else if (gateway.can_manage) Switch(gateway.enabled, setEnabled, enabled = !busy, modifier = Modifier)
                 }
-                if (enabling) MutationSpinner(20.dp, color = Palette.secondary)
-                else if (gateway.can_manage) Switch(gateway.enabled, setEnabled, enabled = !busy, modifier = Modifier)
+                MutationFailure(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
             }
             Text(gateway.endpoint, fontSize = 13.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Namespace ${gateway.namespace} · priority ${gateway.priority} · ${if (gateway.enabled) "Enabled" else "Disabled"}", fontSize = 13.sp, color = Palette.secondary)
             checked?.let { Text(capacityLabel(it), fontSize = 13.sp, color = if (it.ready) Palette.body else Palette.secondary) }
             share?.let { change ->
-                GatewayShareSwitch(gateway.share_with_all_accounts, sharing, enabled = !busy && !sharing, change = change)
-                MutationFailure(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION))
+                Column(Modifier.revealedOnFailure(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GatewayShareSwitch(gateway.share_with_all_accounts, sharing, enabled = !busy && !sharing, change = change)
+                    MutationFailure(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION))
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +163,6 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
                     DangerConfirmButton("Delete", remove, enabled = !busy, pending = deleting, pendingLabel = "Deleting…")
                     TextButton(grants, enabled = !busy) { Text("Access", color = Palette.secondary) }
                 }
-                MutationFailure(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
             }
         }
     }

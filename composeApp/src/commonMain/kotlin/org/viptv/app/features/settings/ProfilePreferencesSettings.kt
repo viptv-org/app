@@ -8,12 +8,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageBottomClearance
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.connection.*
 import org.viptv.app.player.languageCode
+import org.viptv.app.state.preferenceTarget
 import org.viptv.app.theme.Palette
 
 private val sourceOptions = listOf(SelectOption("best", "Best match"), SelectOption("ask", "Always ask"))
@@ -22,14 +25,13 @@ private val languageOptions = languageChoices.map { (tag, name) -> SelectOption(
 
 @Composable
 internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSnapshot?, busy: Boolean, error: String?,
-    retry: () -> Unit, save: (ProfilePreferences) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null,
-    saveRow: ((ProfilePreferences, String) -> Unit)? = null) {
+    retry: () -> Unit, save: (ProfilePreferences, String) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null) {
     val sourceMemory = remember { org.viptv.app.state.SourceMemory.book() }
     var draft by remember(snapshot) { mutableStateOf(snapshot?.preferences) }
     val deviceHeight = remember { deviceMaxVideoHeight() }
     fun apply(next: ProfilePreferences, row: String) {
         draft = next
-        if (saveRow != null) saveRow(next, row) else save(next)
+        save(next, row)
     }
     org.viptv.app.components.TvFocusScroll(horizontal = false) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact = false, fallback = 24.dp)).pageBottomClearance(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -53,19 +55,19 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
                     SubtitleStylePreview(value)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         subtitleStyleSettings(value).forEach { setting ->
-                            SearchableSelect(setting.row, setting.choices.map { SelectOption(it, it) }, listOfNotNull(setting.selected(value)),
+                            PreferenceSelect(setting.row, setting.choices.map { SelectOption(it, it) }, listOfNotNull(setting.selected(value)),
                                 { ids -> ids.firstOrNull()?.let { apply(setting.choose(value, it), setting.row) } },
                                 anyLabel = null, placeholder = setting.label(value))
                             if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(value)
                         }
-                        SearchableSelect("Audio language", languageOptions, listOfNotNull(languageCode(value.preferred_audio_language) ?: value.preferred_audio_language),
+                        PreferenceSelect("Audio language", languageOptions, listOfNotNull(languageCode(value.preferred_audio_language) ?: value.preferred_audio_language),
                             { ids -> apply(value.copy(preferred_audio_language = ids.firstOrNull()), "Audio language") },
                             anyLabel = "Original language", searchPlaceholder = "Search audio languages")
-                        SearchableSelect("Subtitles", subtitleModeChoices(value.preferred_audio_language).map { (mode, label) -> SelectOption(mode, label, note = subtitleModeNote(mode)) },
+                        PreferenceSelect("Subtitles", subtitleModeChoices(value.preferred_audio_language).map { (mode, label) -> SelectOption(mode, label, note = subtitleModeNote(mode)) },
                             listOf(value.subtitleMode),
                             { ids -> ids.firstOrNull()?.let { mode -> apply(value.withSubtitleMode(mode), "Subtitles") } },
                             anyLabel = null, placeholder = "Choose")
-                        SearchableSelect("Subtitle language", languageOptions, listOfNotNull(languageCode(value.preferred_subtitle_language) ?: value.preferred_subtitle_language),
+                        PreferenceSelect("Subtitle language", languageOptions, listOfNotNull(languageCode(value.preferred_subtitle_language) ?: value.preferred_subtitle_language),
                             { ids -> apply(value.copy(preferred_subtitle_language = ids.firstOrNull()), "Subtitle language") },
                             anyLabel = "Default", searchPlaceholder = "Search subtitle languages")
                     }
@@ -85,20 +87,29 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
                     }
                     Text("Sources", color = Palette.secondary, style = MaterialTheme.typography.bodySmall)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SearchableSelect("Default source", sourceOptions, listOf(value.source_selection),
+                        PreferenceSelect("Default source", sourceOptions, listOf(value.source_selection),
                             { ids -> ids.firstOrNull()?.let { apply(value.copy(source_selection = it), "Default source") } },
                             anyLabel = null, placeholder = "Choose")
-                        SearchableSelect("Preferred quality", qualityOptions(value.max_quality_height, deviceHeight),
+                        PreferenceSelect("Preferred quality", qualityOptions(value.max_quality_height, deviceHeight),
                             listOf(value.max_quality_height?.toString().orEmpty()),
                             { ids -> apply(value.copy(max_quality_height = ids.firstOrNull()?.toIntOrNull()), "Preferred quality") },
                             anyLabel = null, placeholder = "Choose")
-                        SearchableSelect("HDR and Dolby Vision", hdrOptions, listOf(value.hdr_preference),
+                        PreferenceSelect("HDR and Dolby Vision", hdrOptions, listOf(value.hdr_preference),
                             { ids -> ids.firstOrNull()?.let { apply(value.copy(hdr_preference = it), "HDR and Dolby Vision") } },
                             anyLabel = null, placeholder = "Choose")
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PreferenceSelect(row: String, options: List<SelectOption>, selected: List<String>, choose: (List<String>) -> Unit,
+    anyLabel: String? = null, placeholder: String = anyLabel ?: "Choose", searchPlaceholder: String = "Search ${row.lowercase()}") {
+    Column(Modifier.revealedOnFailure(preferenceTarget(row)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SearchableSelect(row, options, selected, choose, anyLabel = anyLabel, placeholder = placeholder, searchPlaceholder = searchPlaceholder)
+        MutationFailure(preferenceTarget(row))
     }
 }
 
