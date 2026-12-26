@@ -5,6 +5,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
+import org.viptv.app.downloads.*
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -21,7 +24,7 @@ class PlayerEpisodeSwitchTest {
     private val second = episode(2)
     private val source = SourceCandidate("episode-2-release", "test", "Episode two release")
     private val old = PlaybackInput("old", "file:///old.mp4", profileId = "default")
-    private fun setup(fixture: LocalSetupFixture, open: suspend (String) -> PlaybackInput): ApplicationController {
+    private fun setup(fixture: LocalSetupFixture, downloads: Downloads? = null, open: suspend (String) -> PlaybackInput): ApplicationController {
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome =
                 SourcesOutcome(listOf(source))
@@ -29,7 +32,7 @@ class PlayerEpisodeSwitchTest {
                 RankedSources(sources)
             override suspend fun openSource(id: String): PlaybackInput = open(id)
         }
-        return ApplicationController(fixture.scope, fixture.store, localFactory = { device }).also {
+        return ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = downloads).also {
             it.local = device
             it.mutable.value = ApplicationState(screen = Screen.Player, selectedProfile = "default", localMode = true,
                 playback = old, playingSource = SourceCandidate("episode-1-release", "test", "First release"), sourceTitle = episode(1), detail = DetailSnapshot(series, episodes = listOf(episode(1), second)),
@@ -213,6 +216,58 @@ class PlayerEpisodeSwitchTest {
             fixture.clock.act { parkedDelete.complete(Unit) }
             assertTrue(exited)
         } finally { fixture.close(controller); remote.close() }
+    }
+
+    @Test fun failedParkedRenewalRestoresUnambiguousTrackChoicesOnTheReopenedSource() {
+        val fixture = LocalSetupFixture()
+        val remote = RemoteConnection("https://watch.example", fixture.store, fixture.clock.server { request ->
+            respond("{}", if (request.url.encodedPath.endsWith("/heartbeat")) io.ktor.http.HttpStatusCode.Gone else io.ktor.http.HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"))
+        }, browserMode = false)
+        val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+        val dub = PlaybackTrack(2, "Japanese", true, "ja")
+        val subtitle = PlaybackTrack(5, "Full Subtitles", true, "en")
+        try {
+            fixture.clock.act {
+                controller.connection = remote
+                controller.remotePlayback = RemotePlaybackLease(old, 20, remote)
+                old.reportTimingTracks(PlaybackTracks(listOf(dub), listOf(subtitle)))
+                controller.choosePlayerEpisode(second)
+            }
+            val rejected = assertNotNull(controller.state.value.playback)
+            fixture.clock.act { controller.observePlaybackFor(rejected, PlayerFact.Failed) }
+            val fresh = assertNotNull(controller.state.value.playback)
+            assertNotSame(old, fresh)
+            assertEquals("episode-1-release", fresh.id)
+            assertEquals(listOf(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, 7), PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, 9)),
+                fresh.restoredTrackCommands(PlaybackTracks(listOf(dub.copy(id = 7, selected = false)), listOf(subtitle.copy(id = 9, selected = false)))))
+        } finally { fixture.close(controller); remote.close() }
+    }
+
+    @Test fun rejectingADownloadedReplacementClearsItsPlayingMarker() {
+        for (failure in listOf(false, true)) {
+            val fixture = LocalSetupFixture()
+            val record = DownloadRecord(downloadId("default", second), "default", second, state = DownloadState.Completed,
+                bytesDone = 10, bytesTotal = 10, url = "https://media.example/local.mp4", addedAtMillis = 1)
+            val files = MemoryDownloadFiles().apply {
+                write(record.fileName, ByteArray(10))
+                writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
+            }
+            val client = fixture.clock.server { respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+            val engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), fixture.scope,
+                clock = { FakeDownloads.NOW })
+            val controller = setup(fixture, engine) { id -> PlaybackInput(id, "https://media.example/$id.mp4", profileId = "default") }
+            try {
+                fixture.clock.act { controller.choosePlayerEpisode(second) }
+                val candidate = assertNotNull(controller.state.value.playback)
+                assertEquals(record.id, engine.playingId)
+                fixture.clock.act {
+                    if (failure) controller.observePlaybackFor(candidate, PlayerFact.Failed) else controller.cancelEpisodeSwitch()
+                }
+                assertNull(engine.playingId)
+                assertSame(old, controller.state.value.playback)
+            } finally { fixture.close(controller); client.close() }
+        }
     }
 
 }

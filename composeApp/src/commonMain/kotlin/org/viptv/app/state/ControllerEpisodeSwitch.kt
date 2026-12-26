@@ -201,6 +201,7 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
     if (state.screen != Screen.Player || state.selectedProfile != profile || !sameTitle(state.sourceTitle, rollback.replacement) ||
         input != null && (state.playback !== input || input.id != rollback.replacementId)) return false
     episodeRollback = null
+    endDownloadPlayback(state.playback)
     episodeLeaseRenewal?.cancel()
     episodeLeaseRenewal = null
     val parked = rollback.previousLease
@@ -226,13 +227,13 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
             currentCoroutineContext().ensureActive()
             if (!ownsRestore()) return@run
             val download = oldInput.downloadId()
-            val reuse = if (restoreLease != null || download != null || local != null) {
+            val reuse = if (restoreLease != null || download != null || (parked == null && local != null)) {
                 oldInput.returnToEpisodePicker = failed
                 reusedLease = restoreLease
                 OpenedEpisodePlayback(oldInput, restoreLease, download, profile, title, ownerGeneration, restoring, reuseInput = true)
             } else null
             openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
-                localCopy = download, openedEpisode = reuse)
+                localCopy = download, openedEpisode = reuse, restoreTracksFrom = oldInput)
             if (generation != ownerGeneration || mutable.value.selectedProfile != profile || !sameTitle(mutable.value.sourceTitle, title)) return@run
             val restored = mutable.value.playback ?: return@run
             if (restoringEpisodeLease === reusedLease) restoringEpisodeLease = null

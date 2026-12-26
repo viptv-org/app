@@ -40,22 +40,36 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     private var restoreAudio: PlaybackTrack? = null
     private var restoreSubtitle: PlaybackTrack? = null
     private var restoreSubtitleOff = false
+    private var restoreAcrossInputs = false
 
     internal fun restoreCurrentTrackChoices() {
+        restoreAcrossInputs = false
         restoreAudio = lastTimingTracks.audio.firstOrNull { it.selected }
         restoreSubtitle = lastTimingTracks.subtitles.firstOrNull { it.selected }
         restoreSubtitleOff = restoreSubtitle == null
     }
 
+    internal fun restoreTrackChoicesFrom(previous: PlaybackInput) {
+        restoreAcrossInputs = true
+        restoreAudio = previous.lastTimingTracks.audio.firstOrNull { it.selected }
+        val subtitle = previous.lastTimingTracks.subtitles.firstOrNull { it.selected }
+        restoreSubtitle = subtitle?.takeUnless { it.fromProvider }
+        restoreSubtitleOff = subtitle == null || subtitle.fromProvider
+    }
+
     internal fun restoredTrackCommands(tracks: PlaybackTracks): List<PlayerCommand.SelectTrack> = buildList {
-        fun PlaybackTrack.matches(previous: PlaybackTrack) = id == previous.id && language == previous.language && name == previous.name
-        val audio = restoreAudio
-        tracks.audio.firstOrNull { audio != null && it.matches(audio) }?.let { track ->
+        fun match(previous: PlaybackTrack?, available: List<PlaybackTrack>): PlaybackTrack? {
+            if (previous == null) return null
+            if (!restoreAcrossInputs) return available.firstOrNull { it.id == previous.id && it.language == previous.language && it.name == previous.name }
+            previous.timingIdentity?.let { key -> available.singleOrNull { it.timingIdentity == key }?.let { return it } }
+            return available.singleOrNull { !it.fromProvider && previous.language != null && it.language == previous.language &&
+                it.label == previous.label && it.name == previous.name && it.forced == previous.forced }
+        }
+        match(restoreAudio, tracks.audio)?.let { track ->
             restoreAudio = null
             add(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id))
         }
-        val subtitle = restoreSubtitle
-        tracks.subtitles.firstOrNull { subtitle != null && it.matches(subtitle) }?.let { track ->
+        match(restoreSubtitle, tracks.subtitles)?.let { track ->
             restoreSubtitle = null
             add(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, track.id))
         }

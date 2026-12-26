@@ -108,20 +108,19 @@ class PreferenceSettingsUiTest {
         val saved = mutableListOf<ProfilePreferences>()
         val scene = phone("Subtitles & audio", save = { saved += it })
         try {
-            frames(scene); assertFalse(nodes(scene).any { text(it) == "Save preferences" })
-            click(scene, "Size Medium"); click(scene, "Large"); frames(scene, 10); assertEquals(1.25, saved.last().subtitle_font_scale)
+            scene.renderUntil { nodes(scene).any { text(it).startsWith("Size ") } }; assertFalse(nodes(scene).any { text(it) == "Save preferences" })
+            click(scene, "Size Medium"); click(scene, "Large"); scene.renderUntil { saved.lastOrNull()?.subtitle_font_scale == 1.25 }
             click(scene, "Done")
-            click(scene, "Text colour Custom"); click(scene, "Yellow"); frames(scene, 20); assertEquals("#FFE16B", saved.last().subtitle_text_color)
+            click(scene, "Text colour Custom"); click(scene, "Yellow"); scene.renderUntil { saved.lastOrNull()?.subtitle_text_color == "#FFE16B" }
             click(scene, "Done")
-            click(scene, "Show subtitles Always"); frames(scene, 30); click(scene, "Never"); frames(scene, 40)
-            assertEquals(false, saved.last().subtitles_enabled)
-            click(scene, "Preferred audio cs-CZ"); frames(scene, 50); type(scene, "Language tag", "pt-BR"); frames(scene, 60)
-            click(scene, "Use value"); frames(scene, 70); assertEquals("pt-BR", saved.last().preferred_audio_language)
+            click(scene, "Show subtitles Always"); click(scene, "Never"); scene.renderUntil { saved.lastOrNull()?.subtitles_enabled == false }
+            click(scene, "Preferred audio cs-CZ"); scene.renderUntil { nodes(scene).any { text(it) == "Preferred audio" } }; type(scene, "Language tag", "pt-BR")
+            click(scene, "Use value"); scene.renderUntil { saved.lastOrNull()?.preferred_audio_language == "pt-BR" }
             scene.clickWhenReady(what = "the background setting") { nodes(scene).firstOrNull {
                 text(it).startsWith("Background ") && it.config.contains(SemanticsActions.OnClick)
             } }
-            click(scene, "Custom background"); frames(scene, 80); type(scene, "Background colour", "#40223344"); frames(scene, 90)
-            click(scene, "Use value"); frames(scene, 100); assertEquals("#40223344", saved.last().subtitle_background_color)
+            click(scene, "Custom background"); scene.renderUntil { nodes(scene).any { text(it) == "Background colour" } }; type(scene, "Background colour", "#40223344")
+            click(scene, "Use value"); scene.renderUntil { saved.lastOrNull()?.subtitle_background_color == "#40223344" }
             val results = mutableListOf<TextLayoutResult>()
             nodes(scene).single { text(it) == "This is how your subtitles look." }.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
             assertEquals(22.5f, results.single().layoutInput.style.fontSize.value)
@@ -160,9 +159,9 @@ class PreferenceSettingsUiTest {
                 sectionPreferences = { section, compact -> assertTrue(compact); PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, { _, _ -> }) })
         } }
         try {
-            frames(scene); click(scene, "Playback"); frames(scene, 20)
+            click(scene, "Playback"); scene.renderUntil { nodes(scene).any { text(it) == "Sources" } }
             assertTrue(nodes(scene).any { text(it) == "Sources" }); assertFalse(nodes(scene).any { text(it) == "Size" })
-            back(scene); frames(scene, 40); click(scene, "Subtitles & audio"); frames(scene, 60)
+            back(scene); click(scene, "Subtitles & audio"); scene.renderUntil { nodes(scene).any { text(it).startsWith("Size ") } }
             assertTrue(nodes(scene).any { text(it).startsWith("Size ") }); assertFalse(nodes(scene).any { text(it) == "Sources" })
         } finally { scene.close() }
     }
@@ -175,11 +174,12 @@ class PreferenceSettingsUiTest {
                 { retry++; busy = true }, { _, _ -> saved++ })
         } }
         try {
-            frames(scene); click(scene, "Retry settings"); frames(scene, 20); assertEquals(1, retry)
+            click(scene, "Retry settings"); scene.renderUntil { retry == 1 && nodes(scene).any { text(it) == "Retry settings" && it.config.contains(SemanticsProperties.Disabled) } }
             assertTrue(action(scene, "Retry settings").config.contains(SemanticsProperties.Disabled)); assertEquals(0, saved)
-            snapshot = PreferencesSnapshot(9, original); busy = false; frames(scene, 40)
-            click(scene, "Preferred audio cs-CZ"); frames(scene, 60); type(scene, "Language tag", "not a tag"); frames(scene, 80)
-            assertTrue(action(scene, "Use value").config.contains(SemanticsProperties.Disabled)); click(scene, "Cancel"); frames(scene, 100)
+            snapshot = PreferencesSnapshot(9, original); busy = false
+            click(scene, "Preferred audio cs-CZ"); scene.renderUntil { nodes(scene).any { text(it) == "Preferred audio" } }; type(scene, "Language tag", "not a tag");
+            scene.renderUntil { action(scene, "Use value").config.contains(SemanticsProperties.Disabled) }
+            assertTrue(action(scene, "Use value").config.contains(SemanticsProperties.Disabled)); click(scene, "Cancel"); scene.renderUntil { nodes(scene).any { text(it) == "Preferred audio cs-CZ" } }
             assertTrue(nodes(scene).any { text(it) == "Preferred audio cs-CZ" }); assertEquals(0, saved)
             assertFalse(nodes(scene).any { text(it) == "Save preferences" })
         } finally { scene.close() }

@@ -63,7 +63,8 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
 }
 
 internal suspend fun ApplicationController.openSourceNow(requested: SourceCandidate, forceGateway: Boolean, positionMillis: Long?, pausedAfterOpen: Boolean,
-    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false, openedEpisode: OpenedEpisodePlayback? = null) {
+    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false, openedEpisode: OpenedEpisodePlayback? = null,
+    restoreTracksFrom: PlaybackInput? = null) {
     var source = requested
     fun admissionCurrent(): Boolean = openedEpisode == null || (generation == openedEpisode.generation &&
         mutable.value.selectedProfile == openedEpisode.profile && sameTitle(mutable.value.sourceTitle, openedEpisode.episode) &&
@@ -120,6 +121,10 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             lease(rediscover(stale))
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
+    if (!admissionCurrent()) {
+        endDownloadPlayback(download)
+        return
+    }
     val localStoreOpen = download == null && store != null
     val opened = openedEpisode?.input ?: download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
     val startPosition = if (localStoreOpen) positionMillis ?: opened.positionMillis else opened.positionMillis
@@ -146,6 +151,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             else requireNotNull(remote).subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } }
         })
     input.stableFileTracks = lease?.gateway != true && !input.live && !input.isHlsPlaylist()
+    if (restoreTracksFrom != null && input !== restoreTracksFrom) input.restoreTrackChoicesFrom(restoreTracksFrom)
     input.selectedAudioLanguage = opened.selectedAudioLanguage
     input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
