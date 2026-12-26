@@ -32,6 +32,28 @@ class PlaybackPlaceTest {
         assertNull(place.saves(half, half, 0, 500, 15_000))
     }
 
+    private fun PlaybackPlace.missedStarts(vararg positions: Long) = positions.toList().mapNotNull { observe(at(it)); missedStart(at(it)) }
+
+    @Test fun aStartThatPlaysFromTheBeginningIsNamedOnceItMoves() {
+        assertEquals(emptyList(), PlaybackPlace(half).missedStarts(half, half, 0, 0, 900))
+        assertEquals(listOf(half), PlaybackPlace(half).missedStarts(half, half, 0, 500, 1_000, 1_500, 15_000, 35_000))
+    }
+
+    @Test fun aStartThatReachesItsPlaceMissedNothing() {
+        assertEquals(emptyList(), PlaybackPlace(half).missedStarts(0, 0, half, half + 500, 0, 1_000, 2_000))
+        assertEquals(emptyList(), PlaybackPlace(half).missedStarts(0, half - 4_000, half, half + 5_000))
+        assertEquals(emptyList(), PlaybackPlace(half).missedStarts(600_000, 601_000, 602_000))
+        assertEquals(emptyList(), PlaybackPlace(0).missedStarts(0, 1_000, 2_000))
+        assertNull(PlaybackPlace(half).missedStart(at(5_000, durationMillis = 20_000)))
+    }
+
+    @Test fun theViewersOwnSeekEndsTheStart() {
+        val place = PlaybackPlace(half)
+        place.missedStarts(0, 500)
+        place.sought(5_000, chosen = true)
+        assertEquals(emptyList(), place.missedStarts(5_000, 6_000, 7_000))
+    }
+
     @Test fun playingOnToTheTargetSavesAgain() {
         val place = PlaybackPlace(half)
         assertNull(place.saves(0, 500))
