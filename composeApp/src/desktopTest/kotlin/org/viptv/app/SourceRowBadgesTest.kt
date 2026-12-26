@@ -25,7 +25,7 @@ import org.viptv.app.TvPageScene.Companion.isText
 import org.viptv.app.TvPageScene.Companion.label
 import org.viptv.app.TvPageScene.Companion.laidOut
 import org.viptv.app.connection.SourceGroups
-import org.viptv.app.features.downloads.DownloadState
+import org.viptv.app.downloads.DownloadState
 import org.viptv.app.features.sources.BEST_MATCH_MARKER
 import org.viptv.app.features.sources.DIDNT_START_LABEL
 import org.viptv.app.features.sources.DOWNLOADED_BADGE

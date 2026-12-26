@@ -16,8 +16,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.SlidersHorizontal
 import org.viptv.app.components.*
 import org.viptv.app.connection.*
+import org.viptv.app.downloads.DownloadState
 import org.viptv.app.features.browse.TvBrowseScreen
-import org.viptv.app.features.downloads.DownloadState
 import org.viptv.app.features.entry.*
 import org.viptv.app.features.details.EPISODE_JUMP_FIELD_LABEL
 import org.viptv.app.features.details.EPISODE_JUMP_GO
