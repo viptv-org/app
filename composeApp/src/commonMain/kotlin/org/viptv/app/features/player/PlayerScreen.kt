@@ -162,6 +162,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val pictureInPictureWindow by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
     var interaction by remember { mutableStateOf(0) }
+    var seekHeld by remember { mutableStateOf(false) }
     val previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null
     val nextChannel = if (isLive && liveSurf != null) ({ liveSurf.step(1); interaction++; visible = true }) else null
     var playbackActive by remember(playbackKey) { mutableStateOf(false) }
@@ -416,7 +417,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val browserFullscreenHost = LocalBrowserPlayerFullscreenHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val reconnecting = liveReconnecting && !stopped
-    val controlsShown = visible && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
+    val controlsShown = (visible || seekHeld) && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = sourcesOpen || menuOpen || showTracks || phonePanel != null || showEnded || sync != null || stopped || startup != null
     val displayedLiveChannel = liveSurf?.view?.shown ?: liveChannel
     val reconnectLabel = liveReconnectingLabel(displayedLiveChannel?.name ?: title?.title)
@@ -613,7 +614,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
-    val shouldAutoHide = visible && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
+    val shouldAutoHide = visible && !seekHeld && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
         !stopped && startup == null && hasPlayback && screenPicker?.choosing != true &&
         (!pointerHover || !controlsHovered && !menuOpen && !pointerPressed)
     LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
@@ -847,7 +848,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                         unplayable = displayedLiveChannel != null && displayedLiveChannel.id == liveSurf?.view?.unplayable,
                                         onLast = liveSurf?.let { surf -> { surf.last(); interaction++; visible = true } },
                                     )
-                                } else PlaybackTimeline(position, duration, ::seek, remaining = phone, skips = skips, buffered = buffered)
+                                } else PlaybackTimeline(position, duration, ::seek, remaining = phone, skips = skips, buffered = buffered,
+                                    held = { seekHeld = it; revealControls() })
                             }
                             if (phone) {
                                 PhonePlaybackToolbar(speed, { speed = it; send(PlayerCommand.Speed(it)) }, { locked = true }, { showTracks = true },
