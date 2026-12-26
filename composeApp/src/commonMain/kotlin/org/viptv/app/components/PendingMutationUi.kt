@@ -130,16 +130,22 @@ internal fun MutationFailure(target: MutationTarget, modifier: Modifier = Modifi
  * A title stands in several rows at once, so only the card that was [pressed] scrolls.
  */
 @Composable
-internal fun Modifier.revealedOnFailure(target: MutationTarget, pressed: Boolean = true): Modifier {
-    val failure = LocalPendingMutation.current.failure(target)
+internal fun Modifier.revealedOnFailure(target: MutationTarget, pressed: Boolean = true): Modifier =
+    bringIntoViewRequester(rememberFailureReveal(target.takeIf { pressed }))
+
+/** The same for a row of a list, held by the list: the row itself can be gone while its answer is out. */
+@Composable
+internal fun rememberFailureReveal(target: MutationTarget?): BringIntoViewRequester {
+    val mutations = LocalPendingMutation.current
+    val failure = target?.let(mutations::failure)
     val view = remember { BringIntoViewRequester() }
     var seen by remember(target) { mutableStateOf(failure) }
     LaunchedEffect(target, failure) {
-        val arrived = pressed && failure != null && failure != seen
+        val arrived = failure != null && failure != seen
         seen = failure
         if (arrived) { withFrameNanos { }; view.bringIntoView() }
     }
-    return bringIntoViewRequester(view)
+    return view
 }
 
 /** Runs a failed TV write again, and is not there when that cannot help. */

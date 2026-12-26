@@ -103,16 +103,16 @@ internal fun TvAddonManageDialog(
     val first = stops.first()
 
     val other = { stop: TvDialogStop -> if (stop === upStop) downStop else upStop }
-    var pressedAtEdge by remember { mutableStateOf<TvDialogStop?>(null) }
+    var pressed by remember { mutableStateOf<TvDialogStop?>(null) }
     LaunchedEffect(moveUp == null, moveDown == null) {
-        val pressed = upStop.takeIf { moveUp == null && it?.focused == true } ?: downStop.takeIf { moveDown == null && it?.focused == true }
-        if (pressed != null) { other(pressed)?.focus(); pressedAtEdge = pressed }
+        val spent = upStop.takeIf { moveUp == null && it?.focused == true } ?: downStop.takeIf { moveDown == null && it?.focused == true }
+        if (spent != null) other(spent)?.focus()
     }
     val orderFailure = mutations.failure(ADDON_ORDER_TARGET)
     LaunchedEffect(orderFailure) {
-        val pressed = pressedAtEdge.takeIf { orderFailure != null } ?: return@LaunchedEffect
-        if (other(pressed)?.focused == true) pressed.focus()
-        pressedAtEdge = null
+        val undone = pressed.takeIf { orderFailure != null } ?: return@LaunchedEffect
+        if (other(undone)?.focused == true) undone.focus()
+        pressed = null
     }
 
     TvDialogPanel(scale, "Manage ${addon.name}", stops, first, { if (!trackingPending) dismiss() }, actions = {
@@ -140,8 +140,8 @@ internal fun TvAddonManageDialog(
             }
         }
         if (reorderable) {
-            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null && !trackingPending) { pressedAtEdge = null; moveUp?.invoke() }
-            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null && !trackingPending) { pressedAtEdge = null; moveDown?.invoke() }
+            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null && !trackingPending) { pressed = upStop; moveUp?.invoke() }
+            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null && !trackingPending) { pressed = downStop; moveDown?.invoke() }
         }
         if (configureStop != null) TvDialogAction(scale, "Reconfigure", configureStop, enabled = !busy && !trackingPending) { reconfigure() }
         if (removeStop != null) TvDialogAction(scale, "Remove add-on", removeStop, danger = true, enabled = !busy && !trackingPending) { remove() }

@@ -2,6 +2,7 @@ package org.viptv.app.features.settings
 
 import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.rememberFailureReveal
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -234,6 +235,7 @@ internal fun AddonSettings(
     var moved by remember { mutableStateOf<String?>(null) }
     val reordering = reorderMode && reorderable
     val orderPending = mutations.isPending(ADDON_ORDER_TARGET)
+    val movedRow = rememberFailureReveal(ADDON_ORDER_TARGET.takeIf { moved != null })
     val listState = rememberPageListState()
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
@@ -363,7 +365,7 @@ internal fun AddonSettings(
                         up = addonOrderAfterMove(addons, shown, addon.id, -1)?.let { order -> { moved = addon.id; reorder?.invoke(order) } },
                         down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { moved = addon.id; reorder?.invoke(order) } },
                     ) else null,
-                    moved = addon.id == moved,
+                    moved = movedRow.takeIf { addon.id == moved },
                     tracking = tracking,
                     onOpenDetails = if (tracking != null) ({ detailsAddonId = addon.id }) else null,
                     rowFocusRequester = rowRequester,

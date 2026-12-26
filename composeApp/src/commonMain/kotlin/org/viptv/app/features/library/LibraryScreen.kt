@@ -6,7 +6,6 @@ import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -31,7 +30,6 @@ import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListRemoval
 import org.viptv.app.components.ListRemovalConfirmation
 import org.viptv.app.components.LocalListRemoval
-import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.LocalBarsFadeContent
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.LocalPhoneScroll
@@ -46,6 +44,7 @@ import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.components.overlaysContent
 import org.viptv.app.components.pageAnchor
+import org.viptv.app.components.rememberFailureReveal
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
@@ -96,10 +95,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             var sort by remember { mutableStateOf("Date added") }
             var confirming by remember { mutableStateOf<Card?>(null) }
             var removed by remember { mutableStateOf<Card?>(null) }
-            val mutations = LocalPendingMutation.current
-            val cameBack = removed?.takeIf { mutations.failure(saveTarget(it)) != null }
-            val back = remember { BringIntoViewRequester() }
-            LaunchedEffect(cameBack) { if (cameBack != null) { withFrameNanos { }; back.bringIntoView(); removed = null } }
+            val cameBack = rememberFailureReveal(removed?.let(::saveTarget))
             val removal = remember(remove) { remove?.let { ListRemoval(REMOVE_LIBRARY_LABEL, replacesSave = true) { card -> confirming = card } } }
             val continueRemoval = remember(section?.remove) { ContinueWatchingRemoval(section?.remove) }
             val filtered = cards.filter { filter == "All" || it.identity.kind == if (filter == "Movies") "movie" else "series" }
@@ -196,7 +192,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                             MediaCard(card, if (phone) 112 else 176, portrait = true, showLabels = !phone,
                                 open = { restore.mark(key, index); open(it) },
                                 modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance.animate)
-                                    .then(if (cameBack?.let(::cardLookupKey) == key) Modifier.bringIntoViewRequester(back) else Modifier))
+                                    .then(if (removed?.let(::cardLookupKey) == key) Modifier.bringIntoViewRequester(cameBack) else Modifier))
                         } else {
                             val activate = section?.play ?: {}
                             itemsIndexed(continueCards, key = { _, card -> cardLookupKey(card) }, contentType = { _, _ -> CONTINUE_CARD_TYPE }) { index, card ->
