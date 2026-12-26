@@ -196,13 +196,12 @@ private fun FailureActions(style: PlayerFailureStyle, primary: PlayerFailureActi
     back: (() -> Unit)?, initial: FocusRequester) {
     if (style.layout == PlayerFailureLayout.Tv) {
         TvActionRow(buildList {
-            primary?.let { add(TvActionSpec("primary", it.label, it.icon, true, initial, style.actionWidth, it.activate)) }
-            choose?.let { add(TvActionSpec("choose", it.label, it.icon, false,
+            primary?.let { add(PlayerActionSpec("primary", it.label, it.icon, true, initial, style.actionWidth, it.activate)) }
+            choose?.let { add(PlayerActionSpec("choose", it.label, it.icon, false,
                 if (primary == null) initial else null, style.actionWidth, it.activate)) }
-            if (style.backInRow && back != null) add(TvActionSpec("back", "Back", null, false,
+            if (style.backInRow && back != null) add(PlayerActionSpec("back", "Back", null, false,
                 if (primary == null && choose == null) initial else null, style.backWidth, back))
-        }, style.scale, style.actionTop, style.actionGap, style.actionHeight, style.actionText, style.actionLine,
-            style.actionIcon, style.actionIconGap, style.actionPadding, style.actionShadow, style.actionLift, style.corner)
+        }, style.actionRowStyle())
         return
     }
     val actions: @Composable () -> Unit = {
@@ -222,8 +221,7 @@ private fun FailureAction(style: PlayerFailureStyle, kind: FailureActionKind, ac
     val size = Modifier.heightIn(min = style.actionHeight).then(width?.let { Modifier.widthIn(min = it) } ?: Modifier)
     val ink: @Composable (Color) -> Unit = { color ->
         action.icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
-        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine,
-            maxLines = if (style.layout == PlayerFailureLayout.Tv) 1 else Int.MAX_VALUE)
+        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine)
     }
     val shape = RoundedCornerShape(style.corner)
     val modifier = size.then(requester?.let { Modifier.focusRequester(it) } ?: Modifier)

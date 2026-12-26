@@ -185,13 +185,12 @@ internal fun PlaybackEndPanel(
                 )
             }
             val actions = listOfNotNull(
-                TvActionSpec("replay", PlaybackEndReplayLabel, Lucide.RotateCcw, true, initial, activate = replay),
-                TvActionSpec("details", PlaybackEndDetailsLabel, null, false, activate = backToDetails),
-                moreLikeThis?.let { openRelated -> TvActionSpec("more", PlaybackEndMoreLikeThisLabel, null, false, activate = openRelated) },
+                PlayerActionSpec("replay", PlaybackEndReplayLabel, Lucide.RotateCcw, true, initial, activate = replay),
+                PlayerActionSpec("details", PlaybackEndDetailsLabel, null, false, activate = backToDetails),
+                moreLikeThis?.let { openRelated -> PlayerActionSpec("more", PlaybackEndMoreLikeThisLabel, null, false, activate = openRelated) },
             )
             if (style.layout == PlaybackEndLayout.Tv) {
-                TvActionRow(actions, style.scale, style.actionTop, style.actionGap, style.actionHeight, style.actionText, style.actionLine,
-                    style.actionIcon, style.actionIconGap, style.actionPadding, style.actionShadow, style.actionLift, style.corner)
+                TvActionRow(actions, style.actionRowStyle())
             } else {
                 FlowRow(
                     Modifier.padding(top = style.actionTop).wrapContentWidth(),
@@ -207,11 +206,11 @@ internal fun PlaybackEndPanel(
 }
 
 @Composable
-private fun PlaybackEndAction(style: PlaybackEndStyle, action: TvActionSpec) {
+private fun PlaybackEndAction(style: PlaybackEndStyle, action: PlayerActionSpec) {
     val size = Modifier.heightIn(min = style.actionHeight)
     val ink: @Composable (Color) -> Unit = { color ->
         action.icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
-        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine, maxLines = Int.MAX_VALUE)
+        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine)
     }
     val shape = RoundedCornerShape(style.corner)
     val modifier = size.then(action.requester?.let { Modifier.focusRequester(it) } ?: Modifier)

@@ -3,11 +3,13 @@ package org.viptv.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -92,6 +94,32 @@ class PlayerActionShadowTest {
                     capture(scene, row.id, scaleName, second)
                 }
             }
+        }
+    }
+
+    @Test fun removingAnActionTakesItsShadowWithIt() {
+        val showBack = mutableStateOf(true)
+        val scene = uiScene(1920, 1080) {
+            ViptvTheme(television = true) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF808080))) {
+                    PlayerFailurePage(tvFailureStyle(1f), "Can’t play this title",
+                        primary = PlayerFailureAction("Try again", null, {}), choose = chooseSourceAction {},
+                        back = if (showBack.value) ({}) else null)
+                }
+            }
+        }
+        scene.use { scene ->
+            frames(scene, 40)
+            val removed = scene.action("Back").boundsInRoot
+            showBack.value = false
+            frames(scene, 40)
+            val image = scene.render(scene.nextTime()).use { Bitmap.makeFromImage(it) }
+            try {
+                val y = (removed.bottom - 8f).toInt()
+                val gone = image.getColor((removed.right - 60f).toInt(), y)
+                val backdrop = image.getColor(40, y)
+                assertTrue(same(gone, backdrop), "a removed action left its shadow: ${hex(gone)} vs backdrop ${hex(backdrop)}")
+            } finally { image.close() }
         }
     }
 

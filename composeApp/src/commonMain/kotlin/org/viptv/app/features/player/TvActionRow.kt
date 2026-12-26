@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.components.ButtonLabel
 import org.viptv.app.components.TvAction
 
-internal class TvActionSpec(
+internal class PlayerActionSpec(
     val key: String,
     val label: String,
     val icon: ImageVector?,
@@ -49,39 +50,48 @@ internal class TvActionSpec(
     val activate: () -> Unit,
 )
 
+internal data class TvActionRowStyle(
+    val scale: Float,
+    val top: Dp,
+    val gap: Dp,
+    val height: Dp,
+    val text: TextUnit,
+    val line: TextUnit,
+    val icon: Dp,
+    val iconGap: Dp,
+    val padding: Dp,
+    val shadow: Dp?,
+    val lift: Dp,
+    val corner: Dp,
+)
+
+internal fun PlayerFailureStyle.actionRowStyle() = TvActionRowStyle(scale, actionTop, actionGap, actionHeight, actionText, actionLine,
+    actionIcon, actionIconGap, actionPadding, actionShadow, actionLift, corner)
+
+internal fun PlaybackEndStyle.actionRowStyle() = TvActionRowStyle(scale, actionTop, actionGap, actionHeight, actionText, actionLine,
+    actionIcon, actionIconGap, actionPadding, actionShadow, actionLift, corner)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TvActionRow(
-    actions: List<TvActionSpec>,
-    scale: Float,
-    actionTop: Dp,
-    actionGap: Dp,
-    actionHeight: Dp,
-    actionText: TextUnit,
-    actionLine: TextUnit,
-    actionIcon: Dp,
-    actionIconGap: Dp,
-    actionPadding: Dp,
-    actionShadow: Dp?,
-    actionLift: Dp,
-    corner: Dp,
-) {
+internal fun TvActionRow(actions: List<PlayerActionSpec>, style: TvActionRowStyle) {
     val bounds = remember { mutableStateMapOf<String, Rect>() }
-    val shape = remember(bounds.values.toList(), corner) { TvActionShadowShape(bounds.values.toList(), corner) }
-    Box(Modifier.padding(top = actionTop)) {
+    val rects = actions.mapNotNull { bounds[it.key] }
+    val shape = remember(rects, style.corner) { TvActionShadowShape(rects, style.corner) }
+    Box(Modifier.padding(top = style.top)) {
         FlowRow(
-            Modifier.wrapContentWidth().then(actionShadow?.let { radius ->
-                Modifier.dropShadow(shape, Shadow(radius = radius, color = Color.Black.copy(alpha = .45f), offset = DpOffset(0.dp, actionLift)))
+            Modifier.wrapContentWidth().then(style.shadow?.let { radius ->
+                Modifier.dropShadow(shape, Shadow(radius = radius, color = Color.Black.copy(alpha = .45f), offset = DpOffset(0.dp, style.lift)))
             } ?: Modifier),
-            horizontalArrangement = Arrangement.spacedBy(actionGap, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(actionGap),
+            horizontalArrangement = Arrangement.spacedBy(style.gap, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(style.gap),
         ) {
             actions.forEach { action ->
+                DisposableEffect(action.key) { onDispose { bounds.remove(action.key) } }
                 Box(Modifier.onGloballyPositioned { coordinates ->
                     val next = coordinates.boundsInParent()
                     if (bounds[action.key] != next) bounds[action.key] = next
                 }) {
-                    TvActionButton(action, scale, actionHeight, actionText, actionLine, actionIcon, actionIconGap, actionPadding, corner)
+                    TvActionButton(action, style)
                 }
             }
         }
@@ -89,32 +99,22 @@ internal fun TvActionRow(
 }
 
 @Composable
-private fun TvActionButton(
-    action: TvActionSpec,
-    scale: Float,
-    actionHeight: Dp,
-    actionText: TextUnit,
-    actionLine: TextUnit,
-    actionIcon: Dp,
-    actionIconGap: Dp,
-    actionPadding: Dp,
-    corner: Dp,
-) {
-    val size = Modifier.heightIn(min = actionHeight).then(action.width?.let { Modifier.widthIn(min = it) } ?: Modifier)
-    val padding = PaddingValues(horizontal = actionPadding)
+private fun TvActionButton(action: PlayerActionSpec, style: TvActionRowStyle) {
+    val size = Modifier.heightIn(min = style.height).then(action.width?.let { Modifier.widthIn(min = it) } ?: Modifier)
+    val padding = PaddingValues(horizontal = style.padding)
     val ink: @Composable (Color) -> Unit = { color ->
         action.icon?.let { icon ->
-            Icon(icon, null, Modifier.size(actionIcon), tint = color)
-            Spacer(Modifier.width(actionIconGap))
+            Icon(icon, null, Modifier.size(style.icon), tint = color)
+            Spacer(Modifier.width(style.iconGap))
         }
-        ButtonLabel(action.label, color, actionText, lineHeight = actionLine, maxLines = 1)
+        ButtonLabel(action.label, color, style.text, lineHeight = style.line, maxLines = 1)
     }
     if (action.primary) {
-        TvAction(size, scale, primary = true, requester = action.requester, activate = action.activate,
-            contentPadding = padding, cornerRadius = corner, content = { color -> ink(color) })
+        TvAction(size, style.scale, primary = true, requester = action.requester, activate = action.activate,
+            contentPadding = padding, cornerRadius = style.corner, content = { color -> ink(color) })
     } else {
-        TvGlassAction(size, scale, requester = action.requester, activate = action.activate,
-            contentPadding = padding, background = Color.White.copy(alpha = .16f), cornerRadius = corner) { color -> ink(color) }
+        TvGlassAction(size, style.scale, requester = action.requester, activate = action.activate,
+            contentPadding = padding, background = Color.White.copy(alpha = .16f), cornerRadius = style.corner) { color -> ink(color) }
     }
 }
 
