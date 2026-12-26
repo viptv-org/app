@@ -338,11 +338,11 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     return true
 }
 
-private fun TvSkipRange.downloadSegment() = DownloadSegment(kind.name.lowercase(), startMillis, endMillis, mixed)
+private fun TvSkipRange.downloadSegment() = DownloadSegment(kind.name.lowercase(), startMillis, endMillis, mixed, openEnded)
 
 private fun DownloadSegment.skipRange(): TvSkipRange? {
     val kind = TvSkipKind.entries.firstOrNull { it.name.lowercase() == kind } ?: return null
-    return TvSkipRange(startMillis, endMillis, kind, mixed).takeIf { endMillis > startMillis }
+    return TvSkipRange(startMillis, endMillis, kind, mixed, openEnded).takeIf { endMillis > startMillis }
 }
 
 internal fun PlaybackInput.downloadId(): String? =

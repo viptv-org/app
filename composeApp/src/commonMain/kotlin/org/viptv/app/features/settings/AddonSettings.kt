@@ -31,6 +31,7 @@ import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.connection.AddonInstallConsent
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.connection.AddonTrackingStatus
@@ -225,6 +226,7 @@ internal fun AddonSettings(
     val filter = AddonFilter(query, provides)
     val counts = remember(addons) { addonProvidesCounts(addons) }
     val shown = filter.filtered(addons)
+    val waiting = !inventoryLoaded && error == null && addons.isEmpty()
     val reorderable = reorder != null && managementAvailable && addons.size > 1
     var reorderMode by remember { mutableStateOf(false) }
     val reordering = reorderMode && reorderable
@@ -292,8 +294,7 @@ internal fun AddonSettings(
                         previewing = previewing,
                         previewError = previewError,
                     )
-                    if (!inventoryLoaded && error == null) ListRowSkeleton(rows = 3, artwork = 40.dp, artworkRatio = 1f)
-                    else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+                    if (busy && !waiting) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     settingsGateMessage(managementAvailable, addonManagementUnavailable, error)?.let { (text, failure) ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(text, Modifier.weight(1f, fill = false), color = if (failure) Palette.danger else Palette.secondary)
@@ -306,14 +307,15 @@ internal fun AddonSettings(
                             TextButton(retryConfigure) { Text("Try again") }
                         }
                     }
+                    if (waiting) AddonFilterSkeleton()
                     if (addons.isNotEmpty()) {
                         AddonFilterControls(query, { query = it }, provides, { provides = it }, counts, shown.size, addons.size)
                     }
-                    if (addons.isNotEmpty() && (!compact || reorderable)) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (addons.isNotEmpty() && (!compact || reorderable) || waiting && (!compact || managementAvailable)) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!compact) Text("Installed", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
                         if (orderPending) MutationSpinner(16.dp, color = Palette.secondary)
-                        if (reorderable) TextButton({ reorderMode = !reordering }) {
+                        if (reorderable || waiting && managementAvailable) TextButton({ reorderMode = !reordering }, enabled = !waiting) {
                             if (!reordering) { Icon(Lucide.ArrowUpDown, null, Modifier.size(16.dp), tint = Palette.text); Spacer(Modifier.width(6.dp)) }
                             Text(if (reordering) "Done" else "Reorder", color = Palette.text, fontWeight = FontWeight.SemiBold)
                         }
@@ -329,6 +331,11 @@ internal fun AddonSettings(
                     if (inventoryLoaded && addons.isEmpty() && !busy && error == null) Text("No add-ons installed.", color = Palette.secondary)
                     if (addons.isNotEmpty() && shown.isEmpty()) Text("No add-ons match.", color = Palette.secondary)
                 }
+            }
+            if (waiting) item(key = "loading") {
+                ListRowSkeleton(rows = 3, artwork = 44.dp, artworkRatio = 1f, gap = 18.dp, artworkGap = 12.dp, artworkRadius = 12.dp,
+                    card = SkeletonCard(14.dp, PaddingValues(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), alignment = Alignment.Top,
+                        height = if (compact && managementAvailable) 124.dp else 72.dp))
             }
             items(shown, key = { it.id }) { addon ->
                 val tracking = addonTracking[addon.id]?.takeIf { it.tracking }

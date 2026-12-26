@@ -79,7 +79,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
             !heroItem.description.isNullOrBlank() || heroItem.heroStarring() != null)
         val landing = if (detail != null && focus?.related != true) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
         LandOnResume(seasonChoice, list, landing?.let { episode ->
-            (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 + (if (hasInfo) 1 else 0) +
+            (if (error != null) 1 else 0) + 1 + (if (hasInfo) 1 else 0) +
                 (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) + 1 + episode }, selected)
         val relatedIndex = if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true && heroItem != null && !busy && error == null) {
             1 + (if (hasInfo) 1 else 0) + (if (failures.isNotEmpty()) 1 else 0) +
@@ -87,16 +87,15 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
         } else null
         LandOnItem(list, relatedIndex)
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 30.dp), topEdgeFade = false) {
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             if (heroItem == null && busy) {
                 item(key = "hero") { BrowserDetailHeroSkeleton(gutter) }
-                item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
+                item(key = "skeleton") { Box(Modifier.padding(horizontal = gutter, vertical = 20.dp)) { DetailBelowSkeleton(compact, !compact) } }
             }
             heroItem?.let { card ->
                 item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart, chooseSource, sourcePreview, busy = busy) }
                 when {
                     !busy && error != null -> item(key = "failure") { DetailInlineFailure(error, retry, Modifier.padding(gutter)) }
-                    busy -> item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
+                    busy -> item(key = "skeleton") { Box(Modifier.padding(horizontal = gutter, vertical = 20.dp)) { DetailBelowSkeleton(compact, !compact) } }
                     else -> {
                         if (hasInfo) item(key = "information") { Column(Modifier.padding(horizontal = gutter, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (card.hasMediaMetadata(kindFirst = false)) MediaMetadata(card)
@@ -153,6 +152,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                 color = Palette.dialog, shape = RoundedCornerShape(14.dp), shadowElevation = 24.dp) {
                 Box {
                     page { titlePage(compact, gutter) }
+                    if (busy) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Palette.accent)
                     Row(Modifier.align(Alignment.TopEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.TitleBar)
                         AccessibleIconButton(Lucide.X, "Close details (Esc)", requestDismiss,

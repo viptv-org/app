@@ -29,18 +29,27 @@ internal const val HERO_SUMMARY_TAG = "hero-summary"
 
 @Composable
 internal fun DesktopHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, browser: Boolean = false, save: (Card) -> Unit = {}, saved: Boolean = false, carousel: HeroCarousel? = null, viewportHeight: Dp? = null, label: String = "Featured") {
+    DesktopHeroFrame(viewportHeight, browser,
+        artwork = { framed -> HeroArtwork(card, framed, carousel) },
+        summary = { framed, short, layoutSize -> FeaturedSummary(card, open, play, save, saved, framed, carousel, short, label, layoutSize) })
+}
+
+@Composable
+internal fun DesktopHeroFrame(viewportHeight: Dp?, browser: Boolean, modifier: Modifier = Modifier,
+    artwork: @Composable (Modifier) -> Unit, summary: @Composable (Modifier, short: Boolean, DpSize) -> Unit) {
     val artHeight = viewportHeight?.takeIf { it < DesktopBreakpoints.heroShortViewport }
         ?.let { (it * DesktopBreakpoints.heroShortArtFraction).coerceAtMost(DesktopBreakpoints.heroShortArtMax) }
     val short = artHeight != null
     val rowMin = if (short) DesktopBreakpoints.heroShortRowMin else DesktopBreakpoints.heroStackMax
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(
+    val art = if (artHeight != null) Modifier.height(artHeight) else Modifier.aspectRatio(16f / 9)
+    BoxWithConstraints(modifier.fillMaxWidth().padding(
         top = if (short) 12.dp else if (browser) 57.dp else 28.dp,
         bottom = if (short) 16.dp else if (browser) 88.dp else 80.dp)) {
         val layoutSize = DpSize(maxWidth, viewportHeight ?: Dp.Unspecified)
         if (maxWidth < rowMin) {
             Column(verticalArrangement = Arrangement.spacedBy(if (short) 14.dp else 22.dp)) {
-                HeroArtwork(card, Modifier.fillMaxWidth(), artHeight, carousel)
-                FeaturedSummary(card, open, play, save, saved, Modifier.fillMaxWidth(), carousel, short, label, null, layoutSize)
+                artwork(Modifier.fillMaxWidth().then(art))
+                summary(Modifier.fillMaxWidth(), short, layoutSize)
             }
         } else {
             val gap = if (short) 32.dp else 48.dp
@@ -51,28 +60,29 @@ internal fun DesktopHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit,
                 else DesktopBreakpoints.heroSummaryMax)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                FeaturedSummary(card, open, play, save, saved, Modifier.width(copyWidth), carousel, short, label,
-                    artHeight ?: (artWidth * 9f / 16f), layoutSize)
-                HeroArtwork(card, Modifier.width(artWidth), artHeight, carousel)
+                summary(Modifier.width(copyWidth).heightIn(min = artHeight ?: (artWidth * 9f / 16f)), short, layoutSize)
+                artwork(Modifier.width(artWidth).then(art))
             }
         }
     }
 }
 
 @Composable
-private fun HeroArtwork(card: Card, modifier: Modifier, height: Dp?, carousel: HeroCarousel?) {
+private fun HeroArtwork(card: Card, framed: Modifier, carousel: HeroCarousel?) {
     // A blank URL is no artwork at all: decoding an empty string paints a flat fill.
     val heroArt = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
-    val framed = if (height != null) modifier.height(height) else modifier.aspectRatio(16f / 9)
     if (heroArt == null) HeroArtworkFallback(framed) else BufferedArtwork(heroArt,
         framed.clip(RoundedCornerShape(12.dp)).background(Palette.surface).testTag(HERO_ARTWORK_TAG),
         onReady = { carousel?.artworkReady(it) }, onError = { url, _ -> carousel?.artworkReady(url) })
 }
 
+internal fun heroCopySpacing(short: Boolean): Dp = if (short) 12.dp else 14.dp
+internal fun heroLogoSize(short: Boolean): DpSize = if (short) DpSize(140.dp, 64.dp) else DpSize(220.dp, 120.dp)
+internal fun heroCopyLines(short: Boolean): Int = if (short) 2 else 3
+
 @Composable
-private fun FeaturedSummary(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean, modifier: Modifier, carousel: HeroCarousel?, short: Boolean, label: String, floor: Dp?, layoutSize: DpSize) {
-    val spacing = if (short) 12.dp else 14.dp
-    val framed = if (floor != null) modifier.heightIn(min = floor) else modifier
+private fun FeaturedSummary(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean, framed: Modifier, carousel: HeroCarousel?, short: Boolean, label: String, layoutSize: DpSize) {
+    val spacing = heroCopySpacing(short)
     Box(framed.testTag(HERO_SUMMARY_TAG), contentAlignment = Alignment.CenterStart) {
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             HeroCopyFade(card, Modifier.fillMaxWidth(), Alignment.BottomStart, layoutSize) { shown ->
@@ -84,7 +94,7 @@ private fun FeaturedSummary(card: Card, open: (Card) -> Unit, play: (Card) -> Un
                         logo = logoUrl,
                         title = shown.title,
                         contentAlignment = Alignment.BottomStart,
-                        logoModifier = Modifier.width(if (short) 140.dp else 220.dp).height(if (short) 64.dp else 120.dp),
+                        logoModifier = Modifier.size(heroLogoSize(short)),
                         logoAlignment = Alignment.BottomStart,
                         contentScale = ContentScale.Fit,
                     ) {
@@ -92,7 +102,7 @@ private fun FeaturedSummary(card: Card, open: (Card) -> Unit, play: (Card) -> Un
                     }
                     MediaMetadata(shown)
                     shown.description?.ifBlank { null }?.let {
-                        Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body, maxLines = if (short) 2 else 3,
+                        Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body, maxLines = heroCopyLines(short),
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     DesktopHeroActions(shown, { play(shown) }, { open(shown) }, { save(shown) }, saved,

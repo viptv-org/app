@@ -58,6 +58,7 @@ import org.viptv.app.components.LocalBottomInset
 import org.viptv.app.components.ScrollAwayHeader
 import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.rememberListEntrance
+import org.viptv.app.components.TextLineSkeleton
 
 @Composable
 fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, television: Boolean,
@@ -184,21 +185,24 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
             if (pageState != ListPageState.Failed) {
                 error?.let { Text(it, color = Palette.danger) }
                 notice?.let { Text(it, color = Palette.secondary, fontSize = if (phone) 13.sp else 14.sp) }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+                if (busy && pageState != ListPageState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
             }
             Spacer(Modifier)
         } }) {
         Box(Modifier.padding(horizontal = gutter), propagateMinConstraints = true) {
             if (pageState == ListPageState.Failed) Box(Modifier.bodyMessage(bars)) { CalendarFailure(error ?: "", retry) }
-            else if (pageState == ListPageState.Loading) ReleaseRowSkeleton(phone)
             else if (pageState == ListPageState.Empty) CalendarStatus(available, manage, Modifier.bodyMessage(bars, PaddingValues(bottom = inset)),
                 pageStateLayout(television = false, compact = phone), enabled = !busy)
             else Row(horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
                 val dayHeading = days.firstOrNull { sideBySideGrid && it.id == selected }
-                PageRestore(list, restore, target = {
+                if (pageState != ListPageState.Loading) PageRestore(list, restore, target = {
                     if (agendaMode) markedLine.takeIf { it >= 0 } else markedEntry.takeIf { it >= 0 }?.plus(if (dayHeading != null) 1 else 0)
                 })
-                LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp + bottomMargin.list),
+                if (pageState == ListPageState.Loading) Column(Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
+                    if (agendaMode || dayHeading != null) CalendarDayHeading(if (agendaMode) todayDay.takeIf { phone } else dayHeading, phone)
+                    ReleaseRowSkeleton(phone, scale = scale)
+                } else LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp + bottomMargin.list),
                     verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
                     if (agendaMode) itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
                         when (line) {
@@ -248,10 +252,14 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
 }
 
 @Composable
-private fun CalendarDayHeading(day: CalendarDay, phone: Boolean) {
-    val isToday = day.label == CALENDAR_TODAY
+private fun CalendarDayHeading(day: CalendarDay?, phone: Boolean) {
+    val isToday = day?.label == CALENDAR_TODAY
     Row(Modifier.padding(top = if (phone) 12.dp else 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (day == null) {
+            TextLineSkeleton(150.dp, if (phone) 16.sp else 18.sp)
+            return@Row
+        }
         if (isToday) {
             Box(Modifier.clip(RoundedCornerShape(999.dp)).background(Palette.accent.copy(alpha = 0.16f))
                 .padding(horizontal = 10.dp, vertical = 3.dp)) {

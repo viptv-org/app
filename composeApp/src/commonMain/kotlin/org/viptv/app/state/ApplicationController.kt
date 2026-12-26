@@ -63,6 +63,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var savedServer: String? = null
     internal val kidsLast = MutableStateFlow<Boolean?>(null)
     @Volatile internal var job: Job? = null
+    internal var parentSearchJob: Job? = null
     internal val shownLists = ShownLists()
     @Volatile internal var generation = 0L
     internal var lastSearchedTerm: String? = null

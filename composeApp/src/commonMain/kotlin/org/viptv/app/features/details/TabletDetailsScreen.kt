@@ -49,6 +49,8 @@ import org.viptv.app.components.LandOnItem
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.connection.episodeUpcoming
 import org.viptv.app.connection.lastReleasedOrder
+import org.viptv.app.components.PageMessage
+import androidx.compose.ui.text.style.TextAlign
 
 private val HeroTop = 96.dp
 private val HeroBottom = 36.dp
@@ -73,7 +75,7 @@ private fun heroHeight(page: Dp, twoPanes: Boolean): Dp = (page - HeroTop - Hero
 internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = play, loadPage: (Long) -> Unit = {},
     continuing: List<Card> = emptyList(), paging: Boolean = true, focus: DetailFocus? = null, retry: (() -> Unit)? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
     manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play,
-    sourcePreview: DetailSourcePreview? = null) {
+    sourcePreview: DetailSourcePreview? = null, loaded: Boolean = true) {
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
@@ -100,6 +102,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         val heroHeight = heroHeight(maxHeight - LocalBottomClearance.current, twoPanes)
         val textLines = if (!twoPanes) WideTextLines else if (paneWidth < 900.dp) NarrowPaneTextLines else PaneTextLines
         val failure = error.takeIf { !busy }
+        val withoutEpisodes = twoPanes && selected == null && !busy
         var paneTop by remember { mutableFloatStateOf(0f) }
         var titleTop by remember { mutableFloatStateOf(0f) }
         Row(Modifier.fillMaxSize()) {
@@ -179,7 +182,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                 }
                             }
                         }
-                        if (failure != null) item(key = "failure") {
+                        if (failure != null && !withoutEpisodes) item(key = "failure") {
                             DetailInlineFailure(failure, retry, Modifier.padding(horizontal = 32.dp))
                         }
                         if (failures.isNotEmpty() && !busy && error == null) item(key = "addon-failure") {
@@ -193,13 +196,16 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                 org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Header, Modifier.align(Alignment.TopEnd).offset(x = (-24).dp, y = 36.dp))
                 if (busy) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Palette.accent)
             }
-            if (twoPanes) LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = episodesList, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp), userScrollEnabled = selected != null || !busy) {
+            if (withoutEpisodes) PageMessage(Modifier.weight(1f).fillMaxHeight(), restsIn = PaddingValues(0.dp)) {
+                Box(Modifier.padding(horizontal = 28.dp, vertical = 40.dp)) {
+                    if (failure != null) DetailInlineFailure(failure, retry, centered = true)
+                    else if (loaded) Text(NoEpisodesFound, fontSize = 15.sp, color = Palette.secondary, textAlign = TextAlign.Center)
+                }
+            } else if (twoPanes) LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = episodesList, contentPadding = PaddingValues(horizontal = 28.dp, vertical = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp), userScrollEnabled = selected != null) {
                 if (selected == null) {
-                    if (busy) {
-                        item { SeasonPickerSkeleton() }
-                        items(8) { EpisodeCardSkeleton() }
-                    }
+                    item { SeasonPickerSkeleton() }
+                    items(8) { EpisodeCardSkeleton() }
                     return@LazyColumn
                 }
                 item { DetailSeasonPicker(seasons, selected, false) {

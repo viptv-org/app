@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.pageRow
 import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
@@ -195,7 +196,7 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
     var pressed by remember(connection.id) { mutableStateOf<XtreamCardAction?>(null) }
     LaunchedEffect(pending, mutations.failure(target)) { if (!pending && mutations.failure(target) == null) pressed = null }
     val now = xtreamNowMillis()
-    Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
+    Surface(Modifier.pageRow(), shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Lucide.Server, null, Modifier.size(20.dp), tint = Palette.secondary)
@@ -283,7 +284,7 @@ private fun SourceCard(schema: SourceIntegrationSchema, canManage: Boolean, conf
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
     val configured = schema.connection_id != null
-    Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
+    Surface(Modifier.pageRow(), shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(sourceIntegrationIcon(schema.plugin_id), null, Modifier.size(20.dp), tint = Palette.secondary)

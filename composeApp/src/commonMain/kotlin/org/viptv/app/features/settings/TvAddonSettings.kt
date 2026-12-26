@@ -51,6 +51,8 @@ import org.viptv.app.components.MutationSpinner
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
 import org.viptv.app.components.tileGlyphSize
+import org.viptv.app.components.ChipSkeleton
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
 
@@ -121,6 +123,8 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         }
         if (addons.isNotEmpty()) TvAddonFilterChips(Modifier.width(760.dp * scale), addons.size, query, provides, counts, searchChip, sidebar,
             searching, scale, startSearch = { searching = true }, select = { provides = it }, clear = clear)
+        if (loading) ChipSkeleton(listOf(138.dp, 104.dp, 172.dp, 158.dp).map { it * scale }, 56.dp * scale, 28.dp * scale,
+            Modifier.width(760.dp * scale), gap = 12.dp * scale)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {
@@ -168,8 +172,9 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                         }
                     }
                     if (loading) item(key = "loading") {
-                        ListRowSkeleton(Modifier.padding(horizontal = 24.dp * scale, vertical = 16.dp * scale), rows = 3,
-                            artwork = 60.dp * scale, artworkRatio = 1f, gap = 44.dp * scale, scale = scale)
+                        ListRowSkeleton(rows = 3, artwork = 60.dp * scale, artworkRatio = 1f, gap = 12.dp * scale, scale = scale,
+                            artworkGap = 20.dp * scale, artworkRadius = 14.dp * scale, card = SkeletonCard(12.dp * scale,
+                                PaddingValues(horizontal = 24.dp * scale, vertical = 14.dp * scale), height = 100.dp * scale, color = Color(0xFF191919)))
                     }
                     if (addons.isNotEmpty() && shown.isEmpty()) item(key = "no-matches") {
                         Text("No add-ons match.", Modifier.padding(horizontal = 24.dp * scale), fontSize = (22 * scale).sp, color = Palette.secondary)

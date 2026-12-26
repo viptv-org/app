@@ -68,6 +68,8 @@ internal const val ADDONS = "/api/addons"
 internal const val ADDON_PREVIEW = "/api/addons/preview"
 internal const val ACCOUNT = "/api/auth/me"
 internal const val PREFERENCES = "/api/profiles/1/preferences"
+internal const val VOD_MATCHES = "/api/iptv/matches"
+internal const val DEVICES = "/api/account/devices"
 
 internal class SettingsReadsServer {
     val asked = EngineRequests<String>()
@@ -81,6 +83,7 @@ internal class SettingsReadsServer {
     var gateways = listOf("Harbor transcoder", "Lighthouse edge")
     var connections = listOf("Harbor TV", "Meadow TV")
     var addons = listOf("Quiet Orbit", "Paper Lantern")
+    var addonCapabilities = emptyList<String>()
     private var installed = 0
     var sources = listOf("VIPTV Sources")
 
@@ -128,16 +131,27 @@ internal class SettingsReadsServer {
             }
             SOURCES -> json(sources.withIndex().joinToString(",", """{"revision":1,"connections":[],"schemas":[""", "]}") { (index, name) ->
                 """{"plugin_id":"source$index","name":"$name","state":"Ready","runtime_enabled":true,"connection_id":"source$index"}""" })
-            "/api/profiles/1/integrations" -> json("""{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Sam","browsing_plugin":"stremio","assignments":[]},"connections":[${if (installed == 0) "" else installedAddon()}]}""")
+            "/api/profiles/1/integrations" -> json("""{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Sam","browsing_plugin":"stremio","assignments":[]},"connections":[${connectedAddons()}]}""")
             ADDONS -> if (request.method == HttpMethod.Post) {
                 addons = addons + "Willow Lane"
                 installed = addons.size
                 json("""{"id":$installed}""")
-            } else json(addons.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (index, name) -> """{"id":${index + 1},"name":"$name","enabled":true}""" })
+            } else json(addons.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (index, name) -> """{"id":${index + 1},"name":"$name","enabled":true${if (addonCapabilities.isEmpty()) "" else ""","priority":${index + 1}"""}}""" })
             PREFERENCES -> json("""{"revision":1,"preferences":{}}""")
+            VOD_MATCHES -> json("""{"items":[{"vod_id":"vod:1","provider_id":1,"type":"movie","name":"The Glass Harbour","year":2016},{"vod_id":"vod:2","provider_id":1,"type":"series","name":"Paper Tides","year":2021}],"next_cursor":null}""")
+            DEVICES -> json("""{"account":{"id":"1","username":"sam","name":"Sam","role":"owner"},"devices":[{"id":"d1","name":"Kitchen tablet","kind":"device","created_at":1791982800,"current":true,"can_sign_out":true},{"id":"d2","name":"Hallway phone","kind":"device","created_at":1791982800,"current":false,"can_sign_out":true}],"can_sign_out_all":true}""")
             else -> json("""{"error":"The server did not answer."}""", HttpStatusCode.NotFound)
         }
     }
+
+    private fun connectedAddons() = when {
+        addonCapabilities.isNotEmpty() -> addons.withIndex().joinToString(",") { (index, name) -> capable(index, name) }
+        installed == 0 -> ""
+        else -> installedAddon()
+    }
+
+    private fun capable(index: Int, name: String) =
+        """{"id":"addon:${index + 1}","plugin_id":"stremio","account_id":"1","name":"$name","enabled":true,"revision":1,"capabilities":[${addonCapabilities.joinToString(",") { "\"$it\"" }}]}"""
 
     private fun installedAddon() =
         """{"id":"addon:$installed","plugin_id":"stremio","account_id":"1","name":"${addons.last()}","enabled":true,"revision":1,"capabilities":["Discovery"]}"""
@@ -228,6 +242,7 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
     }
 
     fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+    fun everyNode(): List<SemanticsNode> = scene.everyNode()
     fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).distinct().joinToString(" ")
     fun labels() = nodes().map(::label).filter(String::isNotBlank)

@@ -31,11 +31,12 @@ internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignm
     val size = rememberConstraintsSizeResolver()
     val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).priority(priority).build(), contentScale = ContentScale.Crop)
     val status by incoming.state.collectAsState()
-    LaunchedEffect(url, status) {
-        val error = status as? AsyncImagePainter.State.Error
+    val state = status
+    LaunchedEffect(url, state) {
+        val error = state as? AsyncImagePainter.State.Error
         if (error != null && url != null && error.result.request.data == url) onError(url, error.result.throwable)
     }
-    val ready = (status as? AsyncImagePainter.State.Success)?.takeIf { it.result.request.data == url }
+    val ready = (state as? AsyncImagePainter.State.Success)?.takeIf { it.result.request.data == url }
     ArtworkDissolve(if (ready != null && url != null) LoadedArtwork(url, ready.painter) else null,
         modifier.then(size), alignment, onReady, first = incoming)
 }
@@ -78,15 +79,16 @@ private fun LegacyBufferedArtwork(url: String?, modifier: Modifier, alignment: A
     val size = rememberConstraintsSizeResolver()
     val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).priority(priority).build(), contentScale = ContentScale.Crop)
     val status by incoming.state.collectAsState()
+    val state = status
     var shown by remember { mutableStateOf<LoadedArtwork?>(null) }
     var outgoing by remember { mutableStateOf<LoadedArtwork?>(null) }
     val fade = remember { Animatable(1f) }
     val reveal = motionSpec<Float>(tween(200))
-    LaunchedEffect(url, status) {
+    LaunchedEffect(url, state) {
         if (url == null) { shown = null; outgoing = null; return@LaunchedEffect }
-        val error = status as? AsyncImagePainter.State.Error
+        val error = state as? AsyncImagePainter.State.Error
         if (error != null && error.result.request.data == url) onError(url, error.result.throwable)
-        val ready = status as? AsyncImagePainter.State.Success
+        val ready = state as? AsyncImagePainter.State.Success
         if (ready != null && ready.result.request.data == url && shown?.url != url) {
             outgoing = shown
             fade.snapTo(if (outgoing == null) 1f else 0f)

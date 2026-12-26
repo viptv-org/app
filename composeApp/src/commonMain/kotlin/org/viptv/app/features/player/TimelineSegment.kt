@@ -16,7 +16,7 @@ internal data class TimelineSegment(val startMillis: Long, val endMillis: Long, 
 
 internal fun List<TvSkipRange>.timelineSegments(durationMillis: Long?): List<TimelineSegment> {
     val length = durationMillis?.takeIf { it > 0 } ?: return emptyList()
-    return mapNotNull { range ->
+    return within(length).mapNotNull { range ->
         val start = range.startMillis.coerceIn(0, length)
         val end = range.endMillis.coerceIn(0, length)
         if (end <= start) null else TimelineSegment(start, end, range.kind, length)

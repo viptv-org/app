@@ -26,13 +26,8 @@ private val PhoneWidth = 640.dp
 internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: Boolean = true, clear: (() -> Unit)? = null,
     down: FocusRequester? = null, up: FocusRequester? = null, entry: FocusRequester? = null, content: LazyListScope.() -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val phone = !LocalPointerHover.current && maxWidth + (if (bleed) gutter * 2 else 0.dp) < PhoneWidth
         val tv = LocalTvFocusAnchoring.current
-        val presentation = when {
-            tv -> SelectPresentation.Panel
-            phone -> SelectPresentation.Sheet
-            else -> SelectPresentation.Popover
-        }
+        val presentation = filterPresentation(maxWidth + (if (bleed) gutter * 2 else 0.dp))
         // The row is one focus group on TV: a closing panel lands back on its chip, and clearing re-enters the row.
         val row = entry ?: remember { FocusRequester() }
         CompositionLocalProvider(LocalSelectPresentation provides presentation, LocalFilterChipDown provides down, LocalFilterChipUp provides up) {
@@ -48,6 +43,22 @@ internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun filterPresentation(pageWidth: Dp): SelectPresentation = when {
+    LocalTvFocusAnchoring.current -> SelectPresentation.Panel
+    !LocalPointerHover.current && pageWidth < PhoneWidth -> SelectPresentation.Sheet
+    else -> SelectPresentation.Popover
+}
+
+@Composable
+internal fun FilterBarSkeleton(gutter: Dp = 0.dp) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = if (LocalTvFocusAnchoring.current) LocalTvScale.current * 1.4f else 1f
+        val height = chipHeight(filterPresentation(maxWidth + gutter * 2), LocalTvScale.current)
+        ChipSkeleton(listOf(170.dp * scale, 120.dp * scale, 110.dp * scale), height, height / 2, Modifier.minimumTapTarget(), gap = 8.dp * scale)
     }
 }
 

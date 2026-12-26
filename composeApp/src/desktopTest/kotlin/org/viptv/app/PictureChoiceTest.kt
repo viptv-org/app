@@ -81,6 +81,22 @@ class PictureChoiceTest {
         assertEquals(poster, choice.art?.url)
     }
 
+    @Test fun aFailureReportedTwiceForOneAttemptIsCountedOnce() {
+        val choice = choice(still, background)
+        choice.fail(still, stumble)
+        choice.fail(still, stumble)
+        assertEquals(still, choice.art?.url)
+        assertEquals(1, choice.retry, "one attempt is one failure")
+        choice.again()
+        choice.fail(still, stumble)
+        choice.fail(still, stumble)
+        assertEquals(still, choice.art?.url)
+        assertEquals(2, choice.retry)
+        choice.again()
+        choice.fail(still, stumble)
+        assertEquals(background, choice.art?.url, "the retries run out before the next picture")
+    }
+
     @Test fun aLateReportForAnEarlierPictureIsIgnored() {
         val choice = choice(still, background)
         choice.fail(still, missing)

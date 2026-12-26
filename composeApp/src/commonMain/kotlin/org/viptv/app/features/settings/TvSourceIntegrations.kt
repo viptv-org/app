@@ -26,6 +26,8 @@ import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.TvTitledScroll
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.rememberFormSave
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
@@ -97,8 +99,11 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                 var onRetry by remember { mutableStateOf(false) }
                 var onAdd by remember { mutableStateOf(false) }
                 TvFocusAfterAnswer(state, waiting = state == SourceListState.Loading, first = first, section = sidebar, replaced = onRetry || onAdd)
-                TvSourceListStatus(state, xtreamListCopy, connectionsError, busy, retry, scale, artwork = 30.dp, rowHeight = 110.dp,
-                    requester = first, left = sidebar, retryFocused = { onRetry = it })
+                TvSourceListStatus(state, xtreamListCopy, connectionsError, busy, retry, scale,
+                    requester = first, left = sidebar, retryFocused = { onRetry = it }) {
+                    ListRowSkeleton(rows = 2, artwork = 30.dp * scale, artworkRatio = 1f, gap = 16.dp * scale, scale = scale,
+                        artworkGap = 20.dp * scale, card = SkeletonCard(12.dp * scale, PaddingValues(horizontal = 24.dp * scale), height = 110.dp * scale))
+                }
                 list.forEachIndexed { index, connection ->
                     val own = remember(connection.id) { FocusRequester() }
                     val requester = if (index == 0 && !state.retryable) first else own
