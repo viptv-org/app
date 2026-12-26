@@ -70,10 +70,11 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         var removeHlsErrors: (() -> Unit)? = null
         var removeHlsAudioListeners: (() -> Unit)? = null
         var reportedBuffered: List<BufferedRange>? = null
+        fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, (video.currentTime * 1000).toLong()))
         fun reportBuffered() {
             if (disposed) return
             val ranges = browserBufferedRanges(video)
-            if (ranges != reportedBuffered) { reportedBuffered = ranges; latestObserve(input.mediaBuffered(ranges)) }
+            if (ranges != reportedBuffered) { reportedBuffered = ranges; latestObserve(input.mediaBuffered(ranges)); reportWork(ranges) }
         }
         observeBrowserFrame(video) { if (!disposed) {
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
@@ -89,7 +90,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         listeners.on(video, "progress") { reportBuffered() }
         listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
         listeners.on(video, "pause") { latestObserve(PlayerFact.Status("Paused")) }
-        listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")) }
+        listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
         listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
         listeners.on(video, "timeupdate") { latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() })) }
         listeners.on(video, "error") { latestObserve(PlayerFact.Failed) }

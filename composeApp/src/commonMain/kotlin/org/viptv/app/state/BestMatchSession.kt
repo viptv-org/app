@@ -52,6 +52,8 @@ internal fun failedSourcesNotice(count: Int): String =
 internal const val FALLBACK_REASON_FAILED = "This source could not play"
 internal const val FALLBACK_REASON_UNDECODABLE = "This device can’t decode this stream"
 internal const val FALLBACK_REASON_TIMEOUT = "This source did not start"
+internal const val FALLBACK_REASON_DEVICE_STALLED = "This device couldn’t show the video"
+internal const val FALLBACK_REASON_DOWNLOAD = "This download could not play"
 internal const val FALLBACK_REASON_NOT_READY = "This source isn’t ready yet"
 
 internal val PlaybackFailure.reason: String get() = when (this) {
@@ -59,6 +61,8 @@ internal val PlaybackFailure.reason: String get() = when (this) {
     PlaybackFailure.Undecodable -> FALLBACK_REASON_UNDECODABLE
     PlaybackFailure.Timeout -> FALLBACK_REASON_TIMEOUT
     PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
+    PlaybackFailure.DeviceStalled -> FALLBACK_REASON_DEVICE_STALLED
+    PlaybackFailure.DownloadFailed -> FALLBACK_REASON_DOWNLOAD
 }
 
 internal fun ApplicationState.sourcesBanner(): String? =

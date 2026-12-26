@@ -56,6 +56,7 @@ import org.viptv.app.state.playSource
 import org.viptv.app.state.retryPlayerSources
 import org.viptv.app.state.retrySource
 import org.viptv.app.state.retryStandIn
+import org.viptv.app.state.tryPlaybackAgain
 import org.viptv.app.state.pickPlayerSource
 import org.viptv.app.state.showNotice
 import org.viptv.engine.wire.Card
@@ -181,6 +182,7 @@ class PlayerOfflineActionTest {
             "source picker row" to { controller.updateState { it.copy(playerSources = true) }; controller.pickPlayerSource(rows.last()) },
             "source picker retry" to { controller.updateState { it.copy(playerSources = true) }; controller.retryPlayerSources() },
             "source picker open" to { controller.chooseAnotherSource() },
+            "try again after a slow device" to { controller.updateState { it.copy(playbackFailure = PlaybackFailure.DeviceStalled) }; controller.tryPlaybackAgain() },
             "stand-in try again" to { controller.refusedStandIn = RefusedStandIn(input, SourceChoice.None); controller.retryStandIn() },
         )
         for ((name, press) in entries) Shell().use { shell -> assertAnsweredInThePlayer(name, shell) { shell.press() } }
