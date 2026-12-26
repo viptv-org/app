@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -95,7 +94,7 @@ class MpvLengthTest {
         val input = PlaybackInput("film", "http://127.0.0.1:${server.address.port}/film.mkv")
         val session = MpvSession(input)
         val watcher = CoroutineScope(Dispatchers.Unconfined)
-        val known = Collections.synchronizedSet(LinkedHashSet<Long?>())
+        val known = RecordedList<Long?>()
         try {
             session.rendererReady.complete(Unit)
             session.property("ao", "null"); session.property("vid", "no")
