@@ -58,6 +58,7 @@ import org.viptv.app.components.pageStateLayout
 import org.viptv.app.components.Motion
 import org.viptv.app.components.hoverFill
 import org.viptv.app.components.pressScale
+import org.viptv.app.components.FilterBarSkeleton
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
 @Composable
@@ -110,6 +111,7 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
         Column(Modifier.fillMaxSize().padding(start = gutter, end = gutter, top = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(screen.name, fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-.52).sp, fontWeight = FontWeight.Bold)
             if (controls != null) BrowseFilterBar(controls, query, screen == Screen.Discover, changed, multipleChanged, applyQuery, catalogOpen)
+            else if (pageState == ListPageState.Loading) FilterBarSkeleton()
             if (cards.isNotEmpty() && failures.isNotEmpty()) AddonFailureNotice(failures, manageAddons)
             when (pageState) {
                 ListPageState.Loading -> PosterSkeleton(phone = false, modifier = Modifier.weight(1f), gap = 14.dp, verticalGap = 20.dp, tile = 172.dp)

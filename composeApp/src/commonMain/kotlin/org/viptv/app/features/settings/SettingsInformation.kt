@@ -55,6 +55,7 @@ internal fun SettingsInformation(section: String, local: Boolean, address: Strin
                     SettingsItem(licenceSection, Lucide.ScrollText) { openSection(licenceSection) }
                 }
                 Text(FILLER_CREDIT, color = Palette.tertiary)
+                SkipTimeSources()
             }
         }
     } }

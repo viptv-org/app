@@ -17,6 +17,11 @@ import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
 import org.viptv.app.components.FilterChip
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.ChipSkeleton
+import org.viptv.app.components.ListSkeletonTile
+import org.viptv.app.components.TapTargetMinimum
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.ui.Alignment
 import org.viptv.app.theme.Palette
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -38,6 +43,21 @@ internal fun AddonFilterControls(query: String, queryChange: (String) -> Unit, p
         }
         Text(if (query.isNotBlank() || provides != null) "Showing $shown of $total add-ons" else "$total installed",
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, color = Palette.secondary)
+    }
+}
+
+@Composable
+internal fun AddonFilterSkeleton() {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppTextField("", {}, Modifier.fillMaxWidth(), enabled = false, label = "Search add-ons",
+            leadingIcon = { Icon(Lucide.Search, null, Modifier.size(18.dp)) })
+        Box(Modifier.height(LocalMinimumInteractiveComponentSize.current), contentAlignment = Alignment.CenterStart) {
+            ChipSkeleton(listOf(104.dp, 96.dp, 108.dp), TapTargetMinimum, 8.dp)
+        }
+        Box(contentAlignment = Alignment.CenterStart) {
+            Text("", fontSize = 13.sp)
+            ListSkeletonTile(Modifier.width(72.dp).height(12.dp), 4.dp)
+        }
     }
 }
 

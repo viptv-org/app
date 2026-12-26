@@ -52,6 +52,8 @@ internal fun Card.artFor(frame: PictureFrame): List<CardArt> {
 internal class PictureChoice(private val options: () -> List<CardArt>) {
     private val tried = mutableSetOf<String>()
     private var failures = 0
+    private var reportedAttempt = -1
+    private var reportedUrl: String? = null
     private var failing by mutableStateOf(false)
     internal var retry by mutableIntStateOf(0)
         private set
@@ -66,7 +68,9 @@ internal class PictureChoice(private val options: () -> List<CardArt>) {
     fun ready() { failing = false }
 
     fun fail(url: String, throwable: Throwable?) {
-        if (url != art?.url) return
+        if (url != art?.url || (attempt == reportedAttempt && url == reportedUrl)) return
+        reportedAttempt = attempt
+        reportedUrl = url
         if (throwable?.isGoneArtwork() == true) GoneArtwork.record(url)
         val settled = throwable?.isFinalArtFailure() == true
         if (!settled) failures++

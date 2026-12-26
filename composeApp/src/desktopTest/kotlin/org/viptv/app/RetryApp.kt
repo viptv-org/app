@@ -38,12 +38,14 @@ import org.viptv.app.connection.CalendarRelease
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
 import org.viptv.app.connection.FeatureAvailability
+import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.connection.SearchSnapshot
 import org.viptv.app.connection.SearchStreamPlan
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.ServerProfile
 import org.viptv.app.connection.appDateClock
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.connection.deviceCapability
@@ -90,12 +92,15 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var failing: (asked: String) -> Boolean = { false }
     var hold: CompletableDeferred<Unit>? = null
     var discovery = "Available"
+    var household = parentFixture()
+    var limits: (ServerProfile) -> KidsPolicy = { parentKids(it.kids, it.max_age ?: 12) }
     var size = 24
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
     var search = listOf(found("addon:7", "movie"))
     var streams = false
     var slow = emptySet<String>()
+    var libraryControls = emptyList<QueryControl>()
     var groups = emptyList<LiveGroup>()
     var says: (asked: String) -> String? = { null }
 
@@ -124,7 +129,8 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         }) }
     }
 
-    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE)
+    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE,
+        controls = libraryControls)
 
     private fun continuing() = ContinuationPage(scope, 1, List(8) { card("movie", it) }.map { card ->
         ContinuationEntry(card, PlaybackRecord(identity = card.identity, provider_id = card.provider_id, title = card.title,
@@ -201,8 +207,10 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path == "/api/profiles/1/live/guides" -> json("""{"guides":[]}""")
             path.startsWith("/api/meta/") -> path.removePrefix("/api/meta/").split('/').let { (type, id) -> json(Json.encodeToString(detail(type, id.substringAfter('-').toInt(), query["offset"]?.toInt() ?: 0))) }
             path == "/api/profiles/1/preferences" -> json("""{"revision":1,"preferences":{}}""")
-            path == "/api/profiles" -> json(Json.encodeToString(parentFixture()))
-            path.endsWith("/kids") -> json(Json.encodeToString(parentKids(enabled = false)))
+            path == "/api/profiles" -> json(Json.encodeToString(household))
+            path.endsWith("/kids") -> json(Json.encodeToString(household.profiles.first { path == "/api/profiles/${it.id}/kids" }.let(limits)))
+            path.endsWith("/pin") -> json("""{"availability":"Available","configured":false}""")
+            path == "/api/auth/admin/settings" -> json("""{"registration_enabled":true}""")
             path == "/api/account/devices" -> json(accountFixture)
             path == "/api/iptv/connections" -> json("""{"items":[{"id":1,"name":"Harbor TV"}]}""")
             path == "/api/iptv/matches" -> json("""{"items":[{"vod_id":"vod:1:1","provider_id":1,"type":"movie","name":"Quiet Orbit"},{"vod_id":"vod:1:2","provider_id":1,"type":"movie","name":"Paper Lantern"}]}""")

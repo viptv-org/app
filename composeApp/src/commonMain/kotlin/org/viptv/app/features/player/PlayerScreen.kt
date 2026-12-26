@@ -105,7 +105,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
     externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
-    picture: PlayerPicture? = LocalPlayerSession.current?.picture) {
+    picture: PlayerPicture? = LocalPlayerSession.current?.picture,
+    surface: PlaybackSurface = DevicePlaybackSurface) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -130,7 +131,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
                 replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
                 nextEpisodePlayable = nextEpisodePlayable, playerNotice = playerNotice,
-                sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
+                sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker, surface = surface)
         }
         return
     }
@@ -210,7 +211,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val next = tvExtras.nextEpisode.takeIf { chrome.showsNext }
     val seriesEpisode = chrome.showsEpisodes && title?.identity?.episode != null
     val episodeTitle = phone && seriesEpisode
-    val activeSkip = if (chrome.showsTimeline) tvExtras.skips.firstOrNull { position in it.startMillis until it.endMillis } else null
+    val fileLength = duration
+    val skips = remember(tvExtras.skips, fileLength) { tvExtras.skips.within(fileLength) }
+    val activeSkip = if (chrome.showsTimeline) skips.firstOrNull { position in it.startMillis until it.endMillis } else null
     val playNext = { next?.let { playEpisode?.invoke(it) }; Unit }
     val openEpisodes = if (seriesEpisode) ({ episodesOpen = true; interaction++; Unit }) else null
     val nextEnabled = next != null && playEpisode != null
@@ -274,7 +277,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         upNext.withdrawn = { visible = true; interaction++ }
         onDispose { upNext.opened = {}; upNext.withdrawn = {} }
     }
-    val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, tvExtras.skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
+    val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
         stopped, nextEpisodeAutoplays(autoplayNext, title, isLive) && nextEpisodePlayable, stillWatchingEpisodes)
     if (session == null) UpNextEffects(upNext, upNextTerms, paused, held = episodesOpen) { latestPlayEpisode?.invoke(it) }
     else LaunchedEffect(upNext, episodesOpen) { session.hold(upNext, episodesOpen) }
@@ -357,9 +360,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         if (callback != null) callback() else if (paused) toggle()
     }
     fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false) }
-    LaunchedEffect(rendering, position, tvExtras.skips, tvExtras.skipIntros, tvExtras.skipCredits, paused) {
-        val nextOffered = seriesEpisode && next != null && playEpisode != null
-        val due = autoSkip.due(rendering, position, tvExtras.skips) { it.skipsItself(tvExtras.skipIntros, tvExtras.skipCredits, duration, nextOffered) }
+    val nothingFollows = !hasNextEpisode && !nextEpisodeLoading
+    LaunchedEffect(rendering, position, skips, tvExtras.skipIntros, tvExtras.skipCredits, nothingFollows, paused) {
+        val due = autoSkip.due(rendering, position, skips) { it.skipsItself(tvExtras.skipIntros, tvExtras.skipCredits, fileLength, nothingFollows) }
         if (due != null && !paused && seekTarget == null) { seekTo(due.endMillis, reveal = false, automatic = true); autoSkip.skipped(due) }
     }
     LaunchedEffect(autoSkip.notice) { if (autoSkip.notice != null) { frameDelay(skippedNoticeMillis); autoSkip.notice = null } }
@@ -642,7 +645,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         if (rendering != null && !stopped) {
             rendering.initialVolume = volume
             CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
-                PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
+                surface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
                     if (input === rendering) { applyFact(fact); observe(fact) }
                 }, commands)
             }
@@ -843,7 +846,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                         unplayable = displayedLiveChannel != null && displayedLiveChannel.id == liveSurf?.view?.unplayable,
                                         onLast = liveSurf?.let { surf -> { surf.last(); interaction++; visible = true } },
                                     )
-                                } else PlaybackTimeline(position, duration, ::seek, remaining = phone, skips = tvExtras.skips, buffered = buffered)
+                                } else PlaybackTimeline(position, duration, ::seek, remaining = phone, skips = skips, buffered = buffered)
                             }
                             if (phone) {
                                 PhonePlaybackToolbar(speed, { speed = it; send(PlayerCommand.Speed(it)) }, { locked = true }, { showTracks = true },

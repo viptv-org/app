@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +44,7 @@ internal fun DesktopHeroActions(card: Card, play: () -> Unit, info: () -> Unit, 
     val saveFocused by saveInteractions.collectIsFocusedAsState()
     val saveFill by animateColorAsState(if (saveHovered) HoverFill.surface4 else Palette.raised, responseSpec(), label = "Save fill")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(play, Modifier.width(140.dp).heightIn(min = 44.dp)
                 .insetFocusOutline(playFocused, 12.dp, width = 2.dp, darkGap = 1.5.dp),
                 interactionSource = playInteractions, shape = RoundedCornerShape(12.dp),

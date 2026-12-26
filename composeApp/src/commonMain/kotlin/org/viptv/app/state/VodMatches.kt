@@ -25,6 +25,7 @@ data class VodMatchesState(
     val saving: Boolean = false,
     val form: VodMatchForm? = null) {
     val filtered: Boolean get() = providerId != null || type != null || query.isNotBlank()
+    val waiting: Boolean get() = rows.isEmpty() && error == null && (loading || !loaded)
 
     fun providerName(id: Long): String? = providers.firstOrNull { it.id == id }?.name
 }

@@ -22,6 +22,7 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import org.junit.Rule
+import org.viptv.app.components.LOADING_ROW_TAG
 import org.viptv.app.components.ListsLoading
 import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.connection.BrowseQuery
@@ -235,16 +236,25 @@ class BrowseGridAndSkeletonTest {
         }
     }
 
+    @Test fun searchPlaceholdersAreTwoShelvesOfTwoToThreePostersOnAShortWindow() {
+        val scene = render(1101, 719) {
+            SearchScreen("dune", emptyList(), emptyList(), busy = true, error = null, desktop = true, query = {}, open = {}, editQuery = {},
+                searchRows = listOf(SearchResultRow("addon:1", "Fast", "stremio", addon_id = 1, state = "Loading")))
+        }
+        try {
+            val posters = scene.everyNode().filter { it.config.getOrNull(SemanticsProperties.TestTag) == LOADING_ROW_TAG }
+            val shelves = posters.groupBy { it.positionInRoot.y }
+            assertEquals(2, shelves.size, "one shelf per kind of title")
+            for (poster in posters) assertTrue(abs(poster.size.height - poster.size.width * 1.5f) <= 1f, "a ${poster.size} placeholder is not a poster")
+            for (shelf in shelves.values) assertTrue(shelf.maxOf { it.positionInRoot.x + it.size.width } >= 1101f, "the shelf reaches the edge of the window")
+        } finally { scene.close() }
+    }
+
     @Test fun otherDesktopPosterSkeletonsKeepTwoToThreeAspectOnShortWindows() {
         val screens: List<Pair<String, @Composable () -> Unit>> = listOf(
             "browser-browse-1101x719" to {
                 BrowserBrowseScreen(Screen.Movies, emptyList(), null, BrowseQuery("movie"), busy = true, error = null,
                     more = null, open = {}, changed = { _, _ -> }, multipleChanged = { _, _ -> }, applyQuery = {})
-            },
-            "search-1101x719" to {
-                SearchScreen("dune", emptyList(), emptyList(), busy = true, error = null, desktop = true,
-                    query = {}, open = {}, editQuery = {},
-                    searchRows = listOf(SearchResultRow("addon:1", "Fast", "stremio", addon_id = 1, state = "Loading")))
             },
             "library-1101x719" to {
                 LibraryScreen(emptyList(), available = true, television = false, open = {}, history = {}, home = {},

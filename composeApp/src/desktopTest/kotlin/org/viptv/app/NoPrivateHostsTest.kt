@@ -20,6 +20,7 @@ class NoPrivateHostsTest {
         "mux.dev", "strem.io", "wsrv.nl", "android.com", "apache.org", "slf4j.org",
         "github.com", "freedesktop.org", "gstatic.com",
         "ffmpeg.org", "videolan.org", "wikimedia.org", "gnome.org", "unsplash.com",
+        "aniskip.com", "anime-skip.com", "theintrodb.org", "opendatacommons.org",
     )
 
     @Test fun sourceOnlyReferencesAllowedHosts() {

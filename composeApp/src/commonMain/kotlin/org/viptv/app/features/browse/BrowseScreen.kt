@@ -13,12 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +28,6 @@ import org.viptv.app.components.ListPageState
 import org.viptv.app.components.PosterSkeleton
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.listPageState
-import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.features.home.MediaCard
 import org.viptv.app.connection.BrowseQuery
@@ -65,6 +62,7 @@ import org.viptv.app.components.motionSpec
 import org.viptv.app.components.hoverFill
 import org.viptv.app.components.pressScale
 import org.viptv.app.components.AddonFailureNotice
+import org.viptv.app.components.FilterBarSkeleton
 import org.viptv.engine.wire.AddonFailure
 
 @Composable
@@ -124,7 +122,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
             if (compact) BrowseTitleCollapsing(screen.name, collapses = !message)
             else Text(screen.name, Modifier.padding(bottom = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (loading && controls == null) BrowseHeaderSkeleton()
+                if (loading && controls == null) FilterBarSkeleton(gutter)
                 else if (controls != null || screen != Screen.Discover) BrowseFilterBar(controls, query, screen == Screen.Discover, filterChanged, multipleChanged, applyQuery,
                     catalogOpen, gutter = gutter) {
                     if (screen != Screen.Discover && !serverSort) item(key = "local:sort") {
@@ -195,14 +193,3 @@ private fun BrowseTitleCollapsing(title: String, collapses: Boolean) {
         Text(title, Modifier.padding(bottom = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold)
     }
 }
-
-@Composable
-private fun BrowseHeaderSkeleton() {
-    val shimmer = rememberTvLoadingShimmer(1f)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(170, 120, 110).forEach { Box(Modifier.width(it.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).then(shimmer)) }
-    }
-}
-
-
-
