@@ -203,16 +203,14 @@ fun App(
         repeat(2) { withFrameNanos { } }
         if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
     }
-    // The notice's Undo leaves the same way when it is pressed or expires while the D-pad is on it.
+    // The notice's action leaves the same way when it is pressed or expires while the D-pad is on it, also when another notice follows at once.
     LaunchedEffect(notice?.serial) {
-        if (notice != null) {
-            snapshotFlow { noticeFocus.focused.value }.collect { if (it) noticeHadFocus = true }
-            return@LaunchedEffect
+        if (noticeHadFocus) {
+            repeat(2) { withFrameNanos { } }
+            noticeHadFocus = false
+            if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
         }
-        if (!noticeHadFocus) return@LaunchedEffect
-        noticeHadFocus = false
-        repeat(2) { withFrameNanos { } }
-        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
+        if (notice != null) snapshotFlow { noticeFocus.focused.value }.collect { if (it) noticeHadFocus = true }
     }
     val detailKey = state.detail?.item?.let { org.viptv.app.connection.cardLookupKey(it) }
     LaunchedEffect(detailKey) { controller.loadEpisodeFiller() }
@@ -519,7 +517,7 @@ fun App(
                       PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
                   }
                   notice?.let { shown ->
-                      NoticeToast(shown, television, bottomBar, undo = controller::undoRemoval,
+                      NoticeToast(shown, television, bottomBar, act = controller::runNoticeAction,
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
                   }
                 }

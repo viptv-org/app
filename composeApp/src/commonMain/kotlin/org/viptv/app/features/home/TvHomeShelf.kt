@@ -2,6 +2,7 @@
 
 package org.viptv.app.features.home
 
+import org.viptv.app.components.landOnItem
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.rememberTvRowFocus
 import org.viptv.app.components.FocusLazyRow as LazyRow
@@ -48,7 +49,8 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     appending: Boolean = false, appendError: String? = null, resume: FocusRequester? = null,
     rowAlpha: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? = null,
     onHeightChange: ((Int) -> Unit)? = null, play: (Card) -> Unit = open, state: LazyListState = rememberPageListState(),
-    seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {}, logoAlpha: () -> Float = { 1f }) {
+    seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {}, logoAlpha: () -> Float = { 1f },
+    returned: Card? = null, landOn: String? = null) {
     if (row.state == RowState.EMPTY || row.state == RowState.FAILED) return
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val portrait = row.id != "continue"
@@ -63,6 +65,13 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     val resumeIndex = rowFocus.resumeIndex
     val resumeSeeAll = endCard != null && resumeIndex == cards.size
     FollowNewFirstCard(state, cards, rowFocus.inRow)
+    ShowReturnedCard(state, cards, returned)
+    LaunchedEffect(landOn) {
+        val index = keys.indexOf(landOn ?: return@LaunchedEffect)
+        if (index < 0) return@LaunchedEffect
+        state.landOnItem(index)
+        rowFocus.land(landOn, index)
+    }
     val loadPage = rememberUpdatedState(more)
     LaunchedEffect(row.id, row.next_cursor, appending, appendError, cards.size) {
         val request = loadPage.value ?: return@LaunchedEffect

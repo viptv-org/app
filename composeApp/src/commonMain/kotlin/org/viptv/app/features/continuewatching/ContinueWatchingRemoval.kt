@@ -19,11 +19,15 @@ internal const val REMOVE_CONTINUE_LABEL = "Remove from Continue Watching"
 internal class ContinueWatchingRemoval(private val remove: ((Card) -> Unit)?) {
     var confirming by mutableStateOf<Card?>(null)
         private set
+
+    var removed by mutableStateOf<Card?>(null)
+        private set
     val offer = remove?.let { ListRemoval(REMOVE_CONTINUE_LABEL, continueWatching = true) { card -> confirming = card } }
 
     fun confirm() {
         val card = confirming ?: return
         confirming = null
+        removed = card
         remove?.invoke(card)
     }
 

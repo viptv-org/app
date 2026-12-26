@@ -102,7 +102,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var pendingHomeScreenTitle: HomeScreenTitle? = null
     var pendingWebLocation: WebLocation? = null
         internal set
-    internal var continueVisibilityJob: Job? = null
     internal var continueJob: Job? = null
     internal var continueAnswerMillis = CONTINUE_ANSWER_MILLIS
     // A newer notice restarts the toast's timer, so each one carries its own serial.

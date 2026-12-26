@@ -35,7 +35,8 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
     close: () -> Unit, initialSubtitle: Int? = null, dismissChanged: ((() -> Unit)?) -> Unit,
     openSettings: (() -> Unit)? = null, pendingSubtitle: SubtitleSelection? = null,
     subtitleError: SubtitleSelection? = null, pendingAudio: Int? = null, audioError: Int? = null, subtitleSync: SubtitleSyncSession? = null,
-    offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}) {
+    offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, presses: TrackPanelPresses = remember { TrackPanelPresses() }) {
+    val select = { choice: PlayerCommand.SelectTrack -> presses.pressed(choice); send(choice) }
     val timing = subtitleSync?.ui?.collectAsState()?.value
     val support = offsets?.supported?.collectAsState()?.value
     val values = offsets?.state?.collectAsState()?.value
@@ -73,30 +74,34 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                         else items(tracks.audio, key = { it.id }) { track ->
                             val pending = pendingAudio == track.id
                             val failed = audioError == track.id
+                            val unsaved = presses.unsaved(PlaybackTrackKind.Audio, listOf(track.id))
                             TvTrackRow(track.label, (track.selected && pendingAudio == null) || pending, scale,
                             if (preferAudio && track.id == audioFocus?.id) initial else null, pending = pending,
-                            error = if (failed) audioTrackErrorCopy else null) { send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id)) } }
+                            error = if (failed) audioTrackErrorCopy else unsaved.reason, modifier = unsaved.reveal) { select(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id)) } }
                         if (support?.audio == true && values != null) item(key = "audio-sync") {
                             TvTrackRow("${syncTitle(SyncKind.Audio)}  ${offsetLabel(values.audioUs)}", false, scale, null) { openSync(SyncKind.Audio) }
                         }
                     }
                     TvTrackColumn("Subtitles", Modifier.width(520.dp * scale), scale) {
-                        item { TvTrackRow("Off", tracks.subtitles.none { it.selected } && pendingSubtitle == null || pendingSubtitle is SubtitleSelection.Off, scale,
+                        item {
+                            val unsaved = presses.unsaved(PlaybackTrackKind.Subtitle, listOf(null))
+                            TvTrackRow("Off", tracks.subtitles.none { it.selected } && pendingSubtitle == null || pendingSubtitle is SubtitleSelection.Off, scale,
                             if (!preferAudio && subtitleFocus == null) initial else null,
                             pending = pendingSubtitle is SubtitleSelection.Off,
-                            error = if (subtitleError is SubtitleSelection.Off) subtitleTrackErrorCopy else null) { send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, null)) } }
+                            error = if (subtitleError is SubtitleSelection.Off) subtitleTrackErrorCopy else unsaved.reason, modifier = unsaved.reveal) { select(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, null)) } }
                         items(tracks.subtitles, key = { it.id }) { track ->
                             val pending = (pendingSubtitle as? SubtitleSelection.Track)?.id == track.id
                             val failed = (subtitleError as? SubtitleSelection.Track)?.id == track.id
+                            val unsaved = presses.unsaved(PlaybackTrackKind.Subtitle, listOf(track.id))
                             TvTrackRow(track.label, (track.selected && pendingSubtitle == null) || pending, scale,
                             if (!preferAudio && track.id == subtitleFocus?.id) initial else null, pending = pending,
-                            error = if (failed) subtitleTrackErrorCopy else null) { send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, track.id)) } }
+                            error = if (failed) subtitleTrackErrorCopy else unsaved.reason, modifier = unsaved.reveal) { select(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, track.id)) } }
                         if ((support?.subtitles == true || timing?.providerSelected == true) && values != null) item(key = "subtitle-sync") {
                             TvTrackRow("${syncTitle(SyncKind.Subtitle)}  ${if (subtitlesOn) offsetLabel(values.subtitleUs) else SUBTITLES_OFF}", false, scale, null,
                                 enabled = subtitlesOn) { openSync(SyncKind.Subtitle) }
                         }
                     }
-                    TvSubtitleStyleColumn(preferences, updatePreferences, styling, { styling = it }, Modifier.width(520.dp * scale), scale,
+                    TvSubtitleStyleColumn(preferences, updatePreferences, presses, styling, { styling = it }, Modifier.width(520.dp * scale), scale,
                         timing = if (timing?.providerSelected == true) {
                             { TvTrackRow(subtitleTimingLabel(timing), false, scale, null) { showTiming = true } }
                         } else null)
@@ -125,9 +130,9 @@ internal fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, list
 
 @Composable
 internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester: FocusRequester?,
-    pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true, choose: () -> Unit) {
+    pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true, modifier: Modifier = Modifier, choose: () -> Unit) {
     val highlighted = selected && !pending
-    TvAction(Modifier.fillMaxWidth().heightIn(min = (64 * scale).dp).semantics { selectionState?.let { this.selected = it } }, scale, requester = requester, activate = choose,
+    TvAction(modifier.fillMaxWidth().heightIn(min = (64 * scale).dp).semantics { selectionState?.let { this.selected = it } }, scale, requester = requester, activate = choose,
         enabled = enabled, keepFocus = true,
         background = Color.Transparent, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 20.dp * scale)) { tint ->
         val surface = tvSurfaceInk()
@@ -137,12 +142,12 @@ internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requeste
                 highlighted -> Icon(Lucide.Check, null, Modifier.size(24.dp * scale), tint)
             }
         }
-        Text(label, color = if (!highlighted) surface.body else surface.ink,
-            fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-        if (error != null) {
-            Spacer(Modifier.width(16.dp * scale))
-            Text(error, color = surface.danger, fontSize = (18 * scale).sp, lineHeight = (25 * scale).sp, maxLines = 1)
+        Column(Modifier.weight(1f).padding(vertical = if (error == null) 0.dp else 10.dp * scale)) {
+            Text(label, color = if (!highlighted) surface.body else surface.ink,
+                fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+            if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = surface.danger,
+                fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp)
         }
     }
 }

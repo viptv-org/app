@@ -1,6 +1,11 @@
 package org.viptv.app
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -23,6 +28,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodedPath
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -104,6 +110,8 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
     var search = listOf(found("addon:7", "movie"))
     var streams = false
+    var continueRow = false
+    var gone = emptySet<String>()
     var slow = emptySet<String>()
     var libraryControls = emptyList<QueryControl>()
     var groups = emptyList<LiveGroup>()
@@ -134,10 +142,12 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         }) }
     }
 
-    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE,
+    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }.filterNot { it.identity.id in gone }, complete = true, availability = Availability.AVAILABLE,
         controls = libraryControls)
 
-    private fun continuing() = ContinuationPage(scope, 1, List(8) { card("movie", it) }.map { card ->
+    private fun continued() = List(8) { card("movie", it) }.filterNot { it.identity.id in gone }
+
+    private fun continuing() = ContinuationPage(scope, 1, continued().map { card ->
         ContinuationEntry(card, PlaybackRecord(identity = card.identity, provider_id = card.provider_id, title = card.title,
             position_millis = 600_000, duration_millis = 6_000_000, updated_at_millis = 1_780_000_000_000L), ContinuationStatus.RESUME)
     }, complete = true)
@@ -157,11 +167,14 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     private fun live() = LivePage(List(8) { LiveChannel("channel-$it", "iptv:1", card("movie", it).copy(title = "Harbor News ${it + 1}")) }, groups,
         listOf(IntegrationConnection("iptv:1", "xtream", "1", null, "Harbor TV", true, 1, listOf(Capability.LIVETV))), complete = true, availability = Availability.AVAILABLE)
 
-    fun home() = HomeSnapshot(scope, 1, rows = addons.map { addon ->
+    fun home() = HomeSnapshot(scope, 1, rows = continueShelf() + addons.map { addon ->
         HomeRow(id = "addon:$addon:movie:popular", title = "Popular", provider_id = "addon:$addon", state = RowState.READY, next_cursor = "12",
             browse = HomeBrowseAction(HomeBrowseTarget.DISCOVER, mapOf("type" to "movie", "catalog" to "popular", "addon_id" to "$addon").map { (id, value) -> QueryValue(id, listOf(value)) }),
-            cards = List(12) { card("movie", it) })
+            cards = List(12) { card(if (continueRow) "series" else "movie", it) })
     }, complete = true, featured = emptyList())
+
+    private fun continueShelf() = if (!continueRow) emptyList() else listOf(HomeRow(id = CONTINUE_ROW, title = "Continue Watching", provider_id = "library",
+        state = RowState.READY, browse = HomeBrowseAction(HomeBrowseTarget.CONTINUE), cards = continued()))
 
     private fun controls(type: String) = FeatureAvailability("Available").let { available ->
         DiscoveryControls("stremio", names.keys.toList(), emptyList(), addons.map { addon ->
@@ -258,7 +271,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") images: DeterministicImageLoaderRule,
-    val server: RetryServer = RetryServer(), v4: Boolean = false, density: Float = surface.density) : AutoCloseable {
+    val server: RetryServer = RetryServer(), v4: Boolean = false, density: Float = surface.density, player: Boolean = false) : AutoCloseable {
     val clock = ControllerClock()
     private val remote = object : RemoteConnection("https://watch.example", NoSession, clock.server { server.answer(this, it) }, browserMode = false) {
         override suspend fun searchEventStream(path: String, onEvent: suspend (String?, String?) -> Unit) =
@@ -279,11 +292,38 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         controller.connection = remote
         controller.accept(boot)
         clock.settle()
+        if (player) controller.mutable.value = state.copy(screen = Screen.Player, sourceTitle = server.card("movie", 0), paused = true,
+            playback = PlaybackInput("film", "https://media.example/film", profileId = "1", durationMillis = 5_400_000, positionMillis = 840_000))
         scene = uiScene((surface.widthDp * density).toInt(), (surface.heightDp * density).toInt(), Density(density, surface.fontScale)) {
-            CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
+            if (player) Player() else CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 App(television = surface.television, browser = surface.browser, desktopChrome = surface.desktop,
                     providedController = controller, manageControllerLifecycle = false, entryBackChanged = { pageBack = it })
             }
+        }
+    }
+
+    @Composable
+    private fun Player() {
+        val state by controller.state.collectAsState()
+        surface.Themed {
+            CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(state.mutations, controller::retryMutation)) {
+                PlayerRoute(state, controller, surface.television, phone = !surface.television && !surface.pointer, browser = surface.browser,
+                    backChanged = { pageBack = it }, surface = { _, _, _, _, observe, commands -> Film(observe, commands) })
+            }
+        }
+    }
+
+    @Composable
+    private fun Film(observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {
+        val tell by rememberUpdatedState(observe)
+        LaunchedEffect(Unit) {
+            var chosen = mapOf<PlaybackTrackKind, Int?>(PlaybackTrackKind.Audio to 1, PlaybackTrackKind.Subtitle to 3)
+            fun track(kind: PlaybackTrackKind, id: Int, name: String, language: String) = PlaybackTrack(id, name, chosen[kind] == id, language)
+            fun tracks() = PlayerFact.Tracks(PlaybackTracks(
+                audio = listOf(track(PlaybackTrackKind.Audio, 1, "English", "en"), track(PlaybackTrackKind.Audio, 2, "Spanish", "es")),
+                subtitles = listOf(track(PlaybackTrackKind.Subtitle, 3, "French", "fr"), track(PlaybackTrackKind.Subtitle, 4, "German", "de"))))
+            tell(PlayerFact.Status("Playing")); tell(PlayerFact.Progress(842_000, 5_400_000)); tell(tracks())
+            commands.collect { if (it is PlayerCommand.SelectTrack) { chosen = chosen + (it.kind to it.id); tell(tracks()) } }
         }
     }
 

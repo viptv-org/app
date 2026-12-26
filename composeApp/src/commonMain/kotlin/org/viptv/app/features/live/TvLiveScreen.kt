@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CompletableDeferred
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.LocalTvTabFocus
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TextButton
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +31,7 @@ import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
+import org.viptv.app.state.liveFavoriteTarget
 import org.viptv.app.theme.Palette
 
 internal const val LiveRecentGroup = "viptv:recent"
@@ -128,8 +130,11 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                         tile = playing?.let { on -> { modifier -> TvGuideTile(on, tileFocus, resume, video, modifier) } },
                         focus = LivePanelFocus(watchFocus, if (unreadAccess == null) chip else unreadFocus, gridFocus.takeIf { hasRows }))
                 }
-                if (grid.fullGuide) TextButton(onClick = { grid.fullGuide = false }, Modifier.focusRequester(previewFocus)
-                    .focusProperties { up = chip; if (hasRows) this.down = gridFocus }) { Text("Show preview", fontSize = LiveGuideType.Tv.action) }
+                if (grid.fullGuide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TextButton(onClick = { grid.fullGuide = false }, Modifier.focusRequester(previewFocus)
+                        .focusProperties { up = chip; if (hasRows) this.down = gridFocus }) { Text("Show preview", fontSize = LiveGuideType.Tv.action) }
+                    if (selected != null) MutationFailure(liveFavoriteTarget(selected.id), scale = 1.25f, retry = false)
+                }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when {
                         spread == LiveSpread.Failed -> LiveLoadFailed(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)

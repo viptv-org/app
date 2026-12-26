@@ -17,7 +17,6 @@ class RefusedWriteScanTest {
         "deleteProfile", "setProfilePin", "configureSourceIntegration", "createXtreamConnection", "updateXtreamConnection", "replaceXtreamPassword")
     private val shownByTheXtreamTests = setOf("checkXtreamConnection", "syncXtreamConnection", "setXtreamDefaultLive", "deleteXtreamConnection")
     private val settingsRows = setOf("updatePreferences")
-    private val silentInThePlayer = setOf("rememberTrackChoice", "savePlaybackPreferences")
     private val runTheWrite = setOf("mutate", "retryMutation", "profileMutation", "enqueuePreferenceWrite", "retryPreferenceMutation")
     private val changeNothing = setOf("runLiveOrganize", "loadPlayerSources", "offerPasskeyAutofill")
 
@@ -27,7 +26,7 @@ class RefusedWriteScanTest {
         starts.mapIndexed { index, start -> start.groupValues[1] to text.substring(start.range.first, starts.getOrNull(index + 1)?.range?.first ?: text.length) }
     }.groupBy({ it.first }, { it.second }).mapValues { it.value.joinToString("\n") }
 
-    private val listed = refusedWrites.map { it.by }.toSet() + keepTheirDialogOpen + shownByTheXtreamTests + settingsRows + silentInThePlayer
+    private val listed = refusedWrites.map { it.by }.toSet() + keepTheirDialogOpen + shownByTheXtreamTests + settingsRows
 
     @Test fun everyWriteHasAPlaceThatSaysWhyItWasRefused() {
         assertTrue(root.isDirectory, "run from the composeApp module: ${root.absolutePath}")
@@ -38,10 +37,4 @@ class RefusedWriteScanTest {
     }
 
     @Test fun everyListedWriteStillExists() = assertEquals(emptySet(), (listed + runTheWrite) - functions().keys)
-
-    @Test fun thePlayerIsStillSilentAboutItsOwnSettings() {
-        val shown = root.resolve("features/player").walkTopDown().filter { it.extension == "kt" }
-            .filter { file -> file.readText().let { text -> listOf("MutationFailure(", "mutations.failure", "mutations.failed").any { it in text } } }.map { it.name }.toList()
-        assertEquals(emptyList(), shown, "the player says why now: move $silentInThePlayer into RefusedWrites.kt")
-    }
 }

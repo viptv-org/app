@@ -57,7 +57,9 @@ import org.viptv.app.components.MenuMetrics
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.isResuming
+import org.viptv.app.state.MutationTarget
 import org.viptv.app.state.saveTarget
+import org.viptv.app.state.watchedTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -77,7 +79,7 @@ internal fun Card.resumesPreviousEpisode(removal: ListRemoval?): Boolean =
 @Composable
 internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions: CardActions?,
     onDismiss: () -> Unit, onPlay: () -> Unit, onInfo: () -> Unit, onToggleSave: (() -> Unit)?,
-    visible: Boolean = true, onClosed: () -> Unit = {}, scale: Float = 1f, television: Boolean = false) {
+    pressed: (MutationTarget) -> Unit = {}, visible: Boolean = true, onClosed: () -> Unit = {}, scale: Float = 1f, television: Boolean = false) {
     val metrics = MenuMetrics(television, scale)
     val menuShape = RoundedCornerShape(if (television) metrics.menuRadius else 10.dp * scale)
     val toggleSave = onToggleSave?.takeIf { removal?.replacesSave != true }
@@ -109,29 +111,34 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
             MenuItem(CHOOSE_SOURCE_LABEL, Lucide.Server, onDismiss, action = { choose(card) }, scale = scale, metrics = metrics)
         }
         actions?.markWatched?.takeIf { titled }?.let { mark ->
-            MenuItem(if (watched) MARK_UNWATCHED_LABEL else MARK_WATCHED_LABEL,
-                if (watched) Lucide.Circle else Lucide.CircleCheck, onDismiss, action = { mark(card) }, scale = scale, metrics = metrics)
+            WriteItem(watchedTarget(card), if (watched) MARK_UNWATCHED_LABEL else MARK_WATCHED_LABEL,
+                if (watched) Lucide.Circle else Lucide.CircleCheck, onDismiss, { pressed(watchedTarget(card)); mark(card) }, metrics)
         }
         actions?.playFromStart?.takeIf { titled }?.let { restart ->
             MenuItem(WATCH_FROM_START_LABEL, Lucide.Rewind, onDismiss, action = { restart(card) }, scale = scale, metrics = metrics)
         }
         if (toggleSave != null || removal != null) {
             MenuDivider(metrics)
-            if (removal != null) MenuItem(removal.label, Lucide.Trash2, onDismiss, action = { removal.request(card) }, danger = true, scale = scale, metrics = metrics)
-            if (toggleSave != null) {
-                val pending = LocalPendingMutation.current.isPending(saveTarget(card))
-                val save = remember { FocusRequester() }
-                MenuItem(if (pending) "Saving…" else if (saved) "In My List" else "Add to My List",
-                    if (saved) Lucide.Check else Lucide.Plus, onDismiss, toggleSave, scale = scale, requester = save, pending = pending, metrics = metrics)
-                MutationFailure(saveTarget(card), Modifier.padding(start = if (television) metrics.rowPaddingH else 10.dp * scale,
-                    end = if (television) metrics.rowPaddingH else 10.dp * scale, top = 2.dp * scale, bottom = 6.dp * scale),
-                    scale = if (television) scale * 1.7f else scale, control = save)
-            }
+            if (removal != null) WriteItem(removal.target(card), removal.label, Lucide.Trash2, onDismiss, { removal.request(card) }, metrics, danger = true)
+            if (toggleSave != null) WriteItem(saveTarget(card), if (saved) "In My List" else "Add to My List",
+                if (saved) Lucide.Check else Lucide.Plus, onDismiss, { pressed(saveTarget(card)); toggleSave() }, metrics)
         }
         MenuDivider(metrics)
         MenuItem("More info", Lucide.Info, onDismiss, onInfo, scale = scale, metrics = metrics)
         MenuItem(CANCEL_LABEL, Lucide.X, onDismiss, action = {}, scale = scale, metrics = metrics)
     }
+}
+
+@Composable
+private fun WriteItem(target: MutationTarget, label: String, icon: ImageVector, dismiss: () -> Unit, action: () -> Unit, metrics: MenuMetrics,
+    danger: Boolean = false) {
+    val scale = metrics.scale
+    val pending = LocalPendingMutation.current.isPending(target)
+    val row = remember { FocusRequester() }
+    MenuItem(if (pending) "Saving…" else label, icon, dismiss, action, danger = danger && !pending, scale = scale, requester = row, pending = pending, metrics = metrics)
+    val inset = if (metrics.television) metrics.rowPaddingH else 10.dp * scale
+    MutationFailure(target, Modifier.padding(start = inset, end = inset, top = 2.dp * scale, bottom = 6.dp * scale),
+        scale = if (metrics.television) scale * 1.7f else scale, control = row)
 }
 
 @Composable

@@ -8,6 +8,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -61,11 +62,10 @@ import org.viptv.app.components.caughtUpCaption
 import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.LocalNextEpisodes
 import org.viptv.app.components.Motion
-import org.viptv.app.components.MutationFailure
-import org.viptv.app.components.revealedOnFailure
+import org.viptv.app.components.rememberFailureReveal
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.resumableFraction
-import org.viptv.app.state.saveTarget
+import org.viptv.app.state.MutationTarget
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -126,10 +126,10 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
     LaunchedEffect(hovered) { onHover(hovered) }
     var menuAt by remember { mutableStateOf<IntOffset?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
-    var savePressed by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf<MutationTarget?>(null) }
     val saved = actions?.isSaved?.invoke(card) == true
     val activate = select ?: actions?.play ?: open
-    Column(modifier.revealedOnFailure(saveTarget(card), savePressed).width(width.dp).hoverable(hover)
+    Column(modifier.bringIntoViewRequester(rememberFailureReveal(pressed)).width(width.dp).hoverable(hover)
         .secondaryClickMenu(desktop || removal != null) { menuAt = it; menuOpen = true }
         .tvHold(enabled = television && menu, onHold = { menuOpen = true })
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(card) }
@@ -195,14 +195,15 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = !television)
+        TitleFailures(card, removal, Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = !television)
         if (menu) {
             val present: @Composable () -> Unit = {
                 CardMenu(card, saved, removal, actions,
                     onDismiss = { menuOpen = false },
                     onPlay = { menuOpen = false; activate(card) },
                     onInfo = { menuOpen = false; open(card) },
-                    onToggleSave = actions?.let { { menuOpen = false; savePressed = !television; it.toggleSave(card) } },
+                    onToggleSave = actions?.let { { menuOpen = false; it.toggleSave(card) } },
+                    pressed = { if (!television) pressed = it },
                     visible = menuOpen, onClosed = { menuAt = null }, scale = scale, television = television)
             }
             menuAt?.let { at ->

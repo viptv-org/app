@@ -4,6 +4,8 @@ import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.components.pageGutter
+import org.viptv.app.components.rememberFailureReveal
+import org.viptv.app.state.continueTarget
 import org.viptv.app.state.RowSeeAll
 import org.viptv.app.state.owner
 import androidx.compose.foundation.layout.*
@@ -32,6 +34,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
         return
     }
     val removal = remember(removeContinueWatching) { ContinueWatchingRemoval(removeContinueWatching) }
+    val cameBack = rememberFailureReveal(removal.removed?.let(::continueTarget))
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val entrance = rememberListEntrance(home != null)
         val compact = maxWidth < 640.dp && !television
@@ -73,7 +76,8 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                         HomeCatalogRow(row, compact, television, Modifier,
                             { focused = it }, open, scale, tablet, browser, play, gutter = gutter, seeAllFor = seeAllFor, openSeeAll = openSeeAll,
                             entrance = entrance,
-                            more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id])
+                            more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
+                            returned = removal.removed.takeIf { row.id == CONTINUE_ROW }, reveal = cameBack)
                     }
                 }
             }

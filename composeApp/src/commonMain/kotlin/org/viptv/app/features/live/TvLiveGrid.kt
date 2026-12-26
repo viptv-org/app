@@ -44,6 +44,8 @@ import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.X
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.LocalMenuMetrics
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.PopoverMenu
 import org.viptv.app.components.PopoverMenuDivider
@@ -279,17 +281,19 @@ private fun TvLiveChannelMenu(
     onSources: (() -> Unit)?,
 ) {
     val first = remember { FocusRequester() }
-    val pending = LocalPendingMutation.current.isPending(liveFavoriteTarget(channel.id))
+    val star = remember { FocusRequester() }
+    val target = liveFavoriteTarget(channel.id)
+    val pending = LocalPendingMutation.current.isPending(target)
     PopoverMenu(expanded, onDismiss, paneTitle = "Channel actions", scale = LocalTvScale.current, television = true) {
         PopoverMenuItem(if (playing) "Resume" else "Watch", Lucide.Play, requester = first, onClick = { onDismiss(); onWatch() })
         if (onFavourite != null || onSources != null) PopoverMenuDivider()
         onFavourite?.let { toggle ->
-            PopoverMenuItem(
-                if (pending) "Saving…" else favouriteActionLabel(channel.favorite),
-                Lucide.Star,
-                enabled = !pending,
-                onClick = { onDismiss(); toggle() },
-            )
+            Box(Modifier.focusRequester(star)) {
+                PopoverMenuItem(if (pending) "Saving…" else favouriteActionLabel(channel.favorite), Lucide.Star,
+                    onClick = { onDismiss(); if (!pending) toggle() })
+            }
+            val metrics = LocalMenuMetrics.current
+            MutationFailure(target, Modifier.padding(horizontal = metrics.outerPadding + metrics.rowPaddingH), scale = metrics.scale * 1.7f, control = star)
         }
         onSources?.let { pick ->
             PopoverMenuItem("Sources (${channel.sourceCount})", Lucide.Layers, onClick = { onDismiss(); pick() })

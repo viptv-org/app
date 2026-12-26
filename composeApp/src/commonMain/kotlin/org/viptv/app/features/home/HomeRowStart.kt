@@ -24,3 +24,14 @@ internal fun FollowNewFirstCard(state: LazyListState, cards: List<Card>, keepPla
         if (shown > 0) state.requestScrollToItem(shown)
     }
 }
+
+@Composable
+internal fun ShowReturnedCard(state: LazyListState, cards: List<Card>, returned: Card?) {
+    val key = returned?.let(::cardLookupKey)
+    val index = if (key == null) -1 else cards.indexOfFirst { cardLookupKey(it) == key }
+    val previous = remember(state, key) { intArrayOf(index) }
+    val before = previous[0]
+    SideEffect { previous[0] = index }
+    if (index < 0 || before >= 0) return
+    Snapshot.withoutReadObservation { if (index <= state.firstVisibleItemIndex) state.requestScrollToItem(index) }
+}

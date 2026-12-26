@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.tvBackdropBlur
+import org.viptv.app.state.AppNotice
 import org.viptv.app.theme.Palette
 
 internal const val playerNoticeMillis = 4_000L
@@ -34,6 +35,8 @@ internal const val PlayerNoticeTag = "player-notice"
 internal val PhoneLandscapeNoticeTop = 76.dp
 internal val PhoneNoticeTop = 160.dp
 internal val PhoneNoticeMaxWidth = 358.dp
+
+internal fun AppNotice.unlessInPanel(open: Boolean) = takeUnless { open && it.target != null }
 
 @Composable
 internal fun BoxScope.PlayerNoticePill(text: String, television: Boolean, phone: Boolean, topInset: Dp, scale: Float = 1f) {

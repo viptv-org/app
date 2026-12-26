@@ -48,7 +48,7 @@ internal fun PlaybackTrackRow(primary: String, secondary: String?, selected: Boo
             Text(primary, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
             if (error != null) {
-                Text(error, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Palette.danger)
+                Text(error, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.danger)
             } else if (secondary != null) {
                 Text(secondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = Palette.secondary)

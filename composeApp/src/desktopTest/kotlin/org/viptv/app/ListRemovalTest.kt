@@ -77,7 +77,7 @@ class ListRemovalTest {
                 continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", host.continueCards, next = null)))
             host.refuseVisibility = true
             controller.removeFromContinueWatching(continueCard(2))
-            until("the failure") { controller.state.value.error != null }
+            until("the failure") { controller.state.value.mutations.failure(continueTarget(continueCard(2))) != null }
             assertEquals(host.continueCards, controller.state.value.continueWatching?.cards,
                 "a refused hide restores the card")
             assertNull(controller.state.value.continueUndo)
@@ -155,7 +155,7 @@ class ListRemovalTest {
                 home = HomeSnapshot(ListRemovalHost.scope, 1, rows = listOf(row), complete = true))
             host.refuseVisibility = true
             controller.removeFromContinueWatching(continueCard(2))
-            until("the failure") { controller.state.value.error != null }
+            until("the failure") { controller.state.value.mutations.failure(continueTarget(continueCard(2))) != null }
             assertEquals(host.continueCards, controller.state.value.home?.rows?.single()?.cards,
                 "a refused hide puts the shelf card back")
             assertNull(controller.state.value.continueUndo)

@@ -16,12 +16,17 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.serialization.json.Json
 import org.viptv.app.components.OFFLINE_BANNER_TAG
-import org.viptv.app.components.ServerMessages
+import org.viptv.app.components.NOTICE_UNDO_LABEL
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.features.home.CANCEL_LABEL
+import org.viptv.app.features.home.CONTINUE_ROW
+import org.viptv.app.features.home.MARK_WATCHED_LABEL
+import org.viptv.app.features.home.MY_LIST_ROW
+import org.viptv.app.features.continuewatching.REMOVE_CONTINUE_LABEL
 import org.viptv.app.features.library.REMOVE_LIBRARY_LABEL
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.WATCH_ACTIVITY_CHECKBOX_LABEL
+import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.state.ADDON_INSTALL_TARGET
 import org.viptv.app.state.ADDON_ORDER_TARGET
 import org.viptv.app.state.ALLOW_NEW_ACCOUNTS_TARGET
@@ -30,6 +35,7 @@ import org.viptv.app.state.GATEWAY_DELETE_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
 import org.viptv.app.state.GATEWAY_SHARE_ACTION
 import org.viptv.app.state.MutationTarget
+import org.viptv.app.state.PLAYER_SETTINGS_TARGET
 import org.viptv.app.state.PROFILE_DELETE
 import org.viptv.app.state.PROFILE_KIDS
 import org.viptv.app.state.PROFILE_LIMITS
@@ -37,48 +43,53 @@ import org.viptv.app.state.PROFILE_RENAME
 import org.viptv.app.state.Screen
 import org.viptv.app.state.addonTarget
 import org.viptv.app.state.addonTrackingTarget
+import org.viptv.app.state.continueTarget
 import org.viptv.app.state.editProfile
 import org.viptv.app.state.gatewayGrantTarget
 import org.viptv.app.state.gatewayTarget
+import org.viptv.app.state.isFinished
 import org.viptv.app.state.liveFavoriteTarget
 import org.viptv.app.state.navigate
 import org.viptv.app.state.open
 import org.viptv.app.state.openSettingsSection
+import org.viptv.app.state.preferenceTarget
 import org.viptv.app.state.profileAvatarTarget
 import org.viptv.app.state.profileMutationTarget
-import org.viptv.app.state.removeFromContinueWatching
-import org.viptv.app.state.removeFromMyList
+import org.viptv.app.state.refresh
 import org.viptv.app.state.saveTarget
 import org.viptv.app.state.sourceIntegrationTarget
-import org.viptv.app.state.toggleLiveFavorite
-import org.viptv.app.state.toggleWatched
-import org.viptv.app.state.undoRemoval
+import org.viptv.app.state.trackChoiceTarget
+import org.viptv.app.state.undoTarget
+import org.viptv.app.state.watchedTarget
 import org.viptv.engine.wire.QueueVisibilityReceipt
 import org.viptv.engine.wire.Scope
 
 internal enum class Retries { OnItsOwn, TheControl, InItsMenu, ByHand }
 
-internal class RefusedWrite(val name: String, val by: String, val ask: String, val spot: String, val target: MutationTarget? = null,
-    val on: List<TestSurface> = settingsLayouts, val silentOn: List<TestSurface> = emptyList(), val answers: Map<String, String> = emptyMap(),
+internal class RefusedWrite(val name: String, val by: String, val ask: String, val spot: String, val target: MutationTarget,
+    val on: List<TestSurface> = settingsLayouts, val answers: Map<String, String> = emptyMap(),
     val onTv: Retries = Retries.OnItsOwn, val elsewhere: Retries = Retries.OnItsOwn, val menu: RetryApp.() -> Unit = {}, val menuSpot: String = spot, val after: String = spot,
-    val leaves: Boolean = false, val onceSaved: Map<String, String> = emptyMap(), val gap: RetryApp.() -> Boolean = saysNothing, val open: RetryApp.() -> Unit, val press: RetryApp.() -> Unit) {
+    val leaves: Boolean = false, val onceSaved: Map<String, String> = emptyMap(), val asTheServerHasIt: RetryApp.() -> Boolean = { true }, val player: Boolean = false,
+    val open: RetryApp.() -> Unit, val press: RetryApp.() -> Unit) {
     fun retriesOn(surface: TestSurface) = if (surface.television) onTv else elsewhere
 }
-
-private val saysNothing: RetryApp.() -> Boolean = { !says(ServerMessages.REQUEST_REFUSED) }
 
 private const val INTEGRATIONS = "/api/profiles/1/integrations"
 private const val FIRST_ADDON = "Quiet Orbit"
 private const val NEW_ADDON = "Willow Lane"
 private val addonNames = listOf(FIRST_ADDON, "Paper Lantern")
-private const val FIRST_CARD = "Harbor Lights 1"
+internal const val FIRST_CARD = "Harbor Lights 1"
 private const val SECOND_CARD = "Harbor Lights 2"
+private const val FIRST_CHANNEL = "Harbor News 1"
+internal const val VISIBILITY = "PUT /api/profiles/1/continue/visibility"
+internal const val CORRECTION = "PUT /api/profiles/1/progress/correct"
+internal const val PLAYER_PREFERENCES = """{"revision":2,"preferences":{}}"""
+internal val firstCard = RetryServer().card("movie", 0)
 
 private val tv = listOf(Surfaces.tv)
 private val pointerAndTouch = settingsLayouts - Surfaces.tv
-private val gapLayouts = listOf(Surfaces.phone, Surfaces.desktop1280, Surfaces.tv)
 
-private val removed = Json.encodeToString(QueueVisibilityReceipt(Scope("viptv:remote", "account", "1", 1), 1, RetryServer().card("movie", 0).identity, hidden = true))
+internal val hiddenFromContinue = Json.encodeToString(QueueVisibilityReceipt(Scope("viptv:remote", "account", "1", 1), 1, RetryServer().card("movie", 0).identity, hidden = true))
 
 private val membership = mapOf("GET /api/profiles/1/library/membership" to """{"identities":[],"revision":1,"complete":true}""",
     "DELETE /api/profiles/1/library/movie/movie-0" to "{}")
@@ -181,7 +192,7 @@ private fun RetryApp.openTitleMenu(title: String) {
     frames(20)
 }
 
-private fun RetryApp.list(screen: Screen) {
+internal fun RetryApp.list(screen: Screen) {
     controller.navigate(screen)
     until(FIRST_CARD) { !state.busy && control(FIRST_CARD) != null }
 }
@@ -261,11 +272,15 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     RefusedWrite("A favourite channel", "toggleLiveFavorite", "PUT /api/profiles/1/live/channel-0/favorite", "Favourite channel", liveFavoriteTarget("channel-0"), after = "favourite channel",
         answers = mapOf("PUT /api/profiles/1/live/channel-0/favorite" to """{"channel_ids":["channel-0"]}"""),
         open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Favourite channel") != null } }) { tap("Favourite channel") },
-
-    RefusedWrite("A favourite channel from the TV guide", "toggleLiveFavorite", "PUT /api/profiles/1/live/", "Harbor News 1", on = tv, silentOn = tv,
-        open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Full guide") != null }; tap("Full guide"); until("the guide") { control("Show preview") != null } }) {
-        controller.toggleLiveFavorite("channel-0")
-    },
+    RefusedWrite("A favourite channel from the TV guide", "toggleLiveFavorite", "PUT /api/profiles/1/live/channel-0/favorite", FIRST_CHANNEL, liveFavoriteTarget("channel-0"), on = tv,
+        answers = mapOf("PUT /api/profiles/1/live/channel-0/favorite" to """{"channel_ids":["channel-0"]}"""),
+        onTv = Retries.InItsMenu, menu = { openChannelMenu() }, menuSpot = "Favourite channel",
+        open = {
+            controller.navigate(Screen.Live)
+            until("the channels") { !state.busy && control("Full guide") != null }
+            tap("Full guide")
+            until("the guide") { control("Show preview") != null }
+        }) { openChannelMenu(); tap("Favourite channel") },
     addonWrite("Installing an add-on", "installAddon", "POST $ADDONS?", "Install", addonTarget(ADDON_INSTALL_TARGET), on = pointerAndTouch,
         elsewhere = Retries.ByHand, onceSaved = installed, open = {
             if (surface.compact) tap("Add an add-on")
@@ -294,17 +309,58 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         tap("Check capacity") },
     gatewayWrite("Deleting a gateway", "deleteGateway", "Delete", GATEWAY_DELETE_ACTION, on = pointerAndTouch,
         ask = "DELETE $GATEWAYS/g0", leaves = true) { tap("Delete"); until("the question") { shows("Delete Harbor transcoder?") }; tap("Delete") },
-    RefusedWrite("Leaving Continue Watching", "removeFromContinueWatching", "PUT /api/profiles/1/continue", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts,
-        open = { list(Screen.ContinueWatching) }) { controller.removeFromContinueWatching(server.card("movie", 0)) },
-    RefusedWrite("Undo on Continue Watching", "undoRemoveFromContinueWatching", "PUT /api/profiles/1/continue", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts,
-        answers = mapOf("PUT /api/profiles/1/continue/visibility" to removed),
-        open = { list(Screen.ContinueWatching); controller.removeFromContinueWatching(server.card("movie", 0)); until("Undo") { state.continueUndo != null } }) {
-        controller.undoRemoval() },
-    RefusedWrite("Undo on My List", "undoMyListRemoval", "PUT /api/profiles/1/library", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts, answers = membership, gap = { control(FIRST_CARD) != null },
-        open = { list(Screen.Library); controller.removeFromMyList(server.card("movie", 0)); until("Undo") { state.myListUndo != null } }) { controller.undoRemoval() },
-    RefusedWrite("Watched from a title's menu", "toggleWatched", "PUT /api/profiles/1/progress", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts,
-        open = { list(Screen.Home) }) { controller.toggleWatched(server.card("movie", 0)) },
+    leavingContinueWatching("Leaving Continue Watching") { list(Screen.ContinueWatching) },
+    leavingContinueWatching("Leaving Continue Watching on Home") { server.continueRow = true; controller.refresh(); list(Screen.Home) },
+    RefusedWrite("Undo on Continue Watching", "undoRemoveFromContinueWatching", VISIBILITY, "Harbor Lights", undoTarget(CONTINUE_ROW, firstCard),
+        answers = mapOf(VISIBILITY to hiddenFromContinue), leaves = true, asTheServerHasIt = { control(FIRST_CARD) == null },
+        open = { list(Screen.ContinueWatching); removeFirstCard(REMOVE_CONTINUE_LABEL) }) { tap(NOTICE_UNDO_LABEL) },
+    RefusedWrite("Undo on My List", "undoMyListRemoval", "PUT /api/profiles/1/library", "Harbor Lights", undoTarget(MY_LIST_ROW, firstCard),
+        answers = membership, leaves = true, asTheServerHasIt = { control(FIRST_CARD) == null },
+        open = { list(Screen.Library); removeFirstCard(REMOVE_LIBRARY_LABEL) }) { tap(NOTICE_UNDO_LABEL) },
+    RefusedWrite("Watched from a title's menu", "toggleWatched", CORRECTION, FIRST_CARD, watchedTarget(firstCard),
+        answers = mapOf(CORRECTION to """{"watched":true}"""), onTv = Retries.InItsMenu, menu = { openTitleMenu(FIRST_CARD) }, menuSpot = MARK_WATCHED_LABEL,
+        asTheServerHasIt = { state.home!!.rows.none { row -> row.cards.any { it.isFinished() } } },
+        open = { list(Screen.Home) }) { openTitleMenu(FIRST_CARD); tap(MARK_WATCHED_LABEL) },
+    playerWrite("An audio language in the player", "rememberTrackChoice", "Spanish", trackChoiceTarget(PlaybackTrackKind.Audio)) { tap("Spanish") },
+    playerWrite("A subtitle language in the player", "rememberTrackChoice", "German", trackChoiceTarget(PlaybackTrackKind.Subtitle)) { tap("German") },
+    playerWrite("Subtitles off in the player", "rememberTrackChoice", "Off", trackChoiceTarget(PlaybackTrackKind.Subtitle)) { tap("Off") },
+    playerWrite("A subtitle setting in the player", "savePlaybackPreferences", "Large", preferenceTarget(PLAYER_SETTINGS_TARGET),
+        { if (surface.television) { tap("Size"); until("the sizes") { control("Large") != null } } }) { tap(if (surface.television) "Large" else "L") },
 )
+
+private fun leavingContinueWatching(name: String, open: RetryApp.() -> Unit) = RefusedWrite(name, "removeFromContinueWatching", VISIBILITY, FIRST_CARD, continueTarget(firstCard),
+    answers = mapOf(VISIBILITY to hiddenFromContinue), onTv = Retries.InItsMenu, menu = { openTitleMenu(FIRST_CARD) }, leaves = true,
+    asTheServerHasIt = { control(FIRST_CARD) != null }, open = open) { leaveList(REMOVE_CONTINUE_LABEL) }
+
+private fun playerWrite(name: String, by: String, spot: String, target: MutationTarget, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
+    RefusedWrite(name, by, "PUT $PREFERENCES", spot, target, answers = mapOf("PUT $PREFERENCES" to PLAYER_PREFERENCES), onTv = Retries.ByHand, player = true,
+        open = { openTracks(); open() }, press = press)
+
+internal fun RetryApp.openTracks() {
+    tap(if (surface.pointer) "Audio and subtitles" else "Audio & subtitles")
+    until("the tracks") { control("Spanish") != null }
+    frames(30)
+}
+
+private fun RetryApp.leaveList(label: String) {
+    openTitleMenu(FIRST_CARD)
+    tap(label)
+    until("the question") { control("Remove") != null }
+    tap("Remove")
+}
+
+internal fun RetryApp.removeFirstCard(label: String) {
+    server.gone = setOf(firstCard.identity.id)
+    leaveList(label)
+    until("Undo") { control(NOTICE_UNDO_LABEL) != null }
+    clock.settle()
+    frames(30)
+}
+
+private fun RetryApp.openChannelMenu() {
+    reach(FIRST_CHANNEL)
+    hold("Favourite channel")
+}
 
 private fun RetryApp.pickAvatar() {
     fun tiles() = windowsOf(this).first().filter { it.usable() && it.config.contains(SemanticsProperties.Selected) && it.config.contains(SemanticsProperties.ContentDescription) }
