@@ -79,7 +79,7 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
     }
 
     fun select(kind: PlaybackTrackKind, id: Int?, restore: Long? = null) {
-        if (!input.permitsProviderRestore(restore)) return
+        if (!input.permitsProviderRestore(restore, input.providerSubtitle(id)?.id)) return
         if (kind == PlaybackTrackKind.Subtitle) {
             touched = true
             val candidate = input.providerSubtitle(id)
@@ -108,10 +108,10 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         pending = id
         job = scope.launch {
             try {
-                val bytes = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(id) } ?: error("Subtitle load timed out")
+                val bytes = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(id, restore) } ?: error("Subtitle load timed out")
                 val parsed = withContext(Dispatchers.Default) { parseProviderTextCues(bytes) }
                 ensureActive()
-                if (closed || generation != operation || !input.permitsProviderRestore(restore) ||
+                if (closed || generation != operation || !input.permitsProviderRestore(restore, id) ||
                     input.providerSubtitles.value.none { it.id == id }) return@launch
                 group(PlaybackTrackKind.Subtitle)?.let { player.currentItem?.selectMediaOption(null, it) }
                 timeline = parsed

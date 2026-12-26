@@ -114,8 +114,8 @@ class BrowserSubtitleTimingTest {
         fresh.reportTimingTracks(PlaybackTracks(subtitles = fresh.providerTracks(null)))
         val command = assertNotNull(fresh.restoreProviderCommand())
         assertEquals(fresh.providerTrackId(restored.id), command.id)
-        assertTrue(fresh.permitsProviderRestore(command.providerRestore))
-        fresh.loadProviderSubtitle(restored.id)
+        assertTrue(fresh.permitsProviderRestore(command.providerRestore, restored.id))
+        fresh.loadProviderSubtitle(restored.id, assertNotNull(command.providerRestore))
         val video = document.createElement("video") as HTMLVideoElement
         val provider = document.createElement("track") as HTMLTrackElement
         addBrowserFixtureCues(video, provider)
@@ -126,7 +126,7 @@ class BrowserSubtitleTimingTest {
         renderBrowserSubtitleTiming(fresh.subtitleSync, video, provider, 0)
         assertEquals(1.5, browserFixtureStart(provider))
         assertEquals(500_000L, fresh.subtitleSync.ui.value.appliedUs)
-        assertFalse(fresh.permitsProviderRestore(command.providerRestore))
+        assertFalse(fresh.permitsProviderRestore(command.providerRestore, restored.id))
     }
 
     @Test fun lateCuesLeaveTheRequestPendingInsteadOfFailingImmediately() {

@@ -12,10 +12,14 @@ internal fun PlaybackInput.providerTracks(selected: String?) = providerSubtitles
 // A new lease can issue new opaque caption IDs: never guess among duplicate labels.
 internal fun matchingProviderSubtitle(previous: org.viptv.engine.wire.SubtitleCandidate,
     candidates: List<org.viptv.engine.wire.SubtitleCandidate>): org.viptv.engine.wire.SubtitleCandidate? {
-    val sameChoice = candidates.filter { it.provider_id == previous.provider_id &&
-        it.language == previous.language && it.label == previous.label }
+    val sameChoice = providerReleaseCandidates(previous, candidates)
     return sameChoice.singleOrNull { it.id == previous.id } ?: sameChoice.singleOrNull()
 }
+
+internal fun providerReleaseCandidates(previous: org.viptv.engine.wire.SubtitleCandidate,
+    candidates: List<org.viptv.engine.wire.SubtitleCandidate>): List<org.viptv.engine.wire.SubtitleCandidate> =
+    candidates.filter { it.provider_id == previous.provider_id && it.language == previous.language && it.label == previous.label }
+
 
 internal data class PlaybackTimingRelease(
     val profile: String,

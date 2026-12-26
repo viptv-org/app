@@ -282,7 +282,7 @@ class PlayerEpisodeSwitchTest {
             fixture.clock.act {
                 val command = assertNotNull(fresh.restoreProviderCommand())
                 assertEquals(fresh.providerTrackId(nextCaption.id), command.id)
-                assertContentEquals(original, fresh.loadProviderSubtitle(nextCaption.id))
+                assertContentEquals(original, fresh.loadProviderSubtitle(nextCaption.id, assertNotNull(command.providerRestore)))
                 fresh.reportTimingTracks(PlaybackTracks(listOf(dub.copy(id = 8)), fresh.providerTracks(nextCaption.id)))
                 fresh.subtitleSync.subtitleTimeUs(2_000_000)
             }

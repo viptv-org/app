@@ -234,12 +234,12 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             else if (subtitlesOn && embeddedTracks.none { it.selected }) preferredProviderSubtitle(input, candidates) else null
         if (!subtitleTouched && candidate == null && (subtitlesOn || selected == null)) return@LaunchedEffect
         val restoration = requestedRestore
-        if (!input.permitsProviderRestore(restoration)) return@LaunchedEffect
+        if (!input.permitsProviderRestore(restoration, candidate?.id)) return@LaunchedEffect
         try {
             val id = candidate?.let { input.providerTrackId(it.id) }
-            val chosen = id?.let { tracks[it] ?: loadBrowserSubtitle(input, video, it).also { provider -> tracks[it] = provider } }
+            val chosen = id?.let { tracks[it] ?: loadBrowserSubtitle(input, video, it, restoration).also { provider -> tracks[it] = provider } }
             if (subtitleTouched && requestedSubtitle != null) requireNotNull(chosen)
-            if (!input.permitsProviderRestore(restoration)) return@LaunchedEffect
+            if (!input.permitsProviderRestore(restoration, candidate?.id)) return@LaunchedEffect
             check(selectBrowserSubtitle(video, chosen?.element, requestedEmbedded ?: -1, hlsController))
             selected = candidate?.id
             if (tracks.size > 4) {

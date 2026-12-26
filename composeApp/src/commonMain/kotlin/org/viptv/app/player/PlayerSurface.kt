@@ -3,9 +3,13 @@ package org.viptv.app.player
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.viptv.engine.wire.SubtitleCandidate
 
 class PlaybackInput(val id: String, val uri: String, val headers: Map<String, String> = emptyMap(), positionMillis: Long = 0, val profileId: String? = null, val revision: Long = 0,
     providerSubtitles: List<org.viptv.engine.wire.SubtitleCandidate> = emptyList(),
@@ -78,7 +82,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     }
 
     private var restoreProvider: ProviderReopenIntent? = null
-    private data class VerifiedProvider(val id: String, val intent: ProviderReopenIntent, val ticket: Long)
+    private data class VerifiedProvider(val candidate: SubtitleCandidate, val intent: ProviderReopenIntent, val ticket: Long)
     private var providerTicket = 0L
     private var verifiedProvider: VerifiedProvider? = null
     internal var suppressAutomaticProvider = false
@@ -90,35 +94,54 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         verifiedProvider = null
     }
 
+    private fun restorationCandidates(previous: SubtitleCandidate): List<SubtitleCandidate> {
+        val candidates = providerReleaseCandidates(previous, providerSubtitles.value)
+        candidates.singleOrNull { it.id == previous.id }?.let { return listOf(it) }
+        // Provider APIs can rotate opaque IDs and reuse labels. Compare the bytes of a bounded set.
+        return candidates.takeIf { providerChoicesComplete && it.size <= 4 }.orEmpty()
+    }
+
     internal suspend fun restoreProviderCommand(): PlayerCommand.SelectTrack? {
         val restore = restoreProvider ?: return null
         if (timingRevoked || verifiedProvider != null || timingAudio != restore.audio || timingRelease != restore.release) return null
-        val candidates = providerSubtitles.value
-        val match = matchingProviderSubtitle(restore.candidate, candidates) ?: return null
-        if (!providerChoicesComplete && match.id != restore.candidate.id) return null
-        val bytes = try { withTimeoutOrNull(8_000) { subtitleContent?.invoke(match.id) } }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+        val candidates = restorationCandidates(restore.candidate)
+        if (candidates.isEmpty()) return null
+        val match = withTimeoutOrNull(8_000) {
+            coroutineScope {
+                candidates.map { candidate ->
+                    async { candidate.takeIf { hasRestoredContent(it.id, restore.bytes) } }
+                }.awaitAll().filterNotNull().singleOrNull()
+            }
+        }
         if (timingRevoked || restoreProvider !== restore || timingAudio != restore.audio ||
-            timingRelease != restore.release || matchingProviderSubtitle(restore.candidate, providerSubtitles.value) != match) return null
-        if (bytes == null || !bytes.contentEquals(restore.bytes)) {
+            timingRelease != restore.release || restorationCandidates(restore.candidate).toSet() != candidates.toSet()) return null
+        if (match == null) {
             cancelProviderRestore()
             return null
         }
         val ticket = ++providerTicket
-        verifiedProvider = VerifiedProvider(match.id, restore, ticket)
+        verifiedProvider = VerifiedProvider(match, restore, ticket)
         return PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, providerTrackId(match.id), ticket)
     }
 
-    internal fun permitsProviderRestore(ticket: Long?): Boolean = ticket == null ||
-        verifiedProvider?.let { !timingRevoked && it.ticket == ticket && it.intent.audio == timingAudio && it.intent.release == timingRelease } == true
+    private suspend fun hasRestoredContent(id: String, canonical: ByteArray): Boolean = try {
+        subtitleContent?.invoke(id)?.contentEquals(canonical) == true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 
-    internal suspend fun loadProviderSubtitle(id: String): ByteArray {
-        val restored = verifiedProvider?.takeIf { it.id == id }?.intent
-        val bytes = if (restored != null) {
-            check(!timingRevoked && timingAudio == restored.audio && timingRelease == restored.release)
-            restored.bytes.copyOf()
-        } else requireNotNull(subtitleContent)(id)
+    internal fun permitsProviderRestore(ticket: Long?, candidateId: String?): Boolean = ticket == null ||
+        verifiedProvider?.let {
+            !timingRevoked && it.ticket == ticket && it.candidate.id == candidateId &&
+                it.intent.audio == timingAudio && it.intent.release == timingRelease && it.candidate in providerSubtitles.value
+        } == true
+
+    internal suspend fun loadProviderSubtitle(id: String, restore: Long? = null): ByteArray {
+        check(permitsProviderRestore(restore, id))
+        val bytes = if (restore != null) requireNotNull(verifiedProvider).intent.bytes.copyOf()
+            else requireNotNull(subtitleContent)(id)
         if (bytes.isNotEmpty() && bytes.size <= GATEWAY_CAPTION_BYTES) {
             loadedProviderContent.remove(id)
             loadedProviderContent[id] = bytes.copyOf()
@@ -172,7 +195,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         val identity = subtitle?.let { SubtitleSyncIdentity(id, timingAudio, it.timingKey()) }
         subtitleSync.selectTrack(identity, subtitle?.fromProvider == true)
         val provider = subtitle?.let { providerSubtitleId(it.id) }
-        val restored = verifiedProvider?.takeIf { it.id == provider && it.intent.audio == timingAudio && it.intent.release == timingRelease }?.intent
+        val restored = verifiedProvider?.takeIf { permitsProviderRestore(it.ticket, provider) }?.intent
         if (restored != null) {
             cancelProviderRestore()
             restored.manual?.let(subtitleSync::restoreConfirmedManualDelay)

@@ -152,9 +152,9 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             // The panscan at open is the default, not a viewer command: only a later change is theirs to see.
             catch (error: Exception) { input.controlFailed(PlaybackControl.Fill, error.controlCause(), if (fillSettled) latestObserve else null) }
         }
-        suspend fun attach(candidate: SubtitleCandidate): Int {
+        suspend fun attach(candidate: SubtitleCandidate, restore: Long? = null): Int {
             providerIds[candidate.id]?.let { return it }
-            val original = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(candidate.id) } ?: error("Subtitle load timed out")
+            val original = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(candidate.id, restore) } ?: error("Subtitle load timed out")
             val content = shiftSubtitleBytes(original, input.timelineOffsetMillis)
             var temporary: File? = null
             val file = try {
@@ -190,10 +190,10 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             subtitleJob = scope.launch {
                 try {
                     previous?.join(); ensureActive()
-                    if (!input.permitsProviderRestore(restore)) return@launch
-                    val target = candidate?.let { attach(it) } ?: id
+                    if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
+                    val target = candidate?.let { attach(it, restore) } ?: id
                     ensureActive()
-                    if (input.permitsProviderRestore(restore)) session.property("sid", target?.toString() ?: "no")
+                    if (input.permitsProviderRestore(restore, candidate?.id)) session.property("sid", target?.toString() ?: "no")
                 } catch (error: CancellationException) { throw error }
                 catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) latestObserve else null) }
             }

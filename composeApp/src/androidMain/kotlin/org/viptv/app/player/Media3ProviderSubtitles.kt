@@ -80,10 +80,10 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     private fun layers() = listOfNotNull(overlay, embeddedLayer)
 
     suspend fun select(id: Int?, restore: Long? = null) {
-        if (!input.permitsProviderRestore(restore)) return
+        val candidate = input.providerSubtitle(id)
+        if (!input.permitsProviderRestore(restore, candidate?.id)) return
         touched = true
         generation++; job?.cancel(); job = null; pending = null
-        val candidate = input.providerSubtitle(id)
         if (candidate == null) {
             // Validate and select embedded tracks before clearing a working provider choice.
             tracks.select(PlaybackTrackKind.Subtitle, id)
@@ -157,10 +157,10 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         pending = candidate.id
         job = scope.launch {
             try {
-                val parsed = cache[candidate.id] ?: (withTimeoutOrNull(8_000) { loadSidecar(candidate.id) }
+                val parsed = cache[candidate.id] ?: (withTimeoutOrNull(8_000) { loadSidecar(candidate.id, restore) }
                     ?: error("Subtitle load timed out")).also { if (generation == operation) cache[candidate.id] = it }
                 ensureActive()
-                if (closed || generation != operation || !input.permitsProviderRestore(restore) ||
+                if (closed || generation != operation || !input.permitsProviderRestore(restore, candidate.id) ||
                     input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
                 // Only text selection changes: the media item, seek position and audio override do not.
                 tracks.select(PlaybackTrackKind.Subtitle, null)
@@ -176,8 +176,8 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         }
     }
 
-    private suspend fun loadSidecar(id: String): Sidecar {
-        val bytes = input.loadProviderSubtitle(id)
+    private suspend fun loadSidecar(id: String, restore: Long?): Sidecar {
+        val bytes = input.loadProviderSubtitle(id, restore)
         return withContext(Dispatchers.Default) {
             Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA },
                 MessageDigest.getInstance("SHA-256").digest(bytes).toHexString())
@@ -237,7 +237,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             if (candidate.id in cache || !sameLanguage(candidate.language, preferred)) continue
             scope.launch {
                 try {
-                    val parsed = loadSidecar(candidate.id)
+                    val parsed = loadSidecar(candidate.id, restore)
                     if (closed) return@launch
                     cache[candidate.id] = parsed
                 } catch (error: CancellationException) { throw error }
