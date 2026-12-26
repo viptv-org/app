@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.connection.ProfilePreferences
-import org.viptv.app.features.player.repeatPlayerRows
 import org.viptv.app.state.preferenceTarget
 
 internal fun tvSubtitleRows(style: ProfilePreferences): List<String> =
@@ -24,7 +23,7 @@ internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, init
         TvSettingsWriteRow(preferenceTarget(row), row, scale = scale, value = value, requester = requester,
             left = sidebar, rowHeight = 72, activate = activate)
     }
-    Column(Modifier.repeatPlayerRows().focusGroup(), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+    Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
         TvSettingsHeading("Subtitles & audio", scale)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
             SubtitleSettingsHeading("Language", scale, television = true)
