@@ -48,6 +48,7 @@ private val WINDOW = Color(0xFFFF00FF)
 @RunWith(CaseRunner::class)
 class WindowInAListClosesTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     enum class Shown(val fadesOut: Boolean = false, val window: @Composable () -> Unit) {
         Popup(window = { InputPopup({}) { Panel() } }),
