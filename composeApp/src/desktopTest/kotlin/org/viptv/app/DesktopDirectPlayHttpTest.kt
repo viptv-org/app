@@ -43,7 +43,7 @@ class DesktopDirectPlayHttpTest {
             }
     }
 
-    @Test fun desktopHttpSourceRequestsDirectPlaybackEvenWithReusedAudioAndForceGatewayReachesTheRequest() = runBlocking {
+    @Test fun desktopHttpSourceStaysDirectEvenWhenTheCallerRequestsGatewayFallback() = runBlocking {
         val calls = EngineRequests<String>()
         val admissions = EngineRequests<JsonObject>()
         val client = HttpClient(MockEngine { request ->
@@ -113,14 +113,77 @@ class DesktopDirectPlayHttpTest {
             lease.close()
 
             val forced = remote.openPlayback(source, "1", forceGateway = true, torrents = torrents)
-            assertTrue(forced.gateway)
-            assertEquals(true, admissions[1]["force_gateway"]?.jsonPrimitive?.boolean)
-            assertEquals("en", admissions[1]["audio_language"]?.jsonPrimitive?.content)
+            assertFalse(forced.gateway)
+            assertEquals(false, admissions[1]["force_gateway"]?.jsonPrimitive?.boolean)
+            assertNull(admissions[1]["audio_language"])
             assertEquals(true, admissions[1].getValue("client").jsonObject["can_play_direct"]?.jsonPrimitive?.boolean)
             assertEquals(0, torrents.negotiated)
             forced.close()
         } finally {
             remote.close()
+        }
+    }
+
+    @Test fun desktopRejectsAndReleasesAnUnexpectedGatewayDelivery() = runBlocking {
+        val requests = EngineRequests<String>()
+        val client = HttpClient(MockEngine { request ->
+            requests += "${request.method.value} ${request.url.encodedPath}"
+            val body = if (request.method == HttpMethod.Post)
+                """{"id":"gateway-lease","status":"starting","delivery":null}"""
+            else if (request.method == HttpMethod.Get)
+                """{"id":"gateway-lease","status":"ready","delivery":{"kind":"gateway","url":"https://gw.example/media/index.m3u8"}}"""
+            else "{}"
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { configureTransport() }
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        try {
+            val source = SourceCandidate("http", "addon:1", "HTTP source", delivery = "direct")
+            val failure = assertFailsWith<RemoteFailure> { remote.openPlayback(source, "1", torrents = null, capability = { DeviceCapability() }) }
+            assertEquals("delivery_unsupported", failure.code)
+            assertEquals(listOf("POST /api/playback", "GET /api/playback/gateway-lease", "DELETE /api/playback/gateway-lease"), requests)
+        } finally {
+            remote.close()
+        }
+    }
+
+    @Test fun desktopReleasesUnexpectedGatewayPlansDuringPrepareRenewAndPromote() = runBlocking {
+        val source = SourceCandidate("next", "addon:1", "Next episode", delivery = "direct")
+        for (phase in listOf("prepare", "renew", "promote")) {
+            val requests = EngineRequests<String>()
+            val client = HttpClient(MockEngine { request ->
+                val call = "${request.method.value} ${request.url.encodedPath}"
+                requests += call
+                val body = when (call) {
+                    "POST /api/playback" -> {
+                        val admission = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                        assertEquals(JsonPrimitive(false), admission["force_gateway"])
+                        assertEquals(JsonPrimitive(true), admission["prepare"])
+                        val plan = if (phase == "prepare") "gateway" else "direct"
+                        """{"id":"prep","status":"prepared","plan":{"kind":"$plan"},"delivery":null}"""
+                    }
+                    "POST /api/playback/prep/heartbeat" ->
+                        """{"id":"prep","status":"prepared","plan":{"kind":"gateway"},"delivery":null}"""
+                    "POST /api/playback/prep/promote" ->
+                        """{"id":"prep","status":"ready","delivery":{"kind":"gateway","url":"https://gw.example/media/index.m3u8"}}"""
+                    else -> "{}"
+                }
+                respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }) { configureTransport() }
+            val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+            try {
+                val failure = assertFailsWith<RemoteFailure>(phase) {
+                    val prepared = remote.preparePlayback(source, "1", torrents = null, capability = { DeviceCapability() })
+                    when (phase) {
+                        "renew" -> prepared.renew()
+                        "promote" -> prepared.promote("current")
+                    }
+                }
+                assertEquals("delivery_unsupported", failure.code, phase)
+                assertEquals("DELETE /api/playback/prep", requests.last(), phase)
+                assertEquals(if (phase == "prepare") 2 else 3, requests.size, phase)
+            } finally {
+                remote.close()
+            }
         }
     }
 
