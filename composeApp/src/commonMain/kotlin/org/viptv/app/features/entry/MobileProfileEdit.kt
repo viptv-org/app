@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import com.composables.icons.lucide.*
@@ -150,7 +151,7 @@ private fun DeleteProfileDialog(profile: Profile?, busy: Boolean, pinAvailable: 
             if (profile.requiresLocalPin(pinAvailable)) PinField(pin, enabled = !busy, onEscape = close) { pin = it }
             FormFailure(form.failure)
         } },
-        confirmButton = { TextButton(onClick = { form.sent(); delete(pin) }, enabled = !busy && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8)) { FormSaveLabel(form.pending, "Delete", "Deleting…") } },
+        confirmButton = { DangerConfirmButton("Delete", onClick = { form.sent(); delete(pin) }, enabled = !busy && (!profile.requiresLocalPin(pinAvailable) || pin.length in 4..8), pending = form.pending, pendingLabel = "Deleting…") },
         dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
 }
 

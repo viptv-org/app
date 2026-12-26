@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -22,6 +23,6 @@ internal fun SettingsLeaveDialog(local: Boolean, compact: Boolean, busy: Boolean
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(it, color = Palette.danger) }
         } },
-        confirmButton = { TextButton(onClick = confirm, enabled = !busy) { Text(if (local) changeConnectionAction else "Sign out", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton(if (local) changeConnectionAction else "Sign out", onClick = confirm, enabled = !busy) },
         dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
 }
