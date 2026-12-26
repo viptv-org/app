@@ -45,7 +45,9 @@ import org.viptv.app.state.NextSourcePreparer
 import org.viptv.app.state.PlaybackLeaseOpener
 import org.viptv.app.state.PreparedNextSource
 import org.viptv.app.state.Screen
+import org.viptv.app.state.Freshness
 import org.viptv.app.state.closePlayer
+import org.viptv.app.state.dismissPlayerNotice
 import org.viptv.app.state.downloadTitle
 import org.viptv.app.state.observePlayback
 import org.viptv.app.state.playDownload
@@ -143,7 +145,7 @@ class SavedPlaceTest {
 
         fun start() {
             engine = DownloadEngine(files, client, network, clock.scope, clock = ::now, retryDelays = listOf(10), saveDelayMillis = 10)
-            controller = ApplicationController(clock.scope, Store(), downloads = engine, bestMatchNoticeMillis = 50).also {
+            controller = ApplicationController(clock.scope, Store(), downloads = engine, bestMatchNoticeMillis = 50, freshness = Freshness(clock.timeSource)).also {
                 it.clockMillis = ::now
                 it.capability = { DeviceCapability() }
                 it.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
@@ -357,6 +359,43 @@ class SavedPlaceTest {
         assertEquals(HALF, place(), name)
         assertEquals(0.5, state.home!!.rows.single().cards.single().progress, name)
         assertEquals(HALF, open().positionMillis, "$name opens at the same place again")
+    }
+
+    @Test fun watchingOnFromTheBeginningKeepsThePlaceHoweverLongItTakes() = everyStart { name, open ->
+        startsAtZeroInsteadOf(open)
+        for (position in listOf(60_000L, 300_000L, 600_000L, 685_000L)) {
+            clock.pass(20.seconds)
+            plays(position, position + 500)
+            does { savePosition() }
+        }
+        leaves()
+        assertEquals(emptyList(), server.writes.snapshot(), name)
+        assertEquals(emptyList(), engine.pendingProgress(), name)
+        assertEquals(HALF, place(), name)
+        assertEquals(0.5, state.home!!.rows.single().cards.single().progress, name)
+    }
+
+    @Test fun aStartThatPlaysFromTheBeginningSaysSoOnce() = everyStart { name, open ->
+        open()
+        plays(HALF, HALF, 0, 500)
+        assertNull(state.playerNotice, name)
+        plays(1_000)
+        assertEquals("Couldn't continue from 12:00. Playing from the beginning.", state.playerNotice?.text, name)
+        does { dismissPlayerNotice() }
+        plays(15_000, 35_000, 60_000)
+        assertNull(state.playerNotice, name)
+    }
+
+    @Test fun aStartThatReachesItsPlaceSaysNothing() = everyStart { name, open ->
+        open()
+        plays(0, 0, HALF - 4_000, HALF, HALF + 5_000)
+        assertNull(state.playerNotice, name)
+    }
+
+    @Test fun startingOverSaysNothing() = device(records = arrayOf(record(positionMillis = HALF))) {
+        opens { playDownload(id, startOver = true) }
+        plays(0, 1_000, 5_000)
+        assertNull(state.playerNotice)
     }
 
     @Test fun offlineADownloadThatLandsAtZeroNeverOverwritesThePlace() = device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
