@@ -2,9 +2,10 @@
 
 --sweep is one short pass that re-queues the jobs GitHub never gave a runner: for the newest push to each branch and for
 the head of every open pull request, unless another check of that commit failed. The newest edge commit lets older edge
-runs finish first; the app gate re-queues the commit it tests. A pull request is held back for at most 30 minutes while an
-edge run is queued for a runner or just lost its turn. The pass also re-runs the app checks of pushes whose simulator run
-has succeeded since.
+runs finish first; the app gate re-queues the commit it tests. A pull request's simulator job that failed before its
+BUILD_STEP (checkout, toolchain or cache setup) says nothing about the commit, so it is re-queued too, within the run's
+first two attempts. A pull request is held back for at most 30 minutes while an edge run is queued for a runner or just
+lost its turn. The pass also re-runs the app checks of pushes whose simulator run has succeeded since.
 --check-result passes on a pull request once its simulator job is among the commit's checks, and on any other event only
 when the commit has a successful simulator run.
 A push to main needs the iOS simulator only when the commit has no successful simulator run or its Kotlin/Native cache is missing.
@@ -28,9 +29,11 @@ APP_CHECKS = 'app-checks.yml'
 KONAN_CACHE_PREFIX = 'konan-ios-macOS-'
 GRADLE_FILES = ('build.gradle.kts', 'composeApp/build.gradle.kts')
 SIMULATOR_JOB = 'iOS simulator app and tests'
+BUILD_STEP = 'Build iOS simulator app'
 WAIT_JOB = 'wait for the iOS simulator run'
 SUMMARY_JOB = 'app checks'
 FAILED = ('failure', 'timed_out')
+SETUP_ATTEMPTS = 2
 
 PULL_REQUEST_CHECKS = '''query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -169,6 +172,24 @@ def ended_lately(run, now):
     return run['conclusion'] == 'failure' and now - seconds(run['updated_at']) < EDGE_TURNOVER
 
 
+def setup_failure(jobs):
+    """The simulator job of a failed run when it failed before BUILD_STEP, within the run's first SETUP_ATTEMPTS attempts.
+
+    GitHub lists every step the job reached, the failing one and the later ones as 'skipped', so a job that got as far as
+    its build step lists it concluded. A job that does not list BUILD_STEP at all (it was renamed) is left alone.
+    """
+    for job in jobs:
+        if job.get('name') != SIMULATOR_JOB or job.get('conclusion') not in FAILED:
+            continue
+        if (job.get('run_attempt') or 1) > SETUP_ATTEMPTS:
+            return None
+        build = next((step for step in job.get('steps') or [] if step.get('name') == BUILD_STEP), None)
+        if build is None or build.get('conclusion') not in (None, 'skipped'):
+            return None
+        return job
+    return None
+
+
 def broken(checks):
     return any((check['conclusion'] or '').lower() in FAILED and check['name'] not in (WAIT_JOB, SUMMARY_JOB) for check in checks)
 
@@ -217,14 +238,32 @@ class Sweep:
     def requeue_pull_request(self, checks):
         latest = {check['name']: check for check in sorted(checks, key=lambda check: check['databaseId'])}
         simulator = latest.get(SIMULATOR_JOB)
-        if not simulator or simulator['conclusion'] != 'CANCELLED' or broken(latest.values()):
+        others = [check for check in latest.values() if check['name'] != SIMULATOR_JOB]
+        if not simulator or broken(others):
             return
         suite = simulator['checkSuite']
         run = {'id': suite['workflowRun']['databaseId'], 'html_url': suite['workflowRun']['url'], 'conclusion': (suite['conclusion'] or '').lower()}
+        conclusion = (simulator['conclusion'] or '').lower()
+        if conclusion == 'cancelled':
+            failed = None
+        elif conclusion in FAILED:
+            failed = setup_failure(self.github.jobs(run['id']))
+            if failed is None:
+                return
+        else:
+            return
         if self.edge_waits and self.now - seconds(simulator['completedAt']) < PULL_REQUEST_HOLDBACK:
             print(f"Holding {run['html_url']} while an edge run has no runner, for at most {PULL_REQUEST_HOLDBACK // 60} minutes.", flush=True)
             return
-        self.requeue(run)
+        if failed is None:
+            self.requeue(run)
+        else:
+            self.requeue_setup_failure(run, failed)
+
+    def requeue_setup_failure(self, run, job):
+        print(f"{job['name']} of {run['html_url']} failed before {BUILD_STEP}; re-queueing it.", flush=True)
+        self.github.requeue(run['id'], job['id'])
+        self.requeued.append(run['id'])
 
     def rerun_wait(self, checks):
         for job in self.github.jobs(checks['id']):
