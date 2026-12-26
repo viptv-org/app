@@ -2,6 +2,9 @@
 package org.viptv.app.player
 
 import kotlinx.browser.document
+import kotlinx.coroutines.test.runTest
+import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.SubtitleCandidate
 import org.w3c.dom.HTMLTrackElement
 import org.w3c.dom.HTMLVideoElement
 import org.w3c.dom.TextTrackMode
@@ -88,6 +91,42 @@ class BrowserSubtitleTimingTest {
             assertEquals(3_000_000L, session.ui.value.appliedUs)
             assertEquals(4.0, browserTrackFixtureStart(track))
         }
+    }
+
+    @Test fun browserAppliesAnAcknowledgedManualOffsetAfterVerifiedReattachment() = runTest {
+        val original = SubtitleCandidate("previous", "provider", "en", "Dialogue")
+        val restored = original.copy(id = "fresh")
+        val release = PlaybackTimingRelease("profile", MediaIdentity("movie", "movie", emptyList()), "metadata",
+            "source-provider", "title-release", "verified-fingerprint")
+        fun input(id: String, caption: SubtitleCandidate) = PlaybackInput(id, "https://media.example/movie.m3u8",
+            providerSubtitles = listOf(caption), subtitleContent = { "canonical caption".encodeToByteArray() }).apply {
+            timingRelease = release
+            gatewayAudioIdentity = GatewayAudioIdentity(3, "ja")
+        }
+        val old = input("old", original)
+        old.loadProviderSubtitle(original.id)
+        old.reportTimingTracks(PlaybackTracks(subtitles = old.providerTracks(original.id)))
+        old.subtitleSync.manualDelay(500_000)
+        old.subtitleSync.subtitleTimeUs(1_000_000)
+
+        val fresh = input("fresh", restored)
+        fresh.restoreTrackChoices(old.trackChoicesForReopen())
+        fresh.reportTimingTracks(PlaybackTracks(subtitles = fresh.providerTracks(null)))
+        val command = assertNotNull(fresh.restoreProviderCommand())
+        assertEquals(fresh.providerTrackId(restored.id), command.id)
+        assertTrue(fresh.permitsProviderRestore(command.providerRestore))
+        fresh.loadProviderSubtitle(restored.id)
+        val video = document.createElement("video") as HTMLVideoElement
+        val provider = document.createElement("track") as HTMLTrackElement
+        addBrowserFixtureCues(video, provider)
+        assertTrue(selectBrowserSubtitle(video, provider, -1, null))
+        fresh.reportTimingTracks(PlaybackTracks(subtitles = fresh.providerTracks(restored.id)))
+        assertTrue(fresh.subtitleSync.ui.value.applying)
+        assertEquals(0L, fresh.subtitleSync.ui.value.appliedUs)
+        renderBrowserSubtitleTiming(fresh.subtitleSync, video, provider, 0)
+        assertEquals(1.5, browserFixtureStart(provider))
+        assertEquals(500_000L, fresh.subtitleSync.ui.value.appliedUs)
+        assertFalse(fresh.permitsProviderRestore(command.providerRestore))
     }
 
     @Test fun lateCuesLeaveTheRequestPendingInsteadOfFailingImmediately() {

@@ -1,6 +1,7 @@
 package org.viptv.app.state
 
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlaybackTimingRelease
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -22,4 +23,11 @@ internal fun ApplicationController.setAutomaticSubtitleTiming(enabled: Boolean) 
         sourceMemory.setAutomaticSubtitleTiming(profile, enabled)
         input.subtitleSync.setPreference(enabled)
     } else if (!enabled) input.subtitleSync.setPreference(false)
+}
+
+
+internal fun playbackTimingRelease(profile: String, card: Card, source: SourceCandidate): PlaybackTimingRelease {
+    val fingerprint = source.source_fingerprint.takeIf { exactTimingRelease(profile, card, source) != null }
+    return PlaybackTimingRelease(profile, card.identity, card.provider_id, source.provider_id,
+        source.id.takeUnless { fingerprint != null }, fingerprint)
 }

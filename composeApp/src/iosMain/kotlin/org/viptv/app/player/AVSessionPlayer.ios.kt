@@ -40,7 +40,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
 
     fun report(fact: PlayerFact) = onMainThread { if (!closed) observe(fact) }
 
-    fun select(kind: PlaybackTrackKind, id: Int?) = subtitles.select(kind, id)
+    fun select(kind: PlaybackTrackKind, id: Int?, restore: Long? = null) = subtitles.select(kind, id, restore)
 
     override fun start() {
         val url = NSURL.URLWithString(input.uri)

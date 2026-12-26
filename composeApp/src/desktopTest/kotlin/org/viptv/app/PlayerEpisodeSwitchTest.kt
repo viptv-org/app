@@ -24,13 +24,15 @@ class PlayerEpisodeSwitchTest {
     private val second = episode(2)
     private val source = SourceCandidate("episode-2-release", "test", "Episode two release")
     private val old = PlaybackInput("old", "file:///old.mp4", profileId = "default")
-    private fun setup(fixture: LocalSetupFixture, downloads: Downloads? = null, open: suspend (String) -> PlaybackInput): ApplicationController {
+    private fun setup(fixture: LocalSetupFixture, downloads: Downloads? = null, subtitleBytes: ByteArray? = null, open: suspend (String) -> PlaybackInput): ApplicationController {
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome =
                 SourcesOutcome(listOf(source))
             override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources =
                 RankedSources(sources)
             override suspend fun openSource(id: String): PlaybackInput = open(id)
+            override suspend fun subtitleContent(id: String, input: PlaybackInput): ByteArray =
+                subtitleBytes ?: fixture.local.subtitleContent(id, input)
         }
         return ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = downloads).also {
             it.local = device
@@ -241,6 +243,50 @@ class PlayerEpisodeSwitchTest {
             assertEquals("episode-1-release", fresh.id)
             assertEquals(listOf(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, 7), PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, 9)),
                 fresh.restoredTrackCommands(PlaybackTracks(listOf(dub.copy(id = 7, selected = false)), listOf(subtitle.copy(id = 9, selected = false)))))
+        } finally { fixture.close(controller); remote.close() }
+    }
+
+    @Test fun failedParkedRenewalRevalidatesProviderContentBeforeRestoringTheRelease() {
+        val fixture = LocalSetupFixture()
+        val original = "canonical caption".encodeToByteArray()
+        val previousCaption = SubtitleCandidate("old-caption", "provider", "en", "Full")
+        val nextCaption = previousCaption.copy(id = "new-caption")
+        val originalInput = PlaybackInput("original", "file:///old.mp4", profileId = "default", providerSubtitles = listOf(previousCaption),
+            subtitleContent = { original })
+        val remote = RemoteConnection("https://watch.example", fixture.store, fixture.clock.server { request ->
+            respond("{}", if (request.url.encodedPath.endsWith("/heartbeat")) io.ktor.http.HttpStatusCode.Gone else io.ktor.http.HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"))
+        }, browserMode = false)
+        val controller = setup(fixture, subtitleBytes = original) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+        val dub = PlaybackTrack(5, "Japanese", true, "ja", timingIdentity = "exact:fixture-japanese")
+        try {
+            fixture.clock.act {
+                val state = controller.state.value
+                controller.mutable.value = state.copy(playback = originalInput)
+                originalInput.timingRelease = playbackTimingRelease("default", episode(1), assertNotNull(state.playingSource))
+                originalInput.stableFileTracks = true
+                originalInput.loadProviderSubtitle(previousCaption.id)
+                originalInput.reportTimingTracks(PlaybackTracks(listOf(dub), originalInput.providerTracks(previousCaption.id)))
+                originalInput.subtitleSync.manualDelay(-200_000)
+                originalInput.subtitleSync.subtitleTimeUs(2_000_000)
+                controller.connection = remote
+                controller.remotePlayback = RemotePlaybackLease(originalInput, 20, remote)
+                controller.choosePlayerEpisode(second)
+            }
+            val rejected = assertNotNull(controller.state.value.playback)
+            fixture.clock.act { controller.observePlaybackFor(rejected, PlayerFact.Failed) }
+            val fresh = assertNotNull(controller.state.value.playback)
+            assertNotSame(originalInput, fresh)
+            fresh.updateProviderSubtitles(listOf(nextCaption))
+            fresh.reportTimingTracks(PlaybackTracks(listOf(dub.copy(id = 8)), fresh.providerTracks(null)))
+            fixture.clock.act {
+                val command = assertNotNull(fresh.restoreProviderCommand())
+                assertEquals(fresh.providerTrackId(nextCaption.id), command.id)
+                assertContentEquals(original, fresh.loadProviderSubtitle(nextCaption.id))
+                fresh.reportTimingTracks(PlaybackTracks(listOf(dub.copy(id = 8)), fresh.providerTracks(nextCaption.id)))
+                fresh.subtitleSync.subtitleTimeUs(2_000_000)
+            }
+            assertEquals(-200_000L, fresh.subtitleSync.ui.value.appliedUs)
         } finally { fixture.close(controller); remote.close() }
     }
 

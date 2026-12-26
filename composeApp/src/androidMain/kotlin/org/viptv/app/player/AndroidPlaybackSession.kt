@@ -346,7 +346,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             is PlayerCommand.Volume -> player.volume = command.value.coerceIn(0f, 1f)
             is PlayerCommand.Speed -> player.setPlaybackSpeed(command.value.toFloat().coerceIn(.25f, 2f))
             is PlayerCommand.SelectTrack -> {
-                if (command.kind == PlaybackTrackKind.Subtitle) subtitles.select(command.id)
+                if (command.kind == PlaybackTrackKind.Subtitle) subtitles.select(command.id, command.providerRestore)
                 else tracks.select(command.kind, command.id)
             }
         } } catch (error: kotlinx.coroutines.CancellationException) { throw error }

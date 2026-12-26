@@ -234,7 +234,7 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
                 OpenedEpisodePlayback(oldInput, restoreLease, download, profile, title, ownerGeneration, restoring, reuseInput = true)
             } else null
             openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
-                localCopy = download, openedEpisode = reuse, restoreTracksFrom = oldInput)
+                localCopy = download, openedEpisode = reuse, trackRestore = oldInput.trackChoicesForReopen())
             if (generation != ownerGeneration || mutable.value.selectedProfile != profile || !sameTitle(mutable.value.sourceTitle, title)) return@run
             val restored = mutable.value.playback ?: return@run
             if (restoringEpisodeLease === reusedLease) restoringEpisodeLease = null

@@ -5,6 +5,8 @@ import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.GatewayAudioIdentity
+import org.viptv.app.player.languageCode
 import org.viptv.engine.wire.SourceCandidate
 
 internal expect fun playbackClientFacts(): JsonObject
@@ -347,9 +349,23 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         requiredAudioIndex = if (kind == "direct") delivery.requiredAudioIndex() else null)
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
     input.gatewaySubtitleLease = gatewaySubtitleTiming(playbackId, delivery)
+    input.gatewayAudioIdentity = if (kind == "gateway") gatewayPlaybackAudioIdentity(delivery) else null
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
         desktopAdmission = admission.takeIf { it.desktopLocal })
+}
+
+internal fun gatewayPlaybackAudioIdentity(delivery: JsonObject): GatewayAudioIdentity? {
+    val audio = delivery["selected_audio"] as? JsonObject ?: return null
+    val index = (audio["input_index"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 } ?: return null
+    val tracks = (delivery["audio_tracks"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    val selected = tracks.singleOrNull { (it["selected"] as? JsonPrimitive)?.booleanOrNull == true } ?: return null
+    if ((selected["input_index"] as? JsonPrimitive)?.intOrNull != index) return null
+    val language = languageCode((audio["language"] as? JsonPrimitive)?.contentOrNull)
+    val declared = languageCode((selected["language"] as? JsonPrimitive)?.contentOrNull)
+    if (language != null && declared != null && language != declared) return null
+    val mode = (delivery["mode"] as? JsonPrimitive)?.contentOrNull
+    return GatewayAudioIdentity(index, language ?: declared, muxed = mode == "remux" || mode == "transcode")
 }
 
 private fun JsonObject.selectedAudioLanguage(): String? =

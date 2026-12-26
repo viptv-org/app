@@ -33,6 +33,8 @@ internal data class SubtitleTiming(val correction: SubtitleCorrection? = null, v
     fun effectiveUs(titleTimeUs: Long): Long = titleTimeUs - subtitleTimeUs(titleTimeUs)
 }
 
+internal data class ConfirmedSubtitleDelay(val delayUs: Long, val autoOptedIn: Boolean)
+
 internal data class RendererTimingRequest<T>(val revision: Long, val timing: T)
 
 internal data class SubtitleSyncUiState(
@@ -228,6 +230,14 @@ internal class SubtitleSyncSession {
         if (state == SubtitleSyncAvailability.Accepted && correction != wanted.correction) { candidate = correction; candidateAtUs = lastTitleUs }
         publish()
         return true
+    }
+
+    fun confirmedManualDelay(): ConfirmedSubtitleDelay? = applied.manualUs?.let { ConfirmedSubtitleDelay(it, autoOptIn) }
+
+    fun restoreConfirmedManualDelay(delay: ConfirmedSubtitleDelay) {
+        autoOptIn = delay.autoOptedIn
+        request(SubtitleTiming(manualUs = clampManual(delay.delayUs)))
+        restart()
     }
 
     fun manualDelay(delayUs: Long, newGesture: Boolean = true) {

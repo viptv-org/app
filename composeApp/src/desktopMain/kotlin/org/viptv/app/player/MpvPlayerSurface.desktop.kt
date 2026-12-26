@@ -154,7 +154,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         }
         suspend fun attach(candidate: SubtitleCandidate): Int {
             providerIds[candidate.id]?.let { return it }
-            val original = withTimeoutOrNull(8_000) { requireNotNull(input.subtitleContent)(candidate.id) } ?: error("Subtitle load timed out")
+            val original = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(candidate.id) } ?: error("Subtitle load timed out")
             val content = shiftSubtitleBytes(original, input.timelineOffsetMillis)
             var temporary: File? = null
             val file = try {
@@ -184,15 +184,16 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             providerIds[candidate.id] = id
             return id
         }
-        fun selectSubtitle(candidate: SubtitleCandidate?, id: Int?, chosen: Boolean = false) {
+        fun selectSubtitle(candidate: SubtitleCandidate?, id: Int?, chosen: Boolean = false, restore: Long? = null) {
             val previous = subtitleJob
             previous?.cancel()
             subtitleJob = scope.launch {
                 try {
                     previous?.join(); ensureActive()
+                    if (!input.permitsProviderRestore(restore)) return@launch
                     val target = candidate?.let { attach(it) } ?: id
                     ensureActive()
-                    session.property("sid", target?.toString() ?: "no")
+                    if (input.permitsProviderRestore(restore)) session.property("sid", target?.toString() ?: "no")
                 } catch (error: CancellationException) { throw error }
                 catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) latestObserve else null) }
             }
@@ -217,7 +218,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                         } else {
                             subtitleTouched = true
                             val provider = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
-                            selectSubtitle(provider, command.id?.takeIf { it >= 0 }, chosen = true)
+                            selectSubtitle(provider, command.id?.takeIf { it >= 0 }, chosen = true, restore = command.providerRestore)
                         }
                     }
                 } catch (error: CancellationException) { throw error }

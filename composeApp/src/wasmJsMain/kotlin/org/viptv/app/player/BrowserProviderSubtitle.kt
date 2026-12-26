@@ -14,7 +14,7 @@ internal data class BrowserProviderSubtitle(
 
 internal suspend fun loadBrowserSubtitle(input: PlaybackInput, video: HTMLVideoElement, id: Int): BrowserProviderSubtitle {
     val candidate = requireNotNull(input.providerSubtitle(id))
-    val bytes = withTimeoutOrNull(8_000) { requireNotNull(input.subtitleContent)(candidate.id) } ?: error("Subtitle load timed out")
+    val bytes = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(candidate.id) } ?: error("Subtitle load timed out")
     val element = document.createElement("track") as HTMLTrackElement
     val vtt = bytes.decodeToString()
     val uri = subtitleBlob(vtt)

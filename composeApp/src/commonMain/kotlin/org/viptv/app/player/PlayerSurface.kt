@@ -2,6 +2,8 @@ package org.viptv.app.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -30,6 +32,9 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         private set
     internal val subtitleSync = SubtitleSyncSession()
     internal var gatewaySubtitleLease: GatewaySubtitleLease? = null
+    internal var gatewayAudioIdentity: GatewayAudioIdentity? = null
+    internal var timingRelease: PlaybackTimingRelease? = null
+    internal var providerChoicesComplete = true
     val offsets = PlaybackOffsets(offsets, subtitleSync)
     internal var stableFileTracks = false
     internal var returnToTrackSettings = false
@@ -50,12 +55,78 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         restoreSubtitleOff = restoreSubtitle == null
     }
 
-    internal fun restoreTrackChoicesFrom(previous: PlaybackInput) {
+    internal fun trackChoicesForReopen(): PlaybackTrackRestore {
+        val subtitle = lastTimingTracks.subtitles.firstOrNull { it.selected }
+        val audio = timingAudio
+        val release = timingRelease
+        val provider = if (subtitle?.fromProvider == true && (audio.startsWith("exact:") || audio.startsWith("session:gateway-audio:"))) {
+            val candidate = providerSubtitle(subtitle.id)
+            val bytes = candidate?.let { loadedProviderContent[it.id] }
+            if (release != null && candidate != null && bytes != null)
+                ProviderReopenIntent(release, candidate, bytes, audio, subtitleSync.confirmedManualDelay()) else null
+        } else if (subtitle == null) restoreProvider else null
+        return PlaybackTrackRestore(lastTimingTracks.audio.firstOrNull { it.selected }, subtitle, provider)
+    }
+
+    internal fun restoreTrackChoices(choices: PlaybackTrackRestore) {
         restoreAcrossInputs = true
-        restoreAudio = previous.lastTimingTracks.audio.firstOrNull { it.selected }
-        val subtitle = previous.lastTimingTracks.subtitles.firstOrNull { it.selected }
-        restoreSubtitle = subtitle?.takeUnless { it.fromProvider }
-        restoreSubtitleOff = subtitle == null || subtitle.fromProvider
+        restoreAudio = choices.audio
+        restoreSubtitle = choices.subtitle?.takeUnless { it.fromProvider }
+        restoreSubtitleOff = restoreSubtitle == null
+        restoreProvider = choices.provider?.takeIf { it.release == timingRelease }
+        suppressAutomaticProvider = choices.subtitle?.fromProvider == true || choices.provider != null
+    }
+
+    private var restoreProvider: ProviderReopenIntent? = null
+    private data class VerifiedProvider(val id: String, val intent: ProviderReopenIntent, val ticket: Long)
+    private var providerTicket = 0L
+    private var verifiedProvider: VerifiedProvider? = null
+    internal var suppressAutomaticProvider = false
+        private set
+    private val loadedProviderContent = linkedMapOf<String, ByteArray>()
+
+    internal fun cancelProviderRestore() {
+        restoreProvider = null
+        verifiedProvider = null
+    }
+
+    internal suspend fun restoreProviderCommand(): PlayerCommand.SelectTrack? {
+        val restore = restoreProvider ?: return null
+        if (timingRevoked || verifiedProvider != null || timingAudio != restore.audio || timingRelease != restore.release) return null
+        val candidates = providerSubtitles.value
+        val match = matchingProviderSubtitle(restore.candidate, candidates) ?: return null
+        if (!providerChoicesComplete && match.id != restore.candidate.id) return null
+        val bytes = try { withTimeoutOrNull(8_000) { subtitleContent?.invoke(match.id) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        if (timingRevoked || restoreProvider !== restore || timingAudio != restore.audio ||
+            timingRelease != restore.release || matchingProviderSubtitle(restore.candidate, providerSubtitles.value) != match) return null
+        if (bytes == null || !bytes.contentEquals(restore.bytes)) {
+            cancelProviderRestore()
+            return null
+        }
+        val ticket = ++providerTicket
+        verifiedProvider = VerifiedProvider(match.id, restore, ticket)
+        return PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, providerTrackId(match.id), ticket)
+    }
+
+    internal fun permitsProviderRestore(ticket: Long?): Boolean = ticket == null ||
+        verifiedProvider?.let { !timingRevoked && it.ticket == ticket && it.intent.audio == timingAudio && it.intent.release == timingRelease } == true
+
+    internal suspend fun loadProviderSubtitle(id: String): ByteArray {
+        val restored = verifiedProvider?.takeIf { it.id == id }?.intent
+        val bytes = if (restored != null) {
+            check(!timingRevoked && timingAudio == restored.audio && timingRelease == restored.release)
+            restored.bytes.copyOf()
+        } else requireNotNull(subtitleContent)(id)
+        if (bytes.isNotEmpty() && bytes.size <= GATEWAY_CAPTION_BYTES) {
+            loadedProviderContent.remove(id)
+            loadedProviderContent[id] = bytes.copyOf()
+            val selected = lastTimingTracks.subtitles.firstOrNull { it.selected }?.let { providerSubtitleId(it.id) }
+            if (loadedProviderContent.size > 2)
+                loadedProviderContent.remove(loadedProviderContent.keys.first { it != selected })
+        }
+        return bytes
     }
 
     internal fun restoredTrackCommands(tracks: PlaybackTracks): List<PlayerCommand.SelectTrack> = buildList {
@@ -90,15 +161,22 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
 
     private fun providerTimingKey(id: String) = providerTimingIdentity[id] ?: "session:provider:$id"
 
-    internal fun reportTimingTracks(tracks: PlaybackTracks, audioScope: String? = null) {
+    internal fun reportTimingTracks(tracks: PlaybackTracks, audioScope: String? = null, allowGatewayAudio: Boolean = true) {
         lastTimingTracks = tracks
         if (timingRevoked) return
         val selectedAudio = tracks.audio.firstOrNull { it.selected }
         val subtitle = tracks.subtitles.firstOrNull { it.selected }
-        timingAudio = audioScope ?: selectedAudio?.timingKey() ?: "session:unknown"
+        val inspected = gatewayAudioIdentity?.takeIf { allowGatewayAudio }?.timingKey(tracks.audio)
+        timingAudio = inspected ?: audioScope ?: selectedAudio?.timingKey() ?: "session:unknown"
         offsets.scopeAudio(selectedAudio?.timingKey())
         val identity = subtitle?.let { SubtitleSyncIdentity(id, timingAudio, it.timingKey()) }
         subtitleSync.selectTrack(identity, subtitle?.fromProvider == true)
+        val provider = subtitle?.let { providerSubtitleId(it.id) }
+        val restored = verifiedProvider?.takeIf { it.id == provider && it.intent.audio == timingAudio && it.intent.release == timingRelease }?.intent
+        if (restored != null) {
+            cancelProviderRestore()
+            restored.manual?.let(subtitleSync::restoreConfirmedManualDelay)
+        }
     }
 
     internal fun providerCueTiming(track: String, cues: List<SubtitleCueInterval>) {
@@ -107,6 +185,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
 
     internal fun revokeTiming() {
         timingRevoked = true
+        cancelProviderRestore()
         subtitleSync.selectTrack(null, providerTrack = false)
         offsets.scopeAudio(null)
     }

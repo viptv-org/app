@@ -16,3 +16,36 @@ internal fun matchingProviderSubtitle(previous: org.viptv.engine.wire.SubtitleCa
         it.language == previous.language && it.label == previous.label }
     return sameChoice.singleOrNull { it.id == previous.id } ?: sameChoice.singleOrNull()
 }
+
+internal data class PlaybackTimingRelease(
+    val profile: String,
+    val title: org.viptv.engine.wire.MediaIdentity,
+    val titleProvider: String,
+    val sourceProvider: String,
+    val sourceId: String?,
+    val fingerprint: String?,
+)
+
+internal data class GatewayAudioIdentity(val inputIndex: Int, val language: String?, val muxed: Boolean = true) {
+    fun timingKey(tracks: List<PlaybackTrack>): String? {
+        val track = tracks.singleOrNull()?.takeIf { it.selected }
+        if (track == null && !(tracks.isEmpty() && muxed)) return null
+        val actual = languageCode(track?.language)
+        if (language != null && actual != null && actual != language) return null
+        return "session:gateway-audio:$inputIndex:${(language ?: actual).orEmpty()}"
+    }
+}
+
+internal class ProviderReopenIntent(
+    val release: PlaybackTimingRelease,
+    val candidate: org.viptv.engine.wire.SubtitleCandidate,
+    val bytes: ByteArray,
+    val audio: String,
+    val manual: ConfirmedSubtitleDelay?,
+)
+
+internal data class PlaybackTrackRestore(
+    val audio: PlaybackTrack?,
+    val subtitle: PlaybackTrack?,
+    val provider: ProviderReopenIntent?,
+)

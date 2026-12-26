@@ -46,6 +46,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     var selected by remember(video) { mutableStateOf<String?>(null) }
     var subtitleTouched by remember { mutableStateOf(false) }
     var requestedSubtitle by remember { mutableStateOf<org.viptv.engine.wire.SubtitleCandidate?>(null) }
+    var requestedRestore by remember(video) { mutableStateOf<Long?>(null) }
     var requestedEmbedded by remember(video) { mutableStateOf<Int?>(null) }
     var embeddedTracks by remember(video) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
     var subtitleRequest by remember { mutableStateOf(0L) }
@@ -75,7 +76,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             inspected != null -> "session:browser-hls:${inspected.ordinal}:${languageCode(inspected.language).orEmpty()}"
             else -> null
         }
-        input.reportTimingTracks(options, audioScope)
+        input.reportTimingTracks(options, audioScope, allowGatewayAudio = !audioSwitching)
         if (gatewayTiming != null) {
             val provider = activeProvider()
             val candidate = candidates.firstOrNull { it.id == selected }
@@ -232,10 +233,13 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val candidate = if (subtitleTouched) requestedSubtitle?.let { matchingProviderSubtitle(it, candidates) }
             else if (subtitlesOn && embeddedTracks.none { it.selected }) preferredProviderSubtitle(input, candidates) else null
         if (!subtitleTouched && candidate == null && (subtitlesOn || selected == null)) return@LaunchedEffect
+        val restoration = requestedRestore
+        if (!input.permitsProviderRestore(restoration)) return@LaunchedEffect
         try {
             val id = candidate?.let { input.providerTrackId(it.id) }
             val chosen = id?.let { tracks[it] ?: loadBrowserSubtitle(input, video, it).also { provider -> tracks[it] = provider } }
             if (subtitleTouched && requestedSubtitle != null) requireNotNull(chosen)
+            if (!input.permitsProviderRestore(restoration)) return@LaunchedEffect
             check(selectBrowserSubtitle(video, chosen?.element, requestedEmbedded ?: -1, hlsController))
             selected = candidate?.id
             if (tracks.size > 4) {
@@ -259,6 +263,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                         PlaybackTrackKind.Subtitle -> {
                             requestedSubtitle = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
                             requestedEmbedded = command.id?.takeIf { it >= 0 }
+                            requestedRestore = command.providerRestore
                             subtitleTouched = true
                             subtitleRequest++
                         }

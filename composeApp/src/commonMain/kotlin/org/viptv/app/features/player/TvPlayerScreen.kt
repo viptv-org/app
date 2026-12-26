@@ -79,7 +79,10 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }
     SideEffect { state.rendering = rendering; rendering?.returnToTrackSettings = false; rendering?.returnToSync = null; rendering?.returnToEpisodePicker = false }
     LaunchedEffect(rendering, state.tracks, state.hasPresented) {
-        if (state.hasPresented) rendering?.restoredTrackCommands(state.tracks)?.forEach { state.send(it, previewCommand) }
+        if (state.hasPresented) {
+            rendering?.restoredTrackCommands(state.tracks)?.forEach { state.send(it, previewCommand) }
+            rendering?.restoreProviderCommand()?.let { state.send(it, previewCommand) }
+        }
     }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null

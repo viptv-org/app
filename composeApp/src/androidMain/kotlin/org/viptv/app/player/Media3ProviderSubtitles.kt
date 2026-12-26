@@ -79,7 +79,8 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
 
     private fun layers() = listOfNotNull(overlay, embeddedLayer)
 
-    suspend fun select(id: Int?) {
+    suspend fun select(id: Int?, restore: Long? = null) {
+        if (!input.permitsProviderRestore(restore)) return
         touched = true
         generation++; job?.cancel(); job = null; pending = null
         val candidate = input.providerSubtitle(id)
@@ -87,11 +88,11 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             // Validate and select embedded tracks before clearing a working provider choice.
             tracks.select(PlaybackTrackKind.Subtitle, id)
             clear()
-        } else attach(candidate, chosen = true)
+        } else attach(candidate, chosen = true, restore = restore)
     }
 
     fun autoSelect(values: List<SubtitleCandidate>) {
-        if (closed || touched || player.currentTracks.isEmpty || player.currentMediaItem == null) return
+        if (closed || touched || input.suppressAutomaticProvider || player.currentTracks.isEmpty || player.currentMediaItem == null) return
         if (input.preferences.subtitleMode == "foreign") { foreignAudio(values); return }
         if (desired != null || pending != null) return
         val preferences = input.preferences
@@ -151,7 +152,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             player.trackSelectionParameters = parameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
     }
 
-    private fun attach(candidate: SubtitleCandidate, chosen: Boolean = false) {
+    private fun attach(candidate: SubtitleCandidate, chosen: Boolean = false, restore: Long? = null) {
         val operation = ++generation
         pending = candidate.id
         job = scope.launch {
@@ -159,7 +160,8 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
                 val parsed = cache[candidate.id] ?: (withTimeoutOrNull(8_000) { loadSidecar(candidate.id) }
                     ?: error("Subtitle load timed out")).also { if (generation == operation) cache[candidate.id] = it }
                 ensureActive()
-                if (closed || generation != operation || input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
+                if (closed || generation != operation || !input.permitsProviderRestore(restore) ||
+                    input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
                 // Only text selection changes: the media item, seek position and audio override do not.
                 tracks.select(PlaybackTrackKind.Subtitle, null)
                 libassSidecar(parsed.ass)
@@ -175,7 +177,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     }
 
     private suspend fun loadSidecar(id: String): Sidecar {
-        val bytes = requireNotNull(input.subtitleContent)(id)
+        val bytes = input.loadProviderSubtitle(id)
         return withContext(Dispatchers.Default) {
             Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA },
                 MessageDigest.getInstance("SHA-256").digest(bytes).toHexString())
