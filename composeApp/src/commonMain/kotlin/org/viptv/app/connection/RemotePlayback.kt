@@ -226,15 +226,16 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     if (desktopLocal && listOf("video_codecs", "audio_codecs").any { (resolvedFacts[it] as? JsonArray)?.isEmpty() == true })
         throw desktopDeliveryUnsupported()
     val gateway = !desktopLocal && (forceGateway || !canPlayDirect)
+    val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
+    val tvNetworkInspection = resolvedFacts.androidTvPlayback && (native == null || source.delivery != "torrent")
     if (!resolvedFacts.castReceiver) rememberPlaybackRoute(source.id, when {
         desktopLocal -> PlaybackRoute.DesktopLocal
-        gateway -> PlaybackRoute.Gateway
+        gateway || tvNetworkInspection -> PlaybackRoute.Gateway
         else -> PlaybackRoute.Direct
     })
-    val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
-        if (preferredSourceDiscoverySupported && (gateway || (resolvedFacts.androidTvPlayback && native == null))) {
+        if (preferredSourceDiscoverySupported && native == null && (gateway || tvNetworkInspection)) {
             reuseAudioLanguages[source.id]?.let { put("audio_language", it) }
         }
         put("client", if (native == null) negotiatedFacts else JsonObject(negotiatedFacts + ("native_torrent" to native.capability)))
