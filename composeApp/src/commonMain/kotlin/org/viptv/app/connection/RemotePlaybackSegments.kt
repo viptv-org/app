@@ -16,7 +16,8 @@ import org.viptv.app.features.player.TvSkipRange
 private data class SegmentsBody(val segments: List<Segment> = emptyList())
 
 @Serializable
-private data class Segment(val kind: String = "", @SerialName("start_ms") val startMillis: Long = 0, @SerialName("end_ms") val endMillis: Long = 0, val mixed: Boolean = false)
+private data class Segment(val kind: String = "", @SerialName("start_ms") val startMillis: Long = 0, @SerialName("end_ms") val endMillis: Long = 0, val mixed: Boolean = false,
+    @SerialName("open_ended") val openEnded: Boolean = false)
 
 private val segmentsCodec = Json { ignoreUnknownKeys = true }
 
@@ -37,5 +38,5 @@ private fun skipRanges(body: JsonElement): List<TvSkipRange> =
             "credits" -> TvSkipKind.Credits
             else -> return@mapNotNull null
         }
-        TvSkipRange(segment.startMillis, segment.endMillis, kind, segment.mixed).takeIf { it.endMillis > it.startMillis }
+        TvSkipRange(segment.startMillis, segment.endMillis, kind, segment.mixed, segment.openEnded).takeIf { it.endMillis > it.startMillis }
     }

@@ -108,7 +108,7 @@ internal data class DownloadSubtitle(val id: String, val providerId: String, val
 }
 
 @Serializable
-internal data class DownloadSegment(val kind: String, val startMillis: Long, val endMillis: Long, val mixed: Boolean = false)
+internal data class DownloadSegment(val kind: String, val startMillis: Long, val endMillis: Long, val mixed: Boolean = false, val openEnded: Boolean = false)
 
 @Serializable
 internal data class DownloadPrevious(val revision: Int, val source: SourceCandidate?, val mimeType: String?, val bytes: Long,

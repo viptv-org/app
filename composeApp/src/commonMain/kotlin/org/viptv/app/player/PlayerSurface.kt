@@ -84,6 +84,12 @@ enum class PresentationProof { BrowserCompositorPresented, AndroidWindowGpuCompl
 @Composable
 expect fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, modifier: Modifier, observe: (PlayerFact) -> Unit, commands: kotlinx.coroutines.flow.Flow<PlayerCommand>)
 
+typealias PlaybackSurface = @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, kotlinx.coroutines.flow.Flow<PlayerCommand>) -> Unit
+
+val DevicePlaybackSurface: PlaybackSurface = { input, paused, fill, modifier, observe, commands ->
+    PlayerSurface(input, paused, fill, modifier, observe, commands)
+}
+
 internal fun playbackMimeType(format: String?): String? = when (format?.lowercase()) {
     "hls", "m3u8" -> "application/x-mpegURL"
     "dash", "mpd" -> "application/dash+xml"

@@ -137,7 +137,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         send(PlayerCommand.Seek((position + deltaMillis).coerceIn(0, length)), preview)
     }
     fun skip(range: TvSkipRange, preview: ((PlayerCommand) -> Unit)? = null) {
-        if (seekTarget == null) send(PlayerCommand.Seek(range.endMillis), preview)
+        if (seekTarget == null) send(PlayerCommand.Seek(range.endMillis.coerceAtMost(duration?.takeIf { it > 0 } ?: Long.MAX_VALUE)), preview)
     }
     fun autoSkip(input: PlaybackInput?, segments: List<TvSkipRange>, enabled: (TvSkipRange) -> Boolean, preview: ((PlayerCommand) -> Unit)?) {
         val due = autoSkip.due(input, position, segments, enabled) ?: return

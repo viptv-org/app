@@ -300,7 +300,7 @@ class DownloadControllerTest {
 
     @Test fun skipsComeFromTheTitleSegmentsOnlineAndFromTheRecordOffline() = runBlocking<Unit> {
         val engine = engine(MemoryFiles(), completed(episodes[0]))
-        segmentsAnswer = HttpStatusCode.OK to """{"segments":[{"kind":"intro","start_ms":1000,"end_ms":60000},{"kind":"credits","start_ms":900000,"end_ms":1000000,"mixed":true}]}"""
+        segmentsAnswer = HttpStatusCode.OK to """{"segments":[{"kind":"intro","start_ms":1000,"end_ms":60000},{"kind":"credits","start_ms":900000,"end_ms":1000000,"mixed":true,"open_ended":true}]}"""
         network.value = DownloadNetwork.Unmetered
         val app = signedIn(engine)
         val id = downloadId("12", episodes[0])
@@ -318,6 +318,7 @@ class DownloadControllerTest {
         val offline = withTimeout(WAIT_TIMEOUT) { app.state.first { it.playback != null && it.playbackSegments.of(it.playback).isNotEmpty() } }
         assertEquals(listOf(TvSkipKind.Intro, TvSkipKind.Credits), offline.playbackSegments.of(offline.playback).map { it.kind })
         assertTrue(offline.playbackSegments.of(offline.playback).last().mixed)
+        assertEquals(listOf(false, true), offline.playbackSegments.of(offline.playback).map { it.openEnded })
     }
 
     @Test fun aFinishedDownloadStoresItsSegments() = runBlocking<Unit> {

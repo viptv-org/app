@@ -8,9 +8,16 @@ import org.viptv.app.player.PlaybackInput
 internal const val skippedNoticeMillis = 5_000L
 internal const val creditsTailMillis = 10_000L
 
-internal fun TvSkipRange.skipsItself(intros: Boolean, credits: Boolean, durationMillis: Long?, nextEpisode: Boolean): Boolean = !mixed && when (kind) {
+internal fun List<TvSkipRange>.within(durationMillis: Long?): List<TvSkipRange> {
+    val length = durationMillis?.takeIf { it > 0 } ?: return this
+    return mapNotNull { range ->
+        range.copy(endMillis = if (range.openEnded) length else minOf(range.endMillis, length)).takeIf { it.startMillis < it.endMillis }
+    }
+}
+
+internal fun TvSkipRange.skipsItself(intros: Boolean, credits: Boolean, durationMillis: Long?, nothingFollows: Boolean): Boolean = !mixed && when (kind) {
     TvSkipKind.Intro, TvSkipKind.Recap -> intros
-    TvSkipKind.Credits -> credits && (scenesFollow(durationMillis) || !nextEpisode)
+    TvSkipKind.Credits -> credits && (scenesFollow(durationMillis) || nothingFollows && durationMillis != null)
 }
 
 internal fun List<TvSkipRange>.endCreditsStart(credits: Boolean, durationMillis: Long?): Long? =
@@ -19,14 +26,14 @@ internal fun List<TvSkipRange>.endCreditsStart(credits: Boolean, durationMillis:
 internal fun List<TvSkipRange>.endCreditsReached(position: Long, credits: Boolean, durationMillis: Long?): Boolean =
     endCreditsStart(credits, durationMillis)?.let { position >= it } == true
 
-private fun TvSkipRange.scenesFollow(durationMillis: Long?) = durationMillis != null && durationMillis - endMillis > creditsTailMillis
+private fun TvSkipRange.scenesFollow(durationMillis: Long?) = !openEnded && durationMillis != null && durationMillis - endMillis > creditsTailMillis
 
 internal class SegmentAutoSkip {
     var notice by mutableStateOf<TvSkipRange?>(null)
     private var opened: PlaybackInput? = null
     private var runFrom = 0L
     private var runChosen = false
-    private val undone = mutableSetOf<TvSkipRange>()
+    private val undone = mutableSetOf<Pair<TvSkipKind, Long>>()
 
     fun due(input: PlaybackInput?, position: Long, segments: List<TvSkipRange>, enabled: (TvSkipRange) -> Boolean): TvSkipRange? {
         if (input != null && input !== opened) {
@@ -36,7 +43,7 @@ internal class SegmentAutoSkip {
         }
         if (position < runFrom) { runFrom = position; runChosen = false }
         return segments.firstOrNull { range ->
-            position in range.startMillis until range.endMillis && range !in undone && enabled(range) &&
+            position in range.startMillis until range.endMillis && range.kind to range.startMillis !in undone && enabled(range) &&
                 (runFrom < range.startMillis || runFrom == range.startMillis && !runChosen)
         }
     }
@@ -45,7 +52,7 @@ internal class SegmentAutoSkip {
 
     fun seeked(targetMillis: Long) { runFrom = targetMillis; runChosen = true }
 
-    fun undo(range: TvSkipRange) { undone += range; notice = null }
+    fun undo(range: TvSkipRange) { undone += range.kind to range.startMillis; notice = null }
 }
 
 internal val TvSkipRange.skippedLabel: String get() = when (kind) {
