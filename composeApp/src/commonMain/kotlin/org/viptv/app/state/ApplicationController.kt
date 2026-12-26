@@ -79,6 +79,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var progressSequence = 0L
     internal var pendingProgress: ProgressWrite? = null
     internal var progressRetryJob: Job? = null
+    internal var localProgressRetryJob: Job? = null
     internal var liveGuideJob: Job? = null
     internal var liveGuideBatchJob: Job? = null
     internal val liveGuideInFlight = mutableSetOf<String>()
@@ -137,6 +138,12 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var subtitleDiscovery: Job? = null
     internal var playbackSegmentsJob: Job? = null
     internal var nextEpisodeJob: Job? = null
+    internal val episodeSwitch = MutableStateFlow<EpisodeSwitch?>(null)
+    internal val episodeMetadata = MutableStateFlow(org.viptv.app.features.player.EpisodeMetadataState.Ready)
+    internal var episodeSwitchJob: Job? = null
+    internal var episodeRollback: EpisodeSwitchRollback? = null
+    internal var episodeLeaseRenewal: Job? = null
+    internal var restoringEpisodeLease: RemotePlaybackLease? = null
     internal var nextEpisodeKey: NextEpisodeKey? = null
     internal var nextEpisodeGeneration = 0L
     internal var nextEpisodePreparationJob: Job? = null
@@ -176,7 +183,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val playingDetailGate = SynchronizedObject()
     internal var playingDetailJob: Job? = null
     internal var playingDetailCard: org.viptv.engine.wire.Card? = null
-    @Volatile internal var offeredDetailRemote: RemoteConnection? = null
+    @Volatile internal var offeredPlayback: OfferedPlayback? = null
     internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null
@@ -204,6 +211,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var completionSeen = false
     internal var creditsSaved: org.viptv.app.player.PlaybackInput? = null
     internal var playerVisitTracks: ServerTracks? = null
+    internal var playerVisitPaused: Boolean? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null
     internal val downloadLimits = DownloadLimitRounds(freshness.time)

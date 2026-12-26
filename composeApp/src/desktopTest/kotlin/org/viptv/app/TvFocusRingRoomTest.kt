@@ -16,6 +16,9 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -31,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.TopNavigation
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.browse.TvBrowseScreen
@@ -66,12 +70,13 @@ import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.RowState
 
 // AND-TV-ROW-EDGE-001: a focused card or chip shows its whole ring at both ends of every TV row and on the first line of every TV grid.
+@RunWith(CaseRunner::class)
 class TvFocusRingRoomTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
 
-    private enum class Art { Portrait, Wide, Square, Channel, Chip, RingedChip }
+    private enum class Art { Portrait, Wide, Square, Channel, Chip, RingedChip, EpisodeRow }
 
     private class Case(val name: String, val first: String, val art: Art, val left: Float, val right: Float? = null, val top: Float? = null, val content: @Composable () -> Unit)
 
@@ -113,9 +118,6 @@ class TvFocusRingRoomTest {
             },
             Case("episodes", "1. Part 1", Art.Wide, 96f, end(96f, 448f, 24f)) {
                 TvEpisodeShelf(show, episodes(count), .5f, play = {}, focused = {}, expanded = true, resume = null, returnToHero = {})
-            },
-            Case("player-episodes", "1. Part 1", Art.Wide, 96f, end(96f, 448f, 24f)) {
-                TvPlayerEpisodePicker(episodes(count), .5f, null, choose = {}, close = {})
             },
             Case("search-titles", title(1), Art.Portrait, 96f, end(96f, 212f, 16f)) { Search(cards(count)) },
             Case("search-channels", "Ch 1", Art.Channel, 96f, end(96f, 356f, 20f)) { Search(cards(count, "channel").mapIndexed { index, card -> card.copy(title = "Ch ${index + 1}") }) },
@@ -229,6 +231,17 @@ class TvFocusRingRoomTest {
             }
             fail("${case.name} never ended")
         }
+        suspend fun reachEpisode(number: Int) {
+            if (number > 1) {
+                scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
+                scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
+            }
+            val expected = "S1 E$number Part $number"
+            frame = scene.awaitRender(from = frame, what = "${case.name} focus on $expected") {
+                expected in focusedLabel()
+            }
+            settle()
+        }
         fun picture(): Bitmap = scene.render(frame * FRAME_NANOS).use { Bitmap.makeFromImage(it) }
         suspend fun advance(frames: Int) = repeat(frames) { scene.renderFrame(frame++ * FRAME_NANOS) }
         fun capture(name: String) {
@@ -244,7 +257,7 @@ class TvFocusRingRoomTest {
         Art.Wide -> at.top + at.width * 9f / 16f
         Art.Square -> at.top + at.width
         Art.Channel -> at.top + 200f
-        Art.Chip, Art.RingedChip -> at.bottom
+        Art.Chip, Art.RingedChip, Art.EpisodeRow -> at.bottom
     })
 
     private class Ring(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -291,6 +304,26 @@ class TvFocusRingRoomTest {
         val problems = mutableListOf<String>()
         for ((suffix, count) in listOf("-1" to 1, "-2" to 2, "-many" to 12)) for (case in mediaRows(count)) inspect(case, suffix, problems)
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    private val episodeCounts = listOf(1, 2, 12)
+
+    @Test @Each("episodeCounts") fun theVerticalPlayerPickerShowsTheWholeFocusRingThroughTheLastEpisode(count: Int) = onEdt {
+        val picker = Case("player-episodes", "S1 E1 Part 1", Art.EpisodeRow, 1136f, 1792f) {
+            TvPlayerEpisodePicker(episodes(count), .5f, null, choose = {}, close = {})
+        }
+        Ui(picker).use { ui ->
+            for (number in 1..count) {
+                ui.reachEpisode(number)
+                val at = ui.focusedPlace()
+                val outline = ring(ui.picture(), artOf(picker.art, at), inside = 0)
+                ui.capture("player-episodes-$count-$number")
+                assertTrue(outline.whole, "Episode $number of $count at $at has a cut ring: $outline")
+                assertEquals(picker.left, at.left, 1f)
+                assertEquals(requireNotNull(picker.right), at.right, 1f)
+                assertTrue(at.top >= 54f && at.bottom <= 1026f, "Episode $number outside TV insets: $at")
+            }
+        }
     }
 
     @Test fun aFocusedChipIsNeverCutInAnyScrollingChipRow() = onEdt {

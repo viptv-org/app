@@ -82,11 +82,12 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     if (!completionSeen) saveProgress(false)
     val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
     presentedPlayback = null
+    val tracks = input.trackChoicesForReopen().takeIf { it.provider != null }?.copy(audio = null)
     // Opening releases the old lease, which cancels this renewal.
     run {
         val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks)
         } ?: return@run
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()

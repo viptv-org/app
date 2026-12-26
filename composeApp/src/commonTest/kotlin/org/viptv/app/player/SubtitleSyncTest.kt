@@ -96,25 +96,98 @@ class SubtitleSyncTest {
         assertEquals(14_000_000L, session.subtitleTimeUs(15_000_000))
     }
 
-    @Test fun changingSelectionDoesNotResumeFrozenAutomaticPolicy() {
+    @Test fun manualOverrideIsRestoredOnlyForTheSameReleaseAudioAndSubtitle() {
         val session = session()
         session.offer(session.epoch, 1, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 1_000_000))
         session.subtitleTimeUs(10_000_000, true)
         session.adjustManual(500_000)
+        assertEquals(8_500_000L, session.subtitleTimeUs(10_000_000))
         val oldEpoch = session.epoch
         session.audioChanged("different audio")
+        assertFalse(session.manual)
+        assertEquals(10_000_000L, session.subtitleTimeUs(10_000_000))
+        assertFalse(session.offer(oldEpoch, 99, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 0)))
+        session.audioChanged("audio")
         assertTrue(session.manual)
-        assertEquals(500_000L, session.ui.value.manualDelayUs)
         assertEquals(9_500_000L, session.subtitleTimeUs(10_000_000))
         assertNull(session.target.value)
-        assertFalse(session.offer(oldEpoch, 99, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 0)))
         session.select(null)
-        session.select(SubtitleSyncIdentity("media", "different audio", "different subtitle"), listOf(SubtitleCueInterval(0, 20_000_000)))
-        assertTrue(session.manual)
-        assertNull(session.target.value)
-        session.resetTiming()
+        session.select(SubtitleSyncIdentity("media", "audio", "different subtitle"), listOf(SubtitleCueInterval(0, 20_000_000)))
         assertFalse(session.manual)
+        assertEquals(10_000_000L, session.subtitleTimeUs(10_000_000))
         assertNotNull(session.target.value)
+    }
+
+    @Test fun manualGesturesRetainAcknowledgedAutomaticMappingAndFenceRejectedRequests() {
+        val session = session()
+        val original = session.epoch
+        session.offer(original, 1, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000))
+        assertEquals(9_600_000L, session.subtitleTimeUs(10_000_000, cueGap = true))
+        session.adjustManual(-100_000)
+        val gesture = session.requests.value
+        assertEquals(400_000L, session.ui.value.appliedUs)
+        assertTrue(session.ui.value.applying)
+        assertFalse(session.offer(original, 2, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 2_000_000)))
+        session.refused(gesture)
+        session.rendered(gesture, 10_000_000)
+        assertTrue(session.ui.value.failed)
+        assertEquals(400_000L, session.ui.value.appliedUs)
+        session.retry()
+        assertEquals(9_700_000L, session.subtitleTimeUs(10_000_000))
+        assertTrue(session.ui.value.manual)
+        assertEquals(300_000L, session.ui.value.appliedUs)
+        session.undo()
+        assertEquals(9_600_000L, session.subtitleTimeUs(10_000_000))
+        assertFalse(session.ui.value.manual)
+    }
+
+    @Test fun changingToATrackWithTheSameSavedDelayStillGetsItsOwnRendererAcknowledgement() {
+        val session = SubtitleSyncSession().apply { readManual = { 100_000L } }
+        session.selectTrack(SubtitleSyncIdentity("film", "audio", "one"), providerTrack = false)
+        val earlier = session.requests.value
+        session.rendered(earlier, 1_000_000)
+        assertEquals(100_000L, session.ui.value.appliedUs)
+        session.selectTrack(SubtitleSyncIdentity("film", "audio", "two"), providerTrack = false)
+        val later = session.requests.value
+        assertTrue(later.revision > earlier.revision)
+        session.rendered(earlier, 1_000_000)
+        assertTrue(session.ui.value.applying)
+        session.rendered(later, 1_000_000)
+        assertEquals(100_000L, session.ui.value.appliedUs)
+        assertFalse(session.ui.value.applying)
+    }
+
+    @Test fun aConfirmedDubChangeKeepsProviderCueEvidenceButClearsTheOldMapping() {
+        val input = PlaybackInput("film", "file:///film.mkv", providerSubtitles = listOf(
+            org.viptv.engine.wire.SubtitleCandidate("sub", "provider", "en", "English")))
+        fun tracks(dub: Int) = PlaybackTracks(audio = listOf(PlaybackTrack(dub, "Dub", true)), subtitles = input.providerTracks("sub"))
+        input.reportTimingTracks(tracks(1))
+        val evidence = listOf(SubtitleCueInterval(0, 1_000_000))
+        input.providerCueTiming("sub", evidence)
+        val sync = input.subtitleSync
+        sync.setLocalAudioAvailable(true)
+        sync.resumeAutomatic()
+        val previous = sync.epoch
+        sync.offer(previous, 1, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000))
+        sync.subtitleTimeUs(1_000_000, true)
+        input.reportTimingTracks(tracks(2))
+        assertEquals(evidence, sync.target.value?.cues)
+        assertEquals(1_000_000L, sync.subtitleTimeUs(1_000_000, true))
+        assertFalse(sync.offer(previous, 2, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000)))
+    }
+
+    @Test fun anAudioDelayFencesTheUnacknowledgedSubtitleRequestWithoutMovingAcceptedCues() {
+        val sync = session()
+        val offsets = PlaybackOffsets(TimingOffsets(), sync)
+        sync.offer(sync.epoch, 1, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000))
+        sync.subtitleTimeUs(10_000_000, true)
+        sync.offer(sync.epoch, 2, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 2_000_000))
+        val previous = sync.renderTiming(10_000_000, true)
+        offsets.shiftAudio(100_000)
+        offsets.audioRendered(offsets.audioRequests.value)
+        sync.rendered(previous, 10_000_000)
+        assertEquals(400_000L, sync.ui.value.appliedUs)
+        assertEquals(9_600_000L, sync.subtitleTimeUs(10_000_000))
     }
 
     @Test fun vttAndSrtCanonicalOverlapAndBounds() {

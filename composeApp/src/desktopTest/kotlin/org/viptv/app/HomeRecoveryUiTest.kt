@@ -21,13 +21,12 @@ import kotlin.test.*
 class HomeRecoveryUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
-    private fun onEdt(block: () -> Unit) = block()
     private val scope = Scope("local", "device", "one", 1)
     private val card = Card(MediaIdentity("tt1", "movie", emptyList()), provider_id = "simkl", title = "Cached title", badges = emptyList())
     private fun home(rows: List<HomeRow> = emptyList()) = HomeSnapshot(scope, 1, rows = rows, complete = true)
     private val row = HomeRow(id = "saved", title = "Your titles", provider_id = "simkl", state = RowState.READY, cards = listOf(card))
 
-    @Test fun heroLessReadyHomeFocusesShelfAndUpReturnsToVisibleNavigationWithoutRefocusingShelf() = onEdt {
+    @Test fun heroLessReadyHomeFocusesShelfAndUpReturnsToVisibleNavigationWithoutRefocusingShelf() {
         var snapshot by mutableStateOf(home(listOf(row)))
         var back: (() -> Unit)? = null
         val scene = uiScene(1920, 1080) { ViptvTheme(true) {
@@ -41,13 +40,13 @@ class HomeRecoveryUiTest {
             scene.sendKeyEvent(KeyEvent(Key.DirectionUp, KeyEventType.KeyUp))
             frame = awaitState(scene, "Up reaches navigation", frame) { navigationSearchFocused(scene) && back == null }
             assertTrue(navigationSearchFocused(scene)); assertNull(back)
-            snapshot = snapshot.copy(revision = 2); frames(scene, frame)
+            snapshot = snapshot.copy(revision = 2); scene.renderFrame(frame * FRAME_NANOS)
             assertTrue(navigationSearchFocused(scene), "Home recomposition must not trap focus back in the shelf")
             capture(scene, "tv-home-no-hero-navigation")
         } finally { scene.close() }
     }
 
-    @Test fun heroLessReadyHomeBackReturnsToVisibleNavigation() = onEdt {
+    @Test fun heroLessReadyHomeBackReturnsToVisibleNavigation() {
         var back: (() -> Unit)? = null
         val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(home(listOf(row)), true, {}, {}, busy = false, backChanged = { back = it })
@@ -60,7 +59,7 @@ class HomeRecoveryUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun heroLessHomeWaitsForReadyShelfAfterPendingOrFailedLeadingRows() = onEdt {
+    @Test fun heroLessHomeWaitsForReadyShelfAfterPendingOrFailedLeadingRows() {
         for (leading in listOf(RowState.PENDING, RowState.FAILED)) {
             val snapshot = home(listOf(row.copy(id = "leading", cards = emptyList(), state = leading), row))
             val scene = uiScene(1920, 1080) { ViptvTheme(true) {
@@ -73,7 +72,7 @@ class HomeRecoveryUiTest {
         }
     }
 
-    @Test fun tvInitialFailureFocusesRetryAndRecoversWithoutAnEndlessLoadingState() = onEdt {
+    @Test fun tvInitialFailureFocusesRetryAndRecoversWithoutAnEndlessLoadingState() {
         var snapshot by mutableStateOf<HomeSnapshot?>(null)
         var error by mutableStateOf<String?>("Could not reach your server. Check the connection and try again.")
         var busy by mutableStateOf(false); var retried = 0
@@ -81,39 +80,40 @@ class HomeRecoveryUiTest {
             HomeScreen(snapshot, true, {}, { retried++; busy = true; error = null }, busy = busy, error = error)
         } }
         try {
-            frames(scene)
+            scene.renderUntil { nodes(scene).any { text(it) == "Try again" && it.config.getOrNull(SemanticsProperties.Focused) == true } }
             assertEquals(true, action(scene, "Try again").config.getOrNull(SemanticsProperties.Focused))
             assertEquals(1, nodes(scene).count { text(it) == error }, "the request's message is the block's body, once")
             capture(scene, "tv-home-failure")
-            click(scene, "Try again"); frames(scene, 20)
+            click(scene, "Try again"); scene.renderUntil { "Try again" !in labels(scene) }
             assertEquals(1, retried)
             assertFalse(nodes(scene).any { text(it) == "Try again" }, "a retry in flight draws the skeleton, not a disabled action")
-            snapshot = home(); busy = false; error = null; frames(scene, 40)
+            snapshot = home(); busy = false; error = null
+            scene.renderUntil { nodes(scene).any { text(it) == "Open settings" && it.config.getOrNull(SemanticsProperties.Focused) == true } }
             assertFalse(nodes(scene).any { text(it) == "Couldn’t load Home" })
             assertEquals(true, action(scene, "Open settings").config.getOrNull(SemanticsProperties.Focused))
         } finally { scene.close() }
     }
 
-    @Test fun completeEmptyTvHomeDistinguishesUnconfiguredCatalogsFromEmptyResults() = onEdt {
+    @Test fun completeEmptyTvHomeDistinguishesUnconfiguredCatalogsFromEmptyResults() {
         var snapshot by mutableStateOf(home()); var destination: Screen? = null; var retried = 0
         val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(snapshot, true, {}, { retried++ }, navigate = { destination = it }, busy = false)
         } }
         try {
-            frames(scene); click(scene, "Open settings"); assertEquals(Screen.Settings, destination)
+            click(scene, "Open settings"); assertEquals(Screen.Settings, destination)
             assertTrue(nodes(scene).any { text(it) == "No catalogs are available." }); capture(scene, "tv-home-unconfigured")
-            snapshot = home(listOf(row.copy(state = RowState.EMPTY, cards = emptyList()))); frames(scene, 20)
+            snapshot = home(listOf(row.copy(state = RowState.EMPTY, cards = emptyList()))); scene.renderUntil { "No titles yet" in labels(scene) }
             assertTrue(nodes(scene).any { text(it) == "No titles yet" }); click(scene, "Try again"); assertEquals(1, retried)
             assertFalse(nodes(scene).any { text(it) == "No catalogs are available." }); capture(scene, "tv-home-empty")
         } finally { scene.close() }
     }
 
-    @Test fun phoneRefreshFailureRetainsCachedShelfWithNoPageState() = onEdt {
+    @Test fun phoneRefreshFailureRetainsCachedShelfWithNoPageState() {
         val scene = uiScene(390, 844) { ViptvTheme {
             HomeScreen(home(listOf(row)), false, {}, {}, busy = false, error = "Could not refresh these titles.")
         } }
         try {
-            frames(scene)
+            scene.renderUntil { "Your titles" in labels(scene) }
             assertTrue(nodes(scene).any { text(it) == "Your titles" })
             assertFalse(nodes(scene).any { text(it) == "Could not refresh these titles." }, "a refresh keeps the shown data with no error")
             assertFalse(nodes(scene).any { text(it) == "Try again" })
@@ -121,13 +121,13 @@ class HomeRecoveryUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun cachedTvHomeKeepsItsHeroWithNoPageState() = onEdt {
+    @Test fun cachedTvHomeKeepsItsHeroWithNoPageState() {
         val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(home(listOf(row)).copy(hero = card), true, {}, {}, busy = false,
                 error = "Could not refresh these titles.")
         } }
         try {
-            frames(scene)
+            scene.renderUntil { "Cached title" in labels(scene) && "Your titles" in labels(scene) }
             assertTrue(nodes(scene).any { text(it) == "Cached title" }, "the hero stays")
             assertTrue(nodes(scene).any { text(it) == "Your titles" }, "the rows stay")
             assertFalse(nodes(scene).any { text(it) == "Try again" }, "a failed refresh is not the page state")
@@ -136,30 +136,30 @@ class HomeRecoveryUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun allFailedTvCatalogsFocusRetryWithoutATopLevelTransportError() = onEdt {
+    @Test fun allFailedTvCatalogsFocusRetryWithoutATopLevelTransportError() {
         var retried = 0
         val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             HomeScreen(home(listOf(row.copy(state = RowState.FAILED, cards = emptyList()))), true, {}, { retried++ }, busy = false)
         } }
         try {
-            frames(scene)
+            scene.renderUntil { nodes(scene).any { text(it) == "Try again" && it.config.getOrNull(SemanticsProperties.Focused) == true } }
             assertEquals(true, action(scene, "Try again").config.getOrNull(SemanticsProperties.Focused))
             assertTrue(nodes(scene).any { text(it) == "Couldn’t load Home" })
             capture(scene, "tv-home-all-catalogs-failed"); click(scene, "Try again"); assertEquals(1, retried)
         } finally { scene.close() }
     }
 
-    @Test fun idleHomeWithoutSnapshotOffersRecoveryOnPhoneAndTv() = onEdt {
+    @Test fun idleHomeWithoutSnapshotOffersRecoveryOnPhoneAndTv() {
         for (tv in listOf(false, true)) {
             var retried = 0
             val scene = uiScene(if (tv) 1920 else 390, if (tv) 1080 else 844) { ViptvTheme(tv) {
                 HomeScreen(null, tv, {}, { retried++ }, busy = false)
             } }
-            try { frames(scene); click(scene, "Try again"); assertEquals(1, retried) } finally { scene.close() }
+            try { click(scene, "Try again"); assertEquals(1, retried) } finally { scene.close() }
         }
     }
 
-    @Test fun phoneHomeDropsEmptyAndFailedRowsAndShowsARecoveredRow() = onEdt {
+    @Test fun phoneHomeDropsEmptyAndFailedRowsAndShowsARecoveredRow() {
         val ready = row.copy(id = "ready", title = "Saved row")
         val empty = row.copy(id = "empty", title = "Empty row", state = RowState.EMPTY, cards = emptyList())
         val failed = row.copy(id = "failed", title = "Failed row", state = RowState.FAILED, cards = emptyList())
@@ -169,7 +169,7 @@ class HomeRecoveryUiTest {
             HomeScreen(snapshot, false, {}, {}, busy = false)
         } }
         try {
-            frames(scene, 24)
+            scene.renderUntil { "Saved row" in labels(scene) && "Loading row" in labels(scene) }
             assertTrue(labels(scene).contains("Saved row"))
             assertTrue(labels(scene).contains("Loading row"), "pending rows keep their skeleton heading")
             assertFalse(labels(scene).contains("Empty row"), "an empty row must not draw a heading")
@@ -177,16 +177,16 @@ class HomeRecoveryUiTest {
             assertFalse(labels(scene).contains("Try again"), "a failed row must not draw a retry")
             capture(scene, "phone-home-hidden-empty-failed")
             snapshot = home(listOf(ready, failed.copy(state = RowState.READY, cards = listOf(card.copy(title = "Recovered title"))), pending))
-            frames(scene, 24)
+            scene.renderUntil { "Recovered title" in labels(scene) }
             assertTrue(labels(scene).contains("Failed row"), "a row that loads appears on the next snapshot")
             assertTrue(labels(scene).contains("Recovered title"))
             snapshot = home(listOf(ready, failed.copy(state = RowState.READY, cards = listOf(card.copy(title = "Recovered title"))), pending.copy(state = RowState.FAILED, cards = emptyList())))
-            frames(scene, 24)
+            scene.renderUntil { "Loading row" !in labels(scene) }
             assertFalse(labels(scene).contains("Loading row"), "a pending row that fails disappears")
         } finally { scene.close() }
     }
 
-    @Test fun homeWithOnlyHiddenRowsShowsItsExistingEmptyOrErrorState() = onEdt {
+    @Test fun homeWithOnlyHiddenRowsShowsItsExistingEmptyOrErrorState() {
         for (tv in listOf(false, true)) {
             var retried = 0
             val hidden = listOf(
@@ -197,7 +197,7 @@ class HomeRecoveryUiTest {
                 HomeScreen(home(hidden), tv, {}, { retried++ }, busy = false)
             } }
             try {
-                frames(scene, 24)
+                scene.renderUntil { labels(scene).any { it == "No titles yet" || it == "Couldn’t load Home" } }
                 assertFalse(labels(scene).contains("Empty row")); assertFalse(labels(scene).contains("Failed row"))
                 assertTrue(labels(scene).any { it == "No titles yet" || it == "Couldn’t load Home" }, "TV=$tv: ${labels(scene)}")
                 click(scene, "Try again"); assertEquals(1, retried)
@@ -206,7 +206,7 @@ class HomeRecoveryUiTest {
         }
     }
 
-    @Test fun tvHomeMovesFocusOffARowThatDisappears() = onEdt {
+    @Test fun tvHomeMovesFocusOffARowThatDisappears() {
         val firstCard = card.copy(identity = MediaIdentity("tt-a", "movie", emptyList()), title = "First card")
         val secondCard = card.copy(identity = MediaIdentity("tt-b", "movie", emptyList()), title = "Second card")
         val firstRow = row.copy(id = "first", title = "First row", cards = listOf(firstCard))
@@ -218,17 +218,16 @@ class HomeRecoveryUiTest {
         } }
         try {
             var frame = awaitState(scene, "first row focus", 0) { focusedLabel(scene)?.contains("First card") == true }
-            press(scene, Key.DirectionDown); frames(scene, 12)
+            press(scene, Key.DirectionDown)
             frame = awaitState(scene, "second row focus", frame) { focusedLabel(scene)?.contains("Second card") == true }
             snapshot = home(listOf(firstRow, secondRow.copy(state = RowState.FAILED, cards = emptyList())))
-            frame = awaitState(scene, "focus returns to the surviving row", frame) { focusedLabel(scene)?.contains("First card") == true }
+            awaitState(scene, "focus returns to the surviving row", frame) { focusedLabel(scene)?.contains("First card") == true }
             assertFalse(labels(scene).contains("Second row")); assertFalse(labels(scene).contains("Try again"))
-            frames(scene, 24)
             capture(scene, "tv-home-focused-row-removed")
         } finally { scene.close() }
     }
 
-    @Test fun tvHomeKeepsFocusOnASurvivingRowWhenARowAboveDisappears() = onEdt {
+    @Test fun tvHomeKeepsFocusOnASurvivingRowWhenARowAboveDisappears() {
         val firstCard = card.copy(identity = MediaIdentity("tt-a", "movie", emptyList()), title = "First card")
         val secondCard = card.copy(identity = MediaIdentity("tt-b", "movie", emptyList()), title = "Second card")
         val firstRow = row.copy(id = "first", title = "First row", cards = listOf(firstCard))
@@ -240,13 +239,12 @@ class HomeRecoveryUiTest {
         } }
         try {
             var frame = awaitState(scene, "first row focus", 0) { focusedLabel(scene)?.contains("First card") == true }
-            press(scene, Key.DirectionDown); frames(scene, 12)
+            press(scene, Key.DirectionDown)
             frame = awaitState(scene, "second row focus", frame) { focusedLabel(scene)?.contains("Second card") == true }
             snapshot = home(listOf(firstRow.copy(state = RowState.EMPTY, cards = emptyList()), secondRow))
-            frames(scene, 24)
+            awaitState(scene, "the first row disappears", frame) { "First row" !in labels(scene) }
             assertTrue(focusedLabel(scene)?.contains("Second card") == true, "focus left the surviving shelf: ${focusedLabel(scene)}")
             assertFalse(labels(scene).contains("First row"))
-            frames(scene, 24)
             capture(scene, "tv-home-row-above-removed")
         } finally { scene.close() }
     }
@@ -266,10 +264,6 @@ class HomeRecoveryUiTest {
         })
     }
 
-    private fun frames(scene: ImageComposeScene, start: Long = 0L) = repeat(16) {
-        check(EventQueue.isDispatchThread())
-        scene.renderFrame((start + it) * FRAME_NANOS)
-    }
     private fun awaitState(scene: ImageComposeScene, description: String, start: Long, condition: () -> Boolean): Long {
         check(EventQueue.isDispatchThread())
         return scene.renderUntil(from = start, what = description + "; focused=" +

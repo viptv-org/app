@@ -32,12 +32,14 @@ class PlaybackSyncOverlayUiTest {
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun texts(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
     private fun described(scene: ImageComposeScene, label: String) = nodes(scene).firstOrNull {
-        it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true && it.config.contains(SemanticsActions.OnClick)
+        it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { description -> description.contains(label, ignoreCase = true) } == true && it.config.contains(SemanticsActions.OnClick)
     }
     private fun labelled(scene: ImageComposeScene, label: String) = nodes(scene).firstOrNull { node ->
         node.config.contains(SemanticsActions.OnClick) && flatten(node).any { label in texts(it) }
     }
-    private fun shows(scene: ImageComposeScene, label: String) = nodes(scene).any { label in texts(it) }
+    private fun shows(scene: ImageComposeScene, label: String) = nodes(scene).any {
+        label in texts(it) || label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+    }
     private fun offsets(initial: TimingOffsets = TimingOffsets()) = PlaybackOffsets(initial, SubtitleSyncSession()).apply { supports(true, true) }
     private fun key(scene: ImageComposeScene, key: Key) {
         scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
@@ -50,50 +52,57 @@ class PlaybackSyncOverlayUiTest {
             scene.until { described(scene, "Later") != null }
             assertTrue(described(scene, "Later")!!.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(100_000L, offsets.audioUs, "the offset is applied by the press itself, before any frame")
-            scene.frame()
-            assertTrue(shows(scene, "+0.1 s"))
+            offsets.audioRendered(offsets.audioRequests.value)
+            scene.until { shows(scene, "Manual +0.1 s") }
             val earlier = described(scene, "Earlier")!!.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, earlier)
             scene.frame()
             assertEquals(0L, offsets.audioUs)
-            scene.frames(1_000)
+            scene.frames(1_800)
             scene.sendPointerEvent(PointerEventType.Release, earlier)
             scene.frame()
             val held = offsets.audioUs
-            assertTrue(held <= -500_000L, "holding repeats every 0.1 s after a short wait, saw $held")
+            assertTrue(held <= -2_000_000L, "holding accelerates after 1.5 s, saw $held")
             scene.frames(500)
             assertEquals(held, offsets.audioUs, "releasing stops the repeat")
+            assertTrue(labelled(scene, "Undo")!!.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(100_000L, offsets.audioUs, "One undo restores the timing before the hold")
             assertTrue(labelled(scene, "Reset")!!.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(0L, offsets.audioUs)
         } finally { scene.close() }
     }
 
-    @Test fun itClosesItselfAfterFiveIdleSecondsAndInputKeepsItOpen() {
-        val offsets = offsets()
-        var open by mutableStateOf(true)
-        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
-            if (open) PlaybackSyncOverlay(SyncKind.Subtitle, offsets, { open = false })
-        } }
+    @Test fun unqualifiedAutomaticTimingRequiresAnExplicitChoiceAndShowsAppliedCorrectionOnlyAfterAcknowledgement() {
+        val sync = SubtitleSyncSession().apply {
+            select(SubtitleSyncIdentity("release", "dub", "captions"), listOf(SubtitleCueInterval(0, 20_000_000)))
+            configureRoute(SubtitleSyncRoute.AndroidPhonePcm)
+            setLocalAudioAvailable(true)
+        }
+        val offsets = PlaybackOffsets(TimingOffsets(), sync).apply { supports(false, true) }
+        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme { PlaybackSyncOverlay(SyncKind.Subtitle, offsets, {}, phone = true) } }
         try {
-            scene.until { described(scene, "Later") != null }
-            scene.frames(4_000)
-            assertTrue(open)
-            described(scene, "Later")!!.config[SemanticsActions.OnClick].action!!.invoke()
-            scene.frames(4_000)
-            assertTrue(open, "a press restarts the idle timer")
-            scene.frames(1_300)
-            assertFalse(open)
-            assertEquals(100_000L, offsets.subtitleUs)
+            scene.until { labelled(scene, "Auto") != null }
+            assertNull(sync.target.value)
+            assertTrue(shows(scene, EXPERIMENTAL_SUBTITLE_SYNC))
+            labelled(scene, "Auto")!!.config[SemanticsActions.OnClick].action!!.invoke()
+            assertNotNull(sync.target.value)
+            assertTrue(sync.offer(sync.epoch, 1, SubtitleSyncAvailability.Accepted, SubtitleCorrection(0, 400_000)))
+            val pending = sync.renderTiming(10_000_000, cueGap = true)
+            scene.until { shows(scene, "Applied: 0.0 s") }
+            assertFalse(shows(scene, "Synced +0.4 s"))
+            sync.rendered(pending, 10_000_000)
+            scene.until { shows(scene, "Synced +0.4 s") }
         } finally { scene.close() }
     }
 
     @Test fun tvLeftAndRightAdjustAndDownReachesReset() {
         val offsets = offsets(TimingOffsets(audioUs = 300_000))
+        offsets.audioRendered(offsets.audioRequests.value)
         val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             PlaybackSyncOverlay(SyncKind.Audio, offsets, {}, tv = true)
         } }
         try {
-            scene.until { shows(scene, "+0.3 s") && shows(scene, SYNC_SAVED) }
+            scene.until { shows(scene, "Manual +0.3 s") }
             scene.frames(100)
             key(scene, Key.DirectionRight)
             key(scene, Key.DirectionRight)
@@ -101,7 +110,6 @@ class PlaybackSyncOverlayUiTest {
             key(scene, Key.DirectionLeft)
             assertEquals(400_000L, offsets.audioUs)
             scene.frame()
-            assertFalse(shows(scene, SYNC_SAVED))
             key(scene, Key.DirectionDown)
             scene.frame()
             key(scene, Key.DirectionCenter)
@@ -114,6 +122,7 @@ class PlaybackSyncOverlayUiTest {
 
     @Test fun theSheetOpensEachOverlayFromItsSideAndSubtitleSyncWaitsForSubtitles() {
         val offsets = offsets(TimingOffsets(audioUs = 300_000))
+        offsets.audioRendered(offsets.audioRequests.value)
         var subtitles by mutableStateOf(tracks)
         val opened = mutableListOf<SyncKind>()
         val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
@@ -122,10 +131,10 @@ class PlaybackSyncOverlayUiTest {
         } }
         try {
             scene.until { labelled(scene, "Audio sync") != null }
-            assertTrue(shows(scene, "+0.3 s"))
+            assertTrue(shows(scene, "Manual +0.3 s"))
             assertTrue(shows(scene, SUBTITLES_OFF))
-            val subtitleRow = assertNotNull(nodes(scene).firstOrNull { node -> flatten(node).any { "Subtitle sync" in texts(it) } && node.config.contains(SemanticsProperties.Disabled) })
-            assertFalse(subtitleRow.config.contains(SemanticsActions.OnClick))
+            assertTrue(shows(scene, "Subtitle sync"))
+            assertNull(labelled(scene, "Subtitle sync"))
             labelled(scene, "Audio sync")!!.config[SemanticsActions.OnClick].action!!.invoke()
             subtitles = tracks.copy(subtitles = listOf(PlaybackTrack(3, "English", true, "en")))
             scene.until { labelled(scene, "Subtitle sync") != null }
@@ -142,8 +151,8 @@ class PlaybackSyncOverlayUiTest {
                 dismissChanged = {}, offsets = offsets, openSync = { opened += it })
         } }
         try {
-            scene.until { labelled(scene, "Audio sync  0.0 s") != null && labelled(scene, "Subtitle sync  0.0 s") != null }
-            labelled(scene, "Subtitle sync  0.0 s")!!.config[SemanticsActions.OnClick].action!!.invoke()
+            scene.until { labelled(scene, "Audio sync") != null && labelled(scene, "Subtitle sync") != null }
+            labelled(scene, "Subtitle sync")!!.config[SemanticsActions.OnClick].action!!.invoke()
             assertEquals(listOf(SyncKind.Subtitle), opened)
         } finally { scene.close() }
     }

@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.junit.runner.RunWith
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
+import org.viptv.app.state.*
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
 import org.viptv.app.player.*
 import org.viptv.app.theme.ViptvTheme
@@ -40,6 +44,17 @@ class AudioSubtitlesPanelUiTest {
     private fun click(scene: ImageComposeScene, value: String) {
         scene.clickWhenReady(what = "a clickable '$value'") { clickable(scene, value) }
     }
+    private fun reveal(scene: ImageComposeScene, label: String, minimumHeight: Float = 32f): SemanticsNode {
+        val control = assertNotNull(clickable(scene, label), "No $label control")
+        if (control.boundsInRoot.height < minimumHeight) {
+            assertTrue(control.config[SemanticsActions.RequestFocus].action!!.invoke())
+            frame = scene.renderUntil(from = frame, what = "complete '$label' control") {
+                (clickable(scene, label)?.boundsInRoot?.height ?: 0f) >= minimumHeight
+            }
+        }
+        return requireNotNull(clickable(scene, label))
+    }
+
     private fun shows(scene: ImageComposeScene, value: String) = nodes(scene).any { texts(it).contains(value) }
 
     private fun subtitles(vararg ids: Int) = ids.map { id ->
@@ -66,7 +81,7 @@ class AudioSubtitlesPanelUiTest {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
                 assertTrue(shows(scene, "Audio & subtitles"))
                 val rows = listOf("Off", "English", "English (SDH)", "Spanish")
-                val heights = rows.map { label -> assertNotNull(clickable(scene, label), "No \"$label\" row at $width").boundsInRoot.run { bottom - top } }
+                val heights = rows.map { label -> reveal(scene, label, 63f).boundsInRoot.height }
                 assertTrue(heights.all { it == heights.first() }, "Rows must share one height at $width: $heights")
                 val link = assertNotNull(clickable(scene, PLAYER_SETTINGS_LINK)).boundsInRoot
                 assertTrue(link.right <= width && link.bottom <= 900, "The panel footer escapes the player at $width: $link")
@@ -85,14 +100,14 @@ class AudioSubtitlesPanelUiTest {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
                 val off = assertNotNull(clickable(scene, "Off"), "No subtitle rows at $width").boundsInRoot
                 val settings = listOf("Always", "Default", "Medium", "Box", "Text colour Yellow", "Shadow", "High")
-                val bounds = settings.associateWith { label -> assertNotNull(clickable(scene, label), "The $label setting is missing at $width").boundsInRoot }
+                val bounds = settings.associateWith { label -> reveal(scene, label).boundsInRoot }
                 bounds.forEach { (label, box) ->
                     assertTrue(box.height >= 32f, "$width: the $label setting is cut to ${box.height}")
-                    assertTrue(box.top >= off.bottom, "$width: the $label setting must sit below the track columns: $box vs $off")
+                    assertTrue(off.height >= 48, "$width: Off is a full track row before scrolling")
                     assertTrue(box.bottom <= height && box.right <= width, "$width: the $label setting leaves the player: $box")
                 }
                 for (colour in listOf("White", "Yellow", "Blue", "Green")) {
-                    val swatch = assertNotNull(clickable(scene, "Text colour $colour"), "No $colour at $width").boundsInRoot
+                    val swatch = reveal(scene, "Text colour $colour", 43f).boundsInRoot
                     assertEquals(swatch.height, swatch.width, "$width: $colour is round")
                 }
                 val link = assertNotNull(clickable(scene, PLAYER_SETTINGS_LINK), "No footer at $width").boundsInRoot
@@ -100,6 +115,32 @@ class AudioSubtitlesPanelUiTest {
                 assertTrue(lowest.bottom <= link.top, "$width: the lowest inline setting ($lowest) is cut by the footer ($link)")
             } finally { scene.close() }
         }
+    }
+
+    @Test fun providerLanguageOpensExactReleasesAndKeepsTheOldSelectionWhileLoading() {
+        val embedded = PlaybackTrack(3, "English (SDH)", true, "en", name = "English (SDH)")
+        val providers = listOf(
+            PlaybackTrack(-1, "Release A · OpenSubtitles", false, "en"),
+            PlaybackTrack(-2, "Release B · OpenSubtitles", false, "en"),
+        )
+        val commands = mutableListOf<PlayerCommand.SelectTrack>()
+        var pending by mutableStateOf<org.viptv.app.features.player.SubtitleSelection?>(null)
+        val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
+            org.viptv.app.features.player.PlaybackTrackPicker(PlaybackTracks(subtitles = listOf(embedded) + providers),
+                { command -> commands += command; pending = org.viptv.app.features.player.SubtitleSelection.of(command.id) },
+                {}, phone = false, styled, {}, "#BF000000", androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                pendingSubtitle = pending)
+        } }
+        try {
+            scene.renderUntil { clickable(scene, "2 releases") != null }
+            click(scene, "2 releases")
+            assertTrue(commands.isEmpty())
+            scene.renderUntil { clickable(scene, "Release B") != null }
+            click(scene, "Release B")
+            assertEquals(listOf(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, -2)), commands)
+            scene.renderUntil { selected(scene, "English (SDH)") == true }
+            assertEquals(false, selected(scene, "Release B"))
+        } finally { scene.close() }
     }
 
     @Test fun oneOrNoAudioTrackCollapsesToDefaultAudio() {
@@ -129,7 +170,7 @@ class AudioSubtitlesPanelUiTest {
                 player.frames(20)
                 assertTrue(player.panelOpen(), "$width×$height: the panel did not open")
                 if (focusRow) player.focus("English")
-                else assertEquals("Close track selection", player.focused(), "$width×$height: opening the panel must put keyboard focus inside it")
+                else assertEquals("English", player.focused(), "$width×$height: opening the panel must put keyboard focus inside it")
                 player.key(Key.Escape)
                 assertFalse(player.panelOpen(), "$width×$height: Escape left the panel open (focusRow=$focusRow)")
                 assertEquals(0, player.closed, "$width×$height: Escape with the panel open closed the player (focusRow=$focusRow)")
@@ -169,9 +210,9 @@ class AudioSubtitlesPanelUiTest {
             val scene = scene(width, height, phone = false, audio = audio, subs = subtitles(3, 4, 5))
             try {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
-                val unmerged = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
                 for (label in listOf("Small", "Medium", "Large", "None", "Box", "Outline", "Shadow", "Bottom", "Raised", "High")) {
-                    val pill = assertNotNull(clickable(scene, label), "No $label pill at $width").boundsInRoot
+                    val pill = reveal(scene, label).boundsInRoot
+                    val unmerged = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
                     val text = assertNotNull(unmerged.firstOrNull { node ->
                         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true && node.boundsInRoot.width > 0f
                     }, "No $label label at $width")
@@ -233,6 +274,24 @@ class AudioSubtitlesPanelUiTest {
             assertFalse(shows(scene, "No shadow with a background here."))
             choose("Box", preferences.copy(subtitle_background_color = "#B3000000"))
             choose("Large", preferences.copy(subtitle_font_scale = 1.25))
+        } finally { scene.close() }
+    }
+
+    @Test fun aFailedInlineWriteShowsItsScopedReasonAndRetriesTheSameChoice() {
+        val target = preferenceTarget(PLAYER_SETTINGS_TARGET)
+        val reason = "Couldn't save this setting. Try again."
+        val failed = PendingMutations().failed(target, WriteFailure(reason, FailureKind.NoAnswer))
+        val retries = mutableListOf<MutationTarget>()
+        val scene = uiScene(390, 1_200, Density(1f)) { ViptvTheme {
+            CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(failed, retries::add)) {
+                org.viptv.app.features.player.PlaybackTrackPicker(PlaybackTracks(), {}, {}, true, styled, {}, "#BF000000",
+                    androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0))
+            }
+        } }
+        try {
+            scene.renderUntil { shows(scene, reason) && clickable(scene, "Retry") != null }
+            assertTrue(clickable(scene, "Retry")!!.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(listOf(target), retries)
         } finally { scene.close() }
     }
 

@@ -73,6 +73,19 @@ class DownloadSourcesUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun theSourceOfAnIncompleteDownloadSaysSoAndCanBePickedAgain() {
+        val chosen = mutableListOf<String>()
+        val scene = sources(forDownload = true, downloaded = mapOf("s3" to saved.copy(endsAtMillis = 6_480_000), "s2" to saving)) { chosen += it.id }
+        try {
+            val shown = texts(scene)
+            assertTrue(shown.any { it.contains("Incomplete · ends at 1:48:00") }, "$shown")
+            assertTrue(shown.none { it.contains("On this device") }, "$shown")
+            assertTrue(row(scene, "Comet").config.contains(SemanticsProperties.Disabled))
+            click(row(scene, "MediaFusion"))
+            assertEquals(listOf("s3"), chosen)
+        } finally { scene.close() }
+    }
+
     private fun source(id: String, provider: String) = SourceCandidate(id, "addon:${provider.lowercase()}", "$provider 1080p",
         "Severance.S01E03.1080p.WEB-DL-$provider", quality_height = 1080,
         presentation = SourcePresentation(provider_name = provider, size_bytes = 2 * GIB))

@@ -5,6 +5,11 @@ import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.GatewayAudioIdentity
+import org.viptv.app.player.GatewayEmbeddedSubtitleIdentity
+import org.viptv.app.player.EmbeddedReopenIntent
+import org.viptv.app.player.languageCode
+import org.viptv.app.player.timingReleaseToken
 import org.viptv.engine.wire.SourceCandidate
 
 internal expect fun playbackClientFacts(): JsonObject
@@ -140,7 +145,7 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
     private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null,
-    private val desktopAdmission: PlaybackAdmission? = null) {
+    private val admission: PlaybackAdmission? = null) {
     private val path = "/api/playback/${input.id.encodeURLPathPart()}"
     suspend fun firstFrame() { if (local != null) local.firstFrame() else if (gateway) remote.call("$path/first-frame", HttpMethod.Post, buildJsonObject {}) }
     suspend fun segments(): List<org.viptv.app.features.player.TvSkipRange> = remote.playbackSegments(input.id)
@@ -149,9 +154,23 @@ internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: L
         if (local != null) local.renew(stats)
         else {
             val response = remote.withHeartbeatStats(stats) { body -> remote.call("$path/heartbeat", HttpMethod.Post, body) }
-            if (desktopAdmission != null) remote.checkPlaybackRenewal(path, desktopAdmission, response)
+            if (admission?.desktopLocal == true) remote.checkPlaybackRenewal(path, admission, response)
         }
     }
+    suspend fun reopenManagedSeek(connection: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long,
+        tracks: EmbeddedReopenIntent,
+        stage: (String) -> Unit): RemotePlaybackLease? {
+        val original = admission ?: return null
+        val facts = original.request["client"] as? JsonObject ?: return null
+        if (remote !== connection || !gateway || !reopensForSeek || input.live || input.localTorrent || local != null ||
+            original.desktopLocal || facts.castReceiver || input.profileId != profile || tracks.release.profile != profile ||
+            original.request.stringField("stream_id") != source.id ||
+            !tracks.inspectedAudio.verifiedOutput || input.gatewayAudioIdentity != tracks.inspectedAudio ||
+            input.gatewayEmbeddedSubtitleIdentity != tracks.inspectedSubtitle) return null
+        return remote.openPlayback(source, profile, clientFacts = JsonObject(facts - "native_torrent"), forceGateway = true, positionMillis = positionMillis,
+            torrents = null, stage = stage, managedSeekTracks = tracks)
+    }
+
     suspend fun close() {
         try { local?.close() } finally { remote.call(path, HttpMethod.Delete) }
     }
@@ -216,7 +235,9 @@ private val JsonObject.androidTvPlayback: Boolean
 private val JsonObject.desktopLocalPlayback: Boolean
     get() = stringField("platform") == "desktop" && !castReceiver
 
-private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject?, forceGateway: Boolean, positionMillis: Long?, torrents: LocalTorrents?, capability: suspend () -> DeviceCapability = ::deviceCapability): PlaybackAdmission {
+private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject?, forceGateway: Boolean, positionMillis: Long?,
+    torrents: LocalTorrents?, capability: suspend () -> DeviceCapability = ::deviceCapability,
+    managedSeekTracks: EmbeddedReopenIntent? = null): PlaybackAdmission {
     val requestId = kotlin.uuid.Uuid.random().toString()
     val resolvedFacts = clientFacts ?: enrichPlaybackClientFacts(playbackClientFacts(), capability())
     val negotiatedFacts = if (requiredAudioIndexSupported) resolvedFacts
@@ -235,7 +256,10 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     })
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
-        if (preferredSourceDiscoverySupported && native == null && (gateway || tvNetworkInspection)) {
+        if (managedSeekTracks != null && gateway && !resolvedFacts.castReceiver && native == null && positionMillis != null) {
+            put("audio_track", managedSeekTracks.inspectedAudio.inputIndex)
+            put("subtitle_track", managedSeekTracks.inspectedSubtitle.inputIndex)
+        } else if (preferredSourceDiscoverySupported && native == null && (gateway || tvNetworkInspection)) {
             reuseAudioLanguages[source.id]?.let { put("audio_language", it) }
         }
         put("client", if (native == null) negotiatedFacts else JsonObject(negotiatedFacts + ("native_torrent" to native.capability)))
@@ -246,8 +270,9 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
 }
 
 internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject? = null, forceGateway: Boolean = false, positionMillis: Long? = null,
-    torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability, stage: (String) -> Unit = {}): RemotePlaybackLease {
-    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability)
+    torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability,
+    managedSeekTracks: EmbeddedReopenIntent? = null, stage: (String) -> Unit = {}): RemotePlaybackLease {
+    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability, managedSeekTracks)
     val requestId = admission.request.getValue("request_id").jsonPrimitive.content
     var playbackId: String? = null
     try {
@@ -324,9 +349,15 @@ private suspend fun RemoteConnection.awaitReadyPlayback(id: String, first: JsonO
         when (response.getValue("status").jsonPrimitive.content) {
             "ready" -> return response.withCastAdmission(first)
             "starting" -> {}
-            else -> throw if (admission.desktopLocal) RemoteFailure(502, DESKTOP_PLAYBACK_UNAVAILABLE,
-                (response["error_code"] as? JsonPrimitive)?.contentOrNull)
-            else RemoteFailure(502, "This source could not play through the server gateway.")
+            else -> {
+                val code = response.stringField("error_code")
+                throw when {
+                    admission.desktopLocal -> RemoteFailure(502, DESKTOP_PLAYBACK_UNAVAILABLE, code)
+                    admission.request["subtitle_track"] != null && code == "delivery_unsupported" ->
+                        RemoteFailure(406, "This source could not use the selected tracks.", code)
+                    else -> RemoteFailure(502, "This source could not play through the server gateway.")
+                }
+            }
         }
         delay(250)
         response = call("/api/playback/${id.encodeURLPathPart()}").jsonObject
@@ -345,6 +376,7 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         val local = admission.native.acquire(this, playbackId, admission.request, stage)
         val input = PlaybackInput(playbackId, local.mediaUrl, positionMillis = (local.positionSeconds * 1000).toLong(), profileId = profile, localTorrent = true)
         input.selectedAudioLanguage = delivery.selectedAudioLanguage()
+        input.authorizedTimingRelease = delivery.authorizedTimingRelease()
         return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this,
             gateway = false, reopensForSeek = false, local = local)
     }
@@ -357,9 +389,54 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         durationMillis = delivery["duration"]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() },
         requiredAudioIndex = if (kind == "direct") delivery.requiredAudioIndex() else null)
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
+    input.authorizedTimingRelease = delivery.authorizedTimingRelease()
+    input.gatewaySubtitleLease = gatewaySubtitleTiming(playbackId, delivery)
+    if (kind == "gateway") {
+        input.gatewayAudioIdentity = gatewayPlaybackAudioIdentity(delivery)
+        input.gatewayEmbeddedSubtitleIdentity = gatewayPlaybackEmbeddedSubtitleIdentity(delivery)
+    }
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
-        desktopAdmission = admission.takeIf { it.desktopLocal })
+        admission = admission)
+}
+
+internal fun JsonObject.authorizedTimingRelease(): String? =
+    (get("timing_release") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.timingReleaseToken()
+
+internal fun gatewayPlaybackAudioIdentity(delivery: JsonObject): GatewayAudioIdentity? {
+    val audio = delivery["selected_audio"] as? JsonObject ?: return null
+    val index = (audio["input_index"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..65535 } ?: return null
+    val tracks = (delivery["audio_tracks"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    val selected = tracks.singleOrNull { (it["selected"] as? JsonPrimitive)?.booleanOrNull == true } ?: return null
+    if ((selected["input_index"] as? JsonPrimitive)?.intOrNull != index) return null
+    val language = languageCode((audio["language"] as? JsonPrimitive)?.contentOrNull)
+    val declared = languageCode((selected["language"] as? JsonPrimitive)?.contentOrNull)
+    if (language != null && declared != null && language != declared) return null
+    val mode = (delivery["mode"] as? JsonPrimitive)?.contentOrNull
+    val managed = mode == "remux" || mode == "transcode"
+    val audioMode = (delivery["audio_mode"] as? JsonPrimitive)?.contentOrNull
+    val verifiedOutput = (audio["output_audio_ordinal"] as? JsonPrimitive)?.intOrNull == 0 &&
+        (audioMode == "copy" || audioMode == "encode")
+    return GatewayAudioIdentity(index, language ?: declared, muxed = managed && verifiedOutput, verifiedOutput = verifiedOutput)
+}
+
+internal fun gatewayPlaybackEmbeddedSubtitleIdentity(delivery: JsonObject): GatewayEmbeddedSubtitleIdentity? {
+    val format = (delivery["format"] as? JsonPrimitive)?.contentOrNull
+    val mode = (delivery["mode"] as? JsonPrimitive)?.contentOrNull
+    if (format != "hls" || (mode != "remux" && mode != "transcode") ||
+        gatewayPlaybackAudioIdentity(delivery)?.verifiedOutput != true) return null
+    val subtitle = delivery["selected_subtitle"] as? JsonObject ?: return null
+    val index = (subtitle["input_index"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0..65535 } ?: return null
+    if ((subtitle["output_index"] as? JsonPrimitive)?.intOrNull != 0 ||
+        (subtitle["output_stream_index"] as? JsonPrimitive)?.intOrNull != 0) return null
+    val tracks = (delivery["subtitle_tracks"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    val selected = tracks.singleOrNull { (it["selected"] as? JsonPrimitive)?.booleanOrNull == true } ?: return null
+    if ((selected["input_index"] as? JsonPrimitive)?.intOrNull != index ||
+        (selected["supported"] as? JsonPrimitive)?.booleanOrNull == false) return null
+    val language = languageCode((subtitle["language"] as? JsonPrimitive)?.contentOrNull)
+    val declared = languageCode((selected["language"] as? JsonPrimitive)?.contentOrNull)
+    if (language != null && declared != null && language != declared) return null
+    return GatewayEmbeddedSubtitleIdentity(index, language ?: declared)
 }
 
 private fun JsonObject.selectedAudioLanguage(): String? =

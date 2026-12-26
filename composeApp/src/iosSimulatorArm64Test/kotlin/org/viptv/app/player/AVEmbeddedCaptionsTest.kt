@@ -22,6 +22,77 @@ class AVEmbeddedCaptionsTest {
     private fun AVEmbeddedCaptions.deliver(output: AVPlayerItemLegibleOutput, vararg cues: String) =
         legibleOutput(output, cues.map(::attributed), emptyList<Any>(), CMTimeMakeWithSeconds(0.0, 600))
 
+    @Test fun earlyCallbacksRespectTheAdjustedPlayheadEvenWhilePaused() {
+        val layer = AVCaptionLayer()
+        val captions = AVEmbeddedCaptions(layer)
+        val item = item("delayed")
+        captions.attach(item)
+        val output = item.outputs.single() as AVPlayerItemLegibleOutput
+        layer.showEmbedded()
+        captions.render(-0.1)
+        captions.deliver(output, "First")
+        assertEquals("", layer.text)
+        captions.render(0.0)
+        assertEquals("First", layer.text)
+        captions.legibleOutput(output, listOf(attributed("Second")), emptyList<Any>(), CMTimeMakeWithSeconds(2.0, 600))
+        assertEquals("First", layer.text)
+        captions.render(2.0)
+        assertEquals("Second", layer.text)
+        captions.legibleOutput(output, listOf(attributed("Replacement")), emptyList<Any>(), CMTimeMakeWithSeconds(2.0, 600))
+        assertEquals("Replacement", layer.text)
+        captions.render(1.9)
+        assertEquals("First", layer.text)
+        captions.outputSequenceWasFlushed(output)
+        captions.render(2.1)
+        assertEquals("", layer.text)
+        captions.close()
+    }
+
+    @Test fun manualOffsetAppliesBeforeTheFirstTickAfterAFlushOrScreenReturn() {
+        val layer = AVCaptionLayer()
+        val captions = AVEmbeddedCaptions(layer) { 2_000_000L }
+        val item = item("manual")
+        captions.attach(item)
+        val phone = item.outputs.single() as AVPlayerItemLegibleOutput
+        captions.outputSequenceWasFlushed(phone)
+        captions.deliver(phone, "Delayed")
+        assertEquals("", layer.text)
+        captions.follow(true)
+        val tv = item.outputs.single() as AVPlayerItemLegibleOutput
+        captions.deliver(tv, "During")
+        captions.follow(false)
+        assertEquals("", layer.text)
+        captions.render(1.9)
+        assertEquals("", layer.text)
+        captions.render(2.0)
+        assertEquals("During", layer.text)
+        captions.close()
+    }
+
+    @Test fun aScreenChangeKeepsOnlyTheDisplayedCueAndRejectsLateCallbacks() {
+        val layer = AVCaptionLayer()
+        val captions = AVEmbeddedCaptions(layer)
+        val item = item("handoff")
+        captions.attach(item)
+        val phone = item.outputs.single() as AVPlayerItemLegibleOutput
+        captions.deliver(phone, "Visible")
+        captions.legibleOutput(phone, listOf(attributed("Queued")), emptyList<Any>(), CMTimeMakeWithSeconds(1.0, 600))
+        assertEquals("Visible", layer.text)
+        captions.follow(true)
+        val external = item.outputs.single() as AVPlayerItemLegibleOutput
+        captions.deliver(phone, "Stale")
+        assertEquals("", layer.text)
+        captions.follow(false)
+        captions.render(1.0)
+        assertEquals("Visible", layer.text)
+        captions.deliver(external, "Too late")
+        assertEquals("Visible", layer.text)
+        val current = item.outputs.single() as AVPlayerItemLegibleOutput
+        captions.legibleOutput(current, emptyList<Any>(), emptyList<Any>(), CMTimeMakeWithSeconds(1.0, 600))
+        assertEquals("", layer.text)
+        captions.close()
+    }
+
     @Test fun aCueDeliveredBeforeTheFirstSelectionShowsAndSelectionKeepsIt() {
         val captions = AVCaptionLayer()
         captions.deliverEmbedded(listOf("Early cue"))

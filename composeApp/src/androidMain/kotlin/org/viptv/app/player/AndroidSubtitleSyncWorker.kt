@@ -29,7 +29,8 @@ internal class AndroidSubtitleSyncWorker(scope: CoroutineScope, private val sess
     private val workerDispatcher: CoroutineDispatcher = subtitleAnalysisDispatcher,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val engineFactory: (SubtitleAnalysisTarget) -> SubtitlePcmEngine = ::NativeSubtitlePcmEngine,
-    private val nativeAvailable: () -> Boolean = { subtitlePcmBackendAvailable(subtitlePcmCapabilities()) }) {
+    private val nativeAvailable: () -> Boolean = { subtitlePcmBackendAvailable(subtitlePcmCapabilities()) },
+    private val audioDelayUs: () -> Long = { 0 }) {
     private val mutableStats = MutableStateFlow(SubtitleWorkerStats())
     val stats = mutableStats.asStateFlow()
     private val owner = SupervisorJob(scope.coroutineContext[Job])
@@ -93,7 +94,9 @@ internal class AndroidSubtitleSyncWorker(scope: CoroutineScope, private val sess
                         if (span.sampleRate != 48_000 || span.channels != 2) error("Unqualified PCM layout")
                         if (firstUs == null) firstUs = span.startUs
                         if (span.startUs - requireNotNull(firstUs) >= 120_000_000) break
-                        val result = parseSubtitlePcmResult(engine.push(target.epoch, span))
+                        val audibleStart = span.startUs + audioDelayUs()
+                        if (audibleStart < 0) continue
+                        val result = parseSubtitlePcmResult(engine.push(target.epoch, span.copy(startUs = audibleStart)))
                         currentCoroutineContext().ensureActive()
                         if (result.epoch != target.epoch || probe.epoch != sourceEpoch) continue
                         if (result.status == "needsNewEpoch") {
