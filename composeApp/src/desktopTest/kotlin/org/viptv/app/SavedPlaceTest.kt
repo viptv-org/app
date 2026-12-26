@@ -400,7 +400,7 @@ class SavedPlaceTest {
     @Test fun aStreamThatFailsAfterAMissedStartReopensAtTheSavedPlace() = device {
         val input = streams()
         plays(0, 500, 1_500)
-        assertEquals("Couldn't continue from 12:00. Playing from the beginning.", state.playerNotice)
+        assertEquals("Couldn't continue from 12:00. Playing from the beginning.", state.playerNotice?.text)
         plays(2_000)
         does { observePlayback(PlayerFact.Failed) }
         does { tryPlaybackAgain() }

@@ -87,11 +87,14 @@ class PartialFileTest : SeekingTest() {
 
     @Test fun aFileThatCanNoLongerBeOpenedStopsWithoutBeingACut() {
         noted = { if (it.startsWith("local_file_seeking=")) check(folder.root.resolve("film.mkv").delete()) }
-        opens(film(Index.None, filled = true, sized = true, zeroedSeconds = 5..119), startMillis = 0, fails = true) {
+        opens(film(Index.Listed, filled = true, sized = true, zeroedSeconds = 60..119), startMillis = 0, fails = true) {
+            ready()
             player.play()
+            idleUntil { player.currentPosition >= 3_000 }
+            asks(PlayerCommand.Seek(70_000))
             idleUntil { PlayerFact.Failed in facts.snapshot() }
             assertTrue(cuts().isEmpty(), "${cuts()}")
-            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis in 3_000..5_500, "${facts.snapshot().takeLast(5)}")
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis in 69_000..71_000, "${facts.snapshot().takeLast(5)}")
         }
     }
 
