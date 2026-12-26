@@ -12,6 +12,7 @@ import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.CatalogPage
 import kotlin.test.*
+import org.viptv.app.components.ServerMessages
 
 class ParentRequiredStateTest {
     private val store = object : RemoteSessionStore {
@@ -87,8 +88,8 @@ class ParentRequiredStateTest {
             "parent_pin_invalid" to "Incorrect PIN. Try again.",
             "owner_required" to "Only the account owner can change household settings.",
             "stremio_restricted_profile" to "Switch to an unrestricted profile to import.",
-            "something_else" to "This request could not be completed. Try again.",
-            null to "This request could not be completed. Try again.")
+            "something_else" to ServerMessages.REQUEST_REFUSED,
+            null to ServerMessages.REQUEST_REFUSED)
         for ((code, message) in copy) {
             val body = if (code == null) """{"error":"Forbidden"}""" else """{"error":"refused","error_code":"$code"}"""
             val remote = RemoteConnection("https://watch.example", store, client {

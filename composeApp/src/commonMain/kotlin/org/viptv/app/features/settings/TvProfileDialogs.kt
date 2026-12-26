@@ -154,12 +154,7 @@ internal fun TvProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePag
         },
         pending = mutations.isPending(profileMutationTarget(PROFILE_RENAME)), scale = scale)
     if (dialogs.avatar) AvatarPicker(values.profile, busy, AvatarPickerLayout.Television, { if (!busy) dialogs.avatar = false },
-        choose = { pick, pin ->
-            if (values.householdGated) {
-                dialogs.avatar = false
-                dialogs.requireHouseholdPin("Change this profile’s avatar") { actions.avatar(pick, pin, it) }
-            } else actions.avatar(pick, pin, "")
-        })
+        choose = { pick, pin -> dialogs.chooseAvatar(pick, pin, values, actions) })
     if (dialogs.lock) TvProfileLockDialog(values.profile, busy, error, scale, { if (!busy) dialogs.lock = false },
         setPin = { old, next -> actions.lock(old, next) }, pending = mutations.isPending(profileMutationTarget(PROFILE_PIN)))
     if (dialogs.maturity) values.policy?.let { policy ->
@@ -176,6 +171,9 @@ internal fun TvProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePag
             } else actions.delete(pin, "")
         },
         pending = mutations.isPending(profileMutationTarget(PROFILE_DELETE)), scale = scale)
-    dialogs.householdPinTitle?.let { title -> TvHouseholdPinDialog(title, busy, error,
-        dismiss = { if (!busy) dialogs.clearHouseholdPin() }, submit = { pin -> dialogs.householdPinFor?.invoke(pin) }, scale = scale) }
+    dialogs.householdPinTitle?.let { title ->
+        val save = rememberHouseholdPinSave(dialogs, busy, error)
+        TvHouseholdPinDialog(title, save.pending, save.failure, dismiss = { if (!save.pending) dialogs.clearHouseholdPin() },
+            submit = save.submit, scale = scale)
+    }
 }

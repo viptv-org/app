@@ -39,11 +39,13 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     @Volatile private var places: LocalFilePlaces? = null
     private var lookup: Job? = null
     private var lookupTarget: Long? = null
-    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors) else mediaExtractors(matroskaFlags = 0)
     private val loaded = LoadedBytes()
     // A torrent read can wait for peers well past Media3's 8 s default.
-    private val sourceFactory = DefaultMediaSourceFactory(
-        media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded), extractors)
+    private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded),
+        startUs = audioClockStart(input.positionMillis) * 1_000, ::note)
+    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors)
+        else streamSeeking.extractors(mediaExtractors(matroskaFlags = 0))
+    private val sourceFactory = DefaultMediaSourceFactory(streamSeeking.sources, extractors)
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
     @Volatile private var speed = 1f
@@ -89,6 +91,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var videoDecoder = "pending"
     private var presented = false
     private var seeking = false
+    private var jump: Jump? = null
     private var closed = false
     private var opened = false
     private var sessionMetadata: MediaMetadata = MediaMetadata.EMPTY
@@ -120,6 +123,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         }
         override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); tracks.holdAudio(); subtitles.autoSelect(input.providerSubtitles.value); noteSeeking() }
         override fun onPlayerError(error: PlaybackException) {
+            val refused = jump
+            jump = null
+            if (refused != null && streamSeeking.looksUpPlaces && error.errorCode in READ_ERRORS) return playOn(refused, error.cause ?: error)
             val detail = media3FailureDetail(error)
             val summary = listOfNotNull(detail.code, detail.status?.let { "status=$it" }, detail.detail).joinToString(" ")
             reportNativePlaybackFailure("Media3 playback error: $summary")
@@ -211,6 +217,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         .setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it, matroskaFlags) ?: it }
     private fun stall() {
         if (player.playbackState == Player.STATE_READY) { seeking = false; liveEdgeRecoveries = 0 }
+        if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) jump = null
         input.stats.stalled(!closed && presented && !seeking && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
     }
     private fun status() {
@@ -338,17 +345,28 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         } } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(::emit)) }
     }
-    private fun jump(mediaMillis: Long) { seeking = true; player.seekTo(mediaMillis) }
+    private fun jump(command: PlayerCommand.Seek, mediaMillis: Long) {
+        jump = Jump(command, jump?.fromMillis ?: player.currentPosition)
+        seeking = true
+        player.seekTo(mediaMillis)
+    }
+    private fun playOn(refused: Jump, cause: Throwable) {
+        player.seekTo(refused.fromMillis)
+        player.prepare()
+        refuse(refused.command, cause)
+    }
+    private fun refuse(command: PlayerCommand.Seek, cause: Throwable = UnseekableMedia()) {
+        input.place.refused()
+        input.controlFailed(command.control, cause.controlCause(), command.failureObserver(::emit))
+    }
     private fun seekLocally(command: PlayerCommand.Seek, mediaMillis: Long) {
-        val places = places ?: return jump(mediaMillis)
+        val places = places ?: return jump(command, mediaMillis)
         lookupTarget = command.positionMillis
         lookup = scope.launch {
             val reaches = try { places.reaches(mediaMillis * 1_000) } catch (_: IOException) { false }
             lookupTarget = null
             if (closed) return@launch
-            if (reaches) return@launch jump(mediaMillis)
-            input.place.refused()
-            input.controlFailed(command.control, UnseekableMedia().controlCause(), command.failureObserver(::emit))
+            if (reaches) jump(command, mediaMillis) else refuse(command)
         }
     }
     fun sessionMetadata(metadata: MediaSessionMetadata?) {
@@ -436,6 +454,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
 }
 
 private class UnseekableMedia : Exception()
+
+private val READ_ERRORS = PlaybackException.ERROR_CODE_IO_UNSPECIFIED until PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+
+private class Jump(val command: PlayerCommand.Seek, val fromMillis: Long)
 
 @UnstableApi
 internal fun nativeSubtitleWindowEligible(window: Timeline.Window): Boolean = window.positionInFirstPeriodUs == 0L &&

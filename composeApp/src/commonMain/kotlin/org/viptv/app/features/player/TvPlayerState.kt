@@ -93,7 +93,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             is PlayerFact.ControlFailed -> when {
                 fact.control == PlaybackControl.Track && pendingSubtitle != null -> { subtitleError = pendingSubtitle; pendingSubtitle = null }
                 fact.control == PlaybackControl.Track && pendingAudio != null -> { audioError = pendingAudio; pendingAudio = null }
-                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = playbackControlErrorCopy }
+                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
         }
     }

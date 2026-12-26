@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import kotlin.test.*
+import org.viptv.app.components.ServerMessages
 
 class AccountDevicesTest {
     private val store = object : RemoteSessionStore {
@@ -85,7 +86,7 @@ class AccountDevicesTest {
                 accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
             controller.refreshAccountDevices(); controller.job?.join()
             assertNull(controller.state.value.accountDevices)
-            assertEquals("This request could not be completed. Try again.", controller.state.value.error)
+            assertEquals(ServerMessages.REQUEST_REFUSED, controller.state.value.error)
             assertFalse(controller.state.value.devicesRetryable, "A refusal is never offered a retry")
         } finally { scope.cancel(); remote.close() }
     }
