@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.navigationevent.NavigationEventDispatcher
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.selectedCatalog
 import org.viptv.app.guardrails.TestTimeout
@@ -13,6 +14,7 @@ import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
 
+@RunWith(CaseRunner::class)
 class CatalogRowSeeAllTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -178,10 +180,12 @@ class CatalogRowSeeAllTest {
         assertEquals("Popular Movies 1", app.state.browseCards.first().title)
     }
 
+    private val tops = listOf("a hero", "rows only")
+
     @TestTimeout(180)
-    @Test fun tvReachesTheCardWithTheRemoteAndBackLandsOnIt() {
-        val hero = Card(MediaIdentity("hero", "movie", emptyList()), provider_id = "addon:1", title = "Harbour", badges = emptyList())
-        for (featured in listOf(null, hero)) CatalogHomeApp(deterministicImages, CatalogServer(listOf(series, movies)).apply { this.hero = featured },
+    @Test @Each("tops") fun tvReachesTheCardWithTheRemoteAndBackLandsOnIt(top: String) {
+        val featured = Card(MediaIdentity("hero", "movie", emptyList()), provider_id = "addon:1", title = "Harbour", badges = emptyList()).takeIf { top == "a hero" }
+        CatalogHomeApp(deterministicImages, CatalogServer(listOf(series, movies)).apply { hero = featured },
             960, 540, television = true).use { app ->
             app.frames(20)
             for (list in listOf(series, movies)) app.until("focus on ${list.title}") {

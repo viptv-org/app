@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import org.junit.runner.RunWith
 import org.viptv.app.guardrails.TestTimeout
 import org.junit.Rule
 import kotlin.test.*
@@ -17,7 +18,8 @@ import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(180)
-class TvFocusReachabilityTest {
+@RunWith(CaseRunner::class)
+internal class TvFocusReachabilityTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
@@ -112,26 +114,20 @@ class TvFocusReachabilityTest {
         } finally { scene.close() }
     }
 
-    @Test fun everyTvScreenHasFocusAndSurvivesNavigation() = onEdt {
-        val full = System.getenv("VIPTV_FOCUS_AUDIT") == "1"
-        val filter = System.getenv("VIPTV_FOCUS_SCREENS")?.split(",")?.filter { it.isNotBlank() }?.toSet()
-        val reports = mutableListOf<Report>()
-        for (page in PageCatalog.on(Surfaces.tv).filter { filter == null || it.name in filter }) {
-            val report = inspect(page)
-            reports += report
-            println("FOCUS ${report.name}: initial=${report.initialFocus} targets=${report.targets.size} " +
-                "placed=${"%.1f".format(report.coverage * 100)}%")
-            if (full) {
-                report.unreached.take(15).forEach { println("    not-focusable: ${it.label}") }
-                report.unrequestable.take(8).forEach { println("    clickable-without-requestFocus: $it") }
-            }
+    private val pages = System.getenv("VIPTV_FOCUS_SCREENS")?.split(",")?.filter { it.isNotBlank() }.let { only ->
+        PageCatalog.on(Surfaces.tv).filter { only == null || it.name in only }
+    }
+    private val nothingToFocus = setOf("splash", "home-loading", "sources-empty", "pairing")
+
+    @Test @Each("pages") fun everyTvScreenHasFocusAndSurvivesNavigation(page: CatalogPage) = onEdt {
+        val report = inspect(page)
+        println("FOCUS ${report.name}: initial=${report.initialFocus} targets=${report.targets.size} " +
+            "placed=${"%.1f".format(report.coverage * 100)}%")
+        if (System.getenv("VIPTV_FOCUS_AUDIT") == "1") {
+            report.unreached.take(15).forEach { println("    not-focusable: ${it.label}") }
+            report.unrequestable.take(8).forEach { println("    clickable-without-requestFocus: $it") }
         }
-        // Transition/loading screens legitimately have nothing to focus, and so does pairing without a server challenge.
-        val exempt = setOf("splash", "home-loading", "sources-empty", "pairing")
-        val noFocus = reports.filter { it.targets.isNotEmpty() && it.initialFocus == null && it.name !in exempt }
-        assertTrue(noFocus.isEmpty(), "TV screens with no initial focus: ${noFocus.map { it.name }}")
-        val clickableNotFocusable = reports.filter { it.unrequestable.isNotEmpty() }
-        assertTrue(clickableNotFocusable.isEmpty(), "Clickable-but-unfocusable controls: " +
-            clickableNotFocusable.joinToString { "${it.name}(${it.unrequestable.size})" })
+        assertTrue(report.targets.isEmpty() || report.initialFocus != null || page.name in nothingToFocus, "$page has no initial focus")
+        assertTrue(report.unrequestable.isEmpty(), "$page has clickable controls that take no focus: ${report.unrequestable}")
     }
 }

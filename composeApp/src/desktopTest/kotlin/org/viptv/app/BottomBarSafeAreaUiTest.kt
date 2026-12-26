@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.BottomNavigation
 import org.viptv.app.components.LocalBottomBarFades
@@ -42,11 +43,14 @@ import kotlin.test.fail
 
 // Where the safe area pads the whole window (iOS), it is applied once, around every page and the bar; a page reserves the bar's box and nothing else.
 @OptIn(ExperimentalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class BottomBarSafeAreaUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private class Config(val name: String, val width: Dp, val height: Dp, val inset: Dp, val density: Float)
+    class Config(val name: String, val width: Dp, val height: Dp, val inset: Dp, val density: Float) {
+        override fun toString() = name
+    }
 
     private val configs = buildList {
         for ((orientation, width, height) in listOf(Triple("portrait", 393.dp, 852.dp), Triple("landscape", 600.dp, 340.dp)))
@@ -59,8 +63,8 @@ class BottomBarSafeAreaUiTest {
         Card(MediaIdentity("safe-area-$it", "movie", emptyList()), provider_id = "addon:1", title = "Fixture title $it", badges = emptyList())
     }
 
-    @Test fun theBarSitsAboveTheSafeAreaOnceAndThePageReservesOnlyTheBar() {
-        for (config in configs) for ((page, content) in pages()) assertBarClearsThePage(config, page, content)
+    @Test @Each("configs") fun theBarSitsAboveTheSafeAreaOnceAndThePageReservesOnlyTheBar(config: Config) {
+        for ((page, content) in pages()) assertBarClearsThePage(config, page, content)
     }
 
     private fun pages(): List<Pair<String, @Composable () -> Unit>> = listOf(

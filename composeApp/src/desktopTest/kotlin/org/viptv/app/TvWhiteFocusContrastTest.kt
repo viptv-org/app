@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -41,6 +40,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.SearchableSelect
@@ -89,6 +89,7 @@ import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 
 @TestTimeout(300)
+@RunWith(CaseRunner::class)
 class TvWhiteFocusContrastTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -295,9 +296,13 @@ class TvWhiteFocusContrastTest {
 
     private fun renderDir(): String? = System.getenv("VIPTV_WHITE_FOCUS_RENDERS")
 
-    @Test fun focusedTvControlsKeepFourAndAHalfToOneForEveryAccent(): Unit = runBlocking {
+    private val accents = AccentChoices.map { it.name }
+    private fun choice(name: String) = AccentChoices.single { it.name == name }
+
+    @Test @Each("accents") fun focusedTvControlsKeepFourAndAHalfToOneForEveryAccent(accentName: String): Unit = runBlocking {
         val failures = mutableListOf<String>()
-        for (choice in AccentChoices) for (specimen in specimens()) {
+        val choice = choice(accentName)
+        for (specimen in specimens()) {
             Shot(specimen, choice.color, focused = true).use { shot ->
                 shot.until("${specimen.name} to compose") { shot.leafNodes().isNotEmpty() }
                 if (specimen.name == "xtream-scope") shot.openXtreamEdit()
@@ -315,95 +320,93 @@ class TvWhiteFocusContrastTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
-    @Test fun unfocusedTvControlsKeepTheirColoursForEveryAccent(): Unit = runBlocking {
-        for (choice in AccentChoices) {
-            val accent = Color(choice.color).toArgb()
-            val byName = specimens().associateBy { it.name }
-            fun shot(name: String) = Shot(byName.getValue(name), choice.color, focused = false)
+    @Test @Each("accents") fun unfocusedTvControlsKeepTheirColoursForEveryAccent(accentName: String): Unit = runBlocking {
+        val choice = choice(accentName)
+        val accent = Color(choice.color).toArgb()
+        val byName = specimens().associateBy { it.name }
+        fun shot(name: String) = Shot(byName.getValue(name), choice.color, focused = false)
 
-            shot("calendar-row").use { shot ->
-                shot.until("calendar row") { shot.node("in 1d") != null }
-                shot.frames(SettleFrames)
-                val pixels = shot.renderBitmap()
-                val expected = mapOf(
-                    "in 1d" to accent,
-                    "Your show" to accent,
-                    "Watched" to CalendarWatchedTint.toArgb(),
-                    "Fixture Show" to Palette.text.toArgb(),
-                )
-                expected.forEach { (label, ink) ->
-                    val measured = shot.measurements().first { it.label == label }
-                    assertEquals(ink, measured.ink, "${choice.name}: unfocused \"$label\" keeps its colour")
-                }
-                val subtitle = shot.node("S1 E2 · Fixture episode · Fixture")!!
-                assertEquals(Palette.secondary.toArgb(), measureNode(shot, subtitle, pixels).ink, "${choice.name}: unfocused subtitle stays secondary")
+        shot("calendar-row").use { shot ->
+            shot.until("calendar row") { shot.node("in 1d") != null }
+            shot.frames(SettleFrames)
+            val pixels = shot.renderBitmap()
+            val expected = mapOf(
+                "in 1d" to accent,
+                "Your show" to accent,
+                "Watched" to CalendarWatchedTint.toArgb(),
+                "Fixture Show" to Palette.text.toArgb(),
+            )
+            expected.forEach { (label, ink) ->
+                val measured = shot.measurements().first { it.label == label }
+                assertEquals(ink, measured.ink, "${choice.name}: unfocused \"$label\" keeps its colour")
             }
+            val subtitle = shot.node("S1 E2 · Fixture episode · Fixture")!!
+            assertEquals(Palette.secondary.toArgb(), measureNode(shot, subtitle, pixels).ink, "${choice.name}: unfocused subtitle stays secondary")
+        }
 
-            for (name in listOf("settings-switch", "dialog-toggle")) shot(name).use { shot ->
-                shot.until(name) { shot.leafNodes().isNotEmpty() }
-                shot.frames(SettleFrames)
-                val track = switchTrackPixel(shot, name, shot.renderBitmap())
-                assertTrue(distance(track, accent) <= 6, "${choice.name}: unfocused $name keeps its accent switch track, saw ${Integer.toHexString(track)}")
-            }
+        for (name in listOf("settings-switch", "dialog-toggle")) shot(name).use { shot ->
+            shot.until(name) { shot.leafNodes().isNotEmpty() }
+            shot.frames(SettleFrames)
+            val track = switchTrackPixel(shot, name, shot.renderBitmap())
+            assertTrue(distance(track, accent) <= 6, "${choice.name}: unfocused $name keeps its accent switch track, saw ${Integer.toHexString(track)}")
+        }
 
-            for (name in listOf("settings-danger", "dialog-action-danger", "xtream-remove", "integration-remove", "playback-error")) shot(name).use { shot ->
-                shot.until(name) { shot.leafNodes().isNotEmpty() }
-                shot.frames(SettleFrames)
-                val labels = shot.measurements().associateBy { it.label }
-                val dangerLabel = when (name) {
-                    "settings-danger" -> "Delete profile"
-                    "dialog-action-danger" -> "Remove"
-                    "xtream-remove" -> "Remove connection"
-                    "integration-remove" -> "Remove"
-                    else -> "Couldn't load subtitles."
-                }
-                assertEquals(Palette.danger.toArgb(), labels.getValue(dangerLabel).ink, "${choice.name}: unfocused $name keeps the danger colour")
+        for (name in listOf("settings-danger", "dialog-action-danger", "xtream-remove", "integration-remove", "playback-error")) shot(name).use { shot ->
+            shot.until(name) { shot.leafNodes().isNotEmpty() }
+            shot.frames(SettleFrames)
+            val labels = shot.measurements().associateBy { it.label }
+            val dangerLabel = when (name) {
+                "settings-danger" -> "Delete profile"
+                "dialog-action-danger" -> "Remove"
+                "xtream-remove" -> "Remove connection"
+                "integration-remove" -> "Remove"
+                else -> "Couldn't load subtitles."
             }
+            assertEquals(Palette.danger.toArgb(), labels.getValue(dangerLabel).ink, "${choice.name}: unfocused $name keeps the danger colour")
+        }
 
-            shot("xtream-scope").use { shot ->
-                shot.until("xtream actions") { shot.node("Remove connection") != null }
-                shot.openXtreamEdit()
-                val bitmap = shot.renderBitmap()
-                val row = shot.allNodes().first { node -> node.config.contains(SemanticsActions.OnClick) &&
-                    flatten(node).any { labelOf(it) == "Connection enabled" } }
-                assertEquals(Palette.text.toArgb(), bitmap.getColor((row.boundsInRoot.left + 26 * RenderDensity).toInt(),
-                    (row.boundsInRoot.center.y - 4 * RenderDensity).toInt()),
-                    "${choice.name}: unfocused checked scope box keeps its light fill")
-            }
+        shot("xtream-scope").use { shot ->
+            shot.until("xtream actions") { shot.node("Remove connection") != null }
+            shot.openXtreamEdit()
+            val bitmap = shot.renderBitmap()
+            val row = shot.allNodes().first { node -> node.config.contains(SemanticsActions.OnClick) &&
+                flatten(node).any { labelOf(it) == "Connection enabled" } }
+            assertEquals(Palette.text.toArgb(), bitmap.getColor((row.boundsInRoot.left + 26 * RenderDensity).toInt(),
+                (row.boundsInRoot.center.y - 4 * RenderDensity).toInt()),
+                "${choice.name}: unfocused checked scope box keeps its light fill")
         }
     }
 
-    @Test fun focusedSwitchAndScopeControlsUseDarkInkForEveryAccent(): Unit = runBlocking {
+    @Test @Each("accents") fun focusedSwitchAndScopeControlsUseDarkInkForEveryAccent(accentName: String): Unit = runBlocking {
         val byName = specimens().associateBy { it.name }
-        for (choice in AccentChoices) {
-            val accent = Color(choice.color).toArgb()
-            for (name in listOf("settings-switch", "dialog-toggle")) {
-                Shot(byName.getValue(name), choice.color, focused = false).use { shot ->
-                    shot.until(name) { shot.leafNodes().isNotEmpty() }
-                    shot.frames(SettleFrames)
-                    val track = switchTrackPixel(shot, name, shot.renderBitmap())
-                    assertTrue(distance(track, accent) <= 6, "${choice.name}: unfocused $name keeps its accent switch track")
-                }
-                Shot(byName.getValue(name), choice.color, focused = true).use { shot ->
-                    shot.until(name) { shot.leafNodes().isNotEmpty() }
-                    shot.focus()
-                    shot.frames(SettleFrames)
-                    val track = switchTrackPixel(shot, name, shot.renderBitmap())
-                    assertEquals(Palette.background.toArgb(), track, "${choice.name}: focused $name draws the switch track in dark ink")
-                }
+        val choice = choice(accentName)
+        val accent = Color(choice.color).toArgb()
+        for (name in listOf("settings-switch", "dialog-toggle")) {
+            Shot(byName.getValue(name), choice.color, focused = false).use { shot ->
+                shot.until(name) { shot.leafNodes().isNotEmpty() }
+                shot.frames(SettleFrames)
+                val track = switchTrackPixel(shot, name, shot.renderBitmap())
+                assertTrue(distance(track, accent) <= 6, "${choice.name}: unfocused $name keeps its accent switch track")
             }
-            Shot(byName.getValue("xtream-scope"), choice.color, focused = true).use { shot ->
-                shot.until("xtream actions") { shot.node("Remove connection") != null }
-                shot.openXtreamEdit()
+            Shot(byName.getValue(name), choice.color, focused = true).use { shot ->
+                shot.until(name) { shot.leafNodes().isNotEmpty() }
                 shot.focus()
                 shot.frames(SettleFrames)
-                val bitmap = shot.renderBitmap()
-                val row = shot.allNodes().first { node -> node.config.contains(SemanticsProperties.Focused) && node.config.contains(SemanticsActions.OnClick) }
-                val box = bitmap.getColor((row.boundsInRoot.left + 26 * RenderDensity).toInt(), (row.boundsInRoot.center.y - 4 * RenderDensity).toInt())
-                val white = Palette.text.toArgb()
-                assertTrue(contrast(box, white) >= 4.5,
-                    "${choice.name}: focused checked scope box reads ${"%.2f".format(contrast(box, white))}:1 on the white row")
+                val track = switchTrackPixel(shot, name, shot.renderBitmap())
+                assertEquals(Palette.background.toArgb(), track, "${choice.name}: focused $name draws the switch track in dark ink")
             }
+        }
+        Shot(byName.getValue("xtream-scope"), choice.color, focused = true).use { shot ->
+            shot.until("xtream actions") { shot.node("Remove connection") != null }
+            shot.openXtreamEdit()
+            shot.focus()
+            shot.frames(SettleFrames)
+            val bitmap = shot.renderBitmap()
+            val row = shot.allNodes().first { node -> node.config.contains(SemanticsProperties.Focused) && node.config.contains(SemanticsActions.OnClick) }
+            val box = bitmap.getColor((row.boundsInRoot.left + 26 * RenderDensity).toInt(), (row.boundsInRoot.center.y - 4 * RenderDensity).toInt())
+            val white = Palette.text.toArgb()
+            assertTrue(contrast(box, white) >= 4.5,
+                "${choice.name}: focused checked scope box reads ${"%.2f".format(contrast(box, white))}:1 on the white row")
         }
     }
 

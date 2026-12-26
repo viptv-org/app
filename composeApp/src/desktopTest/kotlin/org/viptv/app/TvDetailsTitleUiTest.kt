@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.getAllSemanticsNodes
+import org.junit.runner.RunWith
 import org.viptv.app.components.saveActionLabel
 import org.viptv.app.features.details.RESTART_LABEL
 import org.viptv.app.features.details.TvDetailExtras
@@ -32,6 +33,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.DetailSnapshot
 
 @TestTimeout(300)
+@RunWith(CaseRunner::class)
 class TvDetailsTitleUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -47,6 +49,8 @@ class TvDetailsTitleUiTest {
         Pinned("series-episodes", PreviewTvDetails.series, 1),
         Pinned("series-more-like-this", PreviewTvDetails.series, 2),
     )
+
+    private val rowNames = rows.map { it.name }
 
     private fun DetailSnapshot.titled(blank: Boolean) = if (blank) copy(item = item.copy(title = "")) else this
 
@@ -99,16 +103,16 @@ class TvDetailsTitleUiTest {
         return count
     }
 
-    @Test fun everyPinnedTvDetailRowDrawsThePageTitleAsText() = runBlocking {
-        val capture = System.getenv("VIPTV_TV_DETAIL_TITLE_CAPTURE")
-        val failures = mutableListOf<String>()
-        for (surface in surfaces) for (row in rows) {
-            val named = render(surface, row, blank = false, capture = capture)
-            val blank = render(surface, row, blank = true, capture = null)
-            val changed = differing(named, blank)
-            if (changed < 400) failures += "${row.name} @${surface.tvTextScale}x: the title's text is not drawn on screen ($changed px differ)"
-        }
-        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    @Test @Each("rowNames") fun everyPinnedTvDetailRowDrawsThePageTitleAsText(row: String) = drawsThePageTitle(row, surfaces.first())
+
+    @Test @Each("rowNames") fun everyPinnedTvDetailRowDrawsThePageTitleInALargerText(row: String) = drawsThePageTitle(row, surfaces.last())
+
+    private fun drawsThePageTitle(name: String, surface: TestSurface) = runBlocking {
+        val row = rows.single { it.name == name }
+        val named = render(surface, row, blank = false, capture = System.getenv("VIPTV_TV_DETAIL_TITLE_CAPTURE"))
+        val blank = render(surface, row, blank = true, capture = null)
+        val changed = differing(named, blank)
+        assertTrue(changed >= 400, "$name @${surface.tvTextScale}x: the title's text is not drawn on screen ($changed px differ)")
     }
 
     @Test fun heroActionsNameThemselvesWithoutFocus() = runBlocking {

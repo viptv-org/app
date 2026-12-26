@@ -77,7 +77,7 @@ internal class TvCornerScene(images: DeterministicImageLoaderRule, textScale: Fl
 
     private fun newUpdater() = AppUpdater(platform, updates) { UpdateFeeds("https://viptv.example/update.json") }
 
-    fun frames(count: Int = 1) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
+    fun frames(count: Int = 1) = repeat(count) { scene.renderChangedFrame(frame++ * FRAME_NANOS) }
 
     private fun nodesFor(index: Int): List<SemanticsNode> =
         scene.semanticsOwners.toList()[index].getAllSemanticsNodes(false).filter { it.layoutInfo.isPlaced }

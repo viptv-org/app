@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.NoticeLayout.Kind
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.*
@@ -16,7 +17,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @TestTimeout(240)
-class NoticeAndDocksTest {
+@RunWith(CaseRunner::class)
+internal class NoticeAndDocksTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
@@ -96,22 +98,32 @@ class NoticeAndDocksTest {
             listOfNotNull("$name: after $shown the notice is at ${noticeBounds()}, not back at $alone".takeIf { noticeBounds() != alone })
     }
 
-    private fun noticesCoverNothing(on: (NoticeLayout) -> Boolean) {
-        val problems = NoticeLayout.all.filter(on).flatMap { layout -> NoticeStage(layout, deterministicImages).use { stage ->
-            val possible = together.filter { shown -> shown.all { layout.kind in it.on } && (layout.kind != Kind.Television || shown.count { it.card } < 2) }
-            layout.textSizes.flatMap { size -> listOf(Screen.Home, Screen.Details).flatMap { screen ->
-                stage.open(screen, size); stage.notice(notices[0]); stage.frames(1)
-                val alone = assertNotNull(stage.noticeBounds())
-                possible.filter { shown -> shown.all { screen in it.screens } }.flatMap { stage.comesAndGoes(it, alone) }
-            } }
-        } }
+    class Place(val layout: NoticeLayout, val screen: Screen, val textSize: Float) {
+        override fun toString() = "$screen on ${layout.name} at text $textSize"
+    }
+
+    private fun places(on: (NoticeLayout) -> Boolean) = NoticeLayout.all.filter(on).flatMap { layout ->
+        layout.textSizes.flatMap { size -> listOf(Screen.Home, Screen.Details).map { Place(layout, it, size) } }
+    }
+    private val phones = places { it.kind == Kind.Touch && minOf(it.width, it.height) < 600 }
+    private val tablets = places { it.kind == Kind.Touch && minOf(it.width, it.height) >= 600 }
+    private val desktopAndWeb = places { it.kind == Kind.Desktop || it.kind == Kind.Web }
+    private val television = places { it.kind == Kind.Television }
+
+    private fun noticesCoverNothing(place: Place) = NoticeStage(place.layout, deterministicImages).use { stage ->
+        val possible = together.filter { shown ->
+            shown.all { place.layout.kind in it.on && place.screen in it.screens } && (place.layout.kind != Kind.Television || shown.count { it.card } < 2)
+        }
+        stage.open(place.screen, place.textSize); stage.notice(notices[0]); stage.frames(1)
+        val alone = assertNotNull(stage.noticeBounds())
+        val problems = possible.flatMap { stage.comesAndGoes(it, alone) }
         assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "${problems.size} problems:\n"))
     }
 
-    @Test fun aNoticeCoversNothingDockedOnAPhone() = noticesCoverNothing { it.kind == Kind.Touch && minOf(it.width, it.height) < 600 }
-    @Test fun aNoticeCoversNothingDockedOnATablet() = noticesCoverNothing { it.kind == Kind.Touch && minOf(it.width, it.height) >= 600 }
-    @Test fun aNoticeCoversNothingDockedOnDesktopOrWeb() = noticesCoverNothing { it.kind == Kind.Desktop || it.kind == Kind.Web }
-    @Test fun aNoticeCoversNothingDockedOnTv() = noticesCoverNothing { it.kind == Kind.Television }
+    @Test @Each("phones") fun aNoticeCoversNothingDockedOnAPhone(place: Place) = noticesCoverNothing(place)
+    @Test @Each("tablets") fun aNoticeCoversNothingDockedOnATablet(place: Place) = noticesCoverNothing(place)
+    @Test @Each("desktopAndWeb") fun aNoticeCoversNothingDockedOnDesktopOrWeb(place: Place) = noticesCoverNothing(place)
+    @Test @Each("television") fun aNoticeCoversNothingDockedOnTv(place: Place) = noticesCoverNothing(place)
 
     @Test fun aNoticeStaysClearOfTheCastPlayerWhileTheTabBarHidesAndReturns() {
         val problems = NoticeLayout.all.filter { it.kind == Kind.Touch }.flatMap { layout -> NoticeStage(layout, deterministicImages).use { stage ->
