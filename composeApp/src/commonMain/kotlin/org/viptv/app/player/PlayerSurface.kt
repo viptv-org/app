@@ -61,6 +61,10 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         restoreSubtitleOff = restoreSubtitle == null
     }
 
+    internal fun matchesManagedSeek(embedded: EmbeddedReopenIntent): Boolean =
+        timingRelease == embedded.release && embedded.release.stableIdentity != null &&
+            gatewayAudioIdentity == embedded.inspectedAudio && gatewayEmbeddedSubtitleIdentity == embedded.inspectedSubtitle
+
     internal fun trackChoicesForReopen(): PlaybackTrackRestore {
         val subtitle = lastTimingTracks.subtitles.firstOrNull { it.selected }
         val audio = timingAudio
@@ -73,15 +77,18 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         } else if (subtitle == null) restoreProvider else null
         val embedded = if (subtitle == null) restoreEmbedded else {
             val gatewayAudio = selectedGatewayAudio
-            val gatewaySubtitle = gatewayEmbeddedSubtitleIdentity?.selectedOutputKey(lastTimingTracks.subtitles)
+            val subtitleIdentity = gatewayEmbeddedSubtitleIdentity
+            val gatewaySubtitle = subtitleIdentity?.selectedOutputKey(lastTimingTracks.subtitles)
+            val audioIdentity = gatewayAudioIdentity
             val manual = subtitleSync.confirmedManualDelay()
-            if (release?.stableIdentity != null && gatewayAudio != null && gatewaySubtitle != null && manual != null)
-                EmbeddedReopenIntent(release, gatewayAudio, gatewaySubtitle, manual) else null
+            if (!viewerTrackChoicePending && release?.stableIdentity != null && gatewayAudio != null && audioIdentity != null &&
+                subtitleIdentity != null && gatewaySubtitle != null && manual != null)
+                EmbeddedReopenIntent(release, gatewayAudio, gatewaySubtitle, manual, audioIdentity, subtitleIdentity) else null
         }
         return PlaybackTrackRestore(lastTimingTracks.audio.firstOrNull { it.selected }, subtitle, provider, embedded)
     }
 
-    internal fun restoreTrackChoices(choices: PlaybackTrackRestore) {
+    internal fun restoreTrackChoices(choices: PlaybackTrackRestore, keepManagedSubtitle: Boolean = false) {
         restoreAcrossInputs = true
         restoreAudio = choices.audio
         // A managed subtitle index is not a renderer index. Wait for a confirmed output instead of issuing a track command.
@@ -89,7 +96,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         restoreSubtitle = choices.subtitle?.takeUnless { it.fromProvider || choices.embedded != null }
         restoreSubtitleOff = restoreSubtitle == null && choices.embedded == null
         restoreProvider = choices.provider?.takeIf { it.release == timingRelease }
-        suppressAutomaticProvider = choices.subtitle?.fromProvider == true || choices.provider != null
+        suppressAutomaticProvider = keepManagedSubtitle || choices.subtitle?.fromProvider == true || choices.provider != null
     }
 
     private var restoreProvider: ProviderReopenIntent? = null
@@ -107,6 +114,16 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         restoreProvider = null
         verifiedProvider = null
     }
+
+    private var viewerTrackChoicePending = false
+
+    internal fun viewerChoseTrack(kind: PlaybackTrackKind, id: Int?) {
+        val tracks = if (kind == PlaybackTrackKind.Audio) lastTimingTracks.audio else lastTimingTracks.subtitles
+        if (tracks.firstOrNull { it.selected }?.id != id) viewerTrackChoicePending = true
+        cancelSubtitleRestore()
+    }
+
+    internal fun viewerTrackChoiceRefused() { viewerTrackChoicePending = false }
 
     private fun restorationCandidates(previous: SubtitleCandidate): List<SubtitleCandidate> {
         val candidates = providerReleaseCandidates(previous, providerSubtitles.value)
@@ -203,10 +220,12 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     private fun providerTimingKey(id: String) = providerTimingIdentity[id] ?: "session:provider:$id"
 
     internal fun reportTimingTracks(tracks: PlaybackTracks, audioScope: String? = null, allowGatewayAudio: Boolean = true) {
-        lastTimingTracks = tracks
-        if (timingRevoked) return
         val selectedAudio = tracks.audio.firstOrNull { it.selected }
         val subtitle = tracks.subtitles.firstOrNull { it.selected }
+        if (lastTimingTracks.audio.firstOrNull { it.selected } != selectedAudio ||
+            lastTimingTracks.subtitles.firstOrNull { it.selected } != subtitle) viewerTrackChoicePending = false
+        lastTimingTracks = tracks
+        if (timingRevoked) return
         val inspected = gatewayAudioIdentity?.takeIf { allowGatewayAudio }?.timingKey(tracks.audio, authorizedTimingRelease.timingReleaseToken() != null)
         selectedGatewayAudio = inspected.takeIf { gatewayAudioIdentity?.verifiedOutput == true }
         timingAudio = inspected ?: audioScope ?: selectedAudio?.timingKey() ?: "session:unknown"

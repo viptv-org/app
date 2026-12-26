@@ -61,6 +61,8 @@ internal data class EmbeddedReopenIntent(
     val audio: String,
     val subtitle: String,
     val manual: ConfirmedSubtitleDelay,
+    val inspectedAudio: GatewayAudioIdentity,
+    val inspectedSubtitle: GatewayEmbeddedSubtitleIdentity,
 )
 
 internal class ProviderReopenIntent(

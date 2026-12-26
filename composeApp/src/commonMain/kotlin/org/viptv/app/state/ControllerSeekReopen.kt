@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.*
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.RemotePlaybackLease
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.engine.wire.SourceCandidate
@@ -12,12 +13,18 @@ private val capacityCodes = setOf("gateway_capacity", "playback_capacity", "view
 
 internal val Exception.capacityFull: Boolean get() = this is RemoteFailure && code in capacityCodes
 
+internal class ManagedSeekReopen(var origin: RemotePlaybackLease?)
+
 internal fun ApplicationController.seekByReopening(source: SourceCandidate, profile: String): (Long) -> Unit {
     var restore: PlaybackTrackRestore? = null
+    var origin: RemotePlaybackLease? = null
     return seek@{ target ->
         val state = mutable.value
         if (state.playingSource?.id != source.id || state.selectedProfile != profile) return@seek
-        state.playback?.let { restore = it.subtitleChoicesForSeek() }
+        state.playback?.let { input ->
+            restore = input.subtitleChoicesForSeek()
+            origin = remotePlayback?.takeIf { it.input.id == input.id }
+        }
         cancelSeekReopen()
         seekReopenSettle = scope.launch {
             delay(seekReopenSettleMillis)
@@ -27,9 +34,10 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             val length = (lastProgress?.durationMillis ?: current.playback?.durationMillis)?.takeIf { it > 0 }
             val position = length?.let { target.coerceIn(0, (it - reopenBeforeEndMillis).coerceAtLeast(0)) } ?: target
             val choices = current.playback?.let { it.subtitleChoicesForSeek() } ?: restore.takeIf { current.playback == null }
+            val activeOrigin = if (current.playback == null) origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
             saveProgress(false)
             openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = current.paused,
-                retryFullCapacity = true, trackRestore = choices)
+                retryFullCapacity = true, trackRestore = choices, seekOrigin = activeOrigin)
             seekReopenOpen = job
         }
     }
