@@ -90,7 +90,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
                     Icon(Lucide.LayoutGrid, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Full guide", fontSize = type.action)
                 }
             }
-            MutationFailure(favoriteTarget, control = star.takeIf { television })
+            MutationFailure(favoriteTarget, scale = if (television) 1.25f else 1f, control = star.takeIf { television })
         }
     }
     }
