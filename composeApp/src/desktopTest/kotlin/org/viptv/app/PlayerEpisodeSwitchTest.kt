@@ -9,8 +9,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
-import org.viptv.app.player.PlaybackInput
-import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -152,10 +151,13 @@ class PlayerEpisodeSwitchTest {
             respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }, browserMode = false)
         val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+        val dub = PlaybackTrack(2, "Japanese", true, "ja")
+        val subtitle = PlaybackTrack(5, "Full Subtitles", true, "en")
         try {
             fixture.clock.act {
                 controller.connection = remote
                 controller.remotePlayback = RemotePlaybackLease(old, 20, remote)
+                old.reportTimingTracks(PlaybackTracks(listOf(dub), listOf(subtitle)))
                 controller.observePlaybackFor(old, PlayerFact.Progress(36_500, 120_000))
                 controller.choosePlayerEpisode(second)
             }
@@ -171,6 +173,8 @@ class PlayerEpisodeSwitchTest {
             }
             assertSame(old, controller.state.value.playback)
             assertEquals(36_500L, old.positionMillis)
+            assertEquals(listOf(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, 2), PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, 5)),
+                old.restoredTrackCommands(PlaybackTracks(listOf(dub.copy(selected = false)), listOf(subtitle.copy(selected = false)))))
             assertNull(controller.state.value.presentation)
         } finally { fixture.close(controller); remote.close() }
     }
