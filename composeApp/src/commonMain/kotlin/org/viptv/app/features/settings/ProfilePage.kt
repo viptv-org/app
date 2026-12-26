@@ -25,21 +25,27 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerToggleable
+import org.viptv.app.components.rememberFormSave
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.AvatarPick
 import org.viptv.app.features.entry.AvatarPicker
 import org.viptv.app.features.entry.AvatarPickerLayout
 import org.viptv.app.features.entry.ProfileAvatar
+import org.viptv.app.features.entry.profileWriteRunning
 import org.viptv.app.features.entry.requiresLocalPin
+import org.viptv.app.state.MutationTarget
 import org.viptv.app.state.PROFILE_DELETE
 import org.viptv.app.state.PROFILE_LIMITS
 import org.viptv.app.state.PROFILE_PIN
 import org.viptv.app.state.PROFILE_RENAME
+import org.viptv.app.state.profileAvatarTarget
 import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.theme.Palette
 
@@ -118,6 +124,7 @@ internal class ProfileDialogs {
     var maturity by mutableStateOf(false)
     var delete by mutableStateOf(false)
     var householdPinTitle by mutableStateOf<String?>(null)
+    var householdPinTarget by mutableStateOf<MutationTarget?>(null)
     var householdPinFor by mutableStateOf<((String) -> Unit)?>(null)
 
     fun close() {
@@ -125,10 +132,16 @@ internal class ProfileDialogs {
         clearHouseholdPin()
     }
 
-    fun clearHouseholdPin() { householdPinTitle = null; householdPinFor = null }
+    fun clearHouseholdPin() { householdPinTitle = null; householdPinTarget = null; householdPinFor = null }
 
-    fun requireHouseholdPin(title: String, action: (String) -> Unit) {
-        householdPinTitle = title; householdPinFor = action
+    fun requireHouseholdPin(title: String, target: MutationTarget? = null, action: (String) -> Unit) {
+        householdPinTitle = title; householdPinTarget = target; householdPinFor = action
+    }
+
+    fun chooseAvatar(pick: AvatarPick, pin: String, values: ProfilePageValues, actions: ProfilePageActions) {
+        avatar = false
+        if (values.householdGated) requireHouseholdPin("Change this profile’s avatar", profileAvatarTarget(values.profile.id)) { actions.avatar(pick, pin, it) }
+        else actions.avatar(pick, pin, "")
     }
 
     fun householdPinIf(needed: Boolean, title: String, action: (String) -> Unit) {
@@ -166,6 +179,8 @@ internal fun rememberProfileDialogs(profileId: String, saved: Long): ProfileDial
 internal fun ProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, error: String?, saved: Long,
     retry: (() -> Unit)?, actions: ProfilePageActions, layout: SettingsLayout) {
     val dialogs = rememberProfileDialogs(values?.profile?.id.orEmpty(), saved)
+    val avatarTarget = profileAvatarTarget(values?.profile?.id.orEmpty())
+    val blocked = busy || profileWriteRunning()
     if (values == null) {
         Text("Choose a profile to edit it.", Modifier.padding(32.dp), color = Palette.secondary)
         return
@@ -175,22 +190,25 @@ internal fun ProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, erro
         if (layout != SettingsLayout.Phone) SettingsPaneTitle("Profile")
         Surface(shape = RoundedCornerShape(14.dp), color = Palette.surface) {
             Column {
-                ProfileRow("Name", value = values.profile.name, enabled = !busy) { dialogs.name = true }
+                ProfileRow("Name", value = values.profile.name, enabled = !blocked) { dialogs.name = true }
                 SettingsDividerLine()
-                ProfileRow("Avatar", leading = { ProfileAvatar(values.profile, 32.dp, 10.dp) }, enabled = !busy) { dialogs.avatar = true }
+                Column(Modifier.revealedOnFailure(avatarTarget)) {
+                    ProfileRow("Avatar", leading = { ProfileAvatar(values.profile, 32.dp, 10.dp) }, enabled = !blocked) { dialogs.avatar = true }
+                    MutationFailure(avatarTarget, Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp))
+                }
                 if (!values.local) {
                     SettingsDividerLine()
                     ProfileRow("Kids profile",
                         note = if (values.limitsKnown) "Limits titles, search and Live for this profile."
                         else limitsUnknownNote(values),
-                        checked = values.kids, enabled = !busy) {
+                        checked = values.kids, enabled = !blocked) {
                         if (values.limitsKnown) dialogs.toggleKids(values, actions) else actions.parentalControls()
                     }
                     SettingsDividerLine()
                     ProfileRow("Maturity limit",
                         note = if (values.limitsKnown) "Titles above this rating are hidden for this profile"
                         else limitsUnknownNote(values),
-                        value = maturityLimitValue(values), enabled = !busy) {
+                        value = maturityLimitValue(values), enabled = !blocked) {
                         if (values.limitsKnown) dialogs.maturity = true else actions.parentalControls()
                     }
                     if (values.kids) {
@@ -206,7 +224,7 @@ internal fun ProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, erro
                 SettingsDividerLine()
                 if (values.local) {
                     ProfileRow("Profile lock", note = "Ask for a PIN before this profile opens",
-                        checked = values.profile.locked, enabled = !busy) { dialogs.lock = true }
+                        checked = values.profile.locked, enabled = !blocked) { dialogs.lock = true }
                 } else {
                     ProfileRow("Profile lock", note = "Ask for a PIN before this profile opens", enabled = !busy) {
                         actions.parentalControls()
@@ -223,7 +241,7 @@ internal fun ProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, erro
         if (values.canDelete) {
             Spacer(Modifier.height(8.dp))
             Surface(shape = RoundedCornerShape(14.dp), color = Palette.surface) {
-                ProfileRow("Delete profile", danger = true, enabled = !busy) { dialogs.delete = true }
+                ProfileRow("Delete profile", danger = true, enabled = !blocked) { dialogs.delete = true }
             }
         }
     }
@@ -245,15 +263,7 @@ internal fun ProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePageV
         },
         pending = mutations.isPending(profileMutationTarget(PROFILE_RENAME)))
     if (dialogs.avatar) AvatarPicker(values.profile, busy, avatarLayout, { if (!busy) dialogs.avatar = false },
-        choose = { pick, pin ->
-            if (values.householdGated) {
-                dialogs.avatar = false
-                dialogs.requireHouseholdPin("Change this profile’s avatar") { actions.avatar(pick, pin, it) }
-            } else {
-                dialogs.avatar = false
-                actions.avatar(pick, pin, "")
-            }
-        })
+        choose = { pick, pin -> dialogs.chooseAvatar(pick, pin, values, actions) })
     if (dialogs.lock) ProfileLockDialog(values.profile.locked, values.pinRequired, busy, error,
         dismiss = { if (!busy) dialogs.lock = false }, save = { old, next -> actions.lock(old, next) },
         pending = mutations.isPending(profileMutationTarget(PROFILE_PIN)))
@@ -271,8 +281,21 @@ internal fun ProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePageV
             } else actions.delete(pin, "")
         },
         pending = mutations.isPending(profileMutationTarget(PROFILE_DELETE)))
-    dialogs.householdPinTitle?.let { title -> HouseholdPinDialog(title, busy, error,
-        { if (!busy) dialogs.clearHouseholdPin() }, submit = { pin -> dialogs.householdPinFor?.invoke(pin) }) }
+    dialogs.householdPinTitle?.let { title ->
+        val save = rememberHouseholdPinSave(dialogs, busy, error)
+        HouseholdPinDialog(title, save.pending, save.failure, { if (!save.pending) dialogs.clearHouseholdPin() }, submit = save.submit)
+    }
+}
+
+internal class HouseholdPinSave(val pending: Boolean, val failure: String?, val submit: (String) -> Unit)
+
+@Composable
+internal fun rememberHouseholdPinSave(dialogs: ProfileDialogs, busy: Boolean, error: String?): HouseholdPinSave {
+    val form = dialogs.householdPinTarget?.let { rememberFormSave(it) }
+    return HouseholdPinSave(busy || form?.pending == true, form?.failure ?: error) { pin ->
+        form?.sent?.invoke()
+        dialogs.householdPinFor?.invoke(pin)
+    }
 }
 
 @Composable

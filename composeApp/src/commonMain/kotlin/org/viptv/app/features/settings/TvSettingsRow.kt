@@ -90,12 +90,13 @@ internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float
 /** A row that saves to the server: it keeps the remote while the write runs, and why it failed stands under it. */
 @Composable
 internal fun TvSettingsWriteRow(target: MutationTarget, label: String, subtitle: String? = null, scale: Float, value: String? = null,
-    checked: Boolean? = null, requester: FocusRequester? = null, left: FocusRequester? = null, activate: () -> Unit) {
+    checked: Boolean? = null, requester: FocusRequester? = null, left: FocusRequester? = null, leading: ImageVector? = null,
+    activate: () -> Unit) {
     val mutations = LocalPendingMutation.current
     val fallback = remember { FocusRequester() }
     val row = requester ?: fallback
     Column(Modifier.revealedOnFailure(target), verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-        TvSettingsRow(label, subtitle, scale, value, checked, row, left, pending = mutations.isPending(target), activate = activate)
+        TvSettingsRow(label, subtitle, scale, value, checked, row, left, leading, pending = mutations.isPending(target), activate = activate)
         MutationFailure(target, Modifier.padding(horizontal = 28.dp * scale), scale = scale * 1.7f, retry = false)
         TvRetryAction(target, scale, Modifier.fillMaxWidth(), left = left) { row.requestFocus(); mutations.retry(target) }
     }

@@ -1,6 +1,5 @@
 package org.viptv.app.state
 
-import kotlinx.coroutines.CancellationException
 import org.viptv.app.connection.*
 
 fun ApplicationController.refreshProfilePage() = runOnce("Profile") {
@@ -31,18 +30,13 @@ fun ApplicationController.saveProfileName(name: String, pin: String, householdPi
 
 fun ApplicationController.setSelectedProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = "") {
     val id = mutable.value.selectedProfile ?: return
-    val revert = showAvatarAt(id, style, choice)
-    pageWrite(profileMutationTarget(PROFILE_AVATAR)) {
-        try {
-            val remote = connection
-            unlockHousehold(remote, householdPin)
-            if (local != null) requireNotNull(local).setProfileAvatar(id, style, choice, pin)
-            else requireNotNull(remote).setProfileAvatar(id, style, choice)
-            finishProfilePageSave()
-        } catch (error: Exception) {
-            if (error !is CancellationException) updateState(revert)
-            throw error
-        }
+    val change = avatarChange(id, style, choice)
+    profileMutation(avatarAction(id), change.show, change.undo) {
+        val remote = connection
+        unlockHousehold(remote, householdPin)
+        if (local != null) requireNotNull(local).setProfileAvatar(id, style, choice, pin)
+        else requireNotNull(remote).setProfileAvatar(id, style, choice)
+        finishProfilePageSave()
     }
 }
 
