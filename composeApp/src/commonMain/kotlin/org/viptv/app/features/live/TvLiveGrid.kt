@@ -45,7 +45,7 @@ import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.X
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.LocalMenuMetrics
-import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.MenuFailure
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.PopoverMenu
 import org.viptv.app.components.PopoverMenuDivider
@@ -293,8 +293,7 @@ private fun TvLiveChannelMenu(
                 PopoverMenuItem(if (pending) "Saving…" else favouriteActionLabel(channel.favorite), Lucide.Star,
                     onClick = { onDismiss(); if (!pending) toggle() })
             }
-            val metrics = LocalMenuMetrics.current
-            MutationFailure(target, Modifier.padding(horizontal = metrics.outerPadding + metrics.rowPaddingH), scale = metrics.scale * 1.7f, control = star)
+            MenuFailure(target, star, Modifier.padding(horizontal = LocalMenuMetrics.current.outerPadding))
         }
         onSources?.let { pick ->
             PopoverMenuItem("Sources (${channel.sourceCount})", Lucide.Layers, onClick = { onDismiss(); pick() })

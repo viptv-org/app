@@ -41,7 +41,7 @@ import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.X
 import org.viptv.app.components.ListRemoval
-import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.MenuFailure
 import org.viptv.app.components.hoverFill
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.onFocusLook
@@ -136,9 +136,7 @@ private fun WriteItem(target: MutationTarget, label: String, icon: ImageVector, 
     val pending = LocalPendingMutation.current.isPending(target)
     val row = remember { FocusRequester() }
     MenuItem(if (pending) "Saving…" else label, icon, dismiss, action, danger = danger && !pending, scale = scale, requester = row, pending = pending, metrics = metrics)
-    val inset = if (metrics.television) metrics.rowPaddingH else 10.dp * scale
-    MutationFailure(target, Modifier.padding(start = inset, end = inset, top = 2.dp * scale, bottom = 6.dp * scale),
-        scale = if (metrics.television) scale * 1.7f else scale, control = row)
+    MenuFailure(target, row, metrics = metrics)
 }
 
 @Composable
