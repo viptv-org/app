@@ -86,7 +86,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
         state.sourceTitle?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
-    val localFailure = state.playbackFailure != null && state.playbackFailure !in TryAgainFirst &&
+    val localFailure = state.playbackFailure?.usesDedicatedRetry == false &&
         controller.desktopLocalPlayback(state.playingSource)
     val retrySource = if (localFailure) state.playingSource else fallback ?: state.playingSource?.takeIf { isLive }
     val retry = retrySource?.let { { controller.retrySource(it) } }

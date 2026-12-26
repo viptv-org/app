@@ -133,7 +133,7 @@ internal fun ApplicationController.nativeTorrentFallbackDue(input: PlaybackInput
 
 internal fun ApplicationController.directLiveStartup(source: SourceCandidate, input: PlaybackInput?): Boolean {
     if (livePlaybackChannel == null || input?.live == false || firstFrameSeen || source.id in liveGatewayFallback) return false
-    val lease = remotePlayback ?: return connection?.playbackRoutes?.get(source.id)?.let { it != PlaybackRoute.Gateway } == true
+    val lease = remotePlayback ?: return connection?.playbackRoute(source.id)?.let { it != PlaybackRoute.Gateway } == true
     return !lease.gateway && !lease.input.localTorrent
 }
 

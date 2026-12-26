@@ -106,7 +106,7 @@ private suspend fun ApplicationController.freshLiveCandidate(source: SourceCandi
     val channel = livePlaybackChannel ?: return null
     val remote = connection ?: return null
     val fresh = liveSourcesOf(remote, null, profile, channel)
-    if (desktopLocalPlayback(source)) return fresh.firstOrNull { it.sourceListKey() == source.sourceListKey() }
+    if (desktopLocalPlayback(source)) return fresh.matchingSourceKey(source)
     return fresh.firstOrNull { it.id == source.id }
         ?: fresh.firstOrNull { it.provider_id == source.provider_id }
         ?: fresh.firstOrNull()

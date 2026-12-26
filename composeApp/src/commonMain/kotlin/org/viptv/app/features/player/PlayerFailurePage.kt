@@ -47,7 +47,7 @@ internal const val ChooseAnotherSource = "Choose another source"
 internal class PlayerFailureAction(val label: String, val icon: ImageVector?, val activate: () -> Unit)
 
 internal fun failureHeadline(live: Boolean = false, failure: PlaybackFailure? = null, localFailure: Boolean = false): String = when {
-    localFailure && failure !in TryAgainFirst -> DESKTOP_PLAYBACK_UNAVAILABLE
+    localFailure && failure?.usesDedicatedRetry != true -> DESKTOP_PLAYBACK_UNAVAILABLE
     live -> "Can’t play this channel"
     failure == PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
     failure == PlaybackFailure.DeviceStalled -> FALLBACK_REASON_DEVICE_STALLED
@@ -80,12 +80,14 @@ internal fun failureDescription(failure: PlaybackFailure?, source: String?, posi
 
 internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, retry: (() -> Unit)?, fallbackLabel: String?,
     localFailure: Boolean = false): PlayerFailureAction? = when {
-    failure in TryAgainFirst -> tryAgain?.let(::tryAgainAction)
+    failure?.usesDedicatedRetry == true -> tryAgain?.let(::tryAgainAction)
     localFailure -> retry?.let(::tryAgainAction)
     else -> retry?.let { retryAction(fallbackLabel, it) }
 }
 
-internal val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed)
+private val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed)
+
+internal val PlaybackFailure.usesDedicatedRetry: Boolean get() = this in TryAgainFirst
 
 internal fun retryAction(fallbackLabel: String?, activate: () -> Unit) =
     PlayerFailureAction(fallbackLabel?.let { "Try $it" } ?: "Retry", Lucide.RefreshCw, activate)

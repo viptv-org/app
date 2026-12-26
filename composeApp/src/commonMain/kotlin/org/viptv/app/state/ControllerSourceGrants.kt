@@ -25,6 +25,11 @@ internal fun SourceCandidate.sourceListKey(): String {
         .joinToString("\u001f", transform = ::part)
 }
 
+internal fun List<SourceCandidate>.matchingSourceKey(stale: SourceCandidate): SourceCandidate? {
+    val key = stale.sourceListKey()
+    return firstOrNull { it.sourceListKey() == key }
+}
+
 internal fun RankedSources.equivalentOf(stale: SourceCandidate): SourceCandidate? =
     rows.matchingSource(stale) ?: stale.binge_group?.let { group -> rows.firstOrNull { it.provider_id == stale.provider_id && it.binge_group == group } }
 
@@ -38,6 +43,6 @@ internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandi
     val ranked = remote.rankSources(profile, outcome.candidates, context)
     if (mutable.value.viewerMovedOn(profile, card)) return null
     updateState { it.replacingSourceIds(ranked.rows).withSourceList(card, ranked.rows, ranked.groups, producersLabelled(outcome.producers)) }
-    return if (desktopLocalPlayback(stale)) ranked.rows.firstOrNull { it.sourceListKey() == stale.sourceListKey() }
+    return if (desktopLocalPlayback(stale)) ranked.rows.matchingSourceKey(stale)
     else ranked.equivalentOf(stale)
 }

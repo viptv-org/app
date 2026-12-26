@@ -218,7 +218,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
 fun ApplicationController.retrySource(source: SourceCandidate) {
     val state = mutable.value
     if (state.playbackFailure != null && state.playingSource?.id == source.id && desktopLocalPlayback(source)) {
-        val current = state.sources.firstOrNull { it.sourceListKey() == source.sourceListKey() } ?: source
+        val current = state.sources.matchingSourceKey(source) ?: source
         val input = state.playback
         val download = input?.downloadId()
         if (download == null && rejectOfflinePlayerAction()) return
@@ -241,8 +241,8 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
 }
 
 internal fun ApplicationController.desktopLocalPlayback(source: SourceCandidate?): Boolean =
-    source?.id?.let { connection?.playbackRoutes?.get(it) }?.let { it == PlaybackRoute.DesktopLocal }
-        ?: (remotePlayback == null && connection?.browserSession != true && defaultClientPlatform().isNativeDesktop)
+    source?.id?.let { connection?.playbackRoute(it) }?.let { it == PlaybackRoute.DesktopLocal }
+        ?: (remotePlayback == null && connection?.browserSession != true && playbackPlatform.isNativeDesktop)
 
 fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.paused)
 
