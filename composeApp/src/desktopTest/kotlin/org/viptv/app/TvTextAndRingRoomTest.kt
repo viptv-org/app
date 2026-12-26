@@ -23,6 +23,8 @@ import org.viptv.app.TvPageScene.Companion.isText
 import org.viptv.app.TvPageScene.Companion.label
 import org.viptv.app.TvPageScene.Companion.lines
 import org.viptv.app.TvPageScene.Companion.missingHeight
+import org.viptv.app.components.READS_IN_FULL
+import org.viptv.app.components.TruncationReasonKey
 import org.viptv.app.features.entry.loadAvatarCatalog
 import org.viptv.app.guardrails.TestTimeout
 
@@ -149,10 +151,16 @@ internal class TvTextAndRingRoomTest {
             }
         }
 
+        // A scrolling line clips what it draws, and the boxes of the labels in it don't show that.
+        private fun drawnLines(text: SemanticsNode): Rect? {
+            val scrolling = generateSequence(text.parent) { it.parent }.firstOrNull { it.config.getOrNull(TruncationReasonKey) == READS_IN_FULL }
+            return text.lines()?.let { lines -> scrolling?.let { lines.intersect(it.box()) } ?: lines }?.takeIf { it.width > 0f && it.height > 0f }
+        }
+
         fun textProblems(scene: TvPageScene): List<String> = cutTexts(scene) + scene.controls().flatMap { control ->
             val box = control.box()
             texts(control).mapNotNull { text ->
-                val lines = text.lines()?.takeUnless { isCaption(it, box) } ?: return@mapNotNull null
+                val lines = drawnLines(text)?.takeUnless { isCaption(it, box) } ?: return@mapNotNull null
                 val room = listOf(lines.left - box.left, lines.top - box.top, box.right - lines.right, box.bottom - lines.bottom).map { it.roundToInt() }
                 if (room.min() >= TEXT_ROOM) null else "'${text.label()}' in '${control.label()}' leaves $room of ${box.width.toInt()}x${box.height.toInt()}"
             }

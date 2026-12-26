@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,12 +43,14 @@ internal data class SourceBadges(val cache: SourceBadge?, val marks: List<Source
 @Immutable
 internal data class SourceLabelLook(val fontSize: TextUnit, val badgeLine: TextUnit, val padH: Dp, val badgePadV: Dp, val badgeRadius: Dp, val titleGap: Dp,
     val tagGap: Dp, val tagHeight: Dp, val tagRadius: Dp, val outline: Dp, val iconSize: Dp = 0.dp, val iconGap: Dp = 0.dp) {
-    val badgeText: TextStyle get() = TextStyle(fontSize = fontSize, lineHeight = badgeLine, fontWeight = FontWeight.Bold)
-
     fun spaceAround(badge: SourceBadge, density: Density): Int = with(density) {
         (if (badge.fill != null) padH.roundToPx() * 2 else 0) + (if (badge.icon != null) iconSize.roundToPx() + iconGap.roundToPx() else 0)
     }
 }
+
+@Composable
+internal fun SourceLabelLook.badgeStyle(): TextStyle =
+    LocalTextStyle.current.merge(TextStyle(fontSize = fontSize, lineHeight = badgeLine, fontWeight = FontWeight.Bold))
 
 @Composable
 internal fun cacheBadge(cache: CacheChip, ink: TvRowInk): SourceBadge {
@@ -66,7 +69,7 @@ internal fun SourceBadgeLabel(badge: SourceBadge, look: SourceLabelLook, onTagLi
         .then(if (badge.fill != null) Modifier.padding(horizontal = look.padH, vertical = if (onTagLine) 0.dp else look.badgePadV) else Modifier),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(look.iconGap)) {
         badge.icon?.let { Icon(it, null, Modifier.size(look.iconSize), tint = badge.color) }
-        Text(badge.text, color = badge.color, style = look.badgeText.copy(lineHeight = if (onTagLine) look.fontSize * ChipLine else look.badgeLine),
+        Text(badge.text, color = badge.color, style = look.badgeStyle().let { if (onTagLine) it.copy(lineHeight = look.fontSize * ChipLine) else it },
             maxLines = 1, softWrap = false)
     }
 }

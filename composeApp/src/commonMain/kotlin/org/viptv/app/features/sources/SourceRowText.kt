@@ -25,14 +25,14 @@ internal fun SourceRowText(source: SourceCandidate, badges: SourceBadges, color:
     reading: Boolean, modifier: Modifier = Modifier, details: @Composable () -> Unit) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val plain = LocalTextStyle.current
-    val title = plain.merge(name)
+    val title = LocalTextStyle.current.merge(name)
+    val label = look.badgeStyle()
     val provider = source.providerLabel()
     BoxWithConstraints(modifier) {
         val beside = with(density) {
             fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
             badgesBesideName(width(provider, title), constraints.maxWidth, look.titleGap.roundToPx(), badges.besideName) { badge ->
-                width(badge.text, plain.merge(look.badgeText)) + look.spaceAround(badge, density)
+                width(badge.text, label) + look.spaceAround(badge, density)
             }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {

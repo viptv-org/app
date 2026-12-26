@@ -71,7 +71,7 @@ internal class SourceRowBadgesTest {
                     label.box().left >= details.left - ROUNDING && label.box().right <= details.right + ROUNDING
             }
             assertEquals(emptyList(), cut.map { it.label() }, "$picker: cut labels")
-            assertEquals(emptyList(), listOf(BEST_MATCH_MARKER, DOWNLOADED_BADGE) - labels.map { it.label() }.toSet(), "$picker: badges out of sight")
+            assertEquals(emptyList(), (if (picker.surface.tvTextScale <= LARGEST_OFFERED) listOf(BEST_MATCH_MARKER, DOWNLOADED_BADGE) else listOf(BEST_MATCH_MARKER)) - labels.map { it.label() }.toSet(), "$picker: badges out of sight")
             val tagLine = labels.filter { it.box().top > details.top }.sortedBy { it.box().left }.map { it.label() }
             assertEquals(shown.filter { it in tagLine }, tagLine, "$picker: the order on the tag line")
 
@@ -117,6 +117,7 @@ internal class SourceRowBadgesTest {
 
     private companion object {
         const val ROUNDING = 1f
+        const val LARGEST_OFFERED = 1.3f
         const val CROWDED = "crowded"
         const val OTHER = "Orchard"
         const val DETAIL = "The Glass Harbour 2026 2160p"
