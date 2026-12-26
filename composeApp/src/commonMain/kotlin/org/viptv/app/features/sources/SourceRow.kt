@@ -58,6 +58,7 @@ import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.features.downloads.DownloadControlState
 import org.viptv.app.features.downloads.DownloadGlyph
+import org.viptv.app.features.downloads.incompleteLine
 import org.viptv.app.format.sizeLabel
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.SourceCandidate
@@ -83,7 +84,9 @@ internal const val DOWNLOADED_BADGE = "Downloaded"
 
 @Immutable
 internal sealed interface SourceRowDownload {
-    data class Saved(val bytes: Long?) : SourceRowDownload
+    data class Saved(val bytes: Long?, val endsAtMillis: Long? = null) : SourceRowDownload {
+        val line: String get() = endsAtMillis?.let(::incompleteLine) ?: savedLine(bytes)
+    }
     data class Saving(val fraction: Float?, val percent: Int) : SourceRowDownload
     data class Blocked(val reason: String) : SourceRowDownload
 }
@@ -134,8 +137,8 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
             SourceRowText(source, badges, foreground, TextStyle(color = foreground, fontSize = RowNameFont, lineHeight = RowNameLine, fontWeight = FontWeight.SemiBold),
                 look, spacing = 3.dp, reading = reading, modifier = Modifier.weight(1f)) {
                 when (download) {
-                    is SourceRowDownload.Saved -> Text(savedLine(download.bytes), color = status,
-                        fontSize = RowDetailFont, lineHeight = RowDetailLine, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    is SourceRowDownload.Saved -> Text(download.line, color = if (download.endsAtMillis == null || inverted) status else Palette.danger,
+                        fontSize = RowDetailFont, lineHeight = RowDetailLine, fontWeight = FontWeight.SemiBold)
                     is SourceRowDownload.Blocked -> Text(download.reason, color = if (inverted) Palette.background else Palette.secondary,
                         fontSize = RowDetailFont, lineHeight = RowDetailLine, fontWeight = FontWeight.SemiBold)
                     else -> Unit

@@ -205,9 +205,14 @@ internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
     val card = state.sourceTitle ?: return
     val profile = state.selectedProfile ?: return
     downloadBlockReason(source)?.let { reason -> updateState { it.copy(notice = AppNotice(reason)) }; return }
-    if (source.id in state.downloadedSources) return
+    val saved = state.downloadedSources[source.id]
+    if (saved != null && engine.record(saved)?.incomplete != true) return
     val existing = engine.recordOf(profile, card)
-    if (existing != null) engine.replaceSource(existing.id, source) else downloadTitle(card, source)
+    when {
+        saved != null -> engine.downloadAgain(saved)
+        existing != null -> engine.replaceSource(existing.id, source)
+        else -> downloadTitle(card, source)
+    }
     backSources()
 }
 
@@ -356,7 +361,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val state = mutable.value
     val card = state.sourceTitle ?: return false
     val profile = state.selectedProfile ?: return false
-    val position = requestedMillis ?: input?.let { placeToReopen()?.takeIf { place -> place > 0 } ?: it.positionMillis }
+    val position = requestedMillis ?: input?.let { placeToReopen() ?: it.positionMillis }
     if (input != null && !completionSeen) saveProgress(false)
     val cause = origin.downloadFailure
     val looking = BestMatchFallback(cause.reason, null, FALLBACK_STEP_STREAM).takeIf { origin == PlaybackFailureOrigin.DownloadIncomplete }

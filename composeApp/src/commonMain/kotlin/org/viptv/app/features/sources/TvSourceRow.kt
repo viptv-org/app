@@ -106,7 +106,7 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
                 }
                 SourceRowText(source, badges, ink.text, TextStyle(color = ink.text, fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
                     fontWeight = FontWeight.SemiBold), look, spacing = 6.dp * scale, reading = focused, modifier = Modifier.weight(1f)) {
-                    if (download is SourceRowDownload.Saved) Text(savedLine(download.bytes), color = status,
+                    if (download is SourceRowDownload.Saved) Text(download.line, color = if (download.endsAtMillis == null) status else ink.danger,
                         fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     SourceTextWindow(source.addonText(), active = focused,
                         style = LocalTextStyle.current.merge(TextStyle(fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp,
