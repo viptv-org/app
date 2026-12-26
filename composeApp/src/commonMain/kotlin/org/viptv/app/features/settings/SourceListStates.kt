@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
 import org.viptv.app.theme.Palette
@@ -25,16 +26,19 @@ internal fun sourceListState(known: Int?, busy: Boolean, error: String?): Source
     else -> SourceListState.Shown
 }
 
-internal class SourceListCopy(val loading: String, val notLoaded: String, val none: String)
+internal class SourceListCopy(val loading: String, val notLoaded: String, val none: String, val cardHeight: Dp)
 
-internal val xtreamListCopy = SourceListCopy("Loading connections…", "Connections are not loaded.", "No Xtream connections yet. Add one to browse its catalogues.")
-internal val playlistListCopy = SourceListCopy("Loading sources…", "Sources are not loaded.", "No playlists or sources available on this connection.")
+internal val xtreamListCopy = SourceListCopy("Loading connections…", "Connections are not loaded.",
+    "No Xtream connections yet. Add one to browse its catalogues.", 181.dp)
+internal val playlistListCopy = SourceListCopy("Loading sources…", "Sources are not loaded.",
+    "No playlists or sources available on this connection.", 157.dp)
 
 @Composable
 internal fun SourceListStatus(state: SourceListState, copy: SourceListCopy, error: String?, busy: Boolean, retry: () -> Unit) {
     when (state) {
         SourceListState.Shown -> Unit
-        SourceListState.Loading -> ListRowSkeleton(rows = 2)
+        SourceListState.Loading -> ListRowSkeleton(rows = 2, artwork = 20.dp, artworkRatio = 1f, gap = 10.dp, artworkGap = 10.dp, artworkRadius = 5.dp,
+            card = SkeletonCard(16.dp, PaddingValues(16.dp), height = copy.cardHeight, alignment = Alignment.Top))
         SourceListState.None -> Text(copy.none, fontSize = 13.sp, lineHeight = 19.sp, color = Palette.secondary)
         SourceListState.Failed, SourceListState.NotLoaded -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -47,11 +51,10 @@ internal fun SourceListStatus(state: SourceListState, copy: SourceListCopy, erro
 
 @Composable
 internal fun TvSourceListStatus(state: SourceListState, copy: SourceListCopy, error: String?, busy: Boolean, retry: () -> Unit,
-    scale: Float, artwork: Dp, rowHeight: Dp, requester: FocusRequester, left: FocusRequester?, retryFocused: (Boolean) -> Unit) {
+    scale: Float, requester: FocusRequester, left: FocusRequester?, retryFocused: (Boolean) -> Unit, placeholders: @Composable () -> Unit) {
     when (state) {
         SourceListState.Shown -> Unit
-        SourceListState.Loading -> ListRowSkeleton(Modifier.padding(horizontal = 24.dp * scale, vertical = (rowHeight - 64.dp) * scale / 2), rows = 2,
-            artwork = artwork * scale, artworkRatio = 1f, gap = (rowHeight - 48.dp) * scale, scale = scale)
+        SourceListState.Loading -> placeholders()
         SourceListState.None -> Text(copy.none, color = Palette.secondary, fontSize = (22 * scale).sp)
         SourceListState.Failed, SourceListState.NotLoaded -> Column(verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             Text(if (busy) copy.loading else error ?: copy.notLoaded,

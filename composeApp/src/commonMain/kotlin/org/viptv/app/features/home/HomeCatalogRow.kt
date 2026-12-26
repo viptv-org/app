@@ -52,8 +52,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     val portrait = row.id != "continue"
     val select = if (row.id == CONTINUE_ROW) play else null
     val showFocusOutline = television || !compact && !browser
-    val width = if (portrait) { if (compact) 112 else if (television) (240 * scale).toInt() else if (tablet) 164 else 176 }
-        else { if (compact) 240 else if (television) (384 * scale).toInt() else if (tablet) 300 else if (browser) 212 else 280 }
+    val width = if (television) ((if (portrait) 240 else 384) * scale).toInt() else homeCardWidth(portrait, compact, tablet, browser)
     val cards = row.cards.distinctBy(::cardLookupKey)
         .distinctBy { it.title.trim().lowercase() to it.metadata?.year }
     val endCard = seeAllFor(row)
@@ -92,7 +91,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
             RowState.EMPTY, RowState.FAILED -> Unit
             RowState.READY -> LazyRow(Modifier.onFocusChanged { rowFocused = it.hasFocus }.focusGroup(), state = list,
                 contentPadding = PaddingValues(horizontal = gutter),
-                horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else if (tablet) 14.dp else 12.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else homeCardGap(tablet))) {
                 itemsIndexed(cards, key = { _, card -> cardLookupKey(card) }) { index, card ->
                     // Every platform scrolls a focused card into view: on web the browser focus can land outside the shelf viewport.
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -126,7 +125,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                         })
                 }
             }
-            RowState.PENDING -> LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else if (tablet) 14.dp else 12.dp)) {
+            RowState.PENDING -> LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else homeCardGap(tablet))) {
                 items(4) { Box(Modifier.width(width.dp).aspectRatio(if (portrait) 2f / 3 else 16f / 9)
                     .clip(RoundedCornerShape(9.dp)).background(Palette.surface)) }
             }

@@ -48,6 +48,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     cancelSourcesPreview: (() -> Unit)? = null,
     manageAddons: () -> Unit = {},
     failures: List<AddonFailure> = emptyList(),
+    loaded: Boolean = true,
     browserPage: @Composable (@Composable () -> Unit) -> Unit = { page -> page() }) {
     DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview,
         episodesLoading = busy && detail?.episodes.isNullOrEmpty())
@@ -61,7 +62,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         DetailUnavailable(error, back, retry)
         return
     }
-    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, retry = retry, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
+    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, retry = retry, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview, loaded = loaded); return }
     if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, retry = retry, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview, page = browserPage); return }
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
@@ -96,7 +97,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         val landing = if (!episodesShown || focus?.related == true) null
             else (if (playTap || focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected)
         val resumeIndex = landing?.let { episode ->
-            (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 +
+            (if (error != null) 1 else 0) + 1 +
                 (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) +
                 (if (desktop) 0 else 1) + 1 + episode }
         LandOnResume(seasonChoice, listState, resumeIndex, selected, clearance = if (phone) 56.dp else 0.dp)
@@ -113,7 +114,6 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
             contentPadding = PaddingValues(top = if (phone) 0.dp else 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp),
             topEdgeFade = false) {
-            if (busy && !phone) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent) }
             detail?.let { value ->
                 item(key = "hero") {
                     val item = heroItem ?: value.item
@@ -176,9 +176,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                 }
             }
         }
-        if (busy && phone) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
-        }
+        if (busy) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Palette.accent)
         if (phone) PinnedHeaderSurface(scrolled, Modifier.align(Alignment.TopStart).fillMaxWidth()) {
             BackControl(back, Modifier.align(Alignment.CenterStart).offset(x = 16.dp), glass = true)
             org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Header, Modifier.align(Alignment.CenterEnd).offset(x = (-16).dp))

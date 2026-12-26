@@ -22,6 +22,7 @@ import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.favouriteStarPainter
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.pageRow
 import org.viptv.app.state.liveFavoriteTarget
 import androidx.compose.ui.graphics.RectangleShape
 
@@ -33,7 +34,7 @@ internal fun LiveChannelRow(channel: LiveChannel, now: Int?, watch: () -> Unit, 
     val target = liveFavoriteTarget(channel.id)
     val pending = mutations.isPending(target)
     Column {
-        Row(modifier.fillMaxWidth().pointerClickable(onClick = watch, shape = RectangleShape).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(modifier.pageRow().fillMaxWidth().pointerClickable(onClick = watch, shape = RectangleShape).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(Modifier.width(64.dp).height(48.dp), shape = RoundedCornerShape(10.dp), color = Palette.surface) {
                 Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

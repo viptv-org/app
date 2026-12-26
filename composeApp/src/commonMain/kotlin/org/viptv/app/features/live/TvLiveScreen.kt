@@ -106,11 +106,14 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                 } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(tabPage.topControls().focusGroup(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip)
+                    else if (draft != null && spread == LiveSpread.Loading) LiveSearchSkeleton(Modifier.width(460.dp))
                     LiveFilters(controls.groupChoices, controls.chosenGroup, controls.chooseGroup, favoritesOnly, controls.favourites, controls.reset,
                         sources, selectedSource, controls.chooseSource, organize = organize, bleed = false, entry = chip,
                         down = down, up = tab, left = searchField.takeIf { searchable })
                 }
                 statusNotice?.let { message -> TvLiveNotice(message, noticeRetry, busy, LiveTvControlScale) }
+                val awaited = !hasRows && (draft?.typing == true || spread.awaitsChannels(busy))
+                if (awaited && !grid.fullGuide) LivePreviewSkeleton()
                 if (panel && selected != null) {
                     val programme = (target.block as? LiveGridProgramme)?.program ?: selected.current(now)
                     val tune: () -> Unit = { if (selected.id == playing?.id) resume() else watch(selected) }
@@ -125,7 +128,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     when {
                         spread == LiveSpread.Failed -> LiveLoadFailed(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
                         spread == LiveSpread.NoChannels -> LiveNoChannels(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
-                        visible.isEmpty() && (draft?.typing == true || spread.awaitsChannels(busy)) -> LiveChannelSkeletons(false, 1f, false)
+                        awaited -> LiveGuideSkeleton()
                         visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(true, LiveTvControlScale, false, Modifier.fillMaxSize(), draft::clear)
                         visible.isEmpty() -> LiveFilteredEmpty(true, LiveTvControlScale, false, favoritesOnly, busy, sources[selectedSource], controls.reset)
                         else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, { grid.fullGuide = false; watchWanted++ }, favoriteChanged,
