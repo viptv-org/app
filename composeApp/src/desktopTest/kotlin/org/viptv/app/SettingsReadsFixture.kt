@@ -70,6 +70,14 @@ internal const val ACCOUNT = "/api/auth/me"
 internal const val PREFERENCES = "/api/profiles/1/preferences"
 internal const val VOD_MATCHES = "/api/iptv/matches"
 internal const val DEVICES = "/api/account/devices"
+internal const val LIVE_HEALTH = "/api/iptv/live/health-check"
+
+internal val organizerAnswers = mapOf(
+    "/api/iptv/live/settings" to """{"mode":"raw","active_lineup_id":null,"combine_sources":true,"auto_epg_heal":false}""",
+    "/api/iptv/live/categories" to """{"items":[{"source_id":"xtream:1","source_name":"Harbor TV","category_id":"c1","name":"News","custom_name":null,"channel_count":12,"is_adult":false,"hidden":false,"sort_order":1}]}""",
+    "/api/iptv/live/lineups" to """{"presets":[],"custom_categories":[]}""",
+    LIVE_HEALTH to """{"state":"completed","checked":100,"total":100,"alive":92,"dead":5,"skipped":3}""",
+)
 
 internal class SettingsReadsServer {
     val asked = EngineRequests<String>()
@@ -269,6 +277,34 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
             check(focused() == listOf(text)) { "the remote cannot reach $text on $surface, it is on ${focused()}" }
             key(Key.Enter)
         } else button(text)!!.config[SemanticsActions.OnClick].action!!.invoke()
+    }
+
+    fun activate(text: String) {
+        until("$text to press") { button { text in it } != null }
+        if (surface.television) { activateFocus(text); key(Key.Enter) }
+        else button { text in it }!!.config[SemanticsActions.OnClick].action!!.invoke()
+        frames(4)
+    }
+
+    fun activateFocus(text: String) {
+        button { text in it }!!.config[SemanticsActions.RequestFocus].action!!.invoke()
+        until("the remote on $text") { focused().any { text in it } }
+    }
+
+    fun reveal(text: String) {
+        val node = nodes().last { text in label(it) }
+        val below = node.positionInRoot.y + node.size.height - surface.height * 0.8f
+        if (below <= 0f) return
+        nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && it.config.contains(SemanticsActions.ScrollBy) }
+            .maxBy { it.size.width * it.size.height }.config[SemanticsActions.ScrollBy].action!!.invoke(0f, below)
+        frames(40)
+    }
+
+    fun openOrganizer(tab: String) {
+        settled()
+        activate(if (surface.television) "Manage Live TV categories & lineups" else "Organize live channels")
+        until("the organizer") { state.liveOrganize.loaded && !state.busy && button(tab) != null }
+        activate(tab)
     }
 
     private fun focus(node: SemanticsNode) {

@@ -10,6 +10,7 @@ import org.junit.runner.RunWith
 import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.connection.xtreamReadOnly
 import org.viptv.app.features.settings.addonManagementUnavailable
+import org.viptv.app.features.settings.vodMatchesReadOnly
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.refreshAccountAccess
 import org.viptv.app.state.startBrowsingConfiguration
@@ -28,18 +29,15 @@ internal class UnreadPartsTryAgainTest {
     private val layouts = settingsLayouts
 
     @Test @Each("layouts") fun streamHealth(surface: TestSurface) {
-        val server = SettingsReadsServer().apply { answers += organizer; failing += HEALTH }
+        val server = SettingsReadsServer().apply { answers += organizerAnswers; failing += LIVE_HEALTH }
         SettingsReadsPage(surface, images, "Source integrations", server).use { page -> with(page) {
-            settled()
-            activate(if (surface.television) "Manage Live TV categories & lineups" else "Organize live channels")
-            until("the organizer") { state.liveOrganize.loaded && !state.busy && button("Health & EPG") != null }
-            activate("Health & EPG")
+            openOrganizer("Health & EPG")
             until("the health card") { shows("Check stream health") }
             frames(20)
             reveal("Check stream health")
             capture("health-1-unread")
             assertFalse(shows("Idle") || shows("Alive"), "$surface: an unread status is shown as an answer: ${labels()}")
-            asksAgain(HEALTH, "health", lands = "Check stream health")
+            asksAgain(LIVE_HEALTH, "health", lands = "Check stream health")
             assertTrue(labels().any { "Alive" in it }, "$surface: the answer is not shown: ${labels()}")
         } }
     }
@@ -51,7 +49,7 @@ internal class UnreadPartsTryAgainTest {
         sessionAccess(surface, "Add-ons", "Quiet Orbit", addonManagementUnavailable, if (surface.compact || surface.television) "Add an add-on" else "Add from a link")
 
     @Test @Each("layouts") fun whatThisSessionMayChangeInVodMatches(surface: TestSurface) =
-        sessionAccess(surface, "VOD matches", "The Glass Harbour", xtreamReadOnly, null)
+        sessionAccess(surface, "VOD matches", "The Glass Harbour", vodMatchesReadOnly, null)
 
     @Test @Each("layouts") fun aKnownSessionKeepsItsRightsWhenTheNextReadFails(surface: TestSurface) {
         SettingsReadsPage(surface, images, "Source integrations", addons()).use { page -> with(page) {
@@ -187,15 +185,6 @@ internal class UnreadPartsTryAgainTest {
         if (surface.television) assertTrue(focused().singleOrNull().orEmpty().contains(lands), "$surface: the remote lands on ${focused()}")
     }
 
-    private fun SettingsReadsPage.reveal(text: String) {
-        val node = nodes().last { text in label(it) }
-        val below = node.positionInRoot.y + node.size.height - surface.height * 0.8f
-        if (below <= 0f) return
-        nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && it.config.contains(SemanticsActions.ScrollBy) }
-            .maxBy { it.size.width * it.size.height }.config[SemanticsActions.ScrollBy].action!!.invoke(0f, below)
-        frames(40)
-    }
-
     private fun SettingsReadsPage.nothingKnown() {
         controller.mutable.value = state.copy(accountRole = "member", manageAccount = false, manageIntegrations = false)
     }
@@ -204,31 +193,12 @@ internal class UnreadPartsTryAgainTest {
 
     private fun SettingsReadsPage.focusTryAgain() = activateFocus(LOAD_RETRY)
 
-    private fun SettingsReadsPage.activate(text: String) {
-        until("$text to press") { button { text in it } != null }
-        if (surface.television) { activateFocus(text); key(Key.Enter) }
-        else button { text in it }!!.config[SemanticsActions.OnClick].action!!.invoke()
-        frames(4)
-    }
-
-    private fun SettingsReadsPage.activateFocus(text: String) {
-        button { text in it }!!.config[SemanticsActions.RequestFocus].action!!.invoke()
-        until("the remote on $text") { focused().any { text in it } }
-    }
-
     private fun SettingsReadsPage.switches() = nodes().count { it.config.contains(SemanticsProperties.ToggleableState) }
 
     private fun addons() = SettingsReadsServer().apply { addonCapabilities = listOf("Discovery", "Sources") }
 
     private companion object {
         const val ASKING = "Loading…"
-        const val HEALTH = "/api/iptv/live/health-check"
         const val CONFIGURATION = "/api/profiles/1/integrations"
-        val organizer = mapOf(
-            "/api/iptv/live/settings" to """{"mode":"raw","active_lineup_id":null,"combine_sources":true,"auto_epg_heal":false}""",
-            "/api/iptv/live/categories" to """{"items":[{"source_id":"xtream:1","source_name":"Harbor TV","category_id":"c1","name":"News","custom_name":null,"channel_count":12,"is_adult":false,"hidden":false,"sort_order":1}]}""",
-            "/api/iptv/live/lineups" to """{"presets":[],"custom_categories":[]}""",
-            HEALTH to """{"state":"completed","checked":100,"total":100,"alive":92,"dead":5,"skipped":3}""",
-        )
     }
 }
