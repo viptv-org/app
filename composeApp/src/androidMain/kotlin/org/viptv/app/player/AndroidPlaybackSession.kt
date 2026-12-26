@@ -37,6 +37,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
     @Volatile private var places: LocalFilePlaces? = null
     private var lookup: Job? = null
+    private var lookupTarget: Long? = null
     private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors) else mediaExtractors(matroskaFlags = 0)
     // A torrent read can wait for peers well past Media3's 8 s default.
     private val sourceFactory = DefaultMediaSourceFactory(
@@ -296,7 +297,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     suspend fun skip(deltaMillis: Long) {
         if (!seekable) return
         val progress = input.mediaProgress(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
-        val target = progress.positionMillis + deltaMillis
+        val target = (lookupTarget ?: progress.positionMillis) + deltaMillis
         seek(progress.durationMillis?.let { target.coerceIn(0, it) } ?: target.coerceAtLeast(0))
     }
     private suspend fun seek(titleMillis: Long) {
@@ -311,6 +312,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         try { when (command) {
             is PlayerCommand.Seek -> {
                 lookup?.cancel()
+                lookupTarget = null
                 if (cannotSeek()) { input.place.refused(); throw UnseekableMedia() }
                 slateDetector.reset()
                 if (input.remoteSeek != null) { seeking = true; input.remoteSeek.invoke(command.positionMillis) }
@@ -328,8 +330,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun jump(mediaMillis: Long) { seeking = true; player.seekTo(mediaMillis) }
     private fun seekLocally(command: PlayerCommand.Seek, mediaMillis: Long) {
         val places = places ?: return jump(mediaMillis)
+        lookupTarget = command.positionMillis
         lookup = scope.launch {
             val reaches = try { places.reaches(mediaMillis * 1_000) } catch (_: IOException) { false }
+            lookupTarget = null
             if (closed) return@launch
             if (reaches) return@launch jump(mediaMillis)
             input.place.refused()

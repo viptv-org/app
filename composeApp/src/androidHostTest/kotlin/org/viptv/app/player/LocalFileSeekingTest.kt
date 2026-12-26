@@ -63,6 +63,13 @@ class LocalFileSeekingTest {
         assertEquals(listOf(30_000L), sought.snapshot())
     }
 
+    @Test fun quickSkipsAddUp() = plays("film.mkv", film(index = false)) {
+        scope.launch { repeat(3) { session.skip(10_000) } }
+        lands(90_000)
+        scope.launch { session.skip(15_000); session.skip(-10_000) }
+        lands(95_000)
+    }
+
     @Test fun aJumpPastMissingBytesLands() = plays("film.mkv", film(index = false, missingAtSecond = 100), startMillis = 0) {
         seeks(110_000)
         seeks(119_000)
