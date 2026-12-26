@@ -117,6 +117,23 @@ def stereo_output(path):
         assert max(map(abs, channel)) > 1000, f"{path.name}: silent stereo channel"
 
 
+def software_playback_report(launcher, directory, media, capture_pcm):
+    result, report = directory / "local-decode-result.txt", directory / "local-decode-report.txt"
+    env = dict(os.environ, VIPTV_MPV_SMOKE_TEST=str(result), VIPTV_MPV_SMOKE_REPORT=str(report),
+               VIPTV_MPV_SMOKE_MEDIA=";".join(map(str, media)), VIPTV_MPV_SMOKE_SOFTWARE="1")
+    if capture_pcm:
+        env["VIPTV_MPV_SMOKE_PCM_DIR"] = str(directory)
+    else:
+        env.pop("VIPTV_MPV_SMOKE_PCM_DIR", None)
+    run_launcher(launcher, env, step="software playback", timeout=160, result_path=result,
+                 expected_result="verified-mpv-runtime", failure_message="Packaged software playback failed")
+    entries = {}
+    for line in report.read_text(encoding="utf-8").splitlines():
+        fields = dict(field.split("=", 1) for field in line.split("\t"))
+        entries[Path(fields.pop("media"))] = fields
+    return entries
+
+
 def verify_software_playback(launcher, root, directory):
     fixtures = root / "tools/playback-fixtures"
     base_fixtures = root / "tools/linux-mpv/fixtures"
@@ -130,16 +147,7 @@ def verify_software_playback(launcher, root, directory):
         base_fixtures / "av1.mkv": {"vcodec": "av1"},
         base_fixtures / "hevc10-pq.mkv": {"vcodec": "hevc", "gamma": "pq", "tonemapped": "true"},
     }
-    result, report = directory / "local-decode-result.txt", directory / "local-decode-report.txt"
-    env = dict(os.environ, VIPTV_MPV_SMOKE_TEST=str(result), VIPTV_MPV_SMOKE_REPORT=str(report),
-               VIPTV_MPV_SMOKE_MEDIA=";".join(map(str, cases)), VIPTV_MPV_SMOKE_PCM_DIR=str(directory),
-               VIPTV_MPV_SMOKE_SOFTWARE="1")
-    run_launcher(launcher, env, step="software playback", timeout=160, result_path=result,
-                 expected_result="verified-mpv-runtime", failure_message="Packaged software playback failed")
-    entries = {}
-    for line in report.read_text(encoding="utf-8").splitlines():
-        fields = dict(field.split("=", 1) for field in line.split("\t"))
-        entries[Path(fields.pop("media"))] = fields
+    entries = software_playback_report(launcher, directory, cases, capture_pcm=True)
     for path, expected in cases.items():
         entry = entries.get(path)
         assert entry, f"{path.name}: missing playback report"
@@ -151,6 +159,10 @@ def verify_software_playback(launcher, root, directory):
         if "channels" in expected:
             stereo_output(directory / (path.name + ".wav"))
         print(f"Packaged software playback {path.name}: {entry['vcodec']} {entry['acodec']} {entry['frames']} frames")
+    flac = fixtures / "hi10-flac.mkv"
+    surround = software_playback_report(launcher, directory, [flac], capture_pcm=False)[flac]
+    assert surround["channels"] == "6", f"The default output lost the 5.1 speaker layout: {surround}"
+    print("Packaged software playback kept 5.1 on a surround-capable output")
 
 
 def main():

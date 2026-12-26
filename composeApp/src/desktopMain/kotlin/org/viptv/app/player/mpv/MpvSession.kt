@@ -66,7 +66,7 @@ internal class MpvSession(input: PlaybackInput) {
             api.setOptionalOption(handle, "ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
             option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
-            option("audio-channels", "stereo")
+            option("audio-channels", "auto-safe")
             option("hwdec", "auto-safe"); option("network-timeout", "30")
             option("cache", "yes"); option("cache-pause-initial", "no")
             option("demuxer-max-bytes", (64L shl 20).toString()); option("demuxer-max-back-bytes", (16L shl 20).toString())

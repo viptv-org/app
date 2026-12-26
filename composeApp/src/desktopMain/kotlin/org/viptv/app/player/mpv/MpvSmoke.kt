@@ -91,6 +91,7 @@ private suspend fun playFixture(media: String): FixturePlayback {
             session.property("ao", "pcm")
             session.property("ao-pcm-file", pcm.toString())
             session.property("audio-format", "s16")
+            session.property("audio-channels", "stereo")
         } else session.property("ao", "null")
         val render = createSwRenderContext(session)
         context = render
