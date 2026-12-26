@@ -6,11 +6,13 @@ import org.viptv.app.features.player.PlaybackWaitingStatuses
 import org.viptv.app.player.PLAYBACK_WAIT_LIMIT_MILLIS
 import org.viptv.app.player.PLAYBACK_WAIT_NOTICE_MILLIS
 import org.viptv.app.player.PlaybackWait
+import org.viptv.app.player.PlaybackWaitEnd
 import org.viptv.app.player.PlaybackWaitNotice
 import org.viptv.app.player.PlayerFact
 
 internal const val PLAYBACK_STALL_WINDOW_MILLIS = 30_000L
 internal const val PLAYER_GAVE_UP = "stall_player_gave_up"
+internal val playerHangOperations = setOf(PLAYER_GAVE_UP, PlaybackWaitEnd.NoAnswer.operation)
 
 // A renderer that keeps waiting on a dead socket reports a waiting status and no failure: a window without progress is the failure.
 internal fun ApplicationController.watchPlaybackStall(fact: PlayerFact) {

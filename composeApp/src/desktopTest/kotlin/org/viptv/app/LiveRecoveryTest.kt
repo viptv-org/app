@@ -169,26 +169,63 @@ class LiveRecoveryTest {
         controller.closePlayer()
     }
 
-    @Test fun aSlowDeviceStaysOnItsChannelsSource() {
+    private fun TestScope.tune(controller: ApplicationController, shown: Boolean) {
+        controller.playSource(news); runCurrent()
+        controller.livePlaybackChannel = "news"
+        controller.liveAutoFailover = true
+        if (shown) present(controller)
+    }
+
+    private fun TestScope.showsNothing(controller: ApplicationController, work: PlayerFact.Working) {
+        val input = assertNotNull(controller.state.value.playback)
+        controller.observePlaybackFor(input, PlayerFact.Status("Buffering"))
+        controller.observePlaybackFor(input, work); runCurrent()
+        advanceTimeBy(PLAYBACK_STALL_WINDOW_MILLIS + 1); runCurrent()
+    }
+
+    @Test fun aPlayerThatHangsKeepsTheChannelOnItsSource() {
+        val hangs = listOf<TestScope.(ApplicationController) -> Unit>(
+            { it.observePlaybackFor(assertNotNull(it.state.value.playback), PlayerFact.Stuck); runCurrent() },
+            { showsNothing(it, PlayerFact.Working(0, 0, fed = false, silentMillis = 6_000)) },
+        )
+        for (shown in listOf(true, false)) for ((way, hang) in hangs.withIndex()) runTest {
+            val case = "shown=$shown way=$way"
+            val server = Server()
+            val controller = controller(server)
+            tune(controller, shown)
+            controller.liveGatewayFallback += news.id
+            for (wait in liveRecoveryDelaysMillis) {
+                hang(controller)
+                assertTrue(controller.state.value.liveReconnecting, case)
+                advanceTimeBy(wait + 1); runCurrent()
+                assertEquals(news.id, controller.state.value.playingSource?.id, case)
+            }
+            hang(controller)
+            assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, case)
+            advanceTimeBy(60_000); runCurrent()
+            assertEquals(news.id, controller.state.value.playingSource?.id, case)
+            assertEquals(1 + liveRecoveryDelaysMillis.size, server.opens, case)
+            controller.closePlayer()
+        }
+    }
+
+    @Test fun enoughMediaWithoutAPictureReconnectsOnceThenMovesToABackup() {
         for (shown in listOf(true, false)) runTest {
             val server = Server()
             val controller = controller(server)
-            controller.playSource(news); runCurrent()
-            controller.livePlaybackChannel = "news"
-            controller.liveAutoFailover = true
-            controller.liveGatewayFallback += news.id
-            if (shown) present(controller)
-            for ((attempt, wait) in liveRecoveryDelaysMillis.withIndex()) {
-                controller.observePlaybackFor(assertNotNull(controller.state.value.playback), PlayerFact.Stuck); runCurrent()
-                assertTrue(controller.state.value.liveReconnecting, "shown=$shown attempt=$attempt")
-                advanceTimeBy(wait + 1); runCurrent()
-                assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown attempt=$attempt")
-            }
-            controller.observePlaybackFor(assertNotNull(controller.state.value.playback), PlayerFact.Stuck); runCurrent()
-            assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "shown=$shown")
-            advanceTimeBy(60_000); runCurrent()
+            val noPicture = PlayerFact.Working(9_000_000, 0, fed = true)
+            tune(controller, shown)
+            showsNothing(controller, noPicture)
+            advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
             assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(1 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
+            assertEquals(2, server.opens, "shown=$shown")
+            showsNothing(controller, noPicture)
+            assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
+            assertEquals(3, server.opens, "shown=$shown")
+            repeat(20) { if (controller.state.value.playbackFailure == null) { showsNothing(controller, noPicture); advanceTimeBy(liveRecoveryDelaysMillis.last() + 1); runCurrent() } }
+            assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "shown=$shown")
+            assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
+            assertEquals(4 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown: every source opens again only so often")
             controller.closePlayer()
         }
     }

@@ -12,6 +12,7 @@ import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.BufferedRange
 import org.viptv.app.player.PLAYBACK_WAIT_LIMIT_MILLIS
 import org.viptv.app.player.PLAYBACK_WAIT_NOTICE_MILLIS
+import org.viptv.app.player.PlaybackErrorDetail
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackWaitNotice
 import org.viptv.app.player.PlayerFact

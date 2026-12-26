@@ -29,6 +29,9 @@ private fun unrecoverableAuthOrMissing(origin: PlaybackFailureOrigin, status: In
 private fun permanentOpenFailure(origin: PlaybackFailureOrigin, status: Int?): Boolean =
     origin == PlaybackFailureOrigin.OpenFailed && status != null && isFinalRefusal(status)
 
+private fun backupMayFollow(origin: PlaybackFailureOrigin, operation: String?, openedAgain: Boolean): Boolean =
+    origin != PlaybackFailureOrigin.DeviceStall || openedAgain && operation !in playerHangOperations
+
 internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, input: PlaybackInput?,
     operation: String? = null, status: Int? = null, detail: String? = null, forceGateway: Boolean = false): Boolean {
     val state = mutable.value
@@ -41,7 +44,11 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         cancelLiveRecovery()
         return false
     }
-    val liveDirect = liveGatewayFallbackDue(source, input)
+    val backups = isLiveChannel && state.sources.size > 1 &&
+        backupMayFollow(origin, operation, openedAgain = recovering != null || !firstFrameSeen && source.id in liveGatewayFallback)
+    val backupNext = backups && origin == PlaybackFailureOrigin.DeviceStall && liveAutoFailover &&
+        state.sources.any { it.id != source.id && it.id !in liveFailoverTried }
+    val liveDirect = !backupNext && liveGatewayFallbackDue(source, input)
     if (liveDirect || nativeTorrentFallbackDue(input, operation)) {
         if (liveDirect) liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
@@ -52,7 +59,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
         return true
     }
-    if (origin != PlaybackFailureOrigin.DeviceStall && isLiveChannel && liveAutoFailover && !firstFrameSeen && state.sources.size > 1) {
+    if (backups && liveAutoFailover && !firstFrameSeen) {
         liveFailoverTried.add(source.id)
         val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
         if (backup != null) {
@@ -73,7 +80,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     val attempts = recovering?.attempts ?: 0
     if (attempts >= liveRecoveryDelaysMillis.size) {
         cancelLiveRecovery()
-        if (origin != PlaybackFailureOrigin.DeviceStall && isLiveChannel && state.sources.size > 1) {
+        if (backups) {
             liveFailoverTried.add(source.id)
             val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
             if (backup != null) {
