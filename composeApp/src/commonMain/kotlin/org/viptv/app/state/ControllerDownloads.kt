@@ -253,8 +253,9 @@ internal suspend fun ApplicationController.openDownload(id: String, profile: Str
     engine.playing(id)
     val path = engine.localFile(id) ?: run { engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
     val opened = engine.record(id) ?: record
+    val revision = local?.let { device -> try { device.profileConfiguration(profile)?.scope?.revision } catch (error: CancellationException) { throw error } catch (_: Exception) { null } } ?: 0L
     val input = PlaybackInput("$DOWNLOAD_PLAYBACK_PREFIX${kotlin.uuid.Uuid.random()}:$id", "file://$path", positionMillis = resume, profileId = profile,
-        durationMillis = record.durationMillis, mimeType = opened.mimeType)
+        revision = revision, durationMillis = record.durationMillis, mimeType = opened.mimeType)
     input.updateProviderSubtitles(opened.subtitles.map { it.candidate() })
     return input
 }
@@ -263,6 +264,7 @@ private const val ACCOUNT_PLACE_TIMEOUT_MILLIS = 5_000L
 
 private suspend fun ApplicationController.localResume(record: DownloadRecord, profile: String): Long {
     val engine = requireNotNull(downloadEngine)
+    if (local != null) syncOfflineProgress()
     val askedAt = clockMillis()
     val account = accountPlace(record, profile)
     if (account != null) { engine.adoptPlace(record.id, account, askedAt); return account }
@@ -533,6 +535,7 @@ internal fun ApplicationController.withUnsentFinishes(state: ApplicationState): 
 
 internal suspend fun ApplicationController.syncOfflineProgress() {
     val engine = downloadEngine ?: return
+    local?.let { return migrateLocalProgress(it, engine) }
     if (serverOffline()) return
     offlineProgressGate.withLock {
         val remote = downloadServer() ?: return
@@ -541,6 +544,39 @@ internal suspend fun ApplicationController.syncOfflineProgress() {
             try { progressGate.withLock { if (pending in engine.pendingProgress()) sendQueuedProgress(remote, engine, pending) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { return }
+        }
+    }
+}
+
+private suspend fun ApplicationController.migrateLocalProgress(device: LocalConnection, engine: DownloadEngine) {
+    if (engine.pendingProgress().isEmpty()) return
+    offlineProgressGate.withLock {
+        val pending = engine.pendingProgress().sortedBy { it.atMillis }
+        if (pending.isEmpty()) return
+        val histories = mutableMapOf<String, List<HistoryDisplay>?>()
+        for (entry in pending) {
+            if (entry !in engine.pendingProgress()) continue
+            val profile = entry.profileId
+            val history = histories.getOrPut(profile) {
+                try { device.history(profile) } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
+            } ?: continue
+            val latest = history.filter { sameLookupIdentity(it.entry.card.identity, entry.card.identity) }.maxByOrNull { it.entry.updated_at_millis }
+            if (latest != null && latest.entry.updated_at_millis >= entry.atMillis) {
+                engine.settleProgress(entry)
+                continue
+            }
+            val duration = entry.durationMillis?.takeIf { it > 0 }
+            val position = if (entry.finishes && duration != null) duration else entry.positionMillis
+            if (position <= 0) {
+                engine.settleProgress(entry)
+                continue
+            }
+            try {
+                val revision = try { device.profileConfiguration(profile)?.scope?.revision } catch (error: CancellationException) { throw error } catch (_: Exception) { null } ?: 0L
+                device.recordProgress(PlaybackInput("offline", "", profileId = profile, revision = revision), entry.card, position, duration)
+                engine.settleProgress(entry)
+                if (profile == mutable.value.selectedProfile) reflectSavedProgress(entry.card, position, duration, entry.finishes)
+            } catch (error: CancellationException) { throw error } catch (_: Exception) { }
         }
     }
 }

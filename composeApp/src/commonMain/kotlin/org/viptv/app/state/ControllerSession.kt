@@ -66,6 +66,7 @@ private fun ApplicationController.startUp(localDatabase: String?, quiet: Boolean
     if (savedConnection == SavedConnection.Local) {
         if (localDatabase == null) return@run
         accept(openLocalConnection(localDatabase))
+        syncOfflineProgress()
         resumeNavigation()
         return@run
     }
@@ -451,6 +452,7 @@ internal fun ApplicationController.startLocal(path: String) {
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { localPersistenceWarning = LOCAL_NOT_SAVED }
         accept(bootstrap)
+        syncOfflineProgress()
     }
 }
 
