@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.features.live.LiveMemberWho
 import org.viptv.app.features.live.LiveNoSourceHeadline
@@ -20,12 +21,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @TestTimeout(300)
-class LiveAccessTryAgainTest {
+@RunWith(CaseRunner::class)
+internal class LiveAccessTryAgainTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
+    private val layouts = settingsLayouts
 
-    @Test fun theGuideSaysWhyItOffersNoOrganizer() = onEverySettingsLayout { surface ->
-        RetryApp(surface, images).use { app -> with(app) {
+    @Test @Each("layouts") fun theGuideSaysWhyItOffersNoOrganizer(surface: TestSurface) {
+        RetryApp(surface, images, density = 1f).use { app -> with(app) {
             openLive()
             capture("live-access-1-unread")
             assertFalse(shows("Organize"), "$surface: an unread answer offers the organizer")
@@ -34,8 +37,8 @@ class LiveAccessTryAgainTest {
         } }
     }
 
-    @Test fun theEmptyPageSaysWhyItOffersNoSetup() = onEverySettingsLayout { surface ->
-        RetryApp(surface, images).use { app -> with(app) {
+    @Test @Each("layouts") fun theEmptyPageSaysWhyItOffersNoSetup(surface: TestSurface) {
+        RetryApp(surface, images, density = 1f).use { app -> with(app) {
             openLive()
             controller.mutable.value = state.copy(livePage = state.livePage!!.copy(channels = emptyList(), groups = emptyList(), connections = emptyList()))
             until("the empty page") { shows(LiveNoSourceHeadline) }

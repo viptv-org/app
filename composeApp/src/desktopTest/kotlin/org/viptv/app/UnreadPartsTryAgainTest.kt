@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.connection.xtreamReadOnly
 import org.viptv.app.features.settings.addonManagementUnavailable
@@ -20,11 +21,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @TestTimeout(300)
-class UnreadPartsTryAgainTest {
+@RunWith(CaseRunner::class)
+internal class UnreadPartsTryAgainTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
+    private val layouts = settingsLayouts
 
-    @Test fun streamHealth() = onEverySettingsLayout { surface ->
+    @Test @Each("layouts") fun streamHealth(surface: TestSurface) {
         val server = SettingsReadsServer().apply { answers += organizer; failing += HEALTH }
         SettingsReadsPage(surface, images, "Source integrations", server).use { page -> with(page) {
             settled()
@@ -41,15 +44,16 @@ class UnreadPartsTryAgainTest {
         } }
     }
 
-    @Test fun whatThisSessionMayChangeInSources() = sessionAccess("Source integrations", "Harbor TV", xtreamReadOnly) { "Add Xtream account" }
+    @Test @Each("layouts") fun whatThisSessionMayChangeInSources(surface: TestSurface) =
+        sessionAccess(surface, "Source integrations", "Harbor TV", xtreamReadOnly, "Add Xtream account")
 
-    @Test fun whatThisSessionMayChangeInAddons() = sessionAccess("Add-ons", "Quiet Orbit", addonManagementUnavailable) {
-        if (it.compact || it.television) "Add an add-on" else "Add from a link"
-    }
+    @Test @Each("layouts") fun whatThisSessionMayChangeInAddons(surface: TestSurface) =
+        sessionAccess(surface, "Add-ons", "Quiet Orbit", addonManagementUnavailable, if (surface.compact || surface.television) "Add an add-on" else "Add from a link")
 
-    @Test fun whatThisSessionMayChangeInVodMatches() = sessionAccess("VOD matches", "The Glass Harbour", xtreamReadOnly) { null }
+    @Test @Each("layouts") fun whatThisSessionMayChangeInVodMatches(surface: TestSurface) =
+        sessionAccess(surface, "VOD matches", "The Glass Harbour", xtreamReadOnly, null)
 
-    @Test fun aKnownSessionKeepsItsRightsWhenTheNextReadFails() = onEverySettingsLayout { surface ->
+    @Test @Each("layouts") fun aKnownSessionKeepsItsRightsWhenTheNextReadFails(surface: TestSurface) {
         SettingsReadsPage(surface, images, "Source integrations", addons()).use { page -> with(page) {
             settled()
             until("who is signed in") { state.accountIdentity != null }
@@ -65,7 +69,7 @@ class UnreadPartsTryAgainTest {
         } }
     }
 
-    @Test fun whatThisProfileMayChange() = onEverySettingsLayout { surface ->
+    @Test @Each("layouts") fun whatThisProfileMayChange(surface: TestSurface) {
         SettingsReadsPage(surface, images, "Add-ons", addons()).use { page -> with(page) {
             settled()
             until("the switches") { switches() > 0 }
@@ -80,7 +84,7 @@ class UnreadPartsTryAgainTest {
         } }
     }
 
-    @Test fun aSlowReadThatFailsKeepsWhatThisProfileMayChange() = onEverySettingsLayout { surface ->
+    @Test @Each("layouts") fun aSlowReadThatFailsKeepsWhatThisProfileMayChange(surface: TestSurface) {
         SettingsReadsPage(surface, images, "Add-ons", addons()).use { page -> with(page) {
             settled()
             until("the switches") { switches() > 0 }
@@ -139,8 +143,7 @@ class UnreadPartsTryAgainTest {
         } }
     }
 
-    private fun sessionAccess(section: String, first: String, readOnlyNote: String, offer: (TestSurface) -> String?) = onEverySettingsLayout { surface ->
-        val offered = offer(surface)
+    private fun sessionAccess(surface: TestSurface, section: String, first: String, readOnlyNote: String, offered: String?) {
         SettingsReadsPage(surface, images, section, addons().apply { failing += ACCOUNT }).use { page -> with(page) {
             nothingKnown()
             settled()
