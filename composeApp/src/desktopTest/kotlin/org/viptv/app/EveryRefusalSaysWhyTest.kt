@@ -137,6 +137,7 @@ internal class EveryRefusalSaysWhyTest {
         server.refusing = { false }
         if (write.leaves) return
 
+        server.answers += write.onceSaved
         if (retries == Retries.InItsMenu) tap(write.menuSpot) else write.press(this)
         until("the saved change") { !state.mutations.isPending(target) && state.mutations.failure(target) == null }
         frames(40)

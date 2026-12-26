@@ -55,7 +55,7 @@ internal enum class Retries { OnItsOwn, TheControl, InItsMenu, ByHand }
 internal class RefusedWrite(val name: String, val by: String, val ask: String, val spot: String, val target: MutationTarget? = null,
     val on: List<TestSurface> = settingsLayouts, val silentOn: List<TestSurface> = emptyList(), val answers: Map<String, String> = emptyMap(),
     val onTv: Retries = Retries.OnItsOwn, val menu: RetryApp.() -> Unit = {}, val menuSpot: String = spot, val after: String = spot,
-    val leaves: Boolean = false, val gap: RetryApp.() -> Boolean = saysNothing, val open: RetryApp.() -> Unit, val press: RetryApp.() -> Unit) {
+    val leaves: Boolean = false, val onceSaved: Map<String, String> = emptyMap(), val gap: RetryApp.() -> Boolean = saysNothing, val open: RetryApp.() -> Unit, val press: RetryApp.() -> Unit) {
     fun retriesOn(surface: TestSurface) = if (surface.television) onTv else Retries.OnItsOwn
 }
 
@@ -63,6 +63,7 @@ private val saysNothing: RetryApp.() -> Boolean = { !says(ServerMessages.REQUEST
 
 private const val INTEGRATIONS = "/api/profiles/1/integrations"
 private const val FIRST_ADDON = "Quiet Orbit"
+private val addonNames = listOf(FIRST_ADDON, "Paper Lantern")
 private const val FIRST_CARD = "Harbor Lights 1"
 private const val SECOND_CARD = "Harbor Lights 2"
 
@@ -80,13 +81,15 @@ private fun sharing(on: Boolean) = """{"tracking":true,"capability":"Tracking","
     """"consent":{"granted":$on,"stored":$on,"needs_reconsent":false,"covers_current_scope":$on,"scope_fingerprint":null,"native_overlap_opt_in":false},""" +
     """"overlap":{"provider":null,"provider_name":null,"linked":false,"opt_in":false,"dispatch_allowed":true}}"""
 
+private fun addonList(order: List<Int>, names: List<String>) = order.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (place, index) ->
+    """{"id":${index + 1},"name":"${names[index]}","enabled":true,"priority":${place + 1}${if (index == 0) ""","tracking":${sharing(false)}""" else ""}}""" }
+
 internal fun addonAnswers(names: List<String>) = mapOf(
     "GET $INTEGRATIONS" to names.withIndex().joinToString(",",
         """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Viewer","browsing_plugin":"stremio","assignments":[${
             names.indices.joinToString(",") { """{"connection_id":"addon:${it + 1}","enabled":["Discovery"]}""" }}]},"connections":[""", "]}") { (index, name) ->
         """{"id":"addon:${index + 1}","plugin_id":"stremio","account_id":"1","name":"$name","enabled":true,"revision":1,"capabilities":["Discovery"]}""" },
-    "GET $ADDONS" to names.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (index, name) ->
-        """{"id":${index + 1},"name":"$name","enabled":true,"priority":${index + 1}${if (index == 0) ""","tracking":${sharing(false)}""" else ""}}""" },
+    "GET $ADDONS" to addonList(names.indices.toList(), names),
     "GET $SOURCES" to """{"revision":1,"connections":[],"schemas":[{"plugin_id":"source0","name":"Harbor sources","state":"Ready","runtime_enabled":true,"connection_id":"source0"}]}""",
     "PUT $INTEGRATIONS" to "{}", "PUT $ADDONS/order" to "{}", "DELETE $ADDONS/1" to "{}",
     "POST $ADDON_PREVIEW" to """{"name":"Willow Lane","tracking":{"tracking":false}}""",
@@ -185,14 +188,16 @@ private fun RetryApp.gatewaySwitch(index: Int) {
 
 private fun addonWrite(name: String, by: String, ask: String, spot: String, target: MutationTarget, on: List<TestSurface> = settingsLayouts,
     silentOn: List<TestSurface> = emptyList(), onTv: Retries = Retries.OnItsOwn, after: String = spot, section: String = "Add-ons",
-    shown: String = FIRST_ADDON, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
-    RefusedWrite(name, by, ask, spot, target, on, silentOn, addonAnswers(listOf(FIRST_ADDON, "Paper Lantern")), onTv = onTv, after = after,
+    shown: String = FIRST_ADDON, onceSaved: Map<String, String> = emptyMap(), open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
+    RefusedWrite(name, by, ask, spot, target, on, silentOn, addonAnswers(addonNames), onTv = onTv, after = after, onceSaved = onceSaved,
         open = { settings(section, shown); open() }, press = press)
 
 private fun gatewayWrite(name: String, by: String, spot: String, action: String, on: List<TestSurface>, silentOn: List<TestSurface> = emptyList(),
     ask: String = "PATCH $GATEWAYS/g0", leaves: Boolean = false, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
     RefusedWrite(name, by, ask, spot, gatewayTarget("g0", action), on, silentOn, gatewayAnswers, leaves = leaves,
         open = { settings(if (surface.television) TvSettingsSection.Gateways.label else "Gateways", "Check capacity"); open() }, press = press)
+
+private val movedDown = mapOf("GET $ADDONS" to addonList(listOf(1, 0), addonNames))
 
 internal val refusedWrites: List<RefusedWrite> = listOf(
     RefusedWrite("My List on a title's page", "toggleFavorite", "PUT /api/profiles/1/library", "Add to My List", saveTarget(RetryServer().card("movie", 0)),
@@ -212,9 +217,9 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     RefusedWrite("The avatar on the profile editor", "setProfileAvatar", "PATCH /api/profiles/1", "Change avatar", profileAvatarTarget("1"),
         answers = mapOf("PATCH /api/profiles/1" to "{}"),
         open = { controller.editProfile("1"); until("the editor") { control("Change avatar") != null } }) { tap("Change avatar"); pickAvatar() },
-    addonWrite("The order of the add-ons", "reorderAddons", "PUT $ADDONS/order", "Move $FIRST_ADDON down", ADDON_ORDER_TARGET, on = pointerAndTouch,
+    addonWrite("The order of the add-ons", "reorderAddons", "PUT $ADDONS/order", "Move $FIRST_ADDON down", ADDON_ORDER_TARGET, on = pointerAndTouch, onceSaved = movedDown,
         open = { tap("Reorder") }) { tap("Move $FIRST_ADDON down") },
-    addonWrite("The order of the add-ons on TV", "reorderAddons", "PUT $ADDONS/order", "Move down", ADDON_ORDER_TARGET, on = tv, onTv = Retries.ByHand, after = "Move up",
+    addonWrite("The order of the add-ons on TV", "reorderAddons", "PUT $ADDONS/order", "Move down", ADDON_ORDER_TARGET, on = tv, onTv = Retries.ByHand, after = "Move up", onceSaved = movedDown,
         open = { manageAddon() }) { tap("Move down") },
     addonWrite("Sharing watch activity", "setAddonTrackingConsent", "PUT /api/profiles/1/addons/1/tracking-consent", WATCH_ACTIVITY_CHECKBOX_LABEL,
         addonTrackingTarget("addon:1"), on = pointerAndTouch, open = { tap(FIRST_ADDON) }) { tap(WATCH_ACTIVITY_CHECKBOX_LABEL) },
