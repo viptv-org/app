@@ -16,7 +16,7 @@ class TvSettingsAnswerFocusTest {
 
     private val pages = listOf(
         Answered("Playback", PREFERENCES, "Loading settings…", "Retry settings", "Next episode button"),
-        Answered("Subtitles & audio", PREFERENCES, "Loading settings…", "Retry settings", "Audio language"),
+        Answered("Subtitles & audio", PREFERENCES, "Loading settings…", "Retry settings", "Preferred audio"),
         Answered("Account", ACCOUNT, "Loading account…", "Retry account", "Devices & sessions"))
 
     @Test fun aSlowAnswerLeavesTheRemoteOnTheRowItWasMovedTo() = onEveryPage { page ->

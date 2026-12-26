@@ -1,6 +1,7 @@
 package org.viptv.app
 
-import org.viptv.app.features.player.groupSubtitleTracks
+import org.viptv.app.features.player.embeddedSubtitleDetail
+import org.viptv.app.features.player.embeddedSubtitleTitle
 import org.viptv.app.features.settings.subtitleModeChoices
 import org.viptv.app.features.settings.subtitleModeNote
 import org.viptv.app.features.settings.subtitleModeValue
@@ -79,8 +80,8 @@ class AnimeSubtitleTracksTest {
             track(4, "English"), track(5, null, language = "und"))
         assertEquals(listOf("Signs & Songs · English", "Full Subtitles · English", "English", "English · 2", "Subtitle 5"),
             PlaybackTracks(subtitles = tracks).subtitles.map { it.label })
-        val rows = groupSubtitleTracks(PlaybackTracks(subtitles = tracks).subtitles)
-        assertEquals(listOf("Signs & Songs", "Full Subtitles", "English", "English · 2", "Subtitle 5"), rows.map { it.primary })
-        assertEquals(listOf("English", "English", null, null, null), rows.map { it.source })
+        val rows = PlaybackTracks(subtitles = tracks).subtitles
+        assertEquals(listOf("Signs & Songs", "Full Subtitles", "English", "English · 2", "Subtitle 5"), rows.map { it.embeddedSubtitleTitle() })
+        assertEquals(listOf("English", "English", null, null, null), rows.map { it.embeddedSubtitleDetail() })
     }
 }

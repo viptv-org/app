@@ -243,9 +243,9 @@ class PlayerOfflineNoticeUiTest {
         for (layout in layouts) {
             Player(layout.width, layout.height, layout.phone, layout.television).use { player ->
                 player.click("Episodes")
-                player.frames(20)
-                player.click("2. Episode 2")
+                player.click("S1 E2 Episode 2")
                 assertPressAnswered("${layout.name} episode list", player)
+                assertEquals(Screen.Player, player.shell.controller.state.value.screen)
             }
         }
     }

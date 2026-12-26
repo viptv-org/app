@@ -78,9 +78,9 @@ internal fun TextFieldColors.withFocusLookCaret(): TextFieldColors = if (LocalKe
     else copy(cursorColor = Color.Transparent, errorCursorColor = Color.Transparent)
 
 @Composable
-internal fun rememberFocusLookInteractions(): MutableInteractionSource {
+internal fun rememberFocusLookInteractions(provided: MutableInteractionSource? = null): MutableInteractionSource {
     val remote = LocalKeyboardFocusVisible.current
-    return remember(remote) { if (remote.alwaysVisible) FocusLookInteractions(remote) else MutableInteractionSource() }
+    return remember(provided, remote) { provided ?: if (remote.alwaysVisible) FocusLookInteractions(remote) else MutableInteractionSource() }
 }
 
 @Composable

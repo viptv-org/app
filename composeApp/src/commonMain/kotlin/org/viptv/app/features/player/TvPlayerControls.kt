@@ -51,9 +51,9 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         val dur = state.duration
         val belowTimeline = if (live || dur == null || dur <= 0) audio else timeline
-        val showEpisodes = !live && extras.episodes.isNotEmpty() && playEpisode != null
+        val showEpisodes = !live && title?.identity?.episode != null && playEpisode != null
         val showNext = !live && extras.nextEpisode != null && playEpisode != null
-        val play = remember { FocusRequester() }; val episodes = remember { FocusRequester() }; val next = remember { FocusRequester() }
+        val play = remember { FocusRequester() }; val episodes = state.episodesFocus; val next = remember { FocusRequester() }
         // Compose's geometric search prefers the full-width timeline over a neighbouring pill, so the row is chained explicitly.
         val chain = listOfNotNull(play.takeIf { !live }, episodes.takeIf { showEpisodes }, audio, source.takeIf { chooseSources != null }, next.takeIf { showNext })
         fun neighbours(own: FocusRequester): Pair<FocusRequester, FocusRequester> {

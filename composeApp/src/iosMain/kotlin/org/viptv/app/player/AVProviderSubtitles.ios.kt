@@ -3,11 +3,17 @@
 package org.viptv.app.player
 
 import kotlinx.coroutines.*
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
 import org.viptv.app.connection.subtitleMode
 import platform.AVFoundation.*
+import platform.CoreCrypto.CC_SHA256
+import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
 
 internal class AVProviderSubtitles(private val player: AVPlayer, private val input: PlaybackInput,
-    private val scope: CoroutineScope, private val captions: AVCaptionLayer, private val observe: (PlayerFact) -> Unit) {
+    private val scope: CoroutineScope, private val captions: AVCaptionLayer, private val embeddedChanged: () -> Unit,
+    private val observe: (PlayerFact) -> Unit) {
     private var timeline: SidecarCueTimeline<String>? = null
     private var desired: String? = null
     private var pending: String? = null
@@ -30,13 +36,20 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         if (selectedAudio != audioSelection) {
             audioSelection = selectedAudio
             if (!touched) { clear(); automaticDecision = null; attempted.clear() }
-            input.subtitleSync.audioChanged(selectedAudioIdentity())
         }
         if (desired != null) group(PlaybackTrackKind.Subtitle)?.let { group ->
             if (item.currentMediaSelection.selectedMediaOptionInMediaSelectionGroup(group) != null) item.selectMediaOption(null, group)
         }
         val tracks = PlaybackTracks(options(PlaybackTrackKind.Audio), options(PlaybackTrackKind.Subtitle) + input.providerTracks(desired))
-        if (tracks != reported) { reported = tracks; observe(PlayerFact.Tracks(tracks)) }
+        if (tracks != reported) {
+            val previous = reported?.subtitles?.firstOrNull { it.selected && !it.fromProvider }?.id
+            val next = tracks.subtitles.firstOrNull { it.selected && !it.fromProvider }?.id
+            // The first inventory may arrive after a cue from the current item.
+            if (reported != null && previous != next) embeddedChanged()
+            input.reportTimingTracks(tracks)
+            reported = tracks
+            observe(PlayerFact.Tracks(tracks))
+        }
         if (!touched && desired == null && pending == null && item.status == AVPlayerItemStatusReadyToPlay) {
             val preferences = input.preferences
             val provider = preferredProviderSubtitle(input, input.providerSubtitles.value)
@@ -67,15 +80,16 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
             val option = value as AVMediaSelectionOption
             val chosen = selected == option && (kind == PlaybackTrackKind.Audio || desired == null)
             if (kind == PlaybackTrackKind.Audio) audioTrack(index, index + 1, option.displayName, option.extendedLanguageTag, null, chosen)
-            else PlaybackTrack(index, option.displayName, chosen, option.extendedLanguageTag)
+            else embeddedSubtitleTrack(index, index + 1, option.displayName, option.extendedLanguageTag, chosen, forced = false, default = false)
         }
     }
 
-    fun select(kind: PlaybackTrackKind, id: Int?) {
+    fun select(kind: PlaybackTrackKind, id: Int?, restore: Long? = null) {
+        if (!input.permitsProviderRestore(restore, input.providerSubtitle(id)?.id)) return
         if (kind == PlaybackTrackKind.Subtitle) {
             touched = true
             val candidate = input.providerSubtitle(id)
-            if (candidate != null) { attach(candidate.id, true); return }
+            if (candidate != null) { attach(candidate.id, true, restore); return }
         }
         val item = requireNotNull(player.currentItem)
         val group = group(kind)
@@ -93,23 +107,29 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         refresh()
     }
 
-    private fun attach(id: String, chosen: Boolean) {
+    private fun attach(id: String, chosen: Boolean, restore: Long? = null) {
         attempted += id
         val operation = ++generation
         job?.cancel()
         pending = id
         job = scope.launch {
             try {
-                val bytes = requireNotNull(input.subtitleContent)(id)
-                val parsed = withContext(Dispatchers.Default) { parseProviderTextCues(bytes) }
+                val bytes = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(id, restore) } ?: error("Subtitle load timed out")
+                val exact = input.authorizedTimingRelease.timingReleaseToken() != null &&
+                    input.gatewayAudioIdentity?.verifiedOutput == true && bytes.isNotEmpty() && bytes.size <= GATEWAY_CAPTION_BYTES
+                val (parsed, digest) = withContext(Dispatchers.Default) {
+                    parseProviderTextCues(bytes) to if (exact) iosCaptionDigest(bytes) else null
+                }
                 ensureActive()
-                if (closed || generation != operation || input.providerSubtitles.value.none { it.id == id }) return@launch
+                if (closed || generation != operation || !input.permitsProviderRestore(restore, id) ||
+                    input.providerSubtitles.value.none { it.id == id }) return@launch
                 group(PlaybackTrackKind.Subtitle)?.let { player.currentItem?.selectMediaOption(null, it) }
                 timeline = parsed
+                if (digest != null) input.identifyProviderTiming(id, digest)
                 desired = id
                 captions.showExternal()
-                input.subtitleSync.select(SubtitleSyncIdentity(input.id, selectedAudioIdentity(), id), parsed.intervals())
                 refresh()
+                input.providerCueTiming(id, parsed.intervals())
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (!closed && generation == operation) input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) observe else null)
@@ -117,10 +137,18 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         }
     }
 
-    fun render(titleUs: Long) {
-        var cues = timeline?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs)) ?: emptyList()
-        if (cues.isEmpty()) cues = timeline?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs, cueGap = true)) ?: emptyList()
+    fun render(titleUs: Long): Boolean {
+        val sidecar = timeline ?: return false
+        if (captions.onExternalScreen) return true
+        var request = input.subtitleSync.renderTiming(titleUs)
+        var cues = sidecar.cuesAt(request.timing.subtitleTimeUs(titleUs))
+        if (cues.isEmpty()) {
+            request = input.subtitleSync.renderTiming(titleUs, cueGap = true)
+            cues = sidecar.cuesAt(request.timing.subtitleTimeUs(titleUs))
+        }
         captions.setExternal(cues.joinToString("\n"))
+        input.subtitleSync.rendered(request, titleUs)
+        return true
     }
 
     private fun selectedAudioIdentity() = group(PlaybackTrackKind.Audio)?.options?.indexOf(audioSelection).toString()
@@ -135,3 +163,14 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
 
     fun close() { closed = true; clear() }
 }
+
+
+internal fun iosCaptionDigest(bytes: ByteArray): String =
+    ByteArray(CC_SHA256_DIGEST_LENGTH).apply {
+        usePinned { destination ->
+            bytes.usePinned { source ->
+                checkNotNull(CC_SHA256(if (bytes.isEmpty()) null else source.addressOf(0), bytes.size.toUInt(),
+                    destination.addressOf(0).reinterpret()))
+            }
+        }
+    }.toHexString()
