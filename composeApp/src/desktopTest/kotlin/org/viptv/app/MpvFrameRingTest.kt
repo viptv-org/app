@@ -10,6 +10,20 @@ class MpvFrameRingTest {
         assertFalse(MpvFrameRing().acquire())
     }
 
+    @Test fun aQueuedSubtitleFrameCannotReplaceTheDisplayedTextureAfterReset() {
+        val ring = MpvFrameRing()
+        val displayed = ring.front
+        ring.publish(subtitleRevision = 1)
+        assertFalse(ring.acquire(subtitleRevision = 2))
+        assertEquals(displayed, ring.front)
+        assertNotEquals(displayed, ring.back)
+        val reset = ring.back
+        ring.publish(subtitleRevision = 2)
+        assertTrue(ring.acquire(subtitleRevision = 2))
+        assertEquals(reset, ring.front)
+        assertNotEquals(reset, ring.back)
+    }
+
     @Test fun acquireReturnsTheNewestPublishedSlotAndDropsTheSupersededOne() {
         val ring = MpvFrameRing()
         val first = ring.back

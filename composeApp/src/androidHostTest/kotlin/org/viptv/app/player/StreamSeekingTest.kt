@@ -1,7 +1,9 @@
 package org.viptv.app.player
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException
@@ -59,6 +61,44 @@ class StreamSeekingTest : SeekingTest() {
         assertEquals(60_000, player.currentPosition)
         seeks(10_000)
         assertTrue(lines.snapshot().none { it.startsWith("stream_") }, "${lines.snapshot()}")
+    }
+
+    @Test fun aHeaderThatIsFarTooShortSeeksToTheRealEnd() = streams(film(Index.None, filled = true, headerMillis = 3_000)) {
+        assertEquals(60_000, player.currentPosition)
+        seeks(115_000)
+        assertEquals(119_000, player.duration)
+        seeks(30_000)
+    }
+
+    @Test fun aFilmThatCannotBeLookedUpEndsAtItsRealEndNotItsHeaders() {
+        ranges = false
+        streams(film(Index.None, filled = true, headerMillis = 3_000), startMillis = 0) {
+            assertEquals(3_000, player.duration)
+            player.setPlaybackSpeed(1.5f)
+            player.play()
+            idleUntil(seconds = 60) { session.progress(); PlayerFact.Status("Ended") in facts.snapshot() }
+            val last = facts.snapshot().filterIsInstance<PlayerFact.Progress>().last()
+            assertTrue(last.positionMillis in 115_000..121_000 && last.durationMillis == null, "$last")
+            assertTrue(PlayerFact.Failed !in facts.snapshot())
+        }
+    }
+
+    @Test fun aHeaderThatIsFarTooShortDoesNotEndAFilmThatCannotBeLookedUp() {
+        ranges = false
+        streams(film(Index.None, headerMillis = 3_000, seconds = 3_000), startMillis = 0) {
+            assertEquals(3_000, player.duration)
+            player.play()
+            var since: Long? = null
+            idleUntil(stepMillis = 1_000) {
+                val now = SystemClock.elapsedRealtime()
+                since = if (player.isPlaying && player.currentPosition > 3_000) since ?: now else null
+                PlayerFact.Failed in facts.snapshot() || since.let { it != null && now - it > 2 * ExoPlayer.DEFAULT_STUCK_PLAYING_NOT_ENDING_TIMEOUT_MS }
+            }
+            assertTrue(PlayerFact.Failed !in facts.snapshot(), "gave up at ${player.currentPosition}")
+            session.progress()
+            val last = facts.snapshot().filterIsInstance<PlayerFact.Progress>().last()
+            assertTrue(last.positionMillis > 63_000 && last.durationMillis == null, "$last")
+        }
     }
 
     @Test fun aServerWithoutRangesPlaysOnAndKeepsThePlace() {

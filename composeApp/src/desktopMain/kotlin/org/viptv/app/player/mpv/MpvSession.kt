@@ -37,6 +37,7 @@ internal class MpvSession(input: PlaybackInput) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val closing = AtomicBoolean(false)
     private var loaded = false
+    private val length = MpvLength()
     @Volatile private var error: Int? = null
     val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f)))
     @Volatile var presentationAllowed = false
@@ -134,8 +135,11 @@ internal class MpvSession(input: PlaybackInput) {
             option.copy(timingIdentity = stream?.let { "exact:mpv:$type:$it" })
         }
         val buffering = text("paused-for-cache") == "yes"
+        val duration = number("duration")
+        val reading = node("demuxer-cache-state") as? JsonObject
         return MpvState(loaded, ((number("time-pos") ?: 0.0) * 1000).toLong(), ((number("video-pts") ?: number("time-pos") ?: 0.0) * 1000).toLong(),
-            number("duration")?.let { (it * 1000).toLong() },
+            if (loaded) length.of(duration, reading?.get("cache-end")?.jsonPrimitive?.doubleOrNull, atEnd = reading?.get("eof")?.jsonPrimitive?.booleanOrNull == true)
+                ?.let { (it * 1000).toLong() } else null,
             when { error != null -> "Failed"; !loaded -> "Opening"; text("eof-reached") == "yes" -> "Ended"; buffering -> "Buffering"; text("pause") == "yes" -> "Paused"; else -> "Playing" },
             ((number("volume") ?: 100.0) / 100).toFloat(), number("speed") ?: 1.0, (number("sub-scale") ?: 1.0).toFloat(),
             list("audio"), list("sub"), number("video-params/w")?.toInt() ?: 0, number("video-params/h")?.toInt() ?: 0,
@@ -149,8 +153,19 @@ internal class MpvSession(input: PlaybackInput) {
         check(!closing.get()); require(args.none { '\u0000' in it })
         mpvCheck(api.mpv_command(handle, StringArray(args, "UTF-8")))
     }
-    suspend fun property(name: String, value: String) = withContext(dispatcher) {
+    private fun writeProperty(name: String, value: String) {
         check(!closing.get()); mpvCheck(api.mpv_set_property_string(handle, name, value))
+    }
+    suspend fun property(name: String, value: String) = withContext(dispatcher) { writeProperty(name, value) }
+    suspend fun selectPausedSubtitle(id: Int) = withContext(dispatcher) {
+        check(!closing.get())
+        val buffered = if (text("pause") == "yes" && text("sid") != id.toString()) number("demuxer-cache-duration") else null
+        selectBufferedSubtitle(id, buffered, text("sub-delay"), ::writeProperty)
+    }
+    suspend fun subtitleDelay(microseconds: Long) = withContext(dispatcher) {
+        val seconds = microseconds / 1_000_000.0
+        writeProperty("sub-delay", seconds.toString())
+        check(mpvDelayMatches(seconds, number("sub-delay")))
     }
     suspend fun open(input: PlaybackInput) {
         rendererReady.await()

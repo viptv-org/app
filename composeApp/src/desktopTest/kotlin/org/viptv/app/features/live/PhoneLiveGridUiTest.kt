@@ -22,11 +22,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.UiThreadRule
+import org.viptv.app.renderFrame
+import org.viptv.app.uiScene
 import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.PhoneBottomBar
@@ -124,7 +125,7 @@ class PhoneLiveGridUiTest {
         width: Int = 390,
         height: Int = 844,
         content: @androidx.compose.runtime.Composable () -> Unit,
-    ) = ImageComposeScene(width, height, Density(1f)) {
+    ) = uiScene(width, height) {
         ViptvTheme(false) {
             CompositionLocalProvider(LocalLiveClock provides clock) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
@@ -150,7 +151,7 @@ class PhoneLiveGridUiTest {
     private var frame = 0L
 
     private fun frames(scene: ImageComposeScene, count: Int = 12) =
-        repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
     private fun ImageComposeScene.waitFor(what: String, condition: () -> Boolean) {
         frame = renderUntil(from = frame, what = what, condition = condition)
@@ -274,7 +275,7 @@ class PhoneLiveGridUiTest {
             assertTrue(dropdown(scene, "Group: All").config[SemanticsActions.OnClick].action!!.invoke())
             scene.renderUntil(what = "the group sheet") { nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton } }
             pick(scene, "Sports")
-            scene.render(frame++ * 16_666_667L).close()
+            scene.renderFrame(frame++ * 16_666_667L)
             dropdown(scene, "Group: Sports")
             assertEquals("sports", group)
 
@@ -298,19 +299,19 @@ class PhoneLiveGridUiTest {
         try {
             scene.renderUntil(what = "the phone grid") { texts(scene).contains("3625 · CBS News") }
             channelCell(scene, "NESN").config[SemanticsActions.OnClick].action!!.invoke()
-            scene.render(frame++ * 16_666_667L).close()
+            scene.renderFrame(frame++ * 16_666_667L)
             assertTrue("3778 · NESN" in texts(scene), "panel shows NESN in the next frame: ${texts(scene)}")
             assertTrue(texts(scene).count { it == "Outside the Fame" } >= 2, "panel and grid both show the programme on now")
             assertEquals(emptyList(), watched, "the first tap selects, it does not play")
 
             nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("PWHL Hockey") }
                 .config[SemanticsActions.OnClick].action!!.invoke()
-            scene.render(frame++ * 16_666_667L).close()
+            scene.renderFrame(frame++ * 16_666_667L)
             assertTrue(texts(scene).any { it.startsWith("Starts at") }, "a later programme shows when it starts: ${texts(scene)}")
             assertEquals(emptyList(), watched, "a later programme never plays")
 
             channelCell(scene, "MSG Sportsnet 2").config[SemanticsActions.OnClick].action!!.invoke()
-            scene.render(frame++ * 16_666_667L).close()
+            scene.renderFrame(frame++ * 16_666_667L)
             assertTrue("3760 · MSG Sportsnet 2" in texts(scene))
             assertTrue("No programme guide for this channel" in texts(scene), "a channel without guide says so: ${texts(scene)}")
         } finally { scene.close() }

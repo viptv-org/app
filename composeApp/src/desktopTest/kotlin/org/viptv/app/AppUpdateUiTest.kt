@@ -8,11 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.viptv.app.features.settings.SettingsInformation
 import org.viptv.app.features.settings.TvAboutSettings
@@ -34,9 +32,9 @@ class AppUpdateUiTest {
     @AfterTest fun close() { scope.cancel() }
 
     private class Scene(width: Int, height: Int, content: @androidx.compose.runtime.Composable () -> Unit) : AutoCloseable {
-        val scene = ImageComposeScene(width, height, Density(1f), content = content)
+        val scene = uiScene(width, height) { content() }
         private var frame = 0L
-        fun render() = repeat(12) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(12) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
@@ -60,7 +58,7 @@ class AppUpdateUiTest {
             assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
             render()
         }
-        fun renderOneFrame() = scene.render(frame++ * 16_666_667L).close()
+        fun renderOneFrame() = scene.renderFrame(frame++ * 16_666_667L)
         fun capture(name: String) {
             val dir = System.getenv("VIPTV_UPDATE_CAPTURE_DIR") ?: return
             File(dir).mkdirs()
