@@ -24,8 +24,12 @@ import org.viptv.app.components.Checkbox
 import org.viptv.app.components.FilterChip
 import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.rememberFormSave
 import org.viptv.app.state.sourceIntegrationConfigureTarget
+import org.viptv.app.state.xtreamActionTarget
 import org.viptv.app.state.xtreamFormTarget
 import com.composables.icons.lucide.*
 
@@ -140,6 +144,8 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
 
 internal fun String.isXtreamPlugin(): Boolean = contains("xtream", ignoreCase = true)
 
+private enum class XtreamCardAction { Check, Sync }
+
 @Composable
 private fun XtreamAccountsSection(connections: List<XtreamConnection>?, error: String?, reading: Boolean, retry: () -> Unit,
     defaultLive: Long?, busy: Boolean,
@@ -184,6 +190,11 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
     edit: () -> Unit, password: () -> Unit, check: () -> Unit, sync: () -> Unit, useDefault: () -> Unit, remove: () -> Unit) {
     val status = xtreamStatusLabel(connection)
     val editable = canManage && !busy && connection.credentialsEncrypted
+    val mutations = LocalPendingMutation.current
+    val target = xtreamActionTarget(connection.id)
+    val pending = mutations.isPending(target)
+    var pressed by remember(connection.id) { mutableStateOf<XtreamCardAction?>(null) }
+    LaunchedEffect(pending, mutations.failure(target)) { if (!pending && mutations.failure(target) == null) pressed = null }
     val now = xtreamNowMillis()
     Surface(Modifier.pageRow(), shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,15 +235,27 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
                 fontSize = 12.sp, lineHeight = 18.sp, color = Palette.secondary)
             XtreamActions {
                 TextButton(edit, enabled = editable) { Text("Edit") }
-                TextButton(check, enabled = canManage && !busy) { Text("Check info") }
-                TextButton(sync, enabled = editable && !connection.refresh.running) { Text("Sync") }
+                TextButton({ pressed = XtreamCardAction.Check; check() }, enabled = canManage && !busy && !pending) {
+                    if (pending && pressed == XtreamCardAction.Check) RunningAction("Checking…") else Text("Check info")
+                }
+                TextButton({ pressed = XtreamCardAction.Sync; sync() }, enabled = editable && !connection.refresh.running && !pending) {
+                    if (pending && pressed == XtreamCardAction.Sync) RunningAction("Syncing…") else Text("Sync")
+                }
                 TextButton(password, enabled = editable) { Text("Password") }
                 if (connection.scopes.enabled && connection.scopes.live && !defaultLive)
-                    TextButton(useDefault, enabled = canManage && !busy) { Text("Set default") }
-                TextButton(remove, enabled = editable) { Text("Remove", color = Palette.danger) }
+                    TextButton(useDefault, enabled = canManage && !busy && !pending) { Text("Set default") }
+                TextButton(remove, enabled = editable && !pending) { Text("Remove", color = Palette.danger) }
             }
+            MutationFailure(target)
         }
     }
+}
+
+@Composable
+private fun RunningAction(label: String) {
+    MutationSpinner(16.dp, color = Palette.secondary)
+    Spacer(Modifier.width(6.dp))
+    Text(label)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
