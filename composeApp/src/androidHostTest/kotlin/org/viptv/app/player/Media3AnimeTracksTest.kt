@@ -57,7 +57,7 @@ class Media3AnimeTracksTest {
         val input = PlaybackInput("anime", Uri.fromFile(file).toString(), preferences = preferences)
         var reported = emptyList<PlaybackTrack>()
         val tracks = Media3Tracks(player, input) { fact -> if (fact is PlayerFact.Tracks) reported = fact.options.subtitles }
-        val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, Media3CaptionStyle(preferences), { 0L }) { _, _ -> }
+        val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, Media3CaptionStyle(captionLook(preferences)), { 0L }) { _, _ -> }
         try {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguage(audio)

@@ -39,6 +39,8 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
         SideEffect { session.observe = { latestObserve(it) } }
         val sessionMetadata = LocalPlaybackSessionMetadata.current
         SideEffect { session.sessionMetadata(sessionMetadata) }
+        val look = LocalCaptionLook.current ?: captionLook(input.preferences)
+        SideEffect { session.restyle(look) }
         val clearance = LocalSubtitleClearance.current
         var surfaceTop by remember { mutableFloatStateOf(0f) }
         AndroidView(factory = { viewContext -> PlayerView(viewContext).apply {

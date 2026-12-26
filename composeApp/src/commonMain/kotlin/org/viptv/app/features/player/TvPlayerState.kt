@@ -19,7 +19,6 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     var duration by mutableStateOf<Long?>(input?.durationMillis)
     var buffered by mutableStateOf(emptyList<BufferedRange>())
     var tracks by mutableStateOf(PlaybackTracks())
-    var subtitleSize by mutableFloatStateOf(1f)
     var buffering by mutableStateOf(input != null || scene == TvPlayerScene.Buffer)
     var hasPresented by mutableStateOf(input == null && scene != TvPlayerScene.Buffer)
     private var seekTarget: Long? = null
@@ -81,8 +80,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             }
             is PlayerFact.Buffered -> buffered = fact.ranges
             PlayerFact.ProbableErrorSlate -> Unit
-            is PlayerFact.Properties -> subtitleSize = fact.subtitleSize
-            is PlayerFact.Startup -> Unit
+            is PlayerFact.Properties, is PlayerFact.Startup -> Unit
             is PlayerFact.Status -> {
                 buffering = fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.name == "Ended")

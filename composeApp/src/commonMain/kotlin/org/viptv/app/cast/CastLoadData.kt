@@ -4,6 +4,7 @@ import kotlinx.serialization.json.*
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.ServerIdentity
+import org.viptv.app.connection.subtitleEdge
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.PlaybackRecord
 
@@ -51,6 +52,8 @@ internal fun castCustomData(facts: CastLoadFacts): JsonObject = buildJsonObject 
         put("font_scale", facts.preferences.subtitle_font_scale)
         put("text_color", facts.preferences.subtitle_text_color)
         put("background_color", facts.preferences.subtitle_background_color)
+        put("edge_style", facts.preferences.subtitleEdge)
+        put("lift", facts.preferences.subtitle_lift ?: 0)
     }
     put("renew_after_seconds", facts.renewSeconds)
     if (!facts.live) putJsonObject("progress") {

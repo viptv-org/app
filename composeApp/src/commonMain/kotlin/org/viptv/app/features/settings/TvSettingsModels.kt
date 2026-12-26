@@ -2,6 +2,7 @@ package org.viptv.app.features.settings
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.composables.icons.lucide.*
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.state.CHANGE_SERVER
 
 internal enum class TvSettingsSection(val label: String, val group: SettingsGroup, val icon: ImageVector) {
@@ -46,9 +47,7 @@ internal data class TvSettingsPreferences(
     val subtitleMode: String = "always",
     val subtitleLanguage: String = "English",
     val audioLanguage: String = "Original language",
-    val subtitleSize: String = "Large",
-    val subtitleBackground: String = "None",
-    val subtitleColor: Long = 0xFFFFFFFF,
-    val subtitleBackgroundColor: String = "#00000000",
+    /** Only its five subtitle style keys count. */
+    val subtitleStyle: ProfilePreferences = ProfilePreferences(),
 )
 internal data class TvAddonInfo(val subtitle: String, val color: Long, val letter: String? = null)

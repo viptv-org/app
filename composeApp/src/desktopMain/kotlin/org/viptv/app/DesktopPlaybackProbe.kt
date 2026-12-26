@@ -47,7 +47,7 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
         result?.let { Files.writeString(it, body) }
     }
 
-    suspend fun run(input: PlaybackInput, commands: MutableSharedFlow<PlayerCommand>, pause: (Boolean) -> Unit) {
+    suspend fun run(input: PlaybackInput, commands: MutableSharedFlow<PlayerCommand>, captionSize: (Float) -> Unit, pause: (Boolean) -> Unit) {
         try {
             if (System.getenv("VIPTV_DESKTOP_QA_PAUSED") == "1") {
                 withTimeout(25_000) { presented.filter { it }.first() }
@@ -79,7 +79,7 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
             commands.emit(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, input.providerTrackId("desktop-fixture")))
             withTimeout(5_000) { tracks.first { it.subtitles.any { t -> t.id == input.providerTrackId("desktop-fixture") && t.selected } } }
             record("caption-on"); delay(1200)
-            commands.emit(PlayerCommand.SubtitleSize(1.25f))
+            captionSize(1.25f)
             withTimeout(5_000) { properties.filterNotNull().first { abs(it.subtitleSize - 1.25f) < .01f } }
             record("caption-sized"); delay(1200)
             val audio = tracks.value.audio

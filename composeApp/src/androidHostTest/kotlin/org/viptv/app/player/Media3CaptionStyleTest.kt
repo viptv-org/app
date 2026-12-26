@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Media3CaptionStyleTest {
+    private fun look(background: String) = captionLook(ProfilePreferences(subtitle_background_color = background))
     private fun layer() = SubtitleView(RuntimeEnvironment.getApplication())
 
     private fun boxPixels(style: Media3CaptionStyle, view: SubtitleView, capture: String? = null, width: Int = 1200, height: Int = 600): Int {
@@ -49,21 +50,21 @@ class Media3CaptionStyleTest {
     @Test fun noneRemovesTheBoxFromEveryLayerAndBoxPutsItBack() {
         val builtIn = layer()
         val overlay = layer()
-        val style = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3FF0000"))
+        val style = Media3CaptionStyle(look("#B3FF0000"))
         style.attach(builtIn)
         style.attach(overlay)
         assertTrue(boxPixels(style, builtIn) > 0, "Box draws a box on PlayerView's subtitle view")
         assertTrue(boxPixels(style, overlay) > 0, "Box draws a box on the sidecar layer")
-        style.background(null)
+        style.show(look(CAPTION_NO_BOX))
         assertEquals(0, boxPixels(style, builtIn), "None leaves no box on PlayerView's subtitle view")
         assertEquals(0, boxPixels(style, overlay), "None leaves no box on the sidecar layer")
-        style.background("#B3FF0000")
+        style.show(look("#B3FF0000"))
         assertTrue(boxPixels(style, overlay) > 0, "Box restyles the sidecar layer live")
     }
 
     @Test fun aLayerBoundAfterNoneArrivesHasNoBoxEither() {
-        val style = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3FF0000"))
-        style.background(null)
+        val style = Media3CaptionStyle(look("#B3FF0000"))
+        style.show(look(CAPTION_NO_BOX))
         val late = layer()
         style.attach(late)
         assertEquals(0, boxPixels(style, late))
@@ -71,10 +72,10 @@ class Media3CaptionStyleTest {
 
     @Test fun aStoredNoneDrawsNoBoxAfterARestart() {
         val restored = layer()
-        val none = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = CAPTION_NO_BOX)).also { it.attach(restored) }
+        val none = Media3CaptionStyle(look(CAPTION_NO_BOX)).also { it.attach(restored) }
         assertEquals(0, boxPixels(none, restored))
         val restoredBox = layer()
-        val box = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3FF0000")).also { it.attach(restoredBox) }
+        val box = Media3CaptionStyle(look("#B3FF0000")).also { it.attach(restoredBox) }
         assertTrue(boxPixels(box, restoredBox) > 0)
     }
 
@@ -82,10 +83,10 @@ class Media3CaptionStyleTest {
     @Test fun captureNoneAndBox() {
         System.getenv("VIPTV_CAPTION_CAPTURE_DIR") ?: return
         val view = layer()
-        val style = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3000000"))
+        val style = Media3CaptionStyle(look("#B3000000"))
         style.attach(view)
         boxPixels(style, view, capture = "android-caption-background-box")
-        style.background(null)
+        style.show(look(CAPTION_NO_BOX))
         boxPixels(style, view, capture = "android-caption-background-none")
     }
 }

@@ -58,11 +58,17 @@ internal const val PREFERENCES_TARGET = "Profile preferences"
 private const val PREFERENCES_FAILED = "Could not save profile preferences. Try again."
 
 // The row that was changed names the write, so only it draws the pending state and only it drops a repeat press.
+// The subtitle look is stepped through while it is watched, so every press of it counts.
 fun ApplicationController.updatePreferences(preferences: ProfilePreferences, target: String = PREFERENCES_TARGET) {
     val current = mutable.value.preferences ?: return
-    val base = (preferenceConfirmed ?: current).preferences
-    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), PREFERENCES_FAILED, ownsControllerJob = true)
+    val base = (preferenceConfirmed ?: current).preferences.styledAs(current.preferences)
+    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), PREFERENCES_FAILED, ownsControllerJob = true,
+        follows = preferences.styledAs(current.preferences) != preferences)
 }
+
+private fun ProfilePreferences.styledAs(other: ProfilePreferences) = copy(subtitle_font_scale = other.subtitle_font_scale,
+    subtitle_text_color = other.subtitle_text_color, subtitle_background_color = other.subtitle_background_color,
+    subtitle_edge_style = other.subtitle_edge_style, subtitle_lift = other.subtitle_lift)
 
 private fun preferenceChanges(target: ProfilePreferences, base: ProfilePreferences): (ProfilePreferences) -> ProfilePreferences {
     val audio = target.preferred_audio_language != base.preferred_audio_language
@@ -73,6 +79,8 @@ private fun preferenceChanges(target: ProfilePreferences, base: ProfilePreferenc
     val font = target.subtitle_font_scale != base.subtitle_font_scale
     val text = target.subtitle_text_color != base.subtitle_text_color
     val background = target.subtitle_background_color != base.subtitle_background_color
+    val edge = target.subtitle_edge_style != base.subtitle_edge_style
+    val lift = target.subtitle_lift != base.subtitle_lift
     val hdr = target.hdr_preference != base.hdr_preference
     val mode = target.subtitle_mode != base.subtitle_mode
     val next = target.next_episode_button != base.next_episode_button
@@ -90,6 +98,8 @@ private fun preferenceChanges(target: ProfilePreferences, base: ProfilePreferenc
             subtitle_font_scale = if (font) target.subtitle_font_scale else current.subtitle_font_scale,
             subtitle_text_color = if (text) target.subtitle_text_color else current.subtitle_text_color,
             subtitle_background_color = if (background) target.subtitle_background_color else current.subtitle_background_color,
+            subtitle_edge_style = if (edge && current.subtitle_edge_style != null) target.subtitle_edge_style else current.subtitle_edge_style,
+            subtitle_lift = if (lift && current.subtitle_lift != null) target.subtitle_lift else current.subtitle_lift,
             hdr_preference = if (hdr) target.hdr_preference else current.hdr_preference,
             subtitle_mode = if (mode) target.subtitle_mode else current.subtitle_mode,
             next_episode_button = if (next) target.next_episode_button else current.next_episode_button,
@@ -108,8 +118,8 @@ internal fun ApplicationController.retryPreferenceMutation(target: MutationTarge
 }
 
 private fun ApplicationController.enqueuePreferenceWrite(target: MutationTarget, edit: (ProfilePreferences) -> ProfilePreferences,
-    message: String, ownsControllerJob: Boolean): Boolean {
-    if (mutable.value.mutations.isPending(target)) return false
+    message: String, ownsControllerJob: Boolean, follows: Boolean = false): Boolean {
+    if (!follows && mutable.value.mutations.isPending(target)) return false
     val current = mutable.value.preferences ?: return false
     val profile = mutable.value.selectedProfile ?: return false
     val confirmed = preferenceConfirmed ?: current
@@ -169,7 +179,8 @@ private suspend fun ApplicationController.runPreferenceWorker() {
                         updated.copy(preferences = remaining.fold(updated.preferences) { p, w -> w.edit(p) })
                     updateState { state ->
                         var next = state.copy(preferences = display, preferencesError = null)
-                        batch.forEach { w -> next = next.copy(mutations = next.mutations.settled(w.target)) }
+                        batch.filterNot { w -> remaining.any { it.target == w.target } }
+                            .forEach { w -> next = next.copy(mutations = next.mutations.settled(w.target)) }
                         next
                     }
                 }
@@ -195,7 +206,8 @@ private suspend fun ApplicationController.runPreferenceWorker() {
                     val display = remaining.fold(confirmed.preferences) { p, w -> w.edit(p) }
                     updateState { state ->
                         var next = state.copy(preferences = confirmed.copy(preferences = display), preferencesError = batch.first().message)
-                        batch.forEach { w -> next = next.copy(mutations = next.mutations.failed(w.target, w.message)) }
+                        batch.filterNot { w -> remaining.any { it.target == w.target } }
+                            .forEach { w -> next = next.copy(mutations = next.mutations.failed(w.target, w.message)) }
                         next
                     }
                 }
@@ -245,5 +257,5 @@ fun ApplicationController.savePlaybackPreferences(preferences: ProfilePreference
     if (preferences == snapshot.preferences) return
     val failed = "Could not save this subtitle setting to the profile."
     enqueuePreferenceWrite(preferenceTarget(PLAYER_SETTINGS_TARGET),
-        preferenceChanges(preferences, snapshot.preferences), failed, ownsControllerJob = false)
+        preferenceChanges(preferences, snapshot.preferences), failed, ownsControllerJob = false, follows = true)
 }

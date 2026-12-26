@@ -117,7 +117,7 @@ class PlaybackSyncOverlayUiTest {
         var subtitles by mutableStateOf(tracks)
         val opened = mutableListOf<SyncKind>()
         val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
-            PlaybackTrackPicker(subtitles, {}, {}, true, {}, ProfilePreferences(), {}, {}, WindowInsets(0, 0, 0, 0),
+            PlaybackTrackPicker(subtitles, {}, {}, true, ProfilePreferences(), {}, "#BF000000", WindowInsets(0, 0, 0, 0),
                 offsets = offsets, openSync = { opened += it })
         } }
         try {
@@ -138,7 +138,7 @@ class PlaybackSyncOverlayUiTest {
         val offsets = offsets()
         val opened = mutableListOf<SyncKind>()
         val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
-            TvPlaybackTrackPicker(tracks.copy(subtitles = listOf(PlaybackTrack(3, "English", true, "en"))), 1f, 1f, {}, {},
+            TvPlaybackTrackPicker(tracks.copy(subtitles = listOf(PlaybackTrack(3, "English", true, "en"))), ProfilePreferences(), {}, 1f, {}, {},
                 dismissChanged = {}, offsets = offsets, openSync = { opened += it })
         } }
         try {

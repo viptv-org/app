@@ -30,5 +30,20 @@ internal external fun observeBrowserFrame(video: org.w3c.dom.HTMLVideoElement, c
 @JsFun("(element, offset, line) => { for (const cue of Array.from(element.track.cues || [])) { if (cue.endTime <= offset) { element.track.removeCue(cue); continue; } cue.startTime = Math.max(0, cue.startTime - offset); cue.endTime -= offset; if (cue.line === 'auto') { cue.viptvLifted = true; cue.line = line; } } }")
 internal external fun placeProviderCues(element: org.w3c.dom.HTMLTrackElement, offset: Double, line: Int)
 
-@JsFun("(element, line) => { for (const cue of Array.from(element.track.cues || [])) if (cue.viptvLifted) cue.line = line; }")
-internal external fun liftProviderCues(element: org.w3c.dom.HTMLTrackElement, line: Int)
+// hls.js adds the cues of an embedded track as it loads them, so each one is lifted when it comes up.
+@JsFun("""(video, line) => {
+  const lift = (cues) => { for (const cue of Array.from(cues || [])) {
+    if (cue.line === 'auto') cue.viptvLifted = true;
+    if (cue.viptvLifted && cue.line !== video.viptvCueLine) cue.line = video.viptvCueLine;
+  } };
+  const follow = (track) => {
+    lift(track.cues);
+    if (track.viptvFollowed) return;
+    track.viptvFollowed = true;
+    track.addEventListener('cuechange', () => lift(track.activeCues));
+  };
+  if (video.viptvCueLine === undefined) video.textTracks.addEventListener('addtrack', (event) => follow(event.track));
+  video.viptvCueLine = line;
+  Array.from(video.textTracks).forEach(follow);
+}""")
+internal external fun liftCues(video: org.w3c.dom.HTMLVideoElement, line: Int)

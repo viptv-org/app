@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.settings.*
 import org.viptv.app.features.sources.SourceRow
 import org.viptv.app.features.sources.TvSourceRow
@@ -69,14 +70,21 @@ class TvPreferenceRowsUiTest {
     }
 
     @Test fun subtitlesAndAudioIsOneVerticalList() = runBlocking {
-        var prefs by mutableStateOf(TvSettingsPreferences(audioLanguage = "French"))
+        var prefs by mutableStateOf(TvSettingsPreferences(audioLanguage = "French",
+            subtitleStyle = ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)))
         val scene = tvSettings("Subtitles & audio", { prefs }) { updated, _ -> prefs = updated }
         try {
             frames(scene)
             assertFocused(scene, "Audio language")
-            for (row in tvSubtitleRows.drop(1)) { press(scene, Key.DirectionDown); assertFocused(scene, row) }
-            press(scene, Key.DirectionDown); assertFocused(scene, "Text colour")
-            press(scene, Key.DirectionUp); press(scene, Key.DirectionUp); press(scene, Key.DirectionUp); press(scene, Key.DirectionUp)
+            val rows = tvSubtitleRows(prefs.subtitleStyle)
+            assertEquals("Position", rows.last())
+            for (row in rows.drop(1)) { press(scene, Key.DirectionDown); assertFocused(scene, row) }
+            press(scene, Key.DirectionDown); assertFocused(scene, "Position")
+            press(scene, Key.Enter); frames(scene, 20)
+            click(scene, "High"); frames(scene, 40)
+            assertEquals(20, prefs.subtitleStyle.subtitle_lift)
+            assertFocused(scene, "Position")
+            repeat(rows.indexOf("Position") - rows.indexOf("Subtitles")) { press(scene, Key.DirectionUp) }
             assertFocused(scene, "Subtitles")
             assertTrue(focused(scene)!!.let(::text).contains("Always"))
             press(scene, Key.Enter); frames(scene, 20)

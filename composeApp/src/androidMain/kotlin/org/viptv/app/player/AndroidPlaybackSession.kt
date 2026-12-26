@@ -67,7 +67,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var frameRateResume = false
     private var settingHold = false
     private val tracks = Media3Tracks(player, input, ::emit)
-    private val captionStyle = Media3CaptionStyle(input.preferences)
+    private val captionStyle = Media3CaptionStyle(captionLook(input.preferences))
     private val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, captionStyle, ::titlePositionMillis, libass, cleanedSubtitles) { error, chosen ->
         input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) ::emit else null)
     }
@@ -279,7 +279,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     // Audio starts this much earlier in the media so the shifted clock lands the picture on the requested frame.
     private fun audioClockStart(mediaMillis: Long): Long =
         if (input.live) mediaMillis.coerceAtLeast(0) else (mediaMillis - input.offsets.audioUs / 1000).coerceAtLeast(0)
-    private fun properties() = emit(PlayerFact.Properties(player.volume, player.playbackParameters.speed.toDouble(), captionStyle.scale))
+    private fun properties() = emit(PlayerFact.Properties(player.volume, player.playbackParameters.speed.toDouble(), captionStyle.look.scale))
     suspend fun command(command: PlayerCommand) {
         try { when (command) {
             is PlayerCommand.Seek -> {
@@ -290,11 +290,6 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             }
             is PlayerCommand.Volume -> player.volume = command.value.coerceIn(0f, 1f)
             is PlayerCommand.Speed -> player.setPlaybackSpeed(command.value.toFloat().coerceIn(.25f, 2f))
-            is PlayerCommand.SubtitleSize -> {
-                captionStyle.size(command.value)
-                properties()
-            }
-            is PlayerCommand.SubtitleBackground -> captionStyle.background(command.color)
             is PlayerCommand.SelectTrack -> {
                 if (command.kind == PlaybackTrackKind.Subtitle) subtitles.select(command.id)
                 else tracks.select(command.kind, command.id)
@@ -307,6 +302,11 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (value == sessionMetadata) return
         sessionMetadata = value
         if (opened && !closed) mediaSession.metadata(value)
+    }
+    fun restyle(look: CaptionLook) {
+        if (look == captionStyle.look) return
+        subtitles.look(look)
+        properties()
     }
     fun subtitleClearance(top: Int?) = subtitles.clearance(top)
     fun sourcesChanged(values: List<SubtitleCandidate>) { tracks.changed(); subtitles.sourcesChanged(values) }

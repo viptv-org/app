@@ -104,6 +104,7 @@ class PlayerSettingsLinkUiTest {
 
     @Test fun theTvDrawerEndsWithTheSettingsLinkReachedByDown() = onEdt {
         var opened = 0
+        val lastStyle = "Text colour  White"
         var focusManager: FocusManager? = null
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             focusManager = LocalFocusManager.current
@@ -111,11 +112,11 @@ class PlayerSettingsLinkUiTest {
                 initialFacts = listOf(PlayerFact.Tracks(tracks)), openSettings = { opened++ })
         } }
         try {
-            settle(scene, "the drawer's settings row") { clickable(scene, PLAYER_SETTINGS_LINK) != null && clickable(scene, "Extra large") != null }
-            assertLastRow(scene, listOf("English · 5.1", "Spanish", "Extra large"))
+            settle(scene, "the drawer's settings row") { clickable(scene, PLAYER_SETTINGS_LINK) != null && clickable(scene, lastStyle) != null }
+            assertLastRow(scene, listOf("English · 5.1", "Spanish", lastStyle))
             fun merged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
             fun focused() = merged().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
-            for (last in listOf("Spanish", "Extra large")) {
+            for (last in listOf("Spanish", lastStyle)) {
                 val row = merged().first { label(it) == last && it.config.contains(SemanticsActions.RequestFocus) }
                 assertTrue(row.config[SemanticsActions.RequestFocus].action!!.invoke()); settle(scene, "focus on $last") { focused() == last }
                 assertEquals(last, focused())

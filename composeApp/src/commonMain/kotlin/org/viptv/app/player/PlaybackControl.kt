@@ -1,6 +1,6 @@
 package org.viptv.app.player
 
-enum class PlaybackControl { PlayPause, Seek, Volume, Speed, SubtitleSize, SubtitleBackground, Track, Fill, Sync }
+enum class PlaybackControl { PlayPause, Seek, Volume, Speed, SubtitleStyle, Track, Fill, Sync }
 
 internal const val playbackControlErrorCopy = "Could not apply this playback control."
 internal const val playbackControlErrorVisibleMillis = 5_000L
@@ -11,8 +11,6 @@ internal val PlayerCommand.control: PlaybackControl get() = when (this) {
     is PlayerCommand.Seek -> PlaybackControl.Seek
     is PlayerCommand.Volume -> PlaybackControl.Volume
     is PlayerCommand.Speed -> PlaybackControl.Speed
-    is PlayerCommand.SubtitleSize -> PlaybackControl.SubtitleSize
-    is PlayerCommand.SubtitleBackground -> PlaybackControl.SubtitleBackground
     is PlayerCommand.SelectTrack -> PlaybackControl.Track
 }
 

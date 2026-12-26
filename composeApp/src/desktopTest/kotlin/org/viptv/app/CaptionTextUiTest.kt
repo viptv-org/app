@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import org.junit.Rule
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.player.*
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
@@ -31,6 +32,9 @@ class CaptionTextUiTest {
         return try { scene.render().use { it.toComposeImageBitmap().toPixelMap() } } finally { scene.close() }
     }
 
+    private fun look(colour: String = "#FFFFFF", background: String = CAPTION_NO_BOX, edge: String? = null) = captionLook(
+        ProfilePreferences(subtitle_text_color = colour, subtitle_background_color = background, subtitle_edge_style = edge))
+
     private fun PixelMap.dark(x: Int, y: Int) = this[x, y].let { it.red < .5f && it.green < .5f && it.blue < .5f }
 
     private fun PixelMap.outline(fill: Color): List<Int> {
@@ -44,9 +48,9 @@ class CaptionTextUiTest {
     }
 
     @Test fun noneOutlinesAllFourSidesInProportionToTheTextSize() {
-        listOf(Color.White, Color(0xFFFFE16B)).forEach { colour ->
+        listOf("#FFFFFF" to Color.White, "#FFE16B" to Color(0xFFFFE16B)).forEach { (stored, colour) ->
             captionScales.forEach { scale ->
-                val sides = drawn { CaptionText("I", captionBacking(CAPTION_NO_BOX), colour, (22 * scale).sp) }.outline(colour)
+                val sides = drawn { CaptionText("I", look(stored), (22 * scale).sp) }.outline(colour)
                 sides.forEach { assertEquals(22 * 3 * scale * CAPTION_OUTLINE_EM, it.toFloat(), 1.2f, "$colour at $scale: $sides") }
             }
         }
@@ -54,16 +58,37 @@ class CaptionTextUiTest {
 
     @Test fun linesNeverTouchAtAnySize() {
         captionScales.forEach { scale ->
-            val pixels = drawn { CaptionText("I\nI", captionBacking(CAPTION_NO_BOX), Color.White, (22 * scale).sp) }
+            val pixels = drawn { CaptionText("I\nI", look(), (22 * scale).sp) }
             val inked = (0 until pixels.height).filter { y -> (0 until pixels.width).any { x -> pixels.dark(x, y) } }
             assertEquals(1, inked.zipWithNext().count { (above, below) -> below - above > 1 }, "Two separate lines at $scale")
         }
     }
 
     @Test fun aBoxReplacesTheOutline() {
-        val pixels = drawn { CaptionText("I", captionBacking("#FFFF0000"), Color.White, 22.sp) }
-        val all = (0 until pixels.height).flatMap { y -> (0 until pixels.width).map { x -> pixels[x, y] } }
+        val all = drawn { CaptionText("I", look(background = "#FFFF0000"), 22.sp) }.colours()
         assertTrue(Color.Red in all)
         assertTrue(all.none { it.red < .5f })
     }
+
+    @Test fun anOutlineChosenWithABoxIsDrawnInTheBox() {
+        val all = drawn { CaptionText("I", look(background = "#FFFF0000", edge = "outline"), 22.sp) }.colours()
+        assertTrue(Color.Red in all)
+        assertTrue(Color.Black in all)
+    }
+
+    @Test fun aShadowFallsBelowAndToTheRightOnly() {
+        val pixels = drawn { CaptionText("I", look("#FF0000", edge = "shadow"), 44.sp) }
+        val inked = (0 until pixels.height).flatMap { y -> (0 until pixels.width).filter { x -> pixels[x, y] != Color.White }.map { it to y } }
+        val text = inked.filter { (x, y) -> pixels[x, y] == Color.Red }
+        fun reach(of: List<Pair<Int, Int>>) = listOf(of.minOf { it.first }, of.minOf { it.second }, of.maxOf { it.first }, of.maxOf { it.second })
+        val (left, top, right, bottom) = reach(inked).zip(reach(text)) { all, glyph -> all - glyph }
+        assertTrue(right > -left && bottom > -top && right > 4 && bottom > 4, "$left $top $right $bottom")
+    }
+
+    @Test fun noneLeavesTheTextBare() {
+        val all = drawn { CaptionText("I", look("#FF0000", edge = "none"), 22.sp) }.colours()
+        assertTrue(all.none { it.red < .9f }, "Nothing dark is drawn")
+    }
+
+    private fun PixelMap.colours() = (0 until height).flatMap { y -> (0 until width).map { x -> this[x, y] } }
 }

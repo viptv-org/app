@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.player.*
 import org.viptv.app.theme.LocalFitToScreen
 import org.viptv.app.state.AppNotice
@@ -51,6 +52,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     previewFrame: String? = null, scene: TvPlayerScene = TvPlayerScene.Controls, initialFacts: List<PlayerFact> = emptyList(),
     externalFacts: Flow<PlayerFact> = emptyFlow(), previewCommand: ((PlayerCommand) -> Unit)? = null, trackFocus: Int? = null,
     playbackKey: Any? = input, trackChosen: (PlaybackTrackKind, String?) -> Unit = { _, _ -> },
+    preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     canvasColor: Color = Color.Black, openSettings: (() -> Unit)? = null, autoplayNext: Boolean = false, reduceMotion: Boolean = false,
     fallback: PlayerFallbackNotice? = null, stopFallback: (() -> Unit)? = null, audioNotice: String? = null, nextSource: (() -> Unit)? = null,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
@@ -178,7 +180,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         }
         else if (!state.showTracks && !state.showNext && !stopped && !state.showEpisodes && !skipActive && !audioPromptActive) root.focusWhenPlaced()
     }
-    CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
+    CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() }),
+        LocalCaptionLook provides preferences?.let(::captionLook)) {
     TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.onPreviewKeyEvent { event ->
         if (guiding) return@onPreviewKeyEvent if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { back(); true } else false
         if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.upNext.countdown.cancel() }
@@ -276,7 +279,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         }
         if (!reconnecting && state.hasPresented && (state.buffering || input == null && rendering != null))
             androidx.compose.material3.CircularProgressIndicator(Modifier.align(androidx.compose.ui.Alignment.Center).size(48.dp * scale), color = Palette.text)
-        if (state.showTracks) TvPlaybackTrackPicker(state.tracks, state.subtitleSize, scale,
+        if (state.showTracks) TvPlaybackTrackPicker(state.tracks, preferences ?: rendering?.preferences ?: ProfilePreferences(), updatePreferences, scale,
             { choice ->
                 if (choice is PlayerCommand.SelectTrack) when (choice.kind) {
                     PlaybackTrackKind.Subtitle -> state.chooseSubtitle(choice.id, previewCommand)
@@ -323,7 +326,7 @@ private fun Modifier.guideWindow(stage: LayoutCoordinates?, window: LayoutCoordi
 private const val FocusPlacementFrames = 30
 
 // A request made before its control is placed is dropped, so the chrome waits out the frames its 200 ms fade takes to place them.
-private suspend fun FocusRequester.focusWhenPlaced(): Boolean {
+internal suspend fun FocusRequester.focusWhenPlaced(): Boolean {
     repeat(FocusPlacementFrames) {
         if (requestPlacedFocus()) return true
         withFrameNanos { }

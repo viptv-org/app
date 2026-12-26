@@ -20,14 +20,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.rememberTvDrawerMotion
 import org.viptv.app.components.tvBackdropBlur
 import org.viptv.app.components.tvSurfaceInk
+import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.features.settings.SubtitleStyleSetting
 import org.viptv.app.player.*
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, size: Float, scale: Float, send: (PlayerCommand) -> Unit,
+internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfilePreferences, updatePreferences: (ProfilePreferences) -> Unit,
+    scale: Float, send: (PlayerCommand) -> Unit,
     close: () -> Unit, initialSubtitle: Int? = null, dismissChanged: ((() -> Unit)?) -> Unit,
     openSettings: (() -> Unit)? = null, pendingSubtitle: SubtitleSelection? = null,
     subtitleError: SubtitleSelection? = null, pendingAudio: Int? = null, audioError: Int? = null, subtitleSync: SubtitleSyncSession? = null,
@@ -37,15 +41,19 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, size: Float, scale: F
     val values = offsets?.state?.collectAsState()?.value
     val subtitlesOn = tracks.subtitles.any { it.selected } || pendingSubtitle is SubtitleSelection.Track
     var showTiming by remember(subtitleSync) { mutableStateOf(false) }
+    var styling by remember { mutableStateOf<SubtitleStyleSetting?>(null) }
     val initial = remember { FocusRequester() }
     val subtitleFocus = tracks.subtitles.find { it.id == initialSubtitle } ?: tracks.subtitles.find { it.selected }
     val preferAudio = tracks.subtitles.isEmpty() && tracks.audio.isNotEmpty()
     val audioFocus = tracks.audio.find { it.selected } ?: tracks.audio.firstOrNull()
     val motion = rememberTvDrawerMotion(close)
-    DisposableEffect(motion.dismiss) { dismissChanged(motion.dismiss); onDispose { dismissChanged(null) } }
+    DisposableEffect(motion.dismiss) {
+        dismissChanged { if (styling == null) motion.dismiss() else styling = null }
+        onDispose { dismissChanged(null) }
+    }
         Box(Modifier.fillMaxSize().focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
             .semantics { paneTitle = "Audio and subtitles" }) {
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(540.dp * scale)
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(540.dp * scale).subtitleObstacle()
                 .graphicsLayer { translationY = this.size.height * (1f - motion.progress.value) }
                 .clip(RoundedCornerShape(topStart = 24.dp * scale, topEnd = 24.dp * scale))
                 .tvBackdropBlur(30.dp * scale).background(Color(0xFF161618).copy(alpha = .9f))
@@ -88,14 +96,10 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, size: Float, scale: F
                                 enabled = subtitlesOn) { openSync(SyncKind.Subtitle) }
                         }
                     }
-                    TvTrackColumn("Subtitle size", Modifier.width(520.dp * scale), scale) {
-                        if (timing?.providerSelected == true) item {
-                            TvTrackRow(subtitleTimingLabel(timing), false, scale, null) { showTiming = true }
-                        }
-                        items(listOf("Small" to 0.8f, "Medium" to 1f, "Large" to 1.25f, "Extra large" to 1.5f)) { (label, value) ->
-                            TvTrackRow(label, size == value, scale, null) { send(PlayerCommand.SubtitleSize(value)) }
-                        }
-                    }
+                    TvSubtitleStyleColumn(preferences, updatePreferences, styling, { styling = it }, Modifier.width(520.dp * scale), scale,
+                        timing = if (timing?.providerSelected == true) {
+                            { TvTrackRow(subtitleTimingLabel(timing), false, scale, null) { showTiming = true } }
+                        } else null)
                 }
                 if (openSettings != null && !showTiming) TvAction(Modifier.width(520.dp * scale).heightIn(min = 64.dp * scale), scale, activate = openSettings,
                     background = Color.Transparent, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 20.dp * scale)) { tint ->
@@ -110,16 +114,17 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, size: Float, scale: F
 }
 
 @Composable
-private fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, content: LazyListScope.() -> Unit) {
+internal fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, list: LazyListState = rememberPageListState(),
+    content: LazyListScope.() -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp * scale)) {
         Text(label, Modifier.padding(start = 20.dp * scale), color = Palette.secondary, fontSize = (24 * scale).sp,
             lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold)
-        LazyColumn(tvScale = scale, verticalArrangement = Arrangement.spacedBy(6.dp * scale), content = content)
+        LazyColumn(state = list, tvScale = scale, verticalArrangement = Arrangement.spacedBy(6.dp * scale), content = content)
     }
 }
 
 @Composable
-private fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester: FocusRequester?,
+internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester: FocusRequester?,
     pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true, choose: () -> Unit) {
     val highlighted = selected && !pending
     TvAction(Modifier.fillMaxWidth().heightIn(min = (64 * scale).dp).semantics { selectionState?.let { this.selected = it } }, scale, requester = requester, activate = choose,
