@@ -338,6 +338,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     LaunchedEffect(showEnded) {
         if (showEnded) { showTracks = false; locked = false; sync = null }
     }
+    LaunchedEffect(stopped) {
+        if (stopped) {
+            showTracks = false; locked = false; sync = null; restoreSync = null; restoreTrackSettings = false
+            menuOpen = false; episodesOpen = false; restorePanel = null
+            upNext.stop()
+        }
+    }
     LaunchedEffect(paused) { if (paused) visible = true }
     var sourcesWereOpen by remember { mutableStateOf(false) }
     LaunchedEffect(sourcesOpen) {
@@ -949,7 +956,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     PlaybackSyncOverlay(syncing, rendering.offsets, ::dismissTiming,
                         Modifier.windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
                         phone = phone, focusMemory = syncFocus)
-                if (phonePanel == PhonePlaybackPanel.Episodes && !sourcesOpen) PhoneEpisodePicker(episodePicker.previousTitle ?: title,
+                if (phonePanel == PhonePlaybackPanel.Episodes && !stopped && !sourcesOpen) PhoneEpisodePicker(episodePicker.previousTitle ?: title,
                     episodePicker.previousEpisodes ?: episodes, { selected ->
                     if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey)) {
                         latestEpisodes.find { cardLookupKey(it) == cardLookupKey(selected) }?.let { episode ->
@@ -958,7 +965,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         }
                     }
                 }, ::dismissPanel, controlInsets, phone, show, episodeMemory)
-                upNext.episode?.let { candidate ->
+                if (!stopped) upNext.episode?.let { candidate ->
                     if (upNext.asking) StillWatchingPrompt(show, candidate, ::playUpNext, latestClose, controlInsets)
                     else PhoneNextEpisode(candidate, ::playUpNext, ::dismissPanel, controlInsets, upNext.countdown, reduceMotion)
                 }
