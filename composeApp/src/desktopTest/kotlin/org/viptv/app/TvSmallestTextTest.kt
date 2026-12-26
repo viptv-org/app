@@ -6,38 +6,37 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.TvPageScene.Companion.isShown
 import org.viptv.app.TvPageScene.Companion.label
 import org.viptv.app.TvPageScene.Companion.laidOut
 import org.viptv.app.TvPageScene.Companion.smallestText
 import org.viptv.app.features.entry.loadAvatarCatalog
-import org.viptv.app.guardrails.TestTimeout
 
-@TestTimeout(600)
-class TvSmallestTextTest {
+@RunWith(CaseRunner::class)
+internal class TvSmallestTextTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val pages get() = (TvPages.catalog + TvPages.setup).filter { it.name.startsWith("settings") }
+    private val pages = (TvPages.catalog + TvPages.setup).filter { it.name.startsWith("settings") }
+    private val textSizes = TvTextAndRingRoomTest.TEXT_SIZES.take(2)
 
-    @Test fun noTextOnASettingsPageIsSmallerThanTheSmallestTvText() {
+    @Test @Each("pages") fun noTextOnASettingsPageIsSmallerThanTheSmallestTvText(page: TvPage) {
         runBlocking { loadAvatarCatalog() }
-        val problems = pages.flatMap { page ->
-            SCREENS.flatMap { surface ->
-                TvPageScene(deterministicImages, surface, page).use { scene ->
-                    val sizes = scene.nodes().filter { it.isShown() }.mapNotNull { node -> node.smallestText()?.let { node.label() to it * DESIGN_WIDTH / surface.width } }
-                    assertTrue(sizes.isNotEmpty(), "${page.name} on $surface shows no text")
-                    sizes.filter { (_, size) -> size < SMALLEST - ROUNDING }
-                        .map { (text, size) -> "${page.name} on $surface draws '$text' at ${(size * 10).roundToInt() / 10f}" }
-                }
+        val problems = SCREENS.flatMap { surface ->
+            TvPageScene(deterministicImages, surface, page).use { scene ->
+                val sizes = scene.nodes().filter { it.isShown() }.mapNotNull { node -> node.smallestText()?.let { node.label() to it * DESIGN_WIDTH / surface.width } }
+                assertTrue(sizes.isNotEmpty(), "$page on $surface shows no text")
+                sizes.filter { (_, size) -> size < SMALLEST - ROUNDING }
+                    .map { (text, size) -> "$page on $surface draws '$text' at ${(size * 10).roundToInt() / 10f}" }
             }
         }
         assertTrue(problems.isEmpty(), "${problems.size} texts are smaller than $SMALLEST:\n${problems.joinToString("\n")}")
     }
 
-    @Test fun aLongTitleTakesASecondLineAndIsNeverCutShort() {
+    @Test @Each("textSizes") fun aLongTitleTakesASecondLineAndIsNeverCutShort(surface: TestSurface) {
         val page = TvPages.setup.single { it.name == "settings-titles-long" }
-        for (surface in TvTextAndRingRoomTest.TEXT_SIZES.take(2)) TvPageScene(deterministicImages, surface, page).use { scene ->
+        TvPageScene(deterministicImages, surface, page).use { scene ->
             val titles = scene.nodes().filter { it.isShown() && it.label() == TvStatePages.LONG_TITLE }.mapNotNull { it.laidOut() }
             assertTrue(titles.isNotEmpty(), "$surface shows no long title")
             titles.forEach { title ->
