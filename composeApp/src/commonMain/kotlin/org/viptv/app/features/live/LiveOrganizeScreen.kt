@@ -30,6 +30,8 @@ import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.UnreadPart
+import org.viptv.app.components.UnreadPartLine
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
@@ -62,6 +64,10 @@ internal val LiveLineupSensitivities = listOf(
     LineupSensitivityOption("balanced", "Balanced", "Recommended mix of precision and coverage"),
     LineupSensitivityOption("relaxed", "Relaxed", "Broadest fuzzy matching across providers"),
 )
+
+private const val HEALTH_UNREAD = "Could not load stream health."
+
+internal fun LiveOrganizeState.unreadHealthPart(ask: () -> Unit) = unreadHealth?.let { UnreadPart(it, HEALTH_UNREAD, ask) }
 
 internal fun filterLiveCategories(
     categories: List<LiveCategoryRuleItem>,
@@ -126,8 +132,9 @@ internal fun LiveOrganizeScreen(
         mutableStateOf(if (state.settings.mode == "lineup" && !state.settings.activeLineupId.isNullOrBlank()) "lineup" else "all")
     }
 
-    LaunchedEffect(state.healthStatus.running) {
-        while (state.healthStatus.running) {
+    val checking = state.healthStatus?.running == true
+    LaunchedEffect(checking) {
+        while (checking) {
             frameDelay(2_000)
             onRefreshHealthCheck()
         }
@@ -479,6 +486,7 @@ internal fun LiveOrganizeScreen(
                             val hasLineup = state.settings.mode == "lineup" && !state.settings.activeLineupId.isNullOrBlank()
                             StreamHealthCard(
                                 status = state.healthStatus,
+                                unread = state.unreadHealthPart(onRefreshHealthCheck),
                                 busy = state.busy,
                                 hasLineup = hasLineup,
                                 selectedScope = healthScope,
@@ -925,7 +933,8 @@ private fun LineupPreviewCard(preview: LiveLineupPreview, presets: List<LiveLine
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StreamHealthCard(
-    status: LiveHealthStatus,
+    status: LiveHealthStatus?,
+    unread: UnreadPart?,
     busy: Boolean,
     hasLineup: Boolean,
     selectedScope: String,
@@ -934,19 +943,19 @@ private fun StreamHealthCard(
     onCancel: (() -> Unit)?,
     onRefresh: () -> Unit,
 ) {
+    val running = status?.running == true
     Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Stream Health Check", Modifier.weight(1f, fill = false).allowsTruncation("stream health heading beside its status pill"),
                     fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val badgeLabel = when {
-                    status.running -> "Running on server · ${status.checked} / ${status.total}"
-                    status.completed -> "Completed"
-                    status.cancelled -> "Stopped"
-                    else -> "Idle"
-                }
-                LiveMetaPill(
-                    badgeLabel,
+                if (status != null) LiveMetaPill(
+                    when {
+                        status.running -> "Running on server · ${status.checked} / ${status.total}"
+                        status.completed -> "Completed"
+                        status.cancelled -> "Stopped"
+                        else -> "Idle"
+                    },
                     fill = if (status.running) Palette.accent.copy(alpha = 0.2f) else Palette.raised,
                     ink = if (status.running) Palette.accent else Palette.secondary,
                 )
@@ -973,13 +982,14 @@ private fun StreamHealthCard(
                 fontSize = 13.sp,
                 color = Palette.secondary,
             )
-            if (hasLineup && !status.running) {
+            unread?.let { UnreadPartLine(it) }
+            if (hasLineup && status != null && !status.running) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OrganizePill("Active lineup", selectedScope == "lineup") { onSelectScope("lineup") }
                     OrganizePill("All channels (first 200)", selectedScope == "all") { onSelectScope("all") }
                 }
             }
-            if (status.running) {
+            if (status != null && status.running) {
                 if (status.total > 0L) {
                     LinearProgressIndicator(
                         progress = { (status.checked.toFloat() / status.total.toFloat()).coerceIn(0f, 1f) },
@@ -997,7 +1007,7 @@ private fun StreamHealthCard(
                     color = Palette.secondary,
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (status != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("Alive", status.alive.toString(), Palette.segmentCredits, Modifier.weight(1f))
                 StatTile("Dead", status.dead.toString(), Palette.danger, Modifier.weight(1f))
                 StatTile("Skipped", status.skipped.toString(), Palette.secondary, Modifier.weight(1f))
@@ -1005,14 +1015,14 @@ private fun StreamHealthCard(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onStart,
-                    enabled = !busy && !status.running,
+                    enabled = !busy && status != null && !running,
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(Lucide.Gauge, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (status.running) "Running on server…" else "Check stream health")
+                    Text(if (running) "Running on server…" else "Check stream health")
                 }
-                if (status.running && onCancel != null) {
+                if (running && onCancel != null) {
                     OutlinedButton(
                         onClick = onCancel,
                         enabled = !busy,
@@ -1023,7 +1033,7 @@ private fun StreamHealthCard(
                         Text("Stop check")
                     }
                 }
-                OutlinedButton(
+                if (status != null) OutlinedButton(
                     onClick = onRefresh,
                     enabled = !busy,
                     shape = RoundedCornerShape(12.dp),

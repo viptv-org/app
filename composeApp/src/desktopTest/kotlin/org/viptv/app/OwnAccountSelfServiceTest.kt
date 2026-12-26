@@ -84,11 +84,11 @@ class OwnAccountSelfServiceTest {
         try {
             remote.accountIdentity()
             assertEquals(true, remote.ownAccountManagementReported)
-            assertTrue(remote.accountAccess().managesOwnAccount)
+            assertTrue(remote.accountAccess!!.managesOwnAccount)
             capabilities = """{"manage_account":false}"""
             remote.accountIdentity()
             assertNull(remote.ownAccountManagementReported, "an older server leaves the capability unknown")
-            assertFalse(remote.accountAccess().managesOwnAccount)
+            assertFalse(remote.accountAccess!!.managesOwnAccount)
         } finally { remote.close() }
     }
 

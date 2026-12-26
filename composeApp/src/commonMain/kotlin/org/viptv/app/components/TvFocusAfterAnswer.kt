@@ -20,9 +20,13 @@ internal fun TvFocusAfterAnswer(answer: Any?, waiting: Boolean, first: FocusRequ
         if (!replaced && !placing && !stillOnSection) return@LaunchedEffect
         placing = true
         reveal()
-        if ((1..5).none { withFrameNanos { }; first?.requestPlacedFocus() == true }) section?.requestPlacedFocus()
+        landAfterAnswer(first, section)
         placing = false
     }
+}
+
+internal suspend fun landAfterAnswer(first: FocusRequester?, section: FocusRequester?) {
+    if ((1..5).none { withFrameNanos { }; first?.requestPlacedFocus() == true }) section?.requestPlacedFocus()
 }
 
 @Composable

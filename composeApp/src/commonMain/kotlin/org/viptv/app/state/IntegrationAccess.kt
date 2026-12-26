@@ -13,6 +13,12 @@ private val ApplicationState.integrationParentBlocked: Boolean
 internal val ApplicationState.managesOwnIntegrations: Boolean
     get() = !integrationParentBlocked && AccountAccess(accountRole, manageAccount, manageIntegrations).managesSources
 
+internal val ApplicationState.unreadSourceAccess: PartRead?
+    get() = accountAccessRead.takeIf { !localMode && accountAccess == null && !integrationParentBlocked && !managesOwnIntegrations }
+
+internal val ApplicationState.unreadProfileAccess: PartRead?
+    get() = profileConfigurationRead.takeIf { !localMode && addonsLoaded && profileConfiguration == null && !integrationParentBlocked }
+
 internal enum class OwnAccountGate { Allowed, ParentLocked, OwnerOnly }
 
 internal const val parentLockedNote = "Unlock parental controls or switch to an adult profile to change this."
