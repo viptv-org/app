@@ -61,7 +61,7 @@ internal fun profilePageActions(controller: ApplicationController, values: Profi
     parentalControls: () -> Unit, language: () -> Unit) = ProfilePageActions(
     rename = { name, pin, household -> controller.saveProfileName(name, pin, household) },
     avatar = { pick, pin, household -> controller.setSelectedProfileAvatar(pick.style, pick.choice, pin, household) },
-    kids = { enabled, pin -> values?.kidsPolicy()?.let { controller.saveProfileKids(it.copy(enabled = enabled), pin) } },
+    kids = { enabled, pin -> values?.kidsPolicy()?.let { controller.saveProfileKids(it.copy(enabled = enabled), pin, PROFILE_KIDS) } },
     maturity = { movie, series, unrated, pin -> values?.kidsPolicy()?.let { known -> controller.saveProfileKids(
         known.copy(enabled = true, movie_rating = movie, series_rating = series, allow_unrated = unrated), pin) } },
     approvedTitles = { values?.profile?.id?.let(controller::openParentTitles) },

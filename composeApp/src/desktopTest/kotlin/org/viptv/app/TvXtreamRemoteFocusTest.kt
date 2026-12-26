@@ -73,14 +73,14 @@ class TvXtreamRemoteFocusTest {
 
     private enum class ScreenKind { Connections, SourceIntegrations }
 
-    private enum class Retried(val label: String, val running: String, val path: String) {
-        Sync("Sync now", "Syncing…", "/api/iptv/connections/1/refresh"),
-        Check("Check info", "Checking…", "/api/iptv/connections/1/check"),
-        Default("Use as default live playlist", "Setting default…", "/api/iptv/live-default"),
+    private enum class Retried(val label: String, val running: String, val path: String, val failed: String) {
+        Sync("Sync now", "Syncing…", "/api/iptv/connections/1/refresh", "Could not sync this connection."),
+        Check("Check info", "Checking…", "/api/iptv/connections/1/check", "Could not check this connection."),
+        Default("Use as default live playlist", "Setting default…", "/api/iptv/live-default", "Could not save this change."),
     }
 
     private val failureTarget get() = tvXtreamFailureTarget
-    private val reason = ServerMessages.REQUEST_REFUSED
+    private val reason = "Could not remove this connection. ${ServerMessages.REQUEST_REFUSED}"
 
     private class Ui(val kind: ScreenKind, names: List<String> = listOf("Harbor TV", "Meadow TV"), defaultCatalog: Long = 2L,
         refuse: Boolean = false, unreachable: Boolean = false) : AutoCloseable {
@@ -350,7 +350,7 @@ class TvXtreamRemoteFocusTest {
         if (action != Retried.Sync) ui.moveDownTo(action.label)
         ui.waitFor("${action.label} focused") { ui.focusedLabel() == action.label }
         ui.press(Key.Enter)
-        ui.waitFor("${action.label} failed") { ui.mutationFailure() != null && ui.shows(UNREACHABLE) }
+        ui.waitFor("${action.label} failed") { ui.mutationFailure() != null && ui.shows("${action.failed} Try again.") }
     }
 
     @Test fun retryOfSyncCheckAndDefaultFromTheListFocusesTheAccountRow() = both { kind ->

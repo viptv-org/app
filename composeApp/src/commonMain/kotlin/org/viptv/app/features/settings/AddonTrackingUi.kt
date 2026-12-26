@@ -470,7 +470,7 @@ private fun TrackingInlineError(reason: String, retry: (() -> Unit)?, enabled: B
             lineHeight = 18.sp,
         )
         if (retry != null) TextButton(onClick = retry, enabled = enabled) {
-            Text("Try again")
+            Text("Retry")
         }
     }
 }

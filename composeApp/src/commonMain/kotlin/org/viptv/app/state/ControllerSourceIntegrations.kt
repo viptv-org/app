@@ -27,6 +27,8 @@ private suspend fun ApplicationController.readSourceIntegrations(owner: AddonOpe
 
 fun ApplicationController.refreshSourceIntegrations() = runOnce("Source integrations") { loadSourceIntegrations() }
 
+internal fun sourceIntegrationTarget(connectionId: String) = MutationTarget(MutationKind.SourceIntegration, connectionId)
+
 internal fun sourceIntegrationConfigureTarget(plugin: String) = MutationTarget(MutationKind.SourceIntegration, "configure:$plugin")
 
 fun ApplicationController.configureSourceIntegration(plugin: String, configuration: JsonObject, onSaved: () -> Unit = {}) {
@@ -47,7 +49,8 @@ fun ApplicationController.configureSourceIntegration(plugin: String, configurati
     }
 }
 
-fun ApplicationController.removeSourceIntegration(connectionId: String) = mutate(MutationTarget(MutationKind.SourceIntegration, connectionId),
+fun ApplicationController.removeSourceIntegration(connectionId: String) = mutate(sourceIntegrationTarget(connectionId),
+    message = { error -> couldNot("Could not remove this source.", error) },
     ownsControllerJob = true,
     changed = ChangedElsewhere("Your sources were changed on another device. Retry to remove this one.") {
         val owner = addonOperationOwner()

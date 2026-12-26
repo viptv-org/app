@@ -34,8 +34,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.connection.AddonTrackingStatus
 import org.viptv.app.state.ADDON_ORDER_TARGET
-import org.viptv.app.state.MutationKind
-import org.viptv.app.state.MutationTarget
+import org.viptv.app.state.addonTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
 
@@ -60,11 +59,12 @@ internal fun AddonSettingsRow(
     compact: Boolean = false,
     reorder: AddonRowReorder? = null,
     moved: BringIntoViewRequester? = null,
+    changed: BringIntoViewRequester? = null,
     tracking: AddonTrackingStatus? = null,
     onOpenDetails: (() -> Unit)? = null,
     rowFocusRequester: FocusRequester? = null,
 ) {
-    val pending = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, addon.id))
+    val pending = LocalPendingMutation.current.isPending(addonTarget(addon.id))
     val shape = RoundedCornerShape(14.dp)
     val actions: @Composable RowScope.() -> Unit = {
         if (pending) MutationSpinner(20.dp, color = Palette.secondary)
@@ -80,7 +80,8 @@ internal fun AddonSettingsRow(
         modifier = if (highlighted) Modifier.border(2.dp, Palette.accent, shape).testTag(ADDON_TARGET_ROW_TAG) else Modifier,
     ) {
         Column(
-            Modifier.pageRow().then(if (moved == null) Modifier else Modifier.bringIntoViewRequester(moved)).fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.pageRow().then(if (moved == null) Modifier else Modifier.bringIntoViewRequester(moved))
+                .then(if (changed == null) Modifier else Modifier.bringIntoViewRequester(changed)).fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val body: @Composable (Modifier) -> Unit = { modifier ->
@@ -156,6 +157,7 @@ internal fun AddonSettingsRow(
             if (compact && hasActions && reorder == null) {
                 WrappingActions(Modifier.fillMaxWidth(), actions = actions)
             }
+            MutationFailure(addonTarget(addon.id))
             if (moved != null) MutationFailure(ADDON_ORDER_TARGET)
         }
     }

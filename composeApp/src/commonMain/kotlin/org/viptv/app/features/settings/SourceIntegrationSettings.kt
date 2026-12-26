@@ -30,7 +30,9 @@ import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.rememberFormSave
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.state.sourceIntegrationConfigureTarget
+import org.viptv.app.state.sourceIntegrationTarget
 import org.viptv.app.state.xtreamActionTarget
 import org.viptv.app.state.xtreamFormTarget
 import com.composables.icons.lucide.*
@@ -288,6 +290,7 @@ private fun SourceCard(schema: SourceIntegrationSchema, canManage: Boolean, conf
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
     val configured = schema.connection_id != null
+    val removal = sourceIntegrationTarget(schema.connection_id.orEmpty())
     Surface(Modifier.pageRow(), shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -320,12 +323,16 @@ private fun SourceCard(schema: SourceIntegrationSchema, canManage: Boolean, conf
                 )
             }
             Text(sourceIntegrationDetail(schema), fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
-            if (available && canManage) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Button(configure, Modifier.heightIn(min = 40.dp), enabled = true, shape = RoundedCornerShape(10.dp)) {
-                    Text(if (configured) "Replace" else "Configure", fontSize = 14.sp)
+            if (available && canManage) Column(Modifier.revealedOnFailure(removal), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    val removing = LocalPendingMutation.current.isPending(removal)
+                    Button(configure, Modifier.heightIn(min = 40.dp), enabled = !removing, shape = RoundedCornerShape(10.dp)) {
+                        Text(if (configured) "Replace" else "Configure", fontSize = 14.sp)
+                    }
+                    remove?.let { DangerConfirmButton("Remove", it, pending = removing, pendingLabel = "Removing…") }
                 }
-                remove?.let { DangerConfirmButton("Remove", it) }
+                MutationFailure(removal)
             }
         }
     }

@@ -8,17 +8,17 @@ import kotlin.test.assertTrue
 class RefusedWriteScanTest {
     private val root = File("src/commonMain/kotlin/org/viptv/app")
     private val declared = Regex("""(?m)^(?:[a-z]+ )*fun (?:<[^>]+> )?(?:\w+\.)?(\w+)\(""")
-    private val writes = Regex("""\b(?:mutate|profileMutation|enqueuePreferenceWrite|pageWrite)\(|runLiveOrganize\(form""")
+    private val writes = Regex("""\b(?:mutate|profileMutation|enqueuePreferenceWrite)\(|runLiveOrganize\(form""")
     private val undone = Regex("""\bcatch \(error: Exception\)[\s\S]*\berror = failureMessage\(error\)""")
 
     private val keepTheirDialogOpen = setOf("deleteAccount", "renameDevice", "signOutDevice", "signOutOtherDevices", "signOutAllDevices",
         "grantGatewayAccess", "renameLiveCategory", "createLiveCustomCategory", "changeParentPin", "changeKidsPolicy", "changeProfileLeavePin",
-        "saveProfileName", "setSelectedProfilePin", "saveProfileKids", "deleteSelectedProfile", "finishProfileSetup", "createProfile", "renameProfile",
+        "setSelectedProfilePin", "finishProfileSetup", "createProfile", "renameProfile",
         "deleteProfile", "setProfilePin", "configureSourceIntegration", "createXtreamConnection", "updateXtreamConnection", "replaceXtreamPassword")
     private val shownByTheXtreamTests = setOf("checkXtreamConnection", "syncXtreamConnection", "setXtreamDefaultLive", "deleteXtreamConnection")
     private val settingsRows = setOf("updatePreferences", "savePlaybackPreferences")
     private val silentInThePlayer = setOf("rememberTrackChoice")
-    private val runTheWrite = setOf("mutate", "retryMutation", "profileMutation", "pageWrite", "enqueuePreferenceWrite", "retryPreferenceMutation")
+    private val runTheWrite = setOf("mutate", "retryMutation", "profileMutation", "enqueuePreferenceWrite", "retryPreferenceMutation")
     private val changeNothing = setOf("runLiveOrganize", "loadPlayerSources", "offerPasskeyAutofill")
 
     private fun functions(): Map<String, String> = root.resolve("state").walkTopDown().filter { it.extension == "kt" }.flatMap { file ->

@@ -62,7 +62,7 @@ fun ApplicationController.signOutOtherDevices() = mutate(MutationTarget(Mutation
 }
 
 fun ApplicationController.signOutAllDevices() = mutate(MutationTarget(MutationKind.Account, SIGN_OUT_ALL_TARGET),
-    message = { failure -> (failure as? LocalFailure)?.message ?: failureMessage(failure) },
+    message = { notDone("Could not sign out of all devices.", it) },
     ownsControllerJob = true) {
     if (mutable.value.accountDevices?.can_sign_out_all != true) throw LocalFailure("Refresh the device list and try again.")
     val remote = requireNotNull(connection)

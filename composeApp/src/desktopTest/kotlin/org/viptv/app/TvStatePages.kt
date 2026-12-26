@@ -291,7 +291,7 @@ internal object TvStatePages {
         TvStatePage("settings-xtream-delete", listOf("Remove connection")) { XtreamPage(xtream) },
         TvStatePage("settings-source-form") { scale -> TvSourceIntegrationPage(keyed, false, null, {}, {}, scale, "Sam") },
         TvStatePage("settings-addons-unpaired") { Settings(TvSettingsSection.Addons) },
-        TvStatePage("settings-addon-address") { scale -> TvAddonEntryPage("", {}, false, null, scale, true, {}, {}) },
+        TvStatePage("settings-addon-address") { scale -> TvAddonEntryPage("", {}, false, scale, true, {}, {}) },
         TvStatePage("settings-addon-install") { scale ->
             TvAddonInstallConfirm(address = "https://addon.example.invalid/manifest.json", profileName = "Sam", local = false, busy = false, scale = scale,
                 confirm = {}, cancel = {}, preview = AddonInstallPreview(address = "https://addon.example.invalid/manifest.json", name = "Fixture add-on"))

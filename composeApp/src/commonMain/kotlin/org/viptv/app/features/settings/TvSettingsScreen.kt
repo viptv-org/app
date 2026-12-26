@@ -143,7 +143,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                 first = landing, section = sidebar, replaced = onReplaced, opensPage = !covered)
         }
         if (installing) {
-            TvAddonEntryPage(address, { address = it }, installBusy, error, scale, placeholderQr,
+            TvAddonEntryPage(address, { address = it }, installBusy, scale, placeholderQr,
                 back = { if (!installBusy) { installGeneration++; confirming = false; installing = false } },
                 install = { if (!busy && !installPending && address.isNotBlank()) confirming = true })
             if (confirming) TvAddonInstallConfirm(address.trim(), profile?.name, local, installBusy, scale,
