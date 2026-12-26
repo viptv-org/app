@@ -275,7 +275,7 @@ class DetailsResumeSeasonTest {
                 app.clock.until("Details behind the selector") {
                     app.state.let { it.screen == Screen.Sources && it.detail != null && !it.findingSources }
                 }
-                assertTrue(app.searched.snapshot().contains("$show:2:20"), "the providers were asked: ${app.searched.snapshot()}")
+                assertTrue(searched.snapshot().contains("$show:2:20"), "the providers were asked: ${searched.snapshot()}")
                 app.until("the selector on screen") { app.nodes().any { text(it).contains("Choose a source") } }
             } finally { capabilityGate.complete(Unit) }
         }
@@ -286,7 +286,7 @@ class DetailsResumeSeasonTest {
         PhoneApp(2L to 20L, holdStreams = streamsGate).use { app ->
             app.until("Home") { app.nodes().any { text(it).contains("Continue Watching") } }
             app.clock.act { app.controller.playTitle(app.continueCard) }
-            app.until("the provider search") { app.searched.snapshot().isNotEmpty() }
+            app.until("the provider search") { searched.snapshot().isNotEmpty() }
             app.frames(2)
             val waiting = app.state
             assertEquals(Screen.Sources, waiting.screen)
@@ -294,7 +294,7 @@ class DetailsResumeSeasonTest {
             assertTrue(waiting.findingSources, "the picker says it is finding sources until the providers answer")
             app.clock.act { streamsGate.complete(Unit) }
             app.until("Details behind the selector") { app.state.let { it.screen == Screen.Sources && it.detail != null && !it.findingSources } }
-            assertTrue(app.searched.snapshot().all { it == "$show:2:20" }, "the providers were asked for the continued episode: ${app.searched.snapshot()}")
+            assertTrue(searched.snapshot().all { it == "$show:2:20" }, "the providers were asked for the continued episode: ${searched.snapshot()}")
         }
     }
 
