@@ -264,7 +264,6 @@ private const val ACCOUNT_PLACE_TIMEOUT_MILLIS = 5_000L
 
 private suspend fun ApplicationController.localResume(record: DownloadRecord, profile: String): Long {
     val engine = requireNotNull(downloadEngine)
-    if (local != null) syncOfflineProgress()
     val askedAt = clockMillis()
     val account = accountPlace(record, profile)
     if (account != null) { engine.adoptPlace(record.id, account, askedAt); return account }
@@ -406,14 +405,14 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val position = if (completed && duration != null) duration else snapshot.positionMillis
     if (position <= 0) return null
     val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
-    val atMillis = progressEventAtMillis()
-    engine.played(id, position, duration, watched, atMillis)
-    progressSavedAt = freshness.time.markNow()
-    if (watched) noteWatched(input, record.profileId, record.card)
-    val queuedWhen = if (local != null) epochMillis() else 0L
-    if (watched || engine.record(id)?.watchedAtMillis == null)
+    engine.played(id, position, duration, watched, progressEventAtMillis())
+    if (watched || engine.record(id)?.watchedAtMillis == null) {
+        val queuedWhen = if (local != null) epochMillis() else 0L
         engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis(),
             report = input.finishReport, queuedAtMillis = queuedWhen))
+    }
+    progressSavedAt = freshness.time.markNow()
+    if (watched) noteWatched(input, record.profileId, record.card)
     return scope.launch { syncOfflineProgress() }.also { progressJob = it }
 }
 
@@ -552,9 +551,9 @@ internal suspend fun ApplicationController.syncOfflineProgress() {
 }
 
 private suspend fun ApplicationController.migrateLocalProgress(device: LocalConnection, engine: DownloadEngine) {
-    if (!engine.onDevice() || engine.pendingProgress().isEmpty()) return
     var retry = false
     offlineProgressGate.withLock {
+        if (!engine.onDevice()) return
         val pending = engine.pendingProgress().sortedBy { it.atMillis }
         if (pending.isEmpty()) return
         val histories = mutableMapOf<String, List<HistoryDisplay>?>()
