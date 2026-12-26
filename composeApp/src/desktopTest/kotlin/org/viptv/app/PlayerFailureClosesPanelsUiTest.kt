@@ -144,7 +144,7 @@ class PlayerFailureClosesPanelsUiTest {
                 Panel.Episodes -> click("Episodes")
                 Panel.Sync -> {
                     click(if (layout == Layout.Desktop) "Audio and subtitles" else "Audio & subtitles")
-                    click(if (layout.television) "Audio sync  0.0 s" else "Audio sync 0.0 s")
+                    click("Audio sync")
                 }
                 Panel.UpNext -> { facts.tryEmit(PlayerFact.Status("Ended")); frames(40) }
             }
@@ -169,8 +169,10 @@ class PlayerFailureClosesPanelsUiTest {
         }
 
         fun click(name: String) {
+            fun match(node: SemanticsNode) = node.config.contains(SemanticsActions.OnClick) &&
+                (label(node) == name || label(node).startsWith("$name "))
             val frame = scene.clickWhenReady(what = "${layout.label}: a clickable \"$name\"", from = time / FRAME_NANOS) {
-                nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && label(it) == name }
+                nodes().firstOrNull(::match)
             }
             time = frame * FRAME_NANOS
             frames(20)
@@ -178,7 +180,7 @@ class PlayerFailureClosesPanelsUiTest {
 
         fun panelOpen(): Boolean = when (panel) {
             Panel.Tracks -> nodes().any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Audio and subtitles" }
-            Panel.Episodes -> nodes().any { text(it).contains("91. Episode 91") }
+            Panel.Episodes -> nodes().any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Episodes" }
             Panel.Sync -> nodes().any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Audio sync" }
             Panel.UpNext -> if (layout.television) "Play next episode" in labels() else "Up next" in labels()
         }
