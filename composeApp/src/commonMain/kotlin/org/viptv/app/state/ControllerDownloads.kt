@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import org.viptv.app.connection.*
@@ -57,10 +58,16 @@ internal fun ApplicationController.startDownloads() {
         mutable.map { it.lastProfileRecord }.distinctUntilChanged().filterNotNull().collect { saveLastProfile(it) }
     }
     scope.launch {
-        combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
+        combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect {
+            if (engine.network.value == DownloadNetwork.None) {
+                if (!engine.validated.value) engine.serverReachable(false)
+                updateConnectivity()
+                engine.network.first { it != DownloadNetwork.None }
+            }
+            val validated = engine.validated.value
             if (!validated) engine.serverReachable(false)
             updateConnectivity()
-            if (network != DownloadNetwork.None) {
+            if (engine.network.value != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
                 if (offlineStart || startupRetryJob?.isActive == true) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
