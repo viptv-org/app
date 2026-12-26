@@ -153,6 +153,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.stableFileTracks = lease?.gateway != true && !input.live && !input.isHlsPlaylist()
     if (restoreTracksFrom != null && input !== restoreTracksFrom) input.restoreTrackChoicesFrom(restoreTracksFrom)
     input.selectedAudioLanguage = opened.selectedAudioLanguage
+    input.gatewaySubtitleLease = opened.gatewaySubtitleLease
     input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, card, source)
@@ -208,6 +209,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         stats = opened.stats, owner = playbackKey(card, source),
         remoteSeek = if (lease.reopensForSeek) seekByReopening(source, profile) else null,
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
+    input.gatewaySubtitleLease = opened.gatewaySubtitleLease
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
     rememberPlaybackOffsets(input, profile, card, source)
     remotePlayback = lease

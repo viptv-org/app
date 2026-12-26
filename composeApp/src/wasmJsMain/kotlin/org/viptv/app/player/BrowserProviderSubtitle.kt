@@ -6,11 +6,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.w3c.dom.*
 
-internal suspend fun loadBrowserSubtitle(input: PlaybackInput, video: HTMLVideoElement, id: Int): HTMLTrackElement {
+internal data class BrowserProviderSubtitle(
+    val element: HTMLTrackElement,
+    val canonicalVtt: String?,
+    val proof: BrowserCaptionProof?,
+)
+
+internal suspend fun loadBrowserSubtitle(input: PlaybackInput, video: HTMLVideoElement, id: Int): BrowserProviderSubtitle {
     val candidate = requireNotNull(input.providerSubtitle(id))
     val bytes = withTimeoutOrNull(8_000) { requireNotNull(input.subtitleContent)(candidate.id) } ?: error("Subtitle load timed out")
     val element = document.createElement("track") as HTMLTrackElement
-    val uri = subtitleBlob(bytes.decodeToString())
+    val vtt = bytes.decodeToString()
+    val uri = subtitleBlob(vtt)
     try {
         element.kind = "subtitles"
         element.label = candidate.label
@@ -24,7 +31,8 @@ internal suspend fun loadBrowserSubtitle(input: PlaybackInput, video: HTMLVideoE
             element.readyState.toInt() == 2
         }
         check(loaded == true)
-        return element
+        val canonical = vtt.takeIf { input.gatewaySubtitleLease != null && bytes.size <= GATEWAY_CAPTION_BYTES }
+        return BrowserProviderSubtitle(element, canonical, canonical?.let { runCatching { browserCaptionProof(element) }.getOrNull() })
     } catch (failure: Throwable) {
         element.remove()
         throw failure

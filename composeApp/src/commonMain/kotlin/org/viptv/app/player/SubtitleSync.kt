@@ -13,7 +13,7 @@ internal data class SubtitleAnalysisTarget(val epoch: Long, val cues: List<Subti
 internal data class SubtitleCorrection(val anchorUs: Long, val offsetUs: Long, val scale: Double = 1.0) {
     init {
         require(scale.isFinite() && scale in .995..1.005)
-        require(offsetUs in -15_000_000..15_000_000)
+        require(offsetUs in -30_000_000..30_000_000)
         require(anchorUs >= 0)
     }
 
@@ -24,7 +24,7 @@ internal data class SubtitleCorrection(val anchorUs: Long, val offsetUs: Long, v
 internal enum class SubtitleSyncAvailability { Unavailable, Observing, Accepted, Ambiguous, Failed }
 
 internal enum class SubtitleSyncRoute(val qualified: Boolean, val driftQualified: Boolean = false) {
-    AndroidPhonePcm(false), AndroidTelevisionPcm(false),
+    AndroidPhonePcm(false), AndroidTelevisionPcm(false), BrowserGatewayHls(false),
 }
 
 internal data class SubtitleTiming(val correction: SubtitleCorrection? = null, val manualUs: Long? = null) {

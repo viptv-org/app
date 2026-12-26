@@ -275,6 +275,7 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         durationMillis = delivery["duration"]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() },
         requiredAudioIndex = if (kind == "direct") delivery.requiredAudioIndex() else null)
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
+    input.gatewaySubtitleLease = gatewaySubtitleTiming(playbackId, delivery)
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject)
 }

@@ -29,6 +29,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     var preferences: org.viptv.app.connection.ProfilePreferences = preferences
         private set
     internal val subtitleSync = SubtitleSyncSession()
+    internal var gatewaySubtitleLease: GatewaySubtitleLease? = null
     val offsets = PlaybackOffsets(offsets, subtitleSync)
     internal var stableFileTracks = false
     internal var returnToTrackSettings = false
@@ -89,12 +90,12 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
 
     private fun providerTimingKey(id: String) = providerTimingIdentity[id] ?: "session:provider:$id"
 
-    internal fun reportTimingTracks(tracks: PlaybackTracks) {
+    internal fun reportTimingTracks(tracks: PlaybackTracks, audioScope: String? = null) {
         lastTimingTracks = tracks
         if (timingRevoked) return
         val selectedAudio = tracks.audio.firstOrNull { it.selected }
         val subtitle = tracks.subtitles.firstOrNull { it.selected }
-        timingAudio = selectedAudio?.timingKey() ?: "session:unknown"
+        timingAudio = audioScope ?: selectedAudio?.timingKey() ?: "session:unknown"
         offsets.scopeAudio(selectedAudio?.timingKey())
         val identity = subtitle?.let { SubtitleSyncIdentity(id, timingAudio, it.timingKey()) }
         subtitleSync.selectTrack(identity, subtitle?.fromProvider == true)
