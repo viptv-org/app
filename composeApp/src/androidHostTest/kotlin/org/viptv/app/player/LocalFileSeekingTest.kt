@@ -63,9 +63,8 @@ class LocalFileSeekingTest {
         assertEquals(listOf(30_000L), sought)
     }
 
-    @Test fun aJumpPastMissingBytesLands() = plays("film.mkv", film(index = false, missingAtSecond = 70), startMillis = 20_000) {
-        assertEquals(20_000, player.currentPosition)
-        seeks(90_000)
+    @Test fun aJumpPastMissingBytesLands() = plays("film.mkv", film(index = false, missingAtSecond = 100), startMillis = 0) {
+        seeks(110_000)
         seeks(119_000)
         seeks(0)
     }
@@ -125,8 +124,10 @@ class LocalFileSeekingTest {
             element("86", "A_AAC".encodeToByteArray()) + element("63A2", hex("1588")) +
             element("E1", element("B5", number(8_000f.toRawBits(), 4)) + element("9F", number(1, 1)))
         val opening = info + MatroskaFile.tracks(element("AE", sound))
+        // Media3 reads 1 MB between checks of its buffer, so a small film is always read up to its damage.
+        val filling = if (missingAtSecond == null) ByteArray(0) else element("EC", ByteArray(40_000))
         val clusters = (0 until 120).map { second ->
-            element("1F43B675", element("E7", number(second * 1_000, 4)) + element("A3", hex("81000080") + ByteArray(400)))
+            element("1F43B675", element("E7", number(second * 1_000, 4)) + element("A3", hex("81000080") + ByteArray(400)) + filling)
         }
         val starts = clusters.runningFold(opening.size) { at, cluster -> at + cluster.size }
         val cues = element("1C53BB6B", (0 until 120 step 5).fold(ByteArray(0)) { points, second ->
