@@ -66,6 +66,7 @@ private fun ApplicationController.startUp(localDatabase: String?, quiet: Boolean
     if (savedConnection == SavedConnection.Local) {
         if (localDatabase == null) return@run
         accept(openLocalConnection(localDatabase))
+        syncOfflineProgress()
         resumeNavigation()
         return@run
     }
@@ -451,6 +452,7 @@ internal fun ApplicationController.startLocal(path: String) {
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { localPersistenceWarning = LOCAL_NOT_SAVED }
         accept(bootstrap)
+        syncOfflineProgress()
     }
 }
 
@@ -492,6 +494,7 @@ internal fun ApplicationController.stopSessionWork(): List<Job> {
     quietJob?.cancel(); quietJob = null
     cancelDetailPaging()
     cancelSystemSearch()
+    localProgressRetryJob?.cancel(); localProgressRetryJob = null
     val leaving = listOfNotNull(saveLeavingProgress(), releasePlaybackSession())
     cast.stop(); cast.attach(org.viptv.app.cast.NoCastSender)
     return leaving
@@ -542,6 +545,7 @@ fun ApplicationController.signOut() = run {
         stopReconnecting()
         backend.answered()
         progressRetryJob?.cancel(); progressRetryJob = null; pendingProgress = null
+        localProgressRetryJob?.cancel(); localProgressRetryJob = null
         cancelDetailSourcePreview()
         cancelDiscoveryMediaTypesRefresh()
         resetLiveRequests()
@@ -554,6 +558,7 @@ fun ApplicationController.signOut() = run {
 
 internal fun ApplicationController.expireSession(remote: RemoteConnection?, device: LocalConnection?) {
     if (remote == null || connection !== remote || local !== device) return
+    localProgressRetryJob?.cancel(); localProgressRetryJob = null
     cancelDetailSourcePreview()
     cancelDiscoveryMediaTypesRefresh()
     cancelSystemSearch()
