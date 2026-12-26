@@ -49,7 +49,7 @@ class SourceIntegrationSaveTest {
         } finally { fixture.close(controller) }
     }
 
-    @Test fun aFailedSaveKeepsItsErrorForTheFormAndRetryClearsIt() = runBlocking {
+    @Test fun aRefusedSaveKeepsItsReasonForTheFormAndSavingAgainClearsIt() = runBlocking {
         val fixture = LocalSetupFixture()
         var calls = 0
         var fail = true
@@ -75,8 +75,10 @@ class SourceIntegrationSaveTest {
             assertEquals(0, saved)
             fail = false
             controller.retryMutation(target)
+            assertEquals(1, calls, "a refused save is not sent again as it was")
+            controller.configureSourceIntegration("vsources", buildJsonObject { put("tmdb_api_key", "corrected-key") }) { saved++ }
             assertNull(controller.state.value.mutations.failure(target))
-            awaitState(what = "the retried save to settle") { calls == 2 && !controller.state.value.mutations.isPending(target) }
+            awaitState(what = "the corrected save to settle") { calls == 2 && !controller.state.value.mutations.isPending(target) }
             assertEquals(2, calls)
             assertEquals(1, saved)
             assertNull(controller.state.value.mutations.failure(target))

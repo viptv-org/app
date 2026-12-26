@@ -146,8 +146,8 @@ class BottomClearanceUiTest {
             ProfileSettingsPage(ProfilePageValues(profile = Profile("1", "Viewer", null), local = false),
                 false, null, 0L, null, ProfilePageActions(), SettingsLayout.Phone)
         })
-        add(Case("Settings › Playback") { PhoneProfilePreferences("Playback", null, false, null, {}, {}) })
-        add(Case("Settings › Subtitles & audio") { PhoneProfilePreferences("Subtitles & audio", null, false, null, {}, {}) })
+        add(Case("Settings › Playback") { PhoneProfilePreferences("Playback", null, false, null, {}, { _, _ -> }) })
+        add(Case("Settings › Subtitles & audio") { PhoneProfilePreferences("Subtitles & audio", null, false, null, {}, { _, _ -> }) })
         add(Case("Settings › Add-ons") { AddonSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}) })
         add(Case("Settings › Parental controls") {
             ParentControlsSettings(null, emptyMap(), false, null, null, 0L, {}, {}, { _, _ -> }, { _, _, _ -> }, { _ -> })

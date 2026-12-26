@@ -19,12 +19,14 @@ import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Button
 import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.rememberFormSave
 import org.viptv.app.components.TextButton
 import org.viptv.app.state.PROFILE_DELETE
 import org.viptv.app.state.PROFILE_PIN
 import org.viptv.app.state.PROFILE_RENAME
+import org.viptv.app.state.profileAvatarTarget
 import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.theme.Palette
 
@@ -64,8 +66,9 @@ fun ProfileEditScreen(
                     Text("Edit profile", style = MaterialTheme.typography.headlineLarge)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         ProfileAvatar(profile, 88.dp, 18.dp)
-                        TextButton(onClick = { pickingAvatar = true }) { Text("Change avatar") }
+                        TextButton(onClick = { pickingAvatar = true }, enabled = !blocked) { Text("Change avatar") }
                     }
+                    MutationFailure(profileAvatarTarget(profile?.id.orEmpty()))
                     AppTextField(name, { name = it }, label = "Name", enabled = !blocked, modifier = Modifier.fillMaxWidth())
                     if (profile.requiresLocalPin(pinAvailable)) AppTextField(oldPin, { if (it.length <= 8 && it.all(Char::isDigit)) oldPin = it },
                         label = "Current PIN", enabled = !blocked, visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code", modifier = Modifier.fillMaxWidth())
@@ -106,7 +109,7 @@ fun ProfileEditScreen(
             confirmButton = { DangerConfirmButton("Delete", onClick = { form.sent(); delete(oldPin) }, enabled = !blocked, pending = form.pending, pendingLabel = "Deleting…") },
             dismissButton = { TextButton(onClick = { confirmingDelete = false }, enabled = !blocked) { Text("Cancel") } })
     }
-    if (pickingAvatar) AvatarPicker(profile, busy, AvatarPickerLayout.Desktop, { pickingAvatar = false }, { pick, pin ->
+    if (pickingAvatar) AvatarPicker(profile, blocked, AvatarPickerLayout.Desktop, { pickingAvatar = false }, { pick, pin ->
         setAvatar(pick.style, pick.choice, pin); pickingAvatar = false
     }, pinAvailable = pinAvailable)
     guidance?.let { ProfilePreferenceGuidance(it, pinAvailable, editingCurrent, profile?.name, { guidance = null }, openSettings) }
