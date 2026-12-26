@@ -190,11 +190,13 @@ class DesktopLocalPlaybackRecoveryTest {
                 app.observePlaybackFor(input, PlayerFact.Tracks(tracks))
                 app.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
                 app.observePlaybackFor(input, PlayerFact.Progress(72_000, 600_000))
+                app.setPlaybackPaused(true)
                 app.openPlayerSettings()
                 app.mutable.value = app.state.value.withPreferences(PreferencesSnapshot(preferences = ProfilePreferences(preferred_audio_language = "ja")))
                 app.navigateBack()
             }
             assertEquals(1, server.admissions.size)
+            assertTrue(app.state.value.paused)
             assertSame(input, app.state.value.playback)
             assertEquals(72_000L, input.positionMillis)
             assertEquals("ja", app.state.value.preferences?.preferences?.preferred_audio_language)
