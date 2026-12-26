@@ -24,6 +24,7 @@ import org.viptv.app.state.keepShell
 import org.viptv.app.state.loadLiveOrganize
 import org.viptv.app.state.managesOwnIntegrations
 import org.viptv.app.state.managesProfileIntegrations
+import org.viptv.app.state.pollLiveHealth
 import org.viptv.app.state.refreshAccountAccess
 import org.viptv.app.state.refreshSnapshot
 import org.viptv.app.state.startBrowsingConfiguration
@@ -147,6 +148,92 @@ class UnreadPartReadsTest {
         assertEquals(known.profileConfiguration, state.profileConfiguration)
         assertEquals(known.liveOrganize.healthStatus, state.liveOrganize.healthStatus)
         assertNull(state.unreadSourceAccess ?: state.unreadProfileAccess ?: state.liveOrganize.unreadHealth)
+    }
+
+    private fun knownHealth() = controller.pollLiveHealth().also { clock.settle() }.let { checkNotNull(state.liveOrganize.healthStatus) }
+
+    @Test fun aRefreshOfAKnownStatusSaysWhatBecameOfIt() {
+        val known = knownHealth()
+        fails(HEALTH)
+        hold(HEALTH)
+        val before = asked.size
+        controller.askForLiveHealth()
+        assertEquals(PartRead.ReadingAgain, state.liveOrganize.refreshedHealth, "pending in the same frame")
+        assertEquals(known, state.liveOrganize.healthStatus)
+        clock.settle()
+        controller.askForLiveHealth()
+        controller.pollLiveHealth()
+        clock.settle()
+        assertEquals(listOf(HEALTH), askedSince(before), "one question at a time")
+        answer(HEALTH)
+        assertEquals(PartRead.Failed, state.liveOrganize.refreshedHealth)
+        assertEquals(known, state.liveOrganize.healthStatus)
+        assertNull(state.liveOrganize.unreadHealth)
+        assertNull(state.error)
+        failing.clear()
+        health = """{"state":"completed","checked":100,"total":100,"alive":95,"dead":2,"skipped":3}"""
+        controller.askForLiveHealth()
+        assertEquals(PartRead.ReadingAgain, state.liveOrganize.refreshedHealth)
+        clock.settle()
+        assertEquals(PartRead.Reading, state.liveOrganize.refreshedHealth)
+        assertEquals(95, state.liveOrganize.healthStatus?.alive)
+    }
+
+    @Test fun thePollOfARunningCheckIsQuiet() {
+        health = """{"state":"running","checked":40,"total":100,"alive":38,"dead":1,"skipped":1}"""
+        val known = knownHealth()
+        for (failed in listOf(false, true)) {
+            if (failed) fails(HEALTH)
+            hold(HEALTH)
+            controller.pollLiveHealth()
+            clock.settle()
+            assertEquals(PartRead.Reading, state.liveOrganize.refreshedHealth, "failing $failed: nobody pressed")
+            answer(HEALTH)
+            assertEquals(PartRead.Reading, state.liveOrganize.refreshedHealth, "failing $failed: the next poll follows")
+            assertEquals(known, state.liveOrganize.healthStatus)
+        }
+    }
+
+    @Test fun aPollThatFailsLeavesTheAnswerToThePress() {
+        knownHealth()
+        fails(HEALTH)
+        controller.askForLiveHealth()
+        clock.settle()
+        controller.pollLiveHealth()
+        clock.settle()
+        assertEquals(PartRead.Failed, state.liveOrganize.refreshedHealth)
+        failing.clear()
+        controller.pollLiveHealth()
+        clock.settle()
+        assertEquals(PartRead.Reading, state.liveOrganize.refreshedHealth, "the numbers are fresh again")
+    }
+
+    @Test fun aRefreshDuringAPollTakesItsAnswer() {
+        for (failed in listOf(false, true)) {
+            knownHealth()
+            if (failed) fails(HEALTH)
+            hold(HEALTH)
+            controller.pollLiveHealth()
+            clock.settle()
+            val before = asked.size
+            controller.askForLiveHealth()
+            assertEquals(PartRead.ReadingAgain, state.liveOrganize.refreshedHealth)
+            answer(HEALTH)
+            assertEquals(if (failed) PartRead.Failed else PartRead.Reading, state.liveOrganize.refreshedHealth)
+            assertEquals(before, asked.size, "the running question answers the press")
+        }
+    }
+
+    @Test fun aRefreshEndsWhenANewerStatusArrives() {
+        knownHealth()
+        hold(HEALTH)
+        controller.askForLiveHealth()
+        clock.settle()
+        val started = LiveHealthStatus("running", total = 40)
+        controller.mutable.value = state.copy(liveOrganize = state.liveOrganize.copy(healthStatus = started))
+        answer(HEALTH)
+        assertEquals(started, state.liveOrganize.healthStatus)
+        assertEquals(PartRead.Reading, state.liveOrganize.refreshedHealth)
     }
 
     @Test fun aHealthAnswerOlderThanTheStatusIsDropped() {

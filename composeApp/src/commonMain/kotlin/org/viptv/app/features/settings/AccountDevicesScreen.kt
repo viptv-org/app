@@ -22,6 +22,7 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.dangerButtonColors
 import org.viptv.app.components.loadingRow
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.AccountDevices
@@ -153,7 +154,7 @@ internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, erro
                 }
                 if (permissions.signOutAll) Button({ open(DeviceDialog.SignOutAll, null) }, Modifier.widthIn(min = 240.dp).height(40.dp),
                     enabled = !busy, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Palette.danger.copy(alpha = .12f), contentColor = Palette.danger)) {
+                    colors = dangerButtonColors(filled = true)) {
                     Text("Sign out of all devices", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -229,7 +230,7 @@ private fun DeviceSkeletonRow(compact: Boolean, modifier: Modifier = Modifier) {
 @Composable
 private fun DangerTextRow(label: String, busy: Boolean, click: () -> Unit) {
     TextButton(click, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy, shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp)) {
-        Text(label, Modifier.fillMaxWidth(), color = Palette.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        contentPadding = PaddingValues(horizontal = 16.dp), colors = dangerButtonColors()) {
+        Text(label, Modifier.fillMaxWidth(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

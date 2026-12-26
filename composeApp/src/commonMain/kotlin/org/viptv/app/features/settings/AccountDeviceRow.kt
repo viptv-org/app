@@ -24,6 +24,7 @@ import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.buttonHeight
+import org.viptv.app.components.dangerButtonColors
 import org.viptv.app.components.pageRow
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.theme.Palette
@@ -91,7 +92,7 @@ internal fun DeviceInlineAction(label: String, modifier: Modifier = Modifier, da
         OutlinedButton(click, modifier.buttonHeight(maxOf(32.dp, labelHeight)).onFocusChanged { focused = it.isFocused }, enabled = enabled,
             contentPadding = PaddingValues(horizontal = 14.dp), shape = RoundedCornerShape(10.dp),
             border = BorderStroke(if (focused) 2.dp else 1.dp, Palette.text.copy(alpha = if (focused) .9f else .14f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) Palette.danger else Palette.text)) {
+            colors = if (danger) dangerButtonColors() else ButtonDefaults.outlinedButtonColors(contentColor = Palette.text)) {
             Text(label, fontSize = 13.sp, lineHeight = InlineActionLineHeight, fontWeight = FontWeight.Bold)
         }
     }

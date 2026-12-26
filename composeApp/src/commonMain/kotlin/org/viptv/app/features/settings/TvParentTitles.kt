@@ -178,12 +178,13 @@ private fun TvTitleResult(state: ParentTitlesState, row: ParentTitleRow, item: P
     pageFocus: ParentTitlesFocusState, choose: (TitleChoice) -> Unit, sidebar: FocusRequester?, scale: Float) {
     val result = rememberParentTitleResult(state, row, item, busy, pageFocus)
     val message = item.message?.let { ServerMessages.human(it, ServerMessages.PARENT_TITLE) }
+    val offersBlock = blocks && result.blockable && !result.blocked
     TvSettingsActionsRow(result.card.title, listOfNotNull(parentTitleKind(result.card.identity.kind), message).joinToString(" · "), scale) {
         FlowRow(Modifier.onFocusChanged { pageFocus.changed(result.key, it.hasFocus) },
             horizontalArrangement = Arrangement.spacedBy(20.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale),
             itemVerticalAlignment = Alignment.CenterVertically) {
             TvTitlesAction(if (result.approved) "Approved" else "Approve title", scale, enabled = result.approveEnabled,
-                keepFocus = item.approval_supported, requester = result.approveFocus, left = sidebar) { choose(result.approval()) }
+                keepFocus = item.approval_supported || !offersBlock, requester = result.approveFocus, left = sidebar) { choose(result.approval()) }
             if (blocks && result.blockable) {
                 if (result.blocked) Text(result.blockLabel, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
                     fontWeight = FontWeight.Medium)

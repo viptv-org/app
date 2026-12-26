@@ -50,7 +50,6 @@ class DetailReadPublicationTest {
     private fun controllerFor(engine: MockEngine): Pair<ApplicationController, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val controller = ApplicationController(scope, store)
-        controller.capability = { DeviceCapability() }
         controller.connection = RemoteConnection("https://watch.example", store,
             HttpClient(engine) { configureTransport() }, browserMode = false)
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "preview")

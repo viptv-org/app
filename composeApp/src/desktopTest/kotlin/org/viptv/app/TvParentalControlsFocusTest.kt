@@ -201,14 +201,18 @@ class TvParentalControlsFocusTest {
     private fun savedTitles(approved: List<String>, blocked: List<String>) = ParentTitlesState("2", "Child", loaded = true, blockedLoaded = true,
         approved = approved.map { ApprovedTitle(it, "movie", it) }, blocked = blocked.map { BlockedTitle(it, "movie", it) })
 
-    private fun onTheTitlesPage(state: () -> ParentTitlesState, check: (ImageComposeScene, FocusManager) -> Unit) {
+    private fun onTheTitlesPage(state: () -> ParentTitlesState, blocks: Boolean = true, check: (ImageComposeScene, FocusManager) -> Unit) {
         lateinit var focusManager: FocusManager
         val scene = Surfaces.tv.scene(deterministicImages) {
             Surfaces.tv.Themed {
                 TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
                     initialSection = TvSettingsSection.Parental, parental = { first, _, scale ->
-                        ParentTitlesSettings(state(), false, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, first, television = true, scale = scale)
+                        val block: ((Card) -> Unit)? = if (blocks) ({ }) else null
+                        val unblock: ((BlockedTitle) -> Unit)? = if (blocks) ({ }) else null
+                        val refreshBlocked: ((Boolean) -> Unit)? = if (blocks) ({ }) else null
+                        ParentTitlesSettings(state(), false, null, {}, {}, {}, { _, _ -> }, {}, block, unblock, refreshBlocked, first,
+                            television = true, scale = scale)
                     })
                 focusManager = LocalFocusManager.current
             }
@@ -237,6 +241,22 @@ class TvParentalControlsFocusTest {
             repeat(20) { press(scene, focusManager, Key.DirectionUp, FocusDirection.Up) }
             assertFocus(scene, "Back to parental controls")
             assertWholeRing(scene, "the first row")
+        }
+    }
+
+    @Test fun tvTheRemoteReachesEveryResultWhenNoneCanBeApproved() {
+        val names = (1..8).map { "Harbour film $it" }
+        val state = tvTitlesState(names.map { TvTitle(Card(MediaIdentity("movie:$it", "movie", emptyList()), provider_id = "addon:7", title = it,
+            badges = emptyList()), approvable = false) })
+        onTheTitlesPage({ state }, blocks = false) { scene, focusManager ->
+            val reached = mutableListOf<String>()
+            repeat(20) {
+                pressDown(scene, focusManager)
+                val action = focused(scene)?.takeIf { text(it) == "Approve title" } ?: return@repeat
+                reached += text(nodes(scene).filter { text(it) in names && it.positionInRoot.y < action.positionInRoot.y + action.size.height }
+                    .maxBy { it.positionInRoot.y })
+            }
+            assertEquals(names, reached.distinct())
         }
     }
 

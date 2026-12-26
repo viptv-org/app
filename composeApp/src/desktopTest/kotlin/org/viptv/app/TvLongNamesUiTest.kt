@@ -359,7 +359,7 @@ class TvLongNamesUiTest {
                         loaded = true),
                     onClose = {}, onRefresh = {}, onUpdateSettings = {}, onToggleCategory = { _, _, _ -> }, onBulkSetHidden = { _, _ -> },
                     onPreviewLineup = { _, _, _ -> }, onApplyLineup = { _, _, _ -> },
-                    onStartHealthCheck = {}, onRefreshHealthCheck = {}, onRunEpgHeal = {})
+                    onStartHealthCheck = {}, onRefreshHealthCheck = {}, onPollHealthCheck = {}, onRunEpgHeal = {})
             }
         },
         Case("organize-category", focus = false, focusLabel = "Sports and Entertainment Worldwide",
@@ -373,7 +373,7 @@ class TvLongNamesUiTest {
                         loaded = true),
                     onClose = {}, onRefresh = {}, onUpdateSettings = {}, onToggleCategory = { _, _, _ -> }, onBulkSetHidden = { _, _ -> },
                     onPreviewLineup = { _, _, _ -> }, onApplyLineup = { _, _, _ -> },
-                    onStartHealthCheck = {}, onRefreshHealthCheck = {}, onRunEpgHeal = {})
+                    onStartHealthCheck = {}, onRefreshHealthCheck = {}, onPollHealthCheck = {}, onRunEpgHeal = {})
             }
         },
         Case("sign-in-option", focus = true) { requester ->

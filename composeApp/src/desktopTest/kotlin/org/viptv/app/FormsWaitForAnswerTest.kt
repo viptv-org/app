@@ -191,7 +191,7 @@ class FormsWaitForAnswerTest {
             LiveOrganizeScreen(LiveOrganizeState(categories = listOf(category), loaded = true, busy = answer.busy), {}, {}, {}, { _, _, _ -> }, { _, _ -> },
                 onRenameCategory = { _, _, name, saved -> answer.send("$name", done = saved) }, onPreviewLineup = { _, _, _ -> },
                 onApplyLineup = { _, _, _ -> }, onCreateCustomCategory = { name, saved -> answer.send(name, done = saved) },
-                onDeleteCustomCategory = {}, onStartHealthCheck = {}, onRefreshHealthCheck = {}, onRunEpgHeal = {}, onPinEpg = { _, _ -> })
+                onDeleteCustomCategory = {}, onStartHealthCheck = {}, onRefreshHealthCheck = {}, onPollHealthCheck = {}, onRunEpgHeal = {}, onPinEpg = { _, _ -> })
         }
         return listOf(
             Form("a Live category name", surface, liveCategoryRenameTarget("xtream:1", "c1"), listOf("Rename US Sports"), mapOf(1 to "Game night"),

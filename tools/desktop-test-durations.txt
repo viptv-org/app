@@ -705,6 +705,7 @@
 0.089 org.viptv.app.SourceReuseNoticeUiTest
 0.008 org.viptv.app.SourceReuseResponseTest
 0.613 org.viptv.app.SourceRowAddonTextUiTest
+12.000 org.viptv.app.SourceRowBadgesTest
 0.122 org.viptv.app.SourceRowBoundsUiTest
 0.050 org.viptv.app.SourceRowFieldScanTest
 17.767 org.viptv.app.SourceRowMenuTest

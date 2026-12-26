@@ -110,6 +110,8 @@ kotlin {
             implementation(kotlin("test-junit"))
             implementation("junit:junit:4.13.2")
             implementation("org.robolectric:robolectric:4.17")
+            implementation("org.junit.platform:junit-platform-launcher:1.14.5")
+            runtimeOnly("org.junit.vintage:junit-vintage-engine:5.14.5")
             // AndroidForegroundTest: a real activity lifecycle against a fake server.
             implementation("androidx.activity:activity:1.10.1")
             implementation("io.ktor:ktor-client-mock:3.4.0")
@@ -124,8 +126,16 @@ kotlin {
     }
 }
 
+// On the JUnit Platform the Android plugin asks for kotlin-test-junit5, whose @Test the vintage engine skips.
+configurations.matching { it.name == "androidHostTestCompileClasspath" || it.name == "androidHostTestRuntimeClasspath" }.configureEach {
+    resolutionStrategy.capabilitiesResolution.withCapability("org.jetbrains.kotlin:kotlin-test-framework-impl") {
+        select("org.jetbrains.kotlin:kotlin-test-junit:0")
+    }
+}
+
 // Robolectric's native graphics reach raw FileDescriptor internals on JDK 17+.
 tasks.withType<Test>().matching { it.name == "testAndroidHostTest" }.configureEach {
+    useJUnitPlatform()
     jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
     // Every simulated SDK adds about 60 MB of live heap to this one JVM.
     maxHeapSize = "1g"

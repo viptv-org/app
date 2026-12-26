@@ -128,7 +128,7 @@ class TvFocusRingRoomTest {
     private fun organize(): @Composable () -> Unit = {
         TvLiveOrganizeScreen(LiveOrganizeState(loaded = true), onClose = {}, onRefresh = {}, onUpdateSettings = {}, onToggleCategory = { _, _, _ -> },
             onBulkSetHidden = { _, _ -> }, onPreviewLineup = { _, _, _ -> }, onApplyLineup = { _, _, _ -> }, onStartHealthCheck = {},
-            onRefreshHealthCheck = {}, onRunEpgHeal = {})
+            onRefreshHealthCheck = {}, onPollHealthCheck = {}, onRunEpgHeal = {})
     }
 
     private val month = (1..30).map { day -> CalendarDay("$day", "Mon", "$day", "Mon $day", "June $day", 1) }

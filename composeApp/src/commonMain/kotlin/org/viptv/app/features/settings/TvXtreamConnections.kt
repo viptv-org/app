@@ -253,7 +253,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     TvScrollColumn(scale, Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp * scale), end = 72.dp * scale) {
                         when (mode) {
-                            TvXtreamMode.Actions -> TvXtreamActions(requireNotNull(connection), defaultLive, editable, manageable, scale, initial,
+                            TvXtreamMode.Actions -> TvXtreamActions(requireNotNull(connection), defaultLive, editable, scale, initial,
                                 focus = pageFocus,
                                 sync = { sync(requireNotNull(connection).id) },
                                 check = { check(requireNotNull(connection).id) },
@@ -322,7 +322,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
 }
 
 @Composable
-private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, editable: Boolean, keepFocus: Boolean, scale: Float,
+private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, editable: Boolean, scale: Float,
     initial: FocusRequester, focus: TvXtreamFocusState, sync: () -> Unit, check: () -> Unit, useDefault: () -> Unit, edit: () -> Unit,
     password: () -> Unit, delete: () -> Unit, close: () -> Unit) {
     val mutations = LocalPendingMutation.current
@@ -353,7 +353,7 @@ private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, 
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, requester = initial,
-            enabled = editable && !connection.refresh.running && !pending, keepFocus = keepFocus,
+            enabled = editable && !connection.refresh.running && !pending, keepFocus = true,
             onFocusedChanged = { focus.track(TvXtreamFocusKey.Action(connection.id, TvXtreamAction.Sync), it) },
             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 28.dp * scale),
             activate = { pressed = TvXtreamAction.Sync; focus.noteAction(connection.id, TvXtreamAction.Sync); sync() }) { tint ->
@@ -366,7 +366,7 @@ private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, 
             }
         }
         TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, requester = checkFocus,
-            enabled = editable && !pending, keepFocus = keepFocus,
+            enabled = editable && !pending, keepFocus = true,
             onFocusedChanged = { focus.track(TvXtreamFocusKey.Action(connection.id, TvXtreamAction.Check), it) },
             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 28.dp * scale),
             activate = { pressed = TvXtreamAction.Check; focus.noteAction(connection.id, TvXtreamAction.Check); check() }) { tint ->
@@ -379,7 +379,7 @@ private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, 
             }
         }
         if (showDefault) TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, requester = defaultFocus,
-            enabled = editable && !pending, keepFocus = keepFocus,
+            enabled = editable && !pending, keepFocus = true,
             onFocusedChanged = { defaultFocused = it; focus.track(TvXtreamFocusKey.Action(connection.id, TvXtreamAction.Default), it) },
             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 28.dp * scale),
             activate = { pressed = TvXtreamAction.Default; focus.noteAction(connection.id, TvXtreamAction.Default); useDefault() }) { tint ->
@@ -391,18 +391,18 @@ private fun TvXtreamActions(connection: XtreamConnection, defaultLive: Boolean, 
                 Text("Use as default live playlist", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, requester = editFocus, enabled = editable, keepFocus = keepFocus,
+        TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, requester = editFocus, enabled = editable, keepFocus = true,
             onFocusedChanged = { focus.track(TvXtreamFocusKey.Action(connection.id, TvXtreamAction.Edit), it) },
             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 28.dp * scale), activate = edit) { tint ->
             Icon(Lucide.Pencil, null, Modifier.size(28.dp * scale), tint); Spacer(Modifier.width(24.dp * scale))
             Text("Edit name and content", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
         }
-        TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, enabled = editable, keepFocus = keepFocus, arrangement = Arrangement.Start,
+        TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, enabled = editable, keepFocus = true, arrangement = Arrangement.Start,
             contentPadding = PaddingValues(horizontal = 28.dp * scale), activate = password) { tint ->
             Icon(Lucide.KeyRound, null, Modifier.size(28.dp * scale), tint); Spacer(Modifier.width(24.dp * scale))
             Text("Replace password", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
         }
-        TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, enabled = editable && !pending, keepFocus = keepFocus, arrangement = Arrangement.Start,
+        TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale), scale, enabled = editable && !pending, keepFocus = true, arrangement = Arrangement.Start,
             contentPadding = PaddingValues(horizontal = 28.dp * scale), activate = delete) {
             val surface = tvSurfaceInk()
             Icon(Lucide.Trash2, null, Modifier.size(28.dp * scale), surface.danger); Spacer(Modifier.width(24.dp * scale))

@@ -38,6 +38,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.connection.*
 import org.viptv.app.state.LiveOrganizeState
+import org.viptv.app.state.PartRead
 import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.rememberFormSave
 import org.viptv.app.state.liveCategoryCreateTarget
@@ -66,6 +67,9 @@ internal val LiveLineupSensitivities = listOf(
 )
 
 private const val HEALTH_UNREAD = "Could not load stream health."
+internal const val HEALTH_NOT_REFRESHED = "Could not refresh stream health."
+internal const val HEALTH_REFRESH = "Refresh status"
+internal const val HEALTH_REFRESHING = "Refreshing…"
 
 internal fun LiveOrganizeState.unreadHealthPart(ask: () -> Unit) = unreadHealth?.let { UnreadPart(it, HEALTH_UNREAD, ask) }
 
@@ -107,6 +111,7 @@ internal fun LiveOrganizeScreen(
     onDeleteCustomCategory: (Long) -> Unit,
     onStartHealthCheck: () -> Unit,
     onRefreshHealthCheck: () -> Unit,
+    onPollHealthCheck: () -> Unit,
     onRunEpgHeal: (Boolean) -> Unit,
     onPinEpg: (channelId: String, epgId: String?) -> Unit,
     onStartHealthCheckScoped: ((String?) -> Unit)? = null,
@@ -136,7 +141,7 @@ internal fun LiveOrganizeScreen(
     LaunchedEffect(checking) {
         while (checking) {
             frameDelay(2_000)
-            onRefreshHealthCheck()
+            onPollHealthCheck()
         }
     }
 
@@ -486,6 +491,7 @@ internal fun LiveOrganizeScreen(
                             val hasLineup = state.settings.mode == "lineup" && !state.settings.activeLineupId.isNullOrBlank()
                             StreamHealthCard(
                                 status = state.healthStatus,
+                                refreshed = state.refreshedHealth,
                                 unread = state.unreadHealthPart(onRefreshHealthCheck),
                                 busy = state.busy,
                                 hasLineup = hasLineup,
@@ -797,8 +803,8 @@ private fun CustomCategoriesCard(
                                 { onDelete(category.id) },
                                 enabled = !busy,
                                 iconSize = 16.dp,
-                                tint = Palette.danger,
                                 wash = null,
+                                danger = true,
                             )
                         }
                     }
@@ -934,6 +940,7 @@ private fun LineupPreviewCard(preview: LiveLineupPreview, presets: List<LiveLine
 @Composable
 private fun StreamHealthCard(
     status: LiveHealthStatus?,
+    refreshed: PartRead?,
     unread: UnreadPart?,
     busy: Boolean,
     hasLineup: Boolean,
@@ -944,6 +951,7 @@ private fun StreamHealthCard(
     onRefresh: () -> Unit,
 ) {
     val running = status?.running == true
+    val refreshing = refreshed == PartRead.ReadingAgain
     Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1012,6 +1020,7 @@ private fun StreamHealthCard(
                 StatTile("Dead", status.dead.toString(), Palette.danger, Modifier.weight(1f))
                 StatTile("Skipped", status.skipped.toString(), Palette.secondary, Modifier.weight(1f))
             }
+            FormFailure(HEALTH_NOT_REFRESHED.takeIf { refreshed == PartRead.Failed }, fontSize = 13.sp, lineHeight = 19.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onStart,
@@ -1035,12 +1044,14 @@ private fun StreamHealthCard(
                 }
                 if (status != null) OutlinedButton(
                     onClick = onRefresh,
-                    enabled = !busy,
+                    enabled = !busy && !refreshing,
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Icon(Lucide.RefreshCw, null, Modifier.size(15.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Refresh status")
+                    if (!refreshing) {
+                        Icon(Lucide.RefreshCw, null, Modifier.size(15.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    FormSaveLabel(refreshing, HEALTH_REFRESH, HEALTH_REFRESHING)
                 }
             }
         }

@@ -91,11 +91,8 @@ fun ProfileEditScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton({ guidance = true }, enabled = !busy) { Text("Audio & subtitles") }
                         TextButton({ guidance = false }, enabled = !busy) { Text("Maturity rating") }
-                        if (count > 1 && profile?.canDelete != false) TextButton(
-                            onClick = { confirmingDelete = true },
-                            enabled = !busy,
-                            colors = ButtonDefaults.textButtonColors(contentColor = Palette.danger),
-                        ) { Text("Delete profile") }
+                        if (count > 1 && profile?.canDelete != false)
+                            DangerConfirmButton("Delete profile", { confirmingDelete = true }, enabled = !busy)
                     }
                 }
             }

@@ -85,7 +85,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val ownLockedNote = parentLockedNote.takeIf { ownGate == OwnAccountGate.ParentLocked }
     val xtreamCanManage = integrationWrites
     val unread = rememberUnreadAccess(state, controller)
-    val xtreamManageNote = unread.sources?.note ?: xtreamReadOnly
+    val xtreamManageNote = unread.sources?.note ?: state.sourcesReadOnlyNote(xtreamReadOnly)
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
     if (organizeOpen && !state.localMode) {
         if (television) TvLiveOrganizeScreen(
@@ -99,6 +99,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
             onStartHealthCheck = { controller.startLiveHealthCheck() },
             onRefreshHealthCheck = controller::askForLiveHealth,
+            onPollHealthCheck = controller::pollLiveHealth,
             onRunEpgHeal = controller::runLiveEpgHeal,
             onCancelHealthCheck = controller::cancelLiveHealthCheck,
         ) else LiveOrganizeScreen(
@@ -115,6 +116,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             onDeleteCustomCategory = controller::deleteLiveCustomCategory,
             onStartHealthCheck = { controller.startLiveHealthCheck() },
             onRefreshHealthCheck = controller::askForLiveHealth,
+            onPollHealthCheck = controller::pollLiveHealth,
             onRunEpgHeal = controller::runLiveEpgHeal,
             onPinEpg = controller::pinLiveEpg,
             onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },
@@ -326,7 +328,8 @@ private fun VodMatchesRoute(state: ApplicationState, controller: ApplicationCont
     VodMatchesSettings(state.vodMatches ?: VodMatchesState(), controller::updateVodMatchProvider, controller::updateVodMatchType,
         controller::searchVodMatches, controller::loadMoreVodMatches, controller::refreshVodMatches,
         controller::openVodMatchForm, controller::closeVodMatchForm, controller::changeVodMatchMetadata,
-        controller::saveVodMatch, compact = compact, canManage = state.managesOwnIntegrations)
+        controller::saveVodMatch, compact = compact, canManage = state.managesOwnIntegrations,
+        readOnlyNote = state.sourcesReadOnlyNote(vodMatchesReadOnly))
 }
 
 @Composable
@@ -337,7 +340,8 @@ private fun TvVodMatchesRoute(state: ApplicationState, controller: ApplicationCo
     TvVodMatchesSettings(state.vodMatches ?: VodMatchesState(), scale, first, sidebar, controller::updateVodMatchProvider,
         controller::updateVodMatchType, controller::searchVodMatches, controller::openVodMatchForm,
         controller::loadMoreVodMatches, controller::refreshVodMatches, controller::closeVodMatchForm,
-        controller::changeVodMatchMetadata, controller::saveVodMatch, canManage = state.managesOwnIntegrations)
+        controller::changeVodMatchMetadata, controller::saveVodMatch, canManage = state.managesOwnIntegrations,
+        readOnlyNote = state.sourcesReadOnlyNote(vodMatchesReadOnly))
 }
 
 @Composable

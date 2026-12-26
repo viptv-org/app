@@ -23,6 +23,7 @@ import org.viptv.app.state.DELETE_ACCOUNT_TARGET
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.dangerButtonColors
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.validParentPin
 import org.viptv.app.theme.Palette
@@ -74,9 +75,8 @@ internal fun DeleteAccountScreen(identity: AccountIdentity?, pinConfigured: Bool
                     Button({ if (ready) delete(username, password, if (pin.isEmpty()) null else pin) },
                         Modifier.widthIn(min = 240.dp).height(40.dp), enabled = ready, shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Palette.danger.copy(alpha = .12f),
-                            contentColor = Palette.danger)) {
-                        if (deleting) { MutationSpinner(16.dp, color = Palette.danger); Spacer(Modifier.width(8.dp)); Text("Deleting…", fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                        colors = dangerButtonColors(deleting, filled = true)) {
+                        if (deleting) { MutationSpinner(16.dp, color = LocalContentColor.current); Spacer(Modifier.width(8.dp)); Text("Deleting…", fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                         else Text("Delete account", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                     TextButton(back, enabled = !busy) { Text("Cancel") }

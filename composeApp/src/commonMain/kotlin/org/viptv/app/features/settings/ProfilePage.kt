@@ -28,6 +28,7 @@ import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.dangerInk
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.rememberFormSave
@@ -311,7 +312,7 @@ internal fun ProfileRow(label: String, note: String? = null, value: String? = nu
     Row(Modifier.fillMaxWidth().then(affordance).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         leading?.invoke()
-        SettingsValueRow(label, value, Modifier.weight(1f), note = note, nameColor = if (danger) Palette.danger else Palette.text)
+        SettingsValueRow(label, value, Modifier.weight(1f), note = note, nameColor = if (danger) dangerInk(enabled) else Palette.text)
         if (checked != null) Switch(checked, null)
         if (!danger && checked == null) Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
     }

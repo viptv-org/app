@@ -231,7 +231,7 @@ private fun TvDeviceSignOutDialog(kind: DeviceSignOut, scale: Float, pending: Bo
     val accept = rememberTvDialogStop()
     TvDialogPanel(scale, kind.title, listOf(cancel, accept), cancel, { if (!locked) dismiss() }, actions = {
         TvDialogAction(scale, "Cancel", cancel, enabled = !locked) { dismiss() }
-        TvDialogAction(scale, if (locked) "Signing out…" else kind.confirm, accept, enabled = !locked, danger = true) {
+        TvDialogAction(scale, if (locked) "Signing out…" else kind.confirm, accept, enabled = !locked, danger = true, pending = locked) {
             if (!submitted && !pending) { submitted = true; confirm() }
         }
     }) {

@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.dangerInk
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberTextFit
@@ -245,7 +246,7 @@ internal fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier =
         .then(if (!enabled && disabledReason != null) Modifier.semantics { stateDescription = disabledReason } else Modifier)
         .pointerClickable(enabled = enabled, role = Role.Button, shape = RoundedCornerShape(18.dp), onClick = onClick)
         .padding(horizontal = PillInset), contentAlignment = Alignment.Center) {
-        Text(label, style = LocalTextStyle.current.merge(labelStyle), color = if (danger) Palette.danger else Palette.text, maxLines = 1)
+        Text(label, style = LocalTextStyle.current.merge(labelStyle), color = if (danger) dangerInk(enabled, off = Palette.text) else Palette.text, maxLines = 1)
     }
 }
 
