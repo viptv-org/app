@@ -36,7 +36,7 @@ class WebPreferencesSettingsTest {
                 sessionNotice = null, install = {}, toggle = { _, _ -> }, remove = {}, profiles = {}, leave = {},
                 initialSection = "Subtitles & audio", browser = true,
                 sectionPreferences = { section, _ ->
-                    ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)), false, null, {}, {})
+                    ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)), false, null, {}, { _, _ -> })
                 })
         }.use { ui ->
             val triggers = ui.triggers()
@@ -54,7 +54,7 @@ class WebPreferencesSettingsTest {
                 sessionNotice = null, install = {}, toggle = { _, _ -> }, remove = {}, profiles = {}, leave = {},
                 initialSection = "Playback", browser = true,
                 sectionPreferences = { section, _ ->
-                    ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, {})
+                    ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, { _, _ -> })
                 })
         }.use { ui ->
             val triggers = ui.triggers()
@@ -74,7 +74,7 @@ class WebPreferencesSettingsTest {
         val saved = mutableListOf<ProfilePreferences>()
         Ui(800, 1000) {
             Box(Modifier.widthIn(max = 760.dp)) {
-                ProfilePreferencesSettings("Subtitles & audio", PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, { saved += it })
+                ProfilePreferencesSettings("Subtitles & audio", PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, { next, _ -> saved += next })
             }
         }.use { ui ->
             ui.open("Audio language: Original language")
@@ -98,7 +98,7 @@ class WebPreferencesSettingsTest {
                         sessionNotice = null, install = {}, toggle = { _, _ -> }, remove = {}, profiles = {}, leave = {},
                         initialSection = "Subtitles & audio", browser = true,
                         sectionPreferences = { section, _ ->
-                            ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, {})
+                            ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, { _, _ -> })
                         })
                 }
             }.use { ui ->

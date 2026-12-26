@@ -13,7 +13,7 @@ import org.viptv.app.player.languageTag
 internal class PreferenceWrite(
     val target: MutationTarget,
     val edit: (ProfilePreferences) -> ProfilePreferences,
-    val message: String,
+    val what: String,
     val ownsControllerJob: Boolean,
     val profile: String?,
     val remote: RemoteConnection?,
@@ -22,7 +22,7 @@ internal class PreferenceWrite(
 
 internal class PreferenceRetry(
     val edit: (ProfilePreferences) -> ProfilePreferences,
-    val message: String,
+    val what: String,
     val ownsControllerJob: Boolean,
 )
 
@@ -54,15 +54,15 @@ internal fun ApplicationController.ownsProfile(profile: String, remote: RemoteCo
 
 fun ApplicationController.refreshPreferences() = runOnce("Preferences") { loadPreferences() }
 
-internal const val PREFERENCES_TARGET = "Profile preferences"
-private const val PREFERENCES_FAILED = "Could not save profile preferences. Try again."
+internal const val SETTING_NOT_SAVED = "Could not save this setting."
+internal const val SETTINGS_CHANGED = "Settings were changed on another device. Retry to save your choice."
 
 // The row that was changed names the write, so only it draws the pending state and only it drops a repeat press.
 // The subtitle look is stepped through while it is watched, so every press of it counts.
-fun ApplicationController.updatePreferences(preferences: ProfilePreferences, target: String = PREFERENCES_TARGET) {
+fun ApplicationController.updatePreferences(preferences: ProfilePreferences, target: String) {
     val current = mutable.value.preferences ?: return
     val base = (preferenceConfirmed ?: current).preferences.styledAs(current.preferences)
-    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), PREFERENCES_FAILED, ownsControllerJob = true,
+    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), SETTING_NOT_SAVED, ownsControllerJob = true,
         follows = preferences.styledAs(current.preferences) != preferences)
 }
 
@@ -113,12 +113,12 @@ private fun preferenceChanges(target: ProfilePreferences, base: ProfilePreferenc
 
 internal fun ApplicationController.retryPreferenceMutation(target: MutationTarget): Boolean {
     val retry = preferenceRetries[target] ?: return false
-    enqueuePreferenceWrite(target, retry.edit, retry.message, retry.ownsControllerJob)
+    enqueuePreferenceWrite(target, retry.edit, retry.what, retry.ownsControllerJob)
     return true
 }
 
 private fun ApplicationController.enqueuePreferenceWrite(target: MutationTarget, edit: (ProfilePreferences) -> ProfilePreferences,
-    message: String, ownsControllerJob: Boolean, follows: Boolean = false): Boolean {
+    what: String, ownsControllerJob: Boolean, follows: Boolean = false): Boolean {
     if (!follows && mutable.value.mutations.isPending(target)) return false
     val current = mutable.value.preferences ?: return false
     val profile = mutable.value.selectedProfile ?: return false
@@ -127,7 +127,7 @@ private fun ApplicationController.enqueuePreferenceWrite(target: MutationTarget,
     val remote = connection
     val device = local
     val optimistic = edit(current.preferences)
-    preferencePending.add(PreferenceWrite(target, edit, message, ownsControllerJob, profile, remote, device))
+    preferencePending.add(PreferenceWrite(target, edit, what, ownsControllerJob, profile, remote, device))
     updateState {
         it.copy(preferences = it.preferences?.copy(preferences = optimistic), preferencesError = null,
             mutations = it.mutations.starting(target))
@@ -168,9 +168,17 @@ private suspend fun ApplicationController.runPreferenceWorker() {
             }
             val desired = batch.fold(base.preferences) { p, w -> w.edit(p) }
             try {
-                val updated = first.device?.updateProfilePreferences(profile, base.revision, desired)
-                    ?: requireNotNull(first.remote).updateProfilePreferences(profile, base.revision, desired)
-                if (ownsProfile(profile, first.remote, first.device)) {
+                val updated = try {
+                    first.device?.updateProfilePreferences(profile, base.revision, desired)
+                        ?: requireNotNull(first.remote).updateProfilePreferences(profile, base.revision, desired)
+                } catch (error: RemoteFailure) {
+                    if (!error.changedElsewhere) throw error
+                    null
+                }
+                if (updated == null) {
+                    val current = readCurrent { first.device?.profilePreferences(profile) ?: requireNotNull(first.remote).profilePreferences(profile) }
+                    if (ownsProfile(profile, first.remote, first.device)) showPreferencesChangedElsewhere(batch, current)
+                } else if (ownsProfile(profile, first.remote, first.device)) {
                     preferenceConfirmed = updated
                     cancelNextEpisodePreparation()
                     batch.forEach { preferenceRetries.remove(it.target); mutationRetries.remove(it.target) }
@@ -200,15 +208,22 @@ private suspend fun ApplicationController.runPreferenceWorker() {
                 throw cancelled
             } catch (error: Exception) {
                 if (ownsProfile(profile, first.remote, first.device)) {
-                    val confirmed = preferenceConfirmed ?: base
-                    batch.forEach { w -> preferenceRetries[w.target] = PreferenceRetry(w.edit, w.message, w.ownsControllerJob) }
-                    val remaining = preferencePending.toList()
-                    val display = remaining.fold(confirmed.preferences) { p, w -> w.edit(p) }
-                    updateState { state ->
-                        var next = state.copy(preferences = confirmed.copy(preferences = display), preferencesError = batch.first().message)
-                        batch.filterNot { w -> remaining.any { it.target == w.target } }
-                            .forEach { w -> next = next.copy(mutations = next.mutations.failed(w.target, w.message)) }
-                        next
+                    if (error is RemoteFailure && error.sessionExpired && first.device == null) {
+                        preferencePending.clear()
+                        expireSession(first.remote, null)
+                    } else {
+                        val confirmed = preferenceConfirmed ?: base
+                        val retries = keepPreferenceRetries(batch)
+                        val remaining = preferencePending.toList()
+                        val display = remaining.fold(confirmed.preferences) { p, w -> w.edit(p) }
+                        updateState { state ->
+                            var next = state.copy(preferences = confirmed.copy(preferences = display))
+                            retries.filterKeys { target -> remaining.none { it.target == target } }.forEach { (target, retry) ->
+                                next = next.copy(mutations = next.mutations.failed(target,
+                                    WriteFailure(couldNot(retry.what, error), failureKind(error))))
+                            }
+                            next
+                        }
                     }
                 }
             } finally {
@@ -218,6 +233,27 @@ private suspend fun ApplicationController.runPreferenceWorker() {
     } finally {
         if (preferenceWorker === task) preferenceWorker = null
         if (currentCoroutineContext().isActive && preferencePending.isNotEmpty()) ensurePreferenceWorker()
+    }
+}
+
+private fun ApplicationController.keepPreferenceRetries(writes: List<PreferenceWrite>): Map<MutationTarget, PreferenceRetry> {
+    val retries = writes.groupBy { it.target }.mapValues { (_, same) ->
+        PreferenceRetry({ start -> same.fold(start) { p, w -> w.edit(p) } }, same.last().what, same.any { it.ownsControllerJob })
+    }
+    preferenceRetries.putAll(retries)
+    return retries
+}
+
+private fun ApplicationController.showPreferencesChangedElsewhere(batch: List<PreferenceWrite>, current: PreferencesSnapshot) {
+    val open = keepPreferenceRetries(batch + preferencePending)
+    preferencePending.clear()
+    preferenceConfirmed = current
+    updateState { state ->
+        open.entries.fold(state.withPreferences(current)) { next, (target, retry) ->
+            val chosen = retry.edit(current.preferences) == current.preferences
+            next.copy(mutations = if (chosen) next.mutations.settled(target)
+                else next.mutations.failed(target, WriteFailure(SETTINGS_CHANGED, FailureKind.ChangedElsewhere)))
+        }
     }
 }
 

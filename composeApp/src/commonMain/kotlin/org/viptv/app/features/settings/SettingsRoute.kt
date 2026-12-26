@@ -181,7 +181,6 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             state.busy, state.error, controller::refreshAccounts, accountActions, compact = compact,
             passkeys = passkeyModel, confirmations = confirmations,
             allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner },
-            allowNewAccountsError = state.mutations.failure(ALLOW_NEW_ACCOUNTS_TARGET).takeIf { state.isServerOwner },
             loadAllowNewAccounts = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
             setAllowNewAccounts = if (state.isServerOwner) controller::setAllowNewAccounts else null,
             twoFactor = twoFactor, allowNewAccountsFailed = state.serverRegistrationUnread && state.isServerOwner,
@@ -226,11 +225,10 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         gatewaysRequested = if (!state.localMode) controller::refreshGateways else null,
         preferencesError = state.preferencesError, retryPreferences = controller::refreshPreferences,
         sectionPreferences = { section, compact ->
-            val saveRow: (ProfilePreferences, String) -> Unit = { prefs, row -> controller.updatePreferences(prefs, row) }
             if (compact && !browser) PhoneProfilePreferences(section, state.preferences, state.busy, state.preferencesError ?: state.error,
-                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile, saveRow)
+                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
             else ProfilePreferencesSettings(section, state.preferences, state.busy, state.preferencesError ?: state.error,
-                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile, saveRow)
+                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
             controller::refreshAccountDevices, deviceCommands, compact, back,
