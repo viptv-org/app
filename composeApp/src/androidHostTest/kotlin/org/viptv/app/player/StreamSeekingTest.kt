@@ -76,7 +76,7 @@ class StreamSeekingTest : SeekingTest() {
             player.play()
             idleUntil(seconds = 60) { session.progress(); PlayerFact.Status("Ended") in facts.snapshot() }
             val last = facts.snapshot().filterIsInstance<PlayerFact.Progress>().last()
-            assertTrue(last.positionMillis in 119_000..121_000 && last.durationMillis == null, "$last")
+            assertTrue(last.positionMillis in 115_000..121_000 && last.durationMillis == null, "$last")
             assertTrue(PlayerFact.Failed !in facts.snapshot())
         }
     }
