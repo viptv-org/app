@@ -65,7 +65,7 @@ private const val MAX_MEMORY_LENGTH = 128
 // Ranking marks a taller source as risky and has no field for software decoding.
 private const val LOWEST_WIRE_HEIGHT = 144
 
-@Volatile private var probed: DeviceCapability? = null
+@Volatile internal var probed: DeviceCapability? = null
 private val probeLock = SynchronizedObject()
 private var probing: Deferred<DeviceCapability>? = null
 private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

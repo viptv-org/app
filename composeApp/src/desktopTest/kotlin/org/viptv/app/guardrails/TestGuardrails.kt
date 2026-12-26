@@ -9,6 +9,7 @@ import org.junit.platform.launcher.TestExecutionListener
 import org.junit.platform.launcher.TestIdentifier
 import org.junit.platform.launcher.TestPlan
 import org.viptv.app.RuleHandledCrashes
+import org.viptv.app.connection.leaveDeviceUnread
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
@@ -49,6 +50,7 @@ class TestGuardrails : TestExecutionListener {
     private class Crash(val thread: Thread, val throwable: Throwable)
 
     override fun testPlanExecutionStarted(testPlan: TestPlan) {
+        leaveDeviceUnread()
         if (leakCheck && !DebugProbes.isInstalled) {
             DebugProbes.enableCreationStackTraces = false
             DebugProbes.sanitizeStackTraces = false
