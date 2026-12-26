@@ -23,8 +23,7 @@ import org.viptv.app.TvPageScene.Companion.isText
 import org.viptv.app.TvPageScene.Companion.label
 import org.viptv.app.TvPageScene.Companion.lines
 import org.viptv.app.TvPageScene.Companion.missingHeight
-import org.viptv.app.components.READS_IN_FULL
-import org.viptv.app.components.TruncationReasonKey
+import org.viptv.app.TvPageScene.Companion.scrollingLine
 import org.viptv.app.features.entry.loadAvatarCatalog
 import org.viptv.app.guardrails.TestTimeout
 
@@ -151,11 +150,8 @@ internal class TvTextAndRingRoomTest {
             }
         }
 
-        // A scrolling line clips what it draws, and the boxes of the labels in it don't show that.
-        private fun drawnLines(text: SemanticsNode): Rect? {
-            val scrolling = generateSequence(text.parent) { it.parent }.firstOrNull { it.config.getOrNull(TruncationReasonKey) == READS_IN_FULL }
-            return text.lines()?.let { lines -> scrolling?.let { lines.intersect(it.box()) } ?: lines }?.takeIf { it.width > 0f && it.height > 0f }
-        }
+        private fun drawnLines(text: SemanticsNode): Rect? =
+            text.lines()?.let { lines -> text.scrollingLine()?.let { lines.intersect(it.box()) } ?: lines }?.takeIf { it.width > 0f && it.height > 0f }
 
         fun textProblems(scene: TvPageScene): List<String> = cutTexts(scene) + scene.controls().flatMap { control ->
             val box = control.box()
