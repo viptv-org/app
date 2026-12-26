@@ -16,8 +16,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.settings.MaturityLimitDialog
@@ -58,13 +56,13 @@ class ProfilePageTest {
 
     private inner class Page(values: ProfilePageValues) : AutoCloseable {
         val saved = mutableStateOf(0L)
-        val scene = ImageComposeScene(1000, 1400, Density(1f)) {
+        val scene = uiScene(1000, 1400) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ProfileSettingsPage(values, false, null, saved.value, null, actions(saved), SettingsLayout.Tablet)
             } }
         }
 
-        fun render() = repeat(12) { scene.render(++frame * 16_666_667L).close() }
+        fun render() = repeat(12) { scene.renderFrame(++frame * 16_666_667L) }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun shows(label: String) = nodes().any { node ->
             values(node).any { it == label || it.startsWith("$label ") }
@@ -174,7 +172,7 @@ class ProfilePageTest {
 
     @Test fun theMaturityDialogSavesTheRatingsAndTheUnratedToggle() {
         var saved: Triple<String?, String?, Boolean>? = null
-        val scene = ImageComposeScene(720, 900, Density(1f)) {
+        val scene = uiScene(720, 900) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 MaturityLimitDialog(parentKids(true, 10, "PG", "TV-PG"),
                     false, null, {}) { movie, series, unrated -> saved = Triple(movie, series, unrated) }
@@ -344,7 +342,7 @@ class ProfilePageTest {
         val saved = mutableStateOf(0L)
         val values = ProfilePageValues(profile = profile(), local = false, kids = true, maxAge = 13, approvedTitles = 1,
             householdPinConfigured = true)
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, null,
                 television = true, initialSection = "Profile", tvPreferences = TvSettingsPreferences(), changeTvPreferences = { _, _ -> },
@@ -369,10 +367,10 @@ class ProfilePageTest {
     }
 
     private fun render(scene: ImageComposeScene) {
-        repeat(12) { scene.render(++frame * 16_666_667L).close() }
+        repeat(12) { scene.renderFrame(++frame * 16_666_667L) }
     }
 
-    private suspend fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(++frame * 16_666_667L).close(); delay(4) }
+    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.renderFrame(++frame * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun focused(scene: ImageComposeScene) = nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }

@@ -49,7 +49,10 @@ internal fun ApplicationController.updateConnectivity(change: (ApplicationState)
         reached = before.offline && !next.offline
         next
     }
-    if (reached) resumePlayingDetail()
+    if (reached) {
+        resumePlayingDetail()
+        resumeDownloadedSubtitles()
+    }
 }
 
 internal fun ApplicationController.connectivityChanged(state: ApplicationState): Boolean =

@@ -201,10 +201,10 @@ internal const val ADDON_TRACKING_SCOPE_CHANGED = "This add-on's watch activity 
 
 internal fun addonTrackingTarget(addonId: String) = MutationTarget(MutationKind.Addon, "tracking:$addonId")
 
-internal fun ApplicationController.addonInstallFailureMessage(error: Exception): String = when {
+internal fun addonInstallFailureMessage(error: Exception): String = when {
     error is RemoteFailure && error.code == "tracking_kids_blocked" -> ADDON_TRACKING_KIDS_BLOCKED
     error is RemoteFailure && error.code == "tracking_scope_changed" -> ADDON_TRACKING_SCOPE_CHANGED
-    else -> failureMessage(error) ?: couldNot(COULD_NOT_SAVE, error)
+    else -> couldNot("Could not install this add-on.", error)
 }
 
 suspend fun ApplicationController.previewAddon(url: String): AddonInstallPreview? {
@@ -251,11 +251,23 @@ fun ApplicationController.installAddon(url: String, consent: AddonInstallConsent
             throw error
         }
         report(true)
-        loadAddons(owner)
+        showSavedAddons(owner)
+    }
+}
+
+/** The add-ons are saved: what cannot be read again after that is the page's own failure, with its Retry. */
+private suspend fun ApplicationController.showSavedAddons(owner: AddonOperationOwner, listRead: Boolean = false) {
+    try {
+        if (!listRead) loadAddons(owner)
         updateAddonHome(owner)
         refreshDiscoveryMediaTypes(owner)
         loadSourceIntegrations(owner)
         reloadLiveIfVisible()
+    } catch (error: CancellationException) { throw error }
+    catch (error: Exception) {
+        owner.requireCurrent(this)
+        if (error is RemoteFailure && error.sessionExpired) throw error
+        updateState { it.copy(error = failureMessage(error)) }
     }
 }
 
@@ -341,47 +353,55 @@ fun ApplicationController.setAddonTrackingConsent(addonId: String, consented: Bo
 private fun ApplicationState.withAddonTracking(addonId: String, status: AddonTrackingStatus?) =
     copy(addonTracking = if (status != null) addonTracking + (addonId to status) else addonTracking - addonId)
 
+/** Puts the switch of one add-on back as [before] had it and keeps what has changed around it since. */
+private fun ApplicationState.withAddonSwitchOf(before: ApplicationState, id: String) =
+    copy(enabledAddonIds = if (id in before.enabledAddonIds) enabledAddonIds + id else enabledAddonIds - id)
+        .withAddonTracking(id, before.addonTracking[id])
+
+internal fun addonTarget(id: String) = MutationTarget(MutationKind.Addon, id)
+
 fun ApplicationController.toggleAddon(id: String, enabled: Boolean) {
-    val before = mutable.value
-    mutate(MutationTarget(MutationKind.Addon, id),
+    var before = mutable.value
+    mutate(addonTarget(id),
         optimistic = { state ->
+            before = state
             val updatedTracking = state.addonTracking[id]?.optimisticProfileEnabled(enabled)
             state.copy(
                 enabledAddonIds = if (enabled) state.enabledAddonIds + id else state.enabledAddonIds - id,
                 addonTracking = if (updatedTracking != null) state.addonTracking + (id to updatedTracking) else state.addonTracking,
             )
         },
-        revert = { it.copy(enabledAddonIds = before.enabledAddonIds, addonTracking = before.addonTracking) },
+        revert = { it.withAddonSwitchOf(before, id) },
+        message = { error -> couldNot("Could not change this add-on.", error) },
+        changed = ChangedElsewhere("Your add-ons were changed on another device. Retry to turn this one ${if (enabled) "on" else "off"}.") {
+            val owner = addonOperationOwner()
+            loadAddons(owner)
+            ((id in mutable.value.enabledAddonIds) == enabled).also { same -> if (same) showSavedAddons(owner, listRead = true) }
+        },
         ownsControllerJob = true) {
         val owner = beginAddonOperation()
         val profile = requireNotNull(owner.profile)
         if (owner.device != null) owner.device.setAddonEnabled(profile, id, enabled)
         else requireNotNull(owner.remote).setAddonEnabled(profile, id, enabled)
         owner.requireCurrent(this)
-        loadAddons(owner)
-        updateAddonHome(owner)
-        refreshDiscoveryMediaTypes(owner)
-        loadSourceIntegrations(owner)
-        reloadLiveIfVisible()
+        showSavedAddons(owner)
     }
 }
 
 fun ApplicationController.removeAddon(id: String) {
-    val before = mutable.value
-    mutate(MutationTarget(MutationKind.Addon, id),
-        optimistic = { state -> state.copy(addons = state.addons.filterNot { it.id == id },
+    var before = mutable.value
+    mutate(addonTarget(id),
+        optimistic = { state -> before = state; state.copy(addons = state.addons.filterNot { it.id == id },
             enabledAddonIds = state.enabledAddonIds - id,
             addonTracking = state.addonTracking - id) },
-        revert = { it.copy(addons = before.addons, enabledAddonIds = before.enabledAddonIds, addonTracking = before.addonTracking) },
+        revert = { state -> state.copy(addons = state.addons.withBack(before.addons) { it.id == id }).withAddonSwitchOf(before, id) },
+        message = { error -> couldNot("Could not remove this add-on.", error) },
         ownsControllerJob = true) {
         val owner = beginAddonOperation()
-        if (owner.device != null) owner.device.removeAddon(id) else requireNotNull(owner.remote).removeAddon(id)
+        if (owner.device != null) owner.device.removeAddon(id)
+        else removeUnlessGone("addon_not_found") { requireNotNull(owner.remote).removeAddon(id) }
         owner.requireCurrent(this)
-        loadAddons(owner)
-        updateAddonHome(owner)
-        refreshDiscoveryMediaTypes(owner)
-        loadSourceIntegrations(owner)
-        reloadLiveIfVisible()
+        showSavedAddons(owner)
     }
 }
 
@@ -422,9 +442,6 @@ fun ApplicationController.reorderAddons(orderedIds: List<String>) {
             confirmed = wanted
         }
         addonOrderWanted = null
-        updateAddonHome(owner)
-        refreshDiscoveryMediaTypes(owner)
-        loadSourceIntegrations(owner)
-        reloadLiveIfVisible()
+        showSavedAddons(owner, listRead = true)
     }
 }

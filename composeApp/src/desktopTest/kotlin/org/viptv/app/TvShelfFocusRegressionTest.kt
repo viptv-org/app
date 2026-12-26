@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.home.TvHomeShelf
 import org.viptv.app.theme.Palette
@@ -27,7 +26,6 @@ import org.viptv.engine.wire.*
 import org.junit.Rule
 import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -73,7 +71,7 @@ class TvShelfFocusRegressionTest {
         val first = FocusRequester()
         var frame = 0L
         var stranded = 0
-        val scene = ImageComposeScene(900, 400, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(900, 400) { ViptvTheme(true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvHomeShelf(
                     row = HomeRow(id = "continue", title = "Continue Watching", provider_id = "simkl",
@@ -83,7 +81,7 @@ class TvShelfFocusRegressionTest {
                 )
             }
         } }
-        fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(n: Int = 4) = repeat(n) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun idle(what: String = "an idle shelf", condition: () -> Boolean = { true }) {
             frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
         }
@@ -93,12 +91,13 @@ class TvShelfFocusRegressionTest {
             repeat(24) {
                 val next = visibleCards(scene).lastOrNull() ?: return@repeat
                 if (text(next).startsWith("Title 18")) return@repeat
-                focusNode(next); render(5); delay(5)
+                focusNode(next)
+                frame = scene.awaitRender(from = frame, what = "focus on '${text(next)}'") { !scene.hasInvalidations() && focused(scene)?.let(::text) == text(next) }
             }
             repeat(30) {
-                render(5); delay(5)
                 val prev = visibleCards(scene).firstOrNull() ?: return@repeat
                 focusNode(prev)
+                frame = scene.awaitRender(from = frame, what = "focus on '${text(prev)}'") { !scene.hasInvalidations() && focused(scene)?.let(::text) == text(prev) }
             }
             render(12); idle()
             val node = focused(scene) ?: error("no focus after walking back")
@@ -114,7 +113,7 @@ class TvShelfFocusRegressionTest {
         val resume = FocusRequester()
         val hero = FocusRequester()
         var frame = 0L
-        val scene = ImageComposeScene(1920, 400, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 400) { ViptvTheme(true) {
             Column(Modifier.fillMaxSize().background(Palette.background)) {
                 androidx.compose.foundation.layout.Box(Modifier.height(40.dp).fillMaxWidth()
                     .focusRequester(hero).focusable()) { }
@@ -126,7 +125,7 @@ class TvShelfFocusRegressionTest {
                 )
             }
         } }
-        fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(n: Int = 4) = repeat(n) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun idle(what: String = "an idle shelf", condition: () -> Boolean = { true }) {
             frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
         }

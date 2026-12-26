@@ -276,7 +276,7 @@ class TvAddonTrackingUiTest {
         try {
             frames(failScene)
             assertTrue(hasText(failScene, ADDON_TRACKING_FAILURE))
-            click(failScene, "Try again")
+            click(failScene, "Retry")
             assertEquals(1, retried)
         } finally {
             failScene.close()

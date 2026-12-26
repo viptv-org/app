@@ -8,6 +8,7 @@ import org.viptv.app.components.FocusLazyRow as LazyRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -51,9 +52,11 @@ import org.viptv.app.components.TvUnreadPart
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
-import org.viptv.app.state.MutationKind
-import org.viptv.app.state.MutationTarget
+import org.viptv.app.components.TvRetryAction
+import org.viptv.app.components.rememberFailureReveal
+import org.viptv.app.state.addonTarget
 import org.viptv.app.components.tileGlyphSize
 import org.viptv.app.components.ChipSkeleton
 import org.viptv.app.components.SkeletonCard
@@ -119,6 +122,31 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
             }
         }
     }
+    val mutations = LocalPendingMutation.current
+    var changed by remember { mutableStateOf<String?>(null) }
+    val changedRow = rememberFailureReveal(changed?.let(::addonTarget))
+    var focusedRow by remember { mutableStateOf<String?>(null) }
+    var removed by remember { mutableStateOf<String?>(null) }
+    var neighbour by remember { mutableStateOf<String?>(null) }
+    val switch = { id: String, on: Boolean -> changed = id; removed = null; toggle(id, on) }
+    val takeOut = { id: String ->
+        val place = shown.indexOfFirst { it.id == id }
+        neighbour = (shown.getOrNull(place + 1) ?: shown.getOrNull(place - 1))?.id
+        changed = id; removed = id
+        remove(id)
+    }
+    val takingOut = removed?.let { mutations.isPending(addonTarget(it)) } == true
+    LaunchedEffect(takingOut) {
+        val id = removed ?: return@LaunchedEffect
+        val beside = neighbour?.let(rowRequesters::get) ?: initial
+        if (takingOut) { withFrameNanos { }; beside.claim(); return@LaunchedEffect }
+        val row = shown.indexOfFirst { it.id == id }
+        val stayed = if (neighbour == null) onAdd else focusedRow == neighbour
+        if (row < 0 || !stayed) return@LaunchedEffect
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == row && it.offset >= 0 }) listState.scrollToItem(row)
+        withFrameNanos { }
+        rowRequesters[id]?.claim()
+    }
     val clear = { query = ""; provides = null }
     // Leaving the keyboard returns the D-pad to the chip that opened it.
     LaunchedEffect(searching) {
@@ -147,12 +175,15 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                     contentPadding = PaddingValues(bottom = TvAddonListBottom * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     itemsIndexed(shown, key = { _, addon -> addon.id }) { index, addon ->
-                        val pending = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, addon.id))
+                        val write = addonTarget(addon.id)
+                        val pending = mutations.isPending(write)
                         val target = addon.id == initialAddonId
                         val tracking = addonTracking[addon.id]?.takeIf { it.tracking }
                         val rowRequester = remember(addon.id) { rowRequesters.getOrPut(addon.id) { FocusRequester() } }
                         val canHold = (manage || profileChanges || tracking != null) && !busy
                         var focused by remember { mutableStateOf(false) }
+                        Column(if (addon.id == changed) Modifier.bringIntoViewRequester(changedRow) else Modifier,
+                            verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale)
                             .tvHold(enabled = canHold) { managingId = addon.id }
                             .focusProperties { left = sidebar }
@@ -161,9 +192,9 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                                 else if (index == 0) Modifier.focusRequester(initial) else Modifier)
                             .then(if (addon.id == moved) Modifier.focusRequester(movedFocus) else Modifier)
                             .semantics { if (profileChanges) { role = Role.Switch; toggleableState = if (addon.id in enabled) ToggleableState.On else ToggleableState.Off } }, scale, ring = false, enabled = !busy && !pending, keepFocus = true,
-                            onFocusedChanged = { focused = it },
+                            onFocusedChanged = { focused = it; if (it) focusedRow = addon.id else if (focusedRow == addon.id) focusedRow = null },
                             background = Color(0xFF191919), arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale, vertical = 14.dp * scale),
-                            activate = { if (profileChanges && addon.enabled && addon.capabilities.isNotEmpty()) toggle(addon.id, addon.id !in enabled) }) { tint ->
+                            activate = { if (profileChanges && addon.enabled && addon.capabilities.isNotEmpty()) switch(addon.id, addon.id !in enabled) }) { tint ->
                             AddonLogoTile(logos[addon.id], Modifier.size(60.dp * scale).clip(RoundedCornerShape(14.dp * scale))
                                 .background(Color.White.copy(alpha = 0.08f)), Modifier.padding(6.dp * scale)) {
                                 Box(Modifier.fillMaxSize().background(Color(info[addon.id]?.color ?: 0xFF3D6C88)), contentAlignment = Alignment.Center) {
@@ -184,6 +215,9 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                                 if (pending) MutationSpinner(28.dp, scale = scale, strokeWidth = 3.dp, color = tint)
                                 else TvSettingsSwitch(addon.id in enabled, scale)
                             }
+                        }
+                        MutationFailure(write, Modifier.padding(horizontal = 24.dp * scale), scale = scale * 1.7f, retry = false)
+                        TvRetryAction(write, scale, Modifier.fillMaxWidth(), left = sidebar) { rowRequester.requestFocus(); mutations.retry(write) }
                         }
                     }
                     if (loading) item(key = "loading") {
@@ -229,7 +263,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     managingId?.let { id -> addons.firstOrNull { it.id == id } }?.let { addon ->
         val move = { step: Int -> reorder?.let { save -> addonOrderAfterMove(addons, shown, addon.id, step)?.let { order -> { moved = addon.id; save(order) } } } }
         TvAddonManageDialog(addon, addon.id in enabled, addon.id in configurableAddons, busy, scale,
-            toggle = { on -> toggle(addon.id, on) },
+            toggle = { on -> switch(addon.id, on) },
             reconfigure = { restoreId = addon.id; managingId = null; configure(addon.id) },
             remove = { restoreId = addon.id; managingId = null; removing = addon },
             dismiss = { restoreId = addon.id; managingId = null },
@@ -241,9 +275,9 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
             retryTrackingConsent = retryTrackingConsent?.let { fn -> { fn(addon.id) } })
     }
     removing?.let { addon ->
-        val pending = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, addon.id))
+        val pending = mutations.isPending(addonTarget(addon.id))
         TvAddonRemoveDialog(addon, local, busy, pending, scale,
-            confirm = { remove(addon.id); removing = null },
+            confirm = { takeOut(addon.id); removing = null },
             dismiss = { if (!pending) removing = null })
     }
     addonConfigure?.let { request ->

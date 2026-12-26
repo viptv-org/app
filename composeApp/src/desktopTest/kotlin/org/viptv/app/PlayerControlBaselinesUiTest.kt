@@ -275,8 +275,15 @@ class PlayerControlBaselinesUiTest {
                     subtitles = listOf(PlaybackTrack(-1, "English", true, "en"))), ProfilePreferences(), {}, 1f, {}, {}, dismissChanged = {}, openSettings = {})
             }.use { scene ->
                 frames(scene, 40)
-                for (label in listOf("Off", "Size  Medium", "Text colour  White", PLAYER_SETTINGS_LINK))
+                for (label in listOf("Off", PLAYER_SETTINGS_LINK))
                     assertTvLabel(scene, "track picker $scale", label, inset = TvSheetInset)
+                for ((name, value) in listOf("Size" to "Medium", "Text colour" to "White")) {
+                    val title = assertTvLabel(scene, "track picker $scale", name, inset = TvSheetInset)
+                    val selected = assertTvLabel(scene, "track picker $scale", value, inset = TvSheetInset)
+                    assertTrue(title.clickable && selected.clickable)
+                    assertEquals(title.action, selected.action)
+                    assertTrue(title.bounds.bottom <= selected.bounds.top, "$name overlaps $value at $scale")
+                }
             }
         }
     }

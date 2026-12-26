@@ -39,6 +39,9 @@ data class GatewayGrantList(val items: List<GatewayGrant> = emptyList(), val nex
 
 internal const val gatewayShareOwnerOnly = "Only the server owner can share a gateway with all accounts."
 internal const val gatewayShareFailed = "Could not change sharing."
+internal const val gatewayChangeFailed = "Could not change this gateway."
+internal const val gatewayDeleteFailed = "Could not delete this gateway."
+internal const val gatewayCheckFailed = "Could not check this gateway."
 
 internal fun Gateway.accessLine(): String = when {
     can_manage && share_with_all_accounts -> "Yours · Shared with all server accounts"

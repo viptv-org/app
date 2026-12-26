@@ -27,13 +27,18 @@ internal data object OpenPage : NavigationEventInfo()
 internal fun NavigationEventHistory.openPanel(): NavigationEventInfo? = mergedHistory.getOrNull(currentIndex).takeIf { it != OpenPage }
 
 // Keys go through the dispatcher too: an outer panel sees them first, and only the dispatcher knows which panel is on top.
-internal fun Modifier.closesOnBack(enabled: Boolean = true, isPage: Boolean = false, close: () -> Unit): Modifier = composed {
+internal fun Modifier.closesOnBack(enabled: Boolean = true, isPage: Boolean = false, dismissOnKeyUp: Boolean = false, close: () -> Unit): Modifier = composed {
     // An Android popup that gives up focus while it leaves has no dispatcher.
-    val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher ?: return@composed this
-    TakesSystemBack(remember(isPage) { if (isPage) OpenPage else OpenPanel() }, enabled, close)
+    val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+    if (dispatcher == null && !dismissOnKeyUp) return@composed this
+    if (dispatcher != null) TakesSystemBack(remember(isPage) { if (isPage) OpenPage else OpenPanel() }, enabled, close)
     onPreviewKeyEvent { event ->
         if (!enabled || event.key != Key.Back && event.key != Key.Escape) false
-        else { if (event.type == KeyEventType.KeyDown) dispatcher.back(); true }
+        else {
+            val closeOn = if (dismissOnKeyUp) KeyEventType.KeyUp else KeyEventType.KeyDown
+            if (event.type == closeOn) if (dispatcher != null) dispatcher.back() else close()
+            true
+        }
     }
 }
 

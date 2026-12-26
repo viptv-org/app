@@ -86,7 +86,7 @@ fun ApplicationController.replaceXtreamPassword(id: Long, password: String, onSa
 }
 
 fun ApplicationController.checkXtreamConnection(id: Long) = mutate(xtreamActionTarget(id),
-    ownsControllerJob = true) {
+    message = { notDone("Could not check this connection.", it) }, ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
     val checked = remote.checkXtreamConnection(id)
@@ -98,7 +98,7 @@ fun ApplicationController.checkXtreamConnection(id: Long) = mutate(xtreamActionT
 }
 
 fun ApplicationController.syncXtreamConnection(id: Long) = mutate(xtreamActionTarget(id),
-    ownsControllerJob = true) {
+    message = { notDone("Could not sync this connection.", it) }, ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
     val refresh = remote.syncXtreamConnection(id)
@@ -130,6 +130,7 @@ fun ApplicationController.deleteXtreamConnection(id: Long) {
         optimistic = { state -> state.copy(xtreamConnections = state.xtreamConnections?.filterNot { it.id == id },
             xtreamDefaultLive = state.xtreamDefaultLive.takeUnless { it == id }) },
         revert = { it.copy(xtreamConnections = before.xtreamConnections, xtreamDefaultLive = before.xtreamDefaultLive) },
+        message = { notDone("Could not remove this connection.", it) },
         ownsControllerJob = true) {
         val remote = xtreamRemote()
         val owner = generation

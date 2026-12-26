@@ -33,10 +33,11 @@ class AddonInstallCompletionTest {
         try {
             controller.installAddon("https://fixture.invalid/manifest.json", results::add); controller.job!!.join()
             assertEquals(listOf(false), results); assertFalse(controller.state.value.busy)
-            assertEquals("Install failed. Try again.", controller.state.value.mutations.failure(installTarget()))
+            assertEquals("Could not install this add-on. Install failed. Try again.", controller.state.value.mutations.failure(installTarget()))
             controller.installAddon("https://fixture.invalid/manifest.json", results::add); controller.job!!.join()
             assertEquals(2, attempts); assertEquals(listOf(false, true), results)
-            assertEquals("Installed, but inventory could not refresh.", controller.state.value.mutations.failure(installTarget()))
+            assertNull(controller.state.value.mutations.failure(installTarget()))
+            assertEquals("Installed, but inventory could not refresh.", controller.state.value.error)
             assertFalse(controller.state.value.busy)
         } finally { fixture.close(controller) }
     }

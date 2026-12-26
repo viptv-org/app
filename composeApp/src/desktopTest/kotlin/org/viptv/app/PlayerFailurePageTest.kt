@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -124,6 +125,37 @@ class PlayerFailurePageTest {
                 click(scene, "Try Fixture 4K"); click(scene, "Choose another source"); click(scene, "Back")
                 assertEquals(1, clicks.retry); assertEquals(1, clicks.choose); assertEquals(1, clicks.close)
             }
+    }
+
+    @Test fun televisionKeepsThePageLinesApartAtEveryTextSize() {
+        for (fontScale in listOf(1f, 1.3f, 2f)) {
+            val at = "TV at text $fontScale"
+            scene(1920, 1080, television = true, fontScale = fontScale) {
+                TvPlayerScreen(null, false, {}, {}, {}, title, TvPlaybackExtras(fallbackLabel = "Fixture 4K"), {}, null, {}, {},
+                    scene = TvPlayerScene.Error, initialFacts = listOf(PlayerFact.Progress(842_000, 3_132_000)),
+                    failure = PlaybackFailure.DownloadFailed, failedSource = source, tryAgain = {})
+            }.use { scene ->
+                frames(scene)
+                val headline = nodes(scene).first { text(it) == "This download stopped working" }
+                val description = nodes(scene).first { text(it).startsWith("The file on this device") }
+                val drawn = mutableListOf<TextLayoutResult>()
+                headline.config[SemanticsActions.GetTextLayoutResult].action?.invoke(drawn)
+                val lines = drawn.first()
+                val box = headline.boundsInRoot
+                val drawnBottom = box.top + (box.height + lines.size.height) / 2f
+                assertTrue(box.height >= lines.size.height - .5f,
+                    "$at: the headline box holds all its lines: box ${box.height}, text ${lines.size.height}")
+                assertTrue(description.boundsInRoot.top >= drawnBottom - .5f,
+                    "$at: the text under the headline starts below it: headline text ends at $drawnBottom, description at ${description.boundsInRoot.top}")
+                assertTrue(box.top >= 0f && box.bottom <= 1080f, "$at: the headline stays on screen: $box")
+                assertTrue(description.boundsInRoot.bottom <= 1080f, "$at: the description stays on screen: ${description.boundsInRoot}")
+                for (action in listOf("Try again", "Choose another source", "Back")) {
+                    val bounds = nodes(scene).first { text(it) == action && it.config.contains(SemanticsActions.OnClick) }.boundsInRoot
+                    assertTrue(bounds.top >= description.boundsInRoot.bottom - .5f, "$at: $action sits below the description: $bounds")
+                    assertTrue(bounds.left >= 0f && bounds.right <= 1920f && bounds.bottom <= 1080f, "$at: $action stays on screen: $bounds")
+                }
+            }
+        }
     }
 
     @Test fun everyPlatformWithdrawsTheActionsTheControllerCannotOffer() {
@@ -302,12 +334,12 @@ class PlayerFailurePageTest {
     }
 
     private fun scene(width: Int, height: Int, dispatcher: kotlinx.coroutines.CoroutineDispatcher? = null, television: Boolean = false,
-        content: @androidx.compose.runtime.Composable () -> Unit): ImageComposeScene {
+        fontScale: Float = 1f, content: @androidx.compose.runtime.Composable () -> Unit): ImageComposeScene {
         val body: @androidx.compose.runtime.Composable () -> Unit = { ViptvTheme(television = television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
-        return if (dispatcher == null) ImageComposeScene(width, height, Density(1f), content = body)
-        else ImageComposeScene(width, height, Density(1f), coroutineContext = dispatcher, content = body)
+        return if (dispatcher == null) ImageComposeScene(width, height, Density(1f, fontScale), content = body)
+        else ImageComposeScene(width, height, Density(1f, fontScale), coroutineContext = dispatcher, content = body)
     }
 
     private fun frames(scene: ImageComposeScene, count: Int = 20) {

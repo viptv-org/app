@@ -14,6 +14,7 @@ internal class MutationRetry(
     val optimistic: (ApplicationState) -> ApplicationState,
     val revert: (ApplicationState) -> ApplicationState,
     val message: (Exception) -> String?,
+    val ownsControllerJob: Boolean,
     val changed: ChangedElsewhere?,
     val operation: suspend () -> Unit,
 )
@@ -28,7 +29,7 @@ internal fun ApplicationController.mutate(
     target: MutationTarget,
     optimistic: (ApplicationState) -> ApplicationState = { it },
     revert: (ApplicationState) -> ApplicationState = { it },
-    message: (Exception) -> String? = ::failureMessage,
+    message: (Exception) -> String? = { notDone(COULD_NOT_SAVE, it) },
     prepare: (ApplicationState) -> Unit = {},
     ownsControllerJob: Boolean = false,
     changed: ChangedElsewhere? = null,
@@ -42,7 +43,7 @@ internal fun ApplicationController.mutate(
             WriteFailure(message(error) ?: "$COULD_NOT_SAVE ${ServerMessages.REQUEST_REFUSED}", FailureKind.Refused))) }
         return
     }
-    val retry = MutationRetry(optimistic, revert, message, changed, operation)
+    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, operation)
     mutationRetries[target] = retry
     val profile = mutable.value.selectedProfile
     val remote = connection
@@ -81,11 +82,17 @@ fun ApplicationController.retryMutation(target: MutationTarget) {
     if (retryPreferenceMutation(target)) return
     val retry = mutationRetries[target] ?: return
     mutate(target, optimistic = retry.optimistic, revert = retry.revert, message = retry.message,
-        changed = retry.changed, operation = retry.operation)
+        ownsControllerJob = retry.ownsControllerJob, changed = retry.changed, operation = retry.operation)
 }
 
 fun ApplicationController.dismissMutationFailure(target: MutationTarget) = updateState {
     if (it.mutations.failure(target) == null) it else it.copy(mutations = it.mutations.settled(target))
+}
+
+/** Puts the item a write [removed] back where [before] had it, unless it is there again already. */
+internal fun <T> List<T>.withBack(before: List<T>, removed: (T) -> Boolean): List<T> {
+    val place = before.indexOfFirst(removed)
+    return if (place < 0 || any(removed)) this else toMutableList().apply { add(minOf(place, size), before[place]) }
 }
 
 private fun writeFailure(error: Exception, message: (Exception) -> String?) =

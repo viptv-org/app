@@ -6,13 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.RecordedList
 import org.viptv.app.UiThreadRule
+import org.viptv.app.renderFrame
 import org.viptv.app.renderUntil
+import org.viptv.app.uiScene
 import java.nio.file.Files
 import kotlin.test.*
 
@@ -41,7 +42,7 @@ class PlayerMediaSessionUiTest {
     private val seeks = RecordedList<Long>()
 
     private fun withScene(session: DesktopMediaSession?, block: (ImageComposeScene) -> Unit) {
-        val scene = ImageComposeScene(10, 10, Density(1f)) {
+        val scene = uiScene(10, 10) {
             CompositionLocalProvider(LocalDesktopMediaSessionFactory provides { session }) {
                 if (shown) PlayerMediaSession(state, onPlay = {}, onPause = {}, onSeek = { seeks += it }, onNext = {}, onPrevious = {})
             }
@@ -95,9 +96,9 @@ class PlayerMediaSessionUiTest {
     @Test fun aSystemWithoutMediaControlsStillPlays() {
         state = mediaState()
         withScene(null) { scene ->
-            scene.render().close()
+            scene.renderFrame(0)
             state = mediaState(paused = true)
-            scene.render(1).close()
+            scene.renderFrame(1)
         }
     }
 }

@@ -28,8 +28,8 @@ internal val PhonePreferenceField.row: String
         PhonePreferenceField.Source -> "Default source"
         PhonePreferenceField.Quality -> "Preferred quality"
         PhonePreferenceField.Hdr -> "HDR and Dolby Vision"
-        PhonePreferenceField.SubtitleMode -> "Subtitles"
-        PhonePreferenceField.AudioLanguage -> "Audio language"
+        PhonePreferenceField.SubtitleMode -> "Show subtitles"
+        PhonePreferenceField.AudioLanguage -> "Preferred audio"
         PhonePreferenceField.SubtitleLanguage -> "Subtitle language"
         PhonePreferenceField.TextColour -> "Text colour"
         PhonePreferenceField.BackgroundColour -> "Background"
@@ -45,8 +45,8 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
     update: (ProfilePreferences) -> Unit, close: () -> Unit) {
     val title = when (field) {
         PhonePreferenceField.Source -> "Default source"; PhonePreferenceField.Quality -> "Preferred quality"
-        PhonePreferenceField.Hdr -> "HDR and Dolby Vision"; PhonePreferenceField.SubtitleMode -> "Subtitles"
-        PhonePreferenceField.AudioLanguage -> "Audio language"; PhonePreferenceField.SubtitleLanguage -> "Subtitle language"
+        PhonePreferenceField.Hdr -> "HDR and Dolby Vision"; PhonePreferenceField.SubtitleMode -> "Show subtitles"
+        PhonePreferenceField.AudioLanguage -> "Preferred audio"; PhonePreferenceField.SubtitleLanguage -> "Subtitle language"
         PhonePreferenceField.TextColour -> "Text colour"; PhonePreferenceField.BackgroundColour -> "Background colour"
     }
     val current = when (field) {
@@ -109,4 +109,39 @@ internal fun PhoneChoiceDialog(title: String, choices: List<Pair<String, String>
                 RadioButton(current == key, onClick = null); Spacer(Modifier.width(8.dp)); Text(label)
             } }
         } }, confirmButton = {}, dismissButton = { TextButton(close) { Text("Cancel") } })
+}
+
+@Composable
+internal fun PhoneSubtitleStyleDialog(setting: SubtitleStyleSetting, value: ProfilePreferences, short: Boolean,
+    update: (ProfilePreferences, String) -> Unit, custom: (PhonePreferenceField) -> Unit, close: () -> Unit) {
+    val target = org.viptv.app.state.preferenceTarget(setting.row)
+    val mutations = org.viptv.app.components.LocalPendingMutation.current
+    val pending = mutations.isPending(target)
+    val chosen = setting.selected(value)
+    InputAlertDialog(onDismissRequest = close, title = { Text(setting.row) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubtitleStylePreview(value, Modifier.widthIn(max = if (short) 213.dp else 320.dp).fillMaxWidth(),
+                compactHeight = 120.dp.takeIf { short })
+            Column(Modifier.heightIn(max = if (short) 95.dp else 250.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
+                setting.choices.forEach { choice ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .pointerSelectable(chosen == choice, enabled = !pending, role = Role.RadioButton, onClick = {
+                            if (chosen != choice) update(setting.choose(value, choice), setting.row)
+                        }), verticalAlignment = Alignment.CenterVertically) {
+                        if (chosen == choice && pending) org.viptv.app.components.MutationSpinner(24.dp)
+                        else RadioButton(chosen == choice, onClick = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(choice)
+                    }
+                }
+            }
+            SubtitleSettingFailure(target)
+            val extra = when (setting) {
+                SubtitleStyleSetting.Background -> "Custom background" to PhonePreferenceField.BackgroundColour
+                SubtitleStyleSetting.TextColour -> "Custom colour" to PhonePreferenceField.TextColour
+                else -> null
+            }
+            if (extra != null) TextButton({ custom(extra.second) }, enabled = !pending) { Text(extra.first) }
+        }
+    }, confirmButton = { TextButton(close) { Text("Done") } })
 }

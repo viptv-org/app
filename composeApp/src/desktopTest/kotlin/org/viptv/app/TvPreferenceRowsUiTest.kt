@@ -8,12 +8,18 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvFocusColumn
+import androidx.compose.material3.Text
 import org.viptv.app.features.settings.*
 import org.viptv.app.features.sources.SourceRow
 import org.viptv.app.features.sources.TvSourceRow
@@ -75,17 +81,18 @@ class TvPreferenceRowsUiTest {
         val scene = tvSettings("Subtitles & audio", { prefs }) { updated, _ -> prefs = updated }
         try {
             frames(scene)
-            assertFocused(scene, "Audio language")
+            assertFocused(scene, "Preferred audio")
             val rows = tvSubtitleRows(prefs.subtitleStyle)
             assertEquals("Position", rows.last())
             for (row in rows.drop(1)) { press(scene, Key.DirectionDown); assertFocused(scene, row) }
-            press(scene, Key.DirectionDown); assertFocused(scene, "Position")
+            assertFocused(scene, "Position")
             press(scene, Key.Enter); frames(scene, 20)
             click(scene, "High"); frames(scene, 40)
             assertEquals(20, prefs.subtitleStyle.subtitle_lift)
+            click(scene, "Done"); frames(scene, 40)
             assertFocused(scene, "Position")
-            repeat(rows.indexOf("Position") - rows.indexOf("Subtitles")) { press(scene, Key.DirectionUp) }
-            assertFocused(scene, "Subtitles")
+            repeat(rows.indexOf("Position") - rows.indexOf("Show subtitles")) { press(scene, Key.DirectionUp) }
+            assertFocused(scene, "Show subtitles")
             assertTrue(focused(scene)!!.let(::text).contains("Always"))
             press(scene, Key.Enter); frames(scene, 20)
             click(scene, "When audio isn’t French Signs & songs on dubs"); frames(scene, 40)
@@ -94,6 +101,67 @@ class TvPreferenceRowsUiTest {
             capture(scene, "tv-subtitle-settings")
             press(scene, Key.DirectionLeft); frames(scene, 60)
             assertTrue(focused(scene)!!.let(::text).startsWith("Subtitles & audio"), "Left reaches the sidebar: ${focused(scene)?.let(::text)}")
+        } finally { scene.close() }
+    }
+
+    @Test fun subtitleSettingsRepeatHeldDirectionsOnceAndStopOnReleaseOrFocusLoss() {
+        val first = FocusRequester()
+        val outside = FocusRequester()
+        val scene = uiScene(1920, 1080) {
+            ViptvTheme(true) {
+                Column(Modifier.fillMaxSize()) {
+                    TvFocusColumn(Modifier.weight(1f)) {
+                        TvSubtitleSettings(TvSettingsPreferences(), 1f, first, outside, { _, _ -> }, { _, _, _, _ -> })
+                    }
+                    TvAction(Modifier.size(200.dp, 72.dp), 1f, requester = outside, activate = {}) { ink ->
+                        Text("Outside settings", color = ink)
+                    }
+                }
+            }
+        }
+        var timeMillis = 0L
+        fun frame(elapsedMillis: Long) {
+            timeMillis += elapsedMillis
+            scene.renderFrame(timeMillis * 1_000_000)
+        }
+        fun key(key: Key, type: KeyEventType = KeyEventType.KeyDown) {
+            scene.sendKeyEvent(KeyEvent(key, type))
+            pumpSceneEvents()
+        }
+        fun focusedRow(label: String) {
+            val current = focused(scene)?.let(::text).orEmpty()
+            assertTrue(current.startsWith(label), "expected focus on $label, was '$current'")
+        }
+        try {
+            frame(0)
+            first.requestFocus()
+            frame(1)
+            focusedRow("Preferred audio")
+
+            key(Key.DirectionDown)
+            frame(1)
+            focusedRow("Subtitle language")
+            frame(399)
+            key(Key.DirectionDown)
+            focusedRow("Subtitle language")
+            frame(1)
+            focusedRow("Show subtitles")
+            frame(99)
+            focusedRow("Show subtitles")
+            frame(1)
+            focusedRow("Size")
+            key(Key.DirectionDown, KeyEventType.KeyUp)
+            frame(500)
+            focusedRow("Size")
+
+            key(Key.DirectionUp)
+            frame(1)
+            focusedRow("Show subtitles")
+            frame(400)
+            focusedRow("Subtitle language")
+            outside.requestFocus()
+            frame(500)
+            focusedRow("Outside settings")
         } finally { scene.close() }
     }
 
