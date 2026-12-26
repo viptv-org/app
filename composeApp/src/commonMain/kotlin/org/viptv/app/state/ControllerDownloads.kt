@@ -406,12 +406,28 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val position = if (completed && duration != null) duration else snapshot.positionMillis
     if (position <= 0) return null
     val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
-    engine.played(id, position, duration, watched, progressEventAtMillis())
-    if (watched || engine.record(id)?.watchedAtMillis == null)
-        engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis(), report = input.finishReport))
+    val atMillis = progressEventAtMillis()
+    engine.played(id, position, duration, watched, atMillis)
     progressSavedAt = freshness.time.markNow()
     if (watched) noteWatched(input, record.profileId, record.card)
+    val device = local
+    if (device != null) return scope.launch { writeLocalDownloadProgress(device, input, record.card, record.profileId, position, duration, completed, atMillis) }.also { progressJob = it }
+    if (watched || engine.record(id)?.watchedAtMillis == null)
+        engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis(), report = input.finishReport))
     return scope.launch { syncOfflineProgress() }.also { progressJob = it }
+}
+
+private suspend fun ApplicationController.writeLocalDownloadProgress(device: LocalConnection, input: PlaybackInput, card: Card, profile: String,
+    positionMillis: Long, durationMillis: Long?, completed: Boolean, atMillis: Long) {
+    try {
+        withTimeout(5_000) { progressGate.withLock {
+            input.finishReport.send(completed) {
+                device.recordProgress(input, card, positionMillis, durationMillis)
+            }
+            downloadEngine?.supersedeProgress(profile, card.identity, atMillis, completed)
+        } }
+    } catch (error: CancellationException) { if (error !is TimeoutCancellationException) throw error }
+    catch (_: Exception) { }
 }
 
 internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {

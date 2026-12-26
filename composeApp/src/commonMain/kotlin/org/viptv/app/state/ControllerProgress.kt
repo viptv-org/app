@@ -135,7 +135,7 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     val duration = observed.durationMillis?.takeIf { it > 0 } ?: input.durationMillis?.takeIf { it > 0 }
     val unchanged = sentProgress(input, mutable.value.sourceTitle, if (finished && duration != null) duration else observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null
-    if (input.downloadId() != null && !downloadsOnline() && local == null) {
+    if (input.downloadId() != null && !downloadsOnline()) {
         val position = if (completed && duration != null) duration else observed.positionMillis
         mutable.value.sourceTitle?.let { if (position > 0) reflectSavedProgress(it, position, duration, completed) }
         return saveDownloadProgress(input, finished)?.also { progressWritten = unchanged }

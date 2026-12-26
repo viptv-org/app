@@ -176,7 +176,7 @@ class LocalDownloadHistoryTest {
             val finished = history.single()
             assertNotNull(finished.entry.completed_at_millis)
             assertEquals("Watched", finished.entry.card.subtitle)
-            assertNull(finished.entry.card.progress)
+            assertEquals(1.0, assertNotNull(finished.entry.card.progress), 1e-6)
 
             val record = assertNotNull(device.engine.record(id))
             assertNotNull(record.watchedAtMillis)
