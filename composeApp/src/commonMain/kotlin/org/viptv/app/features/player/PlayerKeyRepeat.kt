@@ -27,7 +27,7 @@ internal suspend fun repeatPlayerInput(action: (heldMillis: Long) -> Unit) {
 }
 
 @Composable
-internal fun Modifier.repeatPlayerRows(): Modifier {
+internal fun Modifier.repeatPlayerRows(bubbleAtBoundary: Boolean = false): Modifier {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf<Key?>(null) }
@@ -48,8 +48,9 @@ internal fun Modifier.repeatPlayerRows(): Modifier {
         } else if (event.type == KeyEventType.KeyDown && held != event.key) {
             stop()
             held = event.key
-            focus.moveFocus(direction)
-            repeat = scope.launch { repeatPlayerInput { focus.moveFocus(direction) } }
+            val moved = focus.moveFocus(direction)
+            if (!moved && bubbleAtBoundary) return@onPreviewKeyEvent false
+            if (held == event.key) repeat = scope.launch { repeatPlayerInput { focus.moveFocus(direction) } }
         }
         true
     }

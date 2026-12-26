@@ -54,6 +54,7 @@ import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @TestTimeout(900)
 @RunWith(CaseRunner::class)
@@ -274,6 +275,7 @@ internal class TvFocusUnderCardTest {
             }
         }
         Stage(sync).use { stage -> stage.synchronizationCloseOnlyAnswersAfterTheCard { closed } }
+        Stage(sync).use { stage -> assertTrue(stage.looksFocusedAgain(), "Close looks focused after the update card leaves") }
     }
 
     @Test fun onlyTheTopPopupOfAPageLooksFocused() {
