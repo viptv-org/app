@@ -51,6 +51,7 @@ import org.viptv.app.components.PopoverMenuItem
 import org.viptv.app.components.claim
 import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.tvHold
+import org.viptv.app.components.pageRow
 import org.viptv.app.state.liveFavoriteTarget
 import org.viptv.app.theme.Palette
 
@@ -200,7 +201,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val metrics = liveGuideMetrics
         val channelWidth = metrics.channelWidth
         val unit = (maxWidth - channelWidth - gap) / LiveGridSpan
-        val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { LocalLiveGuideType.current.rulerLine.toDp() } + LiveGuideHeaderPadding * 2)
+        val header = liveGuideHeaderHeight()
         val fits = ((maxHeight - header + LiveGuideRowGap) / (metrics.rowHeight + LiveGuideRowGap)).toInt().coerceAtLeast(1)
         SideEffect { state.visible = fits }
         val first = state.firstRow(rows, fits)
@@ -228,7 +229,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                             val blocks = liveGridBlocks(channel.programs, 0, limit)
                             val focusedBlock = if (focusedRow && !state.focus.channel) state.focus.cell(blocks)?.block else null
                             Box {
-                                Row(Modifier.height(metrics.rowHeight)) {
+                                Row(Modifier.pageRow().height(metrics.rowHeight)) {
                                     LiveGuideChannelCell(channel, when { onChannel && lit -> LiveGuideMark.Lit; focusedRow -> LiveGuideMark.Ringed; else -> LiveGuideMark.None },
                                         playing = channel.id == playing, numberWidth = numberWidth, onClick = {
                                             moveTo(index, state.focus.copy(channel = true)); requester.requestFocus(); activate(channel, null)

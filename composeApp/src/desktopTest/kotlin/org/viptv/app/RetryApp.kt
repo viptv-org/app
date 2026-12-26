@@ -96,6 +96,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var search = listOf(found("addon:7", "movie"))
     var streams = false
     var slow = emptySet<String>()
+    var libraryControls = emptyList<QueryControl>()
     var groups = emptyList<LiveGroup>()
     var says: (asked: String) -> String? = { null }
 
@@ -124,7 +125,8 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         }) }
     }
 
-    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE)
+    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE,
+        controls = libraryControls)
 
     private fun continuing() = ContinuationPage(scope, 1, List(8) { card("movie", it) }.map { card ->
         ContinuationEntry(card, PlaybackRecord(identity = card.identity, provider_id = card.provider_id, title = card.title,

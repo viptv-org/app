@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
@@ -49,7 +50,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
     val type = LocalLiveGuideType.current
     val television = type == LiveGuideType.Tv
-    val imageWidth = (maxWidth * 0.28f).coerceIn(200.dp, 320.dp)
+    val imageWidth = livePanelArtWidth(maxWidth)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
         val tileFrame = Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))
         if (tile != null) tile(Modifier.panelAction(focus).then(tileFrame))
@@ -93,6 +94,8 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     }
     }
 }
+
+internal fun livePanelArtWidth(available: Dp): Dp = (available * 0.28f).coerceIn(200.dp, 320.dp)
 
 internal enum class LivePanelLayout { Wide, Stacked, Strip }
 

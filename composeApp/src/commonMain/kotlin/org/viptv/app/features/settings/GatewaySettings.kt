@@ -4,6 +4,7 @@ import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.pageRow
 import org.viptv.app.state.GATEWAY_CHECK_ACTION
 import org.viptv.app.state.GATEWAY_DELETE_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
@@ -76,9 +78,10 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
         }
         val operationMessage = gatewayCodeMessage(errorCode) ?: error
         operationMessage?.let { Text(it, color = Palette.danger) }
-        if (snapshot == null && busy) ListRowSkeleton(rows = 2)
         if (failure == null) settingsGateMessage(canManage, readOnlyNote, null)?.let { Text(it.text, color = Palette.secondary) }
         if (canManage) Button({ registering = true }, enabled = secretStorageConfigured && !busy) { Text("Register gateway") }
+        if (snapshot == null && busy) ListRowSkeleton(rows = 2, gap = 12.dp,
+            card = SkeletonCard(14.dp, PaddingValues(16.dp), height = if (compact) 346.dp else 258.dp, alignment = Alignment.Top))
         snapshot?.items.orEmpty().forEach { gateway ->
             GatewayCard(gateway, checks[gateway.id], busy,
                 { check(gateway.id) }, { setEnabled(gateway.id, it) },
@@ -126,7 +129,7 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
     val enabling = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
     val deleting = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_DELETE_ACTION))
     val checking = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION))
-    Surface(color = Palette.surface, shape = RoundedCornerShape(14.dp)) {
+    Surface(Modifier.pageRow(), color = Palette.surface, shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

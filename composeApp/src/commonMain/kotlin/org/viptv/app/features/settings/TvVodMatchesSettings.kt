@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.LocalTvColumnFocus
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
@@ -48,7 +50,8 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     var openedRow by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
-    val standIn = rememberTvStandIn(retryState(state.error != null, state.loading)) { (if (state.rows.isEmpty()) searchChip else initial).claim() }
+    val retryFocus = remember { FocusRequester() }
+    val standIn = rememberTvStandIn(retryState(state.error != null, state.loading), failure = retryFocus) { (if (state.rows.isEmpty()) searchChip else initial).claim() }
     LaunchedEffect(state.loaded) {
         if (!state.loaded || entered) return@LaunchedEffect
         if (standIn.movedAway) { entered = true; return@LaunchedEffect }
@@ -82,12 +85,15 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), tvScale = scale,
                     contentPadding = PaddingValues(bottom = 72.dp * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-                    if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    if (state.error != null || standIn.waiting) {
+                    if (state.waiting) item(key = "loading") {
+                        ListRowSkeleton(rows = 6, gap = 12.dp * scale, scale = scale, card = SkeletonCard(12.dp * scale,
+                            PaddingValues(horizontal = 24.dp * scale), height = 112.dp * scale, color = Color(0xFF191919)), remote = standIn.placeholder)
+                    } else if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (state.error != null || standIn.waiting && !state.waiting) {
                         item(key = "error") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
                                 state.error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
-                                TvAction(standIn.watch().heightIn(min = 64.dp * scale), scale, activate = { if (!state.loading) retry() },
+                                TvAction(standIn.watch().heightIn(min = 64.dp * scale), scale, requester = retryFocus, activate = { if (!state.loading) retry() },
                                     contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
                                     Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                                 }

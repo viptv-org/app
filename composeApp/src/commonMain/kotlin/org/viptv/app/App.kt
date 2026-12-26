@@ -659,6 +659,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
             cancelSourcesPreview = controller::releaseDetailSourcePreview,
             manageAddons = controller::openAddonsSettings,
             failures = state.detailFailures,
+            loaded = !state.detailShell,
             browserPage = browserPage)
         if (drawerShown) {
             val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import kotlinx.coroutines.launch
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.ScrollAwayHeader
@@ -43,7 +44,6 @@ import org.viptv.app.components.ListEntrance
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.ListPageState
-import org.viptv.app.components.PosterSkeleton
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.pageBottomClearance
@@ -59,6 +59,12 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.ShelfSkeleton
+import org.viptv.app.components.TapTargetMinimum
+import org.viptv.app.components.ListsLoading
+import org.viptv.app.components.cutOffBelow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConnection>, busy: Boolean, error: String?, desktop: Boolean,
@@ -131,8 +137,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
             SearchIdle(recentSearches, trendingSearches, gutter, query, clearRecents, Modifier)
         } else when (pageState) {
             ListPageState.Failed -> SearchFailureLine(error.orEmpty(), retry, Modifier.bodyMessage(bars).fillMaxWidth().padding(horizontal = gutter))
-            ListPageState.Loading -> PosterSkeleton(phone = phone, modifier = Modifier.padding(horizontal = gutter),
-                gap = if (phone) 10.dp else 14.dp, verticalGap = if (phone) 10.dp else 20.dp, tile = 172.dp)
+            ListPageState.Loading -> SearchSkeleton(phone, tablet, gutter)
             ListPageState.Empty -> {
                 val copy = searchNoResultsCopy(searchRows, filters)
                 if (searchFailed(searchRows)) SearchFailureLine(copy, retry, Modifier.bodyMessage(bars).fillMaxWidth().padding(horizontal = gutter))
@@ -147,6 +152,24 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
 }
 
 @Composable
+private fun SearchSkeleton(phone: Boolean, tablet: Boolean, gutter: Dp) {
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }.cutOffBelow(),
+        verticalArrangement = Arrangement.spacedBy(searchShelfSpacing(phone))) {
+        repeat(2) {
+            ShelfSkeleton(searchCardWidth(phone, tablet).dp, searchCardGap(phone), searchHeadingSize(phone, tablet), searchHeadingLine(phone, tablet),
+                inset = gutter, spacing = searchHeadingGap(phone), headingHeight = if (phone) 0.dp else TapTargetMinimum, radius = 8.dp)
+        }
+    }
+}
+
+private fun searchCardWidth(phone: Boolean, tablet: Boolean): Int = if (phone) 112 else if (tablet) 164 else 176
+private fun searchCardGap(phone: Boolean): Dp = if (phone) 12.dp else 14.dp
+private fun searchHeadingGap(phone: Boolean): Dp = if (phone) 12.dp else 14.dp
+private fun searchShelfSpacing(phone: Boolean): Dp = if (phone) 22.dp else 28.dp
+private fun searchHeadingSize(phone: Boolean, tablet: Boolean): TextUnit = if (tablet) 20.sp else if (phone) 17.sp else 18.sp
+private fun searchHeadingLine(phone: Boolean, tablet: Boolean): TextUnit = if (tablet) 26.sp else if (phone) 23.sp else 24.sp
+
+@Composable
 private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGroup>, answered: Boolean,
     footer: (@Composable (Modifier) -> Unit)?, restore: PageRestoreState, entrance: ListEntrance,
     phone: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, bottomMargin: Dp, term: String, searchRows: List<SearchResultRow>, retry: (() -> Unit)?, open: (Card) -> Unit) {
@@ -158,7 +181,7 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
             groups.indexOfFirst { group -> group.cards.any { searchCardKey(it) == restore.lastKey } }
         }
         PageRestore(column, restore, target = { anchorGroup.takeIf { it >= 0 } })
-        LazyColumn(Modifier.weight(1f), state = column, verticalArrangement = Arrangement.spacedBy(if (phone) 22.dp else 28.dp), contentPadding = PaddingValues(bottom = 24.dp + bottomMargin)) {
+        LazyColumn(Modifier.weight(1f), state = column, verticalArrangement = Arrangement.spacedBy(searchShelfSpacing(phone)), contentPadding = PaddingValues(bottom = 24.dp + bottomMargin)) {
             groups.forEach { group ->
                 item(key = group.id) {
                     SearchCarouselRow(group, term, phone, tablet, browser, gutter, restore, entrance, retry, open)
@@ -191,16 +214,16 @@ private fun SearchCarouselRow(group: SearchGroup, term: String, phone: Boolean, 
     }
     val row = rememberPageListState()
     val scope = rememberCoroutineScope()
-    val cardWidth = if (phone) 112 else if (tablet) 164 else 176
-    val cardGap = if (phone) 12.dp else 14.dp
+    val cardWidth = searchCardWidth(phone, tablet)
+    val cardGap = searchCardGap(phone)
     PageRestore(row, restore, target = { anchoredRow.takeIf { it >= 0 } })
-    Column(verticalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(searchHeadingGap(phone))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance.animate),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(group.label, Modifier.weight(1f),
-                fontSize = (if (tablet) 20f else if (phone) 17f else 18f).sp,
-                lineHeight = (if (tablet) 26f else if (phone) 23f else 24f).sp,
+                fontSize = searchHeadingSize(phone, tablet),
+                lineHeight = searchHeadingLine(phone, tablet),
                 letterSpacing = (if (tablet) -0.2f else -0.18f).sp,
                 fontWeight = FontWeight.SemiBold)
             if (!phone && group.cards.isNotEmpty()) {

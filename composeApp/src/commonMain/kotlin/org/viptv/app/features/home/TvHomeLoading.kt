@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.loadingRow
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.rememberTvLoadingShimmer
 
@@ -34,7 +35,7 @@ internal fun TvHomeLoading(scale: Float) {
 
 @Composable
 internal fun TvHomeSkeletonCard(scale: Float, portrait: Boolean, shimmer: Modifier = rememberTvLoadingShimmer(scale)) {
-    TvSkeleton(Modifier.width((if (portrait) 255.2f else 422.4f).dp * scale).aspectRatio(if (portrait) 2f / 3 else 16f / 9), 10f * scale, shimmer)
+    TvSkeleton(Modifier.loadingRow().width((if (portrait) 255.2f else 422.4f).dp * scale).aspectRatio(if (portrait) 2f / 3 else 16f / 9), 10f * scale, shimmer)
 }
 
 @Composable

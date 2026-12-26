@@ -21,6 +21,7 @@ import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
 import org.viptv.app.components.closesOnBack
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.AccountDevice
@@ -151,7 +152,7 @@ private fun TvDeviceGroupLabel(text: String, scale: Float) {
 
 @Composable
 private fun TvDeviceSkeleton(scale: Float) {
-    Box(Modifier.fillMaxWidth().height(120.dp * scale).background(TvRowFill, RoundedCornerShape(14.dp * scale)))
+    Box(Modifier.loadingRow().fillMaxWidth().height(120.dp * scale).background(TvRowFill, RoundedCornerShape(14.dp * scale)))
 }
 
 @Composable

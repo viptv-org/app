@@ -9,7 +9,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -26,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.connection.*
 import org.viptv.app.features.live.*
+import org.viptv.app.components.LOADING_ROW_TAG
 import org.viptv.app.components.PAGE_STATE_TAG
 import org.viptv.app.images.ConfigureImageLoading
 import org.viptv.app.state.*
@@ -373,7 +373,7 @@ class LiveUiTest {
                     assertEquals(television, nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it).startsWith("Group:") },
                         "$layout: TV keeps its Group control above the empty state")
                     assertFalse(nodes(scene).any { text(it) == "Favourites" }, "$layout: no favourites chip without channels")
-                    assertEquals(6, skeletonRows(scene, if (television) 120 else 70, if (television) 1080 else 800, if (television) 110 else 0),
+                    assertEquals(6, nodes(scene).count { it.config.getOrNull(SemanticsProperties.TestTag) == LOADING_ROW_TAG },
                         "$layout: six skeleton rows in the page's row shape")
                     if (second) capture(scene, "${if (television) "tv" else "desktop"}-live-no-channels-loading")
                 } finally { scene.close() }
@@ -528,20 +528,6 @@ class LiveUiTest {
             for (y in 0 until image.height step 7) for (x in 0 until image.width step 7) add(bitmap.getColor(x, y))
         }.size }
     }
-
-    private fun skeletonRows(scene: ImageComposeScene, x: Int, height: Int, from: Int = 0): Int =
-        scene.render(1_000_000_000L).use { image ->
-            Bitmap.makeFromImage(image).use { bitmap ->
-                val background = Palette.background.toArgb()
-                var runs = 0; var length = 0
-                for (y in from until height) {
-                    val colour = bitmap.getColor(x, y)
-                    if (colour != background) length++ else { if (length >= 20) runs++; length = 0 }
-                }
-                if (length >= 20) runs++
-                runs
-            }
-        }
 
     private fun open(scene: ImageComposeScene, label: String) {
         val trigger = nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == label }

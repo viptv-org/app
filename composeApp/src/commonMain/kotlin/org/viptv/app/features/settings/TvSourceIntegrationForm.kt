@@ -40,6 +40,7 @@ import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.onFocusLook
+import org.viptv.app.components.pageRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.scrollsAsOne
@@ -50,6 +51,8 @@ import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SkeletonCard
 
 @Composable
 internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Boolean, error: String?,
@@ -239,8 +242,13 @@ internal fun TvSourceIntegrationList(snapshot: SourceIntegrationSnapshot, loaded
     var onRetry by remember { mutableStateOf(false) }
     TvFocusAfterAnswer(state, waiting = state == SourceListState.Loading, first = target, section = left, replaced = onRetry, opensPage = first != null)
     if (state != SourceListState.Shown) {
-        TvSourceListStatus(state, playlistListCopy, error, busy, retry, scale, artwork = 64.dp, rowHeight = 160.dp,
-            requester = target, left = left, retryFocused = { onRetry = it })
+        TvSourceListStatus(state, playlistListCopy, error, busy, retry, scale,
+            requester = target, left = left, retryFocused = { onRetry = it }) {
+            ListRowSkeleton(rows = 2, artwork = 64.dp * scale, artworkRatio = 1f, gap = 16.dp * scale, scale = scale,
+                artworkGap = 24.dp * scale, artworkRadius = 14.dp * scale, card = SkeletonCard(16.dp * scale,
+                    PaddingValues(start = 28.dp * scale, end = 28.dp * scale, top = 24.dp * scale, bottom = 20.dp * scale),
+                    height = 184.dp * scale, color = Color.White.copy(alpha = 0.06f), alignment = Alignment.Top))
+        }
         Spacer(Modifier.height(16.dp * scale))
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
@@ -269,7 +277,7 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val ready = available && schema.state == "Ready"
     var hasFocus by remember { mutableStateOf(false) }
     val focused = hasFocus && isKeyboardFocusVisible()
-    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }.graphicsLayer { this.alpha = alpha }
+    Column(Modifier.pageRow().fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }.graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))
         .background(if (available) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.03f))
         .padding(start = 28.dp * scale, end = 28.dp * scale, top = 24.dp * scale, bottom = 20.dp * scale),

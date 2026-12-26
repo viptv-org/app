@@ -54,6 +54,7 @@ import org.viptv.app.components.ListPageState
 import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.ListSkeletonTile
+import org.viptv.app.components.loadingRow
 import org.viptv.app.components.ListsLoading
 import org.viptv.app.components.TvCardName
 import org.viptv.app.components.TvStandInTile
@@ -270,11 +271,13 @@ private fun TvContinueWatchingSkeleton(scale: Float, modifier: Modifier, remote:
                 repeat(CONTINUE_COLUMNS) { column ->
                     val held = remote.takeIf { row == 0 && column == 0 }
                     val artwork = Modifier.fillMaxWidth().aspectRatio(16f / 9)
-                    Column(Modifier.width(CONTINUE_CARD_WIDTH.dp * scale).then(if (held == null) Modifier.clearAndSetSemantics { } else Modifier)) {
+                    Column(Modifier.loadingRow().width(CONTINUE_CARD_WIDTH.dp * scale)) {
                         if (held != null) TvStandInTile(held.then(artwork), scale, 10.dp * scale, ListsLoading) {
                             ListSkeletonTile(Modifier.fillMaxSize(), radius = 10.dp * scale)
                         } else ListSkeletonTile(artwork, radius = 10.dp * scale)
-                        TvCardName("", resting, scale) { Text("", fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp) }
+                        Box(Modifier.clearAndSetSemantics {}) {
+                            TvCardName("", resting, scale) { Text("", fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp) }
+                        }
                     }
                 }
             }
