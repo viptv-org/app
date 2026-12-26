@@ -53,6 +53,20 @@ class LocalFileSeekingTest {
         seeks(90_000)
     }
 
+    @Test fun onlyAWaitingPlayerReportsItsWork() = plays("film.mkv", film(index = true)) {
+        fun reports() = facts.snapshot().filterIsInstance<PlayerFact.Working>()
+        session.progress()
+        assertTrue(reports().isEmpty(), "${reports()}")
+        player.seekTo(90_000)
+        session.progress()
+        val work = reports().single()
+        assertTrue(work.loaded > 0, "$work")
+        assertTrue(work.decoded != null, "$work")
+        lands(90_000)
+        session.progress()
+        assertEquals(1, reports().size)
+    }
+
     @Test fun aNewDragReplacesTheOneStillLookingForItsPlace() = plays("film.mkv", film(index = false)) {
         val sought = RecordedList<Long>()
         player.addListener(object : Player.Listener {

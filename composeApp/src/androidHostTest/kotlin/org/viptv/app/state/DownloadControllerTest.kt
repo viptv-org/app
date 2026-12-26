@@ -423,7 +423,7 @@ class DownloadControllerTest {
         val local = app.state.first { it.playback != null }.playback!!
         app.observePlaybackFor(local, PlayerFact.Failed)
         val failed = app.state.value
-        assertEquals(org.viptv.app.features.player.PlaybackFailure.Failed, failed.playbackFailure)
+        assertEquals(org.viptv.app.features.player.PlaybackFailure.DownloadFailed, failed.playbackFailure)
         assertEquals(null, failed.fallbackNotice)
         assertTrue(failed.playback!!.uri.startsWith("file://"))
     }

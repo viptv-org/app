@@ -212,6 +212,33 @@ class BestMatchFallbackTest {
             assertEquals(listOf("a", "b"), fake.opened)
         }
 
+    @Test fun theStartupDeadlineSparesADeviceThatIsStillDecoding() =
+        fallback(listOf(row("a"), row("b")), startDeadlineMillis = 120) { controller, fake ->
+            controller.observePlayback(PlayerFact.Status("Opening"))
+            for (frames in 0L..60L) { controller.observePlayback(PlayerFact.Working(1_000, frames, fed = true)); delay(10) }
+            assertNull(controller.state.value.fallbackNotice)
+            assertNull(controller.state.value.playbackFailure)
+            assertEquals(listOf("a"), fake.opened)
+        }
+
+    @Test fun theStartupDeadlineEndsAStartWhoseSourceIsStillSending() =
+        fallback(listOf(row("a"), row("b")), startDeadlineMillis = 120) { controller, fake ->
+            controller.observePlayback(PlayerFact.Status("Opening"))
+            for (loaded in 0L..11L) { controller.observePlayback(PlayerFact.Working(loaded, 0, fed = false)); delay(10) }
+            awaitPlayback(controller, "b")
+            assertEquals(listOf("a", "b"), fake.opened)
+        }
+
+    @Test fun aDeviceThatShowsNothingNeverMovesToAnotherSource() =
+        fallback(listOf(row("a"), row("b"))) { controller, fake ->
+            controller.observePlayback(PlayerFact.Status("Opening"))
+            for (loaded in 0L..31L) { controller.observePlayback(PlayerFact.Working(loaded, 0, fed = true)); delay(1_000) }
+            assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure)
+            assertNull(controller.state.value.fallbackNotice)
+            delay(60_000)
+            assertEquals(listOf("a"), fake.opened)
+        }
+
     @Test fun theNoAudioNoticeNamesThePreferredLanguageAndNeedsReportedTracks() {
         val tracks = org.viptv.app.player.PlaybackTracks(audio = listOf(
             org.viptv.app.player.PlaybackTrack(1, "English", true, "en"),

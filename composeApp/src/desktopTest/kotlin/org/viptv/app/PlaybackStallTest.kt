@@ -9,8 +9,13 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.player.BufferedRange
+import org.viptv.app.player.PLAYBACK_WAIT_LIMIT_MILLIS
+import org.viptv.app.player.PLAYBACK_WAIT_NOTICE_MILLIS
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlaybackWaitNotice
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.bufferedWork
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -29,6 +34,7 @@ class PlaybackStallTest {
     private class Server {
         val opens = mutableListOf<JsonObject>()
         val progress = mutableListOf<JsonObject>()
+        val failures = mutableListOf<JsonObject>()
     }
 
     private fun TestScope.controller(server: Server): ApplicationController {
@@ -47,6 +53,10 @@ class PlaybackStallTest {
                                 "delivery":{"kind":"direct","url":"https://media.example/movie-${server.opens.size}.mp4","position":${body.getValue("position")}}}""")
                         }
                         path.endsWith("/heartbeat") -> json("{}")
+                        path == "/api/playback-failures" -> {
+                            server.failures += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                            json("{}")
+                        }
                         path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> json("{}")
                         path.endsWith("/progress") -> {
                             server.progress += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
@@ -162,5 +172,130 @@ class PlaybackStallTest {
         assertEquals(Screen.Player, state.screen)
         assertEquals("lease-2", state.playback?.id)
         controller.closePlayer()
+    }
+
+    private fun TestScope.waits(controller: ApplicationController, input: PlaybackInput, seconds: Int, from: Int = 0, work: (Int) -> PlayerFact.Working) {
+        for (second in from until from + seconds) {
+            controller.observePlaybackFor(input, work(second)); runCurrent()
+            advanceTimeBy(1_000); runCurrent()
+        }
+    }
+
+    private fun decodes(second: Int) = PlayerFact.Working(loaded = 9_000_000, decoded = 100L + second, fed = true)
+    private fun idles(second: Int) = PlayerFact.Working(loaded = 9_000_000L + second, decoded = 100, fed = true)
+    private fun loads(second: Int) = PlayerFact.Working(loaded = 1_000L * second, decoded = 100, fed = false)
+
+    private fun waiting(live: Boolean = false, test: TestScope.(ApplicationController, PlaybackInput, Server) -> Unit) = runTest {
+        val server = Server()
+        val controller = controller(server)
+        var input = play(controller)
+        if (live) {
+            input = PlaybackInput("channel", "https://media.example/live.m3u8", profileId = "profile", live = true)
+            controller.updateState { it.copy(playback = input) }
+        }
+        controller.observePlaybackFor(input, PlayerFact.Status("Buffering"))
+        test(controller, input, server)
+        controller.closePlayer()
+    }
+
+    private fun Server.failure(name: String) = failures.single().getValue(name).jsonPrimitive.content
+
+    @Test fun aSlowDecoderIsWaitedForUntilItsPictureComes() = waiting { controller, input, server ->
+        waits(controller, input, 110, work = ::decodes)
+        assertNull(controller.state.value.playbackFailure, "the device was still decoding")
+        controller.observePlaybackFor(input, PlayerFact.Status("Playing"))
+        advanceTimeBy(2 * PLAYBACK_WAIT_LIMIT_MILLIS); runCurrent()
+        assertNull(controller.state.value.playbackFailure)
+        assertTrue(server.failures.isEmpty())
+    }
+
+    @Test fun aDecoderThatDoesNothingEndsTheWaitAndNamesTheDevice() = waiting { controller, input, server ->
+        waits(controller, input, 29, work = ::idles)
+        assertNull(controller.state.value.playbackFailure)
+        waits(controller, input, 2, from = 29, work = ::idles)
+        val state = controller.state.value
+        assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure)
+        assertTrue(state.paused)
+        assertTrue(state.failedOpens.isEmpty(), "the source did nothing wrong")
+        assertEquals("stall", server.failure("cause"))
+        assertEquals("stall_no_frames", server.failure("operation"))
+        assertEquals("fed=true;frames=0;loaded=true", server.failure("detail"))
+    }
+
+    @Test fun noWaitOutlastsTheLimit() {
+        for ((work, failure, operation) in listOf(Triple(::decodes, PlaybackFailure.DeviceStalled, "stall_no_movement"),
+                Triple(::loads, PlaybackFailure.Failed, "stall_slow_data"))) waiting { controller, input, server ->
+            waits(controller, input, 119, work = work)
+            assertNull(controller.state.value.playbackFailure, operation)
+            waits(controller, input, 2, from = 119, work = work)
+            assertEquals(failure, controller.state.value.playbackFailure, operation)
+            assertEquals(operation, server.failure("operation"))
+        }
+    }
+
+    @Test fun aSourceThatStopsSendingEndsTheWaitAndIsNamed() = waiting { controller, input, server ->
+        waits(controller, input, 20, work = ::loads)
+        waits(controller, input, 28, from = 20) { loads(19) }
+        assertNull(controller.state.value.playbackFailure, "it sent something 29 s ago")
+        waits(controller, input, 3, from = 48) { loads(19) }
+        assertEquals(stalled, controller.state.value.playbackFailure)
+        assertEquals("stall_no_data", server.failure("operation"))
+    }
+
+    @Test fun anotherPlaceBeginsAnotherWait() = waiting { controller, input, _ ->
+        waits(controller, input, 100, work = ::decodes)
+        controller.observePlaybackFor(input, PlayerFact.Progress(900_000, 1_400_000)); runCurrent()
+        assertNull(controller.state.value.waitNotice)
+        waits(controller, input, 100, from = 100, work = ::decodes)
+        assertNull(controller.state.value.playbackFailure)
+    }
+
+    @Test fun aLongWaitSaysWhatItIsWaitingFor() {
+        for ((work, notice) in listOf(::decodes to PlaybackWaitNotice.Device, ::loads to PlaybackWaitNotice.Loading)) waiting { controller, input, _ ->
+            val quiet = (PLAYBACK_WAIT_NOTICE_MILLIS / 1_000).toInt() - 1
+            waits(controller, input, quiet, work = work)
+            assertNull(controller.state.value.waitNotice)
+            waits(controller, input, 2, from = quiet, work = work)
+            assertEquals(notice, controller.state.value.waitNotice)
+            controller.observePlaybackFor(input, PlayerFact.Status("Playing")); runCurrent()
+            assertNull(controller.state.value.waitNotice)
+        }
+    }
+
+    @Test fun aWaitThatMovesFromLoadingToDecodingSaysSo() = waiting { controller, input, _ ->
+        waits(controller, input, 12, work = ::loads)
+        assertEquals(PlaybackWaitNotice.Loading, controller.state.value.waitNotice)
+        waits(controller, input, 1, from = 12, work = ::decodes)
+        assertEquals(PlaybackWaitNotice.Device, controller.state.value.waitNotice)
+    }
+
+    @Test fun aLiveChannelKeepsItsOwnRule() = waiting(live = true) { controller, input, _ ->
+        waits(controller, input, 31, work = ::decodes)
+        val state = controller.state.value
+        assertTrue(state.liveReconnecting || state.playbackFailure == stalled, "30 s without a picture ended the wait")
+        assertNull(state.waitNotice)
+    }
+
+    @Test fun tryAgainRestartsTheSameStreamAtTheWantedPlace() = waiting { controller, input, server ->
+        controller.observePlaybackFor(input, PlayerFact.Progress(900_000, 1_400_000))
+        waits(controller, input, 31, work = ::idles)
+        assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure)
+        controller.tryPlaybackAgain(); runCurrent()
+        val state = controller.state.value
+        assertNull(state.playbackFailure)
+        assertFalse(state.paused)
+        assertSame(input, state.playback)
+        assertEquals(900_000, input.positionMillis)
+        assertEquals(1, server.opens.size, "the source was never the problem")
+        controller.observePlaybackFor(input, PlayerFact.Status("Opening"))
+        waits(controller, input, 31, work = ::idles)
+        assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "the second try is watched too")
+    }
+
+    @Test fun aBrowserHoldsEnoughFromFiveSecondsAhead() {
+        val ranges = listOf(BufferedRange(0, 20_000), BufferedRange(60_000, 66_000))
+        assertEquals(PlayerFact.Working(26_000, null, fed = true), bufferedWork(ranges, 60_500))
+        assertEquals(PlayerFact.Working(26_000, null, fed = false), bufferedWork(ranges, 62_000))
+        assertEquals(PlayerFact.Working(26_000, null, fed = false), bufferedWork(ranges, 30_000))
     }
 }
