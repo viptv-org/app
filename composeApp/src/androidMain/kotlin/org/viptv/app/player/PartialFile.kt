@@ -33,6 +33,7 @@ internal class LocalFileEnd(private val file: File, private val matroska: Matros
         private set
     var seekMap: SeekMap? = null
     private val size by lazy(::declaredSize)
+    val readable: Boolean get() = try { RandomAccessFile(file, "r").use { it.read() >= 0 } } catch (_: IOException) { false }
 
     fun after(offset: Long, timeUs: Long): SeekPlace? {
         if (matroska != null) return file.ranges { ranges ->
@@ -101,7 +102,7 @@ internal class PartialFileExtractor(private val extractor: Extractor, private va
         val before = samples
         val result = try { extractor.read(input, seekPosition) }
             catch (error: InterruptedIOException) { throw error }
-            catch (error: Exception) { return if (opened) goOnBehind(seekPosition) else throw error }
+            catch (error: Exception) { return if (opened) goOnBehind(seekPosition, error) else throw error }
         if (samples > before) readable = input.position
         if (result == Extractor.RESULT_END_OF_INPUT && opened) end.ended(startedAtUs, readUntilUs, damaged = false)
         return result
@@ -110,13 +111,17 @@ internal class PartialFileExtractor(private val extractor: Extractor, private va
     override fun getSniffFailureDetails() = extractor.sniffFailureDetails
     override fun getUnderlyingImplementation(): Extractor = extractor.underlyingImplementation
 
-    private fun goOnBehind(seekPosition: PositionHolder): Int {
+    private fun goOnBehind(seekPosition: PositionHolder, damage: Exception): Int {
         val timeUs = maxOf(readUntilUs ?: startedAtUs, tried.timeUs)
         val place = try { end.after(maxOf(readable, tried.offset + 1), timeUs) }
             catch (error: InterruptedIOException) { throw error }
             catch (_: InterruptedException) { throw InterruptedIOException() }
             catch (_: IOException) { null }
-        if (place == null) { end.ended(startedAtUs, readUntilUs, damaged = true); return Extractor.RESULT_END_OF_INPUT }
+        if (place == null) {
+            if (!end.readable) throw damage
+            end.ended(startedAtUs, readUntilUs, damaged = true)
+            return Extractor.RESULT_END_OF_INPUT
+        }
         tried = place
         extractor.seek(place.offset, place.timeUs)
         seekPosition.position = place.offset

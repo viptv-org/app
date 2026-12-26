@@ -63,6 +63,8 @@ internal data class DownloadRecord(
 
     val probed: Boolean get() = probeVersion >= DOWNLOAD_PROBE_VERSION
 
+    val incomplete: Boolean get() = state == DownloadState.Completed && endsAtMillis != null
+
     val storedBytes: Long get() = bytesDone + (previous?.bytes ?: 0)
 
     val previousFileName: String? get() = previous?.let { downloadFileName(id, it.revision) }
