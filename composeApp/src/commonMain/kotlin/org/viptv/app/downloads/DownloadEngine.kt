@@ -106,7 +106,7 @@ private class RunningTransfer(val id: String, val job: Job, var startsOver: Bool
 
 private data class ContentRange(val start: Long, val end: Long, val total: Long?)
 
-private val CONTENT_RANGE = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""")
+private val CONTENT_RANGE = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
 
 private fun parseContentRange(value: String): ContentRange? {
     val match = CONTENT_RANGE.matchEntire(value.trim()) ?: return null
@@ -871,6 +871,7 @@ internal class DownloadEngine(
             }
         } finally {
             sink?.close()
+            if (started) update(before.id) { it.copy(bytesDone = done) }
         }
         if (!started && before.bytesDone > 0) throw TransferFailed(status)
         val record = update(before.id) { it.copy(bytesDone = done, bytesTotal = length ?: it.bytesTotal, serverTotal = length) }
@@ -936,6 +937,7 @@ internal class DownloadEngine(
             }
         } finally {
             sink?.close()
+            if (sink != null) update(before.id) { it.copy(bytesDone = done) }
         }
         if (pos < disk) throw RestartTransfer()
         val record = update(before.id) { it.copy(bytesDone = done, bytesTotal = total, serverTotal = total) }
@@ -1059,7 +1061,7 @@ internal class DownloadEngine(
                 bytesDone = previous.bytes, bytesTotal = previous.bytes, subtitles = previous.subtitles, tracks = previous.tracks,
                 subtitlesFetched = previous.subtitlesFetched, subtitlesUnanswered = previous.subtitlesUnanswered, probeVersion = previous.probeVersion,
                 subtitlesListed = previous.subtitlesListed, unchecked = false, previous = null, url = null, headers = emptyMap(), retryAtMillis = null,
-                failure = "Couldn't switch source: ${message ?: "the download failed."}")
+                serverTotal = null, failure = "Couldn't switch source: ${message ?: "the download failed."}")
         }
     }
 
