@@ -23,6 +23,7 @@ import org.viptv.app.TvPageScene.Companion.flatten
 import org.viptv.app.TvPageScene.Companion.isText
 import org.viptv.app.TvPageScene.Companion.label
 import org.viptv.app.TvPageScene.Companion.laidOut
+import org.viptv.app.TvPageScene.Companion.scrollingLine
 import org.viptv.app.features.sources.BEST_MATCH_MARKER
 import org.viptv.app.features.sources.TvSourceInfo
 import org.viptv.app.features.sources.TvSourceRow
@@ -48,7 +49,7 @@ internal class TvSourceLabelsTest {
             assertTrue(scene.focus(row()), "the row takes the remote")
             val line = flatten(row()).filter { it.isText() && it.layoutInfo.isPlaced && it.label() in labels }
             assertEquals(labels, line.map { it.label() }, "$surface: the labels on the line")
-            val window = checkNotNull(line.first().parent).box()
+            val window = checkNotNull(line.first().scrollingLine()).box()
             val drawn = List(LOOKS) { scene.settle(); scene.across(window) }
             assertEquals(LOOKS, drawn.distinct().size, "$surface: different parts of the line over time")
         }

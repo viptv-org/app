@@ -16,6 +16,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.SlidersHorizontal
 import org.viptv.app.components.*
 import org.viptv.app.connection.*
+import org.viptv.app.downloads.DownloadState
 import org.viptv.app.features.browse.TvBrowseScreen
 import org.viptv.app.features.entry.*
 import org.viptv.app.features.details.EPISODE_JUMP_FIELD_LABEL
@@ -184,7 +185,8 @@ internal object TvStatePages {
         },
         TvStatePage(SOURCE_LABELS) {
             TvSourcesScreen(card, labelledSources, busy = false, error = null, choose = {}, back = {},
-                info = labelledSources.associate { it.id to TvSourceInfo(it.qualityLabel()) }, groups = SourceGroups.of(listOf("cached"), "cached"))
+                info = labelledSources.associate { it.id to TvSourceInfo(it.qualityLabel()) }, groups = SourceGroups.of(listOf("cached"), "cached"),
+                failed = listOf("cam"), playingSource = "plain", downloadedSources = mapOf("cached" to FakeDownloads.item(card, DownloadState.Completed)))
         },
         TvStatePage("source-details") { scale -> SourceDetailsPanel(source, true, scale) {} },
         TvStatePage("source-details-long") { scale ->
