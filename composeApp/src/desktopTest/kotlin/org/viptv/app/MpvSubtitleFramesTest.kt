@@ -7,10 +7,40 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.viptv.app.player.SubtitleSyncSession
 import org.viptv.app.player.mpv.MpvSubtitleFrames
+import org.viptv.app.player.mpv.mpvDelayMatches
 import org.viptv.app.player.mpv.needsMpvFrame
+import org.viptv.app.player.mpv.selectBufferedSubtitle
 import kotlin.test.*
 
 class MpvSubtitleFramesTest {
+    @Test fun delayReadbackAllowsNativeFloatRoundingButRejectsAnUnappliedStep() {
+        assertTrue(mpvDelayMatches(32.1, 32.099998))
+        assertTrue(mpvDelayMatches(-119.9, -119.900002))
+        assertFalse(mpvDelayMatches(-119.9, -119.8))
+        assertFalse(mpvDelayMatches(0.1, 0.0))
+        assertFalse(mpvDelayMatches(0.0, null))
+    }
+
+    @Test fun aPausedSelectionReadsOnlyBufferedCuesThenRestoresTheOffset() {
+        val applied = mutableListOf<Pair<String, String>>()
+        selectBufferedSubtitle(2, 3.5, "1.7") { name, value -> applied += name to value }
+        assertEquals(listOf("sub-delay" to "-3.5", "sid" to "2", "sub-delay" to "1.7"), applied)
+        applied.clear()
+        selectBufferedSubtitle(1, null, "0.0") { name, value -> applied += name to value }
+        assertEquals(listOf("sid" to "1"), applied)
+    }
+
+    @Test fun aRefusedSelectionRestoresTheOffsetEvenAtThePreviewLimit() {
+        val applied = mutableListOf<Pair<String, String>>()
+        assertFailsWith<IllegalStateException> {
+            selectBufferedSubtitle(1, 90.0, "-0.1") { name, value ->
+                if (name == "sid") error("refused")
+                applied += name to value
+            }
+        }
+        assertEquals(listOf("sub-delay" to "-10.0", "sub-delay" to "-0.1"), applied)
+    }
+
     @Test fun changingOnlyTheOffsetRequiresOneRenderAtTheSameVideoPosition() {
         assertFalse(needsMpvFrame(videoChanged = false, surfaceChanged = false, requested = 1L, rendered = 1L))
         assertTrue(needsMpvFrame(videoChanged = false, surfaceChanged = false, requested = 2L, rendered = 1L))

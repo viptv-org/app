@@ -199,7 +199,10 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                     if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
                     val target = candidate?.let { attach(it, restore) } ?: id
                     ensureActive()
-                    if (input.permitsProviderRestore(restore, candidate?.id)) session.property("sid", target?.toString() ?: "no")
+                    if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
+                    if (chosen && candidate == null && target != null && !input.live && latestPaused) {
+                        renderer.selectPausedSubtitle(target)
+                    } else session.property("sid", target?.toString() ?: "no")
                 } catch (error: CancellationException) { throw error }
                 catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) latestObserve else null) }
             }

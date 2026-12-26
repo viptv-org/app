@@ -15,9 +15,7 @@ internal class MpvTextureSet(val width: Int, val height: Int, val textures: IntA
     fun claim() = claimed.compareAndSet(false, true)
 }
 
-internal class MpvGlFrame(val set: MpvTextureSet, val slot: Int, val subtitleRevision: Long) {
-    val texture get() = set.textures[slot]
-}
+internal class MpvGlFrame(val set: MpvTextureSet, val slot: Int) { val texture get() = set.textures[slot] }
 
 // Renders mpv into shared GL textures on its own thread, so mpv's pacing never waits for a Compose frame.
 internal class MpvGlPresenter(
@@ -54,7 +52,7 @@ internal class MpvGlPresenter(
         wake.release()
     }
 
-    fun acquire(): MpvGlFrame? = if (ring.acquire()) frames[ring.front] else null
+    fun acquire(): MpvGlFrame? = if (ring.acquire(desiredSubtitles)) frames[ring.front] else null
 
     // The GL context's X resources belong to the thread that created it, so they are released here, once
     // the render thread has stopped using it.
@@ -99,9 +97,9 @@ internal class MpvGlPresenter(
                     mpvCheck(api.mpv_render_context_render(requireNotNull(context), p.pointer()))
                 }
                 gl.glx.glFinish()
-                frames[ring.back] = MpvGlFrame(current, ring.back, subtitles)
+                frames[ring.back] = MpvGlFrame(current, ring.back)
                 renderedSubtitles = subtitles
-                ring.publish()
+                ring.publish(subtitles)
                 api.mpv_render_context_report_swap(requireNotNull(context))
                 onFrame()
             }

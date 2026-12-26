@@ -82,7 +82,13 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
             captionSize(1.25f)
             withTimeout(5_000) { properties.filterNotNull().first { abs(it.subtitleSize - 1.25f) < .01f } }
             record("caption-sized"); delay(1200)
-            if (System.getenv("VIPTV_DESKTOP_QA_TIMING") == "1") verifyPausedTiming(input.subtitleSync)
+            if (System.getenv("VIPTV_DESKTOP_QA_TIMING") == "1") {
+                verifyPausedTiming(input.subtitleSync, "external")
+                val embedded = tracks.value.subtitles.first { !it.fromProvider }
+                commands.emit(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, embedded.id))
+                withTimeout(5_000) { tracks.first { it.subtitles.any { t -> t.id == embedded.id && t.selected } } }
+                verifyPausedTiming(input.subtitleSync, "embedded")
+            }
             val audio = tracks.value.audio
             check(audio.size >= 2) { "Owned fixture must expose two audio tracks" }
             commands.emit(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, audio.last().id))
@@ -94,12 +100,12 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
         }
     }
 
-    private suspend fun verifyPausedTiming(sync: SubtitleSyncSession) {
+    private suspend fun verifyPausedTiming(sync: SubtitleSyncSession, source: String) {
         val fixed = requireNotNull(progress.value).positionMillis
         suspend fun settled(phase: String, expectedUs: Long) {
             withTimeout(3_000) { sync.ui.first { !it.applying && !it.failed && it.appliedUs == expectedUs } }
             check(status.value.equals("Paused", true) && progress.value?.positionMillis == fixed)
-            record(phase)
+            record("$source-$phase")
             delay(1200)
         }
         for ((name, offsetUs) in listOf("later" to 2_400_000L, "earlier" to -1_700_000L)) {
@@ -111,6 +117,6 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
             settled("$name-undo", offsetUs)
         }
         sync.resetTiming()
-        settled("timing-cleared", 0)
+        settled("cleared", 0)
     }
 }
