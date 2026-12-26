@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +38,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,10 +98,19 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val pointer = LocalPointerHover.current
-    val providerHeight = with(LocalDensity.current) { RowNameLine.toDp() }
     val inverted = focused || selected
     val foreground = (if (inverted) Palette.background else Palette.text).let { if (download is SourceRowDownload.Blocked) it.copy(alpha = .5f) else it }
     val interaction = remember { MutableInteractionSource() }
+    val reading = focused || (pointer && interaction.pointerHovered())
+    val look = SourceLabelLook(11.sp, badgeLine = 14.sp, padH = 7.dp, badgePadV = 2.dp, badgeRadius = if (television) 0.dp else 4.dp,
+        titleGap = 8.dp, tagGap = 6.dp, tagHeight = RowTagHeight, tagRadius = 4.dp, outline = 1.dp)
+    val status = if (inverted) Palette.background else Palette.accent
+    val badges = SourceBadges(cache = null, listOfNotNull(
+        SourceBadge(BEST_MATCH_MARKER, if (inverted) Palette.text else Palette.accent,
+            if (inverted) Palette.background else foreground.copy(alpha = foreground.alpha * .16f)).takeIf { bestMatch },
+        SourceBadge(DOWNLOADED_BADGE, if (inverted) Palette.text else Palette.background, status).takeIf { download is SourceRowDownload.Saved },
+        SourceBadge(DIDNT_START_LABEL, if (inverted) Palette.background else Palette.danger).takeIf { didntStart },
+        SourceBadge(PLAYING_MARKER, status).takeIf { playing }))
     // The fill is the row's focus treatment; Material's focus layer would double it.
     OwnFocusTreatment { Box(Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
         .secondaryClickMenu(menu != null && pointer && enabled) { menuOpen = true }
@@ -123,29 +130,17 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
                 Text(source.qualityLabel() ?: "—", fontSize = RowQualityFont, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, color = foreground,
                     maxLines = 1, softWrap = false)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(source.providerLabel(), Modifier.weight(1f, fill = false).height(providerHeight), fontSize = RowNameFont, lineHeight = RowNameLine, fontWeight = FontWeight.SemiBold,
-                        color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(if (inverted) Palette.background else foreground.copy(alpha = foreground.alpha * .16f), RoundedCornerShape(if (television) 0.dp else 4.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-                        color = if (inverted) Palette.text else Palette.accent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    if (download is SourceRowDownload.Saved) Text(DOWNLOADED_BADGE, Modifier.background(if (inverted) Palette.background else Palette.accent, RoundedCornerShape(if (television) 0.dp else 4.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-                        color = if (inverted) Palette.text else Palette.background, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    if (didntStart) Text(DIDNT_START_LABEL, color = if (inverted) Palette.background else Palette.danger, fontSize = 11.sp, lineHeight = 14.sp,
-                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    if (playing) Text(PLAYING_MARKER, color = if (inverted) Palette.background else Palette.accent, fontSize = 11.sp, lineHeight = 14.sp,
-                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                }
+            SourceRowText(source, badges, foreground, TextStyle(color = foreground, fontSize = RowNameFont, lineHeight = RowNameLine, fontWeight = FontWeight.SemiBold),
+                look, spacing = 3.dp, reading = reading, modifier = Modifier.weight(1f)) {
                 when (download) {
-                    is SourceRowDownload.Saved -> Text(savedLine(download.bytes), color = if (inverted) Palette.background else Palette.accent,
+                    is SourceRowDownload.Saved -> Text(savedLine(download.bytes), color = status,
                         fontSize = RowDetailFont, lineHeight = RowDetailLine, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     is SourceRowDownload.Blocked -> Text(download.reason, color = if (inverted) Palette.background else Palette.secondary,
                         fontSize = RowDetailFont, lineHeight = RowDetailLine, fontWeight = FontWeight.SemiBold)
                     else -> Unit
                 }
-                SourceTextWindow(source.addonText(), active = focused || (pointer && interaction.pointerHovered()),
+                SourceTextWindow(source.addonText(), active = reading,
                     style = LocalTextStyle.current.merge(TextStyle(fontSize = RowDetailFont, lineHeight = RowDetailLine, color = foreground.copy(alpha = foreground.alpha * .7f))))
-                SourceTagLine(source, foreground, 11.sp, RowTagHeight, 7.dp, 6.dp, 1.dp, 4.dp)
             }
             if (download is SourceRowDownload.Saving) Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Downloading ${download.percent}%" },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

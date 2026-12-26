@@ -5,7 +5,8 @@ import kotlin.test.*
 
 class TvLongNamesScanTest {
     private val root = File("src/commonMain/kotlin/org/viptv/app")
-    private val sharedTvFiles = setOf("features/live/LiveGuideCells.kt", "features/live/LivePreview.kt", "features/home/MediaCard.kt")
+    private val sharedTvFiles = setOf("features/live/LiveGuideCells.kt", "features/live/LivePreview.kt", "features/home/MediaCard.kt",
+        "features/sources/SourceRowText.kt")
 
     private val stillTruncating = mapOf(
         "components/TvTextField.kt: placeholder" to "a hint inside an empty field, not a name",
