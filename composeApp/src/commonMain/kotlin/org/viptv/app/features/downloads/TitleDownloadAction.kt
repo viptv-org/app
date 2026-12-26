@@ -67,6 +67,7 @@ internal fun TitleDownloadAction(card: Card, episodes: List<Card>, season: Long?
         DownloadControlState.None, DownloadControlState.Failed -> "Download"
         DownloadControlState.Requested, DownloadControlState.Queued -> "Queued"
         DownloadControlState.Completed -> "Downloaded"
+        DownloadControlState.Incomplete -> "Incomplete"
         else -> "${item?.percent() ?: 0}%"
     }
     val press: () -> Unit = {

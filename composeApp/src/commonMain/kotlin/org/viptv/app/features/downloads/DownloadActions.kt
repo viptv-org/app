@@ -23,6 +23,8 @@ internal class ReleasePrompt(val pick: SeriesPick, val source: SourceCandidate)
 
 internal val LocalDownloadActions = compositionLocalOf<DownloadActions?> { null }
 
+internal val LocalDownloadsOffline = compositionLocalOf { false }
+
 internal const val REQUEST_HOLD_MILLIS = 10_000L
 
 @Stable

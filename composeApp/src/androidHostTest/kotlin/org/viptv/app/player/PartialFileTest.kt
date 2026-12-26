@@ -1,0 +1,118 @@
+package org.viptv.app.player
+
+import android.net.Uri
+import androidx.media3.common.util.UnstableApi
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+@UnstableApi
+class PartialFileTest : SeekingTest() {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun aCutFilePlaysToItsCutAndSaysWhereItIs() = opens(film(Index.None, cutAtSecond = 50), startMillis = 45_000) {
+        ready()
+        assertTrue(cuts().isEmpty(), "${cuts()}")
+        playsUntil { cuts().isNotEmpty() }
+        assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
+        assertTrue(player.currentPosition in 48_000..50_500, "${player.currentPosition}")
+        assertFalse(player.playWhenReady)
+        assertFalse(hasEnded())
+    }
+
+    @Test fun aCutFileWithAnIndexOfItsOwnEndsTheSameWay() = opens(film(Index.Listed, sized = true, cutAtSecond = 50), startMillis = 45_000) {
+        ready()
+        playsUntil { cuts().isNotEmpty() }
+        assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
+    }
+
+    @Test fun aSkipToJustBeforeTheCutPlaysTheLastSeconds() = opens(film(Index.None, cutAtSecond = 50), startMillis = 10_000) {
+        ready()
+        seeks(46_000)
+        session.progress()
+        assertTrue(cuts().isEmpty(), "${cuts()}")
+        playsUntil { cuts().isNotEmpty() }
+        assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
+    }
+
+    @Test fun aSkipPastTheCutSaysSoAtOnce() = opens(film(Index.None, cutAtSecond = 50), startMillis = 10_000) {
+        ready()
+        input.place.sought(100_000, chosen = true)
+        asks(PlayerCommand.Seek(100_000))
+        idleUntil { session.progress(); cuts().isNotEmpty() }
+        assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
+        assertEquals(100_000, input.place.cutAt(49_000))
+    }
+
+    @Test fun aStartPastTheCutSaysSoAtOnce() = opens(film(Index.None, cutAtSecond = 50), startMillis = 100_000) {
+        idleUntil { session.progress(); cuts().isNotEmpty() }
+        assertTrue(cuts().single().endMillis in 49_000..50_000, "${cuts()}")
+    }
+
+    @Test fun aDamagedPartIsPassedOver() = opens(film(Index.None, filled = true, zeroedSeconds = 60..62), startMillis = 57_000) {
+        ready()
+        playsUntil { player.currentPosition >= 65_000 }
+        assertTrue(cuts().isEmpty(), "${cuts()}")
+    }
+
+    @Test fun aSkipIntoADamagedPartGoesOnBehindIt() = opens(film(Index.None, filled = true, zeroedSeconds = 60..62), startMillis = 10_000) {
+        ready()
+        seeks(61_000)
+        playsUntil { player.currentPosition >= 65_000 }
+        assertTrue(cuts().isEmpty(), "${cuts()}")
+    }
+
+    @Test fun damageWithNothingReadableBehindItIsACut() =
+        opens(film(Index.None, filled = true, sized = true, zeroedSeconds = 40..119), startMillis = 37_000) {
+            ready()
+            playsUntil { cuts().isNotEmpty() }
+            assertEquals(listOf(PlayerFact.CutShort(39_000)), cuts())
+        }
+
+    @Test fun aWholeFileOfATitleListedLongerEndsNormally() =
+        opens(film(Index.None), startMillis = 116_000, listedMillis = 300_000) { endsNormally(before = 121_000) }
+
+    @Test fun aFileThatEndsShortlyBeforeItsLengthEndsNormally() =
+        opens(film(Index.None, cutAtSecond = 100), startMillis = 97_000) { endsNormally(before = 101_000) }
+
+    @Test fun aWholeFileWhoseHeaderSaysTooMuchEndsNormallyWhenItDeclaresItsSize() =
+        opens(film(Index.None, headerMillis = 420_000, sized = true), startMillis = 116_000) { endsNormally(before = 121_000) }
+
+    @Test fun withoutADeclaredSizeTooLongAHeaderCountsAsACut() = opens(film(Index.None, headerMillis = 420_000), startMillis = 116_000) {
+        ready()
+        playsUntil { cuts().isNotEmpty() }
+        assertEquals(listOf(PlayerFact.CutShort(119_000)), cuts())
+    }
+
+    @Test fun aFileWithoutALengthEndsNormally() =
+        opens(film(Index.None, headerMillis = null), startMillis = 116_000) { endsNormally(before = 121_000) }
+
+    @Test fun aFileWithoutALengthWhoseSegmentRunsPastItsEndIsACut() =
+        opens(film(Index.None, headerMillis = null, sized = true, cutAtSecond = 50), startMillis = 45_000) {
+            ready()
+            playsUntil { cuts().isNotEmpty() }
+            assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
+        }
+
+    private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, check: Playing.() -> Unit) =
+        opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, check)
+
+    private fun Playing.playsUntil(condition: () -> Boolean) {
+        player.play()
+        idleUntil { session.progress(); condition() }
+    }
+
+    private fun Playing.endsNormally(before: Long) {
+        ready()
+        playsUntil(::hasEnded)
+        assertTrue(cuts().isEmpty(), "${cuts()}")
+        assertTrue(positions().max() < before, "${positions()}")
+    }
+
+    private fun hasEnded() = PlayerFact.Status("Ended") in facts.snapshot()
+    private fun cuts() = facts.snapshot().filterIsInstance<PlayerFact.CutShort>()
+    private fun positions() = facts.snapshot().filterIsInstance<PlayerFact.Progress>().map { it.positionMillis }
+}

@@ -53,35 +53,46 @@ abstract class SeekingTest {
         }
     }
 
-    internal fun plays(uri: String, startMillis: Long, check: Playing.() -> Unit) {
+    internal fun plays(uri: String, startMillis: Long, check: Playing.() -> Unit) = opens(uri, startMillis) { ready(); check() }
+
+    internal fun opens(uri: String, startMillis: Long, listedMillis: Long? = null, check: Playing.() -> Unit) {
         val scope = CoroutineScope(Dispatchers.Main)
-        val input = PlaybackInput("media", uri, positionMillis = startMillis, diagnostics = { lines += it })
+        val input = PlaybackInput("media", uri, positionMillis = startMillis, durationMillis = listedMillis, diagnostics = { lines += it })
         val session = AndroidPlaybackSession(RuntimeEnvironment.getApplication(), input, scope) { facts += it }
         try {
             session.open(paused = true)
-            Playing(input, session, scope).apply { ready(); check() }
+            Playing(input, session, scope).check()
             assertNull(session.player.playerError)
         } finally { session.close(); scope.cancel() }
     }
 
     protected enum class Index { None, Unlisted, Listed }
 
-    protected fun film(index: Index, missingAtSecond: Int? = null, filled: Boolean = missingAtSecond != null): ByteArray {
+    protected fun film(index: Index, missingAtSecond: Int? = null, filled: Boolean = missingAtSecond != null,
+        headerMillis: Int? = 120_000, sized: Boolean = false, cutAtSecond: Int? = null, zeroedSeconds: IntRange? = null): ByteArray {
         fun list(cuesAt: Int) = if (index != Index.Listed) ByteArray(0) else
             element("114D9B74", element("4DBB", element("53AB", hex("1C53BB6B")) + element("53AC", number(cuesAt, 4))))
         val clusters = (0 until 120).map { cluster(it, filled) }
-        val header = header(durationMillis = 120_000)
+        val header = header(headerMillis)
         val opening = list(cuesAt = list(0).size + header.size + clusters.sumOf { it.size }) + header
         val starts = clusters.runningFold(opening.size) { at, cluster -> at + cluster.size }
         val cues = element("1C53BB6B", (0 until 120 step 5).fold(ByteArray(0)) { points, second ->
             points + element("BB", element("B3", number(second * 1_000, 4)) + element("B7", element("F7", number(1, 1)) + element("F1", number(starts[second], 4))))
         })
-        val media = clusters.foldIndexed(opening) { second, media, cluster -> media + if (second == missingAtSecond) cluster.copyOf(cluster.size - 203) else cluster }
-        return MatroskaFile.EBML + MatroskaFile.segment(media + (if (index == Index.None) ByteArray(0) else cues))
+        val media = clusters.foldIndexed(opening) { second, media, cluster ->
+            media + when (second) {
+                missingAtSecond -> cluster.copyOf(cluster.size - 203)
+                in zeroedSeconds ?: IntRange.EMPTY -> ByteArray(cluster.size)
+                else -> cluster
+            }
+        }
+        val file = MatroskaFile.EBML + MatroskaFile.segment(media + (if (index == Index.None) ByteArray(0) else cues), sized)
+        return cutAtSecond?.let { file.copyOf(file.size - media.size - (if (index == Index.None) 0 else cues.size) + starts[it] + CUT_INSIDE_A_CLUSTER) } ?: file
     }
 
-    protected fun header(durationMillis: Int): ByteArray {
-        val info = element("1549A966", element("2AD7B1", number(1_000_000, 4)) + element("4489", number(durationMillis.toFloat().toRawBits(), 4)))
+    protected fun header(durationMillis: Int?): ByteArray {
+        val info = element("1549A966", element("2AD7B1", number(1_000_000, 4)) +
+            (durationMillis?.let { element("4489", number(it.toFloat().toRawBits(), 4)) } ?: ByteArray(0)))
         val sound = element("D7", number(1, 1)) + element("73C5", number(1, 1)) + element("83", number(2, 1)) +
             element("86", "A_AAC".encodeToByteArray()) + element("63A2", hex("1588")) +
             element("E1", element("B5", number(8_000f.toRawBits(), 4)) + element("9F", number(1, 1)))
@@ -97,3 +108,5 @@ abstract class SeekingTest {
         return (0 until 900).fold(ByteArray(0)) { file, _ -> file + header + ByteArray(length - header.size) }
     }
 }
+
+private const val CUT_INSIDE_A_CLUSTER = 100
