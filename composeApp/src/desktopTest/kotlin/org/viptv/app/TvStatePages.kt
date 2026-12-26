@@ -110,7 +110,7 @@ internal object TvStatePages {
     }
 
     @Composable private fun Organize() = TvLiveOrganizeScreen(organize, {}, {}, {}, { _, _, _ -> }, { _, _ -> }, { _, _, _ -> },
-        { _, _, _ -> }, {}, {}, {})
+        { _, _, _ -> }, {}, {}, {}, {})
 
     @Composable private fun Settings(section: TvSettingsSection,
         profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)? = null,

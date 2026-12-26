@@ -138,11 +138,11 @@ class PanelBackTest {
         },
         phone("Live organizer, phone") {
             if (open) LiveOrganizeScreen(LiveOrganizeState(loaded = true), dismiss, {}, {}, { _, _, _ -> }, { _, _ -> }, { _, _, _, _ -> },
-                { _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {}, {}, { _, _ -> })
+                { _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, { _, _ -> })
         },
         tv("Live organizer, TV") {
             if (open) TvLiveOrganizeScreen(LiveOrganizeState(loaded = true), dismiss, {}, {}, { _, _, _ -> }, { _, _ -> },
-                { _, _, _ -> }, { _, _, _ -> }, {}, {}, {})
+                { _, _, _ -> }, { _, _, _ -> }, {}, {}, {}, {})
         },
         remote("TV remote, More", Step("More", { click("More") }) { has("Done") }),
         remote("TV remote, inputs", Step("the inputs", { click("Input") }) { described("Close").isNotEmpty() }),
