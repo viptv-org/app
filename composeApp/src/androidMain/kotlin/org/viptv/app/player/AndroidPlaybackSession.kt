@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val cleanedSubtitles = Media3CleanedSubtitleParsers()
     private val libass = if (LibassAvailability.available) Media3Libass(cleanedSubtitles, input.diagnostics, input.stats) else null
     private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
-    private val extractors = DefaultExtractorsFactory().setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it) ?: it }
+    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, ::mediaExtractors) else mediaExtractors(matroskaFlags = 0)
     // A torrent read can wait for peers well past Media3's 8 s default.
     private val sourceFactory = DefaultMediaSourceFactory(
         media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }), extractors)
@@ -89,6 +90,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var lastBuffered: List<BufferedRange>? = null
     private var lastStartup: Float? = null
     private var timelineReports = 0
+    private var seekingNoted = false
     private val window = Timeline.Window()
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) = status()
@@ -109,7 +111,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             input.subtitleSync.discontinuity()
             input.diagnostics?.invoke("discontinuity_reason=$reason discontinuity_old_ms=${oldPosition.positionMs} discontinuity_new_ms=${newPosition.positionMs}")
         }
-        override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); tracks.holdAudio(); subtitles.autoSelect(input.providerSubtitles.value) }
+        override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); tracks.holdAudio(); subtitles.autoSelect(input.providerSubtitles.value); noteSeeking() }
         override fun onPlayerError(error: PlaybackException) {
             val detail = media3FailureDetail(error)
             val summary = listOfNotNull(detail.code, detail.status?.let { "status=$it" }, detail.detail).joinToString(" ")
@@ -198,6 +200,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         player.prepare()
         properties()
     }
+    private fun mediaExtractors(matroskaFlags: Int): ExtractorsFactory = DefaultExtractorsFactory().setMatroskaExtractorFlags(matroskaFlags)
+        .setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it, matroskaFlags) ?: it }
     private fun stall() {
         if (player.playbackState == Player.STATE_READY) { seeking = false; liveEdgeRecoveries = 0 }
         input.stats.stalled(!closed && presented && !seeking && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
@@ -270,6 +274,21 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     private fun titlePositionMillis(): Long = input.mediaProgress(player.currentPosition, null, windowOffsetMillis()).positionMillis
     val seekable: Boolean get() = !input.live
+    private fun cannotSeek(): Boolean {
+        if (input.live || input.remoteSeek != null || player.currentTimeline.isEmpty) return false
+        val known = player.currentTimeline.getWindow(player.currentMediaItemIndex, window)
+        return !known.isPlaceholder && !known.isSeekable
+    }
+    private fun noteSeeking() {
+        if (seekingNoted || input.live || player.currentTracks.isEmpty) return
+        seekingNoted = true
+        val container = player.currentTracks.groups.firstNotNullOfOrNull { it.getTrackFormat(0).containerMimeType }
+        note("container=$container seekable=${!cannotSeek()} reopens_to_seek=${input.remoteSeek != null} local_file=${input.uri.startsWith("file:")}")
+    }
+    private fun note(line: String) {
+        noteNativePlayback(line)
+        input.diagnostics?.invoke(line)
+    }
     suspend fun skip(deltaMillis: Long) {
         if (!seekable) return
         val progress = input.mediaProgress(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
@@ -287,6 +306,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     suspend fun command(command: PlayerCommand) {
         try { when (command) {
             is PlayerCommand.Seek -> {
+                if (cannotSeek()) { input.place.refused(); throw UnseekableMedia() }
                 slateDetector.reset()
                 seeking = true
                 if (input.remoteSeek != null) input.remoteSeek.invoke(command.positionMillis)
@@ -384,6 +404,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         mediaSession.close(); player.release(); libass?.close(); view = null
     }
 }
+
+private class UnseekableMedia : Exception()
 
 @UnstableApi
 internal fun nativeSubtitleWindowEligible(window: Timeline.Window): Boolean = window.positionInFirstPeriodUs == 0L &&

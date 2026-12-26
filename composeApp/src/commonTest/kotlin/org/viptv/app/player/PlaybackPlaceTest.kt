@@ -109,4 +109,29 @@ class PlaybackPlaceTest {
         assertTrue(place.missed(at(15_000, null)))
         assertFalse(place.missed(at(half, null)))
     }
+
+    @Test fun aRefusedSeekLeavesThePlaceAsItWas() {
+        val missed = PlaybackPlace(half)
+        assertNull(missed.saves(0, 500))
+        missed.sought(60_000, chosen = true)
+        missed.sought(90_000, chosen = true)
+        missed.refused()
+        assertNull(missed.saves(1_000, 1_500))
+        assertEquals(half, missed.toReopen(at(1_500)))
+        val playing = PlaybackPlace(0)
+        playing.plays(0, 500)
+        playing.sought(60_000, chosen = true)
+        playing.refused()
+        assertEquals(1_500, playing.saves(1_000, 1_500))
+    }
+
+    @Test fun aSeekThatLandedIsNotUndoneByALaterRefusal() {
+        val place = PlaybackPlace(half)
+        place.plays(half, half + 500)
+        place.sought(60_000, chosen = true)
+        place.plays(60_000, 60_500)
+        place.sought(90_000, chosen = true)
+        place.refused()
+        assertEquals(61_000, place.saves(61_000))
+    }
 }

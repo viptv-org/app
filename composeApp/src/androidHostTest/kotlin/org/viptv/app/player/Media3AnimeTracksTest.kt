@@ -1,7 +1,5 @@
 package org.viptv.app.player
 
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
 import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.C
@@ -20,7 +18,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowMediaCodecList
 import org.viptv.app.connection.ProfilePreferences
 import kotlin.test.assertEquals
@@ -41,12 +38,6 @@ class Media3AnimeTracksTest {
     }
 
     @After fun forgetCodecs() { ShadowMediaCodecList.reset(); androidx.media3.exoplayer.mediacodec.MediaCodecUtil.clearDecoderInfoCache() }
-
-    private fun decodeAac() = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("test.aac.decoder")
-        .setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
-            .setMediaFormat(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 8000, 1))
-            .setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply { profile = MediaCodecInfo.CodecProfileLevel.AACObjectLC })).build())
-        .build())
 
     private fun play(preferences: ProfilePreferences, audio: String? = null, check: (List<PlaybackTrack>, String?) -> Unit) {
         val file = folder.newFile("anime.mkv").apply {

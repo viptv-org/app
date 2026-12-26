@@ -115,6 +115,7 @@ class LocalSourceStartPositionTest {
             h.settle()
             val firstPlayback = assertNotNull(h.controller.state.value.playback)
             assertEquals(savedPosition, firstPlayback.positionMillis)
+            firstPlayback.place.sought(120_000, chosen = true)
             h.controller.observePlaybackFor(firstPlayback, PlayerFact.Progress(120_000, 600_000))
             h.controller.chooseAnotherSource()
             h.controller.pickPlayerSource(h.controller.state.value.sources.first { it.id == "second" })

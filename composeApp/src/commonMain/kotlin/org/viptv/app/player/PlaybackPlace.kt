@@ -12,10 +12,18 @@ internal class PlaybackPlace(startMillis: Long) {
     private var reached: Long? = null
     private var settled = false
     private var previous: Long? = null
+    private var beforeSeeking: Pair<Long, Boolean>? = null
 
     fun sought(positionMillis: Long, chosen: Boolean) {
+        beforeSeeking = beforeSeeking ?: (target to settled)
         target = if (chosen || settled) positionMillis else maxOf(target, positionMillis)
         settled = false
+        previous = null
+    }
+
+    fun refused() {
+        beforeSeeking?.let { (place, landed) -> target = place; settled = landed }
+        beforeSeeking = null
         previous = null
     }
 
@@ -27,7 +35,7 @@ internal class PlaybackPlace(startMillis: Long) {
             settled = previous?.let { position > it } == true
             previous = position
         }
-        if (settled) reached = position
+        if (settled) { reached = position; beforeSeeking = null }
     }
 
     fun missed(progress: PlayerFact.Progress): Boolean =

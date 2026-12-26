@@ -10,12 +10,7 @@ internal object MediaExtractorProbe : DownloadProbe {
         listedTracks(path)?.let { ProbedTracks(it, subtitlesListed = true) } ?: ProbedTracks(extractorTracks(path))
 
     private suspend fun listedTracks(path: String): List<DownloadTrack>? = RandomAccessFile(path, "r").use { file ->
-        containerTracks { offset, count ->
-            val bytes = ByteArray(minOf(count.toLong(), (file.length() - offset).coerceAtLeast(0)).toInt())
-            file.seek(offset)
-            file.readFully(bytes)
-            bytes
-        }
+        containerTracks { offset, count -> file.range(offset, count) }
     }
 
     private fun extractorTracks(path: String): List<DownloadTrack> = formats(path) { formats ->
@@ -39,4 +34,11 @@ internal object MediaExtractorProbe : DownloadProbe {
             extractor.release()
         }
     }
+}
+
+internal fun RandomAccessFile.range(offset: Long, count: Int): ByteArray {
+    val bytes = ByteArray(minOf(count.toLong(), (length() - offset).coerceAtLeast(0)).toInt())
+    seek(offset)
+    readFully(bytes)
+    return bytes
 }

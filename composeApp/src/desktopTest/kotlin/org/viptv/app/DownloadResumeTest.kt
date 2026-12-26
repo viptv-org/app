@@ -148,13 +148,13 @@ class DownloadResumeTest {
         assertTrue(seen.none { it.path.endsWith("/history") })
     }
 
-    @Test fun onlineNonFoundReasonsReturnZeroInsteadOfRecordPosition() = runBlocking {
-        for (reason in listOf("not_resumable", "key_mismatch", "no_record")) {
+    @Test fun onlyATitleTheAccountStartsOverBeatsTheRecordPosition() = runBlocking {
+        for ((reason, expected) in listOf("not_resumable" to 0L, "key_mismatch" to 120_000L, "no_record" to 120_000L)) {
             scenario(record = completed(episode, positionMillis = 120_000)) {
                 resumeAnswer = HttpStatusCode.OK to """{"position_seconds":45.0,"reason":"$reason"}"""
                 controller.playDownload(downloadId("12", episode))
                 val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
-                assertEquals(0L, playing.playback!!.positionMillis, reason)
+                assertEquals(expected, playing.playback!!.positionMillis, reason)
                 val seen = requests.snapshot()
                 assertEquals(1, seen.count { it.path == "/api/resume" }, reason)
                 assertTrue(seen.none { it.path.endsWith("/history") }, reason)
@@ -258,9 +258,9 @@ class DownloadResumeTest {
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"not_resumable"}"""
         assertEquals(0L, remote.savedPosition(episode))
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"key_mismatch"}"""
-        assertEquals(0L, remote.savedPosition(episode))
+        assertNull(remote.savedPosition(episode))
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"no_record"}"""
-        assertEquals(0L, remote.savedPosition(episode))
+        assertNull(remote.savedPosition(episode))
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":10.0,"reason":"unexpected"}"""
         assertNull(remote.savedPosition(episode))
     }
