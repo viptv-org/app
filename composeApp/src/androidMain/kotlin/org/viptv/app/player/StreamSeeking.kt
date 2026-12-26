@@ -84,10 +84,18 @@ private class StreamPlaces(private val clusters: ClusterSeeker, private val list
 private class PlacedDataSource(private val source: DataSource, private val places: () -> StreamPlaces?) : DataSource by source {
     private var held: StreamPlace? = null
     private var placed: DataSpec? = null
+    private var refused: IOException? = null
     private var read = 0L
 
+    // Media3 tries a failed open again where the read before the seek had stopped, so the failure waits for the first read.
     override fun open(dataSpec: DataSpec): Long {
-        val place = places()?.at(dataSpec.position) ?: return source.open(dataSpec)
+        val places = places() ?: return source.open(dataSpec)
+        placed = dataSpec
+        return try { open(places, dataSpec) } catch (error: IOException) { refused = error; C.LENGTH_UNSET.toLong() }
+    }
+
+    private fun open(places: StreamPlaces, dataSpec: DataSpec): Long {
+        val place = places.at(dataSpec.position) ?: return source.open(dataSpec)
         val start = place.offset + (dataSpec.position and (1L shl PLACE_SHIFT) - 1)
         val spec = dataSpec.buildUpon().setPosition(start).build()
         val blocks = place.blocks?.takeIf { dataSpec.length == C.LENGTH_UNSET.toLong() && it.holds(start) } ?: return source.open(spec)
@@ -98,6 +106,7 @@ private class PlacedDataSource(private val source: DataSource, private val place
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        refused?.let { throw it }
         val blocks = held?.blocks ?: return source.read(buffer, offset, length)
         val spec = requireNotNull(placed)
         val at = spec.position + read
@@ -112,7 +121,7 @@ private class PlacedDataSource(private val source: DataSource, private val place
 
     override fun getUri(): Uri? = source.uri ?: placed?.uri
     override fun getResponseHeaders(): Map<String, List<String>> = source.responseHeaders
-    override fun close() { held = null; placed = null; source.close() }
+    override fun close() { held = null; placed = null; refused = null; source.close() }
 }
 
 @UnstableApi

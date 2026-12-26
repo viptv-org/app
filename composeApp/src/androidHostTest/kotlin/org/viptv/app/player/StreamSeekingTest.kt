@@ -79,10 +79,15 @@ class StreamSeekingTest : SeekingTest() {
         }
     }
 
-    @Test fun aRefusedReadDuringASeekIsTriedAgain() = streams(film(Index.None, filled = true)) {
-        refusals = 1
-        seeks(10_000)
-        assertEquals(0, refusals)
+    @Test fun aRefusedReadDuringASeekIsTriedAgainAtTheSamePlace() {
+        val film = film(Index.None, filled = true)
+        streams(film) {
+            refusals = 1
+            seeks(10_000)
+            assertEquals(0, refusals)
+            val from = asked.snapshot().last { it.endsWith("-") }.substringAfter('=').removeSuffix("-").toInt()
+            assertTrue(from < film.size / 2, "read on from $from of ${film.size}")
+        }
     }
 
     @Test fun aSeekTheServerRefusesPlaysOnWhereItWas() {
