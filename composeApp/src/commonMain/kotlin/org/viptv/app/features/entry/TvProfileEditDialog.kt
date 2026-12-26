@@ -33,7 +33,8 @@ internal fun TvProfileEditDialog(action: TvProfileEditAction, profile: Profile?,
         ProfilePreferenceGuidance(action==TvProfileEditAction.Language,pinAvailable,editingCurrent,profile?.name,dismiss,openSettings, television = true, scale = scale)
         return
     }
-    val blocked = busy || profileWriteRunning()
+    val writeRunning = profileWriteRunning()
+    val blocked = busy || writeRunning
     if (action == TvProfileEditAction.Pin) {
         val form = rememberFormSave(profileMutationTarget(PROFILE_PIN))
         TvProfileLockDialog(profile, blocked, form.failure, scale, dismiss, { old, next -> form.sent(); setPin(old, next) },

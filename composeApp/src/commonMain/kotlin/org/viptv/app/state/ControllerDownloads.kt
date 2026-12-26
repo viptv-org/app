@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import org.viptv.app.connection.*
@@ -59,10 +60,16 @@ internal fun ApplicationController.startDownloads() {
         mutable.map { it.lastProfileRecord }.distinctUntilChanged().filterNotNull().collect { saveLastProfile(it) }
     }
     scope.launch {
-        combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
+        combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect {
+            if (engine.network.value == DownloadNetwork.None) {
+                if (!engine.validated.value) engine.serverReachable(false)
+                updateConnectivity()
+                engine.network.first { it != DownloadNetwork.None }
+            }
+            val validated = engine.validated.value
             if (!validated) engine.serverReachable(false)
             updateConnectivity()
-            if (network != DownloadNetwork.None) {
+            if (engine.network.value != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
                 if (offlineStart || startupRetryJob?.isActive == true) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
@@ -200,9 +207,14 @@ internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
     val card = state.sourceTitle ?: return
     val profile = state.selectedProfile ?: return
     downloadBlockReason(source)?.let { reason -> updateState { it.copy(notice = AppNotice(reason)) }; return }
-    if (source.id in state.downloadedSources) return
+    val saved = state.downloadedSources[source.id]
+    if (saved != null && engine.record(saved)?.incomplete != true) return
     val existing = engine.recordOf(profile, card)
-    if (existing != null) engine.replaceSource(existing.id, source) else downloadTitle(card, source)
+    when {
+        saved != null -> engine.downloadAgain(saved)
+        existing != null -> engine.replaceSource(existing.id, source)
+        else -> downloadTitle(card, source)
+    }
     backSources()
 }
 
@@ -351,7 +363,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val state = mutable.value
     val card = state.sourceTitle ?: return false
     val profile = state.selectedProfile ?: return false
-    val position = requestedMillis ?: input?.let { placeToReopen()?.takeIf { place -> place > 0 } ?: it.positionMillis }
+    val position = requestedMillis ?: input?.let { placeToReopen() ?: it.positionMillis }
     if (input != null && !completionSeen) saveProgress(false)
     val cause = origin.downloadFailure
     val looking = BestMatchFallback(cause.reason, null, FALLBACK_STEP_STREAM).takeIf { origin == PlaybackFailureOrigin.DownloadIncomplete }

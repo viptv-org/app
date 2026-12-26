@@ -4,7 +4,7 @@ import android.os.Looper
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import java.time.Duration
-import kotlin.test.assertNull
+import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -29,6 +29,7 @@ import org.viptv.app.downloads.MatroskaFile.number
 abstract class SeekingTest {
     protected val lines = RecordedList<String>()
     internal val facts = RecordedList<PlayerFact>()
+    @Volatile protected var noted: (String) -> Unit = {}
 
     @Before fun codecs() { decodeAac() }
     @After fun forgetCodecs() { ShadowMediaCodecList.reset(); androidx.media3.exoplayer.mediacodec.MediaCodecUtil.clearDecoderInfoCache() }
@@ -55,14 +56,14 @@ abstract class SeekingTest {
 
     internal fun plays(uri: String, startMillis: Long, check: Playing.() -> Unit) = opens(uri, startMillis) { ready(); check() }
 
-    internal fun opens(uri: String, startMillis: Long, listedMillis: Long? = null, check: Playing.() -> Unit) {
+    internal fun opens(uri: String, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, check: Playing.() -> Unit) {
         val scope = CoroutineScope(Dispatchers.Main)
-        val input = PlaybackInput("media", uri, positionMillis = startMillis, durationMillis = listedMillis, diagnostics = { lines += it })
+        val input = PlaybackInput("media", uri, positionMillis = startMillis, durationMillis = listedMillis, diagnostics = { lines += it; noted(it) })
         val session = AndroidPlaybackSession(RuntimeEnvironment.getApplication(), input, scope) { facts += it }
         try {
             session.open(paused = true)
             Playing(input, session, scope).check()
-            assertNull(session.player.playerError)
+            assertEquals(fails, session.player.playerError != null, "${session.player.playerError}")
         } finally { session.close(); scope.cancel() }
     }
 
