@@ -56,6 +56,7 @@ private val TvNameSize = 26.sp
 private val TvNameLine = 34.sp
 private val TvDetailSize = 18.sp
 private val TvDetailLine = 24.sp
+private val TvLabelSize = 18.sp
 private val TvTagHeight = 30.dp
 private val TvSourceRowHeight = 112.dp
 
@@ -82,6 +83,8 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
     val ink = tvRowInk(focused)
     val interaction = remember { MutableInteractionSource() }
     val providerHeight = with(LocalDensity.current) { (TvNameLine.value * scale).sp.toDp() }
+    val labelSize = (TvLabelSize.value * scale).sp
+    val tagHeight = maxOf(TvTagHeight * scale, with(LocalDensity.current) { (labelSize * ChipLine).toDp() })
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusProperties { if (up != null) this.up = up }
@@ -91,32 +94,32 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
             header?.let { SourceGroupHeader(it, (22 * scale).sp, Modifier.padding(start = 4.dp * scale, top = 14.dp * scale, bottom = 12.dp * scale), measured = headerMeasured) }
             Row(Modifier.fillMaxWidth().heightIn(min = tvSourceRowHeight(scale)).clip(RoundedCornerShape(12.dp * scale))
                 .background(ink.fill)
-                .padding(horizontal = 28.dp * scale, vertical = 14.dp * scale), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.dp * scale)) {
+                .padding(horizontal = 24.dp * scale, vertical = 14.dp * scale), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                 Column(Modifier.width(tvQualityColumnWidth(scale))) {
                     Text(info?.quality ?: "—", color = ink.text, fontSize = (TvQualitySize.value * scale).sp, lineHeight = (TvQualityLine.value * scale).sp,
                         fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                         Text(source.providerLabel(), Modifier.weight(1f, fill = false).height(providerHeight).readsInFull(focused), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
                             fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        source.cacheStatus()?.let { SourceCacheChip(it, ink, (16 * scale).sp, (14 * scale).dp, (9 * scale).dp, (4 * scale).dp, (6 * scale).dp, (5 * scale).dp) }
-                        if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
-                            color = ink.highlight, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        source.cacheStatus()?.let { SourceCacheChip(it, ink, labelSize, (14 * scale).dp, (8 * scale).dp, (4 * scale).dp, (6 * scale).dp, (4 * scale).dp) }
+                        if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 8.dp * scale, vertical = 4.dp * scale),
+                            color = ink.highlight, fontSize = labelSize, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (download is SourceRowDownload.Saved) Text(DOWNLOADED_BADGE,
-                            Modifier.background(if (ink.focused) ink.text else ink.highlight, RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
-                            color = ink.fill, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            Modifier.background(if (ink.focused) ink.text else ink.highlight, RoundedCornerShape(6.dp * scale)).padding(horizontal = 8.dp * scale, vertical = 4.dp * scale),
+                            color = ink.fill, fontSize = labelSize, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (didntStart) Text(DIDNT_START_LABEL, color = ink.danger,
-                            fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            fontSize = labelSize, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (playing) Text(PLAYING_MARKER, color = if (ink.focused) ink.text else ink.highlight,
-                            fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            fontSize = labelSize, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     if (download is SourceRowDownload.Saved) Text(savedLine(download.bytes), color = if (ink.focused) ink.text else ink.highlight,
                         fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     SourceTextWindow(source.addonText(), active = focused,
                         style = LocalTextStyle.current.merge(TextStyle(fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp,
                             color = ink.muted)))
-                    SourceTagLine(source, ink.text, (15 * scale).sp, TvTagHeight * scale, (10 * scale).dp, (8 * scale).dp, (1.5 * scale).dp, (6 * scale).dp)
+                    SourceTagLine(source, ink.text, labelSize, tagHeight, (8 * scale).dp, (6 * scale).dp, (1.5 * scale).dp, (6 * scale).dp, Modifier.readsInFull(focused))
                 }
                 if (source.isPlayPending()) PendingActionSpinner(Modifier.size(28.dp * scale), size = 28.dp * scale, strokeWidth = 3.dp * scale, color = ink.text)
                 else if (selected) Box(Modifier.size(28.dp * scale).clip(CircleShape).background(ink.text), contentAlignment = Alignment.Center) {

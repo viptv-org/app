@@ -18,10 +18,10 @@ internal class TvSmallestTextTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val pages = (TvPages.catalog + TvPages.setup).filter { it.name.startsWith("settings") }
+    private val pages = (TvPages.catalog + TvPages.browsing + TvPages.setup).filter { it.name.startsWith("settings") || it.name.startsWith("source") }
     private val textSizes = TvTextAndRingRoomTest.TEXT_SIZES.take(2)
 
-    @Test @Each("pages") fun noTextOnASettingsPageIsSmallerThanTheSmallestTvText(page: TvPage) {
+    @Test @Each("pages") fun noTextOnASettingsOrSourcesPageIsSmallerThanTheSmallestTvText(page: TvPage) {
         runBlocking { loadAvatarCatalog() }
         val problems = SCREENS.flatMap { surface ->
             TvPageScene(deterministicImages, surface, page).use { scene ->

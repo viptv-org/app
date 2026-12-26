@@ -30,6 +30,9 @@ import org.viptv.app.features.player.*
 import org.viptv.app.features.search.TvSearchScreen
 import org.viptv.app.features.settings.*
 import org.viptv.app.features.sources.SourceDetailsPanel
+import org.viptv.app.features.sources.TvSourceInfo
+import org.viptv.app.features.sources.TvSourcesScreen
+import org.viptv.app.features.sources.qualityLabel
 import org.viptv.app.player.PlaybackOffsets
 import org.viptv.app.player.SubtitleSyncSession
 import org.viptv.app.player.TimingOffsets
@@ -49,6 +52,7 @@ internal class TvStatePage(val name: String, val open: List<String> = emptyList(
 
 internal object TvStatePages {
     const val CHIPS = "filter-chips"
+    const val SOURCE_LABELS = "source-labels"
     const val TEXT_CHIP = "Year"
     const val SELECT_CHIP = "Genre"
     const val TOGGLE_CHIP = "Free only"
@@ -63,6 +67,12 @@ internal object TvStatePages {
     private val episodes = (1L..4L).map { FakeDownloads.episode(1, it, series = "tt-series:$it") }
     private val source = SourceCandidate("one", "addon:1", "Fixture 1080p", detail = "Fixture release", quality_height = 1080,
         presentation = SourcePresentation(provider_name = "Fixture", source_id = "Fixture"))
+    val labelledSources = listOf(
+        labelled("cached", "[TB+] Harbour", 2160, gigabytes = 18.4, range = listOf("hdr")),
+        labelled("waiting", "[RD⏳] Lantern", 2160, gigabytes = 57.2, audio = listOf("dubbed", "dual"), range = listOf("dv", "hdr"), release = "remux"),
+        labelled("plain", "Harbour", 1080, delivery = "torrent"),
+        labelled("cam", "[AD+] Lantern", 720, gigabytes = 1.4, release = "cam", threeD = true),
+    )
     private val addon = IntegrationConnection("addon:1", "stremio", "1", null, "Fixture add-on", true, 1, emptyList())
     private val surf = LiveSurfChannel(org.viptv.engine.wire.LiveChannel("ch-1", "conn",
         Card(MediaIdentity("ch-1", "channel", emptyList()), provider_id = "conn", title = "Harbour News", badges = emptyList()), group_name = "News"), 101)
@@ -93,6 +103,12 @@ internal object TvStatePages {
 
     private fun results(vararg items: ParentTitleItem) = titles.copy(query = "harbour", searched = true,
         rows = listOf(ParentTitleRow("addon-1", "Fixture add-on", "stremio", 1, items = items.toList())))
+
+    private fun labelled(id: String, name: String, height: Long, gigabytes: Double? = null, audio: List<String> = emptyList(), range: List<String> = emptyList(),
+        release: String? = null, threeD: Boolean = false, delivery: String = "direct") =
+        SourceCandidate(id, "addon:$id", name, detail = "The Glass Harbour 2026 ${height}p", quality_height = height, audio_flags = audio, dynamic_range = range,
+            release_type = release, three_d = threeD, delivery = delivery,
+            presentation = SourcePresentation(provider_name = name.substringAfter("] "), size_bytes = gigabytes?.let { (it * (1L shl 30)).toLong() }))
 
     @Composable private fun Titles(state: ParentTitlesState, busy: Boolean = false, error: String? = null) =
         Settings(TvSettingsSection.Parental) { first, _, scale ->
@@ -165,6 +181,10 @@ internal object TvStatePages {
                 HistoryDisplay(HistoryEntry(it, 1L), "Today", 12.0, 48.0, watched = false, resumeActive = true,
                     completionOnly = false, watchDateKnown = true)
             }, false, null, {}, {})
+        },
+        TvStatePage(SOURCE_LABELS) {
+            TvSourcesScreen(card, labelledSources, busy = false, error = null, choose = {}, back = {},
+                info = labelledSources.associate { it.id to TvSourceInfo(it.qualityLabel()) }, groups = SourceGroups.of(listOf("cached"), "cached"))
         },
         TvStatePage("source-details") { scale -> SourceDetailsPanel(source, true, scale) {} },
         TvStatePage("source-details-long") { scale ->
