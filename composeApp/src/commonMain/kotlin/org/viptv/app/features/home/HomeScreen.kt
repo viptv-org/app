@@ -34,8 +34,8 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
         return
     }
     val removal = remember(removeContinueWatching) { ContinueWatchingRemoval(removeContinueWatching) }
-    val cameBack = rememberFailureReveal(removal.removed?.let(::continueTarget))
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cameBack = rememberFailureReveal(removal.removed?.let(::continueTarget))
         val entrance = rememberListEntrance(home != null)
         val compact = maxWidth < 640.dp && !television
         val pageState = homePageState(home, busy, error)
