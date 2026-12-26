@@ -102,6 +102,15 @@ class AndroidDeviceCapabilityTest {
         )))
     }
 
+    @Test fun measuredLowerHardwareLevelsKeepTheirWireScale() {
+        assertEquals(false to 31, profileLevelFacts("video/avc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel31),
+        )))
+        assertEquals(false to 93, profileLevelFacts("video/hevc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain, MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel31),
+        )))
+    }
+
     @Test fun videoCodecSupportsAggregatesHardwareTenBitAndMaxLevelAndIgnoresSoftware() {
         val facts = listOf(
             DecoderFact("video/avc", hardware = true, maxHeight = 1080, tenBit = false, maxLevel = 41),

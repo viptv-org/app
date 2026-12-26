@@ -147,6 +147,11 @@ private fun hevcWireLevel(level: Int): Int? = when {
     level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel5 -> 150
     level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel41 -> 123
     level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel4 -> 120
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel31 -> 93
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel3 -> 90
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel21 -> 63
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel2 -> 60
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel1 -> 30
     else -> null
 }
 
@@ -160,6 +165,16 @@ private fun avcWireLevel(level: Int): Int? = when {
     level >= MediaCodecInfo.CodecProfileLevel.AVCLevel42 -> 42
     level >= MediaCodecInfo.CodecProfileLevel.AVCLevel41 -> 41
     level >= MediaCodecInfo.CodecProfileLevel.AVCLevel4 -> 40
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel32 -> 32
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel31 -> 31
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel3 -> 30
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel22 -> 22
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel21 -> 21
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel2 -> 20
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel13 -> 13
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel12 -> 12
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel11 -> 11
+    level == MediaCodecInfo.CodecProfileLevel.AVCLevel1 -> 10
     else -> null
 }
 
