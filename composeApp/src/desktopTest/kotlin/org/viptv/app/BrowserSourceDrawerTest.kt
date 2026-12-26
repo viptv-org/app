@@ -119,7 +119,7 @@ class BrowserSourceDrawerTest {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val client = HttpClient(MockEngine { request -> host(request) }) { configureTransport() }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val controller = ApplicationController(scope, store).also { it.capability = { DeviceCapability() } }
+        val controller = ApplicationController(scope, store)
         private val captureDir = System.getenv("VIPTV_SOURCE_DRAWER_CAPTURE_DIR")?.let(::File)
         val density = if (captureDir != null) 2f else 1f
         val tab = FakeBrowserTab()

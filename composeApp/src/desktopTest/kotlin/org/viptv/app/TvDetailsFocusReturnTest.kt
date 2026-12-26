@@ -108,7 +108,7 @@ class TvDetailsFocusReturnTest {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val client = HttpClient(MockEngine { request -> host(request) }) { configureTransport() }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val controller = ApplicationController(scope, store).also { it.capability = { DeviceCapability() } }
+        val controller = ApplicationController(scope, store)
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         val scene: ImageComposeScene
