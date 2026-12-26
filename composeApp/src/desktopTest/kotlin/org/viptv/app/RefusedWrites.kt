@@ -339,15 +339,15 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     playerWrite("A subtitle language in the player", "rememberTrackChoice", "German", trackChoiceTarget(PlaybackTrackKind.Subtitle)) { tap("German") },
     playerWrite("Subtitles off in the player", "rememberTrackChoice", "Off", trackChoiceTarget(PlaybackTrackKind.Subtitle)) { tap("Off") },
     playerWrite("A subtitle setting in the player", "savePlaybackPreferences", "Large", preferenceTarget(PLAYER_SETTINGS_TARGET),
-        { if (surface.television) { tap("Size"); until("the sizes") { control("Large") != null } } }) { tap(if (surface.television) "Large" else "L") },
+        onTv = Retries.OnItsOwn, open = { if (surface.television) { tap("Size"); until("the sizes") { control("Large") != null } } }) { tap("Large") },
 )
 
 private fun leavingContinueWatching(name: String, open: RetryApp.() -> Unit) = RefusedWrite(name, "removeFromContinueWatching", VISIBILITY, FIRST_CARD, continueTarget(firstCard),
     answers = mapOf(VISIBILITY to hiddenFromContinue), onTv = Retries.InItsMenu, menu = { openTitleMenu(FIRST_CARD) }, leaves = true,
     asTheServerHasIt = { control(FIRST_CARD) != null }, open = open) { leaveList(REMOVE_CONTINUE_LABEL) }
 
-private fun playerWrite(name: String, by: String, spot: String, target: MutationTarget, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
-    RefusedWrite(name, by, "PUT $PREFERENCES", spot, target, answers = mapOf("PUT $PREFERENCES" to PLAYER_PREFERENCES), onTv = Retries.ByHand, player = true,
+private fun playerWrite(name: String, by: String, spot: String, target: MutationTarget, onTv: Retries = Retries.ByHand, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
+    RefusedWrite(name, by, "PUT $PREFERENCES", spot, target, answers = mapOf("PUT $PREFERENCES" to PLAYER_PREFERENCES), onTv = onTv, player = true,
         open = { openTracks(); open() }, press = press)
 
 internal fun RetryApp.openTracks() {
