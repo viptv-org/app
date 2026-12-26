@@ -38,8 +38,10 @@ internal expect fun platformKeyboardShown(): Boolean
 internal fun keyboardShown(): Boolean {
     val density = LocalDensity.current
     val simulated = LocalKeyboardInsets.current
+    val shown = platformKeyboardShown()
+    val insetsShown = keyboardInsets().getBottom(density) > 0
     return if (simulated != null) simulated.getBottom(density) > 0
-    else platformKeyboardShown() || keyboardInsets().getBottom(density) > 0
+    else shown || insetsShown
 }
 
 internal fun Modifier.backHidesKeyboardFirst(): Modifier = composed {

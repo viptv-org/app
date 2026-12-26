@@ -50,7 +50,8 @@ internal fun MobileProfileEdit(
     var editingName by remember(profile?.id) { mutableStateOf(false) }
     var editingPin by remember(profile?.id) { mutableStateOf(false) }
     var confirmingDelete by remember(profile?.id) { mutableStateOf(false) }
-    val blocked = busy || profileWriteRunning()
+    val writeRunning = profileWriteRunning()
+    val blocked = busy || writeRunning
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         Box(Modifier.fillMaxWidth().height(56.dp)) {
             BackControl(back, Modifier.align(Alignment.CenterStart))

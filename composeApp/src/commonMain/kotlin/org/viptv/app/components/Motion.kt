@@ -41,7 +41,8 @@ internal fun <T> responseSpec(): FiniteAnimationSpec<T> = motionSpec(tween(Motio
 internal fun hoverFill(source: InteractionSource, rest: Color, hovered: Color? = null,
     enabled: Boolean = true): Color {
     val target = hovered ?: HoverFill.container(rest, LocalAccent.current)
-    return animateColorAsState(if (enabled && source.pointerHovered()) target else rest, responseSpec(), label = "Hover fill").value
+    val pointerOver = source.pointerHovered()
+    return animateColorAsState(if (enabled && pointerOver) target else rest, responseSpec(), label = "Hover fill").value
 }
 
 // A press that turns into a drag gives the scale back at once: a scroll must never read as a held control.
