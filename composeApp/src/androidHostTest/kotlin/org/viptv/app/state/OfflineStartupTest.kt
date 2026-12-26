@@ -13,8 +13,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -39,6 +42,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -69,11 +73,12 @@ class OfflineStartupTest {
     }
     private val client get() = HttpClient(MockEngine { request ->
         val path = request.url.encodedPath
+        val state = server
         requests += path
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         if (path == "/api/health") healthHeld?.await()
-        if (server == Server.Slow && path != "/api/health") delay(600)
-        when (server) {
+        if (state == Server.Slow && path != "/api/health") delay(600)
+        when (state) {
             Server.Down -> throw IOException("connection refused")
             Server.Hanging -> { delay(1_000); throw IOException("timed out") }
             Server.Expired -> if (path == "/api/auth/device/refresh") throw RemoteFailure(401, "Sign in to continue.", sessionExpired = true)
@@ -326,16 +331,65 @@ class OfflineStartupTest {
         assertTrue(app.downloadsOnline())
     }
 
-    private fun controller(offlineStartMillis: Long = 4_000) = ApplicationController(scope, store,
-        remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
-        offlineStartMillis = offlineStartMillis, reconnectDelays = listOf(50L), downloads = engine())
+    @Test fun theNetworkReturningIsNotMissedWhileTheServerIsDown() = runBlocking<Unit> {
+        val flow = HeldNetworkFlow(DownloadNetwork.Unmetered)
+        val app = controller(downloads = engine(flow))
+        app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+        awaitState(what = "the network watchers") { flow.subscribers.get() >= 3 && flow.emitted.get() >= 3 }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
 
-    private fun engine(): DownloadEngine {
+        server = Server.Down
+        flow.hold = true
+        flow.set(DownloadNetwork.None)
+        validated.value = false
+        awaitState(what = "the stale health probe or the network waiter") { "/api/health" in requests || flow.subscribers.get() >= 4 }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.offline } }
+
+        server = Server.Up
+        flow.set(DownloadNetwork.Unmetered)
+        flow.hold = false
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
+        assertTrue("/api/health" in requests, "the app asks the server when the network comes back")
+        assertTrue(app.downloadsOnline())
+    }
+
+    private fun controller(offlineStartMillis: Long = 4_000, downloads: DownloadEngine = engine()) = ApplicationController(scope, store,
+        remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
+        offlineStartMillis = offlineStartMillis, reconnectDelays = listOf(50L), downloads = downloads)
+
+    private fun engine(network: StateFlow<DownloadNetwork> = this.network): DownloadEngine {
         val files = MemoryFiles()
         val record = DownloadRecord(downloadId("12", episodes[0]), "12", episodes[0], "Show", DownloadState.Completed,
             bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = 1, segments = emptyList(), subtitlesFetched = true)
         files.write(record.fileName, ByteArray(10))
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
         return DownloadEngine(files, client, network, scope, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10, validated = validated)
+    }
+
+    private class HeldNetworkFlow(initial: DownloadNetwork) : StateFlow<DownloadNetwork> {
+        private val state = MutableStateFlow(initial)
+        private val ticks = MutableStateFlow(0L)
+        val subscribers = AtomicInteger()
+        val emitted = AtomicInteger()
+        @Volatile var hold = false
+            set(value) { field = value; ticks.update { it + 1 } }
+
+        fun set(value: DownloadNetwork) { state.value = value; ticks.update { it + 1 } }
+        override val value: DownloadNetwork get() = state.value
+        override val replayCache: List<DownloadNetwork> get() = listOf(state.value)
+
+        override suspend fun collect(collector: FlowCollector<DownloadNetwork>): Nothing {
+            subscribers.incrementAndGet()
+            var last: DownloadNetwork? = null
+            while (true) {
+                val seen = ticks.value
+                if (!hold) {
+                    val now = state.value
+                    if (now != last) { last = now; emitted.incrementAndGet(); collector.emit(now) }
+                }
+                ticks.first { it != seen }
+            }
+        }
     }
 }
