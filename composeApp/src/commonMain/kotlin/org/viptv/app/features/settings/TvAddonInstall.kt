@@ -26,10 +26,13 @@ import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.tileGlyphSize
 import org.viptv.app.connection.AddonInstallConsent
 import org.viptv.app.connection.AddonInstallPreview
+import org.viptv.app.state.ADDON_INSTALL_TARGET
+import org.viptv.app.state.addonTarget
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -48,7 +51,8 @@ internal fun TvAddonInstallConfirm(
 ) {
     val host = address.substringAfter("://").substringBefore('/').ifEmpty { address }
     val trackingPreview = preview?.takeIf { it.tracking }
-    val installing = installingAddon()
+    val form = rememberFormSave(addonTarget(ADDON_INSTALL_TARGET))
+    val submit = { consent: AddonInstallConsent? -> form.sent(); confirmWithConsent?.invoke(consent) ?: confirm() }
     var allowChecked by remember(address, trackingPreview?.scopeFingerprint) { mutableStateOf(false) }
     var overlapChecked by remember(address, trackingPreview?.scopeFingerprint) { mutableStateOf(false) }
 
@@ -74,7 +78,7 @@ internal fun TvAddonInstallConfirm(
             actions = {
                 TvDialogAction(
                     scale = scale,
-                    label = if (installing) "Installing\u2026" else "Install",
+                    label = if (form.pending) "Installing\u2026" else "Install",
                     stop = installStop,
                     enabled = installEnabled,
                 ) {
@@ -83,7 +87,7 @@ internal fun TvAddonInstallConfirm(
                         overlapOptIn = showOverlap && overlapChecked,
                         scopeFingerprint = trackingPreview.scopeFingerprint,
                     )
-                    confirmWithConsent?.invoke(consent) ?: confirm()
+                    submit(consent)
                 }
                 TvDialogAction(
                     scale = scale,
@@ -145,6 +149,7 @@ internal fun TvAddonInstallConfirm(
                     )
                 }
             }
+            TvFailure(form.failure, scale)
         }
         return
     }
@@ -181,7 +186,7 @@ internal fun TvAddonInstallConfirm(
                     color = Palette.tertiary,
                 )
                 if (previewing) Text("Checking add-on\u2026", fontSize = (24 * scale).sp, color = Palette.secondary)
-                previewError?.let {
+                (previewError ?: form.failure)?.let {
                     Text(
                         it,
                         Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
@@ -198,8 +203,8 @@ internal fun TvAddonInstallConfirm(
                         requester = initial,
                         enabled = canConfirm,
                         keepFocus = true,
-                        activate = { confirmWithConsent?.invoke(null) ?: confirm() },
-                    ) { tint -> TvInstallLabel(installing, scale, tint) }
+                        activate = { submit(null) },
+                    ) { tint -> TvInstallLabel(form.pending, scale, tint) }
                     TvAction(
                         Modifier.widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale),
                         scale,

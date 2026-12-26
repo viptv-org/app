@@ -17,8 +17,7 @@ fun ApplicationController.refreshProfilePage() = runOnce("Profile") {
     }
 }
 
-fun ApplicationController.saveProfileName(name: String, pin: String, householdPin: String = "") =
-    pageWrite(profileMutationTarget(PROFILE_RENAME)) {
+fun ApplicationController.saveProfileName(name: String, pin: String, householdPin: String = "") = profileMutation(PROFILE_RENAME) {
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val trimmed = name.trim()
     if (trimmed.isEmpty()) throw LocalFailure("Enter a name for this profile.")
@@ -40,15 +39,14 @@ fun ApplicationController.setSelectedProfileAvatar(style: String, choice: Int, p
     }
 }
 
-fun ApplicationController.setSelectedProfilePin(oldPin: String, newPin: String) =
-    pageWrite(profileMutationTarget(PROFILE_PIN)) {
+fun ApplicationController.setSelectedProfilePin(oldPin: String, newPin: String) = profileMutation(PROFILE_PIN) {
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val device = local ?: throw LocalFailure("This server uses a household PIN. Open Parental controls to manage it.")
     device.setProfilePin(id, oldPin, newPin)
     finishProfilePageSave()
 }
 
-fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String) = pageWrite(profileMutationTarget(PROFILE_LIMITS)) {
+fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String, action: String = PROFILE_LIMITS) = profileMutation(action) {
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val remote = connection ?: throw LocalFailure("Connect to your account to manage kids restrictions.")
     if (policy.max_age !in 0..17) throw LocalFailure("Choose an age between 0 and 17.")
@@ -71,8 +69,7 @@ fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String) = pag
     }
 }
 
-fun ApplicationController.deleteSelectedProfile(pin: String, householdPin: String = "") =
-    pageWrite(profileMutationTarget(PROFILE_DELETE)) {
+fun ApplicationController.deleteSelectedProfile(pin: String, householdPin: String = "") = profileMutation(PROFILE_DELETE) {
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val remote = connection
     unlockHousehold(remote, householdPin)
@@ -84,11 +81,6 @@ fun ApplicationController.deleteSelectedProfile(pin: String, householdPin: Strin
     releaseRemotePlayback()?.join()
     accept(next, screen = Screen.Profiles)
     updateState { current -> current.copy(managingProfiles = true) }
-}
-
-private fun ApplicationController.pageWrite(target: MutationTarget, operation: suspend () -> Unit) = run {
-    updateState { it.copy(mutations = it.mutations.starting(target)) }
-    try { operation() } finally { updateState { it.copy(mutations = it.mutations.settled(target)) } }
 }
 
 internal suspend fun ApplicationController.unlockHousehold(remote: RemoteConnection?, pin: String) {

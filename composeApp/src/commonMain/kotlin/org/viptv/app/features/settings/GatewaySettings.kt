@@ -8,6 +8,7 @@ import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.viptv.app.components.Button
 import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.rememberFailureReveal
 import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
@@ -59,6 +61,8 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     var registering by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf<Gateway?>(null) }
     var deleting by remember { mutableStateOf<Gateway?>(null) }
+    var deleted by remember { mutableStateOf<String?>(null) }
+    val deletedCard = rememberFailureReveal(deleted?.let { gatewayTarget(it, GATEWAY_DELETE_ACTION) })
     var granting by remember { mutableStateOf<Gateway?>(null) }
     var unsharing by remember { mutableStateOf<Gateway?>(null) }
     val secretStorageConfigured = snapshot?.secret_storage_configured != false
@@ -87,7 +91,8 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
             GatewayCard(gateway, checks[gateway.id], busy,
                 { check(gateway.id) }, { setEnabled(gateway.id, it) },
                 { replacing = gateway }, { deleting = gateway }, { granting = gateway },
-                share = if (canShare && gateway.can_manage) ({ on -> if (on) share(gateway.id, true) else unsharing = gateway }) else null)
+                share = if (canShare && gateway.can_manage) ({ on -> if (on) share(gateway.id, true) else unsharing = gateway }) else null,
+                actions = if (gateway.id == deleted) Modifier.bringIntoViewRequester(deletedCard) else Modifier)
         }
         if (snapshot != null && snapshot.items.isEmpty() && failure == null) Text("No gateways are configured for your account.", color = Palette.secondary)
         }
@@ -110,7 +115,7 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     deleting?.let { target -> InputAlertDialog(onDismissRequest = { deleting = null }, containerColor = Palette.surface,
         title = { Text("Delete ${target.name}?") },
         text = { Text("Playback that uses this gateway will stop until another gateway is configured or shared with your account.") },
-        confirmButton = { DangerConfirmButton("Delete", onClick = { remove(target.id); deleting = null }, enabled = !busy) },
+        confirmButton = { DangerConfirmButton("Delete", onClick = { deleted = target.id; remove(target.id); deleting = null }, enabled = !busy) },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
     granting?.let { opened ->
         val target = snapshot?.items?.find { it.id == opened.id } ?: opened
@@ -124,7 +129,7 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
 @Composable
 private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
     check: () -> Unit, setEnabled: (Boolean) -> Unit, replace: () -> Unit, remove: () -> Unit, grants: () -> Unit,
-    share: ((Boolean) -> Unit)? = null) {
+    share: ((Boolean) -> Unit)? = null, actions: Modifier = Modifier) {
     val mutations = LocalPendingMutation.current
     val sharing = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION))
     val enabling = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
@@ -152,17 +157,21 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
                     MutationFailure(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION))
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) {
-                Button(check, enabled = !busy && !checking) {
-                    if (checking) { MutationSpinner(16.dp, color = Palette.background); Spacer(Modifier.width(8.dp)); Text("Checking…") }
-                    else Text(if (checked == null) "Check capacity" else "Check again")
+            Column(actions.revealedOnFailure(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    Button(check, enabled = !busy && !checking) {
+                        if (checking) { MutationSpinner(16.dp, color = Palette.background); Spacer(Modifier.width(8.dp)); Text("Checking…") }
+                        else Text(if (checked == null) "Check capacity" else "Check again")
+                    }
+                    if (gateway.can_manage) {
+                        TextButton(replace, enabled = !busy) { Text("Replace") }
+                        DangerConfirmButton("Delete", remove, enabled = !busy, pending = deleting, pendingLabel = "Deleting…")
+                        TextButton(grants, enabled = !busy) { Text("Access", color = Palette.secondary) }
+                    }
                 }
-                if (gateway.can_manage) {
-                    TextButton(replace, enabled = !busy) { Text("Replace") }
-                    DangerConfirmButton("Delete", remove, enabled = !busy, pending = deleting, pendingLabel = "Deleting…")
-                    TextButton(grants, enabled = !busy) { Text("Access", color = Palette.secondary) }
-                }
+                MutationFailure(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION))
+                MutationFailure(gatewayTarget(gateway.id, GATEWAY_DELETE_ACTION))
             }
         }
     }

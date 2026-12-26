@@ -150,7 +150,7 @@ class PanelBackTest {
         remote("TV remote, device details",
             Step("the device", { click("Living Room"); click("About Bedroom") }) { has("Forget") }),
         cast("Audio & subtitles"), cast("Channels"),
-        tv("Add-on address, TV") { if (open) TvAddonEntryPage("", {}, false, null, 1f, true, dismiss, {}) },
+        tv("Add-on address, TV") { if (open) TvAddonEntryPage("", {}, false, 1f, true, dismiss, {}) },
         tv("VOD match form, TV") {
             TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, PreviewData.profile,
                 initialSection = TvSettingsSection.VodMatches, vodMatches = { first, sidebar, scale ->

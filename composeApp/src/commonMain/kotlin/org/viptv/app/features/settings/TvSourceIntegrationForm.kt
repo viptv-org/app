@@ -33,8 +33,12 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Tv
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusAfterAnswer
+import org.viptv.app.components.TvRetryAction
 import org.viptv.app.components.TvScrollColumn
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
@@ -42,6 +46,7 @@ import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pageRow
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.scrollsAsOne
 import org.viptv.app.components.tvPagePadding
@@ -50,6 +55,7 @@ import org.viptv.app.components.tvReadingStop
 import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
+import org.viptv.app.state.sourceIntegrationTarget
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.ListRowSkeleton
@@ -277,9 +283,13 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
     val changeable = available && canManage
+    val mutations = LocalPendingMutation.current
+    val removal = sourceIntegrationTarget(schema.connection_id.orEmpty())
+    val removing = mutations.isPending(removal)
+    val removeButton = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     val focused = hasFocus && isKeyboardFocusVisible()
-    Column(Modifier.pageRow().fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }
+    Column(Modifier.pageRow().revealedOnFailure(removal).fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }
         .then(if (changeable) Modifier else Modifier.tvReadingStop(16.dp * scale, scale, requester, left)).graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))
         .background(if (available) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.03f))
@@ -332,17 +342,19 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
             if (changeable) {
                 if (configured) {
                     TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, primary = true,
-                        requester = requester, left = left, ring = false, enabled = enabled, keepFocus = true, activate = configure) { tint ->
+                        requester = requester, left = left, ring = false, enabled = enabled && !removing, keepFocus = true, activate = configure) { tint ->
                         Icon(Lucide.Pencil, null, Modifier.size(24.dp * scale), tint = tint)
                         Spacer(Modifier.width(12.dp * scale))
                         Text("Replace", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     remove?.let { onRemove ->
-                        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, left = left, ring = false, enabled = enabled, keepFocus = true, activate = onRemove) { _ ->
+                        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, requester = removeButton, left = left, ring = false,
+                            enabled = enabled && !removing, keepFocus = true, activate = onRemove) { _ ->
                             val danger = tvSurfaceInk().danger
-                            Icon(Lucide.Trash2, null, Modifier.size(24.dp * scale), tint = danger)
+                            if (removing) MutationSpinner(24.dp, color = danger, strokeWidth = 3.dp, scale = scale)
+                            else Icon(Lucide.Trash2, null, Modifier.size(24.dp * scale), tint = danger)
                             Spacer(Modifier.width(12.dp * scale))
-                            Text("Remove", color = danger, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                            Text(if (removing) "Removing…" else "Remove", color = danger, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -354,6 +366,10 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
                     }
                 }
             }
+        }
+        if (changeable) {
+            MutationFailure(removal, scale = scale * 1.7f, retry = false)
+            TvRetryAction(removal, scale, Modifier.fillMaxWidth(), left = left) { removeButton.requestFocus(); mutations.retry(removal) }
         }
     }
 }

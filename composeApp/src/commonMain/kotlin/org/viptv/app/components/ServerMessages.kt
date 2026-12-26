@@ -20,6 +20,8 @@ internal object ServerMessages {
 
     const val REQUEST_REFUSED = "Your server did not allow this."
 
+    const val REQUEST_FAILED = "The server could not complete this request."
+
     private const val MAX_LENGTH = 140
 
     private val transport = Regex(

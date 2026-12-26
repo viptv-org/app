@@ -25,6 +25,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val captures = System.getenv("VIPTV_RETRY_RENDERS") != null
+private val whatFailed = Regex("^Could(n['’]t| not) (?!reach your server)")
 
 @TestTimeout(300)
 @RunWith(CaseRunner::class)
@@ -113,7 +114,7 @@ internal class EveryRefusalSaysWhyTest {
         failed(target, FailureKind.NoAnswer)
         server.unreachable = { false }
         val unanswered = reads(target)
-        assertTrue(unanswered.contains("try again", ignoreCase = true), "no answer reads “$unanswered”")
+        assertTrue(whatFailed.containsMatchIn(unanswered) && unanswered.contains("try again", ignoreCase = true), "no answer reads “$unanswered”")
         fun offered() = if (retries == Retries.TheControl) control("Retry ${write.spot}") else again()
         if (retries == Retries.OnItsOwn || retries == Retries.TheControl) assertTrue(offered() != null, "no Retry after no answer: ${labels()}")
         else assertNull(again(), "a Retry the remote cannot reach")
@@ -129,7 +130,7 @@ internal class EveryRefusalSaysWhyTest {
         }
         failed(target, FailureKind.Refused)
         val refused = reads(target)
-        assertTrue(ServerMessages.REQUEST_REFUSED in refused, "a refusal reads “$refused”")
+        assertTrue(whatFailed.containsMatchIn(refused) && ServerMessages.REQUEST_REFUSED in refused, "a refusal reads “$refused”")
         assertFalse(refused.contains("again", ignoreCase = true), "a refusal asks to try again: “$refused”")
         assertNull(offered(), "Retry stays after a refusal")
         remoteOn(if (retries == Retries.InItsMenu) write.menuSpot else write.spot, "after the refusal")

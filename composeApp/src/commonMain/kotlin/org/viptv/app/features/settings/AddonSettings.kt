@@ -32,15 +32,17 @@ import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.UnreadPartLine
 import org.viptv.app.components.SkeletonCard
 import org.viptv.app.connection.AddonInstallConsent
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.connection.AddonTrackingStatus
+import org.viptv.app.state.ADDON_INSTALL_TARGET
 import org.viptv.app.state.ADDON_ORDER_TARGET
-import org.viptv.app.state.MutationKind
-import org.viptv.app.state.MutationTarget
+import org.viptv.app.state.ADDON_TRACKING_SCOPE_CHANGED
+import org.viptv.app.state.addonTarget
 import org.viptv.app.state.addonTrackingTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
@@ -123,6 +125,11 @@ internal fun AddonSettings(
         }
     }
 
+    val installForm = key(trimmedAddress, installing) { rememberFormSave(addonTarget(ADDON_INSTALL_TARGET)) }
+    LaunchedEffect(installForm.failure) {
+        if (installForm.failure == ADDON_TRACKING_SCOPE_CHANGED) resetInstallPreview()
+    }
+
     LaunchedEffect(detailsAddonId) {
         val targetId = returnFocusAddonId
         if (detailsAddonId == null && targetId != null) {
@@ -144,6 +151,7 @@ internal fun AddonSettings(
     }
 
     fun dispatchInstall(url: String, consent: AddonInstallConsent?) {
+        installForm.sent()
         val consentComplete = installWithConsent
         val legacyComplete = installWithCompletion
         if (consentComplete != null) {
@@ -236,7 +244,14 @@ internal fun AddonSettings(
     val reordering = reorderMode && reorderable
     val orderPending = mutations.isPending(ADDON_ORDER_TARGET)
     val movedRow = rememberFailureReveal(ADDON_ORDER_TARGET.takeIf { moved != null })
+    var changed by remember { mutableStateOf<String?>(null) }
+    val changedTarget = changed?.let(::addonTarget)
     val listState = rememberPageListState()
+    LaunchedEffect(changedTarget?.let(mutations::failure)) {
+        val row = shown.indexOfFirst { it.id == changed } + 1
+        if (changedTarget?.let(mutations::failure) != null && row > 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == row }) listState.scrollToItem(row)
+    }
+    val changedRow = rememberFailureReveal(changedTarget)
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
     LaunchedEffect(targetRow) { if (targetRow >= 0) listState.scrollToItem(targetRow + 1) }
@@ -297,7 +312,7 @@ internal fun AddonSettings(
                         overlapOptIn = overlapOptIn,
                         onOverlapOptInChange = { overlapOptIn = it },
                         previewing = previewing,
-                        previewError = previewError,
+                        failure = previewError ?: installForm.failure,
                     )
                     if (busy && !waiting) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     val unread = LocalUnreadAccess.current.addons
@@ -352,7 +367,7 @@ internal fun AddonSettings(
                     enabled = addon.id in enabledAddonIds,
                     busy = busy,
                     manageable = managementAvailable,
-                    toggle = { toggle(addon.id, it) },
+                    toggle = { changed = addon.id; toggle(addon.id, it) },
                     remove = { removing = addon },
                     logo = logos[addon.id],
                     highlighted = addon.id == initialAddonId,
@@ -366,6 +381,7 @@ internal fun AddonSettings(
                         down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { moved = addon.id; reorder?.invoke(order) } },
                     ) else null,
                     moved = movedRow.takeIf { addon.id == moved },
+                    changed = changedRow.takeIf { addon.id == changed },
                     tracking = tracking,
                     onOpenDetails = if (tracking != null) ({ detailsAddonId = addon.id }) else null,
                     rowFocusRequester = rowRequester,
@@ -394,10 +410,9 @@ internal fun AddonSettings(
                     overlapOptIn = overlapOptIn,
                     onOverlapOptInChange = { overlapOptIn = it },
                     previewing = previewing,
-                    previewError = previewError,
+                    failure = previewError ?: installForm.failure,
                 )
                 if (formBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { Text(it, color = Palette.danger) }
             }
         }
         val activeDetailsAddon = detailsAddonId?.let { id -> addons.firstOrNull { it.id == id } }
@@ -438,13 +453,13 @@ internal fun AddonSettings(
             )
         }
         removing?.let { selected ->
-            val pending = mutations.isPending(MutationTarget(MutationKind.Addon, selected.id))
+            val pending = mutations.isPending(addonTarget(selected.id))
             InputAlertDialog(
                 onDismissRequest = { if (!busy && !pending) removing = null },
                 title = { Text("Remove ${selected.name}?") },
                 text = { Text(if (local) "This removes the add-on from every profile on this device." else "This removes the add-on from this account and its profiles.") },
                 confirmButton = {
-                    DangerConfirmButton("Remove", onClick = { if (!pending) { remove(selected.id); removing = null } },
+                    DangerConfirmButton("Remove", onClick = { if (!pending) { changed = selected.id; remove(selected.id); removing = null } },
                         enabled = !busy && !pending, pending = pending, pendingLabel = "Removing\u2026")
                 },
                 dismissButton = { TextButton(onClick = { removing = null }, enabled = !busy) { Text("Cancel") } },

@@ -28,7 +28,10 @@ import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.readsInFull
 import org.viptv.app.connection.*
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.TvRetryAction
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.state.GATEWAY_CHECK_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
 import org.viptv.app.state.gatewayTarget
@@ -80,20 +83,22 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
                 val checked = checks[gateway.id]
                 val mutations = LocalPendingMutation.current
                 val enabling = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
-                val checking = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION))
+                val checkTarget = gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION)
+                val checking = mutations.isPending(checkTarget)
+                val checkRow = remember { FocusRequester() }
                 var checkFocused by remember { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-                    TvSettingsRow(gateway.name,
+                    TvSettingsWriteRow(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION), gateway.name,
                         subtitle = listOfNotNull(
                             gateway.accessLine(),
                             gateway.namespace,
                             if (gateway.enabled) "Enabled" else "Disabled").joinToString(" · "),
-                        scale = scale, checked = if (gateway.can_manage && !enabling) gateway.enabled else null,
-                        value = if (enabling) "Saving…" else null,
+                        scale = scale, checked = if (gateway.can_manage) gateway.enabled else null,
                         requester = if (index == 0 && failure == null) first else null, left = left,
                         leading = Lucide.Network,
                         activate = { if (gateway.can_manage && !enabling) setEnabled(gateway.id, !gateway.enabled) })
-                    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, ring = false,
+                    Column(Modifier.revealedOnFailure(checkTarget), verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+                    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, requester = checkRow, ring = false,
                         enabled = !busy && !checking, keepFocus = true, onFocusedChanged = { checkFocused = it }, activate = { check(gateway.id) },
                         background = androidx.compose.ui.graphics.Color(0xFF191919),
                         arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->
@@ -106,6 +111,9 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
                         } else Text(checked?.let(::capacityLabel) ?: "Check capacity", Modifier.readsInFull(checkFocused), color = tint,
                             fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    MutationFailure(checkTarget, Modifier.padding(horizontal = 24.dp * scale), scale = scale * 1.7f, retry = false)
+                    TvRetryAction(checkTarget, scale, Modifier.fillMaxWidth(), left = left) { checkRow.requestFocus(); mutations.retry(checkTarget) }
                     }
                 }
             }
