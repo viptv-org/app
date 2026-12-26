@@ -356,6 +356,8 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     }
     if (fact is PlayerFact.Undecodable) { sourceChoice = SourceChoice.None; startFailed(PlaybackFailureOrigin.Undecodable, mutable.value.playback, dolbyVision = mutable.value.playingSource?.riskyDolbyVision() == true) }
     if (fact is PlayerFact.Failed) { sourceChoice = SourceChoice.None; startFailed(PlaybackFailureOrigin.Renderer, mutable.value.playback) }
+    if (fact is PlayerFact.Stuck) { sourceChoice = SourceChoice.None; startFailed(PlaybackFailureOrigin.DeviceStall, mutable.value.playback,
+        operation = PLAYER_GAVE_UP, detail = mutable.value.playback?.failureDetail?.detail) }
     if (fact is PlayerFact.CutShort) downloadCutShort(fact.endMillis)
     clearDisprovedFailure(fact)
     noteLiveRecoveryHealth(fact)
