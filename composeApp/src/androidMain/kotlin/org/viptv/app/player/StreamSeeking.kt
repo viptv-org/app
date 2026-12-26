@@ -26,6 +26,7 @@ import org.viptv.app.downloads.matroskaSeeking
 internal class StreamSeeking(private val base: DataSource.Factory, private val startUs: Long, private val report: (String) -> Unit) {
     @Volatile private var places: StreamPlaces? = null
 
+    val looksUpPlaces get() = places != null
     val sources = DataSource.Factory { PlacedDataSource(base.createDataSource()) { places } }
 
     fun extractors(plain: ExtractorsFactory): ExtractorsFactory = object : ExtractorsFactory {
@@ -44,12 +45,10 @@ internal class StreamSeeking(private val base: DataSource.Factory, private val s
         report("stream_seeking=${seeking?.reason ?: "Unreadable"}")
         val clusters = seeking?.clusters ?: return found
         val candidates = StreamPlaces(clusters, found.durationUs, report) { StreamBlocks(base.createDataSource(), uri, length) }
-        try { candidates.find(startUs / PLACE_STEP_US, blocks) } catch (_: UnreachablePlace) { return found }
+        try { candidates.find(startUs / PLACE_STEP_US, blocks) } catch (_: IOException) { return found }
         return candidates.also { places = it }
     }
 }
-
-internal class UnreachablePlace(cause: IOException) : IOException(cause)
 
 @UnstableApi
 private class StreamPlace(val step: Long, val offset: Long, var blocks: StreamBlocks?)
@@ -75,8 +74,8 @@ private class StreamPlaces(private val clusters: ClusterSeeker, private val list
         if (step == 0L) return StreamPlace(step, clusters.first, blocks).also { found = it }
         looking = step to blocks
         val timeUs = step * PLACE_STEP_US
-        val place = try { blocks.look("place", report) { clusters.before(it, timeUs) } } catch (error: IOException) { throw UnreachablePlace(error) }
-        if (timeUs - place.timeUs > FARTHEST_BEFORE_US) throw UnreachablePlace(DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE))
+        val place = blocks.look("place", report) { clusters.before(it, timeUs) }
+        if (timeUs - place.timeUs > FARTHEST_BEFORE_US) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         return StreamPlace(step, place.offset, blocks).also { found = it; looking = null }
     }
 }
@@ -117,10 +116,11 @@ private class PlacedDataSource(private val source: DataSource, private val place
 }
 
 @UnstableApi
-internal class StreamBlocks(private val source: DataSource, private var uri: Uri, val length: Long, private val limit: Int = LOOKUP_BLOCKS) : ByteRanges {
+internal class StreamBlocks(private val source: DataSource, private val uri: Uri, val length: Long, private val limit: Int = LOOKUP_BLOCKS) : ByteRanges {
     private val blocks = object : LinkedHashMap<Long, ByteArray>(KEPT_BLOCKS, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > KEPT_BLOCKS
     }
+    private var redirected = uri
     private var next = -1L
     private var together = 1
     var loaded = 0
@@ -164,11 +164,12 @@ internal class StreamBlocks(private val source: DataSource, private var uri: Uri
         val start = index * BLOCK_BYTES
         val end = minOf(next * BLOCK_BYTES, length)
         try {
-            source.open(DataSpec(uri, start, end - start))
+            source.open(DataSpec(redirected, start, end - start))
             if (source.responseHeaders.keys.none { it.equals("Content-Range", ignoreCase = true) }) throw IOException("no byte ranges")
-            uri = source.uri ?: uri
+            redirected = source.uri ?: uri
             for (at in start until end step BLOCK_BYTES) blocks[at / BLOCK_BYTES] = block(minOf(BLOCK_BYTES, end - at).toInt())
-        } finally { source.close() }
+        } catch (error: IOException) { redirected = uri; throw error }
+        finally { source.close() }
     }
 
     private fun block(size: Int): ByteArray {

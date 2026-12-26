@@ -10,6 +10,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,6 +28,7 @@ import org.viptv.app.downloads.ReadLimit
 class StreamSeekingTest : SeekingTest() {
     private val workers = Executors.newCachedThreadPool()
     private val asked = RecordedList<String>()
+    private val moves = AtomicInteger()
     @Volatile private var ranges = true
     @Volatile private var refusals = 0
     @Volatile private var refusedFrom = Int.MAX_VALUE
@@ -148,6 +150,21 @@ class StreamSeekingTest : SeekingTest() {
         }
     }
 
+    @Test fun aRedirectedAddressIsKeptUntilItFails() {
+        val media = ByteArray(2 shl 20) { (it / 1_000).toByte() }
+        val address = serve(media).replace("/film.mkv", "/moved")
+        val blocks = StreamBlocks(media3HttpDataSourceFactory().createDataSource(), Uri.parse(address), media.size.toLong())
+        runBlocking {
+            blocks.read(0, 10)
+            blocks.read(1_000_000, 10)
+            assertEquals(1, moves.get())
+            refusals = 1
+            assertFailsWith<IOException> { blocks.read(2_000_000, 10) }
+            assertContentEquals(media.copyOfRange(2_000_000, 2_000_010), blocks.read(2_000_000, 10))
+            assertEquals(2, moves.get())
+        }
+    }
+
     private fun clusters(seconds: IntRange) = seconds.fold(ByteArray(0)) { media, second -> media + cluster(second, filled = false) }
 
     private fun Playing.isRefused(positionMillis: Long) {
@@ -166,6 +183,7 @@ class StreamSeekingTest : SeekingTest() {
         val started = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0).apply {
             executor = workers
             createContext("/film.mkv") { it.answer(content) }
+            createContext("/moved") { moves.incrementAndGet(); it.responseHeaders.add("Location", "/film.mkv"); it.sendResponseHeaders(302, -1); it.close() }
             start()
         }
         server = started

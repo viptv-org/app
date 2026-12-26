@@ -122,9 +122,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); tracks.holdAudio(); subtitles.autoSelect(input.providerSubtitles.value); noteSeeking() }
         override fun onPlayerError(error: PlaybackException) {
             val refused = jump
-            val unreachable = generateSequence<Throwable>(error) { it.cause }.firstOrNull { it is UnreachablePlace }
             jump = null
-            if (refused != null && unreachable != null) return playOn(refused, unreachable.cause ?: unreachable)
+            if (refused != null && streamSeeking.looksUpPlaces && error.errorCode in READ_ERRORS) return playOn(refused, error.cause ?: error)
             val detail = media3FailureDetail(error)
             val summary = listOfNotNull(detail.code, detail.status?.let { "status=$it" }, detail.detail).joinToString(" ")
             reportNativePlaybackFailure("Media3 playback error: $summary")
@@ -444,6 +443,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
 }
 
 private class UnseekableMedia : Exception()
+
+private val READ_ERRORS = PlaybackException.ERROR_CODE_IO_UNSPECIFIED until PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
 
 private class Jump(val command: PlayerCommand.Seek, val fromMillis: Long)
 

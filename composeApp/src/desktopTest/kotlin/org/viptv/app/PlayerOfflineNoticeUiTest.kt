@@ -378,20 +378,20 @@ class PlayerOfflineNoticeUiTest {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
             val result = layouts.first()
-            val truncated = result.didOverflowHeight || (if (result.lineCount > 1) result.isLineEllipsized(1) else result.isLineEllipsized(0))
+            val truncated = result.didOverflowHeight || result.isLineEllipsized(result.lineCount - 1)
             return NoticeDraw(pill, node.boundsInRoot, result.lineCount, truncated,
                 "size=${result.size} overflowW=${result.didOverflowWidth} overflowH=${result.didOverflowHeight} constraints=${result.layoutInput.constraints}")
         } finally { scene.close() }
     }
 
-    @Test fun aLongerPlayerNoticeWrapsToTwoLinesAndEllipsizesAfterThat() {
-        val long = "This is a much longer player notice that has to wrap onto more lines than the pill can show here, so it keeps going and going. ".repeat(3)
+    @Test fun aLongerPlayerNoticeWrapsToFourLinesAndEllipsizesAfterThat() {
+        val long = "This is a much longer player notice that has to wrap onto more lines than the pill can show here, so it keeps going and going. ".repeat(6)
         for (layout in pillLayouts) for (fontScale in listOf(1f, 2f)) {
             val short = noticeDraw(layout, OFFLINE_ACTION_REASON, fontScale)
             val wrapped = noticeDraw(layout, long, fontScale)
             val name = "${layout.name} at text $fontScale"
             assertTrue(short.lines == 1 && !short.truncated, "$name: the connection notice stays on one line, saw ${short.lines} lines, truncated ${short.truncated}, pill ${short.pill}, label ${short.label}, ${short.detail}")
-            assertTrue(wrapped.lines == 2 && wrapped.truncated, "$name: the long notice wraps to two lines and ellipsizes, saw ${wrapped.lines} lines, truncated ${wrapped.truncated}, ${wrapped.detail}")
+            assertTrue(wrapped.lines == 4 && wrapped.truncated, "$name: the long notice wraps to four lines and ellipsizes, saw ${wrapped.lines} lines, truncated ${wrapped.truncated}, ${wrapped.detail}")
             assertTrue(wrapped.pill.height >= wrapped.label.height, "$name: the wrapped text is cut: text ${wrapped.label.height} pill ${wrapped.pill.height}")
             assertTrue(wrapped.label.left >= wrapped.pill.left - 0.5f && wrapped.label.right <= wrapped.pill.right + 0.5f &&
                 wrapped.label.top >= wrapped.pill.top - 0.5f && wrapped.label.bottom <= wrapped.pill.bottom + 0.5f,
