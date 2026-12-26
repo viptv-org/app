@@ -354,12 +354,12 @@ private fun DownloadSummaryRow(item: DownloadItem, settings: DownloadSettings, n
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(episodeLabel(item.card), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             downloadRowStatus(item, settings, nowMillis)?.let { status ->
-                Text(status, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (failed || item.state == DownloadState.WaitingForSpace) Palette.danger else Palette.secondary)
+                Text(status, fontSize = 13.sp, maxLines = if (item.incomplete) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                    color = if (failed || item.incomplete || item.state == DownloadState.WaitingForSpace) Palette.danger else Palette.secondary)
             }
             downloadSourceLine(item)?.let { Text(it, fontSize = 13.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (failed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.secondary, maxLines = 2) }
-            else if (item.state == DownloadState.Completed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.danger, maxLines = 2) }
+            else if (item.state == DownloadState.Completed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.danger) }
             missing?.let { Text(it, fontSize = 13.sp, color = Palette.danger, maxLines = 2) }
         }
         trailing()

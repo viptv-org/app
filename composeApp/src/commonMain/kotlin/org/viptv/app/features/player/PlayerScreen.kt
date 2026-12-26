@@ -106,7 +106,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
     picture: PlayerPicture? = LocalPlayerSession.current?.picture,
-    surface: PlaybackSurface = DevicePlaybackSurface) {
+    surface: PlaybackSurface = DevicePlaybackSurface,
+    localFailure: Boolean = false, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -403,7 +404,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
             PlayerFact.ProbableErrorSlate -> slateNotice = true
-            PlayerFact.Failed, PlayerFact.Undecodable -> if (!fact.stopsRenderer(rendering)) buffering = true else {
+            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (!fact.stopsRenderer(rendering)) buffering = true else {
                 buffering = false; failed = true; if (fact == PlayerFact.Undecodable) undecodable = true
             }
         }
@@ -910,12 +911,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)
-                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure),
+                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure),
                         failure = if (undecodable) PlaybackFailure.Undecodable else failure,
-                        source = failedSource, positionMillis = position, live = isLive,
+                        source = failedSource, positionMillis = failurePositionMillis ?: position, live = isLive,
                         description = tvExtras.failureDescription,
-                        primary = failureAction(failure, tryAgain, retry, tvExtras.fallbackLabel),
-                        choose = chooseSources?.let(::chooseSourceAction),
+                        primary = failureAction(failure, tryAgain, retry, tvExtras.fallbackLabel, localFailure),
+                        choose = chooseSources?.let { chooseSourceAction(localFailure, it) },
                         back = close, title = title, insets = controlInsets)
                     reconnecting -> {
                         if (!controlsShown && !locked) BackControl(close, Modifier.align(Alignment.TopStart)

@@ -121,7 +121,7 @@ class CastSourceSwitchTest {
         }) { configureTransport() }
 
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val controller = ApplicationController(scope, store)
+        val controller = ApplicationController(scope, store, playbackPlatform = ClientPlatform.Web)
         val sender = FakeSender(initialLink)
 
         init {

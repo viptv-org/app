@@ -9,6 +9,7 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -36,16 +37,19 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val cleanedSubtitles = Media3CleanedSubtitleParsers()
     private val libass = if (LibassAvailability.available) Media3Libass(cleanedSubtitles, input.diagnostics, input.stats) else null
     private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
-    @Volatile private var places: LocalFilePlaces? = null
+    @Volatile private var file: LocalFile? = null
+    private var cutShort = false
     private var lookup: Job? = null
     private var lookupTarget: Long? = null
     private val loaded = LoadedBytes()
     // A torrent read can wait for peers well past Media3's 8 s default.
     private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded),
         startUs = audioClockStart(input.positionMillis) * 1_000, ::note)
-    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors)
+    private val local = input.uri.startsWith("file:")
+    private val extractors = if (local) localFileExtractors(::note, { file = it }, ::mediaExtractors)
         else streamSeeking.extractors(mediaExtractors(matroskaFlags = 0))
-    private val sourceFactory = DefaultMediaSourceFactory(streamSeeking.sources, extractors)
+    private val sources = if (local) DataSource.Factory { PartialFileSource(streamSeeking.sources.createDataSource()) } else streamSeeking.sources
+    private val sourceFactory = DefaultMediaSourceFactory(sources, extractors)
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
     @Volatile private var speed = 1f
@@ -223,17 +227,18 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun status() {
         updateSubtitleDelivery()
         stall()
-        if (closed || player.playerError != null) return
+        if (closed || player.playerError != null || atTheCut()) return
         if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) progress()
-        emit(PlayerFact.Status(when (player.playbackState) {
-            Player.STATE_BUFFERING -> "Buffering"
-            Player.STATE_ENDED -> "Ended"
-            Player.STATE_READY -> if (player.playWhenReady) "Playing" else "Paused"
+        emit(PlayerFact.Status(when {
+            ended() -> "Ended"
+            player.playbackState == Player.STATE_BUFFERING -> "Buffering"
+            player.playbackState == Player.STATE_READY -> if (player.playWhenReady) "Playing" else "Paused"
             else -> "Opening"
         }))
     }
     fun progress() {
-        if (closed || player.playbackState == Player.STATE_IDLE) return
+        if (closed || player.playbackState == Player.STATE_IDLE || atTheCut()) return
+        if (player.playWhenReady && player.playbackState == Player.STATE_READY && ended()) player.pause()
         sampleSlate()
         stall()
         emit(input.mediaProgress(player.currentPosition,
@@ -246,6 +251,22 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (buffered != lastBuffered) { lastBuffered = buffered; emit(PlayerFact.Buffered(buffered)) }
         if (!presented) startup()
         if (player.playbackState == Player.STATE_BUFFERING) emit(working())
+    }
+    // Media3's clock runs on to the listed length after the last picture, so the file's own end has to stop it.
+    private fun atTheCut(): Boolean {
+        if (cutShort) return true
+        val end = file?.end?.reached?.takeIf { it.cut }?.millis ?: return false
+        if (player.currentPosition < end && player.playbackState != Player.STATE_ENDED) return false
+        cutShort = true
+        player.pause()
+        note("local_file_ends_ms=$end")
+        emit(PlayerFact.CutShort(input.mediaProgress(end, null, windowOffsetMillis()).positionMillis))
+        return true
+    }
+    private fun ended(): Boolean {
+        if (player.playbackState == Player.STATE_ENDED) return true
+        val end = file?.end?.reached?.millis ?: return false
+        return player.currentPosition >= end && player.duration > end + LAST_PICTURE_MS
     }
     private fun working(): PlayerFact.Working {
         val counters = player.videoDecoderCounters ?: player.audioDecoderCounters
@@ -306,7 +327,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (seekingNoted || input.live || player.currentTracks.isEmpty) return
         seekingNoted = true
         val container = player.currentTracks.groups.firstNotNullOfOrNull { it.getTrackFormat(0).containerMimeType }
-        note("container=$container seekable=${!cannotSeek()} reopens_to_seek=${input.remoteSeek != null} local_file=${input.uri.startsWith("file:")}")
+        note("container=$container seekable=${!cannotSeek()} reopens_to_seek=${input.remoteSeek != null} local_file=$local")
     }
     private fun note(line: String) {
         noteNativePlayback(line)
@@ -360,7 +381,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         input.controlFailed(command.control, cause.controlCause(), command.failureObserver(::emit))
     }
     private fun seekLocally(command: PlayerCommand.Seek, mediaMillis: Long) {
-        val places = places ?: return jump(command, mediaMillis)
+        val places = file?.places ?: return jump(command, mediaMillis)
         lookupTarget = command.positionMillis
         lookup = scope.launch {
             val reaches = try { places.reaches(mediaMillis * 1_000) } catch (_: IOException) { false }
@@ -446,7 +467,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     fun close() {
         if (closed) return
-        closed = true; lookup?.cancel(); places?.close(); input.stats.stalled(false); subtitleDelivery.value = false; subtitleAnalysis.close(); player.removeListener(listener); subtitles.close()
+        closed = true; lookup?.cancel(); file?.places?.close(); input.stats.stalled(false); subtitleDelivery.value = false; subtitleAnalysis.close(); player.removeListener(listener); subtitles.close()
         restoreFrameRate()
         if (systemControls) AndroidMediaSessions.withdraw(application, mediaSession.session)
         mediaSession.close(); player.release(); libass?.close(); view = null
@@ -497,4 +518,5 @@ private const val LOCAL_TORRENT_READ_TIMEOUT_MS = 60_000
 private const val LIVE_EDGE_RECOVERY_LIMIT = 3
 private const val LIVE_TARGET_OFFSET_MS = 20_000L
 private const val MEDIA3_START_BUFFER_MS = 2_500f
+private const val LAST_PICTURE_MS = 1_000L
 private const val MEDIA3_FED_MS = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
