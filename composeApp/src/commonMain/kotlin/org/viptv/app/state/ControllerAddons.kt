@@ -35,6 +35,7 @@ private fun ApplicationController.leaveAnimeIfUnavailable() {
 internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false, refreshDiscovery: Boolean = !keepBrowse) {
     updateState { state -> state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, addonTracking = result.tracking,
         enabledAddonIds = result.enabled, profileConfiguration = result.profileConfiguration,
+        profileConfigurationRead = partRead(result.profileConfiguration),
         configurableAddons = result.configurable, addonsReorderable = result.reorderable,
         browseControls = state.browseControls.takeIf { keepBrowse },
         discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse }).let { if (keepBrowse) it else it.awaitingBrowse() } }
@@ -75,21 +76,32 @@ internal fun ApplicationController.startBrowsingConfiguration(profile: String) {
     val remote = connection
     val version = beginDiscoveryMediaTypesRefresh()
     scope.launch {
-        val result = try {
-            device?.profileConfiguration(profile) ?: remote?.profileConfiguration(profile)
-        } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { null }
+        val result = try { readOr(null) { device?.profileConfiguration(profile) ?: remote?.profileConfiguration(profile) } }
+            catch (_: RemoteFailure) { return@launch expireSession(remote, device) }
         val controls = fetchDiscoveryControls(device, remote, profile)
         if (mutable.value.selectedProfile != profile || connection !== remote || local !== device) return@launch
         val freshTypes = controls?.availableTypes()
         updateState { state ->
             val superseded = synchronized(discoveryMediaTypesGate) { discoveryMediaTypesVersion != version }
-            state.copy(
-                profileConfiguration = result,
-                discoveryMediaTypes = if (superseded) state.discoveryMediaTypes else freshTypes,
+            state.withProfileConfiguration(result).copy(
+                discoveryMediaTypes = if (superseded || result == null && freshTypes == null) state.discoveryMediaTypes else freshTypes,
             )
         }
         leaveAnimeIfUnavailable()
+    }
+}
+
+private fun ApplicationState.withProfileConfiguration(read: org.viptv.engine.wire.ProfileConfiguration?) =
+    copy(profileConfiguration = read ?: profileConfiguration, profileConfigurationRead = partRead(read))
+
+fun ApplicationController.askForProfileConfiguration() = askOnce("Profile configuration") {
+    val remote = connection ?: return@askOnce null
+    val profile = mutable.value.selectedProfile ?: return@askOnce null
+    updateState { it.copy(profileConfigurationRead = it.profileConfigurationRead.askedAgain()) }
+    scope.launch {
+        val read = try { readOr(null) { remote.profileConfiguration(profile) } }
+            catch (_: RemoteFailure) { return@launch expireSession(remote, null) }
+        if (connection === remote && mutable.value.selectedProfile == profile) updateState { it.withProfileConfiguration(read) }
     }
 }
 

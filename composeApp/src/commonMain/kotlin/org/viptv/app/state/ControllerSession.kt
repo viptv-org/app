@@ -587,7 +587,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         localMode = local != null, sessionNotice = connection?.persistenceWarning ?: localPersistenceWarning,
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
         manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
-        accountRole = connection?.accountRole ?: "member",
+        accountRole = connection?.accountRole ?: "member", accountAccess = connection?.accountAccess,
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
         discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
         profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
@@ -628,12 +628,14 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
     val stay = loadedTitlesStay(value.revisions)
     startSnapshot(value)
     val home = homeReadAgain(value.home, value.homeWhole, stay)
+    val access = connection?.accountAccess
     updateState { next -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
         selectedProfile = value.selected ?: next.selectedProfile, home = home,
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
-        manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
-        accountAccess = null) }
+        manageIntegrations = if (access != null) access.manageIntegrations else next.manageIntegrations,
+        manageOwnAccount = if (access != null) access.manageOwnAccount else next.manageOwnAccount,
+        accountAccess = access ?: next.accountAccess) }
     adoptSnapshot(value)
     val profile = mutable.value.selectedProfile
     if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)

@@ -27,6 +27,8 @@ import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.UnreadPart
+import org.viptv.app.components.UnreadPartLine
 import org.viptv.app.components.FilterBarSkeleton
 
 @Composable
@@ -35,14 +37,14 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     favoritesOnly: Boolean = false, favoritesFilter: (() -> Unit)? = null, sources: Map<String, String> = emptyMap(), selectedSource: String? = null,
     sourceChanged: ((String?) -> Unit)? = null, spread: LiveSpread = LiveSpread.Channels,
     noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null,
-    statusNotice: String? = null, noticeRetry: (() -> Unit)? = null, pageError: String? = null,
+    statusNotice: String? = null, noticeRetry: (() -> Unit)? = null, unreadAccess: UnreadPart? = null, pageError: String? = null,
     search: String = "", searchChanged: ((String) -> Unit)? = null, recent: List<String> = emptyList(), playing: LiveChannel? = null,
     recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {},
     guidesWanted: (List<LiveChannel>) -> Unit = {}, video: (@Composable (Modifier) -> Unit)? = null, resume: () -> Unit = {},
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
     chooseSources: ((LiveChannel) -> Unit)? = null, group: String? = null) {
     val restore = rememberPageRestore("live")
-    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, group = group, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, statusNotice = statusNotice, noticeRetry = noticeRetry, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary, chooseSources = chooseSources); return }
+    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, group = group, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, statusNotice = statusNotice, noticeRetry = noticeRetry, unreadAccess = unreadAccess, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary, chooseSources = chooseSources); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp || maxHeight < 500.dp
         if (phone) {
@@ -68,6 +70,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 sourceIntegrations = sourceIntegrations,
                 statusNotice = statusNotice,
                 noticeRetry = noticeRetry,
+                unreadAccess = unreadAccess,
                 pageError = pageError,
                 search = search,
                 searchChanged = searchChanged,
@@ -161,6 +164,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                     noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
                 }
             }
+            unreadAccess?.let { UnreadPartLine(it) }
             val awaited = visible.isEmpty() && (spread.awaitsChannels(busy) || typing)
             if (awaited && !fullGuide) LivePreviewSkeleton()
             if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram, now,

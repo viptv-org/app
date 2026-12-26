@@ -20,11 +20,14 @@ import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.TvRetryAction
 import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.TvTileLabel
 import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.TvTitledScroll
+import org.viptv.app.components.TvUnreadPart
+import org.viptv.app.components.landAfterAnswer
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.SkeletonCard
@@ -90,12 +93,17 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
             Text("IPTV & Xtream accounts", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
             Text("Live TV, movies and series from your provider logins.", color = Palette.secondary, fontSize = (22 * scale).sp)
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp) }
-            if (connectionsError == null) settingsGateMessage(xtreamCanManage, manageNote, null)?.let {
+            val unread = LocalUnreadAccess.current.sources
+            if (connectionsError == null && unread == null) settingsGateMessage(xtreamCanManage, manageNote, null)?.let {
                 Text(it.text, color = Palette.tertiary, fontSize = (22 * scale).sp)
             }
             run {
                 val list = connections.orEmpty()
                 val state = sourceListState(connections?.size, reading, connectionsError)
+                val unreadFocus = remember { FocusRequester() }
+                TvUnreadPart(unread, scale, requester = if (state == SourceListState.None) first else unreadFocus, left = sidebar) {
+                    landAfterAnswer(first, sidebar)
+                }
                 var onRetry by remember { mutableStateOf(false) }
                 var onAdd by remember { mutableStateOf(false) }
                 TvFocusAfterAnswer(state, waiting = state == SourceListState.Loading, first = first, section = sidebar, replaced = onRetry || onAdd)

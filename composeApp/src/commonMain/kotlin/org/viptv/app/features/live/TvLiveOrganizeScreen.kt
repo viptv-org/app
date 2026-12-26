@@ -25,6 +25,8 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.TvUnreadPart
+import org.viptv.app.components.claim
 import org.viptv.app.components.frameDelay
 import org.viptv.app.connection.*
 import org.viptv.app.state.LiveOrganizeState
@@ -67,8 +69,9 @@ internal fun TvLiveOrganizeScreen(
             if (runCatching { initialTab.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
-    LaunchedEffect(state.healthStatus.running) {
-        while (state.healthStatus.running) {
+    val checking = state.healthStatus?.running == true
+    LaunchedEffect(checking) {
+        while (checking) {
             frameDelay(2_000)
             onRefreshHealthCheck()
         }
@@ -482,6 +485,7 @@ internal fun TvLiveOrganizeScreen(
                     TvOrganizeSection.Tools -> {
                         item(key = "tv-health") {
                             val health = state.healthStatus
+                            val healthAction = remember { FocusRequester() }
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -496,7 +500,8 @@ internal fun TvLiveOrganizeScreen(
                                     fontSize = (19 * scale).sp,
                                     color = Palette.body,
                                 )
-                                Text(
+                                TvUnreadPart(state.unreadHealthPart(onRefreshHealthCheck), scale) { healthAction.claim() }
+                                if (health != null) Text(
                                     if (health.running) "Running on server: ${health.checked} / ${health.total} (auto-updating)… Skipped streams are never marked dead."
                                     else "Alive: ${health.alive} · Dead: ${health.dead} · Skipped: ${health.skipped} (skipped streams are never marked dead)",
                                     fontSize = (20 * scale).sp,
@@ -507,17 +512,19 @@ internal fun TvLiveOrganizeScreen(
                                         Modifier.heightIn(min = 66.dp * scale),
                                         scale,
                                         primary = true,
-                                        enabled = !state.busy && !health.running,
+                                        requester = healthAction.takeUnless { checking },
+                                        enabled = !state.busy && health != null && !checking,
                                         cornerRadius = 14.dp * scale,
                                         contentPadding = PaddingValues(horizontal = 28.dp * scale),
                                         activate = onStartHealthCheck,
                                     ) { ink ->
-                                        Text(if (health.running) "Running on server…" else "Check stream health", color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                                        Text(if (checking) "Running on server…" else "Check stream health", color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                                     }
-                                    if (health.running && onCancelHealthCheck != null) {
+                                    if (checking && onCancelHealthCheck != null) {
                                         TvAction(
                                             Modifier.heightIn(min = 66.dp * scale),
                                             scale,
+                                            requester = healthAction,
                                             enabled = !state.busy,
                                             background = Palette.raised,
                                             cornerRadius = 14.dp * scale,
@@ -527,7 +534,7 @@ internal fun TvLiveOrganizeScreen(
                                             Text("Stop check", color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
-                                    TvAction(
+                                    if (health != null) TvAction(
                                         Modifier.heightIn(min = 66.dp * scale),
                                         scale,
                                         enabled = !state.busy,
