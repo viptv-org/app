@@ -68,7 +68,7 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
         .then(if (keepFocus && !enabled) Modifier.semantics { disabled() } else Modifier)
         .padding(contentPadding.clearOfTheEdge(if (round) 0.dp else TvActionLinePadding * scale)),
         horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
-        ProvideTvSurface(focused) { content(ink) }
+        ProvideTvSurface(focused, enabled) { content(ink) }
     }
 }
 

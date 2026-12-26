@@ -32,9 +32,11 @@ internal fun AccessibleIconButton(
     tint: Color = Palette.text,
     wash: Color? = Color.White.copy(alpha = .14f),
     pending: Boolean = false,
+    danger: Boolean = false,
 ) {
-    AccessibleIconButtonFrame(label, onClick, modifier, enabled, iconSize, tint, wash, pending) {
-        Icon(icon, null, Modifier.size(iconSize), tint = tint)
+    val ink = if (danger) dangerInk(enabled, pending) else tint
+    AccessibleIconButtonFrame(label, onClick, modifier, enabled, iconSize, ink, wash, pending) {
+        Icon(icon, null, Modifier.size(iconSize), tint = ink)
     }
 }
 

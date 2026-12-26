@@ -241,7 +241,7 @@ internal fun TvAddonRemoveDialog(addon: IntegrationConnection, local: Boolean, b
     val removeStop = stops.last()
     TvDialogPanel(scale, "Remove ${addon.name}?", stops, dismissStop, dismiss, actions = {
         TvDialogAction(scale, "Cancel", dismissStop, enabled = !busy) { dismiss() }
-        TvDialogAction(scale, if (pending) "Removing\u2026" else "Remove", removeStop, danger = true, enabled = !pending) { confirm() }
+        TvDialogAction(scale, if (pending) "Removing\u2026" else "Remove", removeStop, danger = true, enabled = !pending, pending = pending) { confirm() }
     }) {
         Text(if (local) "Its catalogs leave this device." else "This removes the add-on from this account and its profiles.",
             color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)

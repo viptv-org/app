@@ -154,10 +154,7 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
                 }
                 if (gateway.can_manage) {
                     TextButton(replace, enabled = !busy) { Text("Replace") }
-                    TextButton(remove, enabled = !busy && !deleting) {
-                        if (deleting) { MutationSpinner(16.dp, color = Palette.danger); Spacer(Modifier.width(8.dp)); Text("Deleting…", color = Palette.danger) }
-                        else Text("Delete", color = Palette.danger)
-                    }
+                    DangerConfirmButton("Delete", remove, enabled = !busy, pending = deleting, pendingLabel = "Deleting…")
                     TextButton(grants, enabled = !busy) { Text("Access", color = Palette.secondary) }
                 }
                 MutationFailure(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
@@ -206,7 +203,7 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
                     Text("Account $id", Modifier.weight(1f), fontSize = 14.sp, color = Palette.text)
                     val revokingTarget = gatewayTarget(gateway.id, gatewayGrantTarget(id))
                     if (mutations.isPending(revokingTarget)) MutationSpinner(16.dp, color = Palette.danger)
-                    else TextButton({ revoking = id }, enabled = !busy) { Text("Revoke", color = Palette.danger) }
+                    else DangerConfirmButton("Revoke", { revoking = id }, enabled = !busy)
                 }
                 MutationFailure(gatewayTarget(gateway.id, gatewayGrantTarget(id)))
             }

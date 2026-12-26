@@ -45,7 +45,8 @@ import org.viptv.app.theme.Palette
 internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial: FocusRequester, sidebar: FocusRequester,
     providerChanged: (Long?) -> Unit, typeChanged: (String?) -> Unit, search: (String) -> Unit,
     openForm: (VodMatchRow) -> Unit, loadMore: () -> Unit, retry: () -> Unit,
-    closeForm: () -> Unit, changeMetadata: (String) -> Unit, save: () -> Unit, canManage: Boolean = true) {
+    closeForm: () -> Unit, changeMetadata: (String) -> Unit, save: () -> Unit, canManage: Boolean = true,
+    readOnlyNote: String = vodMatchesReadOnly) {
     var searching by remember { mutableStateOf(false) }
     var wasSearching by remember { mutableStateOf(false) }
     val searchChip = remember { FocusRequester() }
@@ -81,7 +82,11 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
         }
         TvVodMatchFilters(state, scale, searchChip, sidebar, searching, providerChanged, typeChanged, { searching = true },
             { providerChanged(null); typeChanged(null); search("") })
-        TvUnreadPart(LocalUnreadAccess.current.sources, scale, requester = initial, left = sidebar) { landing.claim() }
+        val unread = LocalUnreadAccess.current.sources
+        TvUnreadPart(unread, scale, requester = initial, left = sidebar) { landing.claim() }
+        settingsGateMessage(canManage || unread != null, readOnlyNote, state.error)?.takeUnless { it.failure }?.let {
+            Text(it.text, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+        }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {

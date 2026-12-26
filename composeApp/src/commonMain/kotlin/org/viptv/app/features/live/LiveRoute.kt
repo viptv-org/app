@@ -42,6 +42,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
                 onStartHealthCheck = { controller.startLiveHealthCheck() },
                 onRefreshHealthCheck = controller::askForLiveHealth,
+                onPollHealthCheck = controller::pollLiveHealth,
                 onRunEpgHeal = controller::runLiveEpgHeal,
                 onCancelHealthCheck = controller::cancelLiveHealthCheck,
             )
@@ -60,6 +61,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 onDeleteCustomCategory = controller::deleteLiveCustomCategory,
                 onStartHealthCheck = { controller.startLiveHealthCheck() },
                 onRefreshHealthCheck = controller::askForLiveHealth,
+                onPollHealthCheck = controller::pollLiveHealth,
                 onRunEpgHeal = controller::runLiveEpgHeal,
                 onPinEpg = controller::pinLiveEpg,
                 onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },

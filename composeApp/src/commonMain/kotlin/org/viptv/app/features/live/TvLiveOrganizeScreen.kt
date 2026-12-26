@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
+import org.viptv.app.components.FormFailure
+import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
@@ -30,6 +32,7 @@ import org.viptv.app.components.claim
 import org.viptv.app.components.frameDelay
 import org.viptv.app.connection.*
 import org.viptv.app.state.LiveOrganizeState
+import org.viptv.app.state.PartRead
 import org.viptv.app.theme.Palette
 
 private enum class TvOrganizeSection(val label: String) {
@@ -50,6 +53,7 @@ internal fun TvLiveOrganizeScreen(
     onApplyLineup: (lineupId: String, sensitivity: String, preserveExisting: Boolean) -> Unit,
     onStartHealthCheck: () -> Unit,
     onRefreshHealthCheck: () -> Unit,
+    onPollHealthCheck: () -> Unit,
     onRunEpgHeal: (Boolean) -> Unit,
     onCancelHealthCheck: (() -> Unit)? = null,
 ) {
@@ -73,7 +77,7 @@ internal fun TvLiveOrganizeScreen(
     LaunchedEffect(checking) {
         while (checking) {
             frameDelay(2_000)
-            onRefreshHealthCheck()
+            onPollHealthCheck()
         }
     }
 
@@ -486,6 +490,7 @@ internal fun TvLiveOrganizeScreen(
                         item(key = "tv-health") {
                             val health = state.healthStatus
                             val healthAction = remember { FocusRequester() }
+                            val refreshing = state.refreshedHealth == PartRead.ReadingAgain
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -507,6 +512,8 @@ internal fun TvLiveOrganizeScreen(
                                     fontSize = (20 * scale).sp,
                                     color = Palette.secondary,
                                 )
+                                FormFailure(HEALTH_NOT_REFRESHED.takeIf { state.refreshedHealth == PartRead.Failed },
+                                    fontSize = (20 * scale).sp, lineHeight = (28 * scale).sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                                     TvAction(
                                         Modifier.heightIn(min = 66.dp * scale),
@@ -537,13 +544,18 @@ internal fun TvLiveOrganizeScreen(
                                     if (health != null) TvAction(
                                         Modifier.heightIn(min = 66.dp * scale),
                                         scale,
-                                        enabled = !state.busy,
+                                        enabled = !state.busy && !refreshing,
+                                        keepFocus = true,
                                         background = Palette.raised,
                                         cornerRadius = 14.dp * scale,
                                         contentPadding = PaddingValues(horizontal = 24.dp * scale),
                                         activate = onRefreshHealthCheck,
                                     ) { ink ->
-                                        Text("Refresh status", color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold)
+                                        if (refreshing) {
+                                            MutationSpinner(24.dp, color = ink, strokeWidth = 3.dp, scale = scale)
+                                            Spacer(Modifier.width(12.dp * scale))
+                                        }
+                                        Text(if (refreshing) HEALTH_REFRESHING else HEALTH_REFRESH, color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }

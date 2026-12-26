@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TextButton
 import org.viptv.app.connection.ProfileManagement
@@ -52,9 +53,7 @@ internal fun HouseholdPinSettings(snapshot: ProfileManagement?, busy: Boolean, e
                 Text(if (configured) "A PIN is set." else "No PIN is set.", color = Palette.secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button({ mode = "save" }, enabled = !busy) { Text(if (configured) "Change PIN" else "Set PIN") }
-                    if (configured) TextButton({ mode = "remove" }, enabled = !busy && !kids) {
-                        Text("Remove PIN", color = if (!busy && !kids) Palette.danger else Palette.tertiary)
-                    }
+                    if (configured) DangerConfirmButton("Remove PIN", { mode = "remove" }, enabled = !busy && !kids)
                 }
                 if (configured && kids) Text("Turn off kids restrictions on all profiles before removing the PIN.", color = Palette.secondary)
             }

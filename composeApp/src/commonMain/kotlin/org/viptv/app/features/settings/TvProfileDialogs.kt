@@ -105,7 +105,7 @@ internal fun TvDeleteProfileDialog(name: String, pinRequired: Boolean, busy: Boo
     val close = { if (!blocked) dismiss() }
     TvDialogPanel(scale, "Delete $name?", stops, cancelStop, close, actions = {
         TvDialogAction(scale, "Cancel", cancelStop, enabled = !blocked) { dismiss() }
-        TvDialogAction(scale, if (pending) "Deleting…" else "Delete profile", deleteStop, danger = true, enabled = !blocked && valid) {
+        TvDialogAction(scale, if (pending) "Deleting…" else "Delete profile", deleteStop, danger = true, enabled = !blocked && valid, pending = pending) {
             delete(pin)
         }
     }) {

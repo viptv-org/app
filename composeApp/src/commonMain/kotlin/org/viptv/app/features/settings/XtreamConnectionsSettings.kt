@@ -305,7 +305,7 @@ private fun XtreamConnectionRow(connection: XtreamConnection, defaultLive: Boole
                 TextButton(sync, enabled = editable && !connection.refresh.running) { Text("Sync now") }
                 if (connection.scopes.enabled && connection.scopes.live && !defaultLive)
                     TextButton(useDefault, enabled = canManage && !busy) { Text("Use as default live") }
-                TextButton(remove, enabled = editable) { Text("Remove", color = Palette.danger) }
+                DangerConfirmButton("Remove", remove, enabled = editable)
             }
         }
     }

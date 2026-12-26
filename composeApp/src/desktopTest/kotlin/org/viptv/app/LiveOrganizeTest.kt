@@ -648,6 +648,7 @@ class LiveOrganizeTest {
                     onDeleteCustomCategory = {},
                     onStartHealthCheck = {},
                     onRefreshHealthCheck = {},
+                    onPollHealthCheck = {},
                     onRunEpgHeal = {},
                     onPinEpg = { _, _ -> },
                 )
@@ -697,6 +698,7 @@ class LiveOrganizeTest {
                     onApplyLineup = { _, _, _ -> },
                     onStartHealthCheck = {},
                     onRefreshHealthCheck = {},
+                    onPollHealthCheck = {},
                     onRunEpgHeal = {},
                 )
             }

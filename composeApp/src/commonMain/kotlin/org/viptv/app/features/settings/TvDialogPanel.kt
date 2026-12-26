@@ -127,12 +127,12 @@ private fun walkStops(stops: List<TvDialogStop>, from: Int, step: Int) {
 
 @Composable
 internal fun TvDialogAction(scale: Float, label: String, stop: TvDialogStop? = null, enabled: Boolean = true,
-    danger: Boolean = false, activate: () -> Unit) {
+    danger: Boolean = false, pending: Boolean = false, activate: () -> Unit) {
     TvAction(Modifier.tvDialogFocusWatch(stop).widthIn(min = (240 * scale).dp).heightIn(min = (72 * scale).dp), scale,
         requester = stop?.requester, enabled = enabled, keepFocus = true, contentPadding = PaddingValues(horizontal = (34 * scale).dp),
         activate = activate) { ink ->
         Text(label, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold,
-            color = if (danger) tvSurfaceInk().danger else ink)
+            color = if (danger) tvSurfaceInk().danger(pending) else ink)
     }
 }
 
@@ -154,7 +154,7 @@ internal fun TvConfirmDialog(scale: Float, title: String, body: String, confirm:
     val accept = rememberTvDialogStop()
     TvDialogPanel(scale, title, stops = listOf(cancel, accept), focus = cancel, dismiss = { if (!busy) onDismiss() }, actions = {
         TvDialogAction(scale, dismissLabel, stop = cancel, enabled = !busy) { if (!busy) onDismiss() }
-        TvDialogAction(scale, confirm, stop = accept, enabled = !busy, danger = danger) { if (!busy) onConfirm() }
+        TvDialogAction(scale, confirm, stop = accept, enabled = !busy, danger = danger, pending = busy) { if (!busy) onConfirm() }
     }) { Text(body, color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (36 * scale).sp) }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.CheckboxRow
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LocalPointerHover
@@ -353,9 +354,7 @@ internal fun AddonDetailsOverlay(
                         Text("Reconfigure", color = Palette.secondary)
                     }
                 }
-                TextButton(onClick = remove, enabled = !busy && !trackingPending) {
-                    Text("Remove", color = Palette.danger)
-                }
+                DangerConfirmButton("Remove", remove, enabled = !busy && !trackingPending)
             }
         }
     }

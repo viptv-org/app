@@ -29,6 +29,8 @@ import org.viptv.app.theme.Palette
 
 private val VodMatchSkeleton = SkeletonCard(12.dp, PaddingValues(16.dp), height = 162.dp, alignment = Alignment.Top)
 
+internal const val vodMatchesReadOnly = "Only the account owner can change matches."
+
 private val vodMatchTypeOptions = listOf(SelectOption("movie", "Movies"), SelectOption("series", "Series"))
 internal val VodMatchesSearchField = FieldLimit(maxLength = VodMatchesSearchLimit)
 internal val VodMatchMetadataField = FieldLimit(maxLength = VodMatchMetadataLimit, keep = { !it.isWhitespace() })
@@ -37,7 +39,8 @@ internal val VodMatchMetadataField = FieldLimit(maxLength = VodMatchMetadataLimi
 @Composable
 internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?) -> Unit, typeChanged: (String?) -> Unit,
     search: (String) -> Unit, loadMore: () -> Unit, retry: () -> Unit, openForm: (VodMatchRow) -> Unit,
-    closeForm: () -> Unit, changeMetadata: (String) -> Unit, save: () -> Unit, compact: Boolean = false, canManage: Boolean = true) {
+    closeForm: () -> Unit, changeMetadata: (String) -> Unit, save: () -> Unit, compact: Boolean = false, canManage: Boolean = true,
+    readOnlyNote: String = vodMatchesReadOnly) {
     val providers = remember(state.providers) { state.providers.map { SelectOption(it.id.toString(), it.name) } }
     val pane = settingsPanePadding(compact)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pane,
@@ -47,7 +50,11 @@ internal fun VodMatchesSettings(state: VodMatchesState, providerChanged: (Long?)
                 if (!compact) SettingsPaneTitle("VOD matches")
                 Text("Provider titles without a metadata match. Set the metadata ID a title should resolve to.",
                     color = Palette.secondary)
-                LocalUnreadAccess.current.sources?.let { UnreadPartLine(it) }
+                val unread = LocalUnreadAccess.current.sources
+                unread?.let { UnreadPartLine(it) }
+                settingsGateMessage(canManage || unread != null, readOnlyNote, state.error)?.takeUnless { it.failure }?.let {
+                    Text(it.text, color = Palette.secondary)
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchableSelect("Provider", providers, listOfNotNull(state.providerId?.toString()),
                         { ids -> providerChanged(ids.firstOrNull()?.toLongOrNull()) }, anyLabel = "All providers",

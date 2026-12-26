@@ -13,6 +13,9 @@ private val ApplicationState.integrationParentBlocked: Boolean
 internal val ApplicationState.managesOwnIntegrations: Boolean
     get() = !integrationParentBlocked && AccountAccess(accountRole, manageAccount, manageIntegrations).managesSources
 
+internal fun ApplicationState.sourcesReadOnlyNote(ownerOnly: String): String =
+    if (integrationParentBlocked || manageIntegrations == false) parentLockedNote else ownerOnly
+
 internal val ApplicationState.unreadSourceAccess: PartRead?
     get() = accountAccessRead.takeIf { !localMode && accountAccess == null && !integrationParentBlocked && !managesOwnIntegrations }
 
