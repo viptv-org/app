@@ -37,6 +37,7 @@ import org.viptv.engine.wire.SourcePresentation
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class DownloadTransferIntegrityTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -182,6 +183,73 @@ class DownloadTransferIntegrityTest {
         val done = engine.awaitState(id, DownloadState.Completed)
         assertContentEquals(other, files.read(done.fileName))
         assertNull(requests[0].headers[HttpHeaders.Range])
+    }
+
+    @Test fun allBytesOnDiskAfterAProcessDeathCompleteWithoutAnotherRequest() = runBlocking<Unit> {
+        val files = MemoryDownloadFiles()
+        val record = seededRecord(bytesDone = payload.size.toLong(), serverTotal = payload.size.toLong())
+        files.write(record.fileName, payload)
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
+        val kept = files.stored.getValue(record.fileName)
+        val engine = engine(files, { resolution() }) { request ->
+            if (request.headers[HttpHeaders.Range] == null) respondWhole(payload)
+            else respondRange(payload, request.rangeStart()!!)
+        }
+        val done = engine.awaitState(record.id, DownloadState.Completed)
+        assertEquals(1, requests.size)
+        assertEquals("bytes=${payload.size - 64 * 1024}-", requests[0].headers[HttpHeaders.Range])
+        assertSame(kept, files.stored[done.fileName], "no byte written")
+        assertContentEquals(payload, files.read(done.fileName))
+    }
+
+    @Test fun allBytesOnDiskWithADifferentOverlapStartsOverAndCompletes() = runBlocking<Unit> {
+        val files = MemoryDownloadFiles()
+        val record = seededRecord(bytesDone = payload.size.toLong(), serverTotal = payload.size.toLong())
+        files.write(record.fileName, payload)
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
+        val engine = engine(files, { resolution() }) { request ->
+            if (request.headers[HttpHeaders.Range] == null) respondWhole(other)
+            else respondRange(other, request.rangeStart()!!)
+        }
+        val done = engine.awaitState(record.id, DownloadState.Completed)
+        assertContentEquals(other, files.read(done.fileName))
+        assertEquals("bytes=${payload.size - 64 * 1024}-", requests[0].headers[HttpHeaders.Range])
+        assertNull(requests[1].headers[HttpHeaders.Range])
+    }
+
+    @Test fun aNoRangeAnswerCoveringWhatIsOnDiskFinishesWithoutWriting() = runBlocking<Unit> {
+        val files = MemoryDownloadFiles()
+        val half = payload.copyOf(100_000)
+        val record = seededRecord(bytesDone = half.size.toLong(), serverTotal = half.size.toLong())
+        files.write(record.fileName, half)
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
+        val kept = files.stored.getValue(record.fileName)
+        val engine = engine(files, { resolution() }) { request ->
+            if (request.headers[HttpHeaders.Range] == null) respond(half, HttpStatusCode.PartialContent,
+                headersOf(HttpHeaders.ContentRange, "bytes 0-${half.size - 1}/${half.size}"))
+            else respond(half, HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentType, "video/mp4"))
+        }
+        val done = engine.awaitState(record.id, DownloadState.Completed)
+        assertEquals(2, requests.size)
+        assertNull(requests[1].headers[HttpHeaders.Range])
+        assertSame(kept, files.stored[done.fileName], "no byte written")
+        assertContentEquals(half, files.read(done.fileName))
+    }
+
+    @Test fun aServerThatKeepsAnsweringTheSamePartStopsAfterOneContinue() = runBlocking<Unit> {
+        val files = partialFiles(payload.copyOf(100_000))
+        val engine = engine(files, { resolution() }) { request ->
+            if (request.headers[HttpHeaders.Range] == null) respondWhole(payload)
+            else respond(payload.copyOf(0, 100_000), HttpStatusCode.PartialContent,
+                headersOf(HttpHeaders.ContentRange, "bytes 0-99999/${payload.size}"))
+        }
+        val id = recordId()
+        val done = engine.awaitState(id, DownloadState.Completed)
+        assertContentEquals(payload, files.read(done.fileName))
+        assertEquals(3, requests.size)
+        assertEquals("bytes=34464-", requests[0].headers[HttpHeaders.Range])
+        assertEquals("bytes=100000-", requests[1].headers[HttpHeaders.Range])
+        assertNull(requests[2].headers[HttpHeaders.Range])
     }
 
     @Test fun aFragmentedMp4WithMoreThan256BoxesCompletes() = runBlocking<Unit> {
