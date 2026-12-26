@@ -145,7 +145,7 @@ internal class ProfileDialogs {
     }
 
     fun householdPinIf(needed: Boolean, title: String, action: (String) -> Unit) {
-        if (needed) requireHouseholdPin(title, action) else action("")
+        if (needed) requireHouseholdPin(title, action = action) else action("")
     }
 
     fun toggleKids(values: ProfilePageValues, actions: ProfilePageActions) {
