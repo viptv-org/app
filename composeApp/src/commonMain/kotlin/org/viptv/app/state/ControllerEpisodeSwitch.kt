@@ -39,9 +39,10 @@ internal fun ApplicationController.choosePlayerEpisode(episode: Card) {
         episodeUpcoming(episode, null, clockMillis()) || episodeSwitchJob?.isActive == true) return
     val loaded = phonePlaybackEpisodes(playing, state.detail?.episodes.orEmpty() + state.playbackSeason + state.downloadedEpisodes(playing))
     if (loaded.none { cardLookupKey(it) == cardLookupKey(episode) }) return
+    val download = completedDownloadFor(episode)?.let { id -> downloadEngine?.record(id)?.let { id to it } }
+    if (download == null && rejectOfflinePlayerAction()) return
     val operation = EpisodeSwitch(current, episode, profile, EpisodeSwitchPhase.Finding)
     runEpisodeSwitch(operation) {
-        val download = completedDownloadFor(episode)?.let { id -> downloadEngine?.record(id)?.let { id to it } }
         if (download != null) {
             openPlayerEpisode(operation, download.second.localSource(), null, download.first, manual = false)
             return@runEpisodeSwitch

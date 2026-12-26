@@ -6,6 +6,8 @@ import io.ktor.http.content.TextContent
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.player.PlaybackTrack
+import org.viptv.app.player.PlaybackTracks
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.*
@@ -176,9 +178,16 @@ class DesktopLocalPlaybackRecoveryTest {
         val app = server.app
         val clock = fixture.clock
         try {
-            clock.act { app.playSource(source) }
-            val input = assertNotNull(app.state.value.playback)
             clock.act {
+                app.mutable.value = app.state.value.withPreferences(PreferencesSnapshot(preferences = ProfilePreferences(preferred_audio_language = "en")))
+                app.playSource(source)
+            }
+            val input = assertNotNull(app.state.value.playback)
+            val confirmed = PlaybackTrack(1, "English", selected = true, language = "en")
+            clock.act {
+                val tracks = PlaybackTracks(audio = listOf(confirmed))
+                input.reportTimingTracks(tracks)
+                app.observePlaybackFor(input, PlayerFact.Tracks(tracks))
                 app.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
                 app.observePlaybackFor(input, PlayerFact.Progress(72_000, 600_000))
                 app.openPlayerSettings()
@@ -188,7 +197,9 @@ class DesktopLocalPlaybackRecoveryTest {
             assertEquals(1, server.admissions.size)
             assertSame(input, app.state.value.playback)
             assertEquals(72_000L, input.positionMillis)
-            assertEquals("ja", input.preferences.preferred_audio_language)
+            assertEquals("ja", app.state.value.preferences?.preferences?.preferred_audio_language)
+            assertEquals("en", input.preferences.preferred_audio_language)
+            assertEquals(confirmed, input.lastTimingTracks.audio.single())
             assertNull(input.remoteSeek)
 
             server.expired = true
