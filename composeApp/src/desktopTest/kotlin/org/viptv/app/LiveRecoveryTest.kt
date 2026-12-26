@@ -216,16 +216,22 @@ class LiveRecoveryTest {
             val noPicture = PlayerFact.Working(9_000_000, 0, fed = true)
             tune(controller, shown)
             showsNothing(controller, noPicture)
-            advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
+            if (shown) {
+                advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
+                assertEquals(2, server.opens)
+                showsNothing(controller, noPicture)
+            }
             assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(2, server.opens, "shown=$shown")
+            assertEquals(setOf(news.id), controller.liveGatewayFallback, "shown=$shown")
+            val opens = if (shown) 3 else 2
+            assertEquals(opens, server.opens, "shown=$shown")
             showsNothing(controller, noPicture)
             assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(3, server.opens, "shown=$shown")
+            assertEquals(opens + 1, server.opens, "shown=$shown")
             repeat(20) { if (controller.state.value.playbackFailure == null) { showsNothing(controller, noPicture); advanceTimeBy(liveRecoveryDelaysMillis.last() + 1); runCurrent() } }
             assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "shown=$shown")
             assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(4 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown: every source opens again only so often")
+            assertEquals(opens + 2 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
             controller.closePlayer()
         }
     }

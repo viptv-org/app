@@ -47,11 +47,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         cancelLiveRecovery()
         return false
     }
-    val backups = !desktopLocal && isLiveChannel && state.sources.size > 1 &&
-        backupMayFollow(origin, operation, openedAgain = recovering != null || !firstFrameSeen && source.id in liveGatewayFallback)
-    val backupNext = backups && origin == PlaybackFailureOrigin.DeviceStall && liveAutoFailover &&
-        state.sources.any { it.id != source.id && it.id !in liveFailoverTried }
-    val liveDirect = !desktopLocal && !backupNext && directLiveStartup(source, input)
+    val liveDirect = !desktopLocal && directLiveStartup(source, input)
     if (!desktopLocal && (liveDirect || nativeTorrentFallbackDue(input, operation))) {
         if (liveDirect) liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
@@ -62,6 +58,8 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
         return true
     }
+    val backups = !desktopLocal && isLiveChannel && state.sources.size > 1 &&
+        backupMayFollow(origin, operation, openedAgain = recovering != null || !firstFrameSeen && source.id in liveGatewayFallback)
     if (backups && liveAutoFailover && !firstFrameSeen) {
         liveFailoverTried.add(source.id)
         val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
