@@ -15,6 +15,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.viptv.app.FakeDownloads.Companion.NOW
 import org.viptv.app.FakeDownloads.Companion.episode
+import org.viptv.app.connection.DeviceCapability
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -85,7 +86,7 @@ class DownloadSourceReturnTest {
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
             engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), scope, clock = { NOW },
                 retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
-            controller = ApplicationController(scope, Store(), downloads = engine)
+            controller = ApplicationController(scope, Store(), downloads = engine).also { it.capability = { DeviceCapability() } }
             controller.mutable.value = ApplicationState(screen = Screen.Downloads, profiles = listOf(Profile("p1", "Parent", null)),
                 selectedProfile = "p1", downloads = engine.items.value)
         }

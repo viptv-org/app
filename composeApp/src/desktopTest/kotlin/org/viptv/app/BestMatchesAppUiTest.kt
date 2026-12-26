@@ -51,6 +51,7 @@ class BestMatchesAppUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
+        controller.capability = { DeviceCapability() }
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = PreviewData.profile.id,
             profiles = PreviewData.profiles, home = PreviewData.home, detail = PreviewData.detail, preferences = PreferencesSnapshot())

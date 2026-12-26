@@ -41,7 +41,7 @@ internal class LocalSetupFixture {
     fun controller(scope: CoroutineScope = this.scope, downloads: Downloads? = null, freshness: Freshness = Freshness(),
         factory: (String) -> LocalConnection = { local }) =
         ApplicationController(scope, store, localFactory = factory, downloads = downloads, freshness = freshness).also {
-            if (scope === clock.scope) it.capability = { clock.away { deviceCapability() } }
+            it.capability = if (scope === clock.scope) { { clock.away { deviceCapability() } } } else { { DeviceCapability() } }
         }
     fun close(controller: ApplicationController) {
         controller.disconnect()
