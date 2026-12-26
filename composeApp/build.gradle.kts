@@ -141,6 +141,7 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     environment("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null") // Skiko's system theme query waits out the desktop portal's D-Bus timeout on the first frame.
     systemProperty("viptv.testLeakCheck", providers.gradleProperty("viptv.testLeakCheck").orElse("true").get())
     systemProperty("viptv.testGuardrailReports", "build/reports/test-guardrails")
+    systemProperty("java.util.prefs.userRoot", "build/tmp/desktopTest/preferences")
     systemProperty("viptv.precompressWebScript", rootProject.file("tools/precompress-web.mjs").absolutePath)
     jvmArgs("-XX:+EnableDynamicAgentLoading", "-Djdk.attach.allowAttachSelf=true")
     doFirst { guardrailReports.get().asFile.deleteRecursively() }
