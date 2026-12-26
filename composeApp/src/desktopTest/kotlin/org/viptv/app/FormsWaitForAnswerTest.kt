@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.connection.Gateway
@@ -68,6 +69,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @TestTimeout(180)
+@RunWith(CaseRunner::class)
 class FormsWaitForAnswerTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -199,15 +201,20 @@ class FormsWaitForAnswerTest {
         )
     }
 
-    @Test fun tvFormsStayOpenUntilTheAnswer() = check(sources(Surfaces.tv) + profileEditor(Surfaces.tv) +
-        profileSettings(Surfaces.tv) + kidsPolicy(Surfaces.tv))
+    private val tvForms = sources(Surfaces.tv) + profileEditor(Surfaces.tv) + profileSettings(Surfaces.tv) + kidsPolicy(Surfaces.tv)
+    private val phoneForms = sources(Surfaces.phone) + profileEditor(Surfaces.phone) + profileSettings(Surfaces.phone) + kidsPolicy(Surfaces.phone) +
+        gatewayGrant(Surfaces.phone)
+    private val desktopForms = sources(Surfaces.desktop1280) + profileEditor(Surfaces.desktop1280) + profileSettings(Surfaces.desktop1280) +
+        kidsPolicy(Surfaces.desktop1280) + gatewayGrant(Surfaces.desktop1280) + liveOrganizer(organizer)
+    private val onTv = tvForms.map { it.name }
+    private val onAPhone = phoneForms.map { it.name }
+    private val onDesktop = desktopForms.map { it.name }
 
-    @Test fun phoneFormsStayOpenUntilTheAnswer() =
-        check(sources(Surfaces.phone) + profileEditor(Surfaces.phone) + profileSettings(Surfaces.phone) + kidsPolicy(Surfaces.phone) +
-            gatewayGrant(Surfaces.phone))
+    @Test @Each("onTv") fun tvFormsStayOpenUntilTheAnswer(form: String) = check(tvForms, form)
 
-    @Test fun desktopFormsStayOpenUntilTheAnswer() = check(sources(Surfaces.desktop1280) + profileEditor(Surfaces.desktop1280) +
-        profileSettings(Surfaces.desktop1280) + kidsPolicy(Surfaces.desktop1280) + gatewayGrant(Surfaces.desktop1280) + liveOrganizer(organizer))
+    @Test @Each("onAPhone") fun phoneFormsStayOpenUntilTheAnswer(form: String) = check(phoneForms, form)
+
+    @Test @Each("onDesktop") fun desktopFormsStayOpenUntilTheAnswer(form: String) = check(desktopForms, form)
 
     @Test fun aRefusedPinChangeOnTvGoesBackToTheCurrentPin() {
         val answer = Answer(profileMutationTarget(PROFILE_PIN))
@@ -235,12 +242,7 @@ class FormsWaitForAnswerTest {
         }
     }
 
-    private fun check(forms: List<Form>) {
-        val problems = forms.flatMap { form ->
-            runCatching { problems(form) }.getOrElse { listOf(it.message ?: "$it") }.map { "${form.name} on ${form.surface.name}: $it" }
-        }
-        assertTrue(problems.isEmpty(), "${problems.size} problems:\n${problems.joinToString("\n")}")
-    }
+    private fun check(forms: List<Form>, name: String) = assertEquals(emptyList(), problems(forms.single { it.name == name }), name)
 
     private fun problems(form: Form): List<String> {
         val problems = mutableListOf<String>()

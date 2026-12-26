@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.changeKidsPolicy
@@ -14,9 +15,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @TestTimeout(300)
-class SettingsProgressLabelsTest {
+@RunWith(CaseRunner::class)
+internal class SettingsProgressLabelsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
+    private val layouts = settingsLayouts
 
     private val writing = Regex("\\b(?!Loading|Getting|Reading|Waiting|Refreshing)[A-Z][a-z]+ing\\b[^.]*…")
 
@@ -29,7 +32,7 @@ class SettingsProgressLabelsTest {
 
     private fun SettingsReadsPage.installs() = server.asked.snapshot().count { it == "POST $ADDONS" }
 
-    @Test fun aPageThatOnlyLoadsNamesNoWrite() = onEverySettingsLayout { surface ->
+    @Test @Each("layouts") fun aPageThatOnlyLoadsNamesNoWrite(surface: TestSurface) {
         val named = listOf("Add-ons", "Profile", "Parental controls")
         val kidsNotes = mapOf("Profile" to "Open Parental controls to try again.", "Parental controls" to "limits unavailable")
         val households = listOf(
@@ -68,7 +71,7 @@ class SettingsProgressLabelsTest {
         })
     }
 
-    @Test fun installingIsSaidOnlyWhileAnAddonIsBeingInstalled() = onEverySettingsLayout { surface ->
+    @Test @Each("layouts") fun installingIsSaidOnlyWhileAnAddonIsBeingInstalled(surface: TestSurface) {
         SettingsReadsPage(surface, images, "Add-ons").use { page ->
             page.until("the list") { page.state.addonsLoaded && !page.state.busy }
             if (surface.compact || surface.television) page.press("Add an add-on")

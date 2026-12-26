@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.NoticeLayout.Kind
 import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.guardrails.TestTimeout
@@ -40,14 +41,15 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(120)
-class PageUnderCardsTest {
+@RunWith(CaseRunner::class)
+internal class PageUnderCardsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     @AfterTest fun close() { scope.cancel() }
 
-    private enum class Card(val show: NoticeStage.() -> Unit, val bounds: NoticeStage.() -> Rect?, val on: Set<Kind> = Kind.entries.toSet()) {
+    enum class Card(val show: NoticeStage.() -> Unit, val bounds: NoticeStage.() -> Rect?, val on: Set<Kind> = Kind.entries.toSet()) {
         UpdateOffered({ update(downloading = false) }, { tagged("app-update-banner") }),
         UpdateDownloading({ update(downloading = true) }, { tagged("app-update-banner") }),
         UpdateFailed({ updateFailed() }, { tagged("app-update-banner") }),
@@ -68,28 +70,31 @@ class PageUnderCardsTest {
         return listOf("Movies", "Live", "Search", "Play").firstNotNullOfOrNull { name -> beside.firstOrNull { it.says(name) } }?.bounds
     }
 
-    @Test fun aPhonePageReactsToATapWhileAnyCardShows() = everyCardLeavesThePageUsable { it.kind == Kind.Touch && "tablet" !in it.name }
-    @Test fun aTabletPageReactsToATapWhileAnyCardShows() = everyCardLeavesThePageUsable { "tablet" in it.name }
-    @Test fun aDesktopOrWebPageReactsToAClickWhileAnyCardShows() =
-        everyCardLeavesThePageUsable { it.kind in setOf(Kind.Desktop, Kind.Web) && it.name != "desktop-smallest" }
+    class Shown(val layout: NoticeLayout, val card: Card) {
+        override fun toString() = "$card on ${layout.name}"
+    }
 
-    private fun everyCardLeavesThePageUsable(on: (NoticeLayout) -> Boolean) {
-        val problems = NoticeLayout.all.filter(on).flatMap { layout ->
-            Card.entries.filter { layout.kind in it.on }.mapNotNull { card ->
-                NoticeStage(layout, deterministicImages).use { stage ->
-                    stage.open(Screen.Home, 1f)
-                    card.show(stage); stage.frames(3)
-                    val shown = card.bounds(stage) ?: return@use "${layout.name}: no $card"
-                    val control = stage.wayOut(shown) ?: return@use "${layout.name}: nothing to tap beside $card at $shown"
-                    val before = stage.controller.state.value
-                    stage.tap(control.center); stage.frames(2)
-                    val after = stage.controller.state.value
-                    "${layout.name}: a tap at ${control.center} does nothing while $card shows at $shown"
-                        .takeIf { after.screen == before.screen && after.findingSources == before.findingSources }
-                }
-            }
-        }
-        assertEquals(emptyList(), problems, problems.joinToString("\n", prefix = "${problems.size} problems:\n"))
+    private fun cardsOn(on: (NoticeLayout) -> Boolean) = NoticeLayout.all.filter(on).flatMap { layout ->
+        Card.entries.filter { layout.kind in it.on }.map { Shown(layout, it) }
+    }
+    private val phones = cardsOn { it.kind == Kind.Touch && "tablet" !in it.name }
+    private val tablets = cardsOn { "tablet" in it.name }
+    private val desktopAndWeb = cardsOn { it.kind in setOf(Kind.Desktop, Kind.Web) && it.name != "desktop-smallest" }
+
+    @Test @Each("phones") fun aPhonePageReactsToATapWhileAnyCardShows(shown: Shown) = theCardLeavesThePageUsable(shown)
+    @Test @Each("tablets") fun aTabletPageReactsToATapWhileAnyCardShows(shown: Shown) = theCardLeavesThePageUsable(shown)
+    @Test @Each("desktopAndWeb") fun aDesktopOrWebPageReactsToAClickWhileAnyCardShows(shown: Shown) = theCardLeavesThePageUsable(shown)
+
+    private fun theCardLeavesThePageUsable(shown: Shown) = NoticeStage(shown.layout, deterministicImages).use { stage ->
+        stage.open(Screen.Home, 1f)
+        shown.card.show(stage); stage.frames(3)
+        val card = assertNotNull(shown.card.bounds(stage), "no $shown")
+        val control = assertNotNull(stage.wayOut(card), "nothing to tap beside $shown at $card")
+        val before = stage.controller.state.value
+        stage.tap(control.center); stage.frames(2)
+        val after = stage.controller.state.value
+        assertTrue(after.screen != before.screen || after.findingSources != before.findingSources,
+            "a tap at ${control.center} does nothing while $shown shows at $card")
     }
 
     private inner class Page(val width: Int, val height: Int, val touch: Boolean) : AutoCloseable {

@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.ProfilePreferences
@@ -80,6 +81,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class PlayerOfflineNoticeUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -215,21 +217,21 @@ class PlayerOfflineNoticeUiTest {
         assertNull(player.shell.controller.state.value.notice, "$name sets no app notice for later")
     }
 
-    private data class Layout(val name: String, val width: Int, val height: Int, val phone: Boolean, val television: Boolean)
+    data class Layout(val name: String, val width: Int, val height: Int, val phone: Boolean, val television: Boolean) {
+        override fun toString() = name
+    }
     private data class Panel(val layout: Layout, val label: String, val keepLabel: String)
     private val layouts = listOf(Layout("phone", 390, 844, true, false), Layout("tablet", 1280, 800, true, false),
         Layout("tv", 1920, 1080, false, true))
     private val pillLayouts = listOf(Layout("phone-portrait", 390, 844, true, false), Layout("phone-landscape", 844, 390, true, false),
         Layout("tv", 1920, 1080, false, true))
 
-    @Test fun theNextPressOfflineAnswersInThePlayerOnPhoneTabletAndTv() {
-        for (layout in layouts) {
-            Player(layout.width, layout.height, layout.phone, layout.television).use { player ->
-                player.click("Next episode")
-                assertPressAnswered("${layout.name} Next", player)
-                player.advance(4_500)
-                assertFalse(player.hasText(OFFLINE_ACTION_REASON), "${layout.name}: the notice leaves after four seconds: ${player.texts()}")
-            }
+    @Test @Each("layouts") fun theNextPressOfflineAnswersInThePlayerOnPhoneTabletAndTv(layout: Layout) {
+        Player(layout.width, layout.height, layout.phone, layout.television).use { player ->
+            player.click("Next episode")
+            assertPressAnswered("${layout.name} Next", player)
+            player.advance(4_500)
+            assertFalse(player.hasText(OFFLINE_ACTION_REASON), "${layout.name}: the notice leaves after four seconds: ${player.texts()}")
         }
     }
 

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.TvNavigation
@@ -54,6 +55,7 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(180)
+@RunWith(CaseRunner::class)
 class TvTabPageBackTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -77,7 +79,9 @@ class TvTabPageBackTest {
     }
 
     class TabPage(val screen: Screen, val tab: String, val first: String, val top: (String) -> Boolean,
-        val dig: Page.() -> Unit, val details: Regex? = null, val content: @Composable () -> Unit)
+        val dig: Page.() -> Unit, val details: Regex? = null, val content: @Composable () -> Unit) {
+        override fun toString() = tab
+    }
 
     private val pages = listOf(
         TabPage(Screen.Movies, "Movies", "Title 0", { it.isNotBlank() && "Title" !in it }, { repeat(6) { press(Key.DirectionDown) } }) {
@@ -97,12 +101,10 @@ class TvTabPageBackTest {
         },
     )
 
-    @Test fun backOnEveryTvTabPageClimbsToTheTopControlThenTheNavigation() {
-        for (page in pages) Page(page).use { it.walk() }
-    }
+    @Test @Each("pages") fun backOnEveryTvTabPageClimbsToTheTopControlThenTheNavigation(page: TabPage) = Page(page).use { it.walk() }
 
-    @Test fun everyPageOpenedAgainFromTheNavigationLetsDownReachWhereItWasLeft() {
-        for (page in pages) Page(page).use { tv ->
+    @Test @Each("pages") fun everyPageOpenedAgainFromTheNavigationLetsDownReachWhereItWasLeft(page: TabPage) {
+        Page(page).use { tv ->
             tv.press(Key.DirectionDown); page.dig(tv); tv.frames(40)
             val left = requireNotNull(tv.focusedEntry()) { "${page.tab}: the remote is on '${tv.focusedText()}'" }
             tv.openAgainFromTheTab()
@@ -116,8 +118,8 @@ class TvTabPageBackTest {
         }
     }
 
-    @Test fun everyPageScrolledToItsTopByBackOpensThereAgain() {
-        for (page in pages) Page(page).use { tv ->
+    @Test @Each("pages") fun everyPageScrolledToItsTopByBackOpensThereAgain(page: TabPage) {
+        Page(page).use { tv ->
             tv.press(Key.DirectionDown); page.dig(tv); tv.frames(40)
             tv.press(Key.Back); tv.frames(30); tv.press(Key.Back)
             assertEquals(page.tab, tv.focusedText(), "${page.tab}: Back twice climbs to the tab")
@@ -236,9 +238,11 @@ class TvTabPageBackTest {
                     }
                 }
             }
-        }.also { s -> repeat(40) { s.render(frame++ * 16_666_667L).close() } }
+        }
 
-        fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        init { frames(40) }
+
+        fun frames(count: Int = 12) = repeat(count) { scene.renderSettlingFrame(frame++ * FRAME_NANOS, it, count) }
         fun openAgainFromTheTab() {
             visiting = false; frames()
             tabs.tab.requestFocus(); tabs.chose(page.screen)

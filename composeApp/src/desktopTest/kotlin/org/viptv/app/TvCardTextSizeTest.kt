@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.features.settings.DeviceRecordStore
 import org.viptv.app.features.settings.TvDisplayPreferences
 import org.viptv.app.features.settings.TvDisplayState
@@ -21,7 +22,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-private enum class CardSurface(val file: String, val what: String, val tag: String, val metric: String, val buttons: List<String>) {
+enum class CardSurface(val file: String, val what: String, val tag: String, val metric: String, val buttons: List<String>) {
     UpdateCard("update-card", "the update card", "app-update-prompt", "Update available", listOf("Update", "Later")),
     UpdateRequired("update-required", "the update-required notice", "app-update-prompt", "Update required", listOf("Update", "Not now")),
     CrashCard("crash-card", "the crash card", "crash-report-prompt", "Send report", listOf("Send report", "No")),
@@ -30,14 +31,18 @@ private enum class CardSurface(val file: String, val what: String, val tag: Stri
     Allowing("allowing-updates", "the Updating screen's permission step", "app-updating", "Allow updates", listOf("Open settings", "Later")),
 }
 
-private enum class SettingSize(val label: String, val scale: Float) {
+enum class SettingSize(val label: String, val scale: Float) {
     Default("Default", 1f), Large("Large", 1.15f), Larger("Larger", 1.3f)
 }
 
 @TestTimeout(600)
+@RunWith(CaseRunner::class)
 class TvCardTextSizeTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
+
+    private val surfaces = CardSurface.entries
+    private val resizedWhileShown = listOf(CardSurface.UpdateCard, CardSurface.UpdateRequired, CardSurface.CrashCard)
 
     private class Store(var raw: String? = null) : DeviceRecordStore {
         override fun read() = raw
@@ -138,98 +143,78 @@ class TvCardTextSizeTest {
         return metric.boundsInRoot.height
     }
 
-    @Test fun everyCardAndTheUpdatingScreenFollowTheTvTextSize() {
+    @Test @Each("surfaces") fun everyCardAndTheUpdatingScreenFollowTheTvTextSize(surface: CardSurface) = scene().use { scene ->
+        scene.show(surface)
         val failures = mutableListOf<String>()
-        for (surface in CardSurface.entries) {
-            scene().use { scene ->
-                val outcome = runCatching {
-                    scene.show(surface)
-                    var atDefault = 0f
-                    var previous = 0f
-                    for (size in SettingSize.entries) {
-                        scene.display.change(TvDisplayPreferences(textSize = size.label))
-                        scene.frames(30)
-                        scene.capture("${surface.file}-${size.label.lowercase()}")
-                        runCatching {
-                            val height = checkSurface(scene, surface, size)
-                            if (size == SettingSize.Default) {
-                                atDefault = height
-                            } else {
-                                val expected = atDefault * size.scale
-                                val slack = maxOf(3f, atDefault * .08f)
-                                assertTrue(kotlin.math.abs(height - expected) <= slack,
-                                    "${surface.what} text height at ${size.label} is $height, expected $expected from $atDefault")
-                            }
-                            assertTrue(height > previous, "${surface.what} grows from the previous size at ${size.label}: $height vs $previous")
-                            previous = height
-                        }.exceptionOrNull()?.let { failures += "${surface.what} at ${size.label}: ${it.message}" }
-                    }
+        var atDefault = 0f
+        var previous = 0f
+        for (size in SettingSize.entries) {
+            scene.display.change(TvDisplayPreferences(textSize = size.label))
+            scene.frames(30)
+            scene.capture("${surface.file}-${size.label.lowercase()}")
+            runCatching {
+                val height = checkSurface(scene, surface, size)
+                if (size == SettingSize.Default) {
+                    atDefault = height
+                } else {
+                    val expected = atDefault * size.scale
+                    val slack = maxOf(3f, atDefault * .08f)
+                    assertTrue(kotlin.math.abs(height - expected) <= slack,
+                        "${surface.what} text height at ${size.label} is $height, expected $expected from $atDefault")
                 }
-                outcome.exceptionOrNull()?.let { failures += "${surface.what}: ${it.message}" }
-            }
+                assertTrue(height > previous, "${surface.what} grows from the previous size at ${size.label}: $height vs $previous")
+                previous = height
+            }.exceptionOrNull()?.let { failures += "${surface.what} at ${size.label}: ${it.message}" }
         }
         assertEquals(emptyList(), failures)
     }
 
-    @Test fun aChangedSizeAppliesToACardInTheNextFrame() {
-        val failures = mutableListOf<String>()
-        for (surface in listOf(CardSurface.UpdateCard, CardSurface.UpdateRequired, CardSurface.CrashCard)) {
-            scene().use { scene ->
-                val outcome = runCatching {
-                    scene.show(surface)
-                    scene.frames(30)
-                    val before = assertNotNull(scene.textNode(surface.metric), "${surface.what} shows its title").boundsInRoot.height
-                    scene.display.change(TvDisplayPreferences(textSize = SettingSize.Larger.label))
-                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-                    scene.frames(1)
-                    val after = assertNotNull(scene.textNode(surface.metric), "${surface.what} keeps its title").boundsInRoot.height
-                    assertTrue(after >= before * 1.2f, "${surface.what} grows in the frame the size changes: $before -> $after")
-                    checkSurface(scene, surface, SettingSize.Larger)
-                }
-                outcome.exceptionOrNull()?.let { failures += "${surface.what}: ${it.message}" }
-            }
-        }
-        assertEquals(emptyList(), failures)
+    @Test @Each("resizedWhileShown") fun aChangedSizeAppliesToACardInTheNextFrame(surface: CardSurface) = scene().use { scene ->
+        scene.show(surface)
+        scene.frames(30)
+        val before = assertNotNull(scene.textNode(surface.metric), "${surface.what} shows its title").boundsInRoot.height
+        scene.display.change(TvDisplayPreferences(textSize = SettingSize.Larger.label))
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        scene.frames(1)
+        val after = assertNotNull(scene.textNode(surface.metric), "${surface.what} keeps its title").boundsInRoot.height
+        assertTrue(after >= before * 1.2f, "${surface.what} grows in the frame the size changes: $before -> $after")
+        checkSurface(scene, surface, SettingSize.Larger)
+        Unit
     }
 
-    @Test fun nothingStoredAndSignedOutDrawTheNormalSize() {
+    @Test fun anUnsetPreferenceDrawsTheNormalSize() {
         val unset = TvDisplayState(decodeTvDisplay(null), Store())
         assertEquals(1f, tvTextScale(unset.value), "an unset preference is the normal size")
-        val normalBytes = scene(TvDisplayState(TvDisplayPreferences(), Store())).use { scene ->
+        fun crashCard(display: TvDisplayState) = scene(display).use { scene ->
             scene.show(CardSurface.CrashCard)
             scene.frames(30)
             scene.pngBytes()
         }
-        val unsetBytes = scene(unset).use { scene ->
-            scene.show(CardSurface.CrashCard)
-            scene.frames(30)
-            scene.pngBytes()
-        }
-        assertTrue(normalBytes.contentEquals(unsetBytes), "an unset preference draws the same pixels as the normal size")
+        assertTrue(crashCard(TvDisplayState(TvDisplayPreferences(), Store())).contentEquals(crashCard(unset)),
+            "an unset preference draws the same pixels as the normal size")
+    }
 
-        val signedOutNormal = scene(TvDisplayState(decodeTvDisplay(null), Store())).use { scene ->
-            scene.signedOut()
-            scene.requiredUpdate(true)
-            scene.until("the signed-out update notice") { scene.textNode("Update required") != null }
-            scene.frames(30)
-            assertNotNull(scene.bounds("app-update-prompt"), "the update-required notice shows on the sign-in screen")
-            scene.textNode("Update required")!!.boundsInRoot.height
-        }
-        val homeNormal = scene().use { scene ->
-            scene.show(CardSurface.UpdateRequired)
-            scene.frames(30)
-            scene.textNode("Update required")!!.boundsInRoot.height
-        }
-        assertEquals(homeNormal, signedOutNormal, .01f, "the sign-in screen draws the notice at the normal size")
+    private fun noticeHeightOnHome() = scene().use { scene ->
+        scene.show(CardSurface.UpdateRequired)
+        scene.frames(30)
+        scene.textNode("Update required")!!.boundsInRoot.height
+    }
 
-        val signedOutLarger = scene(TvDisplayState(TvDisplayPreferences(textSize = SettingSize.Larger.label), Store())).use { scene ->
-            scene.signedOut()
-            scene.requiredUpdate(true)
-            scene.until("the signed-out update notice") { scene.textNode("Update required") != null }
-            scene.frames(30)
-            scene.textNode("Update required")!!.boundsInRoot.height
-        }
-        assertEquals(homeNormal * SettingSize.Larger.scale, signedOutLarger, maxOf(3f, homeNormal * .08f),
-            "a stored size applies on the sign-in screen too")
+    private fun noticeHeightSignedOut(display: TvDisplayState) = scene(display).use { scene ->
+        scene.signedOut()
+        scene.requiredUpdate(true)
+        scene.until("the signed-out update notice") { scene.textNode("Update required") != null }
+        scene.frames(30)
+        assertNotNull(scene.bounds("app-update-prompt"), "the update-required notice shows on the sign-in screen")
+        scene.textNode("Update required")!!.boundsInRoot.height
+    }
+
+    @Test fun signedOutDrawsTheNormalSize() = assertEquals(noticeHeightOnHome(), noticeHeightSignedOut(TvDisplayState(decodeTvDisplay(null), Store())), .01f,
+        "the sign-in screen draws the notice at the normal size")
+
+    @Test fun aStoredSizeAppliesOnTheSignInScreen() {
+        val normal = noticeHeightOnHome()
+        val larger = noticeHeightSignedOut(TvDisplayState(TvDisplayPreferences(textSize = SettingSize.Larger.label), Store()))
+        assertEquals(normal * SettingSize.Larger.scale, larger, maxOf(3f, normal * .08f), "a stored size applies on the sign-in screen too")
     }
 }

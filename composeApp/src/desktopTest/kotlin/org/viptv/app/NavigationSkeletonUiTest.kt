@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.connection.*
 import org.viptv.app.preview.PreviewData
@@ -25,6 +26,7 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(300)
+@RunWith(CaseRunner::class)
 class NavigationSkeletonUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -76,9 +78,12 @@ class NavigationSkeletonUiTest {
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
     }
 
-    @Test fun everyNavigationDrawsItsSkeletonOnTheFirstFramesAndNoStaleAnswer() {
+    private val names = steps.map { it.name }
+
+    @Test @Each("names") fun everyNavigationDrawsItsSkeletonOnTheFirstFramesAndNoStaleAnswer(name: String) {
+        val step = steps.single { it.name == name }
         val failures = mutableListOf<String>()
-        for (surface in surfaces) for (step in steps) {
+        for (surface in surfaces) {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val controller = ApplicationController(scope, store)
             controller.connection = RemoteConnection("https://watch.example", store,

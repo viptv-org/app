@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.ContinueWatchingHost.Companion.card
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.features.home.HomeScreen
@@ -39,11 +40,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class CarouselArrowFirstFrameTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private enum class Layout(val width: Int, val tablet: Boolean) {
+    enum class Layout(val width: Int, val tablet: Boolean) {
         Desktop(1280, false), WideDesktop(1440, false), Tablet(834, true), WideTablet(1280, true)
     }
 
@@ -58,7 +60,11 @@ class CarouselArrowFirstFrameTest {
 
     private enum class Arrow(val label: String) { Previous("Previous items"), Next("Next items") }
 
-    private class Page(val name: String, val file: String, val content: @Composable (Layout) -> Unit)
+    class Page(val name: String, val file: String, val content: @Composable (Layout) -> Unit)
+
+    class Shown(val page: Page, val layout: Layout) {
+        override fun toString() = "${page.name} $layout"
+    }
 
     private fun cards(shelf: Shelf) = (1..shelf.cards).map { card(shelf.ordinal * 100 + it) }
     private val home = HomeSnapshot(Scope("server", "owner", "12", 1), 1, complete = true, rows = Shelf.entries.map {
@@ -74,6 +80,8 @@ class CarouselArrowFirstFrameTest {
         },
     )
 
+    private val shown = pages.flatMap { page -> Layout.entries.map { Shown(page, it) } }
+
     @Test fun everyPageWithRowArrowsIsCovered() {
         val root = File("src/commonMain/kotlin/org/viptv/app")
         assertTrue(root.isDirectory, "run from the composeApp module")
@@ -82,17 +90,17 @@ class CarouselArrowFirstFrameTest {
         assertEquals(users, pages.map { it.file }.toSet(), "add the page to `pages`")
     }
 
-    @Test fun arrowsComeBackAsTheyEndUp() = everyPage { stage ->
+    @Test @Each("shown") fun arrowsComeBackAsTheyEndUp(shown: Shown) = on(shown) { stage ->
         stage.scrollShelves()
         stage.leave()
         stage.expectFirstFrameAsSettled(Shelf.entries)
     }
 
-    @Test fun arrowsOfANewPageStartAsTheyEndUp() = everyPage(open = false) { stage ->
+    @Test @Each("shown") fun arrowsOfANewPageStartAsTheyEndUp(shown: Shown) = on(shown, open = false) { stage ->
         stage.expectFirstFrameAsSettled(listOf(Shelf.Start, null, null, Shelf.Short))
     }
 
-    @Test fun aPressInTheFirstFrameMovesOnlyTheRowsThatCanMove() = everyPage { stage ->
+    @Test @Each("shown") fun aPressInTheFirstFrameMovesOnlyTheRowsThatCanMove(shown: Shown) = on(shown) { stage ->
         for (arrow in Arrow.entries) {
             stage.scrollShelves()
             stage.leave()
@@ -108,17 +116,10 @@ class CarouselArrowFirstFrameTest {
         }
     }
 
-    private fun everyPage(open: Boolean = true, check: (Stage) -> Unit) {
-        val failures = pages.flatMap { page ->
-            Layout.entries.flatMap { layout ->
-                Stage(page, layout, open).use { stage ->
-                    stage.frames(60)
-                    check(stage)
-                    stage.failures.map { "${page.name} $layout: $it" }
-                }
-            }
-        }
-        assertTrue(failures.isEmpty(), failures.joinToString("\n", "\n"))
+    private fun on(shown: Shown, open: Boolean = true, check: (Stage) -> Unit) = Stage(shown.page, shown.layout, open).use { stage ->
+        stage.frames(60)
+        check(stage)
+        assertTrue(stage.failures.isEmpty(), stage.failures.joinToString("\n", "$shown\n"))
     }
 
     private class Stage(page: Page, private val layout: Layout, open: Boolean) : AutoCloseable {

@@ -2,6 +2,7 @@ package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.state.applyBrowse
@@ -16,6 +17,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @TestTimeout(120)
+@RunWith(CaseRunner::class)
 class BrowseTryAgainTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
@@ -232,19 +234,19 @@ class BrowseTryAgainTest {
         assertEquals(Screen.Movies, state.screen)
     }
 
-    @Test fun anAnswerThatBeatsThePlaceholdersStillBringsTheRemoteAlong() {
-        for (wait in 0..3) onTheRemote { paths, open ->
-            fail(paths, open)
-            for (fails in listOf(true, false)) {
-                server.failing = { fails && paths(it) }
-                press()
-                frames(wait)
-                clock.settle()
-                assertTrue(!state.busy, "the answer is not in after $wait frames")
-                until("the answer") { (retry() != null) == fails && !loading() }
-                frames(30)
-                on(if (fails) "Try again" else server.title("movie"), "with an answer after $wait frames")
-            }
+    private val framesBeforeTheAnswer = 0..3
+
+    @Test @Each("framesBeforeTheAnswer") fun anAnswerThatBeatsThePlaceholdersStillBringsTheRemoteAlong(wait: Int) = onTheRemote { paths, open ->
+        fail(paths, open)
+        for (fails in listOf(true, false)) {
+            server.failing = { fails && paths(it) }
+            press()
+            frames(wait)
+            clock.settle()
+            assertTrue(!state.busy, "the answer is not in after $wait frames")
+            until("the answer") { (retry() != null) == fails && !loading() }
+            frames(30)
+            on(if (fails) "Try again" else server.title("movie"), "with an answer after $wait frames")
         }
     }
 

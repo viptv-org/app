@@ -76,6 +76,8 @@ internal class NoticeLayout(val name: String, val width: Int, val height: Int, v
     fun tabBar(screen: Screen): Rect? = Rect(left.toFloat(), height - bottom - BottomBarHeight.value, width.toFloat(), height.toFloat())
         .takeIf { bottomBarShown(screen, width - left < 640, kind == Kind.Web, kind == Kind.Desktop) }
 
+    override fun toString() = name
+
     companion object {
         private val touchText = listOf(1f, 1.3f, 2f)
         val all = listOf(

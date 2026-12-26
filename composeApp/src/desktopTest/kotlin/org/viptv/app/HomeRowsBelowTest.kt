@@ -33,6 +33,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -62,7 +63,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-class HomeRowsBelowTest {
+@RunWith(CaseRunner::class)
+internal class HomeRowsBelowTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
@@ -258,8 +260,10 @@ class HomeRowsBelowTest {
         assertEquals(listOf(rows(8), rows(9) - "row7"), homes(), "one Home replaces the other, $sync")
     }
 
-    @Test fun thePageStaysWhereItIsWhileHomeIsReadAgain() {
-        for (surface in listOf(Surfaces.tv, Surfaces.phone, Surfaces.desktop1280)) onEverySync { sync ->
+    private val surfaces = listOf(Surfaces.tv, Surfaces.phone, Surfaces.desktop1280)
+
+    @Test @Each("surfaces") fun thePageStaysWhereItIsWhileHomeIsReadAgain(surface: TestSurface) {
+        onEverySync { sync ->
             OnScreen(controller, surface).use { screen ->
                 screen.reaches("row7 first")
                 val place = assertNotNull(screen.place("row7 first"))

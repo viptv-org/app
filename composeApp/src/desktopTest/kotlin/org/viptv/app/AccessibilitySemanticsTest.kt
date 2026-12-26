@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.LocalSelectPresentation
 import org.viptv.app.components.PhoneSheet
@@ -46,6 +47,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
+@RunWith(CaseRunner::class)
 class AccessibilitySemanticsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -78,31 +80,33 @@ class AccessibilitySemanticsTest {
         }
     }
 
-    @Test fun everyClickableOnEveryPageIsNamed() {
-        val violations = buildList {
-            for ((width, height) in listOf(390 to 844, 1280 to 900)) {
-                Shell(width, height).use { shell ->
-                    for ((name, state) in a11yPages) {
-                        shell.show(state)
-                        shell.frames(80)
-                        addAll(shell.unnamedClickables().map { "$name at ${width}px: $it" })
-                    }
-                }
-            }
-            for (surface in a11ySurfaces) {
-                val scene = surface.surface.scene(deterministicImages) {
-                    ViptvTheme(surface.television) {
-                        Surface(Modifier.fillMaxSize(), color = Palette.background) { surface.content() }
-                    }
-                }
-                try {
-                    frames(scene, 80)
-                    addAll(nodes(scene).unnamedClickables(surface.width, surface.height).map { "${surface.name}: $it" })
-                } finally { scene.close() }
+    private val pages = a11yPages.keys
+    private val surfaces = a11ySurfaces.map { it.name }
+
+    @Test @Each("pages") fun everyClickableOnEveryPageIsNamedOnAPhone(page: String) = everyClickableIsNamed(page, 390, 844)
+    @Test @Each("pages") fun everyClickableOnEveryPageIsNamedInAWideWindow(page: String) = everyClickableIsNamed(page, 1280, 900)
+
+    private fun everyClickableIsNamed(page: String, width: Int, height: Int) = Shell(width, height).use { shell ->
+        shell.show(a11yPages.getValue(page))
+        shell.frames(80)
+        assertNamed(shell.unnamedClickables())
+    }
+
+    @Test @Each("surfaces") fun everyClickableOnEverySurfaceIsNamed(name: String) {
+        val surface = a11ySurfaces.single { it.name == name }
+        val scene = surface.surface.scene(deterministicImages) {
+            ViptvTheme(surface.television) {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) { surface.content() }
             }
         }
-        assertTrue(violations.isEmpty(), "clickables without a name:\n${violations.joinToString("\n")}")
+        try {
+            frames(scene, 80)
+            assertNamed(nodes(scene).unnamedClickables(surface.width, surface.height))
+        } finally { scene.close() }
     }
+
+    private fun assertNamed(violations: List<String>) =
+        assertTrue(violations.isEmpty(), "clickables without a name:\n${violations.joinToString("\n")}")
 
     @Test fun calendarDateChipsExposeTabRoleAndSelection() {
         Shell().use { shell ->

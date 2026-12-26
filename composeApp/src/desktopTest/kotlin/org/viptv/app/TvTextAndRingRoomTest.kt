@@ -15,6 +15,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.TvPageScene.Companion.box
 import org.viptv.app.TvPageScene.Companion.isControl
 import org.viptv.app.TvPageScene.Companion.isShown
@@ -26,25 +27,30 @@ import org.viptv.app.features.entry.loadAvatarCatalog
 import org.viptv.app.guardrails.TestTimeout
 
 @TestTimeout(900)
-class TvTextAndRingRoomTest {
+@RunWith(CaseRunner::class)
+internal class TvTextAndRingRoomTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
+    private val catalog = TvPages.catalog
+    private val browsing = TvPages.browsing
+    private val watching = TvPages.watching
+    private val setup = TvPages.setup
     private val entry get() = TvPages.catalog.filter { it.name in ENTRY }
 
-    @Test fun textKeepsClearOfTheEdgeOnEveryCatalogPage() = check(TvPages.catalog, TEXT_SIZES, ::textProblems)
+    @Test @Each("catalog") fun textKeepsClearOfTheEdgeOnEveryCatalogPage(page: TvPage) = check(listOf(page), TEXT_SIZES, ::textProblems)
 
-    @Test fun textKeepsClearOfTheEdgeOnEveryBrowsingState() = check(TvPages.browsing, TEXT_SIZES, ::textProblems)
+    @Test @Each("browsing") fun textKeepsClearOfTheEdgeOnEveryBrowsingState(page: TvPage) = check(listOf(page), TEXT_SIZES, ::textProblems)
 
-    @Test fun textKeepsClearOfTheEdgeOnEveryWatchingState() = check(TvPages.watching, TEXT_SIZES, ::textProblems)
+    @Test @Each("watching") fun textKeepsClearOfTheEdgeOnEveryWatchingState(page: TvPage) = check(listOf(page), TEXT_SIZES, ::textProblems)
 
-    @Test fun textKeepsClearOfTheEdgeOnEverySetupState() = check(TvPages.setup, TEXT_SIZES, ::textProblems)
+    @Test @Each("setup") fun textKeepsClearOfTheEdgeOnEverySetupState(page: TvPage) = check(listOf(page), TEXT_SIZES, ::textProblems)
 
-    @Test fun everyFocusedControlShowsItsWholeRingOnEveryBrowsingState() = check(TvPages.browsing, LARGE_TEXT, ::ringProblems)
+    @Test @Each("browsing") fun everyFocusedControlShowsItsWholeRingOnEveryBrowsingState(page: TvPage) = check(listOf(page), LARGE_TEXT, ::ringProblems)
 
-    @Test fun everyFocusedControlShowsItsWholeRingOnEveryWatchingState() = check(TvPages.watching, LARGE_TEXT, ::ringProblems)
+    @Test @Each("watching") fun everyFocusedControlShowsItsWholeRingOnEveryWatchingState(page: TvPage) = check(listOf(page), LARGE_TEXT, ::ringProblems)
 
-    @Test fun everyFocusedControlShowsItsWholeRingOnEverySetupState() = check(TvPages.setup, LARGE_TEXT, ::ringProblems)
+    @Test @Each("setup") fun everyFocusedControlShowsItsWholeRingOnEverySetupState(page: TvPage) = check(listOf(page), LARGE_TEXT, ::ringProblems)
 
     @Test fun textsNeverLieOnTopOfEachOtherOnEverySetupPage() =
         check(TvPages.setup + entry, TEXT_SIZES, ::overlaps)

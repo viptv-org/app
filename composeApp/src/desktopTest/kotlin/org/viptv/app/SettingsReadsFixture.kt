@@ -338,4 +338,4 @@ internal val kidsHousehold = FeatureAvailability("Available").let { yes ->
         ParentAccess(pin_configured = true, unlocked = true, restricted = false))
 }
 
-private val settingsLayouts = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone)
+internal val settingsLayouts = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone)

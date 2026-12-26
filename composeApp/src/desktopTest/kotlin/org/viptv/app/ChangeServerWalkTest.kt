@@ -2,6 +2,7 @@ package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.state.connect
@@ -22,28 +23,31 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 @TestTimeout(600)
+@RunWith(CaseRunner::class)
 class ChangeServerWalkTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private enum class From(val coldStart: Boolean = false) {
+    enum class From(val coldStart: Boolean = false) {
         ColdStart(true), ColdStartWithDownloads(true), SignIn, Home, Library, Settings, Profiles, ProfilePin, ProfileEdit, FirstProfile, RecoveryCode
     }
 
     private class Walked(val layout: WalkLayout, val from: From, val outage: Outage, val route: List<String>, val problems: List<String>)
 
-    @Test fun phone() = everyStateReachesAnotherServer(WalkLayout.Phone)
-    @Test fun tablet() = everyStateReachesAnotherServer(WalkLayout.Tablet)
-    @Test fun desktop() = everyStateReachesAnotherServer(WalkLayout.Desktop)
-    @Test fun television() = everyStateReachesAnotherServer(WalkLayout.Tv)
+    private val starts = From.entries.filter { it != From.ColdStartWithDownloads }
+    private val touchStarts = From.entries
 
-    private fun everyStateReachesAnotherServer(layout: WalkLayout) {
-        val walks = From.entries.filter { it != From.ColdStartWithDownloads || layout.touch }
-            .flatMap { from -> Outage.entries.map { outage -> walk(layout, from, outage) } }
-        System.getenv("VIPTV_WALK_TABLE_DIR")?.let { report(File(it), layout, walks) }
+    @Test @Each("touchStarts") fun phone(from: From) = everyOutageReachesAnotherServer(WalkLayout.Phone, from)
+    @Test @Each("touchStarts") fun tablet(from: From) = everyOutageReachesAnotherServer(WalkLayout.Tablet, from)
+    @Test @Each("starts") fun desktop(from: From) = everyOutageReachesAnotherServer(WalkLayout.Desktop, from)
+    @Test @Each("starts") fun television(from: From) = everyOutageReachesAnotherServer(WalkLayout.Tv, from)
+
+    private fun everyOutageReachesAnotherServer(layout: WalkLayout, from: From) {
+        val walks = Outage.entries.map { outage -> walk(layout, from, outage) }
+        System.getenv("VIPTV_WALK_TABLE_DIR")?.let { report(File(it), layout, from, walks) }
         val stuck = walks.filter { it.problems.isNotEmpty() }
-        assertEquals(emptyList(), stuck.map { "${it.from}, ${it.outage}: ${it.problems.joinToString("; ")} (${it.route.joinToString(" > ")})" },
-            "$layout: ${stuck.size} of ${walks.size} states strand the viewer")
+        assertEquals(emptyList(), stuck.map { "${it.outage}: ${it.problems.joinToString("; ")} (${it.route.joinToString(" > ")})" },
+            "$layout, $from: ${stuck.size} of ${walks.size} states strand the viewer")
     }
 
     private fun walk(layout: WalkLayout, from: From, outage: Outage): Walked {
@@ -207,9 +211,9 @@ class ChangeServerWalkTest {
         return !onSignIn()
     }
 
-    private fun report(dir: File, layout: WalkLayout, walks: List<Walked>) {
+    private fun report(dir: File, layout: WalkLayout, from: From, walks: List<Walked>) {
         dir.mkdirs()
-        File(dir, "${layout.name.lowercase()}.tsv").writeText(walks.joinToString("\n", postfix = "\n") {
+        File(dir, "${layout.name.lowercase()}-${from.name.lowercase()}.tsv").writeText(walks.joinToString("\n", postfix = "\n") {
             listOf(it.layout, it.from, it.outage, it.route.joinToString(" > ").ifEmpty { "-" }, it.problems.joinToString("; ").ifEmpty { "ok" })
                 .joinToString("\t")
         })

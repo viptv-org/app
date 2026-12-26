@@ -2,6 +2,7 @@ package org.viptv.app
 
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.calendarMonthWindow
 import org.viptv.app.connection.calendarWindow
@@ -36,13 +37,18 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 @TestTimeout(300)
-class ListLeftUnansweredTest {
+@RunWith(CaseRunner::class)
+internal class ListLeftUnansweredTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
     @get:Rule val calendarDay = MergedCalendarWire.fixedClock()
 
-    private class ListPage(val screen: Screen, val title: String, val readOnlyOnThePage: Boolean = false, val reads: (String) -> Boolean) {
+    class ListPage(val screen: Screen, val title: String, val readOnlyOnThePage: Boolean = false, val reads: (String) -> Boolean) {
         override fun toString() = screen.name
+    }
+
+    class Left(val list: ListPage, val other: ListPage, val surface: TestSurface) {
+        override fun toString() = if (other === list) "$list on $surface" else "$list, left for $other, on $surface"
     }
 
     private fun browse(screen: Screen, type: String, title: String) =
@@ -109,25 +115,27 @@ class ListLeftUnansweredTest {
         assertEquals(sent.distinct(), sent, "nothing is asked twice")
     }
 
-    private fun every(surface: TestSurface, on: List<ListPage> = pages, from: (ListPage) -> List<ListPage>, check: RetryApp.(ListPage, ListPage) -> Unit) {
-        val problems = on.flatMap { list -> from(list).mapNotNull { other ->
-            RetryApp(surface, images, density = 1f).use { app ->
-                try {
-                    app.frames(10)
-                    app.check(list, other)
-                    null
-                } catch (problem: Throwable) {
-                    app.server.hold?.let { app.release(it) }
-                    app.waitAWhile()
-                    app.capture("list-left-$list-for-$other-2-later")
-                    "$list, left for $other, on $surface: ${problem.message}; later it shows ${app.labels().takeLast(6)}"
-                }
-            }
-        } }
-        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+    private fun left(lists: List<ListPage> = pages, from: (ListPage) -> List<ListPage>) = listOf(Surfaces.phone, Surfaces.tv).flatMap { surface ->
+        lists.flatMap { list -> from(list).map { Left(list, it, surface) } }
     }
 
-    private fun leftForAPageThatIsStillLoading(surface: TestSurface) = every(surface, from = { others(it, Screen.Library, Screen.Series, Screen.Search) }) { list, other ->
+    private val leftForALoadingPage = left { others(it, Screen.Library, Screen.Series, Screen.Search) }
+    private val leftForAnotherPage = left { others(it, Screen.Library, Screen.Series).take(1) }
+    private val stillRead = left(pages.filterNot { it.readOnlyOnThePage }) { listOf(it) }
+
+    private fun on(left: Left, check: RetryApp.(ListPage, ListPage) -> Unit) = RetryApp(left.surface, images, density = 1f).use { app ->
+        try {
+            app.frames(10)
+            app.check(left.list, left.other)
+        } catch (problem: Throwable) {
+            app.server.hold?.let { app.release(it) }
+            app.waitAWhile()
+            app.capture("list-left-${left.list}-for-${left.other}-2-later")
+            throw AssertionError("${problem.message}; later it shows ${app.labels().takeLast(6)}", problem)
+        }
+    }
+
+    @Test @Each("leftForALoadingPage") fun aListLeftForAPageThatIsStillLoadingIsReadAgain(left: Left) = on(left) { list, other ->
         val held = holdAnswers()
         open(list)
         until("the list's first request") { asks(list).isNotEmpty() }
@@ -137,7 +145,7 @@ class ListLeftUnansweredTest {
         try { comesBackTo(list, other) } finally { held.complete(Unit) }
     }
 
-    private fun leftForAPageThatAnswered(surface: TestSurface) = every(surface, from = { others(it, Screen.Library, Screen.Series).take(1) }) { list, other ->
+    @Test @Each("leftForAnotherPage") fun aListLeftForAPageThatAnsweredIsReadAgain(left: Left) = on(left) { list, other ->
         val held = holdAnswers()
         open(list)
         until("the list's first request") { asks(list).isNotEmpty() }
@@ -148,7 +156,7 @@ class ListLeftUnansweredTest {
         held.complete(Unit)
     }
 
-    private fun leftAfterItFailed(surface: TestSurface) = every(surface, from = { others(it, Screen.Library, Screen.Series).take(1) }) { list, other ->
+    @Test @Each("leftForAnotherPage") fun aListLeftAfterItFailedIsReadAgain(left: Left) = on(left) { list, other ->
         server.failing = list.reads
         open(list)
         until("the failure") { !state.busy && state.error != null }
@@ -158,7 +166,7 @@ class ListLeftUnansweredTest {
         comesBackTo(list, other)
     }
 
-    private fun stillBeingRead(surface: TestSurface) = every(surface, pages.filterNot { it.readOnlyOnThePage }, { listOf(it) }) { list, _ ->
+    @Test @Each("stillRead") fun aListThatIsStillBeingReadIsNotReadTwice(left: Left) = on(left) { list, _ ->
         val held = holdAnswers()
         open(list)
         until("the list's first request") { asks(list).isNotEmpty() }
@@ -174,15 +182,6 @@ class ListLeftUnansweredTest {
         val sent = asks(list).drop(before)
         assertEquals(sent.distinct(), sent, "nothing is asked twice")
     }
-
-    @Test fun aListLeftForAPageThatIsStillLoadingIsReadAgainOnThePhone() = leftForAPageThatIsStillLoading(Surfaces.phone)
-    @Test fun aListLeftForAPageThatIsStillLoadingIsReadAgainOnTheTv() = leftForAPageThatIsStillLoading(Surfaces.tv)
-    @Test fun aListLeftForAPageThatAnsweredIsReadAgainOnThePhone() = leftForAPageThatAnswered(Surfaces.phone)
-    @Test fun aListLeftForAPageThatAnsweredIsReadAgainOnTheTv() = leftForAPageThatAnswered(Surfaces.tv)
-    @Test fun aListLeftAfterItFailedIsReadAgainOnThePhone() = leftAfterItFailed(Surfaces.phone)
-    @Test fun aListLeftAfterItFailedIsReadAgainOnTheTv() = leftAfterItFailed(Surfaces.tv)
-    @Test fun aListThatIsStillBeingReadIsNotReadTwiceOnThePhone() = stillBeingRead(Surfaces.phone)
-    @Test fun aListThatIsStillBeingReadIsNotReadTwiceOnTheTv() = stillBeingRead(Surfaces.tv)
 
     private class Question(val list: Screen, val first: RetryApp.() -> Unit, val second: RetryApp.() -> Unit, val wanted: String, val asked: (ApplicationState) -> String?)
 
