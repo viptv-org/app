@@ -40,11 +40,13 @@ class UnreadPartsTryAgainTest {
         } }
     }
 
-    @Test fun whatThisSessionMayChangeInSources() = sessionAccess("Source integrations", "Harbor TV", xtreamReadOnly, offered = "Add Xtream account")
+    @Test fun whatThisSessionMayChangeInSources() = sessionAccess("Source integrations", "Harbor TV", xtreamReadOnly) { "Add Xtream account" }
 
-    @Test fun whatThisSessionMayChangeInAddons() = sessionAccess("Add-ons", "Quiet Orbit", addonManagementUnavailable, offered = "Add an add-on")
+    @Test fun whatThisSessionMayChangeInAddons() = sessionAccess("Add-ons", "Quiet Orbit", addonManagementUnavailable) {
+        if (it.compact || it.television) "Add an add-on" else "Add from a link"
+    }
 
-    @Test fun whatThisSessionMayChangeInVodMatches() = sessionAccess("VOD matches", "The Glass Harbour", xtreamReadOnly, offered = null)
+    @Test fun whatThisSessionMayChangeInVodMatches() = sessionAccess("VOD matches", "The Glass Harbour", xtreamReadOnly) { null }
 
     @Test fun aKnownSessionKeepsItsRightsWhenTheNextReadFails() = onEverySettingsLayout { surface ->
         SettingsReadsPage(surface, images, "Source integrations", addons()).use { page -> with(page) {
@@ -136,7 +138,8 @@ class UnreadPartsTryAgainTest {
         } }
     }
 
-    private fun sessionAccess(section: String, first: String, readOnlyNote: String, offered: String?) = onEverySettingsLayout { surface ->
+    private fun sessionAccess(section: String, first: String, readOnlyNote: String, offer: (TestSurface) -> String?) = onEverySettingsLayout { surface ->
+        val offered = offer(surface)
         SettingsReadsPage(surface, images, section, addons().apply { failing += ACCOUNT }).use { page -> with(page) {
             nothingKnown()
             settled()

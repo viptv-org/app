@@ -40,6 +40,7 @@ class LiveAccessTryAgainTest {
             controller.mutable.value = state.copy(livePage = state.livePage!!.copy(channels = emptyList(), groups = emptyList(), connections = emptyList()))
             until("the empty page") { shows(LiveNoSourceHeadline) }
             frames(30)
+            until("the failed read") { !shows(ASKING) }
             capture("live-empty-1-unread")
             assertFalse(shows(LiveSetUp) || shows(LiveMemberWho), "$surface: an unread answer is shown as an answer: ${labels()}")
             asksAgain("live-empty")
@@ -52,7 +53,7 @@ class LiveAccessTryAgainTest {
         frames(10)
         server.failing = { it == ACCESS }
         controller.navigate(Screen.Live)
-        until("the guide") { !state.busy && shows("Harbor News 1") }
+        until("the guide") { !state.busy && shows("Harbor News 1") && server.asked.snapshot().any { "/live/guides" in it } }
         frames(30)
     }
 
