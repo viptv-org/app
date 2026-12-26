@@ -11,15 +11,14 @@ import org.viptv.app.features.settings.subtitleStyleSettings
 
 @Composable
 internal fun TvSubtitleStyleColumn(preferences: ProfilePreferences, update: (ProfilePreferences) -> Unit, opened: SubtitleStyleSetting?,
-    open: (SubtitleStyleSetting) -> Unit, modifier: Modifier, scale: Float, timing: (@Composable () -> Unit)?) {
+    open: (SubtitleStyleSetting) -> Unit, modifier: Modifier, scale: Float) {
     var draft by remember(preferences) { mutableStateOf(preferences) }
     var returnTo by remember { mutableStateOf<SubtitleStyleSetting?>(null) }
     val focus = remember { FocusRequester() }
     val settings = rememberPageListState()
     if (opened == null) TvTrackColumn("Subtitle style", modifier, scale, settings) {
-        if (timing != null) item(key = "timing") { timing() }
         items(subtitleStyleSettings(draft), key = { it.name }) { setting ->
-            TvTrackRow("${setting.row}  ${setting.label(draft)}", false, scale, focus.takeIf { setting == returnTo }) { open(setting) }
+            TvTrackRow(setting.row, false, scale, focus.takeIf { setting == returnTo }, secondary = setting.label(draft)) { open(setting) }
         }
     } else TvTrackColumn(opened.row, modifier, scale, key(opened) { rememberPageListState() }) {
         val selected = opened.selected(draft)

@@ -336,12 +336,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     fun toggleMute() { setPlayerVolume(toggleMuteVolume(volume, unmutedVolume)) }
     fun chooseSubtitle(id: Int?) {
+        if (pendingSubtitle != null) return
         pendingSubtitle = SubtitleSelection.of(id); subtitleError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id))
     }
     fun retrySubtitle() { subtitleError?.let { chooseSubtitle(it.idOrNull) } }
     fun chooseAudio(id: Int) {
-        if (pendingAudio == id) return
+        if (pendingAudio != null) return
         pendingAudio = id; audioError = null; controlError = null; send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id))
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
@@ -889,7 +890,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = ::retrySubtitle,
                     pendingAudio = pendingAudio, audioError = audioError, retryAudio = ::retryAudio, subtitleSync = rendering?.subtitleSync,
                     offsets = rendering?.offsets, openSync = { kind -> showTracks = false; visible = false; sync = kind },
-                    onExternalScreen = externalScreen != null)
+                    onExternalScreen = externalScreen != null,
+                    discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
+                    retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() })
                 val syncing = sync
                 if (syncing != null && rendering != null && !stopped)
                     PlaybackSyncOverlay(syncing, rendering.offsets, { sync = null },

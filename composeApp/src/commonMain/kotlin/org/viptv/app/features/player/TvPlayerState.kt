@@ -110,11 +110,12 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         commands.tryEmit(command); preview?.invoke(command); interaction++; if (!command.isAutomatic) controlError = null
     }
     fun chooseSubtitle(id: Int?, preview: ((PlayerCommand) -> Unit)?) {
+        if (pendingSubtitle != null) return
         pendingSubtitle = SubtitleSelection.of(id); subtitleError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id), preview)
     }
     fun chooseAudio(id: Int, preview: ((PlayerCommand) -> Unit)?) {
-        if (pendingAudio == id) return
+        if (pendingAudio != null) return
         pendingAudio = id; audioError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id), preview)
     }

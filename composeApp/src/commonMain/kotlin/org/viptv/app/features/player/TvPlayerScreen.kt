@@ -294,7 +294,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             dismissChanged = { state.dismissTracks = it }, openSettings = openSettings,
             pendingSubtitle = state.pendingSubtitle, subtitleError = state.subtitleError, subtitleSync = rendering?.subtitleSync,
             pendingAudio = state.pendingAudio, audioError = state.audioError,
-            offsets = rendering?.offsets, openSync = { kind -> state.showTracks = false; state.visible = false; state.sync = kind })
+            offsets = rendering?.offsets, openSync = { kind -> state.showTracks = false; state.visible = false; state.sync = kind },
+            discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
+            retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() })
         val syncing = state.sync
         if (syncing != null && rendering != null && !stopped)
             PlaybackSyncOverlay(syncing, rendering.offsets, { state.sync = null }, scale = scale, tv = true)

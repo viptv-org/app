@@ -2,6 +2,7 @@ package org.viptv.app.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class PlaybackInput(val id: String, val uri: String, val headers: Map<String, String> = emptyMap(), positionMillis: Long = 0, val profileId: String? = null, val revision: Long = 0,
@@ -43,6 +44,11 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     private val subtitleChoices = kotlinx.coroutines.flow.MutableStateFlow(providerSubtitles)
     private val subtitleIds = kotlinx.coroutines.flow.MutableStateFlow(providerSubtitles.map { it.id }.distinct())
     val providerSubtitles = subtitleChoices.asStateFlow()
+    private val discovery = MutableStateFlow(ProviderSubtitleDiscovery.Ready)
+    internal val providerDiscovery = discovery.asStateFlow()
+    internal var retryProviderDiscovery: () -> Unit = {}
+    internal fun reportProviderDiscovery(state: ProviderSubtitleDiscovery) { discovery.value = state }
+
     internal fun updateProviderSubtitles(values: List<org.viptv.engine.wire.SubtitleCandidate>) {
         while (true) {
             val previous = subtitleIds.value
@@ -55,6 +61,8 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         .takeIf { it >= 0 && it < subtitleIds.value.size }?.let { subtitleIds.value[it.toInt()] }
     override fun toString() = "PlaybackInput(id=$id, media=<private>)"
 }
+
+internal enum class ProviderSubtitleDiscovery { Finding, Ready, Failed }
 
 sealed interface PlayerFact {
     // Exactness refers to this stated renderer proof, never physical scanout.

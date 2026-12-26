@@ -102,7 +102,9 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         chooseSources = if (state.sourceTitle?.direct_play == true && !isLive) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = retry, tryAgain = controller::retryStandIn, backChanged = backChanged,
         playbackKey = playerScreenKey(current.key, state.playbackFailure),
-        trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,
+        trackChosen = { kind, language ->
+            if (kind == org.viptv.app.player.PlaybackTrackKind.Audio) controller.rememberTrackChoice(kind, language)
+        }, openSettings = controller::openPlayerSettings,
         preferences = state.preferences?.preferences, updatePreferences = controller::savePlaybackPreferences,
         autoplayNext = devicePlayback.autoplayNext, reduceMotion = rememberReducedMotion(),
         fallback = fallbackNotice?.let { PlayerFallbackNotice(it.reason, it.next.label, it.next.fallbackFacts()) },

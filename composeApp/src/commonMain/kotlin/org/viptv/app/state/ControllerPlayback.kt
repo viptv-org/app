@@ -162,15 +162,10 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     armStartDeadline(input, source)
     loadNextEpisode()
     loadSkipTimes(input, card, lease)
-    subtitleDiscovery = scope.launch {
-        try {
-            if (download != null && !downloadsOnline()) return@launch
-            val snapshot = store?.subtitles(profile, card) ?: requireNotNull(remote).subtitles(card)
-            val stored = download?.providerSubtitles?.value.orEmpty()
-            if (mutable.value.playback === input && mutable.value.selectedProfile == profile)
-                input.updateProviderSubtitles((stored + snapshot.candidates).distinctBy { it.id })
-        } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { }
+    if (download == null || downloadsOnline()) discoverPlaybackSubtitles(input, profile) {
+        val snapshot = store?.subtitles(profile, card) ?: requireNotNull(remote).subtitles(card)
+        val stored = download?.providerSubtitles?.value.orEmpty()
+        snapshot.copy(candidates = (stored + snapshot.candidates).distinctBy { it.id })
     }
 }
 
@@ -205,13 +200,33 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     armStartDeadline(input, source)
     loadNextEpisode()
     loadSkipTimes(input, card, lease)
-    subtitleDiscovery = scope.launch {
-        try {
-            val snapshot = remote.subtitles(card)
-            if (mutable.value.playback === input && mutable.value.selectedProfile == profile) input.updateProviderSubtitles(snapshot.candidates)
-        } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { }
+    discoverPlaybackSubtitles(input, profile) { remote.subtitles(card) }
+}
+
+private fun ApplicationController.discoverPlaybackSubtitles(input: PlaybackInput, profile: String,
+    discover: suspend () -> org.viptv.engine.wire.SubtitleSnapshot) {
+    fun discoverForCurrentPlayback() {
+        if (mutable.value.playback !== input || mutable.value.selectedProfile != profile ||
+            input.providerDiscovery.value == org.viptv.app.player.ProviderSubtitleDiscovery.Finding) return
+        input.reportProviderDiscovery(org.viptv.app.player.ProviderSubtitleDiscovery.Finding)
+        subtitleDiscovery?.cancel()
+        subtitleDiscovery = scope.launch {
+            try {
+                val snapshot = discover()
+                if (mutable.value.playback !== input || mutable.value.selectedProfile != profile) return@launch
+                input.updateProviderSubtitles(snapshot.candidates)
+                val failed = snapshot.candidates.isEmpty() && snapshot.providers.any { it.state == org.viptv.engine.wire.RowState.FAILED }
+                input.reportProviderDiscovery(if (failed) org.viptv.app.player.ProviderSubtitleDiscovery.Failed else org.viptv.app.player.ProviderSubtitleDiscovery.Ready)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                if (mutable.value.playback === input && mutable.value.selectedProfile == profile)
+                    input.reportProviderDiscovery(org.viptv.app.player.ProviderSubtitleDiscovery.Failed)
+            }
+        }
     }
+    input.retryProviderDiscovery = ::discoverForCurrentPlayback
+    discoverForCurrentPlayback()
 }
 
 fun ApplicationController.retrySource(source: SourceCandidate) {
