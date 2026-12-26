@@ -92,6 +92,7 @@ import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.engine.wire.LibrarySnapshot
 import org.viptv.engine.wire.LiveChannel
 import org.viptv.engine.wire.LiveGroup
+import org.viptv.engine.wire.LiveGuide
 import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.PlaybackRecord
@@ -241,6 +242,8 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path == "/api/profiles/1/live/channels" -> json(Json.encodeToString(live()))
             path == "/api/profiles/1/live/favorites" -> json("""{"channel_ids":[]}""")
             path == "/api/profiles/1/live/guides" -> json("""{"guides":[]}""")
+            path.startsWith("/api/profiles/1/live/") && path.endsWith("/guide") ->
+                json(Json.encodeToString(LiveGuide(path.removeSuffix("/guide").substringAfterLast('/'), emptyList(), Availability.AVAILABLE)))
             path.startsWith("/api/meta/") -> path.removePrefix("/api/meta/").split('/').let { (type, id) -> json(Json.encodeToString(detail(type, id.substringAfter('-').toInt(), query["offset"]?.toInt() ?: 0))) }
             path == "/api/profiles/1/preferences" -> json("""{"revision":1,"preferences":{}}""")
             path == "/api/profiles" -> json(Json.encodeToString(household))
