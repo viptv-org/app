@@ -49,4 +49,8 @@ internal fun couldNot(what: String, error: Exception): String = when {
     else -> "$what Try again."
 }
 
+/** What is [missing] on the server was removed on another device: that is what was asked for. */
+internal suspend fun removeUnlessGone(missing: String, remove: suspend () -> Unit) =
+    try { remove() } catch (error: RemoteFailure) { if (error.code != missing) throw error }
+
 internal const val COULD_NOT_SAVE = "Could not save this change."

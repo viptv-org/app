@@ -88,6 +88,12 @@ fun ApplicationController.dismissMutationFailure(target: MutationTarget) = updat
     if (it.mutations.failure(target) == null) it else it.copy(mutations = it.mutations.settled(target))
 }
 
+/** Puts the item a write [removed] back where [before] had it, unless it is there again already. */
+internal fun <T> List<T>.withBack(before: List<T>, removed: (T) -> Boolean): List<T> {
+    val place = before.indexOfFirst(removed)
+    return if (place < 0 || any(removed)) this else toMutableList().apply { add(minOf(place, size), before[place]) }
+}
+
 private fun writeFailure(error: Exception, message: (Exception) -> String?) =
     WriteFailure(message(error) ?: couldNot(COULD_NOT_SAVE, error), failureKind(error))
 

@@ -16,7 +16,9 @@ import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
 import org.viptv.app.state.MutationKind
+import org.viptv.app.state.PROFILE_KIDS
 import org.viptv.app.state.profileAvatarTarget
+import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -62,9 +64,10 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         }
         if (!values.local) {
             Spacer(Modifier.height(8.dp * scale))
-            TvSettingsRow("Kids profile",
+            TvSettingsWriteRow(profileMutationTarget(PROFILE_KIDS), "Kids profile",
                 if (values.limitsKnown) "Limits titles, search and Live for this profile." else limitsUnknownNote(values),
                 scale, checked = values.kids, left = sidebar, requester = kidsRow) {
+                if (blocked) return@TvSettingsWriteRow
                 if (values.limitsKnown) openDialog(kidsRow) { dialogs.toggleKids(values, actions) }
                 else if (!values.limitsLoading) openParental()
             }
@@ -101,7 +104,7 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
             contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = { if (!busy) retry() }) { tint ->
             Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
         }
-        if (busy && !standIn.waiting) Text(if (saving) "Saving…" else "Loading profile…", Modifier.padding(top = 16.dp * scale),
+        if (blocked && !standIn.waiting) Text(if (saving) "Saving…" else "Loading profile…", Modifier.padding(top = 16.dp * scale),
             color = Palette.secondary, fontSize = (22 * scale).sp)
         if (values.canDelete) {
             Spacer(Modifier.height(40.dp * scale))
@@ -109,5 +112,5 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
                 requester = deleteRow) { if (!blocked) openDialog(deleteRow) { dialogs.delete = true } }
         }
     }
-    TvProfileDialogsContent(dialogs, values, busy, error, actions, scale)
+    TvProfileDialogsContent(dialogs, values, blocked, actions, scale)
 }

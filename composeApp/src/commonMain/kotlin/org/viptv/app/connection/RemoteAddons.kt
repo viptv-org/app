@@ -71,7 +71,7 @@ suspend fun RemoteConnection.setAddonEnabled(profile: String, id: String, enable
     addonNumericId(id)
     val config = addonConfiguration(profile)
     val connection = config.connections.find { it.id == id }
-        ?: throw RemoteFailure(409, "This add-on is disabled for the account or is no longer available.")
+        ?: throw LocalFailure("This add-on is disabled for the account or is no longer available.")
     val assignments = config.profile.assignments.filter { it.connection_id != id && config.connections.any { c -> c.id == it.connection_id } }.toMutableList()
     if (enabled) assignments += ProfileAssignment(id, connection.capabilities)
     call("/api/profiles/${profile.encodeURLPathPart()}/integrations", HttpMethod.Put, buildJsonObject {

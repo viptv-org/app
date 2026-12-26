@@ -25,7 +25,7 @@ import org.viptv.app.components.tileGlyphSize
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, busy: Boolean, error: String?,
+internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, busy: Boolean,
     scale: Float, placeholderQr: Boolean, back: () -> Unit, install: () -> Unit) {
     val installing = installingAddon()
     TvPlacedPage(scale, Modifier.imePadding().closesOnBack { if (!busy) back() }) {
@@ -66,10 +66,6 @@ internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, 
                 fontSize = (26 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(if (placeholderQr) "or go to https://your-server.example/addons" else "Type its address on this screen instead.",
                 fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp, color = Palette.secondary, textAlign = TextAlign.Center)
-        }
-        error?.let {
-            Text(it, Modifier.at(700, x = 1260).width(564.dp * scale), fontSize = (22 * scale).sp,
-                lineHeight = (31.9f * scale).sp, color = Palette.danger)
         }
     }
 }

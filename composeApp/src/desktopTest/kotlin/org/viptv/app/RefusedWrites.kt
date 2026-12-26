@@ -29,9 +29,13 @@ import org.viptv.app.state.GATEWAY_CHECK_ACTION
 import org.viptv.app.state.GATEWAY_DELETE_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
 import org.viptv.app.state.GATEWAY_SHARE_ACTION
-import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
+import org.viptv.app.state.PROFILE_DELETE
+import org.viptv.app.state.PROFILE_KIDS
+import org.viptv.app.state.PROFILE_LIMITS
+import org.viptv.app.state.PROFILE_RENAME
 import org.viptv.app.state.Screen
+import org.viptv.app.state.addonTarget
 import org.viptv.app.state.addonTrackingTarget
 import org.viptv.app.state.editProfile
 import org.viptv.app.state.gatewayGrantTarget
@@ -41,9 +45,11 @@ import org.viptv.app.state.navigate
 import org.viptv.app.state.open
 import org.viptv.app.state.openSettingsSection
 import org.viptv.app.state.profileAvatarTarget
+import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.state.removeFromContinueWatching
 import org.viptv.app.state.removeFromMyList
 import org.viptv.app.state.saveTarget
+import org.viptv.app.state.sourceIntegrationTarget
 import org.viptv.app.state.toggleLiveFavorite
 import org.viptv.app.state.toggleWatched
 import org.viptv.app.state.undoRemoval
@@ -54,9 +60,9 @@ internal enum class Retries { OnItsOwn, TheControl, InItsMenu, ByHand }
 
 internal class RefusedWrite(val name: String, val by: String, val ask: String, val spot: String, val target: MutationTarget? = null,
     val on: List<TestSurface> = settingsLayouts, val silentOn: List<TestSurface> = emptyList(), val answers: Map<String, String> = emptyMap(),
-    val onTv: Retries = Retries.OnItsOwn, val menu: RetryApp.() -> Unit = {}, val menuSpot: String = spot, val after: String = spot,
+    val onTv: Retries = Retries.OnItsOwn, val elsewhere: Retries = Retries.OnItsOwn, val menu: RetryApp.() -> Unit = {}, val menuSpot: String = spot, val after: String = spot,
     val leaves: Boolean = false, val onceSaved: Map<String, String> = emptyMap(), val gap: RetryApp.() -> Boolean = saysNothing, val open: RetryApp.() -> Unit, val press: RetryApp.() -> Unit) {
-    fun retriesOn(surface: TestSurface) = if (surface.television) onTv else Retries.OnItsOwn
+    fun retriesOn(surface: TestSurface) = if (surface.television) onTv else elsewhere
 }
 
 private val saysNothing: RetryApp.() -> Boolean = { !says(ServerMessages.REQUEST_REFUSED) }
@@ -91,7 +97,7 @@ internal fun addonAnswers(names: List<String>) = mapOf(
         """{"id":"addon:${index + 1}","plugin_id":"stremio","account_id":"1","name":"$name","enabled":true,"revision":1,"capabilities":["Discovery"]}""" },
     "GET $ADDONS" to addonList(names.indices.toList(), names),
     "GET $SOURCES" to """{"revision":1,"connections":[],"schemas":[{"plugin_id":"source0","name":"Harbor sources","state":"Ready","runtime_enabled":true,"connection_id":"source0"}]}""",
-    "PUT $INTEGRATIONS" to "{}", "PUT $ADDONS/order" to "{}", "DELETE $ADDONS/1" to "{}",
+    "PUT $INTEGRATIONS" to "{}", "PUT $ADDONS/order" to "{}", "DELETE $ADDONS/1" to "{}", "POST $ADDONS" to """{"id":3}""",
     "POST $ADDON_PREVIEW" to """{"name":"Willow Lane","tracking":{"tracking":false}}""",
     "PUT /api/profiles/1/addons/1/tracking-consent" to """{"id":1,"profile_id":1,"state":"active","tracking":${sharing(true)}}""")
 
@@ -187,15 +193,20 @@ private fun RetryApp.gatewaySwitch(index: Int) {
 }
 
 private fun addonWrite(name: String, by: String, ask: String, spot: String, target: MutationTarget, on: List<TestSurface> = settingsLayouts,
-    silentOn: List<TestSurface> = emptyList(), onTv: Retries = Retries.OnItsOwn, after: String = spot, section: String = "Add-ons",
-    shown: String = FIRST_ADDON, onceSaved: Map<String, String> = emptyMap(), open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
-    RefusedWrite(name, by, ask, spot, target, on, silentOn, addonAnswers(addonNames), onTv = onTv, after = after, onceSaved = onceSaved,
+    onTv: Retries = Retries.OnItsOwn, elsewhere: Retries = Retries.OnItsOwn, after: String = spot, section: String = "Add-ons",
+    shown: String = FIRST_ADDON, leaves: Boolean = false, onceSaved: Map<String, String> = emptyMap(), open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
+    RefusedWrite(name, by, ask, spot, target, on, answers = addonAnswers(addonNames), onTv = onTv, elsewhere = elsewhere, after = after, leaves = leaves, onceSaved = onceSaved,
         open = { settings(section, shown); open() }, press = press)
 
-private fun gatewayWrite(name: String, by: String, spot: String, action: String, on: List<TestSurface>, silentOn: List<TestSurface> = emptyList(),
+private fun gatewayWrite(name: String, by: String, spot: String, action: String, on: List<TestSurface>,
     ask: String = "PATCH $GATEWAYS/g0", leaves: Boolean = false, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
-    RefusedWrite(name, by, ask, spot, gatewayTarget("g0", action), on, silentOn, gatewayAnswers, leaves = leaves,
+    RefusedWrite(name, by, ask, spot, gatewayTarget("g0", action), on, answers = gatewayAnswers, leaves = leaves,
         open = { settings(if (surface.television) TvSettingsSection.Gateways.label else "Gateways", "Check capacity"); open() }, press = press)
+
+private fun profileForm(name: String, by: String, ask: String, action: String, row: String, save: String, leaves: Boolean = false,
+    fill: RetryApp.() -> Unit = {}) = RefusedWrite(name, by, ask, save, profileMutationTarget(action), answers = mapOf("PATCH /api/profiles/1" to "{}"),
+    onTv = Retries.ByHand, elsewhere = Retries.ByHand, after = row, leaves = leaves,
+    open = { settings("Profile", row); tap(row); fill() }) { tap(save) }
 
 private val movedDown = mapOf("GET $ADDONS" to addonList(listOf(1, 0), addonNames))
 
@@ -217,6 +228,11 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     RefusedWrite("The avatar on the profile editor", "setProfileAvatar", "PATCH /api/profiles/1", "Change avatar", profileAvatarTarget("1"),
         answers = mapOf("PATCH /api/profiles/1" to "{}"),
         open = { controller.editProfile("1"); until("the editor") { control("Change avatar") != null } }) { tap("Change avatar"); pickAvatar() },
+    RefusedWrite("The Kids profile switch", "saveProfileKids", "PUT /api/profiles/1/kids", "Kids profile", profileMutationTarget(PROFILE_KIDS),
+        open = { settings("Profile", "Maturity limit") }) { tap("Kids profile") },
+    profileForm("The name on the profile settings", "saveProfileName", "PATCH /api/profiles/1", PROFILE_RENAME, "Name", "Save") { type("Robin") },
+    profileForm("The maturity limit on the profile settings", "saveProfileKids", "PUT /api/profiles/1/kids", PROFILE_LIMITS, "Maturity limit", "Save"),
+    profileForm("Deleting the profile from its settings", "deleteSelectedProfile", "DELETE /api/profiles/1", PROFILE_DELETE, "Delete profile", "Delete profile", leaves = true),
     addonWrite("The order of the add-ons", "reorderAddons", "PUT $ADDONS/order", "Move $FIRST_ADDON down", ADDON_ORDER_TARGET, on = pointerAndTouch, onceSaved = movedDown,
         open = { tap("Reorder") }) { tap("Move $FIRST_ADDON down") },
     addonWrite("The order of the add-ons on TV", "reorderAddons", "PUT $ADDONS/order", "Move down", ADDON_ORDER_TARGET, on = tv, onTv = Retries.ByHand, after = "Move up", onceSaved = movedDown,
@@ -226,7 +242,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     addonWrite("Sharing watch activity on TV", "setAddonTrackingConsent", "PUT /api/profiles/1/addons/1/tracking-consent", "Allow watch activity",
         addonTrackingTarget("addon:1"), on = tv, after = "Turn off watch activity", open = { manageAddon() }) { tap("Allow watch activity") },
     gatewayWrite("A gateway on or off", "setGatewayEnabled", "", GATEWAY_ENABLE_ACTION, on = pointerAndTouch) { gatewaySwitch(0) },
-    gatewayWrite("A gateway on or off on TV", "setGatewayEnabled", "Harbor transcoder", GATEWAY_ENABLE_ACTION, on = tv, silentOn = tv) { tap("Harbor transcoder") },
+    gatewayWrite("A gateway on or off on TV", "setGatewayEnabled", "Harbor transcoder", GATEWAY_ENABLE_ACTION, on = tv) { tap("Harbor transcoder") },
     gatewayWrite("A gateway for every account", "setGatewaySharing", "", GATEWAY_SHARE_ACTION, on = pointerAndTouch) { gatewaySwitch(1) },
     gatewayWrite("Access to a gateway", "revokeGatewayAccess", "Revoke", gatewayGrantTarget(2), on = pointerAndTouch, ask = "PUT $GATEWAYS/g0/grants", leaves = true,
         open = { tap("Access") }) { tap("Revoke"); until("the question") { shows("Revoke access?") }; tap("Revoke") },
@@ -238,30 +254,34 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Full guide") != null }; tap("Full guide"); until("the guide") { control("Show preview") != null } }) {
         controller.toggleLiveFavorite("channel-0")
     },
-    addonWrite("Installing an add-on", "installAddon", "POST $ADDONS?", "Install", MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET),
-        on = gapLayouts - Surfaces.tv, silentOn = gapLayouts - Surfaces.tv) {
-        if (surface.compact) tap("Add an add-on")
-        type("https://addons.example/manifest.json")
-        tap("Install")
-    },
-    addonWrite("An add-on on or off", "toggleAddon", "PUT $INTEGRATIONS", FIRST_ADDON, MutationTarget(MutationKind.Addon, "addon:1"),
-        on = gapLayouts, silentOn = gapLayouts) { tap(if (surface.television) FIRST_ADDON else "Enable $FIRST_ADDON for this profile") },
-    addonWrite("Removing an add-on", "removeAddon", "DELETE $ADDONS/1", FIRST_ADDON, MutationTarget(MutationKind.Addon, "addon:1"),
-        on = gapLayouts, silentOn = gapLayouts) {
+    addonWrite("Installing an add-on", "installAddon", "POST $ADDONS?", "Install", addonTarget(ADDON_INSTALL_TARGET), on = pointerAndTouch,
+        elsewhere = Retries.ByHand, open = {
+            if (surface.compact) tap("Add an add-on")
+            type("https://addons.example/manifest.json")
+        }) { tap("Install") },
+    addonWrite("Installing an add-on on TV", "installAddon", "POST $ADDONS?", "Install", addonTarget(ADDON_INSTALL_TARGET), on = tv,
+        onTv = Retries.ByHand, leaves = true, open = {
+            tap("Add an add-on")
+            type("https://addons.example/manifest.json")
+            tap("Install")
+            until("the question") { shows("Install this add-on?") }
+        }) { tap("Install") },
+    addonWrite("An add-on on or off", "toggleAddon", "PUT $INTEGRATIONS", FIRST_ADDON, addonTarget("addon:1")) {
+        tap(if (surface.television) FIRST_ADDON else "Enable $FIRST_ADDON for this profile") },
+    addonWrite("Removing an add-on", "removeAddon", "DELETE $ADDONS/1", FIRST_ADDON, addonTarget("addon:1"), leaves = true) {
         if (surface.television) { manageAddon(); tap("Remove add-on") } else tap("Remove")
         until("the question") { shows("Remove $FIRST_ADDON?") }
         tap("Remove")
     },
-    addonWrite("Removing a source", "removeSourceIntegration", "DELETE $SOURCES/source0", "Harbor sources", MutationTarget(MutationKind.SourceIntegration, "source0"),
-        on = gapLayouts, silentOn = gapLayouts, section = "Source integrations", shown = "Remove") {
+    addonWrite("Removing a source", "removeSourceIntegration", "DELETE $SOURCES/source0", "Remove", sourceIntegrationTarget("source0"), leaves = true, section = "Source integrations", shown = "Remove") {
         tap("Remove")
         until("the question") { shows("Remove Harbor sources?") }
         tap("Remove")
     },
-    gatewayWrite("Checking a gateway", "checkGateway", "Check capacity", GATEWAY_CHECK_ACTION, on = gapLayouts, silentOn = gapLayouts, ask = "POST $GATEWAYS/g0/check") {
+    gatewayWrite("Checking a gateway", "checkGateway", "Check capacity", GATEWAY_CHECK_ACTION, on = settingsLayouts, ask = "POST $GATEWAYS/g0/check", leaves = true) {
         tap("Check capacity") },
-    gatewayWrite("Deleting a gateway", "deleteGateway", "Delete", GATEWAY_DELETE_ACTION, on = gapLayouts - Surfaces.tv, silentOn = gapLayouts - Surfaces.tv,
-        ask = "DELETE $GATEWAYS/g0") { tap("Delete"); until("the question") { shows("Delete Harbor transcoder?") }; tap("Delete") },
+    gatewayWrite("Deleting a gateway", "deleteGateway", "Delete", GATEWAY_DELETE_ACTION, on = pointerAndTouch,
+        ask = "DELETE $GATEWAYS/g0", leaves = true) { tap("Delete"); until("the question") { shows("Delete Harbor transcoder?") }; tap("Delete") },
     RefusedWrite("Leaving Continue Watching", "removeFromContinueWatching", "PUT /api/profiles/1/continue", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts,
         open = { list(Screen.ContinueWatching) }) { controller.removeFromContinueWatching(server.card("movie", 0)) },
     RefusedWrite("Undo on Continue Watching", "undoRemoveFromContinueWatching", "PUT /api/profiles/1/continue", FIRST_CARD, on = gapLayouts, silentOn = gapLayouts,

@@ -163,8 +163,8 @@ class FormsWaitForAnswerTest {
                 val values = ProfilePageValues(viewer, local = false, policy = parentKids(movie = "PG"))
                 val actions = ProfilePageActions(rename = { typedName, _, _ -> answer.send(typedName) },
                     maturity = { movie, series, unrated, _ -> answer.send("$movie", "$series", "$unrated") })
-                if (surface.television) TvProfileDialogsContent(dialogs, values, answer.busy, answer.failure, actions, surface.widthDp / 1920f)
-                else ProfileDialogsContent(dialogs, values, answer.busy, answer.failure, actions, AvatarPickerLayout.Phone)
+                if (surface.television) TvProfileDialogsContent(dialogs, values, answer.busy, actions, surface.widthDp / 1920f)
+                else ProfileDialogsContent(dialogs, values, answer.busy, actions, AvatarPickerLayout.Phone)
             }
         return listOf(
             form("name", PROFILE_RENAME, mapOf(0 to "Robin"), emptyList(), listOf("Robin")) { name = true },

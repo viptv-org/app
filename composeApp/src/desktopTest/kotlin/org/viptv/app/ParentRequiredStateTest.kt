@@ -68,7 +68,7 @@ class ParentRequiredStateTest {
         } finally { remote.close() }
     }
 
-    @Test fun aRefusedWriteNamesTheHouseholdPinAndKeepsItsCode() = runBlocking<Unit> {
+    @Test fun aRefusedWriteNamesTheHouseholdPin() = runBlocking<Unit> {
         val remote = RemoteConnection("https://watch.example", store, client {
             respond("""{"error":"Parent PIN required","error_code":"parent_required"}""", HttpStatusCode.Forbidden, headers = json)
         }, browserMode = false)
@@ -77,8 +77,8 @@ class ParentRequiredStateTest {
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "2")
         try {
             controller.saveProfileName("Renamed", "", ""); controller.job!!.join()
-            assertEquals("Enter the household PIN to change this profile.", controller.state.value.error)
-            assertEquals("parent_required", controller.state.value.errorCode)
+            assertEquals(WriteFailure("Enter the household PIN to change this profile.", FailureKind.Refused),
+                controller.state.value.mutations.failed(profileMutationTarget(PROFILE_RENAME)))
         } finally { remote.close() }
     }
 
