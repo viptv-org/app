@@ -215,8 +215,10 @@ private fun DesktopBrand() {
 private fun ChromeButton(icon: ChromeIcon, label: String, color: Color, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
-    val focusVisible = focused && isKeyboardFocusVisible()
-    val fill by animateColorAsState(if (focusVisible || interaction.pointerHovered()) Color.White.copy(alpha = if (focusVisible) .16f else .08f) else Color.Transparent,
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focusVisible = focused && keyboardFocus
+    val hovered = interaction.pointerHovered()
+    val fill by animateColorAsState(if (focusVisible || hovered) Color.White.copy(alpha = if (focusVisible) .16f else .08f) else Color.Transparent,
         responseSpec(), label = "Chrome button fill")
     Box(modifier.size(36.dp).semantics { contentDescription = label }
         .onFocusChanged { focused = it.isFocused }

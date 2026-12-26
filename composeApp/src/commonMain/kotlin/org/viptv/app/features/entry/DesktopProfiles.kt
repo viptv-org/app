@@ -154,7 +154,8 @@ private fun DesktopProfileTile(
     val hovered = interaction.pointerHovered()
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(profile.id, initialFocus) { if (initialFocus) focusRequester.requestFocus() }
-    val focusVisible = focused && isKeyboardFocusVisible()
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focusVisible = focused && keyboardFocus
     val ringColor by animateColorAsState(
         when {
             focusVisible -> Palette.text
@@ -230,7 +231,8 @@ private fun DesktopAddProfileTile(busy: Boolean, canAdd: Boolean, add: () -> Uni
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.pointerHovered() && enabled
-    val focusVisible = focused && isKeyboardFocusVisible()
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focusVisible = focused && keyboardFocus
     val ringColor by animateColorAsState(
         if (focusVisible) Palette.text else Color.Transparent,
         responseSpec(),
