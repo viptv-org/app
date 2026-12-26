@@ -149,8 +149,19 @@ internal class MpvSession(input: PlaybackInput) {
         check(!closing.get()); require(args.none { '\u0000' in it })
         mpvCheck(api.mpv_command(handle, StringArray(args, "UTF-8")))
     }
-    suspend fun property(name: String, value: String) = withContext(dispatcher) {
+    private fun writeProperty(name: String, value: String) {
         check(!closing.get()); mpvCheck(api.mpv_set_property_string(handle, name, value))
+    }
+    suspend fun property(name: String, value: String) = withContext(dispatcher) { writeProperty(name, value) }
+    suspend fun selectPausedSubtitle(id: Int) = withContext(dispatcher) {
+        check(!closing.get())
+        val buffered = if (text("pause") == "yes" && text("sid") != id.toString()) number("demuxer-cache-duration") else null
+        selectBufferedSubtitle(id, buffered, text("sub-delay"), ::writeProperty)
+    }
+    suspend fun subtitleDelay(microseconds: Long) = withContext(dispatcher) {
+        val seconds = microseconds / 1_000_000.0
+        writeProperty("sub-delay", seconds.toString())
+        check(mpvDelayMatches(seconds, number("sub-delay")))
     }
     suspend fun open(input: PlaybackInput) {
         rendererReady.await()
