@@ -69,7 +69,15 @@ class SkipTimesRetryTest {
         assertQuiet()
     }
 
-    @Test fun aServerThatKeepsFailingIsLeftAloneAfterAFewTries() = everyStart(failure) {
+    @Test fun aServerThatIsOnlyBusyIsAskedAgain() {
+        for (busy in listOf(HttpStatusCode.TooManyRequests, HttpStatusCode.RequestTimeout)) everyStart(Reply(status = busy), Reply(times)) {
+            clock.until("$start: the skip times after ${busy.value}", timeout = 1.minutes) { ranges() == listOf(intro) }
+            assertEquals(2, asked.size, "$start")
+            assertQuiet()
+        }
+    }
+
+    @Test fun aServerThatKeepsFailingIsLeftAloneAfterAFewTries()= everyStart(failure) {
         clock.pass(5.minutes)
         assertTrue(asked.size in 3..6, "$start asks ${asked.size} times")
         val pauses = asked.zipWithNext { first, second -> second - first }
