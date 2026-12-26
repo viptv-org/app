@@ -16,7 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val GATEWAY_CAPTION_BYTES = 2 * 1024 * 1024
 private val captionHash = Regex("[a-f0-9]{64}")
 private val nonDialogue = Regex("""^(?:[♪♫♬].*|\[[^]]+]\s*|\([^)]*\)\s*|(?:opening|ending|theme) (?:song|music)\b.*)$""", RegexOption.IGNORE_CASE)
-private val namedDub = Regex("""\b(?:dub(?:bed)?\s*[:=]\s*([a-z]{2,3})|([a-z]+)[ -]+dub(?:bed)?)\b""", RegexOption.IGNORE_CASE)
+private val namedDub = Regex("""\b(?:dub(?:bed)?\s*[:=]\s*([a-z]+(?:-[a-z]{2,4})?)|([a-z]+)[ -]+dub(?:bed)?)\b""", RegexOption.IGNORE_CASE)
 
 internal data class GatewaySubtitleAudio(val ordinal: Int, val language: String?, val allowMuxed: Boolean = false) {
     fun matches(tracks: List<PlaybackTrack>): Boolean {
@@ -32,11 +32,12 @@ internal data class GatewaySubtitleAudio(val ordinal: Int, val language: String?
 internal fun gatewayCaptionEligible(label: String, forced: Boolean, cueText: List<String>, audioLanguage: String? = null): Boolean {
     val audio = languageCode(audioLanguage)
     val declaredDub = namedDub.findAll(label).mapNotNull { match ->
-        match.groupValues[1].takeIf(String::isNotEmpty)?.let(::languageCode) ?: match.groupValues[2].takeIf { it.length > 3 }?.let(::languageCode)
+        val declared = match.groups[1]?.value ?: match.groups[2]?.value
+        languageCode(declared)?.takeIf { languageName(it) != it }
     }
     return !signsOnlySubtitle(label, forced) && cueText.any { text ->
         text.lineSequence().map(String::trim).any { line -> line.any(Char::isLetter) && !nonDialogue.matches(line) }
-    } && (audio == null || declaredDub.none { it != audio })
+    } && declaredDub.all { it == audio }
 }
 
 internal data class GatewayCaptionSelection(val id: String, val canonicalVtt: String, val audioKey: String)

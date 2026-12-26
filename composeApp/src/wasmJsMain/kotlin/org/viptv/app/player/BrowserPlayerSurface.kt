@@ -71,8 +71,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val audio = inspected?.takeIf { retainedAudio && !audioSwitching }
         val activeAudio = audioTracks.singleOrNull { it.selected }
         val audioScope = when {
-            activeAudio != null -> "session:browser-hls:${activeAudio.id}:${activeAudio.language.orEmpty()}"
-            inspected != null -> "session:browser-hls:${inspected.ordinal}:${inspected.language.orEmpty()}"
+            activeAudio != null -> "session:browser-hls:${activeAudio.id}:${languageCode(activeAudio.language).orEmpty()}"
+            inspected != null -> "session:browser-hls:${inspected.ordinal}:${languageCode(inspected.language).orEmpty()}"
             else -> null
         }
         input.reportTimingTracks(options, audioScope)
