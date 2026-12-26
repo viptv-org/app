@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.Palette
 
-internal fun dangerInk(enabled: Boolean, pending: Boolean = false, off: Color = Palette.tertiary): Color =
+internal val DisabledInk = Palette.secondary.copy(alpha = .38f)
+
+internal fun dangerInk(enabled: Boolean, pending: Boolean = false, off: Color = DisabledInk): Color =
     if (enabled || pending) Palette.danger else off
 
 @Composable

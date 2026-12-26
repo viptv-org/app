@@ -3,6 +3,7 @@
 package org.viptv.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.viptv.app.components.Button
 import org.viptv.app.components.DangerConfirmButton
+import org.viptv.app.components.TextButton
 import org.viptv.app.components.dangerButtonColors
 import org.viptv.app.connection.ApprovedTitle
 import org.viptv.app.connection.LiveCustomCategory
@@ -118,6 +120,24 @@ internal class DangerInkTest {
                 }
             } finally { scene.close() }
         }
+    }
+
+    @Test fun aSwitchedOffDangerButtonIsDimmedLikeItsNeighbours() {
+        val scene = Surfaces.phone.scene(images) {
+            Surfaces.phone.Themed {
+                Centered { Row {
+                    TextButton({}, enabled = false) { Text("Replace") }
+                    TextButton({}, enabled = false, colors = dangerButtonColors()) { Text("Delete") }
+                    DangerConfirmButton("Remove", {}, enabled = false)
+                } }
+            }
+        }
+        try {
+            scene.renderFrames(count = 10)
+            val inks = scene.everyNode().filter { it.config.contains(SemanticsProperties.Text) }.associate { words(it).first() to ink(it) }
+            assertEquals(setOf("Replace", "Delete", "Remove"), inks.keys)
+            assertEquals(1, inks.values.toSet().size, "one of these looks more usable than the others: $inks")
+        } finally { scene.close() }
     }
 
     @Test @Each("layouts") fun noSwitchedOffSettingsButtonKeepsTheDangerInk(surface: TestSurface) {
