@@ -1,6 +1,8 @@
 """Verify a built or extracted package's launcher, JVM, checksummed mpv renderer and Rust bytes."""
 from pathlib import Path
 import argparse,hashlib,json,os,platform,plistlib,signal,subprocess,tempfile,time,zipfile
+import array
+import wave
 
 MACOS_MIN_VERSION = (Path(__file__).resolve().parents[1] / 'tools/macos-deployment-target.txt').read_text().strip()
 MACOS_PLIST = {
@@ -104,6 +106,53 @@ def run_launcher(launcher,env,*,step,timeout,result_path,expected_result,failure
         if attempt==2:print(f'WARNING: packaged {step} start passed on the retry in {elapsed:.1f}s')
         return elapsed
 
+def stereo_output(path):
+    with wave.open(str(path), "rb") as pcm:
+        assert pcm.getnchannels() == 2 and pcm.getsampwidth() == 2, f"{path.name}: expected stereo 16-bit PCM"
+        samples = array.array("h", pcm.readframes(pcm.getframerate()))
+    if os.sys.byteorder == "big":
+        samples.byteswap()
+    assert len(samples) >= 2048, f"{path.name}: too few decoded samples"
+    for channel in (samples[::2], samples[1::2]):
+        assert max(map(abs, channel)) > 1000, f"{path.name}: silent stereo channel"
+
+
+def verify_software_playback(launcher, root, directory):
+    fixtures = root / "tools/playback-fixtures"
+    base_fixtures = root / "tools/linux-mpv/fixtures"
+    cases = {
+        fixtures / "hi10-dts.mkv": {"vcodec": "h264", "acodec": "dts", "pixfmt": "yuv420p10", "channels": "2"},
+        fixtures / "hi10-truehd.mkv": {"vcodec": "h264", "acodec": "truehd", "pixfmt": "yuv420p10", "channels": "2"},
+        fixtures / "hi10-flac.mkv": {"vcodec": "h264", "acodec": "flac", "pixfmt": "yuv420p10", "channels": "2",
+                                    "sub": "VIPTV local subtitle", "subcodec": "subrip"},
+        fixtures / "hi10-eac3.mkv": {"vcodec": "h264", "acodec": "eac3", "pixfmt": "yuv420p10", "channels": "2",
+                                    "sub": "VIPTV local subtitle", "subcodec": "subrip"},
+        base_fixtures / "av1.mkv": {"vcodec": "av1"},
+        base_fixtures / "hevc10-pq.mkv": {"vcodec": "hevc", "gamma": "pq", "tonemapped": "true"},
+    }
+    result, report = directory / "local-decode-result.txt", directory / "local-decode-report.txt"
+    env = dict(os.environ, VIPTV_MPV_SMOKE_TEST=str(result), VIPTV_MPV_SMOKE_REPORT=str(report),
+               VIPTV_MPV_SMOKE_MEDIA=";".join(map(str, cases)), VIPTV_MPV_SMOKE_PCM_DIR=str(directory),
+               VIPTV_MPV_SMOKE_SOFTWARE="1")
+    run_launcher(launcher, env, step="software playback", timeout=160, result_path=result,
+                 expected_result="verified-mpv-runtime", failure_message="Packaged software playback failed")
+    entries = {}
+    for line in report.read_text(encoding="utf-8").splitlines():
+        fields = dict(field.split("=", 1) for field in line.split("\t"))
+        entries[Path(fields.pop("media"))] = fields
+    for path, expected in cases.items():
+        entry = entries.get(path)
+        assert entry, f"{path.name}: missing playback report"
+        assert entry["picture"] == "true" and int(entry["frames"]) >= 2 and entry["hwdec"] == "no", entry
+        for field, value in expected.items():
+            assert value in entry[field], f"{path.name}: {field} was {entry[field]!r}, expected {value!r}"
+        if "tonemapped" in expected:
+            assert entry["outputgamma"] and entry["outputgamma"] not in ("pq", "hlg"), entry
+        if "channels" in expected:
+            stereo_output(directory / (path.name + ".wav"))
+        print(f"Packaged software playback {path.name}: {entry['vcodec']} {entry['acodec']} {entry['frames']} frames")
+
+
 def main():
     root=Path(__file__).resolve().parents[1]
     parser=argparse.ArgumentParser();parser.add_argument('--image',type=Path);parser.add_argument('--receipt',type=Path);parser.add_argument('--allow-candidate',action='store_true');args=parser.parse_args()
@@ -165,6 +214,7 @@ def main():
      run_launcher(launcher,mpv_env,step='mpv smoke',timeout=60,result_path=mpv_result,expected_result='verified-mpv-runtime',failure_message='Packaged mpv load/render/shutdown failed')
      receipt['mpv_first_play_seconds']=round(time.monotonic()-mpv_started,3)
      receipt['mpv_runtime_lifecycle_passed']=True
+     verify_software_playback(launcher,root,Path(temporary))
      print(f"mpv first play with a fresh cache: {receipt['mpv_first_play_seconds']}s")
      receipt['linux_x86_64_floor_and_baseline_passed']=system=='Linux'
      if system=='Darwin':

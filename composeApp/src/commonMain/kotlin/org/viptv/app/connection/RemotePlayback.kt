@@ -22,7 +22,8 @@ private data class WireVideoFact(
 )
 
 internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapability): JsonObject {
-    if ((base["kind"] as? JsonPrimitive)?.contentOrNull == "cast_receiver" || "video" in base) return base
+    if (base.castReceiver || "video" in base) return base
+    val desktopLocal = base.desktopLocalPlayback
 
     val baseMaxHeight = (base["max_height"] as? JsonPrimitive)?.intOrNull
     val baseMaxWidth = (base["max_width"] as? JsonPrimitive)?.intOrNull
@@ -57,12 +58,12 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
 
     val videoEntries = buildList {
         val h264 = supportedVideoByCodec["h264"]
-        add(
+        if (!desktopLocal || capability.videoCodecs.isEmpty() || h264 != null) add(
             WireVideoFact(
                 codec = "h264",
                 maxHeight = wireHeight(h264?.maxHeight) ?: fallbackHeight,
                 maxLevel = h264?.maxLevel?.takeIf { it > 0 },
-                tenBit = false,
+                tenBit = desktopLocal && h264?.tenBit == true,
                 hdr = emptyList(),
             ),
         )
@@ -84,14 +85,14 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
         .filter { it.support == DecodeSupport.SUPPORTED }
         .map { it.codec.lowercase() }
         .toSet()
-    val audioCodecs = buildList {
+    val audioCodecs = if (desktopLocal && capability.audioCodecs.isNotEmpty()) supportedAudio.toList() else buildList {
         add("aac")
         for (codec in PLAYBACK_EXTRA_AUDIO_CODECS) {
             if (codec in supportedAudio) add(codec)
         }
     }
 
-    val raisedHeight = videoEntries.maxOf { it.maxHeight }.coerceAtMost(2160)
+    val raisedHeight = (videoEntries.maxOfOrNull { it.maxHeight } ?: fallbackHeight).coerceAtMost(2160)
     val shouldRaiseBounds = baseMaxHeight != null && raisedHeight > baseMaxHeight
     val effectiveHeight = if (shouldRaiseBounds) raisedHeight else baseMaxHeight
     val effectiveWidth = if (shouldRaiseBounds) {
@@ -213,6 +214,8 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
         else JsonObject(resolvedFacts - "supports_required_audio_index")
     val canPlayDirect = resolvedFacts["can_play_direct"]?.jsonPrimitive?.booleanOrNull == true
     val desktopLocal = resolvedFacts.desktopLocalPlayback
+    if (desktopLocal && listOf("video_codecs", "audio_codecs").any { (resolvedFacts[it] as? JsonArray)?.isEmpty() == true })
+        throw desktopDeliveryUnsupported()
     val gateway = !desktopLocal && (forceGateway || !canPlayDirect)
     if (!resolvedFacts.castReceiver) playbackRoutes[source.id] = when {
         desktopLocal -> PlaybackRoute.DesktopLocal
