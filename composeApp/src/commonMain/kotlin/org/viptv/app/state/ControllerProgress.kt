@@ -9,6 +9,7 @@ import org.viptv.app.downloads.OfflineProgress
 import org.viptv.app.features.player.endCreditsStart
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.durationOr
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.RowState
 import kotlinx.coroutines.sync.withLock
@@ -132,7 +133,7 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     if (input.live || input.playsAnotherTitle(mutable.value.sourceTitle)) return null
     val observed = savableProgress() ?: return null
     val finished = completed || leavingInEndCredits()
-    val duration = observed.durationMillis?.takeIf { it > 0 } ?: input.durationMillis?.takeIf { it > 0 }
+    val duration = observed.durationOr(input.durationMillis)?.takeIf { it > 0 }
     val unchanged = sentProgress(input, mutable.value.sourceTitle, if (finished && duration != null) duration else observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null
     if (input.downloadId() != null && !downloadsOnline()) {
@@ -323,7 +324,7 @@ private fun ApplicationController.latestPosition(write: ProgressWrite): Progress
     if (mutable.value.playback !== write.input) return write
     val snapshot = savableProgress() ?: return write
     val position = if (write.completed && snapshot.durationMillis != null) snapshot.durationMillis else snapshot.positionMillis
-    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationMillis ?: write.durationMillis, atMillis = progressEventAtMillis())
+    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationOr(write.durationMillis), atMillis = progressEventAtMillis())
 }
 
 internal suspend fun ApplicationController.correctProgress(remote: RemoteConnection, profile: String, display: HistoryDisplay,

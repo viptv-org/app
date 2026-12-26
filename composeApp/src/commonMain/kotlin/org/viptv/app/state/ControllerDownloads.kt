@@ -15,9 +15,11 @@ import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.features.player.incompleteDescription
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.durationOr
 import org.viptv.app.player.missedLanding
 import org.viptv.app.player.runtimeMillis
 import org.viptv.app.player.signsOnlySubtitle
+import org.viptv.app.player.unlessPassed
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -274,7 +276,7 @@ private suspend fun ApplicationController.localResume(record: DownloadRecord, pr
     val stored = engine.record(record.id) ?: record
     val unsent = unsentProgress(profile, record.card)
     if (unsent != null && unsent.atMillis >= stored.positionAtMillis)
-        return resumeMillis(playbackProgressState(unsent.positionMillis, unsent.durationMillis ?: stored.durationMillis, ended = unsent.ended))
+        return resumeMillis(playbackProgressState(unsent.positionMillis, unsent.durationMillis ?: stored.durationMillis.unlessPassed(unsent.positionMillis), ended = unsent.ended))
     val saved = resumeMillis(playbackProgressState(stored.positionMillis, stored.durationMillis, watched = stored.watchedAtMillis != null))
     if (unsent != null) return saved
     val shown = mutable.value.shownPlace(record.card, stored.durationMillis ?: record.card.runtimeMillis) ?: return saved
@@ -426,7 +428,7 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val engine = downloadEngine ?: return null
     val record = engine.record(id) ?: return null
     val snapshot = savableProgress() ?: return null
-    val duration = snapshot.durationMillis ?: record.durationMillis
+    val duration = snapshot.durationOr(record.durationMillis)
     val position = if (completed && duration != null) duration else snapshot.positionMillis
     if (position <= 0) return null
     val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
@@ -442,7 +444,7 @@ internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, ca
     val engine = downloadEngine ?: return
     val profile = input.profileId ?: return
     val record = engine.recordOf(profile, card)
-    val duration = durationMillis ?: record?.durationMillis
+    val duration = durationMillis ?: record?.durationMillis.unlessPassed(positionMillis)
     val watched = playbackProgressState(positionMillis, duration, ended = completed) is PlaybackProgressState.Finished
     record?.let {
         val whole = it.state == DownloadState.Completed

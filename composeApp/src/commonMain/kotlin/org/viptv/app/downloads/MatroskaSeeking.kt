@@ -36,6 +36,13 @@ internal suspend fun matroskaSeeking(ranges: ByteRanges, length: Long, readLimit
 internal class ClusterSeeker(private val length: Long, val first: Long, private val primary: Long?, private val nanosPerTick: Long, val durationUs: Long?) {
     private val latest = durationUs?.let { ticks(it + PAST_THE_LENGTH_US) } ?: Long.MAX_VALUE
 
+    suspend fun reachingTheLastBlock(ranges: ByteRanges, readLimit: Long): ClusterSeeker {
+        val listed = durationUs ?: return this
+        val last = try { MatroskaClusters(ranges.limited(readLimit), length).lastTicks(first) } catch (_: ReadLimit) { null } ?: return this
+        val endUs = last * nanosPerTick / 1_000
+        return if (endUs > listed + SHORT_LENGTH_US) ClusterSeeker(length, first, primary, nanosPerTick, endUs) else this
+    }
+
     suspend fun after(ranges: ByteRanges, offset: Long): SeekPlace? =
         MatroskaClusters(ranges, length, latest).next(maxOf(offset, first), length)?.let { SeekPlace(it.ticks * nanosPerTick / 1_000, it.offset) }
 
@@ -68,6 +75,7 @@ private const val CLUSTER_START = 0x1F.toByte()
 private const val CLUSTER_OPENING_ELEMENTS = 4
 private const val CLUSTER_CONTENT_ELEMENTS = 4
 private const val PAST_THE_LENGTH_US = 600_000_000L
+private const val SHORT_LENGTH_US = 60_000_000L
 private val KEYFRAME_REACH_US = listOf(6_000_000L, 30_000_000L, 120_000_000L)
 private val PASSED_OVER = setOf(Matroska.CHAPTERS, Matroska.TAGS, Matroska.ATTACHMENTS, Matroska.VOID, Matroska.CRC)
 private val TOP_LEVEL = setOf(Matroska.SEEK_HEAD, Matroska.INFO, Matroska.TRACKS, Matroska.CLUSTER, Matroska.CUES,

@@ -42,6 +42,7 @@ import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.mediaProgress
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.NextSourcePreparer
@@ -349,6 +350,21 @@ class SavedPlaceTest {
         assertEquals("This download could not play. Trying the next best source…", state.fallbackNotice?.message)
         clock.until("the stream") { opened.snapshot().isNotEmpty() }
         assertEquals(listOf<Long?>(HALF), opened.snapshot())
+    }
+
+    @Test fun aDownloadKeepsItsPlaceFarPastALengthThatIsTooShort() = device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
+        val far = 2 * LENGTH
+        fun playsOn(input: PlaybackInput, vararg positions: Long) = positions.forEach { does { observePlayback(input.mediaProgress(it, LENGTH)) } }
+        playsOn(opens { playDownload(id) }, HALF, HALF + 500, far, far + 500)
+        leaves()
+        assertEquals(far + 500, place())
+        assertNull(engine.record(id)!!.watchedAtMillis)
+
+        val again = opens { playDownload(id) }
+        assertEquals(far + 500, again.positionMillis)
+        playsOn(again, far + 500, far + 1_000)
+        does { observePlayback(PlayerFact.Status("Ended")) }
+        clock.until("the finish") { engine.record(id)!!.watchedAtMillis != null }
     }
 
     private fun Device.reachesTheCut(endMillis: Long = CUT) = does { observePlayback(PlayerFact.CutShort(endMillis)) }

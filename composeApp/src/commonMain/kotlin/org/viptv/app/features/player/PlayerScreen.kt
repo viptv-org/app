@@ -386,7 +386,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Buffered -> buffered = fact.ranges
             is PlayerFact.Progress -> {
                 progressed = true
-                duration = fact.durationMillis ?: duration
+                duration = fact.durationOr(duration)
                 if (seekTarget == null || kotlin.math.abs(fact.positionMillis - seekTarget!!) <= 1500 || seekMark.elapsedNow().inWholeSeconds >= SeekAbandonSeconds) {
                     position = fact.positionMillis; seekTarget = null
                 }

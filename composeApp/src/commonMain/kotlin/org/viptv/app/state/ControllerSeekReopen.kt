@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.*
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.player.durationOr
 import org.viptv.engine.wire.SourceCandidate
 
 private const val reopenBeforeEndMillis = 1_000L
@@ -17,7 +18,8 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             delay(seekReopenSettleMillis)
             seekReopenSettle = null
             if (mutable.value.playingSource?.id != source.id || mutable.value.selectedProfile != profile) return@launch
-            val length = (lastProgress?.durationMillis ?: mutable.value.playback?.durationMillis)?.takeIf { it > 0 }
+            val listed = mutable.value.playback?.durationMillis
+            val length = lastProgress.let { if (it == null) listed else it.durationOr(listed) }?.takeIf { it > 0 }
             val position = length?.let { target.coerceIn(0, (it - reopenBeforeEndMillis).coerceAtLeast(0)) } ?: target
             saveProgress(false)
             openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = mutable.value.paused, retryFullCapacity = true)

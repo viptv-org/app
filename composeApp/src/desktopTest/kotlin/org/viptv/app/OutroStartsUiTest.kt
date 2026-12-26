@@ -111,6 +111,13 @@ class OutroStartsUiTest {
             Seen(setOf(Sign.SkipCredits), setOf(Sign.EndPanel), listOf(LENGTH), null)
         }
 
+    @Test fun anOutroFarPastALengthThatIsTooShortOpensUpNext() = case("header too short", toTheEnd, headerMillis = 600_000) { upNext }
+
+    @Test fun theLastEpisodesOutroFarPastALengthThatIsTooShortOnlyOffersTheSkip() =
+        case("last episode, header too short", toTheEnd, next = false, headerMillis = 600_000) {
+            Seen(setOf(Sign.SkipCredits), setOf(Sign.SkipCredits), emptyList(), null)
+        }
+
     @Test fun jumpingIntoAnOutroToTheEndOpensUpNext() = case("jump into it", toTheEnd, jump = true) { upNext }
 
     @Test fun jumpingIntoAnOutroBeforeASceneOffersTheSkip() = case("jump into it, 12 s before the end", Outro(LENGTH - 12_000), jump = true, waitForNext = false) {
@@ -173,9 +180,10 @@ class OutroStartsUiTest {
     }
 
     private fun case(name: String, outro: Outro, next: Boolean = true, nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0,
-        jump: Boolean = false, gateway: Boolean = false, waitForNext: Boolean = next, outroAnswersAfter: Long = 0, expected: (TestSurface) -> Seen) {
+        jump: Boolean = false, gateway: Boolean = false, waitForNext: Boolean = next, outroAnswersAfter: Long = 0,
+        headerMillis: Long? = null, expected: (TestSurface) -> Seen) {
         val seen = surfaces.associate { surface ->
-            surface.name to Watching(surface, outro, next, nextAnswersAfter, lengthKnownAt, gateway, outroAnswersAfter).use { it.seen(name, jump, waitForNext) }
+            surface.name to Watching(surface, outro, next, nextAnswersAfter, lengthKnownAt, gateway, outroAnswersAfter, headerMillis).use { it.seen(name, jump, waitForNext) }
         }
         assertEquals(surfaces.associate { it.name to expected(it) }, seen, name)
     }
@@ -184,10 +192,11 @@ class OutroStartsUiTest {
         surfaces.forEach { surface -> Watching(surface, outro, next).use(check) }
 
     private inner class Watching(val surface: TestSurface, private val outro: Outro, private val next: Boolean = true,
-        private val nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0, gateway: Boolean = false, private val outroAnswersAfter: Long = 0) : AutoCloseable {
+        private val nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0, gateway: Boolean = false, private val outroAnswersAfter: Long = 0,
+        headerMillis: Long? = null) : AutoCloseable {
         val clock = ControllerClock()
         val requests = RecordedList<String>()
-        val player = FilePlayer(lengthKnownAt)
+        val player = FilePlayer(lengthKnownAt, headerMillis)
         private val remote = RemoteConnection("https://watch.example", NoSession, clock.server { request -> answer(request) }, browserMode = false)
         val controller = ApplicationController(clock.scope, NoSession)
         val playback get() = controller.state.value.playback?.id
@@ -208,7 +217,7 @@ class OutroStartsUiTest {
                 if (position != null && position >= LENGTH) throw RemoteFailure(400, "Playback position is past the end of this source")
                 val first = source.id == "source-1"
                 RemotePlaybackLease(PlaybackInput(if (first) "episode-1" else "episode-2", "https://media.example/${source.id}.mp4",
-                    positionMillis = position ?: if (first) OUTRO - LEAD else 0, profileId = profile), renewSeconds = 60, remote = connection, gateway = gateway)
+                    positionMillis = position ?: if (first) OUTRO - LEAD else 0, durationMillis = headerMillis, profileId = profile), renewSeconds = 60, remote = connection, gateway = gateway)
             }
             controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "1", sourceTitle = episode(1), sources = sources,
                 preferences = PreferencesSnapshot(1, ProfilePreferences(source_selection = "best")))
@@ -325,7 +334,7 @@ class OutroStartsUiTest {
         }
     }
 
-    private class FilePlayer(private val lengthKnownAt: Long) {
+    private class FilePlayer(private val lengthKnownAt: Long, private val headerMillis: Long?) {
         val seeks = RecordedList<PlayerCommand.Seek>()
         var at by mutableLongStateOf(0L)
             private set
@@ -357,7 +366,7 @@ class OutroStartsUiTest {
                     if (input.id == "episode-1" && at >= OUTRO) outroMillis += now - last
                     if (!held && !ended) at = (at + now - last).coerceAtMost(LENGTH)
                     last = now
-                    report(PlayerFact.Progress(at, LENGTH.takeIf { at >= lengthKnownAt }))
+                    report(if (headerMillis != null) input.mediaProgress(at, headerMillis) else PlayerFact.Progress(at, LENGTH.takeIf { at >= lengthKnownAt }))
                     if (at == LENGTH && !ended) {
                         ended = true
                         report(PlayerFact.Status("Ended"))

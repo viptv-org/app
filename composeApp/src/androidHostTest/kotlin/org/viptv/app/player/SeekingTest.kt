@@ -44,8 +44,8 @@ abstract class SeekingTest {
             idleUntil { asked.isCompleted }
         }
         fun seeks(positionMillis: Long) { asks(PlayerCommand.Seek(positionMillis)); lands(positionMillis) }
-        fun idleUntil(condition: () -> Boolean) {
-            val deadline = System.currentTimeMillis() + 20_000
+        fun idleUntil(seconds: Int = 20, condition: () -> Boolean) {
+            val deadline = System.currentTimeMillis() + seconds * 1_000
             while (!condition()) {
                 check(System.currentTimeMillis() < deadline) { "state=${player.playbackState} at ${player.currentPosition}: ${player.playerError?.cause}" }
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(10)
