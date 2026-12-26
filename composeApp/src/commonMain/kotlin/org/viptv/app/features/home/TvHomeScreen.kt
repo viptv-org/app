@@ -94,7 +94,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     val rowAlphas = remember(visibleRows) { mutableMapOf<String, androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>() }
     val rowFade = motionSpec<Float>(tween(200))
     val mutations = LocalPendingMutation.current
-    val leaving = removal.removed?.let(::continueTarget)
+    val leaving = removal.leaving.card?.let(::continueTarget)
     val leavingNow = leaving?.let(mutations::isPending) == true
     val stayed = leaving?.let(mutations::failure)
     var leftAt by remember { mutableStateOf<TimeMark?>(null) }
@@ -105,7 +105,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         val index = visibleRows.indexOfFirst { it.id == CONTINUE_ROW }
         if (stayed == null || index < 0 || leftAt != lastNavigation.value) return@LaunchedEffect
         rows.landOnItem(index)
-        landOn = removal.removed?.let(::cardLookupKey)
+        landOn = removal.leaving.card?.let(::cardLookupKey)
     }
     LaunchedEffect(browsing, activeRow, rowAlphas) {
         if (rowAlphas.isEmpty()) return@LaunchedEffect
@@ -274,7 +274,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                                     onHeightChange = { if (it > measuredShelfHeight) measuredShelfHeight = it; if (index == 0) firstShelfHeight = it },
                                     play = play, state = shelfState,
                                     seeAllFor = seeAllFor, openSeeAll = openSeeAll, logoAlpha = { shelfLogos.value },
-                                    returned = removal.removed.takeIf { row.id == CONTINUE_ROW }, landOn = landOn.takeIf { row.id == CONTINUE_ROW },
+                                    leaving = removal.leaving.takeIf { row.id == CONTINUE_ROW }, landOn = landOn.takeIf { row.id == CONTINUE_ROW },
                                     modifier = Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true))
                             }
                         }

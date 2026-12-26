@@ -134,10 +134,9 @@ internal fun Modifier.revealedOnFailure(target: MutationTarget): Modifier = brin
  * A title stands in several rows at once, so only the card that was pressed names its [target].
  */
 @Composable
-internal fun rememberFailureReveal(target: MutationTarget?): BringIntoViewRequester {
+internal fun rememberFailureReveal(target: MutationTarget?, view: BringIntoViewRequester = remember { BringIntoViewRequester() }): BringIntoViewRequester {
     val mutations = LocalPendingMutation.current
     val failure = target?.let(mutations::failure)
-    val view = remember { BringIntoViewRequester() }
     var seen by remember(target) { mutableStateOf(failure) }
     LaunchedEffect(target, failure) {
         val arrived = failure != null && failure != seen

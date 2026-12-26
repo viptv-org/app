@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import org.viptv.app.components.InlineRetryTile
+import org.viptv.app.components.LeavingCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
@@ -50,7 +51,7 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     rowAlpha: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? = null,
     onHeightChange: ((Int) -> Unit)? = null, play: (Card) -> Unit = open, state: LazyListState = rememberPageListState(),
     seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {}, logoAlpha: () -> Float = { 1f },
-    returned: Card? = null, landOn: String? = null) {
+    leaving: LeavingCard? = null, landOn: String? = null) {
     if (row.state == RowState.EMPTY || row.state == RowState.FAILED) return
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val portrait = row.id != "continue"
@@ -65,7 +66,7 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     val resumeIndex = rowFocus.resumeIndex
     val resumeSeeAll = endCard != null && resumeIndex == cards.size
     FollowNewFirstCard(state, cards, rowFocus.inRow)
-    ShowReturnedCard(state, cards, returned)
+    if (leaving != null) ShowReturnedCard(state, cards, leaving)
     LaunchedEffect(landOn) {
         val index = keys.indexOf(landOn ?: return@LaunchedEffect)
         if (index < 0) return@LaunchedEffect

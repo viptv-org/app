@@ -5,8 +5,10 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.viptv.app.components.LeavingCard
 import org.viptv.app.components.ListRemoval
 import org.viptv.app.components.ListRemovalConfirmation
+import org.viptv.app.state.continueTarget
 import org.viptv.engine.wire.Card
 
 internal const val REMOVE_CONTINUE_LABEL = "Remove from Continue Watching"
@@ -20,14 +22,13 @@ internal class ContinueWatchingRemoval(private val remove: ((Card) -> Unit)?) {
     var confirming by mutableStateOf<Card?>(null)
         private set
 
-    var removed by mutableStateOf<Card?>(null)
-        private set
+    val leaving = LeavingCard(::continueTarget)
     val offer = remove?.let { ListRemoval(REMOVE_CONTINUE_LABEL, continueWatching = true) { card -> confirming = card } }
 
     fun confirm() {
         val card = confirming ?: return
         confirming = null
-        removed = card
+        leaving.card = card
         remove?.invoke(card)
     }
 

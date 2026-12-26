@@ -6,7 +6,6 @@ import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +30,7 @@ import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.InlineRetryTile
 import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.components.LeavingCard
 import org.viptv.app.components.ListEntrance
 import org.viptv.app.components.listItemEntrance
 import kotlinx.coroutines.flow.first
@@ -47,7 +47,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {},
     hover: (Card, Boolean) -> Unit = { _, _ -> }, entrance: ListEntrance,
     more: ((String) -> Unit)? = null, appending: Boolean = false, appendError: String? = null,
-    returned: Card? = null, reveal: BringIntoViewRequester? = null) {
+    leaving: LeavingCard? = null) {
     if (row.state == RowState.EMPTY || row.state == RowState.FAILED) return
     val list = rememberPageListState()
     val scope = rememberCoroutineScope()
@@ -63,8 +63,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     // onFocusChanged reports a card's focus only through a focus target in the row's chain: the focusGroup below.
     var rowFocused by remember { mutableStateOf(false) }
     FollowNewFirstCard(list, cards, rowFocused)
-    ShowReturnedCard(list, cards, returned)
-    val returnedKey = returned?.let(::cardLookupKey)
+    if (leaving != null) ShowReturnedCard(list, cards, leaving)
     val loadPage = rememberUpdatedState(more)
     LaunchedEffect(row.id, row.next_cursor, appending, appendError, cards.size) {
         val request = loadPage.value ?: return@LaunchedEffect
@@ -100,7 +99,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                     // Every platform scrolls a focused card into view: on web the browser focus can land outside the shelf viewport.
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
                     Box(Modifier.bringIntoViewRequester(bringIntoView)
-                        .then(if (reveal != null && cardLookupKey(card) == returnedKey) Modifier.bringIntoViewRequester(reveal) else Modifier)
+                        .then(leaving?.place(card) ?: Modifier)
                         .listItemEntrance(index, entrance.animate)) {
                         MediaCard(card, width, portrait = portrait,
                             onFocus = {

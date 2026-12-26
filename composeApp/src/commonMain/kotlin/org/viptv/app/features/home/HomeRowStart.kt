@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
+import org.viptv.app.components.LeavingCard
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.engine.wire.Card
 
@@ -26,8 +27,8 @@ internal fun FollowNewFirstCard(state: LazyListState, cards: List<Card>, keepPla
 }
 
 @Composable
-internal fun ShowReturnedCard(state: LazyListState, cards: List<Card>, returned: Card?) {
-    val key = returned?.let(::cardLookupKey)
+internal fun ShowReturnedCard(state: LazyListState, cards: List<Card>, leaving: LeavingCard) {
+    val key = leaving.card?.let(::cardLookupKey)
     val index = if (key == null) -1 else cards.indexOfFirst { cardLookupKey(it) == key }
     val previous = remember(state, key) { intArrayOf(index) }
     val before = previous[0]
