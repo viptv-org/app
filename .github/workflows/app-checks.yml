@@ -262,6 +262,8 @@ jobs:
     if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      artifact: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -298,10 +300,10 @@ jobs:
       - name: Upload the portable Linux mpv runtime
         uses: actions/upload-artifact@v7
         with:
-          name: linux-mpv-runtime
+          name: ${{ steps.key.outputs.key }}
           path: ${{ runner.temp }}/linux-mpv
           if-no-files-found: error
-          retention-days: 1
+          retention-days: ${{ github.ref == 'refs/heads/edge' && 14 || 1 }}
   android-host-test:
     name: Android host tests
     needs: decide
@@ -384,7 +386,7 @@ jobs:
       - name: Download the portable Linux mpv runtime
         uses: actions/download-artifact@v7
         with:
-          name: linux-mpv-runtime
+          name: ${{ needs.linux-mpv-runtime.outputs.artifact }}
           path: ${{ runner.temp }}/linux-mpv
       - name: Use the portable Linux mpv runtime
         run: echo "VIPTV_MPV_RUNTIME_DIR=$RUNNER_TEMP/linux-mpv/runtime" >> "$GITHUB_ENV"

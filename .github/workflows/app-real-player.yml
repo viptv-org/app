@@ -18,12 +18,13 @@ jobs:
   real-player:
     name: desktop real-player tests
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     permissions:
+      actions: read
       contents: read
       issues: write
     env:
-      APT_PACKAGES: libdbus-1-dev libmpv2 mpv patchelf
+      APT_PACKAGES: libdbus-1-dev
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,6 +116,22 @@ jobs:
             composeApp/build/nativeResources
             composeApp/build/torrentResources
           key: ${{ steps.selection.outputs.native_key }}
+      - name: Find the mpv runtime the app ships
+        id: mpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/shipped-mpv-runtime.py --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME" --out "$GITHUB_OUTPUT"
+      - name: Download the mpv runtime the app ships
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ steps.mpv.outputs.name }}
+          run-id: ${{ steps.mpv.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/linux-mpv
+      - name: Use the mpv runtime the app ships
+        run: |
+          python3 tools/verify_linux_mpv_runtime.py --runtime "$RUNNER_TEMP/linux-mpv/runtime"
+          echo "VIPTV_MPV_RUNTIME_DIR=$RUNNER_TEMP/linux-mpv/runtime" >> "$GITHUB_ENV"
       - name: Test real-player classes
         env:
           VIPTV_NATIVE_PREBUILT: '1'
