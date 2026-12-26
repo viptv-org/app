@@ -90,6 +90,7 @@ class PartialFileTest : SeekingTest() {
         opens(film(Index.None, filled = true, sized = true, zeroedSeconds = 5..119), startMillis = 0, fails = true) {
             playsUntil { PlayerFact.Failed in facts.snapshot() }
             assertTrue(cuts().isEmpty(), "${cuts()}")
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis in 3_000..5_500, "${facts.snapshot().takeLast(5)}")
         }
     }
 

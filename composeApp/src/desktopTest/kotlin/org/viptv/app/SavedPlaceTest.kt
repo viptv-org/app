@@ -340,6 +340,27 @@ class SavedPlaceTest {
         assertEquals(listOf<Long?>(HALF), opened.snapshot())
     }
 
+    @Test fun aFileThatCanNoLongerBeReadStreamsFromTheViewersPlace() {
+        fun Device.skips(positionMillis: Long) = remote().send(PlayerCommand.Seek(positionMillis), null)
+        val places = mapOf<String, Pair<Long, Device.() -> Unit>>(
+            "before the first picture" to (HALF to {}),
+            "playing on" to (HALF + 5_000 to { plays(HALF, HALF + 500, HALF + 5_000) }),
+            "a skip ahead" to (1_000_000L to { plays(HALF, HALF + 500); skips(1_000_000) }),
+            "a short skip ahead" to (HALF + 10_500 to { plays(HALF, HALF + 500); skips(HALF + 10_500) }),
+            "a skip back" to (60_000L to { plays(HALF, HALF + 500); skips(60_000) }),
+            "playing on after a skip back" to (61_000L to { plays(HALF, HALF + 500); skips(60_000); plays(60_000, 60_500, 61_000) }),
+            "back at the beginning" to (0L to { plays(HALF, HALF + 500); skips(0); plays(0) }),
+        )
+        for ((name, expected) in places) device(records = arrayOf(record(positionMillis = HALF))) {
+            val (place, moves) = expected
+            opens { playDownload(id) }
+            moves()
+            does { observePlayback(PlayerFact.Failed) }
+            clock.until("the stream after $name") { opened.snapshot().isNotEmpty() }
+            assertEquals(listOf<Long?>(place), opened.snapshot(), name)
+        }
+    }
+
     private fun Device.reachesTheCut(endMillis: Long = CUT) = does { observePlayback(PlayerFact.CutShort(endMillis)) }
 
     private fun cutDownload(kind: DownloadNetwork, test: Device.(PlaybackInput) -> Unit) = device(kind = kind, records = arrayOf(record(positionMillis = HALF), record(second))) {
