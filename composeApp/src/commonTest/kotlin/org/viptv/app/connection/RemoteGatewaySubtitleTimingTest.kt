@@ -101,6 +101,13 @@ class RemoteGatewaySubtitleTimingTest {
         assertNull(gatewaySubtitleRecord(response).correction)
     }
 
+    @Test fun unavailableRetainedAudioKeepsItsProtocolReasonSeparateFromWorkerFailure() {
+        val response = Json.parseToJsonElement(record("unavailable")).jsonObject
+        val retained = JsonObject(response + ("reason" to JsonPrimitive("retained_audio_or_worker_unavailable")))
+        assertEquals(SubtitleSyncAvailability.RetainedAudioUnavailable, gatewaySubtitleRecord(retained).state)
+        assertEquals(SubtitleSyncAvailability.Unavailable, gatewaySubtitleRecord(response).state)
+    }
+
     private fun record(state: String, scale: Double = 1.0): String =
         """{"version":1,"algorithm_version":"activity-offset-affine-v1","playback_generation":"record",
             "revision":2,"media_identity":"media","audio_identity":"audio","subtitle_hash":"$hash","manual":false,

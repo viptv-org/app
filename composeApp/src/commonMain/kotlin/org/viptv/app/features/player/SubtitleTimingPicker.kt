@@ -12,7 +12,8 @@ internal fun subtitleTimingStatus(ui: SubtitleSyncUiState): String = when {
     ui.failed -> TIMING_FAILURE
     ui.applying -> "Applying timing…"
     ui.manual -> "Manual ${offsetLabel(ui.appliedUs)}"
-    ui.availability == SubtitleSyncAvailability.Failed -> "Automatic timing unavailable"
+    ui.availability == SubtitleSyncAvailability.Failed ||
+        ui.availability == SubtitleSyncAvailability.RetainedAudioUnavailable -> "Automatic timing unavailable"
     ui.automatic && ui.availability == SubtitleSyncAvailability.Ambiguous -> "Couldn’t find a reliable match"
     ui.automatic && ui.availability == SubtitleSyncAvailability.Unavailable -> "Automatic timing unavailable"
     ui.automatic && ui.availability == SubtitleSyncAvailability.Observing -> "Checking sync…"
@@ -24,7 +25,8 @@ internal fun subtitleTimingStatus(ui: SubtitleSyncUiState): String = when {
 internal fun automaticTimingReason(ui: SubtitleSyncUiState): String? = when {
     ui.availability == SubtitleSyncAvailability.Failed -> "Couldn’t check timing. Try again."
     !ui.trackCanBeAnalysed && (!ui.providerSelected || ui.localAudioAvailable) -> "Auto-sync isn’t available for these subtitles."
-    !ui.localAudioAvailable -> "Can’t check timing with this audio. Adjust it manually."
+    !ui.localAudioAvailable || ui.availability == SubtitleSyncAvailability.RetainedAudioUnavailable ->
+        "Can’t check timing with this audio. Adjust it manually."
     else -> null
 }
 

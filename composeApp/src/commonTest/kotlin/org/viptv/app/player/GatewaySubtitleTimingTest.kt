@@ -6,6 +6,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.viptv.app.features.player.automaticTimingReason
+import org.viptv.app.features.player.subtitleTimingStatus
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -191,6 +193,23 @@ class GatewaySubtitleTimingTest {
         assertEquals(SubtitleSyncAvailability.Failed, session.availability)
         assertEquals(3_000_000L, session.subtitleTimeUs(3_000_000L, true))
         assertEquals(listOf("current"), transport.stopped)
+    }
+
+
+    @Test fun retainedAudioUnavailabilityHasItsOwnHelpAndPreservesManualAdjustment() = runTest {
+        val session = session()
+        val transport = Transport({ record(state = SubtitleSyncAvailability.RetainedAudioUnavailable) }, { error("terminal response") })
+        val timing = GatewaySubtitleTiming(backgroundScope, session, transport)
+        timing.select(provider)
+        session.resumeAutomatic()
+        runCurrent()
+        assertEquals("Automatic timing unavailable", subtitleTimingStatus(session.ui.value))
+        assertEquals("Can’t check timing with this audio. Adjust it manually.", automaticTimingReason(session.ui.value))
+        assertEquals(listOf("current"), transport.stopped)
+        session.adjustManual(100_000)
+        val request = session.renderTiming(2_000_000)
+        session.rendered(request, 2_000_000)
+        assertEquals(100_000L, session.ui.value.appliedUs)
     }
 
 }

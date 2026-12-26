@@ -97,15 +97,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         latestObserve(PlayerFact.Tracks(options))
     }
     fun retime() {
-        val provider = activeProvider()?.element
-        val titleUs = (video.currentTime * 1_000_000).toLong() + input.timelineOffsetMillis * 1000
-        val current = input.subtitleSync.renderTiming(titleUs, provider?.let(::browserProviderCueGap) == true)
-        if (retimeBrowserSubtitles(video, provider, input.timelineOffsetMillis / 1000.0, current.timing.effectiveUs(titleUs) / 1_000_000.0)) {
-            input.subtitleSync.rendered(current, titleUs)
-        } else if (provider != null && current.timing.correction != null) {
-            input.subtitleSync.refused(current)
-            input.subtitleSync.analysisFailed(input.subtitleSync.epoch)
-        }
+        renderBrowserSubtitleTiming(input.subtitleSync, video, activeProvider()?.element, input.timelineOffsetMillis)
         liftCues(video, browserCueLine(look, cover.covered))
     }
     LaunchedEffect(video, candidates, audioTracks, embeddedTracks, retainedAudio, audioSwitching) { publishTracks() }
@@ -244,10 +236,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             val id = candidate?.let { input.providerTrackId(it.id) }
             val chosen = id?.let { tracks[it] ?: loadBrowserSubtitle(input, video, it).also { provider -> tracks[it] = provider } }
             if (subtitleTouched && requestedSubtitle != null) requireNotNull(chosen)
-            if (subtitleTouched && requestedEmbedded != null) hlsController?.subtitleDisplay = true
-            else hlsController?.subtitleDisplay = false
-            check(selectBrowserEmbedded(video, requestedEmbedded ?: -1))
-            tracks.values.forEach { provider -> provider.element.track.mode = if (provider == chosen) TextTrackMode.SHOWING else TextTrackMode.DISABLED }
+            check(selectBrowserSubtitle(video, chosen?.element, requestedEmbedded ?: -1, hlsController))
             selected = candidate?.id
             if (tracks.size > 4) {
                 val stale = tracks.keys.first { it != id }

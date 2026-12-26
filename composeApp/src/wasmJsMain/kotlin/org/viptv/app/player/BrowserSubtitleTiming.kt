@@ -18,16 +18,34 @@ internal fun readBrowserEmbeddedTracks(video: HTMLVideoElement): List<PlaybackTr
 })).filter(track => !track.provider && (track.kind === 'subtitles' || track.kind === 'captions')))""")
 private external fun embeddedTracksJson(video: HTMLVideoElement): String
 
-@JsFun("""(video, id) => {
-    const chosen = id < 0 ? null : video.textTracks[id];
-    if (id >= 0 && (!chosen || chosen.viptvProvider || !['captions', 'subtitles'].includes(chosen.kind))) return false;
-    for (const track of video.textTracks) {
-        if (track.kind !== 'captions' && track.kind !== 'subtitles') continue;
-        track.mode = track === chosen ? 'showing' : 'disabled';
+@JsFun("""(video, provider, embeddedId, hls) => {
+    const captions = track => ['subtitles', 'captions'].includes(track.kind);
+    const tracks = Array.from(video.textTracks).filter(captions);
+    const chosen = provider ? provider.track : embeddedId >= 0 ? video.textTracks[embeddedId] : null;
+    if ((provider || embeddedId >= 0) && (!tracks.includes(chosen) || !!chosen.viptvProvider !== !!provider)) return false;
+    const previous = tracks.map(track => [track, track.mode]);
+    const display = hls?.subtitleDisplay;
+    const wantsEmbedded = embeddedId >= 0;
+    const mode = track => track === chosen ? 'showing' : 'disabled';
+    try {
+        if (hls) hls.subtitleDisplay = wantsEmbedded;
+        if (chosen) chosen.mode = 'showing';
+        if (chosen && chosen.mode !== 'showing') throw Error('Caption selection refused');
+        for (const track of tracks) if (track !== chosen) track.mode = 'disabled';
+        if ((hls && hls.subtitleDisplay !== wantsEmbedded) ||
+            !Array.from(video.textTracks).filter(captions).every(track => track.mode === mode(track))) {
+            throw Error('Caption selection refused');
+        }
+        return true;
+    } catch (_) {
+        try { if (hls) hls.subtitleDisplay = display; } catch (_) {}
+        for (const [track, original] of previous) {
+            try { track.mode = original; } catch (_) {}
+        }
+        return false;
     }
-    return !chosen || chosen.mode === 'showing';
 }""")
-internal external fun selectBrowserEmbedded(video: HTMLVideoElement, id: Int): Boolean
+internal external fun selectBrowserSubtitle(video: HTMLVideoElement, provider: HTMLTrackElement?, embeddedId: Int, hls: Hls?): Boolean
 
 @JsFun("(element) => { element.track.viptvProvider = true; }")
 internal external fun markBrowserProviderTrack(element: HTMLTrackElement)
@@ -66,16 +84,36 @@ private external fun browserCaptionProofJson(element: HTMLTrackElement): String
 @JsFun("""element => element.track.mode === 'showing' && element.track.activeCues?.length === 0""")
 internal external fun browserProviderCueGap(element: HTMLTrackElement): Boolean
 
+internal const val BROWSER_TIMING_WAITING = 0
+internal const val BROWSER_TIMING_APPLIED = 1
+internal const val BROWSER_TIMING_REFUSED = 2
+
+internal fun renderBrowserSubtitleTiming(
+    session: SubtitleSyncSession, video: HTMLVideoElement, provider: HTMLTrackElement?, timelineOffsetMillis: Long,
+) {
+    val titleUs = (video.currentTime * 1_000_000).toLong() + timelineOffsetMillis * 1000
+    val request = session.renderTiming(titleUs, provider?.let(::browserProviderCueGap) == true)
+    when (retimeBrowserSubtitles(video, provider, timelineOffsetMillis / 1000.0, request.timing.effectiveUs(titleUs) / 1_000_000.0)) {
+        BROWSER_TIMING_APPLIED -> session.rendered(request, titleUs)
+        BROWSER_TIMING_REFUSED -> {
+            val automatic = request.timing.correction != null && request.timing.manualUs == null && session.ui.value.applying
+            session.refused(request)
+            if (automatic) session.analysisFailed(session.epoch)
+        }
+    }
+}
+
 @JsFun("""(video, provider, origin, delay) => {
     const tracks = Array.from(video.textTracks);
     const eligible = track => track.mode === 'showing' && ['subtitles', 'captions'].includes(track.kind);
     const track = provider ? provider.track : tracks.find(t => !t.viptvProvider && eligible(t));
-    if (!track || !tracks.includes(track) || !eligible(track) || !track.cues) return false;
+    if (!track || !tracks.includes(track) || !eligible(track) || !track.cues) return 0;
     const cues = track.cues;
-    if (!cues.length || cues.length > 20000) return false;
+    if (!cues.length) return 0;
+    if (cues.length > 20000) return 2;
     const state = track.viptvTiming ??= { canon: new WeakMap() };
     const delta = delay - (provider ? origin : 0);
-    if (provider && state.delta === delta && state.count === cues.length) return true;
+    if (provider && state.delta === delta && state.count === cues.length) return 1;
     const changed = [];
     try {
         for (const cue of Array.from(cues)) {
@@ -96,16 +134,14 @@ internal external fun browserProviderCueGap(element: HTMLTrackElement): Boolean
         }
         state.delta = delta;
         state.count = cues.length;
-        return true;
+        return 1;
     } catch (_) {
         for (const [cue, start, end] of changed) {
-            try {
-                if (start > cue.endTime) cue.endTime = end;
-                cue.startTime = start;
-                cue.endTime = end;
-            } catch (_) {}
+            try { if (start > cue.endTime) cue.endTime = end; } catch (_) {}
+            try { if (cue.startTime !== start) cue.startTime = start; } catch (_) {}
+            try { if (cue.endTime !== end) cue.endTime = end; } catch (_) {}
         }
-        return false;
+        return 2;
     }
 }""")
-internal external fun retimeBrowserSubtitles(video: HTMLVideoElement, provider: HTMLTrackElement?, origin: Double, delay: Double): Boolean
+internal external fun retimeBrowserSubtitles(video: HTMLVideoElement, provider: HTMLTrackElement?, origin: Double, delay: Double): Int

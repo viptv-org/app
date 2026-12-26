@@ -21,7 +21,7 @@ internal data class SubtitleCorrection(val anchorUs: Long, val offsetUs: Long, v
         (anchorUs + (titleTimeUs.toDouble() - anchorUs - offsetUs - manualDelayUs) / scale).roundToLong()
 }
 
-internal enum class SubtitleSyncAvailability { Unavailable, Observing, Accepted, Ambiguous, Failed }
+internal enum class SubtitleSyncAvailability { Unavailable, Observing, Accepted, Ambiguous, RetainedAudioUnavailable, Failed }
 
 internal enum class SubtitleSyncRoute(val qualified: Boolean, val driftQualified: Boolean = false) {
     AndroidPhonePcm(false), AndroidTelevisionPcm(false), BrowserGatewayHls(false),
@@ -198,11 +198,11 @@ internal class SubtitleSyncSession {
         restart()
     }
 
-    fun analysisFailed(operation: Long) {
+    fun analysisFailed(operation: Long, retainedAudioUnavailable: Boolean = false) {
         if (operation != epoch || manual) return
         candidate = null
         if (wanted.correction != applied.correction) request(wanted.copy(correction = applied.correction))
-        availability = SubtitleSyncAvailability.Failed
+        availability = if (retainedAudioUnavailable) SubtitleSyncAvailability.RetainedAudioUnavailable else SubtitleSyncAvailability.Failed
         publish()
     }
 
@@ -305,7 +305,8 @@ internal class SubtitleSyncSession {
         mutableUi.value = SubtitleSyncUiState(provider, localAudioAvailable, automatic, applied.manualUs != null,
             applied.manualUs ?: 0, availability, applied.correction != null, applied.effectiveUs(lastTitleUs),
             wanted != applied, failed != null, undo != null, automatic && route?.qualified != true, trackEligible, route?.qualified == true, scopeRevision, identity != null)
-        mutableTarget.value = if (automatic && !manual && canAnalyse && availability != SubtitleSyncAvailability.Failed)
+        mutableTarget.value = if (automatic && !manual && canAnalyse &&
+            availability != SubtitleSyncAvailability.Failed && availability != SubtitleSyncAvailability.RetainedAudioUnavailable)
             SubtitleAnalysisTarget(epoch, cues) else null
     }
 }

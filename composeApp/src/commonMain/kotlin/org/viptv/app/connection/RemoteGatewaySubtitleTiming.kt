@@ -39,7 +39,8 @@ internal fun gatewaySubtitleRecord(value: JsonObject): GatewaySubtitleRecord {
         "observing" -> SubtitleSyncAvailability.Observing
         "accepted" -> SubtitleSyncAvailability.Accepted
         "ambiguous" -> SubtitleSyncAvailability.Ambiguous
-        "unavailable" -> SubtitleSyncAvailability.Unavailable
+        "unavailable" -> if ((value["reason"] as? JsonPrimitive)?.contentOrNull == "retained_audio_or_worker_unavailable")
+            SubtitleSyncAvailability.RetainedAudioUnavailable else SubtitleSyncAvailability.Unavailable
         else -> error("Unsupported subtitle timing state")
     }
     val timing = if (state == SubtitleSyncAvailability.Accepted) {

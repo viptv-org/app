@@ -133,8 +133,8 @@ internal class GatewaySubtitleTiming(
             check(record.sameBinding(initial) && !record.manual && record.revision >= revision)
             check(record.revision != revision || record == previous)
             if (record.revision > revision) when {
-                record.state == SubtitleSyncAvailability.Unavailable -> {
-                    session.analysisFailed(target.epoch)
+                record.state == SubtitleSyncAvailability.Unavailable || record.state == SubtitleSyncAvailability.RetainedAudioUnavailable -> {
+                    session.analysisFailed(target.epoch, retainedAudioUnavailable = record.state == SubtitleSyncAvailability.RetainedAudioUnavailable)
                     return
                 }
                 record.state == SubtitleSyncAvailability.Accepted && record.correction?.scale != 1.0 -> {
