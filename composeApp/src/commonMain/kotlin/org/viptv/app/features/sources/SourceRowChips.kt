@@ -44,10 +44,11 @@ internal fun SourceCacheChip(cache: CacheChip, ink: TvRowInk, fontSize: TextUnit
 }
 
 @Composable
-internal fun SourceTagLine(source: SourceCandidate, color: Color, fontSize: TextUnit, chipHeight: Dp, padH: Dp, gap: Dp, outline: Dp, radius: Dp) {
+internal fun SourceTagLine(source: SourceCandidate, color: Color, fontSize: TextUnit, chipHeight: Dp, padH: Dp, gap: Dp, outline: Dp, radius: Dp,
+    modifier: Modifier = Modifier) {
     val tags = source.sourceTags()
     val size = source.rowSizeLabel()
-    FlowRow(Modifier.heightIn(min = chipHeight), horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap),
+    FlowRow(modifier.heightIn(min = chipHeight), horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap),
         itemVerticalAlignment = Alignment.CenterVertically, maxLines = 1) {
         tags.forEach { tag ->
             Box(Modifier.heightIn(min = chipHeight).border(outline, color.copy(alpha = .5f), RoundedCornerShape(radius)).padding(horizontal = padH),
@@ -59,4 +60,4 @@ internal fun SourceTagLine(source: SourceCandidate, color: Color, fontSize: Text
     }
 }
 
-private const val ChipLine = 1.25f
+internal const val ChipLine = 1.25f
