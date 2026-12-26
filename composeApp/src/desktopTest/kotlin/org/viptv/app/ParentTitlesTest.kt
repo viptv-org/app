@@ -265,4 +265,180 @@ class ParentTitlesTest {
             assertNull(controller.state.value.parentTitles!!.blockedNextOffset)
         } finally { controller.connection?.close() }
     }
+
+    private fun blockedOf(item: ParentTitleItem): Boolean? =
+        Json { encodeDefaults = true }.encodeToJsonElement(ParentTitleItem.serializer(), item).jsonObject["blocked"]?.jsonPrimitive?.booleanOrNull
+
+    @Test fun searchRowsFollowBlocksAndUnblockNoticeFollowsReply() = runBlocking<Unit> {
+        val show = Card(MediaIdentity("tt0409591", "series", emptyList()), provider_id = "addon:7", title = "Show", badges = emptyList())
+        val season = Card(MediaIdentity("kitsu:11", "series", emptyList()), provider_id = "addon:7", title = "Season", badges = emptyList())
+        var blocked = listOf<BlockedTitle>()
+        fun searchReply(): String {
+            val showBlocked = blocked.any { it.id == show.identity.id }
+            val seasonBlocked = blocked.any { it.id == season.identity.id }
+            return buildJsonObject {
+                put("rows", buildJsonArray { add(buildJsonObject {
+                    put("id", "addon-7"); put("title", "My addon"); put("provider_id", "stremio"); put("addon_id", 7)
+                    put("items", buildJsonArray {
+                        for ((card, covered) in listOf(season to (showBlocked || seasonBlocked), show to showBlocked))
+                            add(buildJsonObject {
+                                put("card", Json.encodeToJsonElement(card)); put("approval_supported", true); put("blocked", covered)
+                            })
+                    })
+                }) })
+                put("complete", true)
+            }.toString()
+        }
+        val controller = controller(this) { request ->
+            val headers = headersOf(HttpHeaders.ContentType, "application/json")
+            when {
+                request.url.encodedPath == "/api/parent/search" -> respond(searchReply(), headers = headers)
+                request.method == HttpMethod.Post -> {
+                    val value = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    val id = value["id"]!!.jsonPrimitive.content
+                    val kind = value["type"]!!.jsonPrimitive.content
+                    val wanted = value["blocked"]!!.jsonPrimitive.boolean
+                    blocked = if (wanted) blocked.filterNot { it.id == id } + BlockedTitle(id, kind, value["name"]?.jsonPrimitive?.contentOrNull)
+                    else blocked.filterNot { it.id == id }
+                    val still = when {
+                        wanted -> true
+                        id == show.identity.id -> false
+                        id == season.identity.id -> blocked.any { it.id == show.identity.id }
+                        else -> false
+                    }
+                    respond("{\"blocked\":$still}", headers = headers)
+                }
+                request.url.encodedPath.endsWith("/blocked") -> respond(
+                    buildJsonObject { put("items", Json.encodeToJsonElement(blocked)) }.toString(), headers = headers)
+                else -> respond("{\"items\":[]}", headers = headers)
+            }
+        }
+        fun seasonRow() = controller.state.value.parentTitles!!.rows.single().items.single { it.card.identity.id == season.identity.id }
+        try {
+            controller.openParentTitles("2"); controller.job!!.join()
+            controller.searchParentTitles("Season"); controller.job!!.join()
+            assertEquals(false, blockedOf(seasonRow()))
+            controller.blockParentTitle(show); controller.job!!.join()
+            awaitState(what = "the season row follows its show's block") { blockedOf(seasonRow()) == true }
+            assertContains(controller.state.value.parentTitles!!.notice.orEmpty(), "Show is blocked for Child")
+            controller.blockParentTitle(season); controller.job!!.join()
+            assertEquals(listOf(show.identity.id, season.identity.id).sorted(), controller.state.value.parentTitles!!.blocked.map { it.id }.sorted())
+            controller.unblockParentTitle(controller.state.value.parentTitles!!.blocked.single { it.id == season.identity.id }); controller.job!!.join()
+            assertContains(controller.state.value.parentTitles!!.notice.orEmpty(), "still hidden by another block")
+            assertEquals(true, blockedOf(seasonRow()))
+            controller.unblockParentTitle(controller.state.value.parentTitles!!.blocked.single { it.id == show.identity.id }); controller.job!!.join()
+            assertContains(controller.state.value.parentTitles!!.notice.orEmpty(), "no longer blocked for Child")
+            awaitState(what = "the season row follows its show's unblock") { blockedOf(seasonRow()) == false }
+            assertNull(controller.state.value.error)
+        } finally { controller.connection?.close() }
+    }
+
+    @Test fun blockShowsRowAndNoticeBeforeTheBackgroundSearchAnswers() = runBlocking<Unit> {
+        val title = card("movie:1").copy(title = "A title")
+        val entered = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val headers = headersOf(HttpHeaders.ContentType, "application/json")
+        val controller = controller(this) { request ->
+            when {
+                request.method == HttpMethod.Post -> respond("{}", headers = headers)
+                request.url.encodedPath.endsWith("/blocked") -> respond(
+                    buildJsonObject { put("items", Json.encodeToJsonElement(listOf(BlockedTitle("movie:1", "movie", "A title")))) }.toString(), headers = headers)
+                request.url.encodedPath == "/api/parent/search" -> {
+                    entered.complete(Unit)
+                    withContext(NonCancellable) { gate.await() }
+                    respond(Json.encodeToString(ParentTitleSearch(listOf(ParentTitleRow("addon-7", "My addon", "stremio", 7,
+                        items = listOf(ParentTitleItem(title, true, blocked = true)))))), headers = headers)
+                }
+                else -> respond("{\"items\":[]}", headers = headers)
+            }
+        }
+        controller.mutable.value = controller.mutable.value.copy(parentTitles = ParentTitlesState("2", "Child", query = "Title",
+            searched = true, loaded = true, blockedLoaded = true,
+            rows = listOf(ParentTitleRow("addon-7", "My addon", "stremio", 7, items = listOf(ParentTitleItem(title, true, blocked = false))))))
+        try {
+            controller.blockParentTitle(title); controller.job!!.join()
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
+            val shown = controller.state.value.parentTitles!!
+            assertEquals("A title is blocked for Child.", shown.notice)
+            assertEquals(listOf("movie:1"), shown.blocked.map { it.id })
+            assertEquals(true, blockedOf(shown.rows.single().items.single()))
+            assertNull(controller.state.value.error)
+            assertFalse(gate.isCompleted)
+            gate.complete(Unit)
+            withTimeout(WAIT_TIMEOUT) { controller.parentSearchJob?.join() }
+            assertEquals(true, blockedOf(controller.state.value.parentTitles!!.rows.single().items.single()))
+            assertNull(controller.state.value.error)
+        } finally { gate.complete(Unit); controller.connection?.close() }
+    }
+
+    @Test fun blockSurvivesABackgroundSearchFailureWithoutAnError() = runBlocking<Unit> {
+        val title = card("movie:1").copy(title = "A title")
+        val entered = CompletableDeferred<Unit>()
+        val headers = headersOf(HttpHeaders.ContentType, "application/json")
+        val controller = controller(this) { request ->
+            when {
+                request.method == HttpMethod.Post -> respond("{}", headers = headers)
+                request.url.encodedPath.endsWith("/blocked") -> respond(
+                    buildJsonObject { put("items", Json.encodeToJsonElement(listOf(BlockedTitle("movie:1", "movie", "A title")))) }.toString(), headers = headers)
+                request.url.encodedPath == "/api/parent/search" -> {
+                    entered.complete(Unit)
+                    respond("{}", HttpStatusCode.InternalServerError, headers)
+                }
+                else -> respond("{\"items\":[]}", headers = headers)
+            }
+        }
+        controller.mutable.value = controller.mutable.value.copy(parentTitles = ParentTitlesState("2", "Child", query = "Title",
+            searched = true, loaded = true, blockedLoaded = true,
+            rows = listOf(ParentTitleRow("addon-7", "My addon", "stremio", 7, items = listOf(ParentTitleItem(title, true, blocked = false))))))
+        try {
+            controller.blockParentTitle(title); controller.job!!.join()
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
+            withTimeout(WAIT_TIMEOUT) { controller.parentSearchJob?.join() }
+            val shown = controller.state.value.parentTitles!!
+            assertEquals("A title is blocked for Child.", shown.notice)
+            assertEquals(listOf("movie:1"), shown.blocked.map { it.id })
+            assertEquals(true, blockedOf(shown.rows.single().items.single()))
+            assertNull(controller.state.value.error)
+        } finally { controller.connection?.close() }
+    }
+
+    @Test fun aNewSearchDropsAnEarlierBackgroundSearchAnswer() = runBlocking<Unit> {
+        val old = card("movie:old").copy(title = "Old title")
+        val other = card("movie:other").copy(title = "Other title")
+        val entered = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val headers = headersOf(HttpHeaders.ContentType, "application/json")
+        fun searchJson(card: Card, blocked: Boolean) = Json.encodeToString(ParentTitleSearch(listOf(
+            ParentTitleRow("addon-7", "My addon", "stremio", 7, items = listOf(ParentTitleItem(card, true, blocked = blocked))))))
+        val controller = controller(this) { request ->
+            when {
+                request.method == HttpMethod.Post -> respond("{}", headers = headers)
+                request.url.encodedPath.endsWith("/blocked") -> respond(
+                    buildJsonObject { put("items", Json.encodeToJsonElement(listOf(BlockedTitle("movie:old", "movie", "Old title")))) }.toString(), headers = headers)
+                request.url.encodedPath == "/api/parent/search" && request.url.parameters["query"] == "Old" -> {
+                    entered.complete(Unit)
+                    withContext(NonCancellable) { gate.await() }
+                    respond(searchJson(old, true), headers = headers)
+                }
+                request.url.encodedPath == "/api/parent/search" -> respond(searchJson(other, false), headers = headers)
+                else -> respond("{\"items\":[]}", headers = headers)
+            }
+        }
+        controller.mutable.value = controller.mutable.value.copy(parentTitles = ParentTitlesState("2", "Child", query = "Old",
+            searched = true, loaded = true, blockedLoaded = true,
+            rows = listOf(ParentTitleRow("addon-7", "My addon", "stremio", 7, items = listOf(ParentTitleItem(old, true, blocked = false))))))
+        try {
+            controller.blockParentTitle(old); controller.job!!.join()
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
+            val held = controller.parentSearchJob
+            controller.searchParentTitles("Other"); controller.job!!.join()
+            assertEquals("Other", controller.state.value.parentTitles!!.query)
+            assertEquals("movie:other", controller.state.value.parentTitles!!.rows.single().items.single().card.identity.id)
+            gate.complete(Unit)
+            withTimeout(WAIT_TIMEOUT) { held?.join() }
+            assertEquals("Other", controller.state.value.parentTitles!!.query)
+            assertEquals("movie:other", controller.state.value.parentTitles!!.rows.single().items.single().card.identity.id)
+            assertNull(controller.state.value.error)
+        } finally { gate.complete(Unit); controller.connection?.close() }
+    }
 }

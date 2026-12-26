@@ -1,6 +1,7 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.*
 
@@ -21,6 +22,7 @@ fun ApplicationController.openParentTitles(profile: String) {
 }
 
 fun ApplicationController.closeParentTitles() {
+    parentSearchJob?.cancel(); parentSearchJob = null
     job?.cancel(); generation++
     updateState { next -> next.copy(parentTitles = null, busy = false, error = null) }
 }
@@ -30,6 +32,7 @@ fun ApplicationController.searchParentTitles(query: String) {
     run {
         val term = query.trim().take(200)
         if (term.isEmpty()) throw LocalFailure("Enter a title to search.")
+        parentSearchJob?.cancel(); parentSearchJob = null
         updateState { next -> next.copy(parentTitles = next.parentTitles?.copy(query = term, rows = emptyList(), searched = false, notice = null)) }
         parentTitlesRequest { remote, state -> state.copy(rows = remote.parentTitleSearch(state.profile, term).rows, searched = true) }
     }
@@ -62,7 +65,7 @@ fun ApplicationController.refreshBlockedTitles(more: Boolean = false) {
 fun ApplicationController.blockParentTitle(selected: org.viptv.engine.wire.Card) {
     if (mutable.value.busy) return
     run {
-        parentTitlesRequest { remote, state ->
+        parentTitlesRequest(refreshSearch = true) { remote, state ->
             val kind = selected.identity.kind
             if (kind != "movie" && kind != "series") throw LocalFailure("Only movies and series can be blocked.")
             if (mutable.value.selectedProfile == state.profile) invalidatePolicyContent()
@@ -70,6 +73,7 @@ fun ApplicationController.blockParentTitle(selected: org.viptv.engine.wire.Card)
             val page = remote.blockedTitles(state.profile)
             state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
                 notice = "${selected.title} is blocked for ${state.profileName}.")
+                .withRowBlocked(kind, selected.identity.id, true)
         }
     }
 }
@@ -77,14 +81,17 @@ fun ApplicationController.blockParentTitle(selected: org.viptv.engine.wire.Card)
 fun ApplicationController.unblockParentTitle(selected: BlockedTitle) {
     if (mutable.value.busy) return
     run {
-        parentTitlesRequest { remote, state ->
+        parentTitlesRequest(refreshSearch = true) { remote, state ->
             val stored = state.blocked.singleOrNull { it.type == selected.type && it.id == selected.id }
                 ?: throw LocalFailure("Refresh the blocked titles first.")
             if (mutable.value.selectedProfile == state.profile) invalidatePolicyContent()
-            remote.saveBlockedTitle(state.profile, stored.type, stored.id, false)
+            val stillBlocked = remote.saveBlockedTitle(state.profile, stored.type, stored.id, false)
             val page = remote.blockedTitles(state.profile)
+            val title = stored.name ?: stored.id
             state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
-                notice = "${stored.name ?: stored.id} is no longer blocked for ${state.profileName}.")
+                notice = if (stillBlocked) "$title is still hidden by another block for ${state.profileName}."
+                else "$title is no longer blocked for ${state.profileName}.")
+                .withRowBlocked(stored.type, stored.id, stillBlocked)
         }
     }
 }
@@ -123,14 +130,37 @@ fun ApplicationController.revokeParentTitle(selected: ApprovedTitle) {
     }
 }
 
-private suspend fun ApplicationController.parentTitlesRequest(action: suspend (RemoteConnection, ParentTitlesState) -> ParentTitlesState) {
+private fun ParentTitlesState.withRowBlocked(kind: String, id: String, blocked: Boolean) =
+    copy(rows = rows.map { row ->
+        row.copy(items = row.items.map { item ->
+            if (item.card.identity.kind == kind && item.card.identity.id == id) item.copy(blocked = blocked) else item
+        })
+    })
+
+private suspend fun ApplicationController.parentTitlesRequest(
+    refreshSearch: Boolean = false,
+    action: suspend (RemoteConnection, ParentTitlesState) -> ParentTitlesState,
+) {
     val remote = connection ?: throw LocalFailure("Connect to your account first.")
     val state = mutable.value.parentTitles ?: throw LocalFailure("Choose a profile first.")
     val owner = generation
     try {
         val result = action(remote, state)
-        if (connection === remote && generation == owner && mutable.value.parentTitles?.profile == state.profile)
+        if (connection === remote && generation == owner && mutable.value.parentTitles?.profile == state.profile) {
             updateState { next -> next.copy(parentTitles = result) }
+            if (refreshSearch && result.query.isNotBlank() && (result.searched || result.rows.isNotEmpty())) {
+                parentSearchJob?.cancel()
+                val profile = result.profile
+                val query = result.query
+                parentSearchJob = scope.launch {
+                    val rows = try { remote.parentTitleSearch(profile, query).rows }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { return@launch }
+                    if (connection === remote && generation == owner && mutable.value.parentTitles?.profile == profile && mutable.value.parentTitles?.query == query)
+                        updateState { next -> next.copy(parentTitles = next.parentTitles?.copy(rows = rows, searched = true)) }
+                }
+            }
+        }
     } catch (failure: RemoteFailure) {
         if (failure.status == 403) {
             val settings = try { remote.profileManagement() }
