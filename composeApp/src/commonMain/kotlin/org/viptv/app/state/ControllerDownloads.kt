@@ -251,10 +251,20 @@ internal fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCan
 
 internal fun ApplicationController.serverOffline(state: ApplicationState = mutable.value): Boolean {
     val engine = downloadEngine ?: return false
+    if (local != null && connection == null) return !localCatalogOnline()
     return !engine.online || offlineStart || state.backendUnreachableSince != null
 }
 
 internal fun ApplicationController.downloadsOnline(): Boolean = connection != null && !serverOffline()
+
+internal fun ApplicationController.localCatalogOnline(): Boolean {
+    if (local == null || connection != null) return false
+    val engine = downloadEngine ?: return true
+    return engine.network.value != DownloadNetwork.None && engine.validated.value
+}
+
+internal fun ApplicationController.catalogOnline(): Boolean =
+    if (local != null && connection == null) localCatalogOnline() else downloadsOnline()
 
 internal fun ApplicationController.offlineWithoutCopy(): Boolean {
     if (!serverOffline()) return false
@@ -357,7 +367,7 @@ internal fun ApplicationState.downloadedEpisodes(card: Card?): List<Card> {
 }
 
 internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailureOrigin, input: PlaybackInput?, requestedMillis: Long? = null): Boolean {
-    if (!downloadsOnline()) return false
+    if (!catalogOnline()) return false
     val state = mutable.value
     val card = state.sourceTitle ?: return false
     val profile = state.selectedProfile ?: return false
@@ -406,7 +416,7 @@ internal fun ApplicationController.downloadCutShort(endMillis: Long) {
 internal fun ApplicationController.incompleteDescription(state: ApplicationState): String? {
     if (state.playbackFailure != PlaybackFailure.DownloadIncomplete) return null
     val end = state.playback?.downloadId()?.let { downloadEngine?.record(it) }?.endsAtMillis ?: return null
-    return incompleteDescription(end, offline = !downloadsOnline())
+    return incompleteDescription(end, offline = !catalogOnline())
 }
 
 private fun TvSkipRange.downloadSegment() = DownloadSegment(kind.name.lowercase(), startMillis, endMillis, mixed, openEnded)
@@ -503,7 +513,7 @@ internal suspend fun ApplicationController.queueDueNextEpisodes(owner: QuietOwne
     val due = engine.pendingNext().filter { it.profileId == owner.profile && it.airAtMillis <= now }.sortedBy { it.airAtMillis }
     for (entry in due) {
         if (!current(owner) || mutable.value.selectedProfile != entry.profileId) return
-        if (!downloadsOnline()) return
+        if (!catalogOnline()) return
         val episodes = try { seriesEpisodes(entry.series) }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { continue }

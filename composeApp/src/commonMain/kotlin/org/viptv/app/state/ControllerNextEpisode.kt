@@ -16,7 +16,8 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
     val input = state.playback
     val card = state.sourceTitle
     val owner = state.selectedProfile
-    val offline = input?.downloadId() != null && !downloadsOnline()
+    val localOnly = local != null && connection == null
+    val offline = !catalogOnline() && (input?.downloadId() != null || localOnly)
     val profile = owner ?: input?.profileId?.takeIf { offline }
     val parent = card?.parent_identity
     if (state.screen != Screen.Player || input == null || input.live || profile == null || input.profileId != profile || card == null ||
@@ -48,25 +49,29 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
                             ?: NextEpisodeResult(ContinuationStatus.UNAVAILABLE)
                     }
                 } else {
-                    var snapshot = detail
-                    var candidate = loadedNextEpisode(card, snapshot)
-                    var cursor = snapshot?.next_cursor?.toIntOrNull()
-                    val seen = mutableSetOf<Int>()
-                    val device = key.local
-                    while (candidate == null && device != null) {
-                        val offset = cursor?.takeIf { it in 1..10_000 } ?: break
-                        if (!seen.add(offset)) break
-                        if (!current()) throw CancellationException("Playback changed")
-                        val previous = snapshot ?: break
-                        if (previous.item.provider_id != card.provider_id || previous.item.metadata_origin != card.metadata_origin || previous.item.identity != parent) break
-                        val page = device.detailPage(profile, previous.item, offset, 96)
-                        if (page.item.provider_id != card.provider_id || page.item.metadata_origin != card.metadata_origin || page.item.identity != parent) break
-                        snapshot = previous.copy(episodes = (previous.episodes + page.episodes).distinctBy(::cardLookupKey), next_cursor = page.next_cursor)
-                        candidate = loadedNextEpisode(card, snapshot)
-                        cursor = page.next_cursor?.toIntOrNull()?.takeIf { it > offset }
+                    val preferred = if (key.local != null && key.remote == null)
+                        downloadedNextEpisode(profile, card)?.let { NextEpisodeResult(ContinuationStatus.NEXT, it) } else null
+                    if (preferred != null) preferred else {
+                        var snapshot = detail
+                        var candidate = loadedNextEpisode(card, snapshot)
+                        var cursor = snapshot?.next_cursor?.toIntOrNull()
+                        val seen = mutableSetOf<Int>()
+                        val device = key.local
+                        while (candidate == null && device != null) {
+                            val offset = cursor?.takeIf { it in 1..10_000 } ?: break
+                            if (!seen.add(offset)) break
+                            if (!current()) throw CancellationException("Playback changed")
+                            val previous = snapshot ?: break
+                            if (previous.item.provider_id != card.provider_id || previous.item.metadata_origin != card.metadata_origin || previous.item.identity != parent) break
+                            val page = device.detailPage(profile, previous.item, offset, 96)
+                            if (page.item.provider_id != card.provider_id || page.item.metadata_origin != card.metadata_origin || page.item.identity != parent) break
+                            snapshot = previous.copy(episodes = (previous.episodes + page.episodes).distinctBy(::cardLookupKey), next_cursor = page.next_cursor)
+                            candidate = loadedNextEpisode(card, snapshot)
+                            cursor = page.next_cursor?.toIntOrNull()?.takeIf { it > offset }
+                        }
+                        candidate?.let { NextEpisodeResult(ContinuationStatus.NEXT, it) }
+                            ?: NextEpisodeResult(ContinuationStatus.UNAVAILABLE)
                     }
-                    candidate?.let { NextEpisodeResult(ContinuationStatus.NEXT, it) }
-                        ?: NextEpisodeResult(ContinuationStatus.UNAVAILABLE)
                 }
             }
             if (!current()) return@launch
@@ -98,7 +103,7 @@ fun ApplicationController.playEpisode(card: Card) {
         state.sourceTitle?.let { validNextEpisode(it, card) } == true
     if (successor) saveLeavingProgress(acceptedNext = true)
     if (state.screen == Screen.Player) updateState { it.withoutPickerReturn() }
-    if (download != null) { if (state.screen == Screen.Player || serverOffline()) playDownload(download) else playTitle(card); return }
+    if (download != null) { if (state.screen == Screen.Player || !catalogOnline()) playDownload(download) else playTitle(card); return }
     if (successor && asksForSource(card, state)) { closePlayer(); chooseSource(card); return }
     if (startPreparedNextEpisode(card)) return
     val reuseEnabled = state.preferences.rememberedSourceReuseEnabled()

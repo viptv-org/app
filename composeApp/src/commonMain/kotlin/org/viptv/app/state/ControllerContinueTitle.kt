@@ -37,12 +37,12 @@ fun ApplicationController.continueTitle(card: Card) {
             return@launch
         }
         open(card)
-        if (!serverOffline() && answer?.status != ContinuationStatus.CAUGHTUP && answer?.status != ContinuationStatus.UPCOMING) showNotice(NEXT_EPISODE_NOT_FOUND)
+        if (catalogOnline() && answer?.status != ContinuationStatus.CAUGHTUP && answer?.status != ContinuationStatus.UPCOMING) showNotice(NEXT_EPISODE_NOT_FOUND)
     }
 }
 
 private suspend fun ApplicationController.episodeAfterFinished(profile: String, card: Card): NextEpisodeResult? {
-    val answer = if (serverOffline()) null
+    val answer = if (!catalogOnline()) null
         else try { withTimeoutOrNull(continueAnswerMillis) { firstUnfinishedAfter(profile, card) { followingEpisode(profile, it) } } }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
