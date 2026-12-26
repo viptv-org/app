@@ -30,7 +30,17 @@ import org.viptv.engine.wire.SubtitleCandidate
 @UnstableApi
 internal class AndroidPlaybackSession(context: Context, private val input: PlaybackInput,
     private val scope: CoroutineScope, var observe: (PlayerFact) -> Unit) {
-    private fun emit(fact: PlayerFact) = observe(fact)
+    private fun emit(fact: PlayerFact) {
+        if (fact == PlayerFact.Failed || fact == PlayerFact.Stuck || fact == PlayerFact.Undecodable) reportPlace()
+        observe(fact)
+    }
+
+    // An error leaves the player idle, so the place reached is reported here instead of by the next tick; before playback started there is no place to report.
+    private fun reportPlace() {
+        if (closed || !started) return
+        emit(input.mediaProgress(player.currentPosition,
+            player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis()))
+    }
     private val application = context.applicationContext
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
     private val subtitleDelivery = MutableStateFlow(false)
@@ -101,6 +111,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var audioDecoder = "pending"
     private var videoDecoder = "pending"
     private var presented = false
+    private var started = false
     private var seeking = false
     private var jump: Jump? = null
     private var closed = false
@@ -247,6 +258,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     fun progress() {
         if (closed || player.playbackState == Player.STATE_IDLE || atTheCut()) return
+        if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) started = true
         if (player.playWhenReady && player.playbackState == Player.STATE_READY && ended()) player.pause()
         sampleSlate()
         stall()

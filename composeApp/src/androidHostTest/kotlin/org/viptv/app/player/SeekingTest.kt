@@ -56,9 +56,9 @@ abstract class SeekingTest {
 
     internal fun plays(uri: String, startMillis: Long, check: Playing.() -> Unit) = opens(uri, startMillis) { ready(); check() }
 
-    internal fun opens(uri: String, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, check: Playing.() -> Unit) {
+    internal fun opens(uri: String, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, live: Boolean = false, check: Playing.() -> Unit) {
         val scope = CoroutineScope(Dispatchers.Main)
-        val input = PlaybackInput("media", uri, positionMillis = startMillis, durationMillis = listedMillis, diagnostics = { lines += it; noted(it) })
+        val input = PlaybackInput("media", uri, positionMillis = startMillis, durationMillis = listedMillis, live = live, diagnostics = { lines += it; noted(it) })
         val session = AndroidPlaybackSession(RuntimeEnvironment.getApplication(), input, scope) { facts += it }
         try {
             session.open(paused = true)
