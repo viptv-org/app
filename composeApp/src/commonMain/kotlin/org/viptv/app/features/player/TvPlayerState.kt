@@ -104,7 +104,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
                 upNext.status(fact.name == "Ended")
             }
             is PlayerFact.Presentation -> { hasPresented = true; buffering = false; undecodable = false }
-            PlayerFact.Failed, PlayerFact.Undecodable -> if (live) buffering = true else if (fact == PlayerFact.Failed) {
+            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (live) buffering = true else if (fact != PlayerFact.Undecodable) {
                 buffering = false; failed = true
             } else { buffering = false; undecodable = true }
             is PlayerFact.ControlFailed -> when {

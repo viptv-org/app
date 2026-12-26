@@ -9,9 +9,12 @@ import kotlinx.coroutines.sync.withLock
 import org.viptv.app.connection.*
 import org.viptv.app.downloads.*
 import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
+import org.viptv.app.features.player.incompleteDescription
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.missedLanding
 import org.viptv.app.player.runtimeMillis
 import org.viptv.app.player.signsOnlySubtitle
@@ -346,31 +349,52 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val state = mutable.value
     val card = state.sourceTitle ?: return false
     val profile = state.selectedProfile ?: return false
-    val position = if (input == null) requestedMillis else placeToReopen()?.takeIf { it > 0 } ?: input.positionMillis
+    val position = requestedMillis ?: input?.let { placeToReopen()?.takeIf { place -> place > 0 } ?: it.positionMillis }
     if (input != null && !completionSeen) saveProgress(false)
     val cause = origin.downloadFailure
-    updateState { it.copy(playbackFailure = cause, paused = it.paused || input != null) }
+    val looking = BestMatchFallback(cause.reason, null, FALLBACK_STEP_STREAM).takeIf { origin == PlaybackFailureOrigin.DownloadIncomplete }
+    updateState { it.copy(playbackFailure = cause, paused = it.paused || input != null, fallbackNotice = looking ?: it.fallbackNotice) }
     val remote = connection
     val device = local
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
+        val shown = looking?.let { launch { delay(bestMatchNoticeMillis) } }
         val context = rankingContext(profile, card)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) { nextSourcePreparer.prepare(remote, device, profile, card, null, context) } }
             catch (error: CancellationException) { throw error }
-            catch (_: Exception) { null } ?: return@launch
+            catch (_: Exception) { null }
+        if (prepared == null) { updateState { if (it.fallbackNotice === looking) it.copy(fallbackNotice = null) else it }; return@launch }
         if (mutable.value.viewerMovedOn(profile, card)) return@launch
         val ranked = prepared.ranked
         val automatic = ranked.automaticIds?.toSet()
-        val notice = BestMatchFallback(cause.reason, prepared.source)
+        val notice = looking?.copy(next = prepared.source) ?: BestMatchFallback(cause.reason, prepared.source)
         updateState { it.withSourceList(card, ranked.rows, ranked.groups).copy(fallbackNotice = notice,
             bestMatch = BestMatchSession(ranked.rows.filter { row -> automatic == null || row.id in automatic }, tried = listOf(prepared.source.id),
                 playingId = prepared.source.id, fromDownload = true)) }
-        delay(bestMatchNoticeMillis)
+        shown?.join() ?: delay(bestMatchNoticeMillis)
         if (mutable.value.fallbackNotice != notice) return@launch
         updateState { it.copy(fallbackNotice = null) }
         openSource(prepared.source, forceGateway = false, positionMillis = position)
     }
     return true
+}
+
+internal fun ApplicationController.downloadCutShort(endMillis: Long) {
+    val input = mutable.value.playback ?: return
+    val place = input.place.cutAt(endMillis)
+    sourceChoice = SourceChoice.None
+    input.downloadId()?.let { downloadEngine?.cutAt(it, endMillis) }
+    if (place == endMillis) lastProgress = PlayerFact.Progress(endMillis, lastProgress?.durationMillis)
+    val origin = PlaybackFailureOrigin.DownloadIncomplete
+    if (!declarePlaybackFailure(origin, input, operation = "download_incomplete") || streamInsteadOfDownload(origin, input, place)) return
+    if (!completionSeen) saveProgress(false)
+    updateState { it.copy(playbackFailure = origin.failure, paused = true) }
+}
+
+internal fun ApplicationController.incompleteDescription(state: ApplicationState): String? {
+    if (state.playbackFailure != PlaybackFailure.DownloadIncomplete) return null
+    val end = state.playback?.downloadId()?.let { downloadEngine?.record(it) }?.endsAtMillis ?: return null
+    return incompleteDescription(end, offline = !downloadsOnline())
 }
 
 private fun TvSkipRange.downloadSegment() = DownloadSegment(kind.name.lowercase(), startMillis, endMillis, mixed, openEnded)

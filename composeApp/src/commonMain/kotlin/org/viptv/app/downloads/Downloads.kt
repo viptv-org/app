@@ -33,6 +33,7 @@ data class DownloadItem(
     val subtitlesListed: Boolean = false,
     val namedSubtitles: List<String> = emptyList(),
     val replacing: Boolean = false,
+    val endsAtMillis: Long? = null,
 )
 
 data class DownloadStorage(val usedBytes: Long, val freeBytes: Long, val capacityBytes: Long = usedBytes + freeBytes)
@@ -67,6 +68,7 @@ interface Downloads {
     fun resume(id: String)
     fun cancel(id: String)
     fun delete(id: String)
+    fun downloadAgain(id: String)
     fun deleteAll()
     fun deleteOtherServers()
     fun keep(id: String, keep: Boolean)

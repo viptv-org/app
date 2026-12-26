@@ -30,8 +30,8 @@ data class BestMatchSession(
 
 // The 2 s notice between a failed start and the next attempt.
 @Immutable
-data class BestMatchFallback(val reason: String, val next: SourceCandidate) {
-    val message: String get() = "$reason. Trying the next best source…"
+data class BestMatchFallback(val reason: String, val next: SourceCandidate?, val step: String = FALLBACK_STEP_NEXT) {
+    val message: String get() = "$reason. $step"
 }
 
 internal fun BestMatchSession.failed(id: String, dolbyVision: Boolean): BestMatchSession = copy(
@@ -55,6 +55,9 @@ internal const val FALLBACK_REASON_TIMEOUT = "This source did not start"
 internal const val FALLBACK_REASON_DEVICE_STALLED = "This device couldn’t show the video"
 internal const val FALLBACK_REASON_DOWNLOAD = "This download could not play"
 internal const val FALLBACK_REASON_NOT_READY = "This source isn’t ready yet"
+internal const val FALLBACK_REASON_INCOMPLETE = "This download is incomplete"
+internal const val FALLBACK_STEP_NEXT = "Trying the next best source…"
+internal const val FALLBACK_STEP_STREAM = "Continuing from a stream…"
 
 internal val PlaybackFailure.reason: String get() = when (this) {
     PlaybackFailure.Failed -> FALLBACK_REASON_FAILED
@@ -63,6 +66,7 @@ internal val PlaybackFailure.reason: String get() = when (this) {
     PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
     PlaybackFailure.DeviceStalled -> FALLBACK_REASON_DEVICE_STALLED
     PlaybackFailure.DownloadFailed -> FALLBACK_REASON_DOWNLOAD
+    PlaybackFailure.DownloadIncomplete -> FALLBACK_REASON_INCOMPLETE
 }
 
 internal fun ApplicationState.sourcesBanner(): String? =

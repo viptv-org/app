@@ -13,6 +13,8 @@ import org.viptv.engine.wire.SourceCandidate
 
 internal expect fun playbackClientFacts(): JsonObject
 
+internal const val ANDROID_TV_PLAYBACK_PLATFORM = "android_tv"
+
 private val PLAYBACK_VIDEO_CODECS = listOf("h264", "hevc", "vp9", "av1")
 private val PLAYBACK_EXTRA_AUDIO_CODECS = listOf("ac3", "eac3")
 private val PLAYBACK_CONTAINERS = listOf("hls_fmp4", "hls_ts")
@@ -117,7 +119,10 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
         if ("max_width" !in base && shouldRaiseBounds && effectiveWidth != null) {
             put("max_width", effectiveWidth)
         }
-        putJsonArray("containers") { PLAYBACK_CONTAINERS.forEach(::add) }
+        putJsonArray("containers") {
+            PLAYBACK_CONTAINERS.forEach(::add)
+            if (base.androidTvPlayback && videoEntries.any { it.maxLevel != null }) add("mp4")
+        }
         putJsonArray("video") {
             videoEntries.forEach { entry ->
                 addJsonObject {
@@ -209,6 +214,9 @@ private fun JsonObject.stringField(name: String): String? = (get(name) as? JsonP
 
 private val JsonObject.castReceiver: Boolean get() = stringField("kind") == "cast_receiver"
 
+private val JsonObject.androidTvPlayback: Boolean
+    get() = stringField("platform") == ANDROID_TV_PLAYBACK_PLATFORM && !castReceiver
+
 private val JsonObject.desktopLocalPlayback: Boolean
     get() = stringField("platform") == "desktop" && !castReceiver
 
@@ -222,15 +230,18 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     if (desktopLocal && listOf("video_codecs", "audio_codecs").any { (resolvedFacts[it] as? JsonArray)?.isEmpty() == true })
         throw desktopDeliveryUnsupported()
     val gateway = !desktopLocal && (forceGateway || !canPlayDirect)
+    val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
+    val tvNetworkInspection = resolvedFacts.androidTvPlayback && (native == null || source.delivery != "torrent")
     if (!resolvedFacts.castReceiver) rememberPlaybackRoute(source.id, when {
         desktopLocal -> PlaybackRoute.DesktopLocal
-        gateway -> PlaybackRoute.Gateway
+        gateway || tvNetworkInspection -> PlaybackRoute.Gateway
         else -> PlaybackRoute.Direct
     })
-    val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
-        if (preferredSourceDiscoverySupported && gateway) reuseAudioLanguages[source.id]?.let { put("audio_language", it) }
+        if (preferredSourceDiscoverySupported && native == null && (gateway || tvNetworkInspection)) {
+            reuseAudioLanguages[source.id]?.let { put("audio_language", it) }
+        }
         put("client", if (native == null) negotiatedFacts else JsonObject(negotiatedFacts + ("native_torrent" to native.capability)))
         put("force_gateway", gateway)
         put("position", (positionMillis ?: 0).coerceAtLeast(0) / 1000.0); put("resume", positionMillis == null)

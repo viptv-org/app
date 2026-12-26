@@ -64,6 +64,20 @@ class MatroskaSeekingTest {
         for (file in listOf(gap, repeated)) for (second in listOf(100, 330, 500)) assertEquals(film.keyframeAt(second), landing(file, seeking(file), second))
     }
 
+    @Test fun theNextPlaceBehindDamageIsTheNextWholeCluster() = runTest {
+        for (cues in listOf(Cues.None, Cues.End)) {
+            val file = film.file(cues = cues)
+            val found = seeking(file)
+            val hole = file.size / 2
+            file.fill(0, hole, hole + 70_000)
+            val behind = assertNotNull(found.after(bytes(file), hole.toLong()))
+            assertTrue(behind.offset >= hole + 70_000, "$cues ${behind.offset}")
+            assertEquals(behind.offset, found.after(bytes(file), behind.offset)?.offset, "$cues")
+            assertTrue(assertNotNull(found.after(bytes(file), behind.offset + 1)).timeUs > behind.timeUs, "$cues")
+            assertNull(found.after(bytes(file), file.size - 100L), "$cues")
+        }
+    }
+
     @Test fun clusterBytesInsideTheMediaAreNotAPlace() = runTest {
         val id = hex("1F43B675")
         val block = element("A3", hex("81000080") + ByteArray(20))
