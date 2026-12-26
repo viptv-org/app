@@ -54,13 +54,13 @@ class LocalFileSeekingTest {
     }
 
     @Test fun aNewDragReplacesTheOneStillLookingForItsPlace() = plays("film.mkv", film(index = false)) {
-        val sought = mutableListOf<Long>()
+        val sought = RecordedList<Long>()
         player.addListener(object : Player.Listener {
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) sought += new.positionMs }
         })
         scope.launch { listOf(90_000L, 100_000L, 30_000L).forEach { session.command(PlayerCommand.Seek(it)) } }
         lands(30_000)
-        assertEquals(listOf(30_000L), sought)
+        assertEquals(listOf(30_000L), sought.snapshot())
     }
 
     @Test fun aJumpPastMissingBytesLands() = plays("film.mkv", film(index = false, missingAtSecond = 100), startMillis = 0) {

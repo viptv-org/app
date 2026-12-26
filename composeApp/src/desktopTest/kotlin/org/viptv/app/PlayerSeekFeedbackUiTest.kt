@@ -90,11 +90,14 @@ class PlayerSeekFeedbackUiTest {
         val beforeTheSkip = PlayerFact.Progress(95_000, 600_000)
         scene(facts, input) { scene ->
             frames(scene)
+            assertTrue(facts.tryEmit(PlayerFact.Status("Playing"))); frames(scene, 20)
+            assertFalse(spinning(scene), "playback has begun")
             assertFalse(input.place.missed(beforeTheSkip))
-            seekAhead(scene); frames(scene, 20)
+            seekAhead(scene); frames(scene, 40)
+            assertTrue(spinning(scene), "the skip is still waiting")
             assertTrue(input.place.missed(beforeTheSkip), "the skip is the place playback has to reach")
-            assertTrue(facts.tryEmit(PlayerFact.ControlFailed(PlaybackControl.Seek))); frames(scene, 40)
-            assertTrue(facts.tryEmit(PlayerFact.Progress(121_000, 600_000))); frames(scene, 60)
+            assertTrue(facts.tryEmit(PlayerFact.ControlFailed(PlaybackControl.Seek))); frames(scene, 60)
+            assertTrue(facts.tryEmit(PlayerFact.Progress(121_000, 600_000))); frames(scene, 80)
             assertFalse(spinning(scene), "a refused skip leaves no indicator")
             assertTrue(nodes(scene).any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == playbackTime(121_000) } == true },
                 "the timeline shows where playback really is")
