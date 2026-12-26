@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.features.player.PlayerChromeTag
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.player.PlayerFact
@@ -30,11 +31,14 @@ import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import kotlin.test.*
 
+@RunWith(CaseRunner::class)
 class PlayerControlsIdleHideUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private class Layout(val name: String, val width: Int, val height: Int, val phone: Boolean, val density: Float = 1f, val television: Boolean = false)
+    class Layout(val name: String, val width: Int, val height: Int, val phone: Boolean, val density: Float = 1f, val television: Boolean = false) {
+        override fun toString() = name
+    }
 
     private val touchLayouts = listOf(
         Layout("phone-landscape", 844, 390, phone = true),
@@ -76,8 +80,8 @@ class PlayerControlsIdleHideUiTest {
         override fun close() = scene.close()
     }
 
-    @Test fun theControlsHideFiveSecondsAfterTheFirstFrameWithoutATouch(): Unit = runBlocking {
-        for (layout in touchLayouts) Player(layout).use { player ->
+    @Test @Each("touchLayouts") fun theControlsHideFiveSecondsAfterTheFirstFrameWithoutATouch(layout: Layout): Unit = runBlocking {
+        Player(layout).use { player ->
             player.until(1_000)
             assertTrue(player.chromeShown(), "${layout.name}: the controls show with the first frame")
             player.capture("${layout.name}-1s")
@@ -89,8 +93,8 @@ class PlayerControlsIdleHideUiTest {
         }
     }
 
-    @Test fun theOpeningScreenHoldsTheControlsAndTheTimerStartsWhenItClears(): Unit = runBlocking {
-        for (layout in touchLayouts) Player(layout, startupProgress(null, StartupSignals(buffering = true))).use { player ->
+    @Test @Each("touchLayouts") fun theOpeningScreenHoldsTheControlsAndTheTimerStartsWhenItClears(layout: Layout): Unit = runBlocking {
+        Player(layout, startupProgress(null, StartupSignals(buffering = true))).use { player ->
             player.until(1_000)
             assertFalse(player.chromeShown(), "${layout.name}: no controls sit under the opening screen")
             player.tap()
@@ -108,8 +112,8 @@ class PlayerControlsIdleHideUiTest {
         }
     }
 
-    @Test fun aTapBringsTheControlsBackForAnotherFiveSeconds(): Unit = runBlocking {
-        for (layout in touchLayouts) Player(layout).use { player ->
+    @Test @Each("touchLayouts") fun aTapBringsTheControlsBackForAnotherFiveSeconds(layout: Layout): Unit = runBlocking {
+        Player(layout).use { player ->
             player.until(controlsAutoHideMillis + 600)
             assertFalse(player.chromeShown(), "${layout.name}: hidden before the tap")
             player.tap()

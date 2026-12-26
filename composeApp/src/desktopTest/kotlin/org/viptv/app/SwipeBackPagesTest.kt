@@ -17,6 +17,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.cast.*
 import org.viptv.app.components.LocalKeyboardInsets
 import org.viptv.app.components.PageBackTag
@@ -30,6 +31,7 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
 @TestTimeout(300)
+@RunWith(CaseRunner::class)
 class SwipeBackPagesTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -204,7 +206,10 @@ class SwipeBackPagesTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
-    private fun aSwipeIsThePagesBack(size: Size) = check(size, every(root = false)) { visit ->
+    private val pages = every(root = false).map { it.name }
+
+    private fun aSwipeIsThePagesBack(size: Size, page: String) {
+        val visit = every(root = false).single { it.name == page }
         val expected = shell(size, visit) {
             val control = backControl()
             val drawn = visit.control == Control.Everywhere || visit.control == Control.OnPhones && size === phone
@@ -221,8 +226,8 @@ class SwipeBackPagesTest {
         }
     }
 
-    @Test fun onAPhoneASwipeDoesWhatEachPagesBackControlDoes() = aSwipeIsThePagesBack(phone)
-    @Test fun onATabletASwipeDoesWhatEachPagesBackControlDoes() = aSwipeIsThePagesBack(tablet)
+    @Test @Each("pages") fun onAPhoneASwipeDoesWhatEachPagesBackControlDoes(page: String) = aSwipeIsThePagesBack(phone, page)
+    @Test @Each("pages") fun onATabletASwipeDoesWhatEachPagesBackControlDoes(page: String) = aSwipeIsThePagesBack(tablet, page)
 
     @Test fun aRootPageLeavesTheEdgeAlone() = listOf(phone, tablet).forEach { size ->
         check(size, every(root = true)) { visit ->

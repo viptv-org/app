@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import org.junit.runner.RunWith
 import org.viptv.app.theme.Palette
 import kotlinx.coroutines.*
 import org.jetbrains.skia.Bitmap
@@ -25,6 +26,7 @@ import org.viptv.app.state.*
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class DesktopShellHoverTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -87,12 +89,10 @@ class DesktopShellHoverTest {
 
     private fun Shell.assertHoverRepaints(name: String, match: (String) -> Boolean) = assertNodeHoverRepaints(name) { clickable(name, match) }
 
-    @Test fun railItemsAndTheRailFooterAnswerHover() = shell {
-        assertHoverRepaints("rail Home") { it.startsWith("Home|") }
-        assertHoverRepaints("rail Live") { it.startsWith("Live|") }
-        assertHoverRepaints("rail My List") { it.startsWith("My List|") }
-        assertHoverRepaints("rail Settings") { it.startsWith("Settings|") }
-        assertHoverRepaints("rail Profile menu") { it.startsWith("Profile menu") }
+    private val railItems = listOf("Home|", "Live|", "My List|", "Settings|", "Profile menu")
+
+    @Test @Each("railItems") fun railItemsAndTheRailFooterAnswerHover(item: String) = shell {
+        assertHoverRepaints("rail $item") { it.startsWith(item) }
     }
 
     @Test fun railRowsHoverWithTheDesignRowTokens() = shell {

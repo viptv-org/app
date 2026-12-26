@@ -12,13 +12,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.toSize
 import kotlinx.serialization.json.*
+import org.viptv.app.connection.ApprovedTitle
 import org.viptv.app.connection.BlockedTitle
 import org.viptv.app.connection.ParentProfileControls
 import org.viptv.app.connection.ParentTitleSearch
@@ -111,7 +114,7 @@ class TvParentalControlsFocusTest {
                     initialSection = TvSettingsSection.Parental,
                     parental = { first, sidebar, scale ->
                         val open = titles.value
-                        if (open != null) ParentTitlesSettings(open, false, null, { titles.value = null }, {}, {}, { _, _ -> }, {}, {}, {}, {}, first)
+                        if (open != null) ParentTitlesSettings(open, false, null, { titles.value = null }, {}, {}, { _, _ -> }, {}, {}, {}, {}, first, television = true, scale = scale)
                         else TvParentControlsSettings(snapshot, controls, false, null, null, 0, {}, {}, { _, _ -> }, { _, _ -> },
                             { _, _, _ -> }, { profile -> titles.value = ParentTitlesState(profile, "Child", loaded = true) }, first, sidebar, scale)
                     })
@@ -140,10 +143,12 @@ class TvParentalControlsFocusTest {
         frames(scene, 6)
     }
 
-    private fun pressDown(scene: ImageComposeScene, focusManager: FocusManager?) {
-        val consumed = scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
-        scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
-        if (!consumed) focusManager?.moveFocus(FocusDirection.Down)
+    private fun pressDown(scene: ImageComposeScene, focusManager: FocusManager?) = press(scene, focusManager, Key.DirectionDown, FocusDirection.Down)
+
+    private fun press(scene: ImageComposeScene, focusManager: FocusManager?, key: Key, direction: FocusDirection) {
+        val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+        scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        if (!consumed) focusManager?.moveFocus(direction)
         frames(scene, 6)
     }
 
@@ -193,6 +198,60 @@ class TvParentalControlsFocusTest {
         assertTrue(condition(), "focus reaches $what, now ${focused(scene)?.let(::text)}")
     }
 
+    private fun savedTitles(approved: List<String>, blocked: List<String>) = ParentTitlesState("2", "Child", loaded = true, blockedLoaded = true,
+        approved = approved.map { ApprovedTitle(it, "movie", it) }, blocked = blocked.map { BlockedTitle(it, "movie", it) })
+
+    private fun onTheTitlesPage(state: () -> ParentTitlesState, check: (ImageComposeScene, FocusManager) -> Unit) {
+        lateinit var focusManager: FocusManager
+        val scene = Surfaces.tv.scene(deterministicImages) {
+            Surfaces.tv.Themed {
+                TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
+                    install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
+                    initialSection = TvSettingsSection.Parental, parental = { first, _, scale ->
+                        ParentTitlesSettings(state(), false, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, first, television = true, scale = scale)
+                    })
+                focusManager = LocalFocusManager.current
+            }
+        }
+        try {
+            frames(scene, 0)
+            assertFocus(scene, "Back to parental controls")
+            check(scene, focusManager)
+        } finally { scene.close() }
+    }
+
+    private fun assertWholeRing(scene: ImageComposeScene, label: String) {
+        val node = assertNotNull(focused(scene), "$label has the remote")
+        val box = Rect(node.positionInRoot, node.size.toSize())
+        assertEquals(box, node.boundsInRoot, "$label is cut off")
+        assertTrue(box.top >= 8f && box.bottom <= Surfaces.tv.height - 8f, "the ring of $label leaves the screen: $box")
+    }
+
+    @Test fun tvTheRemoteStaysBetweenTheFirstAndTheLastTitle() {
+        val state = savedTitles(List(6) { "Approved ${it + 1}" }, List(6) { "Blocked ${it + 1}" })
+        onTheTitlesPage({ state }) { scene, focusManager ->
+            assertWholeRing(scene, "the first row")
+            repeat(20) { pressDown(scene, focusManager) }
+            assertFocus(scene, "Blocked 6")
+            assertWholeRing(scene, "the last row")
+            repeat(20) { press(scene, focusManager, Key.DirectionUp, FocusDirection.Up) }
+            assertFocus(scene, "Back to parental controls")
+            assertWholeRing(scene, "the first row")
+        }
+    }
+
+    @Test fun tvRemovingATitleMovesTheRemoteToItsNeighbour() {
+        var state by mutableStateOf(savedTitles(listOf("Harbour", "Orchard", "Lantern"), listOf("Tides", "Orbit")))
+        onTheTitlesPage({ state }) { scene, focusManager ->
+            focusNextUntil(scene, focusManager, "Orchard") { focused(scene)?.let(::text).orEmpty().contains("Orchard") }
+            state = savedTitles(listOf("Harbour", "Lantern"), listOf("Tides", "Orbit"))
+            assertFocus(scene, "Lantern")
+            focusNextUntil(scene, focusManager, "Orbit") { focused(scene)?.let(::text).orEmpty().contains("Orbit") }
+            state = savedTitles(listOf("Harbour", "Lantern"), listOf("Tides"))
+            assertFocus(scene, "Tides")
+        }
+    }
+
     @Test fun tvBlockedSeasonRowKeepsFocusWhenItsShowIsUnblocked() {
         val season = Card(MediaIdentity("kitsu:11", "series", emptyList()), provider_id = "addon:7", title = "Season", badges = emptyList())
         var state by mutableStateOf(tvSearchState(season, true, "Season is still hidden by another block for Child."))
@@ -201,7 +260,7 @@ class TvParentalControlsFocusTest {
         val scene = Surfaces.tv.scene(deterministicImages) {
             Surfaces.tv.Themed {
                 ParentTitlesSettings(state = state, busy = false, error = null, back = {}, search = {}, refresh = {},
-                    approve = { _, _ -> }, revoke = {}, block = {}, unblock = {}, refreshBlocked = {}, first = first, television = true)
+                    approve = { _, _ -> }, revoke = {}, block = {}, unblock = {}, refreshBlocked = {}, first = first, television = true, scale = Surfaces.tv.widthDp / 1920f)
                 focusManager = LocalFocusManager.current
             }
         }
@@ -251,7 +310,7 @@ class TvParentalControlsFocusTest {
                         blocked = card
                         state = tvTitlesState(listOf(TvTitle(season1), TvTitle(season2), TvTitle(show, blocked = true)),
                             listOf(BlockedTitle(show.identity.id, "series", "Show")))
-                    }, unblock = {}, refreshBlocked = {}, first = first, television = true)
+                    }, unblock = {}, refreshBlocked = {}, first = first, television = true, scale = Surfaces.tv.widthDp / 1920f)
                 focusManager = LocalFocusManager.current
             }
         }
@@ -299,7 +358,7 @@ class TvParentalControlsFocusTest {
                         blocked = card
                         state = tvTitlesState(listOf(TvTitle(first, approvable = false, blocked = true), TvTitle(next)),
                             listOf(BlockedTitle(first.identity.id, "movie", "First")))
-                    }, unblock = {}, refreshBlocked = {}, first = initial, television = true)
+                    }, unblock = {}, refreshBlocked = {}, first = initial, television = true, scale = Surfaces.tv.widthDp / 1920f)
                 focusManager = LocalFocusManager.current
             }
         }
@@ -331,7 +390,7 @@ class TvParentalControlsFocusTest {
             Surfaces.tv.Themed {
                 ParentTitlesSettings(state = state, busy = false, error = null, back = {}, search = {}, refresh = {},
                     approve = { _, _ -> }, revoke = {}, block = { card -> blocked = card },
-                    unblock = {}, refreshBlocked = {}, first = initial, television = true)
+                    unblock = {}, refreshBlocked = {}, first = initial, television = true, scale = Surfaces.tv.widthDp / 1920f)
                 focusManager = LocalFocusManager.current
             }
         }

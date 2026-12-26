@@ -88,7 +88,7 @@ class SourcePickerFocusTest {
             appLoader = SingletonImageLoader.get(context)
         }
         var frame = 0L
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { scene.renderSettlingFrame(frame++ * FRAME_NANOS, it, count) }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun until(what: String, condition: () -> Boolean) {
             val deadline = System.nanoTime() + 10_000_000_000L
@@ -106,6 +106,7 @@ class SourcePickerFocusTest {
                 until("the source drawer") { pane(nodes(), "Choose a source") != null }
                 frames(60)
                 releaseSources.complete(Unit)
+                until("the found source") { controller.state.value.sources.isNotEmpty() && !controller.state.value.busy }
                 frames(60)
             }
         } finally {

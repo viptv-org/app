@@ -80,7 +80,7 @@ class TestGuardrails : TestExecutionListener {
         val method = identifier.method() ?: return
         timedOut = false
         running = identifier
-        currentTest = "${method.className}.${method.methodName}"
+        currentTest = identifier.testName(method)
         val seconds = timeoutSeconds(method)
         if (seconds <= 0) return
         val testThread = Thread.currentThread()
@@ -93,8 +93,8 @@ class TestGuardrails : TestExecutionListener {
         pending = null
         running = null
         if (!timedOut) consecutiveTimeouts.set(0)
-        if (leakCheck) checkLeaks(method)
-        val name = "${method.className}.${method.methodName}"
+        val name = identifier.testName(method)
+        if (leakCheck) checkLeaks(name)
         reportCrashes(name)
         lastFinishedTest = name
         currentTest = null
@@ -109,7 +109,7 @@ class TestGuardrails : TestExecutionListener {
 
     private fun timeOut(identifier: TestIdentifier, method: MethodSource, testThread: Thread, seconds: Long) {
         timedOut = true
-        val name = "${method.className}.${method.methodName}"
+        val name = identifier.testName(method)
         report("timeouts", name, buildString {
             appendLine("TEST TIMEOUT: $name ran longer than $seconds s (${identifier.displayName}); interrupting it.")
             appendLine()
@@ -139,7 +139,7 @@ class TestGuardrails : TestExecutionListener {
         })
     }
 
-    private fun checkLeaks(method: MethodSource) {
+    private fun checkLeaks(name: String) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
         var leaked = controllerChildren()
         while (leaked.isNotEmpty() && System.nanoTime() < deadline) {
@@ -148,7 +148,6 @@ class TestGuardrails : TestExecutionListener {
         }
         leaked.forEach { reportedCoroutines[it.job ?: it.context] = Unit }
         if (leaked.isEmpty()) return
-        val name = "${method.className}.${method.methodName}"
         report("leaks", name, buildString {
             appendLine("COROUTINE LEAK: $name left ${leaked.size} ApplicationController coroutine(s) active after it finished.")
             appendLine("Cancel the controller's scope (or use the test's own scope) before the test returns.")
@@ -170,7 +169,7 @@ class TestGuardrails : TestExecutionListener {
         System.err.println(text)
         val directory = reportDirectory?.resolve(kind) ?: return
         directory.mkdirs()
-        directory.resolve("$name.txt").writeText(text)
+        directory.resolve("${name.replace('/', '_')}.txt").writeText(text)
     }
 
     private fun threadDump(first: Thread) = buildString {
@@ -186,6 +185,8 @@ class TestGuardrails : TestExecutionListener {
         PrintStream(bytes).use { DebugProbes.dumpCoroutines(it) }
         return bytes.toString()
     }
+
+    private fun TestIdentifier.testName(method: MethodSource) = "${method.className}.$legacyReportingName"
 
     private fun TestIdentifier.method(): MethodSource? = if (isTest) source.orElse(null) as? MethodSource else null
 }

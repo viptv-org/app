@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
@@ -29,6 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @TestTimeout(900)
+@RunWith(CaseRunner::class)
 class TvBannerPageWalkTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -82,6 +84,7 @@ class TvBannerPageWalkTest {
         "A series" to base.copy(screen = Screen.Details, detail = DetailSnapshot(item = card("series", 1), episodes = episodes)),
     )
 
+    private val pageNames = pages.keys
     private val sections = TvSettingsSection.entries.filterNot { it.leavesSettings }.map { it.label }
 
     private class Walk(private val scene: TvCornerScene, private val page: String) {
@@ -176,20 +179,18 @@ class TvBannerPageWalkTest {
         reachesRetry()
     }
 
-    private fun walks(pages: Collection<String>, textScale: Float, arrive: TvCornerScene.(String) -> Unit) {
-        val problems = pages.flatMap { page ->
-            TvCornerScene(deterministicImages, textScale, density = 1f).use { scene ->
-                scene.arrive(page)
-                scene.outage(true)
-                Walk(scene, "$page at text $textScale").apply { check(); everyRow() }.problems
-            }
+    private fun walks(page: String, textScale: Float, arrive: TvCornerScene.() -> Unit) {
+        val problems = TvCornerScene(deterministicImages, textScale, density = 1f).use { scene ->
+            scene.arrive()
+            scene.outage(true)
+            Walk(scene, "$page at text $textScale").apply { check(); everyRow() }.problems
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "${problems.size} problems:\n"))
     }
 
-    private fun walksEveryPage(textScale: Float) = walks(pages.keys, textScale) { open(pages.getValue(it)) }
+    private fun walksPage(page: String, textScale: Float) = walks(page, textScale) { open(pages.getValue(page)) }
 
-    private fun walksEverySettingsSection(textScale: Float) = walks(sections, textScale) { section ->
+    private fun walksSettings(section: String, textScale: Float) = walks(section, textScale) {
         open(pages.getValue("Settings"))
         focus(section)
         go(Key.Enter)
@@ -197,10 +198,10 @@ class TvBannerPageWalkTest {
         if (focusedName() == section) go(Key.DirectionRight)
     }
 
-    @Test fun nothingLiesUnderTheBannerOnAnyPage() = walksEveryPage(1f)
-    @Test fun nothingLiesUnderTheBannerOnAnyPageAtTextSize2() = walksEveryPage(2f)
-    @Test fun nothingLiesUnderTheBannerInAnySettingsSection() = walksEverySettingsSection(1f)
-    @Test fun nothingLiesUnderTheBannerInAnySettingsSectionAtTextSize2() = walksEverySettingsSection(2f)
+    @Test @Each("pageNames") fun nothingLiesUnderTheBannerOn(page: String) = walksPage(page, 1f)
+    @Test @Each("pageNames") fun nothingLiesUnderTheBannerAtTextSize2On(page: String) = walksPage(page, 2f)
+    @Test @Each("sections") fun nothingLiesUnderTheBannerInSettings(section: String) = walksSettings(section, 1f)
+    @Test @Each("sections") fun nothingLiesUnderTheBannerAtTextSize2InSettings(section: String) = walksSettings(section, 2f)
 
     @Test fun everyTvPageWithABannerIsWalked() = assertEquals(
         Screen.entries.filter { org.viptv.app.components.backendBannerScreen(it) }.toSet() - setOf(Screen.Discover, Screen.Downloads, Screen.Sources),

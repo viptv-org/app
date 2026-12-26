@@ -85,6 +85,27 @@ class ParentTitlesTest {
         } finally { controller.connection?.close() }
     }
 
+    @Test fun askingAgainAfterAFailedLoadReadsBothListsAndKeepsTheSearch() = runBlocking<Unit> {
+        val rows = listOf(ParentTitleRow("addon-7", "My addon", "stremio", 7, items = listOf(ParentTitleItem(card(), true))))
+        var down = true
+        val controller = controller(this) { request ->
+            if (down) respond("{}", HttpStatusCode.BadGateway, headersOf(HttpHeaders.ContentType, "application/json"))
+            else respond(if (request.url.encodedPath.endsWith("/blocked")) """{"items":[{"id":"tt9","type":"series","name":"A show"}]}"""
+                else """{"items":[{"id":"tt123","type":"movie","name":"A title"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        try {
+            controller.openParentTitles("2"); controller.job!!.join()
+            assertFalse(controller.state.value.parentTitles!!.loaded); assertNotNull(controller.state.value.error)
+            controller.updateState { it.copy(parentTitles = it.parentTitles!!.copy(query = "A title", searched = true, rows = rows)) }
+            down = false
+            controller.reloadParentTitles(); controller.job!!.join()
+            val titles = controller.state.value.parentTitles!!
+            assertTrue(titles.loaded && titles.blockedLoaded); assertNull(controller.state.value.error)
+            assertEquals(listOf("tt123"), titles.approved.map { it.id }); assertEquals(listOf("tt9"), titles.blocked.map { it.id })
+            assertEquals("A title", titles.query); assertTrue(titles.searched); assertEquals(rows, titles.rows)
+        } finally { controller.connection?.close() }
+    }
+
     @Test fun unsupportedSearchResultCannotDispatchApproval() = runBlocking<Unit> {
         var calls = 0
         val controller = controller(this) { calls++; error("No request expected") }

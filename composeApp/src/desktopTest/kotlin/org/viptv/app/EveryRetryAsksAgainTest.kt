@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.guardrails.TestTimeout
@@ -16,14 +17,19 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 @TestTimeout(300)
-class EveryRetryAsksAgainTest {
+@RunWith(CaseRunner::class)
+internal class EveryRetryAsksAgainTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
 
     private val layouts = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.tv, Surfaces.web, Surfaces.webPhone)
 
-    private inner class Page(val name: String, val fails: (String) -> Boolean = { true }, val on: List<TestSurface> = layouts,
+    inner class Page(val name: String, val fails: (String) -> Boolean = { true }, val on: List<TestSurface> = layouts,
         val open: RetryApp.() -> Unit)
+
+    class Visit(val page: Page, val surface: TestSurface) {
+        override fun toString() = "${page.name} on $surface"
+    }
 
     private fun settings(section: String, on: List<TestSurface> = layouts, name: String = section, known: ProfileManagement? = null,
         fails: (String) -> Boolean = { true }) = Page("Settings $name", fails, on) {
@@ -63,33 +69,18 @@ class EveryRetryAsksAgainTest {
         } catch (missing: IllegalStateException) { add("${missing.message}") }
     }
 
-    private fun check(vararg pages: Page) {
-        val problems = pages.flatMap { page ->
-            page.on.flatMap { surface ->
-                RetryApp(surface, images, density = 1f).use { app -> app.asksAgain(page).map { "${page.name} on $surface: $it" } }
-            }
-        }
-        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
-    }
-
-    @Test fun homeAndBrowse() = check(
+    private val pages = listOf(
         Page("Home") { controller.mutable.value = state.copy(home = null); controller.refresh() },
         Page("Movies filters") { controller.navigate(Screen.Movies) },
-        browse(Screen.Movies), browse(Screen.Series), browse(Screen.Anime), browse(Screen.Discover))
-
-    @Test fun searchMyListHistoryCalendarAndLive() = check(
+        browse(Screen.Movies), browse(Screen.Series), browse(Screen.Anime), browse(Screen.Discover),
         Page("Search") { controller.navigate(Screen.Search); controller.search("harbor") },
         Page("My List") { controller.navigate(Screen.Library) },
         Page("Continue Watching") { controller.navigate(Screen.ContinueWatching) },
         Page("History") { controller.navigate(Screen.History) },
         Page("Calendar") { controller.navigate(Screen.Calendar) },
-        Page("Live") { controller.navigate(Screen.Live) })
-
-    @Test fun detailsAndSources() = check(
+        Page("Live") { controller.navigate(Screen.Live) },
         Page("Details") { controller.open(server.card("movie", 0)) },
-        Page("Sources") { controller.chooseSource(server.card("movie", 0)) })
-
-    @Test fun settingsPages() = check(
+        Page("Sources") { controller.chooseSource(server.card("movie", 0)) },
         settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
         settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"),
         settings("Parental controls", name = "Parental controls of a known household", known = parentFixture(kids = true)),
@@ -99,4 +90,11 @@ class EveryRetryAsksAgainTest {
         settings("VOD matches"), settings("Account", fails = { it.startsWith("GET /api/auth/me?") }),
         settings("Account", on = layouts - Surfaces.tv, name = "Two-factor", fails = { it.startsWith("GET /api/auth/totp?") }),
         settings("Account", on = layouts - Surfaces.tv, name = "Allow new accounts", fails = { it.startsWith("GET /api/auth/admin/settings?") }))
+
+    private val visits = pages.flatMap { page -> page.on.map { Visit(page, it) } }
+
+    @Test @Each("visits") fun tryAgainAsksOnceMoreAndSaysItIsLoading(visit: Visit) {
+        val problems = RetryApp(visit.surface, images, density = 1f).use { app -> app.asksAgain(visit.page) }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+    }
 }

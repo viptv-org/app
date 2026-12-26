@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.TvNavigation
 import org.viptv.app.components.TvTabFocus
@@ -62,6 +63,7 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(600)
+@RunWith(CaseRunner::class)
 class TvBackFocusTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -84,6 +86,10 @@ class TvBackFocusTest {
 
     class Tab(val name: String, val nav: Screen?, val tab: String?, val opens: List<Open>, val directions: List<Pair<Key, Key>>,
         val controlRows: Int? = null, val reach: Shell.(Open) -> Unit, val content: @Composable (open: (Card) -> Unit, reloaded: Boolean) -> Unit)
+
+    data class Visit(val tab: Tab, val how: Open, val reloaded: Boolean) {
+        override fun toString() = "${tab.name} $how${if (reloaded) " reloaded" else ""}"
+    }
 
     private fun browse(screen: Screen, label: String) = Tab(label, screen, label, listOf(Open.Select, Open.Info), everyDirection, 1, {
         press(Key.DirectionDown); press(Key.DirectionDown)
@@ -157,41 +163,34 @@ class TvBackFocusTest {
         },
     )
 
-    @Test fun moviesSeriesAndAnimeReturnToTheOpenedCard() = walk("Movies", "Series", "Anime")
-    @Test fun myListReturnsToTheOpenedCard() = walk("My List")
-    @Test fun calendarReturnsToTheOpenedRelease() = walk("Calendar")
-    @Test fun liveReturnsToTheWatchedChannel() = walk("Live")
-    @Test fun searchReturnsToTheOpenedResult() = walk("Search")
-    @Test fun homeReturnsToTheOpenedCardAndHero() = walk("Home")
+    private val visits = tabs.flatMap { tab -> tab.opens.flatMap { how -> listOf(false, true).map { Visit(tab, how, reloaded = it) } } }
 
-    private fun walk(vararg names: String) {
-        for (tab in tabs.filter { it.name in names }) for (how in tab.opens) for (reloaded in listOf(false, true)) {
-            val case = "${tab.name}/$how${if (reloaded) "/reloaded" else ""}"
-            var reload by mutableStateOf(false)
-            Shell(tab.nav) { open -> tab.content(open, reload) }.use { shell ->
-                tab.reach(shell, how)
-                val opened = shell.focusedTitleOrAction()
-                assertTrue(opened.isNotBlank(), "$case: the remote is on a title before opening it")
-                if (how == Open.Info) shell.openInfo() else shell.openFocused()
-                assertNotNull(shell.opened, "$case: the title opens")
-                if (reloaded) { reload = true; shell.frames(20) }
-                shell.back()
-                assertEquals(opened, shell.focusedTitleOrAction(), "$case: Back from details focuses the opened title")
-                val directions = if (how == Open.Hero) listOf(Key.DirectionLeft to Key.DirectionRight, Key.DirectionDown to Key.DirectionUp) else tab.directions
-                for ((away, home) in directions) {
-                    shell.press(away)
-                    assertNotEquals(opened, shell.focusedTitleOrAction(), "$case: $away moves from the restored title")
-                    shell.press(home)
-                }
-                val label = tab.tab ?: return@use
-                shell.focusNav(label)
-                shell.press(Key.DirectionDown)
-                assertFalse(shell.inNavigation(), "$case: Down from the $label tab leaves the navigation, got '${shell.focusedText()}'")
-                val rows = tab.controlRows
-                if (rows == null) repeat(3) { if (shell.focusedTitle() == null) shell.press(Key.DirectionDown) }
-                else repeat(rows) { shell.press(Key.DirectionDown) }
-                assertNotNull(shell.focusedTitle(), "$case: Down from the tab and top controls reaches the content, got '${shell.focusedText()}'")
+    @Test @Each("visits") fun backReturnsToTheOpenedTitle(visit: Visit) {
+        val (tab, how, reloaded) = visit
+        var reload by mutableStateOf(false)
+        Shell(tab.nav) { open -> tab.content(open, reload) }.use { shell ->
+            tab.reach(shell, how)
+            val opened = shell.focusedTitleOrAction()
+            assertTrue(opened.isNotBlank(), "$visit: the remote is on a title before opening it")
+            if (how == Open.Info) shell.openInfo() else shell.openFocused()
+            assertNotNull(shell.opened, "$visit: the title opens")
+            if (reloaded) { reload = true; shell.frames(20) }
+            shell.back()
+            assertEquals(opened, shell.focusedTitleOrAction(), "$visit: Back from details focuses the opened title")
+            val directions = if (how == Open.Hero) listOf(Key.DirectionLeft to Key.DirectionRight, Key.DirectionDown to Key.DirectionUp) else tab.directions
+            for ((away, home) in directions) {
+                shell.press(away)
+                assertNotEquals(opened, shell.focusedTitleOrAction(), "$visit: $away moves from the restored title")
+                shell.press(home)
             }
+            val label = tab.tab ?: return@use
+            shell.focusNav(label)
+            shell.press(Key.DirectionDown)
+            assertFalse(shell.inNavigation(), "$visit: Down from the $label tab leaves the navigation, got '${shell.focusedText()}'")
+            val rows = tab.controlRows
+            if (rows == null) repeat(3) { if (shell.focusedTitle() == null) shell.press(Key.DirectionDown) }
+            else repeat(rows) { shell.press(Key.DirectionDown) }
+            assertNotNull(shell.focusedTitle(), "$visit: Down from the tab and top controls reaches the content, got '${shell.focusedText()}'")
         }
     }
 
@@ -216,9 +215,11 @@ class TvBackFocusTest {
                     }
                 }
             }
-        }.also { s -> repeat(40) { s.render(frame++ * 16_666_667L).close() } }
+        }
 
-        fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        init { frames(40) }
+
+        fun frames(count: Int = 12) = repeat(count) { scene.renderSettlingFrame(frame++ * FRAME_NANOS, it, count) }
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun text(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +

@@ -11,14 +11,21 @@ fun ApplicationController.openParentTitles(profile: String) {
         val selected = mutable.value.parentSettings?.profiles?.singleOrNull { it.id == profile }
             ?: throw LocalFailure("Refresh parental controls and choose a profile.")
         updateState { next -> next.copy(parentTitles = ParentTitlesState(profile, selected.name)) }
-        parentTitlesRequest { remote, state ->
-            val page = remote.approvedTitles(state.profile)
-            val blocked = remote.blockedTitles(state.profile)
-            state.copy(approved = page, loaded = true, nextOffset = if (page.size == 500) 500 else null,
-                blocked = blocked, blockedLoaded = true,
-                blockedNextOffset = if (blocked.size == 500) 500 else null)
-        }
+        loadSavedTitles()
     }
+}
+
+fun ApplicationController.reloadParentTitles() {
+    if (mutable.value.busy) return
+    run { loadSavedTitles() }
+}
+
+private suspend fun ApplicationController.loadSavedTitles() = parentTitlesRequest { remote, state ->
+    val page = remote.approvedTitles(state.profile)
+    val blocked = remote.blockedTitles(state.profile)
+    state.copy(approved = page, loaded = true, nextOffset = if (page.size == 500) 500 else null,
+        blocked = blocked, blockedLoaded = true,
+        blockedNextOffset = if (blocked.size == 500) 500 else null)
 }
 
 fun ApplicationController.closeParentTitles() {

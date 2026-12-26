@@ -83,6 +83,22 @@ internal object TvStatePages {
             LiveCategoryRuleItem("m3u:1", "First", "c2", "Sports", channelCount = 40)),
         loaded = true)
 
+    private val titles = ParentTitlesState("2", "Sam", loaded = true, blockedLoaded = true)
+    private val names = listOf("The Glass Harbour", "Paper Tides", "The Long Orchard", "Quiet Orbit", "Harbor Lights", "Lantern Street")
+    const val LONG_TITLE = "The Unlikely Voyage of the Lighthouse Keeper’s Daughter and the Seven Quiet Harbours That Waited Beyond the Northern Fog"
+
+    private fun result(id: String, title: String, kind: String = "movie", blocked: Boolean = false, message: String? = null) =
+        ParentTitleItem(Card(MediaIdentity(id, kind, emptyList()), provider_id = "fixture", title = title, badges = emptyList()),
+            approval_supported = message == null, message = message, blocked = blocked)
+
+    private fun results(vararg items: ParentTitleItem) = titles.copy(query = "harbour", searched = true,
+        rows = listOf(ParentTitleRow("addon-1", "Fixture add-on", "stremio", 1, items = items.toList())))
+
+    @Composable private fun Titles(state: ParentTitlesState, busy: Boolean = false, error: String? = null) =
+        Settings(TvSettingsSection.Parental) { first, _, scale ->
+            ParentTitlesSettings(state, busy, error, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, first, television = true, scale = scale)
+        }
+
     private val genres = listOf("Action", "Comedy", "Drama").map { SelectOption(it.lowercase(), it) }
 
     @Composable private fun requester() = remember { FocusRequester() }
@@ -102,6 +118,7 @@ internal object TvStatePages {
         page: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null) =
         TvSettingsFixture(false, listOf(addon), setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, profile, initialSection = section,
             account = TvAccountInfo("Viewer", "viewer", "member"), accountRequested = {}, profilePage = profilePage, tvDevices = tvDevices,
+            parental = page.takeIf { section == TvSettingsSection.Parental },
             vodMatches = page.takeIf { section == TvSettingsSection.VodMatches },
             gateways = page.takeIf { section == TvSettingsSection.Gateways },
             sourceIntegrations = page.takeIf { section == TvSettingsSection.Sources })
@@ -205,6 +222,24 @@ internal object TvStatePages {
                 TvAccountDevices(devices, false, null, {}, scale, first, sidebar, back)
             })
         },
+        TvStatePage("settings-titles-loading") { Titles(ParentTitlesState("2", "Sam"), busy = true) },
+        TvStatePage("settings-titles-empty") { Titles(titles) },
+        TvStatePage("settings-titles-failed") { Titles(ParentTitlesState("2", "Sam"), error = UNREACHABLE) },
+        TvStatePage("settings-titles-approved") {
+            Titles(titles.copy(approved = names.map { ApprovedTitle(it, "movie", it) }))
+        },
+        TvStatePage("settings-titles-blocked") {
+            Titles(titles.copy(blocked = names.map { BlockedTitle(it, "series", it) }, notice = "Quiet Orbit is blocked for Sam."))
+        },
+        TvStatePage("settings-titles-season") {
+            Titles(results(result("kitsu:11", "Quiet Orbit: Season 2", "series", blocked = true), result("tt1", "Quiet Orbit", "series", blocked = true),
+                result("tt2", "The Glass Harbour")).copy(blocked = listOf(BlockedTitle("tt1", "series", "Quiet Orbit"))))
+        },
+        TvStatePage("settings-titles-long") {
+            Titles(results(result("tt1", LONG_TITLE), result("private:1", "The Glass Harbour", message = "This title cannot be approved"))
+                .copy(approved = listOf(ApprovedTitle("tt3", "series", LONG_TITLE)), blocked = listOf(BlockedTitle("tt4", "movie", LONG_TITLE))))
+        },
+        TvStatePage("settings-titles-confirm", listOf("Block title")) { Titles(results(result("tt2", "The Glass Harbour"))) },
         TvStatePage("settings-vod") {
             Settings(TvSettingsSection.VodMatches) { first, sidebar, scale ->
                 TvVodMatchesSettings(VodMatchesState(providers = listOf(VodMatchProvider(1, "Fixture")),

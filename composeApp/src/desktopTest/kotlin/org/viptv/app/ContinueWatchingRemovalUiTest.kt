@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.features.continuewatching.REMOVE_CONTINUE_LABEL
@@ -51,6 +52,7 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(180)
+@RunWith(CaseRunner::class)
 class ContinueWatchingRemovalUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -60,8 +62,10 @@ class ContinueWatchingRemovalUiTest {
         const val HoldMillis = 700L
     }
 
-    private data class Layout(val name: String, val width: Int, val height: Int, val television: Boolean = false,
-        val tablet: Boolean = false, val browser: Boolean = false, val desktopChrome: Boolean = false, val pointer: Boolean = false)
+    data class Layout(val name: String, val width: Int, val height: Int, val television: Boolean = false,
+        val tablet: Boolean = false, val browser: Boolean = false, val desktopChrome: Boolean = false, val pointer: Boolean = false) {
+        override fun toString() = name
+    }
 
     private val layouts = listOf(
         Layout("phone", 390, 844),
@@ -184,59 +188,53 @@ class ContinueWatchingRemovalUiTest {
 
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
 
-    @Test fun everyLayoutOffersTheShelfRemovalAndConfirmsIt() = onEdt {
-        for (layout in layouts) {
-            removed = null
-            Page(layout).use { page ->
-                page.ready(continueCard.title)
-                page.openMenu(continueCard.title)
-                page.settle(12, "the title menu") { page.inMenu(continueCard.title, REMOVE_CONTINUE_LABEL) != null }
-                assertEquals(listOf("${continueCard.title} actions"), page.openMenus(),
-                    "${layout.name}: the Continue Watching card's title menu opened: " + page.labels())
-                val entry = assertNotNull(page.inMenu(continueCard.title, REMOVE_CONTINUE_LABEL),
-                    "${layout.name}: the menu offers $REMOVE_CONTINUE_LABEL: " + page.labels())
-                page.capture("menu")
-                assertTrue(entry.config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: the removal takes the press")
-                page.settle(12, "the removal confirmation") { page.nodes().any { "“${continueCard.title}” leaves this list" in page.texts(it).joinToString(" ") } }
-                assertTrue(page.nodes().any { "“${continueCard.title}” leaves this list" in page.texts(it).joinToString(" ") },
-                    "${layout.name}: the shared confirmation names the title: " + page.labels())
-                page.capture("confirm")
-                page.tap("Remove")
-                page.settle(12, "the removal") { removed != null }
-                assertEquals(continueCard, removed, "${layout.name}: confirming asks the shelf's own removal for that card")
-            }
+    @Test @Each("layouts") fun everyLayoutOffersTheShelfRemovalAndConfirmsIt(layout: Layout) = onEdt {
+        removed = null
+        Page(layout).use { page ->
+            page.ready(continueCard.title)
+            page.openMenu(continueCard.title)
+            page.settle(12, "the title menu") { page.inMenu(continueCard.title, REMOVE_CONTINUE_LABEL) != null }
+            assertEquals(listOf("${continueCard.title} actions"), page.openMenus(),
+                "${layout.name}: the Continue Watching card's title menu opened: " + page.labels())
+            val entry = assertNotNull(page.inMenu(continueCard.title, REMOVE_CONTINUE_LABEL),
+                "${layout.name}: the menu offers $REMOVE_CONTINUE_LABEL: " + page.labels())
+            page.capture("menu")
+            assertTrue(entry.config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: the removal takes the press")
+            page.settle(12, "the removal confirmation") { page.nodes().any { "“${continueCard.title}” leaves this list" in page.texts(it).joinToString(" ") } }
+            assertTrue(page.nodes().any { "“${continueCard.title}” leaves this list" in page.texts(it).joinToString(" ") },
+                "${layout.name}: the shared confirmation names the title: " + page.labels())
+            page.capture("confirm")
+            page.tap("Remove")
+            page.settle(12, "the removal") { removed != null }
+            assertEquals(continueCard, removed, "${layout.name}: confirming asks the shelf's own removal for that card")
         }
     }
 
-    @Test fun everyLayoutKeepsTheRemovalBetweenPlayFromStartAndTheSaveToggle() = onEdt {
-        for (layout in layouts) {
-            Page(layout, withEpisode).use { page ->
-                page.ready(episode.title)
-                page.openMenu(episode.title)
-                page.settle(12, "the title menu") { listOf(WATCH_FROM_START_LABEL, REMOVE_CONTINUE_LABEL, "Add to My List").all { page.inMenu(episode.title, it) != null } }
-                val tops = listOf(WATCH_FROM_START_LABEL, REMOVE_CONTINUE_LABEL, "Add to My List").map { entry ->
-                    assertNotNull(page.inMenu(episode.title, entry), "${layout.name}: $entry is in the menu: " + page.labels())
-                    page.inMenu(episode.title, entry)!!.boundsInRoot.top
-                }
-                assertEquals(tops.sorted(), tops, "${layout.name}: $REMOVE_CONTINUE_LABEL sits between $WATCH_FROM_START_LABEL and Add to My List")
+    @Test @Each("layouts") fun everyLayoutKeepsTheRemovalBetweenPlayFromStartAndTheSaveToggle(layout: Layout) = onEdt {
+        Page(layout, withEpisode).use { page ->
+            page.ready(episode.title)
+            page.openMenu(episode.title)
+            page.settle(12, "the title menu") { listOf(WATCH_FROM_START_LABEL, REMOVE_CONTINUE_LABEL, "Add to My List").all { page.inMenu(episode.title, it) != null } }
+            val tops = listOf(WATCH_FROM_START_LABEL, REMOVE_CONTINUE_LABEL, "Add to My List").map { entry ->
+                assertNotNull(page.inMenu(episode.title, entry), "${layout.name}: $entry is in the menu: " + page.labels())
+                page.inMenu(episode.title, entry)!!.boundsInRoot.top
             }
+            assertEquals(tops.sorted(), tops, "${layout.name}: $REMOVE_CONTINUE_LABEL sits between $WATCH_FROM_START_LABEL and Add to My List")
         }
     }
 
-    @Test fun aCatalogShelfNeverOffersTheContinueWatchingRemoval() = onEdt {
-        for (layout in layouts) {
-            Page(layout, catalogueOnly).use { page ->
-                page.ready(catalogueCard.title)
-                page.openMenu(catalogueCard.title)
-                page.settle(12, "the title menu") { listOf(CHOOSE_SOURCE_LABEL, MARK_WATCHED_LABEL, CANCEL_LABEL).all { page.inMenu(catalogueCard.title, it) != null } }
-                assertEquals(listOf("${catalogueCard.title} actions"), page.openMenus(),
-                    "${layout.name}: the catalog card's menu opened: " + page.labels())
-                assertNotNull(page.inMenu(catalogueCard.title, CHOOSE_SOURCE_LABEL), "${layout.name}: the menu keeps its own actions")
-                assertNotNull(page.inMenu(catalogueCard.title, MARK_WATCHED_LABEL))
-                assertNotNull(page.inMenu(catalogueCard.title, CANCEL_LABEL))
-                assertNull(page.inMenu(catalogueCard.title, REMOVE_CONTINUE_LABEL),
-                    "${layout.name}: a catalog card never offers the Continue Watching removal")
-            }
+    @Test @Each("layouts") fun aCatalogShelfNeverOffersTheContinueWatchingRemoval(layout: Layout) = onEdt {
+        Page(layout, catalogueOnly).use { page ->
+            page.ready(catalogueCard.title)
+            page.openMenu(catalogueCard.title)
+            page.settle(12, "the title menu") { listOf(CHOOSE_SOURCE_LABEL, MARK_WATCHED_LABEL, CANCEL_LABEL).all { page.inMenu(catalogueCard.title, it) != null } }
+            assertEquals(listOf("${catalogueCard.title} actions"), page.openMenus(),
+                "${layout.name}: the catalog card's menu opened: " + page.labels())
+            assertNotNull(page.inMenu(catalogueCard.title, CHOOSE_SOURCE_LABEL), "${layout.name}: the menu keeps its own actions")
+            assertNotNull(page.inMenu(catalogueCard.title, MARK_WATCHED_LABEL))
+            assertNotNull(page.inMenu(catalogueCard.title, CANCEL_LABEL))
+            assertNull(page.inMenu(catalogueCard.title, REMOVE_CONTINUE_LABEL),
+                "${layout.name}: a catalog card never offers the Continue Watching removal")
         }
     }
 }
