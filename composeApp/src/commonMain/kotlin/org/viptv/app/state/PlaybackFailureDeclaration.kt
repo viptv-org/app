@@ -20,6 +20,7 @@ internal enum class PlaybackFailureOrigin(val wire: String, val failure: Playbac
     StartTimeout("start_timeout", PlaybackFailure.Timeout, false),
     OpenFailed("open_failed", PlaybackFailure.Failed, false),
     StandIn("open_failed", PlaybackFailure.NotReady, false),
+    DownloadIncomplete("renderer", PlaybackFailure.DownloadIncomplete, true),
 }
 
 internal val PlaybackFailureOrigin.downloadFailure: PlaybackFailure

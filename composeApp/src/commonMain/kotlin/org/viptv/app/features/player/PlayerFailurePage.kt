@@ -33,13 +33,14 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
 import org.viptv.app.state.FALLBACK_REASON_DEVICE_STALLED
+import org.viptv.app.state.FALLBACK_REASON_INCOMPLETE
 import org.viptv.app.state.FALLBACK_REASON_NOT_READY
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
 internal enum class PlayerFailureLayout { Phone, Desktop, Tv }
 
-enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, DeviceStalled, DownloadFailed }
+enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, DeviceStalled, DownloadFailed, DownloadIncomplete }
 
 internal const val ChooseAnotherSource = "Choose another source"
 
@@ -50,6 +51,7 @@ internal fun failureHeadline(live: Boolean = false, failure: PlaybackFailure? = 
     failure == PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
     failure == PlaybackFailure.DeviceStalled -> FALLBACK_REASON_DEVICE_STALLED
     failure == PlaybackFailure.DownloadFailed -> "This download stopped working"
+    failure == PlaybackFailure.DownloadIncomplete -> FALLBACK_REASON_INCOMPLETE
     else -> "This source stopped working"
 }
 
@@ -76,8 +78,14 @@ internal fun failureDescription(failure: PlaybackFailure?, source: String?, posi
     return listOfNotNull(cause, action).joinToString(" ")
 }
 
-internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, retry: (() -> Unit)?, fallbackLabel: String?): PlayerFailureAction? =
-    if (failure in TryAgainFirst) tryAgain?.let(::tryAgainAction) else retry?.let { retryAction(fallbackLabel, it) }
+internal fun incompleteDescription(endMillis: Long, offline: Boolean): String = "The file on this device ends at ${playbackTime(endMillis)}. " +
+    if (offline) "Download it again when you’re connected." else "Download it again, or choose another source."
+
+internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, retry: (() -> Unit)?, fallbackLabel: String?): PlayerFailureAction? = when (failure) {
+    PlaybackFailure.DownloadIncomplete -> null
+    in TryAgainFirst -> tryAgain?.let(::tryAgainAction)
+    else -> retry?.let { retryAction(fallbackLabel, it) }
+}
 
 private val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed)
 

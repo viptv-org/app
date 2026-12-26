@@ -21,7 +21,7 @@ internal fun ApplicationController.watchPlaybackStall(fact: PlayerFact) {
         }
         is PlayerFact.Progress -> if (playbackWaiting && mutable.value.playbackFailure == null && fact.positionMillis != playbackStallPosition) armPlaybackStall(fact.positionMillis)
         is PlayerFact.Working -> playbackWait?.takeIf { mutable.value.playback?.live == false }?.let { it.observe(fact); showWaitNotice(it.notice) }
-        PlayerFact.Failed, PlayerFact.Undecodable -> cancelPlaybackStall()
+        PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> cancelPlaybackStall()
         else -> Unit
     }
 }

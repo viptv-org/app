@@ -126,6 +126,43 @@ class DownloadStorageTest {
         } finally { engine.flush() }
     }
 
+    private fun downloadsAgain(status: HttpStatusCode, test: (DownloadEngine, TrackingFiles, ControllerClock) -> Unit) = ControllerClock().use { clock ->
+        val cut = completed("a", 1_500_000).copy(source = source, positionMillis = 500_000, keep = true, endsAtMillis = 750_000)
+        val files = TrackingFiles(capacity, mapOf(cut.fileName to ByteArray(1_500_000)))
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(cut))))
+        val client = clock.server { respond(payload, status, headersOf(HttpHeaders.ContentLength, payload.size.toString())) }
+        val engine = DownloadEngine(files, client, network, clock.scope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
+        engine.resolver = DownloadResolver { record, _ ->
+            assertEquals(source, record.source)
+            DownloadResolution(source, "https://media.test/again", emptyMap(), "video/mp4", payload.size.toLong())
+        }
+        try {
+            engine.downloadAgain("a")
+            assertEquals(1_500_000, files.size(cut.fileName), "the file on the device stays while the new one is fetched")
+            clock.until("the end of the new download") { engine.record("a")!!.let { it.state == DownloadState.Completed && it.previous == null } }
+            test(engine, files, clock)
+            val after = engine.record("a")!!
+            assertEquals(500_000, after.positionMillis)
+            assertTrue(after.keep)
+            assertEquals(1, engine.records().size)
+        } finally { engine.flush() }
+    }
+
+    @Test fun downloadingACutFileAgainReplacesItOnceItIsComplete() = downloadsAgain(HttpStatusCode.OK) { engine, files, _ ->
+        val after = engine.record("a")!!
+        assertNull(after.endsAtMillis)
+        assertNull(after.failure)
+        assertEquals(payload.size.toLong(), files.size(after.fileName))
+        assertEquals(capacity - payload.size, files.freeBytes(), "the cut file is gone")
+    }
+
+    @Test fun aCutFileStaysWhenItCannotBeDownloadedAgain() = downloadsAgain(HttpStatusCode.Forbidden) { engine, files, _ ->
+        val after = engine.record("a")!!
+        assertEquals(750_000, after.endsAtMillis)
+        assertTrue(after.failure!!.startsWith("Couldn't download again: "), "${after.failure}")
+        assertEquals(1_500_000, files.size(after.fileName))
+    }
+
     private val source = SourceCandidate("s1", "addon", "Show.S01E02.1080p", quality_height = 1080, delivery = "http",
         source_fingerprint = "fp", presentation = SourcePresentation(size_bytes = payload.size.toLong()))
 

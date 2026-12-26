@@ -386,6 +386,14 @@ internal class DownloadEngine(
     fun replaceSource(id: String, source: SourceCandidate): Boolean {
         val current = record(id) ?: return false
         if (current.state != DownloadState.Failed && current.source != null && sameRelease(current.source, listOf(source)) != null) return false
+        return fetchInstead(id, source, again = false)
+    }
+
+    override fun downloadAgain(id: String) {
+        record(id)?.takeIf { it.state == DownloadState.Completed }?.source?.let { fetchInstead(id, it, again = true) }
+    }
+
+    private fun fetchInstead(id: String, source: SourceCandidate, again: Boolean): Boolean {
         remove(all().filter { it.replaces == id }.map { it.id }.toSet())
         var dropped: DownloadRecord? = null
         interrupt(id, erased = {
@@ -395,14 +403,14 @@ internal class DownloadEngine(
             }
         }) { record ->
             dropped = record.takeIf { it.state != DownloadState.Completed }
-            val kept = record.previous ?: record.takeIf { it.state == DownloadState.Completed }?.let {
+            val kept = (record.previous ?: record.takeIf { it.state == DownloadState.Completed }?.let {
                 DownloadPrevious(it.revision, it.source, it.mimeType, it.bytesDone, it.subtitles, it.tracks, it.subtitlesFetched,
-                    it.probeVersion, it.subtitlesListed, it.subtitlesUnanswered)
-            }
+                    it.probeVersion, it.subtitlesListed, it.subtitlesUnanswered, it.endsAtMillis)
+            })?.copy(again = again)
             record.copy(revision = maxOf(record.revision, kept?.revision ?: 0) + 1, previous = kept, source = source, pinned = true,
                 release = source, url = null, headers = emptyMap(), mimeType = null, state = DownloadState.Queued, bytesDone = 0,
                 bytesTotal = null, serverTotal = null, failure = null, retryAtMillis = null, smartRetries = 0, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
-                subtitlesUnanswered = false, probeVersion = 0, subtitlesListed = false)
+                subtitlesUnanswered = false, probeVersion = 0, subtitlesListed = false, endsAtMillis = null)
         } ?: return false
         wake.trySend(Unit)
         return true
@@ -504,6 +512,8 @@ internal class DownloadEngine(
     fun storeSegments(id: String, segments: List<DownloadSegment>) {
         change(id) { it.copy(segments = segments) }
     }
+
+    fun cutAt(id: String, endMillis: Long) = change(id) { it.copy(endsAtMillis = endMillis) }
 
     fun playing(id: String?) {
         playingId = id
@@ -1061,7 +1071,8 @@ internal class DownloadEngine(
                 bytesDone = previous.bytes, bytesTotal = previous.bytes, subtitles = previous.subtitles, tracks = previous.tracks,
                 subtitlesFetched = previous.subtitlesFetched, subtitlesUnanswered = previous.subtitlesUnanswered, probeVersion = previous.probeVersion,
                 subtitlesListed = previous.subtitlesListed, unchecked = false, previous = null, url = null, headers = emptyMap(), retryAtMillis = null,
-                serverTotal = null, failure = "Couldn't switch source: ${message ?: "the download failed."}")
+                serverTotal = null, endsAtMillis = previous.endsAtMillis,
+                failure = "Couldn't ${if (previous.again) "download again" else "switch source"}: ${message ?: "the download failed."}")
         }
     }
 
