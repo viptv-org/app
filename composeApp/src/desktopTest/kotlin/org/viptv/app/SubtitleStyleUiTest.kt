@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.player.*
@@ -32,6 +33,7 @@ import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import kotlin.test.*
 
+@RunWith(CaseRunner::class)
 class SubtitleStyleUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -200,36 +202,40 @@ class SubtitleStyleUiTest {
         }
     }
 
-    @Test fun thePagesHideWhatAnOlderServerCannotStore() {
+    private val pages = listOf("phone", "wide")
+
+    @Test @Each("pages") fun thePagesHideWhatAnOlderServerCannotStore(page: String) {
         val old = PreferencesSnapshot(9, ProfilePreferences())
-        val pages = listOf<Pair<String, @Composable () -> Unit>>(
-            "phone" to { PhoneProfilePreferences("Subtitles & audio", old, false, null, {}, {}) },
-            "wide" to { ProfilePreferencesSettings("Subtitles & audio", old, false, null, {}, {}) })
-        for ((name, content) in pages) Ui(800, 1200, content = content).use { ui ->
+        Ui(800, 1200) {
+            if (page == "phone") PhoneProfilePreferences("Subtitles & audio", old, false, null, {}, {})
+            else ProfilePreferencesSettings("Subtitles & audio", old, false, null, {}, {})
+        }.use { ui ->
             ui.frames()
-            assertTrue(ui.nodes().any { ui.label(it).startsWith("Size") }, name)
-            assertFalse(ui.nodes().any { ui.label(it).startsWith("Edge style") || ui.label(it).startsWith("Position") }, name)
+            assertTrue(ui.nodes().any { ui.label(it).startsWith("Size") })
+            assertFalse(ui.nodes().any { ui.label(it).startsWith("Edge style") || ui.label(it).startsWith("Position") })
         }
     }
 
     private fun layout(node: SemanticsNode) = mutableListOf<TextLayoutResult>()
         .also { node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
 
-    @Test fun phoneStepsKeepTheirWholeLabelsAtLargerText() {
-        for (fontScale in listOf(1f, 1.3f, 2f)) Ui(360, 2400, Density(1f, fontScale)) {
+    private val textSizes = listOf(1f, 1.3f, 2f)
+
+    @Test @Each("textSizes") fun phoneStepsKeepTheirWholeLabelsAtLargerText(fontScale: Float) {
+        Ui(360, 2400, Density(1f, fontScale)) {
             PhoneProfilePreferences("Subtitles & audio", PreferencesSnapshot(9, stored), false, null, {}, {})
         }.use { ui ->
             ui.frames()
             for (label in listOf("25%", "50%", "75%", "100%", "Outline", "Shadow", "Bottom", "Raised", "High")) {
-                val node = assertNotNull(ui.find(label), "$label at $fontScale")
+                val node = assertNotNull(ui.find(label), "No $label")
                 val width = layout(node).multiParagraph.intrinsics.maxIntrinsicWidth
-                assertTrue(node.boundsInRoot.width >= width, "$label at $fontScale needs $width, has ${node.boundsInRoot.width}")
-                assertTrue(node.boundsInRoot.height >= layout(node).multiParagraph.height, "$label at $fontScale is cut to ${node.boundsInRoot.height}")
-                assertTrue(node.boundsInRoot.left >= 0 && node.boundsInRoot.right <= 360, "$label at $fontScale is on the page: ${node.boundsInRoot}")
+                assertTrue(node.boundsInRoot.width >= width, "$label needs $width, has ${node.boundsInRoot.width}")
+                assertTrue(node.boundsInRoot.height >= layout(node).multiParagraph.height, "$label is cut to ${node.boundsInRoot.height}")
+                assertTrue(node.boundsInRoot.left >= 0 && node.boundsInRoot.right <= 360, "$label is on the page: ${node.boundsInRoot}")
             }
             for (name in SubtitleStyleSetting.entries.map { it.row }) {
                 val node = ui.nodes().first { ui.label(it) == name }
-                assertEquals(1, layout(node).lineCount, "$name at $fontScale stays on one line")
+                assertEquals(1, layout(node).lineCount, "$name stays on one line")
             }
             ui.capture("phone-page-text-$fontScale")
         }

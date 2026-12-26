@@ -205,34 +205,35 @@ class AudioSubtitlesPanelUiTest {
         } finally { scene.close() }
     }
 
+    private val layouts = listOf(Window(390, 844, phone = true), Window(1280, 844, phone = false))
+
     private fun selected(scene: ImageComposeScene, value: String) = clickable(scene, value)?.config?.getOrNull(SemanticsProperties.Selected)
 
-    @Test fun aSettingChangesInTheSameFrameAndSavesTheWholeProfile() {
-        for (phone in listOf(false, true)) {
-            var preferences by mutableStateOf(styled.copy(subtitle_background_color = "#B3000000", preferred_audio_language = "ja"))
-            val saved = mutableListOf<ProfilePreferences>()
-            val scene = scene(if (phone) 390 else 1280, 844, phone, emptyList(), subtitles(3), { preferences }) { saved += it }
-            try {
-                frames(scene); click(scene, if (phone) "Audio & subtitles" else "Audio and subtitles"); frames(scene, 20)
-                assertEquals(true, selected(scene, "Box"), "A box of any opacity is a box")
-                fun choose(label: String, expected: ProfilePreferences) {
-                    assertTrue(clickable(scene, label)!!.config[SemanticsActions.OnClick].action!!.invoke())
-                    frames(scene, 1)
-                    assertEquals(true, selected(scene, label), "$label is chosen at once, the save still out")
-                    assertEquals(expected, saved.last())
-                    preferences = expected; frames(scene, 2)
-                }
-                choose("Shadow", preferences.copy(subtitle_edge_style = "shadow"))
-                choose("High", preferences.copy(subtitle_lift = 20))
-                choose("Text colour Green", preferences.copy(subtitle_text_color = "#B5EF98"))
-                assertEquals("#B3000000", saved.last().subtitle_background_color, "The other settings leave an old box alone")
-                assertTrue(shows(scene, "No shadow with a background here."))
-                choose("None", preferences.copy(subtitle_background_color = "#00000000"))
-                assertFalse(shows(scene, "No shadow with a background here."))
-                choose("Box", preferences.copy(subtitle_background_color = "#B3000000"))
-                choose("Large", preferences.copy(subtitle_font_scale = 1.25))
-            } finally { scene.close() }
-        }
+    @Test @Each("layouts") fun aSettingChangesInTheSameFrameAndSavesTheWholeProfile(window: Window) {
+        val (width, height, phone) = window
+        var preferences by mutableStateOf(styled.copy(subtitle_background_color = "#B3000000", preferred_audio_language = "ja"))
+        val saved = mutableListOf<ProfilePreferences>()
+        val scene = scene(width, height, phone, emptyList(), subtitles(3), { preferences }) { saved += it }
+        try {
+            frames(scene); click(scene, if (phone) "Audio & subtitles" else "Audio and subtitles"); frames(scene, 20)
+            assertEquals(true, selected(scene, "Box"), "A box of any opacity is a box")
+            fun choose(label: String, expected: ProfilePreferences) {
+                assertTrue(clickable(scene, label)!!.config[SemanticsActions.OnClick].action!!.invoke())
+                frames(scene, 1)
+                assertEquals(true, selected(scene, label), "$label is chosen at once, the save still out")
+                assertEquals(expected, saved.last())
+                preferences = expected; frames(scene, 2)
+            }
+            choose("Shadow", preferences.copy(subtitle_edge_style = "shadow"))
+            choose("High", preferences.copy(subtitle_lift = 20))
+            choose("Text colour Green", preferences.copy(subtitle_text_color = "#B5EF98"))
+            assertEquals("#B3000000", saved.last().subtitle_background_color, "The other settings leave an old box alone")
+            assertTrue(shows(scene, "No shadow with a background here."))
+            choose("None", preferences.copy(subtitle_background_color = "#00000000"))
+            assertFalse(shows(scene, "No shadow with a background here."))
+            choose("Box", preferences.copy(subtitle_background_color = "#B3000000"))
+            choose("Large", preferences.copy(subtitle_font_scale = 1.25))
+        } finally { scene.close() }
     }
 
     @Test fun aRefusedSavePutsTheControlBack() {
@@ -249,15 +250,14 @@ class AudioSubtitlesPanelUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun aServerWithoutEdgeStyleAndPositionShowsNeither() {
-        for (phone in listOf(false, true)) {
-            val scene = scene(if (phone) 390 else 1280, 844, phone, emptyList(), subtitles(3), { ProfilePreferences() })
-            try {
-                frames(scene); click(scene, if (phone) "Audio & subtitles" else "Audio and subtitles"); frames(scene, 20)
-                assertTrue(shows(scene, "Text colour"))
-                listOf("Edge style", "Position", "Shadow", "High").forEach { assertFalse(shows(scene, it), it) }
-            } finally { scene.close() }
-        }
+    @Test @Each("layouts") fun aServerWithoutEdgeStyleAndPositionShowsNeither(window: Window) {
+        val (width, height, phone) = window
+        val scene = scene(width, height, phone, emptyList(), subtitles(3), { ProfilePreferences() })
+        try {
+            frames(scene); click(scene, if (phone) "Audio & subtitles" else "Audio and subtitles"); frames(scene, 20)
+            assertTrue(shows(scene, "Text colour"))
+            listOf("Edge style", "Position", "Shadow", "High").forEach { assertFalse(shows(scene, it), it) }
+        } finally { scene.close() }
     }
 
     @Test fun aPanelInAShortPlayerScrollsAsOne() {
