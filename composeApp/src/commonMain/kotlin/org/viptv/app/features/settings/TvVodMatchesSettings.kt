@@ -26,11 +26,13 @@ import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.LocalTvColumnFocus
+import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.TvUnreadPart
 import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
@@ -51,14 +53,14 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
     var openedRow by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
     val retryFocus = remember { FocusRequester() }
-    val standIn = rememberTvStandIn(retryState(state.error != null, state.loading), failure = retryFocus) { (if (state.rows.isEmpty()) searchChip else initial).claim() }
+    val landing = if (state.rows.isEmpty() || !canManage) searchChip else initial
+    val standIn = rememberTvStandIn(retryState(state.error != null, state.loading), failure = retryFocus) { landing.claim() }
     LaunchedEffect(state.loaded) {
         if (!state.loaded || entered) return@LaunchedEffect
         if (standIn.movedAway) { entered = true; return@LaunchedEffect }
-        val target = if (state.rows.isEmpty()) searchChip else initial
         repeat(3) {
             withFrameNanos { }
-            if (target.requestFocus()) { entered = true; return@LaunchedEffect }
+            if (landing.requestFocus()) { entered = true; return@LaunchedEffect }
         }
     }
     LaunchedEffect(searching) {
@@ -79,6 +81,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
         }
         TvVodMatchFilters(state, scale, searchChip, sidebar, searching, providerChanged, typeChanged, { searching = true },
             { providerChanged(null); typeChanged(null); search("") })
+        TvUnreadPart(LocalUnreadAccess.current.sources, scale, requester = initial, left = sidebar) { landing.claim() }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {

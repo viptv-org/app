@@ -44,7 +44,6 @@ internal val notOnTheControllerClock = setOf(
     "DetailsHeroUnifiedTest",
     "DetailsInstantShellTest",
     "DetailsNoRedundantRefreshTest",
-    "DetailsResumeSeasonTest",
     "DetailsStagedLoadTest",
     "DeviceCodeLinkTest",
     "DeviceMemoryForgetTest",

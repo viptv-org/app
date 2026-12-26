@@ -1,9 +1,16 @@
 package org.viptv.app.connection
 
 import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -52,18 +59,35 @@ data class RankingContext(val device: DeviceCapability = DeviceCapability(), val
 
 internal expect suspend fun platformDeviceCapability(): DeviceCapability
 
-private const val PROBE_TIMEOUT_MILLIS = 1_500L
+internal const val CAPABILITY_PROBE_TIMEOUT_MILLIS = 1_500L
 private const val MAX_ENTRIES = 8
 private const val MAX_MEMORY_LENGTH = 128
 // Ranking marks a taller source as risky and has no field for software decoding.
 private const val LOWEST_WIRE_HEIGHT = 144
 
-private val probeGate = Mutex()
-private var probed: DeviceCapability? = null
+@Volatile internal var probed: DeviceCapability? = null
+private val probeLock = SynchronizedObject()
+private var probing: Deferred<DeviceCapability>? = null
+private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-internal suspend fun deviceCapability(): DeviceCapability = probed ?: probeGate.withLock {
-    probed ?: (withTimeoutOrNull(PROBE_TIMEOUT_MILLIS) { platformDeviceCapability() } ?: DeviceCapability())
-        .also { probed = it }
+internal suspend fun deviceCapability(): DeviceCapability {
+    probed?.let { return it }
+    val pending = synchronized(probeLock) { probing ?: startProbe().also { probing = it } }
+    return pending.await()
+}
+
+private fun startProbe(): Deferred<DeviceCapability> {
+    val answer = CompletableDeferred<DeviceCapability>()
+    probeScope.launch {
+        val result = try { platformDeviceCapability() } catch (_: Throwable) { DeviceCapability() }
+        probed = result
+        answer.complete(result)
+    }
+    probeScope.launch {
+        delay(CAPABILITY_PROBE_TIMEOUT_MILLIS)
+        answer.complete(DeviceCapability())
+    }
+    return answer
 }
 
 internal fun rankingContextJson(context: RankingContext): JsonObject = buildJsonObject {

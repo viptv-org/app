@@ -702,6 +702,7 @@
 0.089 org.viptv.app.SourceReuseNoticeUiTest
 0.008 org.viptv.app.SourceReuseResponseTest
 0.613 org.viptv.app.SourceRowAddonTextUiTest
+12.000 org.viptv.app.SourceRowBadgesTest
 0.122 org.viptv.app.SourceRowBoundsUiTest
 0.050 org.viptv.app.SourceRowFieldScanTest
 17.767 org.viptv.app.SourceRowMenuTest
@@ -862,6 +863,7 @@
 0.234 org.viptv.app.TvShelfRefreshFocusTest
 0.515 org.viptv.app.TvShelfScrollVisualTest
 5.935 org.viptv.app.TvSmallestTextTest
+4.000 org.viptv.app.TvSourceLabelsTest
 2.589 org.viptv.app.TvSourcePickerUiTest
 0.033 org.viptv.app.TvSourceRowSelectionTest
 37.555 org.viptv.app.TvTabPageBackTest

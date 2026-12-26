@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import org.jetbrains.skia.Bitmap
+import org.viptv.app.components.READS_IN_FULL
+import org.viptv.app.components.TruncationReasonKey
 import org.viptv.app.theme.LocalTvTextScale
 
 internal class TvPage(val name: String, val open: List<String> = emptyList(), val content: @Composable (TestSurface) -> Unit) {
@@ -162,6 +164,10 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
         }
 
         fun SemanticsNode.missingHeight(): Float = laidOut()?.let { it.multiParagraph.height - it.size.height } ?: 0f
+
+        // The labels in a scrolling line report boxes that neither move with it nor end where it clips them.
+        fun SemanticsNode.scrollingLine(): SemanticsNode? =
+            generateSequence(parent) { it.parent }.firstOrNull { it.config.getOrNull(TruncationReasonKey) == READS_IN_FULL }
 
         // Where the visible glyph lines are, not the text's own box: that one can be as wide as its row.
         fun SemanticsNode.lines(): Rect? {

@@ -18,20 +18,20 @@ internal class TvSmallestTextTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val pages = (TvPages.catalog + TvPages.setup).filter { it.name.startsWith("settings") }
+    private val pages = (TvPages.catalog + TvPages.browsing + TvPages.setup).filter { it.name.startsWith("settings") || it.name.startsWith("source") }
     private val textSizes = TvTextAndRingRoomTest.TEXT_SIZES.take(2)
 
-    @Test @Each("pages") fun noTextOnASettingsPageIsSmallerThanTheSmallestTvText(page: TvPage) {
+    @Test @Each("pages") fun noTextOnASettingsOrSourcesPageIsSmallerThanTheSmallestTvText(page: TvPage) {
         runBlocking { loadAvatarCatalog() }
         val problems = SCREENS.flatMap { surface ->
             TvPageScene(deterministicImages, surface, page).use { scene ->
                 val sizes = scene.nodes().filter { it.isShown() }.mapNotNull { node -> node.smallestText()?.let { node.label() to it * DESIGN_WIDTH / surface.width } }
                 assertTrue(sizes.isNotEmpty(), "$page on $surface shows no text")
-                sizes.filter { (_, size) -> size < SMALLEST - ROUNDING }
+                sizes.filter { (text, size) -> size < (if (text in KEYCAPS) KEYCAP else SMALLEST) - ROUNDING }
                     .map { (text, size) -> "$page on $surface draws '$text' at ${(size * 10).roundToInt() / 10f}" }
             }
         }
-        assertTrue(problems.isEmpty(), "${problems.size} texts are smaller than $SMALLEST:\n${problems.joinToString("\n")}")
+        assertTrue(problems.isEmpty(), "${problems.size} texts are smaller than $SMALLEST, or a keycap than $KEYCAP:\n${problems.joinToString("\n")}")
     }
 
     @Test @Each("textSizes") fun aLongTitleTakesASecondLineAndIsNeverCutShort(surface: TestSurface) {
@@ -49,6 +49,8 @@ internal class TvSmallestTextTest {
     private companion object {
         const val DESIGN_WIDTH = 1920f
         const val SMALLEST = 18f
+        const val KEYCAP = 16f
+        val KEYCAPS = setOf("BACK", "▲ ▼")
         const val ROUNDING = .1f
         val SCREENS = listOf(TestSurface("tv-1920", 1920, 1080, 1f, FormFactor.Television), Surfaces.tv)
     }

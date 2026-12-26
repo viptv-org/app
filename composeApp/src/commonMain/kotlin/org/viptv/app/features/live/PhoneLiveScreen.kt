@@ -58,6 +58,8 @@ import org.viptv.app.components.Motion
 import org.viptv.app.components.ScrollAwayHeader
 import org.viptv.app.components.ScrollEdgeFadeHeight
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.UnreadPart
+import org.viptv.app.components.UnreadPartLine
 import org.viptv.app.components.bodyHeight
 import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.frameDelay
@@ -120,6 +122,7 @@ internal fun PhoneLiveScreen(
     sourceIntegrations: (() -> Unit)?,
     statusNotice: String?,
     noticeRetry: (() -> Unit)?,
+    unreadAccess: UnreadPart?,
     pageError: String?,
     search: String,
     searchChanged: ((String) -> Unit)?,
@@ -218,6 +221,7 @@ internal fun PhoneLiveScreen(
                     noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
                 }
             }
+            unreadAccess?.let { UnreadPartLine(it, Modifier.padding(horizontal = gutter)) }
             if (awaited && !fullGuide) Box(Modifier.padding(horizontal = gutter)) {
                 LivePreviewSkeleton(if (landscape) LivePanelLayout.Strip else LivePanelLayout.Stacked)
             }
