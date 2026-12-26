@@ -69,6 +69,7 @@ internal data class ProfilePageValues(
     val pinRequired get() = profile.requiresLocalPin(local)
     val householdPinRequired get() = householdPinConfigured && !householdUnlocked
     val householdGated get() = householdRestricted && householdPinConfigured
+    val kidsAskPin get() = if (kids) householdGated else householdPinRequired
     val limitsKnown get() = policy != null
     val limitsLoading get() = loading && !limitsKnown
     fun kidsPolicy(): KidsPolicy? = policy?.copy(enabled = kids, max_age = maxAge ?: policy.max_age)
@@ -152,8 +153,9 @@ internal class ProfileDialogs {
 
     fun toggleKids(values: ProfilePageValues, actions: ProfilePageActions) {
         val target = profileMutationTarget(PROFILE_KIDS)
-        if (values.kids) householdPinIf(values.householdGated, "Turn off Kids profile", target) { actions.kids(false, it) }
-        else householdPinIf(values.householdPinRequired, "Turn on Kids profile", target) { actions.kids(true, it) }
+        householdPinIf(values.kidsAskPin, if (values.kids) "Turn off Kids profile" else "Turn on Kids profile", target) {
+            actions.kids(!values.kids, it)
+        }
     }
 
     fun saveName(name: String, pin: String, values: ProfilePageValues, actions: ProfilePageActions, form: FormSave) {
@@ -211,7 +213,7 @@ internal fun ProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, erro
                 SettingsDividerLine()
                 Column(Modifier.revealedOnFailure(avatarTarget)) {
                     ProfileRow("Avatar", leading = { ProfileAvatar(values.profile, 32.dp, 10.dp) }, enabled = !blocked) { dialogs.avatar = true }
-                    MutationFailure(avatarTarget, Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp))
+                    if (!values.householdGated) MutationFailure(avatarTarget, Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp))
                 }
                 if (!values.local) {
                     SettingsDividerLine()
@@ -222,7 +224,7 @@ internal fun ProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, erro
                             checked = values.kids, enabled = !blocked) {
                             if (values.limitsKnown) dialogs.toggleKids(values, actions) else actions.parentalControls()
                         }
-                        MutationFailure(kidsTarget, Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp))
+                        if (!values.kidsAskPin) MutationFailure(kidsTarget, Modifier.padding(start = 16.dp, end = 8.dp, bottom = 8.dp))
                     }
                     SettingsDividerLine()
                     ProfileRow("Maturity limit",

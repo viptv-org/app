@@ -91,14 +91,16 @@ internal fun TvSettingsRow(label: String, subtitle: String? = null, scale: Float
 @Composable
 internal fun TvSettingsWriteRow(target: MutationTarget, label: String, subtitle: String? = null, scale: Float, value: String? = null,
     checked: Boolean? = null, requester: FocusRequester? = null, left: FocusRequester? = null, leading: ImageVector? = null,
-    activate: () -> Unit) {
+    failsInDialog: Boolean = false, activate: () -> Unit) {
     val mutations = LocalPendingMutation.current
     val fallback = remember { FocusRequester() }
     val row = requester ?: fallback
     Column(Modifier.revealedOnFailure(target), verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         TvSettingsRow(label, subtitle, scale, value, checked, row, left, leading, pending = mutations.isPending(target), activate = activate)
-        MutationFailure(target, Modifier.padding(horizontal = 28.dp * scale), scale = scale * 1.7f, retry = false)
-        TvRetryAction(target, scale, Modifier.fillMaxWidth(), left = left) { row.requestFocus(); mutations.retry(target) }
+        if (!failsInDialog) {
+            MutationFailure(target, Modifier.padding(horizontal = 28.dp * scale), scale = scale * 1.7f, retry = false)
+            TvRetryAction(target, scale, Modifier.fillMaxWidth(), left = left) { row.requestFocus(); mutations.retry(target) }
+        }
     }
 }
 

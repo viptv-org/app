@@ -7,7 +7,14 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.features.settings.*
+import org.viptv.app.state.ADDON_INSTALL_TARGET
+import org.viptv.app.state.FailureKind
+import org.viptv.app.state.PendingMutations
+import org.viptv.app.state.WriteFailure
+import org.viptv.app.state.addonTarget
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import org.junit.Rule
@@ -83,15 +90,16 @@ class TvAccountRecoveryUiTest {
     }
 
     @Test fun tvAddonFailureRetainsAddressAndOnlyCommittedSuccessClosesThePage() = onEdt {
-        var error by mutableStateOf<String?>(null); var attempts = 0
+        val reason = "Could not install this add-on. Try again."
+        var writes by mutableStateOf(PendingMutations()); var attempts = 0
         var completion: ((Boolean) -> Unit)? = null
         val submitted = mutableListOf<String>()
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
-            TvSettingsFixture(true, emptyList(), emptySet(), false, error, null, { throw AssertionError("Legacy install path used") }, { _, _ -> }, {}, {}, null,
+        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) { CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(writes)) {
+            TvSettingsFixture(true, emptyList(), emptySet(), false, null, null, { throw AssertionError("Legacy install path used") }, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Addons, installWithCompletion = { url, done ->
                     attempts++; submitted += url; completion = done
                 })
-        } }
+        } } }
         try {
             frames(scene); click(scene, "Add an add-on"); frames(scene)
             nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
@@ -103,11 +111,11 @@ class TvAccountRecoveryUiTest {
             frames(scene)
             assertEquals(1, attempts); assertEquals(listOf("https://fixture.example/manifest.json"), submitted)
             val failedAttempt = requireNotNull(completion)
-            error = "Could not reach this add-on."; failedAttempt.invoke(false); frames(scene)
+            writes = writes.failed(addonTarget(ADDON_INSTALL_TARGET), WriteFailure(reason, FailureKind.NoAnswer)); failedAttempt.invoke(false); frames(scene)
             val field = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
             assertEquals("https://fixture.example/manifest.json", field.config[SemanticsProperties.EditableText].text)
-            assertTrue(nodes(scene).any { text(it) == error }); capture(scene, "tv-addon-install-failure")
-            error = null; requireNotNull(completion).invoke(true); frames(scene)
+            assertEquals(1, nodes(scene).count { text(it) == reason }); capture(scene, "tv-addon-install-failure")
+            writes = PendingMutations(); requireNotNull(completion).invoke(true); frames(scene)
             assertFalse(nodes(scene).any { it.config.contains(SemanticsActions.SetText) })
             click(scene, "Add an add-on"); frames(scene)
             assertEquals("", nodes(scene).single { it.config.contains(SemanticsActions.SetText) }.config[SemanticsProperties.EditableText].text)

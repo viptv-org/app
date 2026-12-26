@@ -69,6 +69,7 @@ private val saysNothing: RetryApp.() -> Boolean = { !says(ServerMessages.REQUEST
 
 private const val INTEGRATIONS = "/api/profiles/1/integrations"
 private const val FIRST_ADDON = "Quiet Orbit"
+private const val NEW_ADDON = "Willow Lane"
 private val addonNames = listOf(FIRST_ADDON, "Paper Lantern")
 private const val FIRST_CARD = "Harbor Lights 1"
 private const val SECOND_CARD = "Harbor Lights 2"
@@ -98,7 +99,8 @@ internal fun addonAnswers(names: List<String>) = mapOf(
     "GET $ADDONS" to addonList(names.indices.toList(), names),
     "GET $SOURCES" to """{"revision":1,"connections":[],"schemas":[{"plugin_id":"source0","name":"Harbor sources","state":"Ready","runtime_enabled":true,"connection_id":"source0"}]}""",
     "PUT $INTEGRATIONS" to "{}", "PUT $ADDONS/order" to "{}", "DELETE $ADDONS/1" to "{}", "POST $ADDONS" to """{"id":3}""",
-    "POST $ADDON_PREVIEW" to """{"name":"Willow Lane","tracking":{"tracking":false}}""",
+    "GET /api/iptv/connections" to """{"items":[]}""", "GET /api/iptv/live-default" to "{}",
+    "POST $ADDON_PREVIEW" to """{"name":"$NEW_ADDON","tracking":{"tracking":false}}""",
     "PUT /api/profiles/1/addons/1/tracking-consent" to """{"id":1,"profile_id":1,"state":"active","tracking":${sharing(true)}}""")
 
 private val gatewayAnswers = mapOf(
@@ -208,6 +210,7 @@ private fun profileForm(name: String, by: String, ask: String, action: String, r
     onTv = Retries.ByHand, elsewhere = Retries.ByHand, after = row, leaves = leaves,
     open = { settings("Profile", row); tap(row); fill() }) { tap(save) }
 
+private val installed = addonAnswers(addonNames + NEW_ADDON).filterKeys { it == "GET $INTEGRATIONS" || it == "GET $ADDONS" }
 private val movedDown = mapOf("GET $ADDONS" to addonList(listOf(1, 0), addonNames))
 
 internal val refusedWrites: List<RefusedWrite> = listOf(
@@ -264,7 +267,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         controller.toggleLiveFavorite("channel-0")
     },
     addonWrite("Installing an add-on", "installAddon", "POST $ADDONS?", "Install", addonTarget(ADDON_INSTALL_TARGET), on = pointerAndTouch,
-        elsewhere = Retries.ByHand, open = {
+        elsewhere = Retries.ByHand, onceSaved = installed, open = {
             if (surface.compact) tap("Add an add-on")
             type("https://addons.example/manifest.json")
         }) { tap("Install") },
@@ -274,7 +277,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
             type("https://addons.example/manifest.json")
             tap("Install")
             until("the question") { shows("Install this add-on?") }
-        }) { tap("Install") },
+        }) { until("the remote on Install") { focused() == listOf("Install") }; key(Key.Enter); frames(4) },
     addonWrite("An add-on on or off", "toggleAddon", "PUT $INTEGRATIONS", FIRST_ADDON, addonTarget("addon:1")) {
         tap(if (surface.television) FIRST_ADDON else "Enable $FIRST_ADDON for this profile") },
     addonWrite("Removing an add-on", "removeAddon", "DELETE $ADDONS/1", FIRST_ADDON, addonTarget("addon:1"), leaves = true) {

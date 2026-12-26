@@ -59,14 +59,14 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         }
         Spacer(Modifier.height(8.dp * scale))
         TvSettingsWriteRow(profileAvatarTarget(values.profile.id), "Avatar", scale = scale, value = "Change", left = sidebar,
-            leading = Lucide.Pencil, requester = avatarRow) {
+            leading = Lucide.Pencil, requester = avatarRow, failsInDialog = values.householdGated) {
             if (!blocked) openDialog(avatarRow) { dialogs.avatar = true }
         }
         if (!values.local) {
             Spacer(Modifier.height(8.dp * scale))
             TvSettingsWriteRow(profileMutationTarget(PROFILE_KIDS), "Kids profile",
                 if (values.limitsKnown) "Limits titles, search and Live for this profile." else limitsUnknownNote(values),
-                scale, checked = values.kids, left = sidebar, requester = kidsRow) {
+                scale, checked = values.kids, left = sidebar, requester = kidsRow, failsInDialog = values.kidsAskPin) {
                 if (blocked) return@TvSettingsWriteRow
                 if (values.limitsKnown) openDialog(kidsRow) { dialogs.toggleKids(values, actions) }
                 else if (!values.limitsLoading) openParental()

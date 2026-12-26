@@ -14,6 +14,7 @@ internal class MutationRetry(
     val optimistic: (ApplicationState) -> ApplicationState,
     val revert: (ApplicationState) -> ApplicationState,
     val message: (Exception) -> String?,
+    val ownsControllerJob: Boolean,
     val changed: ChangedElsewhere?,
     val operation: suspend () -> Unit,
 )
@@ -42,7 +43,7 @@ internal fun ApplicationController.mutate(
             WriteFailure(message(error) ?: "$COULD_NOT_SAVE ${ServerMessages.REQUEST_REFUSED}", FailureKind.Refused))) }
         return
     }
-    val retry = MutationRetry(optimistic, revert, message, changed, operation)
+    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, operation)
     mutationRetries[target] = retry
     val profile = mutable.value.selectedProfile
     val remote = connection
@@ -81,7 +82,7 @@ fun ApplicationController.retryMutation(target: MutationTarget) {
     if (retryPreferenceMutation(target)) return
     val retry = mutationRetries[target] ?: return
     mutate(target, optimistic = retry.optimistic, revert = retry.revert, message = retry.message,
-        changed = retry.changed, operation = retry.operation)
+        ownsControllerJob = retry.ownsControllerJob, changed = retry.changed, operation = retry.operation)
 }
 
 fun ApplicationController.dismissMutationFailure(target: MutationTarget) = updateState {
