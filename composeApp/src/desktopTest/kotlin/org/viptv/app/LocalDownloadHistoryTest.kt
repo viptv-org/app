@@ -81,7 +81,7 @@ class LocalDownloadHistoryTest {
         pending: List<OfflineProgress> = emptyList(),
         seed: suspend (LocalConnection) -> Unit = {},
         server: ServerIdentity = ServerIdentity.Device,
-        openDevice: Boolean = true,
+        private val openDevice: Boolean = true,
         private var writeFailures: Int = 0,
         private val clockStart: Long = FakeDownloads.NOW,
     ) : AutoCloseable {
