@@ -20,10 +20,10 @@ internal class TvReadOnlyListsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
 
-    private class Page(val name: String, val section: String, val rows: List<String>, val viewers: List<SettingsViewer> = readOnly,
+    class Page(val name: String, val section: String, val rows: List<String>, val viewers: List<SettingsViewer> = readOnly,
         val open: SettingsReadsPage.() -> Unit = {}, val serve: SettingsReadsServer.() -> Unit)
 
-    private class Walk(val page: Page, val viewer: SettingsViewer) {
+    class Walk(val page: Page, val viewer: SettingsViewer) {
         override fun toString() = "${page.name} ${viewer.name.lowercase()}"
     }
 

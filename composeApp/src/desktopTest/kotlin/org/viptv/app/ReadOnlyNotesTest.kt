@@ -19,9 +19,9 @@ internal class ReadOnlyNotesTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
 
-    private class Section(val name: String, val slug: String, val first: String, val offer: String, val ownerOnly: String)
+    class Section(val name: String, val slug: String, val first: String, val offer: String, val ownerOnly: String)
 
-    private class SectionOn(val section: Section, val surface: TestSurface) {
+    class SectionOn(val section: Section, val surface: TestSurface) {
         override fun toString() = "${section.slug} $surface"
     }
 
