@@ -39,10 +39,14 @@ class AndroidPlaybackAdmissionTest {
         PlaybackServer(delivery = """{"kind":"gateway","url":"https://media.example/movie.mp4","format":"mp4"}""").use { server ->
             server.remote.bootstrap()
             server.remote.rankSources("1", listOf(httpSource), RankingContext())
-            val capability = DeviceCapability(videoCodecs = videoCodecSupports(listOf(
-                decoder("video/avc", 1080, CodecProfileLevel.AVCProfileHigh, CodecProfileLevel.AVCLevel41),
-                decoder("video/hevc", 2160, CodecProfileLevel.HEVCProfileMain10, CodecProfileLevel.HEVCHighTierLevel51),
-            )))
+            val capability = DeviceCapability(
+                videoCodecs = videoCodecSupports(listOf(
+                    decoder("video/avc", 1080, CodecProfileLevel.AVCProfileHigh, CodecProfileLevel.AVCLevel41),
+                    decoder("video/hevc", 1080, CodecProfileLevel.HEVCProfileMain10, CodecProfileLevel.HEVCHighTierLevel52),
+                    decoder("video/hevc", 2160, CodecProfileLevel.HEVCProfileMain, CodecProfileLevel.HEVCHighTierLevel51),
+                )),
+                displayHdr = listOf(HdrSupport("hdr10", DecodeSupport.SUPPORTED)),
+            )
             val lease = server.remote.openPlayback(httpSource, "1", torrents = null, capability = { capability })
 
             val admission = server.admissions.single()
@@ -61,7 +65,8 @@ class AndroidPlaybackAdmissionTest {
             assertEquals("hevc", hevc.getValue("codec").jsonPrimitive.content)
             assertEquals(2160, hevc.getValue("max_height").jsonPrimitive.int)
             assertEquals(153, hevc.getValue("max_level").jsonPrimitive.int)
-            assertTrue(hevc.getValue("ten_bit").jsonPrimitive.boolean)
+            assertFalse(hevc.getValue("ten_bit").jsonPrimitive.boolean)
+            assertNull(hevc["hdr"])
             assertEquals("https://media.example/movie.mp4", lease.input.uri)
             assertTrue(lease.gateway)
             assertFalse(lease.reopensForSeek)
@@ -172,10 +177,8 @@ class AndroidPlaybackAdmissionTest {
         platform: ClientPlatform = ClientPlatform.AndroidTv,
         delivery: String = """{"kind":"direct","url":"https://media.example/movie.mp4","format":"original","required_audio_index":3}""",
     ) : AutoCloseable {
-        init {
-            ViptvClientIdentity.install(platform, BuildVersion.name)
-        }
-
+        private val previousPlatform = ViptvClientIdentity.platform
+        private val previousVersion = BuildVersion.name
         val admissions = EngineRequests<JsonObject>()
         val identities = EngineRequests<String?>()
         val remote = RemoteConnection("https://watch.example", object : RemoteSessionStore {
@@ -197,7 +200,17 @@ class AndroidPlaybackAdmissionTest {
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }) { configureTransport() }, browserMode = false)
 
-        override fun close() = remote.close()
+        init {
+            ViptvClientIdentity.install(platform, previousVersion)
+        }
+
+        override fun close() {
+            try {
+                remote.close()
+            } finally {
+                ViptvClientIdentity.install(previousPlatform, previousVersion)
+            }
+        }
     }
 
     private val httpSource = SourceCandidate("s1", "addon:1", "Movie", delivery = "direct")

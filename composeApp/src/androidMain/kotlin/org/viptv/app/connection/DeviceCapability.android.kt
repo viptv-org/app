@@ -45,6 +45,8 @@ internal data class DecoderFact(
     val maxLevel: Int? = null,
 )
 
+private val DECODER_LIMIT_ORDER = compareBy<DecoderFact>({ it.maxHeight }, { it.maxLevel }, { it.tenBit })
+
 internal actual suspend fun platformDeviceCapability(): DeviceCapability {
     val context = AndroidDisplayCapability.context ?: return DeviceCapability()
     return withContext(Dispatchers.IO) { androidDeviceCapability(context) }
@@ -67,12 +69,15 @@ internal fun videoCodecSupports(facts: List<DecoderFact>): List<VideoCodecSuppor
         if (matching.isEmpty()) VideoCodecSupport(codec, DecodeSupport.UNSUPPORTED)
         else {
             val hardware = matching.filter { it.hardware == true }
+            val measured = if (ViptvClientIdentity.platform == ClientPlatform.AndroidTv) {
+                listOfNotNull(hardware.maxWithOrNull(DECODER_LIMIT_ORDER))
+            } else hardware
             VideoCodecSupport(
                 codec = codec,
                 support = DecodeSupport.SUPPORTED,
-                maxHeight = hardware.mapNotNull { it.maxHeight }.maxOrNull(),
-                tenBit = hardware.any { it.tenBit },
-                maxLevel = hardware.mapNotNull { it.maxLevel }.maxOrNull(),
+                maxHeight = measured.mapNotNull { it.maxHeight }.maxOrNull(),
+                tenBit = measured.any { it.tenBit },
+                maxLevel = measured.mapNotNull { it.maxLevel }.maxOrNull(),
                 softwareOnly = matching.all { it.hardware == false },
             )
         }
