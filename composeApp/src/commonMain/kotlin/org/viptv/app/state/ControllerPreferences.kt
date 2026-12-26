@@ -55,6 +55,8 @@ internal fun ApplicationController.ownsProfile(profile: String, remote: RemoteCo
 fun ApplicationController.refreshPreferences() = runOnce("Preferences") { loadPreferences() }
 
 internal const val SETTING_NOT_SAVED = "Could not save this setting."
+private const val SUBTITLE_SETTING_NOT_SAVED = "Couldn't save this setting."
+private val subtitleSettingsRows = setOf("Preferred audio", "Subtitle language", "Show subtitles", "Size", "Background", "Text colour", "Edge style", "Position")
 internal const val SETTINGS_CHANGED = "Settings were changed on another device. Retry to save your choice."
 
 // The row that was changed names the write, so only it draws the pending state and only it drops a repeat press.
@@ -62,7 +64,8 @@ internal const val SETTINGS_CHANGED = "Settings were changed on another device. 
 fun ApplicationController.updatePreferences(preferences: ProfilePreferences, target: String) {
     val current = mutable.value.preferences ?: return
     val base = (preferenceConfirmed ?: current).preferences.styledAs(current.preferences)
-    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), SETTING_NOT_SAVED, ownsControllerJob = true,
+    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base),
+        if (target in subtitleSettingsRows) SUBTITLE_SETTING_NOT_SAVED else SETTING_NOT_SAVED, ownsControllerJob = true,
         follows = preferences.styledAs(current.preferences) != preferences)
 }
 
@@ -302,6 +305,6 @@ fun ApplicationController.savePlaybackPreferences(preferences: ProfilePreference
     val target = preferenceTarget(PLAYER_SETTINGS_TARGET)
     dismissMutationFailure(target)
     if (preferences == snapshot.preferences) return
-    val failed = "Could not save this subtitle setting to the profile."
-    enqueuePreferenceWrite(target, preferenceChanges(preferences, snapshot.preferences), failed, ownsControllerJob = false, follows = true)
+    enqueuePreferenceWrite(target, preferenceChanges(preferences, snapshot.preferences), SUBTITLE_SETTING_NOT_SAVED,
+        ownsControllerJob = false, follows = true)
 }

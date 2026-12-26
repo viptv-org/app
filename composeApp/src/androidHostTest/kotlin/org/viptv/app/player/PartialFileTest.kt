@@ -1,9 +1,22 @@
 package org.viptv.app.player
 
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.extractor.DefaultExtractorInput
+import androidx.media3.extractor.DiscardingTrackOutput
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.TrackOutput
+import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +85,25 @@ class PartialFileTest : SeekingTest() {
             assertEquals(listOf(PlayerFact.CutShort(39_000)), cuts())
         }
 
+    @Test fun aFileThatCanNoLongerBeOpenedStopsWithoutBeingACut() {
+        noted = { if (it.startsWith("local_file_seeking=")) check(folder.root.resolve("film.mkv").delete()) }
+        opens(film(Index.None, filled = true, sized = true, zeroedSeconds = 5..119), startMillis = 0, fails = true) {
+            playsUntil { PlayerFact.Failed in facts.snapshot() }
+            assertTrue(cuts().isEmpty(), "${cuts()}")
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis in 3_000..5_500, "${facts.snapshot().takeLast(5)}")
+        }
+    }
+
+    @Test fun damageInAFileThatCanNoLongerBeOpenedKeepsItsOwnError() {
+        val file = folder.newFile("film.mkv")
+        val damage = IOException("damaged")
+        val end = LocalFileEnd(file, matroska = null)
+        val reader = PartialFileExtractor(Damaged(damage), end).apply { init(NoOutput) }
+        assertTrue(file.delete())
+        assertSame(damage, assertFailsWith<IOException> { reader.read(DefaultExtractorInput({ _, _, _ -> C.RESULT_END_OF_INPUT }, 0, C.LENGTH_UNSET.toLong()), PositionHolder()) })
+        assertNull(end.reached)
+    }
+
     @Test fun aWholeFileOfATitleListedLongerEndsNormally() =
         opens(film(Index.None), startMillis = 116_000, listedMillis = 300_000) { endsNormally(before = 121_000) }
 
@@ -97,8 +129,8 @@ class PartialFileTest : SeekingTest() {
             assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
         }
 
-    private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, check: Playing.() -> Unit) =
-        opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, check)
+    private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, check: Playing.() -> Unit) =
+        opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, fails, check)
 
     private fun Playing.playsUntil(condition: () -> Boolean) {
         player.play()
@@ -115,4 +147,20 @@ class PartialFileTest : SeekingTest() {
     private fun hasEnded() = PlayerFact.Status("Ended") in facts.snapshot()
     private fun cuts() = facts.snapshot().filterIsInstance<PlayerFact.CutShort>()
     private fun positions() = facts.snapshot().filterIsInstance<PlayerFact.Progress>().map { it.positionMillis }
+}
+
+@UnstableApi
+private class Damaged(private val error: IOException) : Extractor {
+    override fun sniff(input: ExtractorInput) = true
+    override fun init(output: ExtractorOutput) = output.seekMap(SeekMap.Unseekable(C.TIME_UNSET))
+    override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int = throw error
+    override fun seek(position: Long, timeUs: Long) = Unit
+    override fun release() = Unit
+}
+
+@UnstableApi
+private object NoOutput : ExtractorOutput {
+    override fun track(id: Int, type: Int): TrackOutput = DiscardingTrackOutput()
+    override fun endTracks() = Unit
+    override fun seekMap(seekMap: SeekMap) = Unit
 }

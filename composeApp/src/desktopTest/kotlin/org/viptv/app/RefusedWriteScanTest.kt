@@ -37,4 +37,12 @@ class RefusedWriteScanTest {
     }
 
     @Test fun everyListedWriteStillExists() = assertEquals(emptySet(), (listed + runTheWrite) - functions().keys)
+
+    @Test fun inlineSubtitleWritesShowFailureAtTheirOwnTarget() {
+        for (name in listOf("PlaybackTrackPicker.kt", "TvSubtitleStyleColumn.kt")) {
+            val controls = root.resolve("features/player/$name").readText()
+            assertTrue("preferenceTarget(PLAYER_SETTINGS_TARGET)" in controls && ".failure(" in controls,
+                "$name must expose the player preference failure at its own controls")
+        }
+    }
 }

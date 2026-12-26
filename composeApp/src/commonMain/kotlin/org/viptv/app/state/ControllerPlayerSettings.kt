@@ -25,6 +25,7 @@ internal fun ApplicationController.visitSettingsFromPlayer(section: String, addo
         if (firstFrameSeen) tracking?.transition(PlaybackEvent.Pause, trackedProgress())
         if (!completionSeen) saveProgress(false)
     }
+    playerVisitPaused = state.paused
     playerVisitTracks = mutable.value.preferences?.preferences?.serverTracks()
     updateState { next -> next.copy(settingsReturnsToPlayer = true, settingsEntrySection = section, settingsAddonTarget = addonTarget) }
     navigate(Screen.Settings, record = false)
@@ -37,12 +38,27 @@ internal fun ApplicationController.returnToPlayer() {
     val input = state.playback
     val preferences = state.preferences?.preferences ?: input?.preferences
     val source = state.playingSource
-    val reopen = input != null && preferences != null && source != null && remotePlayback?.gateway == true &&
+    val subtitleSettings = state.settingsEntrySection == PLAYER_SETTINGS_SECTION
+    val reopen = !subtitleSettings && input != null && preferences != null && source != null && remotePlayback?.gateway == true &&
         preferences.serverTracks() != (playerVisitTracks ?: input.preferences.serverTracks())
+    val paused = if (subtitleSettings) playerVisitPaused ?: state.paused else true
     playerVisitTracks = null
-    // Before the player recomposes: its renderer opens with these.
-    if (!reopen && input != null && preferences != null) input.reopenAt(placeToReopen(), preferences)
-    updateState { state -> state.copy(paused = true) }
+    playerVisitPaused = null
+    if (subtitleSettings && input != null) {
+        input.returnToTrackSettings = true
+        input.restoreCurrentTrackChoices()
+    }
+    if (!reopen && input != null && preferences != null) {
+        val previous = input.preferences
+        val reopenedPreferences = if (subtitleSettings) preferences.copy(
+            preferred_audio_language = previous.preferred_audio_language,
+            preferred_subtitle_language = previous.preferred_subtitle_language,
+            subtitles_enabled = previous.subtitles_enabled,
+            subtitle_mode = previous.subtitle_mode,
+        ) else preferences
+        input.reopenAt(placeToReopen(), reopenedPreferences)
+    }
+    updateState { state -> state.copy(paused = paused) }
     navigate(Screen.Player, record = false)
     if (reopen && input != null && source != null) {
         val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
@@ -54,3 +70,9 @@ internal fun ApplicationController.returnToPlayer() {
 internal data class ServerTracks(val audioLanguage: String?, val subtitleLanguage: String?, val subtitleMode: String)
 
 private fun ProfilePreferences.serverTracks() = ServerTracks(preferred_audio_language, preferred_subtitle_language, subtitleMode)
+
+internal fun ApplicationController.adjustTimingFromSettings(kind: org.viptv.app.features.player.SyncKind) {
+    if (!mutable.value.inPlayerSettings()) return
+    mutable.value.playback?.returnToSync = kind
+    returnToPlayer()
+}

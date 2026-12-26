@@ -46,7 +46,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                 when (command) {
                     is PlayerCommand.Seek -> session.seekTo(playback, command.positionMillis)
                     is PlayerCommand.Volume -> player.volume = command.value
-                    is PlayerCommand.SelectTrack -> player.select(command.kind, command.id)
+                    is PlayerCommand.SelectTrack -> player.select(command.kind, command.id, command.providerRestore)
                     is PlayerCommand.Speed -> IosPlayback.owner.changeSpeed(command.value)
                 }
                 player.report(PlayerFact.Properties(player.volume, IosPlayback.owner.speed, look.scale))

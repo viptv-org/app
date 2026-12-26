@@ -32,9 +32,11 @@ internal class Media3Tracks(private val player: ExoPlayer, private val input: Pl
             references[id] = key
             val language = format.language?.takeUnless { it == "und" }
             val selected = group.isTrackSelected(index) && (type != C.TRACK_TYPE_TEXT || providerSelection == null)
-            if (type == C.TRACK_TYPE_TEXT) embeddedSubtitleTrack(id, ordinal + 1, format.label, language, selected,
+            val track = if (type == C.TRACK_TYPE_TEXT) embeddedSubtitleTrack(id, ordinal + 1, format.label, language, selected,
                 format.selectionFlags and C.SELECTION_FLAG_FORCED != 0, format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0)
             else audioTrack(id, ordinal + 1, format.label, language, format.channelCount.takeIf { it != Format.NO_VALUE }, selected)
+            val stream = format.id?.toIntOrNull()?.takeIf { it >= 0 && !input.isHlsPlaylist() && group.length == 1 }
+            track.copy(timingIdentity = stream?.let { "exact:media3:$type:$it" })
         }
         val audio = options(C.TRACK_TYPE_AUDIO)
         val text = options(C.TRACK_TYPE_TEXT)
@@ -60,7 +62,9 @@ internal class Media3Tracks(private val player: ExoPlayer, private val input: Pl
             }
             RequiredAudioChoice.Unchanged -> Unit
         }
-        emit(PlayerFact.Tracks(PlaybackTracks(audio, text + input.providerTracks(selectedProvider))))
+        val options = PlaybackTracks(audio, text + input.providerTracks(selectedProvider))
+        input.reportTimingTracks(options)
+        emit(PlayerFact.Tracks(options))
     }
     // Switching between passthrough and decoding changes how Media3 ranks tracks, so the automatic choice is held.
     fun holdAudio() {

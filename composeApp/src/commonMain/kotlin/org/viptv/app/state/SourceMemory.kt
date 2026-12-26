@@ -10,7 +10,9 @@ import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.failsHardFilter
 import org.viptv.app.player.TimingOffsets
 import org.viptv.app.player.clampOffset
+import org.viptv.app.player.clampProviderSubtitleOffset
 import org.viptv.app.player.languageCode
+import org.viptv.app.player.timingReleaseToken
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -35,6 +37,8 @@ internal data class SourceMemoryRecord(
     val lastManual: Map<String, RememberedSource> = emptyMap(),
     val affinity: Map<String, String> = emptyMap(),
     val offsets: Map<String, RememberedOffsets> = emptyMap(),
+    val exactOffsets: Map<String, Long> = emptyMap(),
+    val automaticSubtitleTiming: Map<String, Boolean> = emptyMap(),
     val recentChannels: Map<String, List<String>> = emptyMap(),
     val server: ServerIdentity? = null,
 )
@@ -192,6 +196,26 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         persist()
     }
 
+    fun automaticSubtitleTiming(profile: String): Boolean? = record.automaticSubtitleTiming[profile]
+
+    fun setAutomaticSubtitleTiming(profile: String, enabled: Boolean) {
+        if (automaticSubtitleTiming(profile) == enabled) return
+        record = record.copy(automaticSubtitleTiming = (record.automaticSubtitleTiming - profile + (profile to enabled)).keepNewest(MAX_PROFILES))
+        persist()
+    }
+
+    fun timingOffset(release: String, audio: String, subtitle: String?): Long? =
+        exactOffsetKey(release, audio, subtitle)?.let(record.exactOffsets::get)
+
+    fun rememberTimingOffset(release: String, audio: String, subtitle: String?, offset: Long?) {
+        val key = exactOffsetKey(release, audio, subtitle) ?: return
+        if (record.exactOffsets[key] == offset) return
+        val next = record.exactOffsets - key + if (offset == null) emptyMap() else
+            mapOf(key to if (subtitle != null) clampProviderSubtitleOffset(offset) else clampOffset(offset))
+        record = record.copy(exactOffsets = next.keepNewest(MAX_OFFSETS))
+        persist()
+    }
+
     override fun forgetProfile(profile: String) {
         val prefix = profileMemoryPrefix(profile)
         val next = record.copy(
@@ -201,6 +225,8 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
             lastManual = record.lastManual - profile,
             affinity = record.affinity - profile,
             offsets = record.offsets.filterKeys { !it.startsWith(prefix) },
+            exactOffsets = record.exactOffsets.filterKeys { !it.startsWith(prefix) },
+            automaticSubtitleTiming = record.automaticSubtitleTiming - profile,
             recentChannels = record.recentChannels - profile,
         )
         if (next == record) return
@@ -243,6 +269,8 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
 
 private fun SourceMemoryRecord.withoutOldest(): SourceMemoryRecord? = when {
     entries.isNotEmpty() -> copy(entries = entries.withoutOldest()!!)
+    exactOffsets.isNotEmpty() -> copy(exactOffsets = exactOffsets.withoutOldest()!!)
+    automaticSubtitleTiming.isNotEmpty() -> copy(automaticSubtitleTiming = automaticSubtitleTiming.withoutOldest()!!)
     offsets.isNotEmpty() -> copy(offsets = offsets.withoutOldest()!!)
     lastManual.isNotEmpty() -> copy(lastManual = lastManual.withoutOldest()!!)
     crossTitle.isNotEmpty() -> copy(crossTitle = crossTitle.withoutOldest()!!)
@@ -315,3 +343,37 @@ internal fun releaseKey(profile: String, source: SourceCandidate): String? {
 }
 
 private fun String.durableSourceText(): Boolean = isNotBlank() && length <= 256 && !contains("://") && none { it.isISOControl() }
+
+internal fun SourceCandidate.stableTimingSource(authorizedRelease: String?, allowProviderFingerprint: Boolean): String? {
+    authorizedRelease.timingReleaseToken()?.let { return "authorized:$it" }
+    // Older torrent fingerprints do not prove which member file was resolved.
+    if (!allowProviderFingerprint || delivery != "direct") return null
+    val fingerprint = source_fingerprint.timingReleaseToken() ?: return null
+    // Classic add-on HTTP fingerprints omit the URL and can collide across edits.
+    return when {
+        provider_id.startsWith("vsources:") -> "vsources:$fingerprint"
+        else -> null
+    }
+}
+
+internal fun Card.timingMediaIdentity(): MediaIdentity =
+    identity.copy(edition = identity.edition ?: parent_identity?.edition)
+
+internal fun exactTimingRelease(profile: String, card: Card, source: SourceCandidate, authorizedRelease: String? = null): String? =
+    source.stableTimingSource(authorizedRelease, allowProviderFingerprint = true)?.let { exactTimingReleaseKey(profile, card, it) }
+
+internal fun exactTimingReleaseKey(profile: String, card: Card, release: String): String? {
+    val identity = card.timingMediaIdentity()
+    val media = listOf(identity.kind, card.provider_id, identity.id).takeIf { it.all(String::durableSourceText) } ?: return null
+    val edition = identity.edition?.let { it.takeIf(String::durableSourceText) ?: return null }.orEmpty()
+    val episode = identity.episode?.let {
+        if (!it.order.durableSourceText()) return null
+        listOf(it.order, it.season.toString(), it.episode.toString())
+    } ?: listOf("", "", "")
+    return profileMemoryPrefix(profile) + (listOf("timing-v2") + media + edition + episode + release).joinToString("\u001F")
+}
+
+private fun exactOffsetKey(release: String, audio: String, subtitle: String?): String? {
+    if (!audio.startsWith("exact:") || subtitle?.startsWith("exact:") == false) return null
+    return listOfNotNull(release, audio, subtitle).joinToString("\u001F")
+}

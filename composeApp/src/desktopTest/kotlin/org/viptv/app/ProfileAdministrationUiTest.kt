@@ -43,7 +43,7 @@ class ProfileAdministrationUiTest {
     }
     @Test fun existingTvSettingsHonorsAudioSectionEntry(){
         val scene=ImageComposeScene(1920,1080,Density(1f)){ViptvTheme(true){Surface(Modifier.fillMaxSize(),color=Palette.background){SettingsScreen(false,emptyList(),emptySet(),false,null,null,{}, {_,_->},{},{},{},initialSection="Subtitles & audio",television=true,tvPreferences=TvSettingsPreferences(),changeTvPreferences={_,_->})}}}
-        try{frames(scene);assertTrue(nodes(scene).any{text(it).startsWith("Audio language")});assertTrue(nodes(scene).any{text(it).startsWith("Subtitle language")});capture(scene,"profile-audio-settings")}finally{scene.close()}
+        try{frames(scene);assertTrue(nodes(scene).any{text(it).startsWith("Preferred audio")});assertTrue(nodes(scene).any{text(it).startsWith("Subtitle language")});capture(scene,"profile-audio-settings")}finally{scene.close()}
     }
     private fun frames(s:ImageComposeScene,offset:Int=0)=repeat(16){s.render((offset+it)*16_666_667L).close()}
     private fun nodes(s:ImageComposeScene)=s.semanticsOwners.flatMap{flatten(it.rootSemanticsNode)}

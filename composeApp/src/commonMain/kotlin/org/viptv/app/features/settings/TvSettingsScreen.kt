@@ -268,7 +268,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     TvSettingsSection.VodMatches -> { }
                     TvSettingsSection.SwitchProfile, TvSettingsSection.ChangeServer, TvSettingsSection.SignOut -> { }
                 }
-                if (preferenceSection && preferencesError != null && !failedPreferences) {
+                if (preferenceSection && section != TvSettingsSection.Subtitles && preferencesError != null && !failedPreferences) {
                     Text(preferencesError, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp)
                     TvPreferencesRetry(busy, scale, null, sidebar, retryPreferences)
                 }

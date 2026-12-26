@@ -36,7 +36,7 @@ internal class EveryRefusalSaysWhyTest {
 
     class Page(val section: String, val surface: TestSurface, val rows: List<Row>) { override fun toString() = "$section on ${surface.name}" }
 
-    class Row(val title: String, val option: String? = null, val segment: String? = null)
+    class Row(val title: String, val option: String? = null, val appearance: Boolean = false)
 
     private val told = refusedWrites.flatMap { write -> write.on.map { Case(write, it) } }
     private val pages = settingsLayouts.flatMap { surface ->
@@ -77,17 +77,18 @@ internal class EveryRefusalSaysWhyTest {
         controller.openSettingsSection(page.section)
         until(page.section) { !state.busy }
         controller.refreshPreferences()
-        until("the settings") { !state.busy && state.preferences?.preferences?.subtitle_lift != null && control(page.rows.first { it.segment == null || !segments }.title) != null }
+        until("the settings") { !state.busy && state.preferences?.preferences?.subtitle_lift != null && control(page.rows.first().title) != null }
         frames(30)
     }
 
-    private val RetryApp.segments get() = surface.compact && !surface.browser
-
     private fun RetryApp.change(row: Row) {
-        if (segments && row.segment != null) return tap(row.segment)
         tap(row.title)
         frames(20)
         row.option?.let(::tap)
+        if (row.appearance && (surface.television || surface.compact && !surface.browser)) {
+            frames(4)
+            if (control("Done") != null) tap("Done")
+        }
     }
 
     private fun RetryApp.saysWhy(name: String, target: MutationTarget, write: RefusedWrite) {
@@ -155,8 +156,8 @@ internal class EveryRefusalSaysWhyTest {
     private companion object {
         val playbackRows = listOf(Row(nextEpisodeButtonRow), Row(skipIntrosRow), Row(skipCreditsRow), Row(rememberedSourceRow),
             Row("Default source", "Best match"), Row("Preferred quality", "1080p"), Row("HDR and Dolby Vision", "Prefer"))
-        val subtitleRows = listOf(Row("Audio language", "English"), Row("Subtitles", "Never"), Row("Subtitle language", "English"),
-            Row("Size", "Large", "L"), Row("Background", "25%", "25%"), Row("Text colour", "Yellow", "Text colour Yellow"),
-            Row("Edge style", "Shadow", "Shadow"), Row("Position", "Raised", "Raised"))
+        val subtitleRows = listOf(Row("Preferred audio", "English"), Row("Show subtitles", "Never"), Row("Subtitle language", "English"),
+            Row("Size", "Large", true), Row("Background", "25%", true), Row("Text colour", "Yellow", true),
+            Row("Edge style", "Shadow", true), Row("Position", "Raised", true))
     }
 }
