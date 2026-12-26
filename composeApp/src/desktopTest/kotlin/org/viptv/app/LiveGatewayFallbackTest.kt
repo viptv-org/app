@@ -29,15 +29,18 @@ class LiveGatewayFallbackTest {
     private class Server {
         val requests = mutableListOf<String>()
         val failures = mutableListOf<JsonObject>()
+        val admissions = EngineRequests<JsonObject>()
         var directFails = false
         var gatewayFails = false
         var noGateway = false
+        var inspectTelevision = false
     }
 
     private class Observed(val failures: MutableList<PlaybackFailure?> = mutableListOf(), val errors: MutableList<String?> = mutableListOf(),
         val openFailures: MutableList<String?> = mutableListOf())
 
-    private fun TestScope.controller(server: Server, observed: Observed = Observed()): ApplicationController {
+    private fun TestScope.controller(server: Server, observed: Observed = Observed(), clientFacts: JsonObject = facts,
+        torrents: LocalTorrents? = null): ApplicationController {
         var opens = 0
         val client = HttpClient(MockEngine) {
             engine {
@@ -49,7 +52,10 @@ class LiveGatewayFallbackTest {
                     when {
                         path == "/api/playback" && request.method == HttpMethod.Post -> {
                             val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
-                            val gateway = body.getValue("force_gateway").jsonPrimitive.boolean
+                            server.admissions += body
+                            val platform = body.getValue("client").jsonObject["platform"]?.jsonPrimitive?.content
+                            val gateway = body.getValue("force_gateway").jsonPrimitive.boolean ||
+                                (server.inspectTelevision && platform == "android_tv")
                             val kind = if (gateway) "gateway" else "direct"
                             server.requests += "open:$kind"
                             if (gateway && server.noGateway)
@@ -78,7 +84,7 @@ class LiveGatewayFallbackTest {
         controller.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
         controller.clockMillis = { testScheduler.currentTime }
         controller.leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
-            connection.openPlayback(candidate, profile, facts, forceGateway, position, torrents = null, stage = stage)
+            connection.openPlayback(candidate, profile, clientFacts, forceGateway, position, torrents = torrents, stage = stage)
         }
         controller.livePlaybackChannel = "news"
         controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sources = listOf(news),
@@ -160,6 +166,39 @@ class LiveGatewayFallbackTest {
         controller.closePlayer()
     }
 
+    @Test fun aRejectedTvInspectionDoesNotImmediatelyRepeatThroughTheGateway() = runTest {
+        val server = Server().apply { inspectTelevision = true; noGateway = true }
+        val torrents = object : LocalTorrents {
+            override val capability = buildJsonObject {
+                put("version", 2)
+                put("network_policy", NATIVE_TORRENT_POLICY)
+            }
+
+            override suspend fun negotiate(remote: RemoteConnection) = true
+
+            override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit): LocalTorrentPlayback =
+                error("Live channels do not receive native torrent grants")
+        }
+        val controller = controller(server, clientFacts = televisionFacts, torrents = torrents)
+        controller.playSource(news); runCurrent()
+        assertEquals(listOf("open:gateway"), server.requests)
+        val admission = server.admissions.single()
+        assertFalse(admission.getValue("force_gateway").jsonPrimitive.boolean)
+        assertEquals(torrents.capability, admission.getValue("client").jsonObject["native_torrent"])
+        assertFalse(controller.state.value.liveReconnecting)
+        controller.closePlayer()
+    }
+
+    @Test fun aTvWithAnActualDirectLeaseCanStillSwitchToGateway() = runTest {
+        val server = Server()
+        val controller = controller(server, clientFacts = televisionFacts)
+        controller.playSource(news); runCurrent()
+        val direct = assertNotNull(controller.state.value.playback)
+        controller.observePlaybackFor(direct, PlayerFact.Failed); runCurrent()
+        assertEquals(listOf("open:direct", "close:lease-1", "open:gateway"), server.requests)
+        controller.closePlayer()
+    }
+
     @Test fun withoutAGatewayTheDirectFailureIsShownInsteadOfTheGatewayError() = runTest {
         val server = Server().apply { noGateway = true }
         val observed = Observed()
@@ -212,5 +251,6 @@ class LiveGatewayFallbackTest {
 
     private companion object {
         const val GATEWAY_MESSAGE = "This device or source requires a playback gateway. Configure one in account settings or ask the server operator."
+        val televisionFacts = buildJsonObject { put("platform", "android_tv"); put("can_play_direct", true) }
     }
 }
