@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.connection.DeviceCapability
 import org.viptv.app.connection.LocalConnection
+import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.NativeLocalConnection
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
@@ -33,6 +34,7 @@ import org.viptv.app.player.PlayerFact
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
+import org.viptv.app.state.closeForExit
 import org.viptv.app.state.closePlayer
 import org.viptv.app.state.disconnect
 import org.viptv.app.state.observePlaybackFor
@@ -49,6 +51,7 @@ import org.viptv.engine.wire.Scope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -77,6 +80,10 @@ class LocalDownloadHistoryTest {
         given: List<DownloadRecord>? = null,
         pending: List<OfflineProgress> = emptyList(),
         seed: suspend (LocalConnection) -> Unit = {},
+        server: ServerIdentity = ServerIdentity.Device,
+        openDevice: Boolean = true,
+        private var writeFailures: Int = 0,
+        private val clockStart: Long = FakeDownloads.NOW,
     ) : AutoCloseable {
         private val records = given ?: listOf(record())
         val clock = ControllerClock()
@@ -89,41 +96,57 @@ class LocalDownloadHistoryTest {
             override fun remove(key: String) { values.remove(key) }
         }
         val directory = java.nio.file.Files.createTempDirectory("viptv-local-download-history-")
-        private val native = NativeLocalConnection(
-            storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets,
-            HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }) { configureTransport() })
-        val local: LocalConnection = object : LocalConnection by clock.waitingFor(native) {
-            override fun close() { native.close() }
-        }
+        private val path = storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets)
+        private val provider = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }) { configureTransport() }
+        private var native = NativeLocalConnection(path, secrets, provider)
+        private var localClosed = false
+        var local: LocalConnection = wrapLocal()
         private val http = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })
-        val engine: DownloadEngine
-        val controller: ApplicationController
+        lateinit var engine: DownloadEngine
+        lateinit var controller: ApplicationController
+
+        private fun wrapLocal(): LocalConnection {
+            val bridged = clock.waitingFor(native)
+            return object : LocalConnection by bridged {
+                override suspend fun recordProgress(input: org.viptv.app.player.PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) {
+                    if (writeFailures > 0) { writeFailures--; throw LocalFailure("Local history is busy.") }
+                    bridged.recordProgress(input, card, positionMillis, durationMillis)
+                }
+                override fun close() { if (!localClosed) { localClosed = true; native.close() } }
+            }
+        }
+
+        private fun createController(): ApplicationController = ApplicationController(clock.scope, Store(), downloads = engine).also {
+            it.local = local
+            it.clockMillis = ::now
+            it.capability = { DeviceCapability() }
+            it.mutable.value = ApplicationState(screen = Screen.Downloads, localMode = true, selectedProfile = "default",
+                profiles = listOf(Profile("default", "Me", null)), home = home(records.firstOrNull()?.card ?: movie))
+            if (openDevice) engine.open(ServerIdentity.Device, mapOf("default" to DownloadOwner("Me", kids = false)))
+        }
 
         init {
             records.forEach { files.write(it.fileName, ByteArray(10)) }
-            files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records, progress = pending, server = ServerIdentity.Device)))
+            files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records, progress = pending, server = server)))
             clock.act { seed(local) }
             engine = DownloadEngine(files, http, network, clock.scope, clock = ::now, retryDelays = listOf(10), saveDelayMillis = 10)
-            controller = ApplicationController(clock.scope, Store(), downloads = engine).also {
-                it.local = local
-                it.clockMillis = ::now
-                it.capability = { DeviceCapability() }
-                it.mutable.value = ApplicationState(screen = Screen.Downloads, localMode = true, selectedProfile = "default",
-                    profiles = listOf(Profile("default", "Me", null)), home = home(records.firstOrNull()?.card ?: movie))
-                engine.open(ServerIdentity.Device, mapOf("default" to DownloadOwner("Me", kids = false)))
-            }
+            controller = createController()
             clock.settle()
         }
 
-        private fun now() = FakeDownloads.NOW + clock.now.inWholeMilliseconds
+        private fun now() = clockStart + clock.now.inWholeMilliseconds
 
-        fun watchTo(positionMillis: Long, completed: Boolean = false): Long {
-            clock.act { controller.playDownload(id) }
-            clock.until("the download player") { controller.state.value.playback != null }
+        fun saveAt(positionMillis: Long, completed: Boolean = false): Long {
             val input = requireNotNull(controller.state.value.playback)
             clock.act { controller.observePlaybackFor(input, PlayerFact.Progress(positionMillis, duration)) }
             clock.act { controller.saveProgress(completed)?.join() }
             return positionMillis
+        }
+
+        fun watchTo(positionMillis: Long, completed: Boolean = false): Long {
+            clock.act { controller.playDownload(id) }
+            clock.until("the download player") { controller.state.value.playback != null }
+            return saveAt(positionMillis, completed)
         }
 
         fun history(card: Card = movie) = clock.act { local.history("default") }.filter { sameLookupIdentity(it.entry.card.identity, card.identity) }
@@ -135,9 +158,24 @@ class LocalDownloadHistoryTest {
             return controller.state.value.playback!!.positionMillis
         }
 
+        fun restart(writeFailures: Int = 0) {
+            controller.disconnect()
+            engine.flush()
+            clock.settle()
+            local.close()
+            localClosed = false
+            this.writeFailures = writeFailures
+            native = NativeLocalConnection(path, secrets, provider)
+            local = wrapLocal()
+            engine = DownloadEngine(files, http, network, clock.scope, clock = ::now, retryDelays = listOf(10), saveDelayMillis = 10)
+            controller = createController()
+            clock.settle()
+        }
+
         override fun close() {
             controller.disconnect()
             clock.close()
+            provider.close()
             http.close()
             local.close()
             directory.toFile().deleteRecursively()
@@ -232,6 +270,62 @@ class LocalDownloadHistoryTest {
             assertEquals(newerAt.toDouble() / duration, assertNotNull(after.single().entry.card.progress), 1e-6)
             assertEquals(beforeAt, after.single().entry.updated_at_millis, "the newer local history place stands")
             assertEquals(newerAt, device.reopenPosition())
+        }
+    }
+
+    @Test fun aHistoryWriteFailureIsRetriedAndThePlaceArrives() {
+        Device(writeFailures = 1).use { device ->
+            device.watchTo(600_000)
+            assertTrue(device.history().isEmpty())
+            assertEquals(listOf(600_000L), device.engine.pendingProgress().map { it.positionMillis }, "the place waits after the failed write")
+            device.clock.until("the retry writes the place") { device.engine.pendingProgress().isEmpty() }
+            val entry = device.history().single()
+            assertEquals(600_000.0 / duration, assertNotNull(entry.entry.card.progress), 1e-6)
+        }
+    }
+
+    @Test fun aPlaceSavedAsTheAppClosesSurvivesARestart() {
+        Device(writeFailures = 1).use { device ->
+            device.clock.act { device.controller.playDownload(id) }
+            device.clock.until("the download player") { device.controller.state.value.playback != null }
+            val input = assertNotNull(device.controller.state.value.playback)
+            device.clock.act { device.controller.observePlaybackFor(input, PlayerFact.Progress(720_000, duration)) }
+            var exited = false
+            device.clock.act { device.controller.closeForExit(3_000) { exited = true } }
+            assertTrue(exited)
+            assertEquals(listOf(720_000L), device.engine.pendingProgress().map { it.positionMillis })
+            assertTrue(device.history().isEmpty())
+
+            device.restart()
+            device.clock.act { device.controller.syncOfflineProgress() }
+            assertTrue(device.engine.pendingProgress().isEmpty())
+            val entry = device.history().single()
+            assertEquals(720_000.0 / duration, assertNotNull(entry.entry.card.progress), 1e-6)
+        }
+    }
+
+    @Test fun twoSavesWithinTheSameSecondKeepTheLaterPlace() {
+        Device(clockStart = 1_000L).use { device ->
+            device.watchTo(600_000)
+            device.saveAt(900_000)
+            val entry = device.history().single()
+            assertEquals(900_000.0 / duration, assertNotNull(entry.entry.card.progress), 1e-6)
+            assertEquals(900_000, assertNotNull(device.engine.record(id)).positionMillis)
+            assertTrue(device.engine.pendingProgress().isEmpty())
+        }
+    }
+
+    @Test fun accountWaitingPlacesAreNotWrittenToLocalHistoryWhenTheDeviceIsUsedWithoutAnAccount() {
+        val account = ServerIdentity.of("https://watch.example")
+        val pending = OfflineProgress("default", movie, 600_000, duration, ended = false, atMillis = 1)
+        Device(pending = listOf(pending), server = account, openDevice = false).use { device ->
+            device.clock.act { device.controller.syncOfflineProgress() }
+            assertTrue(device.history().isEmpty(), "the account place stayed out of local history")
+            assertEquals(listOf(pending), device.engine.pendingProgress(), "the account place is still waiting")
+
+            device.engine.open(account, mapOf("default" to DownloadOwner("Me", kids = false)))
+            assertEquals(listOf(pending), device.engine.pendingProgress(), "the account place is still there after signing in")
+            assertTrue(device.history().isEmpty())
         }
     }
 

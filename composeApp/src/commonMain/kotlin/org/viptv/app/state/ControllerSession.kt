@@ -494,6 +494,7 @@ internal fun ApplicationController.stopSessionWork(): List<Job> {
     quietJob?.cancel(); quietJob = null
     cancelDetailPaging()
     cancelSystemSearch()
+    localProgressRetryJob?.cancel(); localProgressRetryJob = null
     val leaving = listOfNotNull(saveLeavingProgress(), releasePlaybackSession())
     cast.stop(); cast.attach(org.viptv.app.cast.NoCastSender)
     return leaving
@@ -544,6 +545,7 @@ fun ApplicationController.signOut() = run {
         stopReconnecting()
         backend.answered()
         progressRetryJob?.cancel(); progressRetryJob = null; pendingProgress = null
+        localProgressRetryJob?.cancel(); localProgressRetryJob = null
         cancelDetailSourcePreview()
         cancelDiscoveryMediaTypesRefresh()
         resetLiveRequests()
@@ -556,6 +558,7 @@ fun ApplicationController.signOut() = run {
 
 internal fun ApplicationController.expireSession(remote: RemoteConnection?, device: LocalConnection?) {
     if (remote == null || connection !== remote || local !== device) return
+    localProgressRetryJob?.cancel(); localProgressRetryJob = null
     cancelDetailSourcePreview()
     cancelDiscoveryMediaTypesRefresh()
     cancelSystemSearch()

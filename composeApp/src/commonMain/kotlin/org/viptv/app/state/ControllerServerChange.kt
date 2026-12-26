@@ -34,6 +34,7 @@ fun ApplicationController.changeServer() {
         updateServer, offlineStart, offlineLanding, localPersistenceWarning, pendingProgress, libraryHydration?.isActive == true)
     stopSessionWork()
     progressRetryJob?.cancel(); progressRetryJob = null; pendingProgress = null
+    localProgressRetryJob?.cancel(); localProgressRetryJob = null
     generation++; job?.cancel(); job = null
     connection = null; local = null; localPersistenceWarning = null
     cancelDetailSourcePreview()

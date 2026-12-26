@@ -78,6 +78,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var progressSequence = 0L
     internal var pendingProgress: ProgressWrite? = null
     internal var progressRetryJob: Job? = null
+    internal var localProgressRetryJob: Job? = null
     internal var liveGuideJob: Job? = null
     internal var liveGuideBatchJob: Job? = null
     internal val liveGuideInFlight = mutableSetOf<String>()

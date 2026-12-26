@@ -410,24 +410,11 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     engine.played(id, position, duration, watched, atMillis)
     progressSavedAt = freshness.time.markNow()
     if (watched) noteWatched(input, record.profileId, record.card)
-    val device = local
-    if (device != null) return scope.launch { writeLocalDownloadProgress(device, input, record.card, record.profileId, position, duration, completed, atMillis) }.also { progressJob = it }
+    val queuedWhen = if (local != null) epochMillis() else 0L
     if (watched || engine.record(id)?.watchedAtMillis == null)
-        engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis(), report = input.finishReport))
+        engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis(),
+            report = input.finishReport, queuedAtMillis = queuedWhen))
     return scope.launch { syncOfflineProgress() }.also { progressJob = it }
-}
-
-private suspend fun ApplicationController.writeLocalDownloadProgress(device: LocalConnection, input: PlaybackInput, card: Card, profile: String,
-    positionMillis: Long, durationMillis: Long?, completed: Boolean, atMillis: Long) {
-    try {
-        withTimeout(5_000) { progressGate.withLock {
-            input.finishReport.send(completed) {
-                device.recordProgress(input, card, positionMillis, durationMillis)
-            }
-            downloadEngine?.supersedeProgress(profile, card.identity, atMillis, completed)
-        } }
-    } catch (error: CancellationException) { if (error !is TimeoutCancellationException) throw error }
-    catch (_: Exception) { }
 }
 
 internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
@@ -565,7 +552,8 @@ internal suspend fun ApplicationController.syncOfflineProgress() {
 }
 
 private suspend fun ApplicationController.migrateLocalProgress(device: LocalConnection, engine: DownloadEngine) {
-    if (engine.pendingProgress().isEmpty()) return
+    if (!engine.onDevice() || engine.pendingProgress().isEmpty()) return
+    var retry = false
     offlineProgressGate.withLock {
         val pending = engine.pendingProgress().sortedBy { it.atMillis }
         if (pending.isEmpty()) return
@@ -575,9 +563,11 @@ private suspend fun ApplicationController.migrateLocalProgress(device: LocalConn
             val profile = entry.profileId
             val history = histories.getOrPut(profile) {
                 try { device.history(profile) } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
-            } ?: continue
+            }
+            if (history == null) { retry = true; continue }
             val latest = history.filter { sameLookupIdentity(it.entry.card.identity, entry.card.identity) }.maxByOrNull { it.entry.updated_at_millis }
-            if (latest != null && latest.entry.updated_at_millis >= entry.atMillis) {
+            val observed = maxOf(entry.atMillis, entry.queuedAtMillis)
+            if (latest != null && latest.entry.updated_at_millis > observed) {
                 engine.settleProgress(entry)
                 continue
             }
@@ -592,7 +582,22 @@ private suspend fun ApplicationController.migrateLocalProgress(device: LocalConn
                 device.recordProgress(PlaybackInput("offline", "", profileId = profile, revision = revision), entry.card, position, duration)
                 engine.settleProgress(entry)
                 if (profile == mutable.value.selectedProfile) reflectSavedProgress(entry.card, position, duration, entry.finishes)
-            } catch (error: CancellationException) { throw error } catch (_: Exception) { }
+            } catch (error: CancellationException) { throw error } catch (_: Exception) { retry = true }
+        }
+    }
+    if (retry) scheduleLocalProgressRetry()
+}
+
+private fun ApplicationController.scheduleLocalProgressRetry() {
+    if (localProgressRetryJob?.isActive == true) return
+    localProgressRetryJob = scope.launch {
+        for (pause in progressRetryDelays) {
+            delay(pause)
+            val device = local ?: return@launch
+            val engine = downloadEngine ?: return@launch
+            if (!freshness.active() || !engine.onDevice() || engine.pendingProgress().isEmpty()) return@launch
+            migrateLocalProgress(device, engine)
+            if (engine.pendingProgress().isEmpty()) return@launch
         }
     }
 }
