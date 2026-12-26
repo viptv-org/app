@@ -18,6 +18,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import org.viptv.app.RecordedList
+import org.viptv.app.downloads.MatroskaFile
+import org.viptv.app.downloads.MatroskaFile.hex
+import org.viptv.app.downloads.MatroskaFile.number
 import org.viptv.app.downloads.ReadLimit
 
 @UnstableApi
@@ -26,6 +29,7 @@ class StreamSeekingTest : SeekingTest() {
     private val asked = RecordedList<String>()
     @Volatile private var ranges = true
     @Volatile private var refusals = 0
+    @Volatile private var refusedFrom = Int.MAX_VALUE
     @Volatile private var gate: CountDownLatch? = null
     private var server: HttpServer? = null
 
@@ -64,10 +68,57 @@ class StreamSeekingTest : SeekingTest() {
         }
     }
 
+    @Test fun aStartThatCannotBeLookedUpPlaysFromTheBeginning() {
+        refusedFrom = 1
+        streams(film(Index.None, filled = true)) {
+            assertEquals(0, player.currentPosition)
+            assertEquals(60_000, input.place.toReopen(PlayerFact.Progress(500, null)))
+            assertTrue(PlayerFact.Failed !in facts.snapshot())
+        }
+    }
+
     @Test fun aRefusedReadDuringASeekIsTriedAgain() = streams(film(Index.None, filled = true)) {
         refusals = 1
         seeks(10_000)
         assertEquals(0, refusals)
+    }
+
+    @Test fun aSeekTheServerRefusesPlaysOnWhereItWas() {
+        val film = film(Index.None, filled = true)
+        streams(film) {
+            refusedFrom = film.size * 3 / 4
+            isRefused(119_000)
+            lands(60_000)
+            refusedFrom = Int.MAX_VALUE
+            seeks(119_000)
+        }
+    }
+
+    @Test fun aSeekThatFindsNoPlaceStopsReadingAndPlaysOn() {
+        val gap = 64 shl 20
+        val opening = MatroskaFile.EBML + MatroskaFile.segment(header(durationMillis = 1_200_000) + clusters(0 until 60) + hex("EC08") + number(gap, 4))
+        val ending = clusters(1_140 until 1_200)
+        val film = opening.copyOf(opening.size + gap + ending.size).also { ending.copyInto(it, opening.size + gap) }
+        streams(film, startMillis = 30_000) {
+            assertEquals(30_000, player.currentPosition)
+            val before = asked.size
+            isRefused(600_000)
+            lands(30_000)
+            val read = asked.snapshot().drop(before).filterNot { it.endsWith("-") }.sumOf { range ->
+                val (from, to) = range.substringAfter('=').split('-').map(String::toLong)
+                to - from + 1
+            }
+            assertTrue(read in (30L shl 20)..(32L shl 20), "$read bytes for one seek")
+        }
+    }
+
+    @Test fun thePlayerGoesOnBehindWhatTheLookupHolds() = streams(film(Index.None, filled = true)) {
+        val opened = asked.snapshot().last { it.endsWith("-") }.filter(Char::isDigit).toLong()
+        assertTrue(opened > 0 && opened % (256 * 1024) == 0L, "$opened")
+        val before = asked.size
+        seeks(119_000)
+        idleUntil { !player.isLoading && player.bufferedPosition >= 119_000 }
+        assertTrue(asked.snapshot().drop(before).none { it.endsWith("-") }, "${asked.snapshot().drop(before)}")
     }
 
     @Test fun aNewSeekReplacesTheOneStillLookingForItsPlace() = streams(film(Index.None, filled = true)) {
@@ -84,16 +135,28 @@ class StreamSeekingTest : SeekingTest() {
 
     @Test fun aLookupLoadsEveryBlockOnceUpToItsLimit() {
         val media = ByteArray((5 shl 20) / 2) { (it / 1_000).toByte() }
-        val blocks = StreamBlocks(media3HttpDataSourceFactory().createDataSource(), Uri.parse(serve(media)), media.size.toLong(), limit = 3)
+        val blocks = StreamBlocks(media3HttpDataSourceFactory().createDataSource(), Uri.parse(serve(media)), media.size.toLong(), limit = 8)
         runBlocking {
             assertContentEquals(media.copyOfRange(1_048_000, 1_050_000), blocks.read(1_048_000, 2_000))
             assertContentEquals(media.copyOfRange(10, 500_010), blocks.read(10, 500_000))
-            assertEquals(listOf("bytes=0-1048575", "bytes=1048576-2097151"), asked.snapshot())
+            assertEquals(listOf("bytes=786432-1048575", "bytes=1048576-1572863", "bytes=0-262143", "bytes=262144-786431"), asked.snapshot())
             assertContentEquals(media.copyOfRange(media.size - 5, media.size), blocks.read(media.size - 5L, 100))
-            assertEquals("bytes=2097152-2621439", asked.snapshot().last())
+            assertEquals("bytes=2359296-2621439", asked.snapshot().last())
+            assertContentEquals(media.copyOfRange(1_600_000, 1_600_100), blocks.read(1_600_000, 100))
+            assertEquals(8, blocks.loaded)
+            assertFailsWith<ReadLimit> { blocks.read(1_900_000, 10) }
         }
-        val spent = StreamBlocks(media3HttpDataSourceFactory().createDataSource(), Uri.parse(serve(media)), media.size.toLong(), limit = 1)
-        assertFailsWith<ReadLimit> { runBlocking { spent.read(0, 10); spent.read(2_000_000, 10) } }
+    }
+
+    private fun clusters(seconds: IntRange) = seconds.fold(ByteArray(0)) { media, second -> media + cluster(second, filled = false) }
+
+    private fun Playing.isRefused(positionMillis: Long) {
+        val place = input.place.toReopen(PlayerFact.Progress(500, null))
+        input.place.sought(positionMillis, chosen = true)
+        asks(PlayerCommand.Seek(positionMillis))
+        idleUntil { PlayerFact.ControlFailed(PlaybackControl.Seek) in facts.snapshot() }
+        assertEquals(place, input.place.toReopen(PlayerFact.Progress(500, null)))
+        assertTrue(PlayerFact.Failed !in facts.snapshot())
     }
 
     private fun streams(content: ByteArray, startMillis: Long = 60_000, check: Playing.() -> Unit) = plays(serve(content), startMillis, check)
@@ -114,8 +177,10 @@ class StreamSeekingTest : SeekingTest() {
         range?.let { asked += it }
         gate?.await(20, TimeUnit.SECONDS)
         try {
+            val from = range?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
             if (range != null && refusals > 0) { refusals--; sendResponseHeaders(503, -1); return }
-            val (from, to) = range?.substringAfter('=')?.split('-')?.let { it[0].toInt() to (it[1].toIntOrNull() ?: (content.size - 1)) } ?: (0 to content.size - 1)
+            if (from >= refusedFrom) { sendResponseHeaders(503, -1); return }
+            val to = range?.substringAfter('-')?.toIntOrNull() ?: (content.size - 1)
             responseHeaders.add("Content-Type", "video/x-matroska")
             if (range != null) responseHeaders.add("Content-Range", "bytes $from-$to/${content.size}")
             sendResponseHeaders(if (range != null) 206 else 200, to - from + 1L)

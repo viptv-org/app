@@ -5,6 +5,8 @@ import kotlinx.coroutines.launch
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.saveFavorite
 import org.viptv.app.features.home.MY_LIST_ROW
+import org.viptv.app.features.player.playbackTime
+import org.viptv.app.player.PlayerFact
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.RowState
 
@@ -15,6 +17,13 @@ internal fun ApplicationController.showNotice(text: String, action: NoticeAction
 
 internal fun ApplicationController.showPlayerNotice(text: String) {
     updateState { it.copy(playerNotice = AppNotice(text, serial = ++noticeSerial)) }
+}
+
+internal fun missedStartNotice(positionMillis: Long) = "Couldn't continue from ${playbackTime(positionMillis)}. Playing from the beginning."
+
+internal fun ApplicationController.noticeMissedStart(progress: PlayerFact.Progress) {
+    val input = mutable.value.playback?.takeUnless { it.live } ?: return
+    input.place.missedStart(progress)?.let { showPlayerNotice(missedStartNotice(it)) }
 }
 
 fun ApplicationController.dismissPlayerNotice() {

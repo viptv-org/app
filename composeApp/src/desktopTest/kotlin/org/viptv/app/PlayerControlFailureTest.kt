@@ -19,7 +19,7 @@ import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.control
 import org.viptv.app.player.controlFailed
 import org.viptv.app.player.failureObserver
-import org.viptv.app.player.playbackControlErrorCopy
+import org.viptv.app.player.seekErrorCopy
 import org.viptv.app.player.playbackControlErrorVisibleMillis
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
@@ -70,7 +70,7 @@ class PlayerControlFailureTest {
     @Test fun theTvPlayerShowsTheNoticeUntilTheNextControl() {
         val state = TvPlayerState(null, emptyList<PlayerFact>(), TvPlayerScene.Controls)
         state.observe(PlayerFact.ControlFailed(PlaybackControl.Seek))
-        assertEquals(playbackControlErrorCopy, state.controlError)
+        assertEquals(seekErrorCopy, state.controlError)
         state.send(PlayerCommand.Volume(0.4f), null)
         assertNull(state.controlError)
     }
@@ -108,7 +108,7 @@ class PlayerControlFailureTest {
         } finally { scene.close() }
     }
 
-    private fun showsNotice(scene: ImageComposeScene) = nodes(scene).any { text(it) == playbackControlErrorCopy }
+    private fun showsNotice(scene: ImageComposeScene) = nodes(scene).any { text(it) == seekErrorCopy }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

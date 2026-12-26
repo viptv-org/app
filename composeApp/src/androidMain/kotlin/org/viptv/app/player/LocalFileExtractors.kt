@@ -51,7 +51,7 @@ private fun <T> File.ranges(read: suspend (ByteRanges) -> T): T = RandomAccessFi
     runBlocking { read { offset, count -> file.range(offset, count) } }
 }
 
-private const val FARTHEST_BEFORE_US = 120_000_000L
+internal const val FARTHEST_BEFORE_US = 120_000_000L
 
 @UnstableApi
 internal class SeekMapExtractor(private val extractor: Extractor, private val replace: (found: SeekMap, length: Long) -> SeekMap) : Extractor by extractor {

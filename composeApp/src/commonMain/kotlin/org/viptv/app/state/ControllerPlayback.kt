@@ -296,6 +296,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
         mutable.value.playback?.place?.observe(fact)
+        noticeMissedStart(fact)
         tracking?.progressed(fact)
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
         val creditsReached = leavingInEndCredits() && !possibleStandIn(fact.durationMillis)

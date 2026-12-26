@@ -65,17 +65,10 @@ abstract class SeekingTest {
     protected enum class Index { None, Unlisted, Listed }
 
     protected fun film(index: Index, missingAtSecond: Int? = null, filled: Boolean = missingAtSecond != null): ByteArray {
-        val info = element("1549A966", element("2AD7B1", number(1_000_000, 4)) + element("4489", number(120_000f.toRawBits(), 4)))
-        val sound = element("D7", number(1, 1)) + element("73C5", number(1, 1)) + element("83", number(2, 1)) +
-            element("86", "A_AAC".encodeToByteArray()) + element("63A2", hex("1588")) +
-            element("E1", element("B5", number(8_000f.toRawBits(), 4)) + element("9F", number(1, 1)))
         fun list(cuesAt: Int) = if (index != Index.Listed) ByteArray(0) else
             element("114D9B74", element("4DBB", element("53AB", hex("1C53BB6B")) + element("53AC", number(cuesAt, 4))))
-        val filling = if (filled) element("EC", ByteArray(40_000)) else ByteArray(0)
-        val clusters = (0 until 120).map { second ->
-            element("1F43B675", element("E7", number(second * 1_000, 4)) + element("A3", hex("81000080") + ByteArray(400)) + filling)
-        }
-        val header = info + MatroskaFile.tracks(element("AE", sound))
+        val clusters = (0 until 120).map { cluster(it, filled) }
+        val header = header(durationMillis = 120_000)
         val opening = list(cuesAt = list(0).size + header.size + clusters.sumOf { it.size }) + header
         val starts = clusters.runningFold(opening.size) { at, cluster -> at + cluster.size }
         val cues = element("1C53BB6B", (0 until 120 step 5).fold(ByteArray(0)) { points, second ->
@@ -84,6 +77,17 @@ abstract class SeekingTest {
         val media = clusters.foldIndexed(opening) { second, media, cluster -> media + if (second == missingAtSecond) cluster.copyOf(cluster.size - 203) else cluster }
         return MatroskaFile.EBML + MatroskaFile.segment(media + (if (index == Index.None) ByteArray(0) else cues))
     }
+
+    protected fun header(durationMillis: Int): ByteArray {
+        val info = element("1549A966", element("2AD7B1", number(1_000_000, 4)) + element("4489", number(durationMillis.toFloat().toRawBits(), 4)))
+        val sound = element("D7", number(1, 1)) + element("73C5", number(1, 1)) + element("83", number(2, 1)) +
+            element("86", "A_AAC".encodeToByteArray()) + element("63A2", hex("1588")) +
+            element("E1", element("B5", number(8_000f.toRawBits(), 4)) + element("9F", number(1, 1)))
+        return info + MatroskaFile.tracks(element("AE", sound))
+    }
+
+    protected fun cluster(second: Int, filled: Boolean): ByteArray = element("1F43B675", element("E7", number(second * 1_000, 4)) +
+        element("A3", hex("81000080") + ByteArray(400)) + (if (filled) element("EC", ByteArray(40_000)) else ByteArray(0)))
 
     protected fun unseekable(): ByteArray {
         val length = 107
