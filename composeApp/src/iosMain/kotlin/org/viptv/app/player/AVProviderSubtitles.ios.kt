@@ -44,7 +44,8 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         if (tracks != reported) {
             val previous = reported?.subtitles?.firstOrNull { it.selected && !it.fromProvider }?.id
             val next = tracks.subtitles.firstOrNull { it.selected && !it.fromProvider }?.id
-            if (previous != next) embeddedChanged()
+            // The first inventory may arrive after a cue from the current item.
+            if (reported != null && previous != next) embeddedChanged()
             input.reportTimingTracks(tracks)
             reported = tracks
             observe(PlayerFact.Tracks(tracks))
