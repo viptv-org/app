@@ -25,8 +25,10 @@ import androidx.compose.ui.semantics.getOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.PAGE_STATE_TAG
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.components.TvNavigation
 import org.viptv.app.components.TvTabFocus
 import org.viptv.app.connection.HistoryCorrection
@@ -41,7 +43,9 @@ import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.LocalLiveClock
 import org.viptv.app.features.live.TvLiveScreen
 import org.viptv.app.guardrails.TestTimeout
+import org.viptv.app.state.PendingMutations
 import org.viptv.app.state.Screen
+import org.viptv.app.state.liveFavoriteTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.Card
@@ -75,6 +79,36 @@ class TvReachFocusUiTest {
         sourceCount = sourceCount,
         programs = listOf(LiveProgram("p-$index", "Programme $index", -30, 60)),
     )
+
+    @Test fun tvGuideFavouriteChannelRowTurnsOffWhileTheMenuCloses(): Unit = runBlocking {
+        val channels = listOf(channel(1), channel(2))
+        val toggled = mutableListOf<String>()
+        var mutations by mutableStateOf(PendingMutations())
+        Page {
+            CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000),
+                LocalPendingMutation provides PendingMutationUi(mutations)) {
+                TvLiveScreen(channels, 24, watch = {}, favoritesFilter = {},
+                    favoriteChanged = { ch ->
+                        toggled += ch.id
+                        mutations = mutations.starting(liveFavoriteTarget(ch.id))
+                    })
+            }
+        }.use { page ->
+            page.until("guide focus on channel 1") { page.focusedDescription()?.contains("Channel 1") == true }
+            page.hold()
+            page.until("channel actions menu") { page.hasText("Favourite channel") }
+            page.press(Key.DirectionDown)
+            assertEquals("Favourite channel", page.focusedText(), "Down moves from Watch to Favourite channel")
+            page.press(Key.DirectionCenter)
+            page.until("the favourite row turns off while the menu closes") { toggled == listOf("ch-1") && page.hasText("Saving…") }
+            page.until("menu dismissed and focus restored on channel 1") {
+                !page.hasText("Cancel") && page.focusedDescription()?.contains("Channel 1") == true
+            }
+            assertTrue(page.hasText("Saving…"), "the preview button says Saving while the change runs")
+            mutations = mutations.settled(liveFavoriteTarget("ch-1"))
+            page.until("the preview button stops saving") { !page.hasText("Saving…") }
+        }
+    }
 
     @Test fun tvMyListReachesHistoryViaDPadAndOpensIt() {
         var openedHistory = 0

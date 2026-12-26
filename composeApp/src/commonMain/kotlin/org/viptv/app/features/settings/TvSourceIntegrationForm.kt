@@ -278,7 +278,8 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val ready = available && schema.state == "Ready"
     val changeable = available && canManage
     var hasFocus by remember { mutableStateOf(false) }
-    val focused = hasFocus && isKeyboardFocusVisible()
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focused = hasFocus && keyboardFocus
     Column(Modifier.pageRow().fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }
         .then(if (changeable) Modifier else Modifier.tvReadingStop(16.dp * scale, scale, requester, left)).graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))

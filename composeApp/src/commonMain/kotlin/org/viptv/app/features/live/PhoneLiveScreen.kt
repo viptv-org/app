@@ -643,7 +643,8 @@ private fun PhoneGuideRowTrack(
                 val programme = (block as? LiveGridProgramme)?.program
                 key(block.begin, programme?.id ?: "open") {
                     var focused by remember { mutableStateOf(false) }
-                    val mark = when { focused && isKeyboardFocusVisible() -> LiveGuideMark.Lit; block == chosen -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
+                    val keyboardFocus = isKeyboardFocusVisible()
+                    val mark = when { focused && keyboardFocus -> LiveGuideMark.Lit; block == chosen -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
                     val place = Modifier.offset(x = blockLeft).width(blockWidth).fillMaxHeight().onFocusChanged { focused = it.isFocused }
                     if (programme == null) LiveGuideLiveBlock(channel, mark, place, inset) { onActivate(block) }
                     else LiveGuideProgrammeBlock(programme, mark, now != null && liveGridOnNow(block, now), place,
@@ -668,7 +669,8 @@ private fun PhoneGuideRow(
     track: @Composable () -> Unit,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
-    val focused = hasFocus && isKeyboardFocusVisible()
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focused = hasFocus && keyboardFocus
     val ring = when { focused -> Palette.text; chosen -> Palette.accent; else -> null }
     val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
     OwnFocusTreatment {
