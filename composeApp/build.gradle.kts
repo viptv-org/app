@@ -126,6 +126,13 @@ kotlin {
     }
 }
 
+// On the JUnit Platform the Android plugin asks for kotlin-test-junit5, whose @Test the vintage engine skips.
+configurations.matching { it.name == "androidHostTestCompileClasspath" || it.name == "androidHostTestRuntimeClasspath" }.configureEach {
+    resolutionStrategy.capabilitiesResolution.withCapability("org.jetbrains.kotlin:kotlin-test-framework-impl") {
+        select("org.jetbrains.kotlin:kotlin-test-junit:0")
+    }
+}
+
 // Robolectric's native graphics reach raw FileDescriptor internals on JDK 17+.
 tasks.withType<Test>().matching { it.name == "testAndroidHostTest" }.configureEach {
     useJUnitPlatform()
