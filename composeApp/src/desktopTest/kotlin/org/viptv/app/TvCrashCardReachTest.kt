@@ -2,6 +2,8 @@ package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
 import org.junit.Rule
+import org.junit.runner.RunWith
+import org.viptv.app.features.settings.tvSettingsGroups
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.Screen
@@ -12,6 +14,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @TestTimeout(600)
+@RunWith(CaseRunner::class)
 class TvCrashCardReachTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -19,17 +22,13 @@ class TvCrashCardReachTest {
     private val send = "crash-report-send"
     private val noHero = PreviewData.home.copy(hero = null)
 
-    private fun atEveryTextSize(start: TvCornerScene.() -> Unit, test: TvCornerScene.() -> Unit) {
-        val failures = listOf(1f, 2f).mapNotNull { textScale ->
-            runCatching {
-                TvCornerScene(deterministicImages, textScale, density = 1f).use { scene ->
-                    start(scene)
-                    test(scene)
-                }
-            }.exceptionOrNull()?.let { "text $textScale: ${it.message}" }
+    private val textSizes = listOf(1f, 2f)
+
+    private fun at(textSize: Float, start: TvCornerScene.() -> Unit, test: TvCornerScene.() -> Unit) =
+        TvCornerScene(deterministicImages, textSize, density = 1f).use { scene ->
+            scene.start()
+            scene.test()
         }
-        assertEquals(emptyList(), failures)
-    }
 
     private fun TvCornerScene.crashArrives() {
         val before = focusedName()
@@ -77,7 +76,7 @@ class TvCrashCardReachTest {
         closesOnlyTheCard(page)
     }
 
-    @Test fun everyHeroButtonReachesTheCard() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun everyHeroButtonReachesTheCard(textSize: Float) = at(textSize, { open() }) {
         val buttons = listOf(focusedName()) + toTheEnd(Key.DirectionRight)
         assertEquals(3, buttons.size, "hero buttons: $buttons")
         buttons.reversed().forEachIndexed { index, button ->
@@ -88,7 +87,7 @@ class TvCrashCardReachTest {
         }
     }
 
-    @Test fun rightReachesNoWhichClosesTheCard() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun rightReachesNoWhichClosesTheCard(textSize: Float) = at(textSize, { open() }) {
         go(Key.DirectionRight)
         val page = focusedName()
         crashArrives()
@@ -107,7 +106,7 @@ class TvCrashCardReachTest {
         assertEquals(Screen.Home, screen)
     }
 
-    @Test fun aShelfUnderAHeroReachesTheCardThroughTheHero() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun aShelfUnderAHeroReachesTheCardThroughTheHero(textSize: Float) = at(textSize, { open() }) {
         val hero = focusedName()
         go(Key.DirectionDown)
         go(Key.DirectionRight)
@@ -118,7 +117,7 @@ class TvCrashCardReachTest {
         assertEquals(card, go(Key.DirectionDown), "the shelf keeps its card")
     }
 
-    @Test fun aShelfWithNothingAboveItReachesTheCard() = atEveryTextSize({ open(home = noHero) }) {
+    @Test @Each("textSizes") fun aShelfWithNothingAboveItReachesTheCard(textSize: Float) = at(textSize, { open(home = noHero) }) {
         crashArrives()
         reachesAndCloses()
         go(Key.DirectionRight)
@@ -133,7 +132,7 @@ class TvCrashCardReachTest {
         reachesAndCloses()
     }
 
-    @Test fun downFromTheHeaderReachesTheCardFromAnyTab() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun downFromTheHeaderReachesTheCardFromAnyTab(textSize: Float) = at(textSize, { open() }) {
         val page = focusedName()
         crashArrives()
         go(Key.DirectionUp)
@@ -147,40 +146,46 @@ class TvCrashCardReachTest {
         closesOnlyTheCard(page)
     }
 
-    @Test fun everySettingsSectionReachesTheCard() = atEveryTextSize({ open(Screen.Settings) }) {
+    data class Section(val label: String, val textSize: Float)
+
+    private val railSections = tvSettingsGroups().flatMap { (_, sections) -> sections }
+    private val sections = railSections.filterNot { it.leavesSettings }.flatMap { section -> textSizes.map { Section(section.label, it) } }
+
+    private fun TvCornerScene.openTheRail(): List<String> {
+        open(Screen.Settings)
         go(Key.DirectionLeft)
         toTheEnd(Key.DirectionUp)
-        val sections = listOf(focusedName()) + toTheEnd(Key.DirectionDown)
+        val rail = listOf(focusedName()) + toTheEnd(Key.DirectionDown)
         toTheEnd(Key.DirectionUp)
-        val failures = mutableListOf<String>()
-        sections.forEachIndexed { index, section ->
-            if (index > 0) assertEquals(section, go(Key.DirectionDown), "the rail walks to $section")
-            if (section in listOf("Switch profile", "Change server", "Sign out")) return@forEachIndexed
-            go(Key.Enter)
-            go(Key.DirectionRight)
-            if (focusedName() !in sections) runCatching {
-                toTheEnd(Key.DirectionDown)
-                val up = listOf(focusedName()) + toTheEnd(Key.DirectionUp)
-                toTheEnd(Key.DirectionDown)
-                crashArrives()
-                assertEquals(up, listOf(focusedName()) + up.drop(1).map { go(Key.DirectionUp) }, "Up walks the page as it does without the card")
-                goesTo(send, Key.DirectionUp, "Up from ${up.last()} reaches the card")
-                goesTo(send, Key.DirectionUp, "Settings has no header above the card")
-                assertEquals(up.last(), go(Key.DirectionDown), "Down from the card returns to the page")
-                go(Key.DirectionUp)
-                closesOnlyTheCard(up.last())
-            }.onFailure { failures += "$section: ${it.message}" }
-            crash(false)
-            frames(20)
-            repeat(6) { if (focusedName() !in sections) go(Key.DirectionLeft) }
-            repeat(sections.size) {
-                if (focusedName() != section) go(if (sections.indexOf(focusedName()) < index) Key.DirectionDown else Key.DirectionUp)
-            }
-        }
-        assertEquals(emptyList(), failures)
+        return rail
     }
 
-    @Test fun theSettingsRailReachesTheCard() = atEveryTextSize({ open(Screen.Settings) }) {
+    @Test @Each("textSizes") fun theSettingsRailWalksToEverySection(textSize: Float) = at(textSize, {}) {
+        val rail = openTheRail()
+        assertEquals(railSections.map { it.label }, rail, "the sections in the rail")
+        rail.drop(1).forEach { section -> assertEquals(section, go(Key.DirectionDown), "the rail walks to $section") }
+    }
+
+    @Test @Each("sections") fun everySettingsSectionReachesTheCard(section: Section) = at(section.textSize, {}) {
+        val rail = openTheRail()
+        repeat(rail.indexOf(section.label)) { go(Key.DirectionDown) }
+        assertEquals(section.label, focusedName())
+        go(Key.Enter)
+        go(Key.DirectionRight)
+        if (focusedName() in rail) return@at
+        toTheEnd(Key.DirectionDown)
+        val up = listOf(focusedName()) + toTheEnd(Key.DirectionUp)
+        toTheEnd(Key.DirectionDown)
+        crashArrives()
+        assertEquals(up, listOf(focusedName()) + up.drop(1).map { go(Key.DirectionUp) }, "Up walks the page as it does without the card")
+        goesTo(send, Key.DirectionUp, "Up from ${up.last()} reaches the card")
+        goesTo(send, Key.DirectionUp, "Settings has no header above the card")
+        assertEquals(up.last(), go(Key.DirectionDown), "Down from the card returns to the page")
+        go(Key.DirectionUp)
+        closesOnlyTheCard(up.last())
+    }
+
+    @Test @Each("textSizes") fun theSettingsRailReachesTheCard(textSize: Float) = at(textSize, { open(Screen.Settings) }) {
         go(Key.DirectionLeft)
         val up = toTheEnd(Key.DirectionUp)
         go(Key.DirectionDown)
@@ -229,7 +234,7 @@ class TvCrashCardReachTest {
         closesTheUpdateCardFirst()
     }
 
-    @Test fun withTheUpdateCardOverHome() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun withTheUpdateCardOverHome(textSize: Float) = at(textSize, { open() }) {
         go(Key.DirectionRight)
         closesEitherCardFirst()
         go(Key.DirectionDown)
@@ -237,14 +242,14 @@ class TvCrashCardReachTest {
         closesEitherCardFirst()
     }
 
-    @Test fun withTheUpdateCardOverSettings() = atEveryTextSize({ open(Screen.Settings) }) {
+    @Test @Each("textSizes") fun withTheUpdateCardOverSettings(textSize: Float) = at(textSize, { open(Screen.Settings) }) {
         closesEitherCardFirst()
         go(Key.DirectionLeft)
         go(Key.DirectionDown)
         closesEitherCardFirst()
     }
 
-    @Test fun anUpdateCardThatArrivesOverTheFocusedCrashCardReturnsToThePage() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun anUpdateCardThatArrivesOverTheFocusedCrashCardReturnsToThePage(textSize: Float) = at(textSize, { open() }) {
         val page = go(Key.DirectionRight)
         crashArrives()
         goesTo(send, Key.DirectionUp, "Up reaches the card")
@@ -254,7 +259,7 @@ class TvCrashCardReachTest {
         closesOnlyTheCard(page)
     }
 
-    @Test fun retryLiesAboveTheCardAndTheHeaderOnHome() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun retryLiesAboveTheCardAndTheHeaderOnHome(textSize: Float) = at(textSize, { open() }) {
         val page = focusedName()
         crashArrives()
         outage(true)
@@ -269,7 +274,7 @@ class TvCrashCardReachTest {
         closesOnlyTheCard(page)
     }
 
-    @Test fun retrySitsAboveTheCardInSettings() = atEveryTextSize({ open(Screen.Settings) }) {
+    @Test @Each("textSizes") fun retrySitsAboveTheCardInSettings(textSize: Float) = at(textSize, { open(Screen.Settings) }) {
         toTheEnd(Key.DirectionUp)
         crashArrives()
         outage(true)
@@ -279,7 +284,7 @@ class TvCrashCardReachTest {
         goesTo(send, Key.DirectionDown, "Down from Retry returns to the card")
     }
 
-    @Test fun theBannerAndTheCardShareNoSpace() = atEveryTextSize({ open() }) {
+    @Test @Each("textSizes") fun theBannerAndTheCardShareNoSpace(textSize: Float) = at(textSize, { open() }) {
         crashArrives()
         val alone = requireNotNull(bounds("crash-report-prompt"))
         outage(true)

@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.features.details.TV_DETAIL_BACKDROP_TAG
 import org.viptv.app.features.details.TV_DETAIL_EPISODES_TAG
 import org.viptv.app.features.details.TV_DETAIL_HERO_ACTIONS_TAG
@@ -40,6 +41,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.DetailSnapshot
 
 @TestTimeout(600)
+@RunWith(CaseRunner::class)
 class TvDetailsHeroScaleTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -168,66 +170,72 @@ class TvDetailsHeroScaleTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
-    @Test fun focusMovesKeepTheBackdropOnTheRealScrollPosition() = runBlocking {
+    data class Walk(val fixture: String, val textScale: Float) {
+        override fun toString() = "$fixture @$textScale"
+    }
+
+    private val walks = listOf("logo-one-plain", "logo-two-resume").flatMap { fixture -> scales.map { Walk(fixture, it) } }
+
+    @Test @Each("walks") fun focusMovesKeepTheBackdropOnTheRealScrollPosition(walk: Walk) = runBlocking {
         val failures = mutableListOf<String>()
-        for (surface in surfaces) for (fixture in fixtures.filter { it.name == "logo-one-plain" || it.name == "logo-two-resume" }) {
-            val where = "${fixture.name} @${surface.tvTextScale}"
-            val scene = surface.scene(deterministicImages) { surface.Themed { Page(fixture.detail, fixture.extras) } }
-            try {
-                val fm = requireNotNull(focusManager)
-                val measured = Measured()
-                var frames = 0
-                var frame = scene.awaitRender(what = "$where hero focused") {
+        val surface = surfaces.single { it.tvTextScale == walk.textScale }
+        val fixture = fixtures.single { it.name == walk.fixture }
+        val where = "$walk"
+        val scene = surface.scene(deterministicImages) { surface.Themed { Page(fixture.detail, fixture.extras) } }
+        try {
+            val fm = requireNotNull(focusManager)
+            val measured = Measured()
+            var frames = 0
+            var frame = scene.awaitRender(what = "$where hero focused") {
+                frames++
+                checkBackdrop(scene, measured, "$where load", failures, frames)
+                tagged(scene, TV_DETAIL_HERO_TAG) != null && focusedLabel(scene).let {
+                    it.contains("Play") || it.contains("Resume S1 E2")
+                }
+            }
+            assertFocusedVisible(scene, surface, "$where hero", failures)
+
+            suspend fun settle(what: String, done: (Int) -> Boolean): Long {
+                var stable = 0
+                var lastScroll = Float.NaN
+                var lastFocus = ""
+                return scene.awaitRender(from = frame, what = "$where $what") {
                     frames++
-                    checkBackdrop(scene, measured, "$where load", failures, frames)
-                    tagged(scene, TV_DETAIL_HERO_TAG) != null && focusedLabel(scene).let {
-                        it.contains("Play") || it.contains("Resume S1 E2")
-                    }
+                    checkBackdrop(scene, measured, "$where $what", failures, frames)
+                    val scroll = scrollPosition(scene, measured)
+                    val focus = focusedLabel(scene)
+                    val ready = done(frames) && abs(scroll - lastScroll) < 0.5f && focus == lastFocus
+                    if (ready) stable++ else { stable = 0; lastScroll = scroll; lastFocus = focus }
+                    stable >= 12
                 }
-                assertFocusedVisible(scene, surface, "$where hero", failures)
+            }
 
-                suspend fun settle(what: String, done: (Int) -> Boolean): Long {
-                    var stable = 0
-                    var lastScroll = Float.NaN
-                    var lastFocus = ""
-                    return scene.awaitRender(from = frame, what = "$where $what") {
-                        frames++
-                        checkBackdrop(scene, measured, "$where $what", failures, frames)
-                        val scroll = scrollPosition(scene, measured)
-                        val focus = focusedLabel(scene)
-                        val ready = done(frames) && abs(scroll - lastScroll) < 0.5f && focus == lastFocus
-                        if (ready) stable++ else { stable = 0; lastScroll = scroll; lastFocus = focus }
-                        stable >= 12
-                    }
-                }
+            val heroLabel = focusedLabel(scene)
+            press(scene, Key.DirectionDown, fm)
+            frame = settle("episodes focused") { focusedLabel(scene) != heroLabel && abs(scrollPosition(scene, measured) - measured.heroHeight) < 0.5f }
+            assertFocusedVisible(scene, surface, "$where episodes", failures)
+            if (abs((tagged(scene, TV_DETAIL_EPISODES_TAG)?.positionInRoot?.y ?: 999f)) > 0.5f)
+                failures += "$where episodes: the shelf did not land at the viewport top (${tagged(scene, TV_DETAIL_EPISODES_TAG)?.positionInRoot?.y})"
 
-                val heroLabel = focusedLabel(scene)
-                press(scene, Key.DirectionDown, fm)
-                frame = settle("episodes focused") { focusedLabel(scene) != heroLabel && abs(scrollPosition(scene, measured) - measured.heroHeight) < 0.5f }
-                assertFocusedVisible(scene, surface, "$where episodes", failures)
-                if (abs((tagged(scene, TV_DETAIL_EPISODES_TAG)?.positionInRoot?.y ?: 999f)) > 0.5f)
-                    failures += "$where episodes: the shelf did not land at the viewport top (${tagged(scene, TV_DETAIL_EPISODES_TAG)?.positionInRoot?.y})"
+            val episodeLabel = focusedLabel(scene)
+            press(scene, Key.DirectionUp, fm)
+            frame = settle("season selector focused") { focusedLabel(scene) != episodeLabel && focusedLabel(scene).isNotEmpty() }
+            press(scene, Key.DirectionUp, fm)
+            frame = settle("hero again") { focusedLabel(scene) == heroLabel && abs(scrollPosition(scene, measured)) < 0.5f }
+            assertFocusedVisible(scene, surface, "$where hero again", failures)
 
-                val episodeLabel = focusedLabel(scene)
-                press(scene, Key.DirectionUp, fm)
-                frame = settle("season selector focused") { focusedLabel(scene) != episodeLabel && focusedLabel(scene).isNotEmpty() }
-                press(scene, Key.DirectionUp, fm)
-                frame = settle("hero again") { focusedLabel(scene) == heroLabel && abs(scrollPosition(scene, measured)) < 0.5f }
-                assertFocusedVisible(scene, surface, "$where hero again", failures)
-
-                press(scene, Key.DirectionDown, fm)
-                frame = settle("episodes focused again") { focusedLabel(scene) != heroLabel && abs(scrollPosition(scene, measured) - measured.heroHeight) < 0.5f }
-                assertFocusedVisible(scene, surface, "$where episodes again", failures)
-                val episodeAgain = focusedLabel(scene)
-                press(scene, Key.DirectionDown, fm)
-                frame = settle("recommendations focused") {
-                    focusedLabel(scene) != episodeAgain && PreviewTvDetails.recommendations.any { focusedLabel(scene).contains(it.title) }
-                }
-                assertFocusedVisible(scene, surface, "$where recommendations", failures)
-                if (abs(tagged(scene, TV_DETAIL_RECOMMENDATIONS_TAG)?.positionInRoot?.y ?: 999f) > 0.5f)
-                    failures += "$where recommendations: the shelf did not land at the viewport top (${tagged(scene, TV_DETAIL_RECOMMENDATIONS_TAG)?.positionInRoot?.y})"
-            } finally { scene.close() }
-        }
+            press(scene, Key.DirectionDown, fm)
+            frame = settle("episodes focused again") { focusedLabel(scene) != heroLabel && abs(scrollPosition(scene, measured) - measured.heroHeight) < 0.5f }
+            assertFocusedVisible(scene, surface, "$where episodes again", failures)
+            val episodeAgain = focusedLabel(scene)
+            press(scene, Key.DirectionDown, fm)
+            frame = settle("recommendations focused") {
+                focusedLabel(scene) != episodeAgain && PreviewTvDetails.recommendations.any { focusedLabel(scene).contains(it.title) }
+            }
+            assertFocusedVisible(scene, surface, "$where recommendations", failures)
+            if (abs(tagged(scene, TV_DETAIL_RECOMMENDATIONS_TAG)?.positionInRoot?.y ?: 999f) > 0.5f)
+                failures += "$where recommendations: the shelf did not land at the viewport top (${tagged(scene, TV_DETAIL_RECOMMENDATIONS_TAG)?.positionInRoot?.y})"
+        } finally { scene.close() }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 

@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.*
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
@@ -30,6 +31,7 @@ import org.viptv.app.updates.*
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class UpdateWaitsForTheViewerTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -117,21 +119,23 @@ class UpdateWaitsForTheViewerTest {
         }
     }
 
-    @Test fun theAppsOwnMenuAndSearchFieldHoldTheInstallBack() {
-        val uses = mapOf<String, NoticeStage.() -> Unit>(
-            "profile menu" to { press("Profile menu"); assertTrue(count("Switch profile") > 0, "$name: the menu is open") },
-            "search field" to { press("Search"); tap(nodes().first { it.config.contains(SemanticsActions.SetText) }.boundsInRoot.center) })
-        for (layout in listOf("phone-390", "tablet-landscape", "desktop-1280", "web-1280")) for ((use, begin) in uses) {
-            if (layout == "desktop-1280" && use == "search field") continue
-            NoticeStage(NoticeLayout.named(layout), deterministicImages).use { stage ->
-                stage.open(Screen.Home, 1f)
-                stage.update(downloading = true); stage.frames(3)
-                stage.begin(); stage.frames(20)
-                stage.updateDownloaded(); stage.frames(20)
-                assertEquals(0, stage.installs, "$layout: the $use is in use")
-                assertEquals(1, stage.count("Update ready"), "$layout: the card waits beside the $use")
-            }
-        }
+    data class Use(val control: String, val layout: String) {
+        override fun toString() = "$control on $layout"
+    }
+
+    private val controls = mapOf<String, NoticeStage.() -> Unit>(
+        "profile menu" to { press("Profile menu"); assertTrue(count("Switch profile") > 0, "$name: the menu is open") },
+        "search field" to { press("Search"); tap(nodes().first { it.config.contains(SemanticsActions.SetText) }.boundsInRoot.center) })
+    private val uses = listOf("phone-390", "tablet-landscape", "desktop-1280", "web-1280")
+        .flatMap { layout -> controls.keys.map { Use(it, layout) } } - Use("search field", "desktop-1280")
+
+    @Test @Each("uses") fun theAppsOwnMenuAndSearchFieldHoldTheInstallBack(use: Use) = NoticeStage(NoticeLayout.named(use.layout), deterministicImages).use { stage ->
+        stage.open(Screen.Home, 1f)
+        stage.update(downloading = true); stage.frames(3)
+        controls.getValue(use.control)(stage); stage.frames(20)
+        stage.updateDownloaded(); stage.frames(20)
+        assertEquals(0, stage.installs, "the $use is in use")
+        assertEquals(1, stage.count("Update ready"), "the card waits beside the $use")
     }
 
     private fun NoticeStage.press(label: String) {

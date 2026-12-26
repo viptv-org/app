@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.cast.CastEvent
 import org.viptv.app.cast.CastTarget
 import org.viptv.app.components.phoneTabDestinations
@@ -21,11 +22,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @TestTimeout(240)
+@RunWith(CaseRunner::class)
 class DockedBarsTextTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val layouts = listOf("phone-390", "phone-360", "phone-landscape-small").map(NoticeLayout::named)
+    private val phones = listOf("phone-390", "phone-360", "phone-landscape-small")
     private val textSizes = listOf(1f, 1.3f, 1.5f, 2f)
 
     private class Situation(val name: String, val says: List<String>, val show: NoticeStage.() -> Unit)
@@ -88,16 +90,17 @@ class DockedBarsTextTest {
                 .map { "$where: \"${one.text}\" ${one.bounds} overlaps \"${it.text}\" ${it.bounds}" } }
     }
 
-    @Test fun noDockedBarCutsItsTextAtAnyTextSize() {
-        val problems = layouts.flatMap { layout -> NoticeStage(layout, deterministicImages).use { stage ->
+    @Test @Each("phones") fun noDockedBarCutsItsTextAtAnyTextSize(phone: String) {
+        val layout = NoticeLayout.named(phone)
+        val problems = NoticeStage(layout, deterministicImages).use { stage ->
             textSizes.flatMap { size -> situations.flatMap { problems(layout, size, it, stage.open(size, it)) } }
-        } }
+        }
         assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "${problems.size} problems:\n"))
     }
 
-    @Test fun thePageEndsAboveTheCastPlayer() {
+    @Test @Each("phones") fun thePageEndsAboveTheCastPlayer(phone: String) {
         val casting = situations.filter { it.name == "casting a film" || it.name == "casting a long title" }
-        val problems = layouts.flatMap { layout -> NoticeStage(layout, deterministicImages).use { stage ->
+        val problems = NoticeStage(NoticeLayout.named(phone), deterministicImages).use { stage ->
             listOf(Screen.Home, Screen.Details).flatMap { screen -> textSizes.flatMap { size -> casting.mapNotNull { situation ->
                 stage.castMessageGone()
                 stage.open(screen, size)
@@ -109,12 +112,13 @@ class DockedBarsTextTest {
                 val end = stage.lowestOnThePage()
                 "${stage.name}, ${situation.name}: the page ends at $end, the cast player starts at $player".takeIf { end > player + .5f || end < player - 160f }
             } } }
-        } }
+        }
         assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "${problems.size} problems:\n"))
     }
 
-    @Test fun theCastPlayerKeepsRoomAroundItsText() {
-        for (layout in layouts) NoticeStage(layout, deterministicImages).use { stage ->
+    @Test @Each("phones") fun theCastPlayerKeepsRoomAroundItsText(phone: String) {
+        val layout = NoticeLayout.named(phone)
+        NoticeStage(layout, deterministicImages).use { stage ->
             for (size in textSizes) for (situation in situations.filter { film.heading in it.says || longTitle.heading in it.says }) {
                 val bars = stage.open(size, situation)
                 val player = bars.first { bar -> bar.texts.any { it.text == situation.says.last() } }
@@ -126,9 +130,9 @@ class DockedBarsTextTest {
         }
     }
 
-    @Test fun theOfflineBannerStaysPutWhileItChecks() {
+    @Test @Each("phones") fun theOfflineBannerStaysPutWhileItChecks(phone: String) {
         val offline = situations.filter { it.name == "offline" || it.name == "server unreachable" }
-        for (layout in layouts) NoticeStage(layout, deterministicImages).use { stage ->
+        NoticeStage(NoticeLayout.named(phone), deterministicImages).use { stage ->
             for (size in textSizes) for (situation in offline) {
                 stage.open(size, situation)
                 val before = assertNotNull(stage.bannerBounds())
@@ -138,9 +142,10 @@ class DockedBarsTextTest {
         }
     }
 
-    @Test fun aTitleThatIsTooLongShowsNoLessThanAtTextSizeOne() {
+    @Test @Each("phones") fun aTitleThatIsTooLongShowsNoLessThanAtTextSizeOne(phone: String) {
+        val layout = NoticeLayout.named(phone)
         val casting = situations.first { it.name == "casting a long title" }
-        for (layout in layouts) NoticeStage(layout, deterministicImages).use { stage ->
+        NoticeStage(layout, deterministicImages).use { stage ->
             val seen = textSizes.map { size ->
                 val title = stage.open(size, casting).flatMap { it.texts }.first { it.text == longTitle.heading }.layout
                 val last = title.lineCount - 1
@@ -150,8 +155,9 @@ class DockedBarsTextTest {
         }
     }
 
-    @Test fun aTitleThatDoesNotFitNeverGrowsAtASmallTextSize() {
-        for (layout in layouts) NoticeStage(layout, deterministicImages).use { stage ->
+    @Test @Each("phones") fun aTitleThatDoesNotFitNeverGrowsAtASmallTextSize(phone: String) {
+        val layout = NoticeLayout.named(phone)
+        NoticeStage(layout, deterministicImages).use { stage ->
             val shown = stage.open(.85f, situations.first { it.name == "casting a long title" }).flatMap { it.texts }.first { it.text == longTitle.heading }
             assertEquals(15f, shown.layout.layoutInput.style.fontSize.value, .01f, stage.name)
         }

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.BottomNavigation
 import org.viptv.app.components.LocalBottomBarFades
@@ -81,6 +82,7 @@ import kotlin.test.fail
 // Bottom bar at phone size: the shared clearance reserves the bar's box, the system bar and nothing more, so no page leaves a blank band
 // under it or scrolls its last content behind it.
 @OptIn(ExperimentalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class BottomClearanceUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -160,21 +162,22 @@ class BottomClearanceUiTest {
         add(Case("Settings › About") { SettingsInformation("About", false, null) })
     }
 
-    @Test fun everyPageReservesTheBarsBoxAndNoMore() {
-        for (case in cases()) {
-            val unrestrained = end(case, 0.dp)
-            for (systemBar in listOf(0.dp, 24.dp, 48.dp)) {
-                val clearance = bottomBarClearance() + systemBar
-                val name = "${case.name} over a $systemBar system bar"
-                val barTop = HEIGHT - clearance.value.roundToInt()
-                val cleared = end(case, clearance)
-                assertTrue(cleared.lowest <= barTop,
-                    "$name: the last content at ${cleared.lowest} sits behind the bar whose box starts at $barTop")
-                if (!unrestrained.scrolled) continue
-                val shift = (unrestrained.lowest - cleared.lowest).toFloat()
-                assertTrue(abs(shift - clearance.value) <= 1f,
-                    "$name: the clearance moves the last content from ${unrestrained.lowest} to ${cleared.lowest}, not by ${clearance.value}")
-            }
+    private val pages = cases().map { it.name }
+
+    @Test @Each("pages") fun everyPageReservesTheBarsBoxAndNoMore(page: String) {
+        val case = cases().single { it.name == page }
+        val unrestrained = end(case, 0.dp)
+        for (systemBar in listOf(0.dp, 24.dp, 48.dp)) {
+            val clearance = bottomBarClearance() + systemBar
+            val name = "${case.name} over a $systemBar system bar"
+            val barTop = HEIGHT - clearance.value.roundToInt()
+            val cleared = end(case, clearance)
+            assertTrue(cleared.lowest <= barTop,
+                "$name: the last content at ${cleared.lowest} sits behind the bar whose box starts at $barTop")
+            if (!unrestrained.scrolled) continue
+            val shift = (unrestrained.lowest - cleared.lowest).toFloat()
+            assertTrue(abs(shift - clearance.value) <= 1f,
+                "$name: the clearance moves the last content from ${unrestrained.lowest} to ${cleared.lowest}, not by ${clearance.value}")
         }
     }
 

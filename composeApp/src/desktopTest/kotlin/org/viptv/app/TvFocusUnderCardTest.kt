@@ -32,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.features.entry.loadAvatarCatalog
@@ -44,10 +45,10 @@ import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @TestTimeout(900)
-class TvFocusUnderCardTest {
+@RunWith(CaseRunner::class)
+internal class TvFocusUnderCardTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val updates = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -55,20 +56,9 @@ class TvFocusUnderCardTest {
 
     @AfterTest fun close() = updates.cancel()
 
-    private class Page(val name: String, val open: List<String> = emptyList(), val first: Card? = null, val content: @Composable (TestSurface) -> Unit)
-
-    @Test fun noCatalogPageLooksFocusedUnderTheUpdateCard() =
-        assertOnlyTheCardLooksFocused(PageCatalog.on(Surfaces.tv).map { Page(it.name, content = it.content) })
-
-    @Test fun noPageOfCardsLooksFocusedUnderTheUpdateCard() = assertOnlyTheCardLooksFocused(TvCardPages.all.map { page ->
-        Page("cards-${page.name}", first = page.focusFirstOf?.invoke(false)) { surface -> surface.Themed { page.content(false) } }
-    })
-
-    @Test fun noBrowsingStateLooksFocusedUnderTheUpdateCard() = assertOnlyTheCardLooksFocused(states(TvStatePages.shell + TvStatePages.lists))
-
-    @Test fun noWatchingStateLooksFocusedUnderTheUpdateCard() = assertOnlyTheCardLooksFocused(states(TvStatePages.live + TvStatePages.player))
-
-    @Test fun noSetupStateLooksFocusedUnderTheUpdateCard() = assertOnlyTheCardLooksFocused(states(TvStatePages.settings + TvStatePages.entry))
+    class Page(val name: String, val open: List<String> = emptyList(), val first: Card? = null, val content: @Composable (TestSurface) -> Unit) {
+        override fun toString() = name
+    }
 
     private fun states(pages: List<TvStatePage>) = pages.filter { it.name !in cornerCards }.map { state ->
         Page(state.name, state.open) { surface ->
@@ -78,15 +68,27 @@ class TvFocusUnderCardTest {
 
     private val cornerCards = setOf("update-notice", "crash-notice")
 
-    private fun assertOnlyTheCardLooksFocused(pages: List<Page>) {
+    private val catalog = PageCatalog.on(Surfaces.tv).map { Page(it.name, content = it.content) }
+    private val cards = TvCardPages.all.map { page ->
+        Page("cards-${page.name}", first = page.focusFirstOf?.invoke(false)) { surface -> surface.Themed { page.content(false) } }
+    }
+    private val browsing = states(TvStatePages.shell + TvStatePages.lists)
+    private val watching = states(TvStatePages.live + TvStatePages.player)
+    private val setup = states(TvStatePages.settings + TvStatePages.entry)
+    private val withoutAFocusedLook = setOf("pairing", "splash", "live", "settings-sources", "channel-banner")
+
+    @Test @Each("catalog") fun noCatalogPageLooksFocusedUnderTheUpdateCard(page: Page) = assertOnlyTheCardLooksFocused(page)
+    @Test @Each("cards") fun noPageOfCardsLooksFocusedUnderTheUpdateCard(page: Page) = assertOnlyTheCardLooksFocused(page)
+    @Test @Each("browsing") fun noBrowsingStateLooksFocusedUnderTheUpdateCard(page: Page) = assertOnlyTheCardLooksFocused(page)
+    @Test @Each("watching") fun noWatchingStateLooksFocusedUnderTheUpdateCard(page: Page) = assertOnlyTheCardLooksFocused(page)
+    @Test @Each("setup") fun noSetupStateLooksFocusedUnderTheUpdateCard(page: Page) = assertOnlyTheCardLooksFocused(page)
+
+    private fun assertOnlyTheCardLooksFocused(page: Page) {
         runBlocking { loadAvatarCatalog() }
-        val unlit = mutableListOf<String>()
-        val problems = pages.flatMap { page ->
-            runCatching { Stage(page).use { it.problems(unlit) } }.getOrElse { listOf("did not open: $it") }.map { "${page.name}: $it" }
+        Stage(page).use { stage ->
+            assertEquals(emptyList(), stage.problems())
+            assertEquals(page.name in withoutAFocusedLook, stage.unlit, "$page shows no focused control to check")
         }
-        println("no focused look to check on ${unlit.size} of ${pages.size} pages: $unlit")
-        assertTrue(problems.isEmpty(), "${problems.size} problems:\n${problems.joinToString("\n")}")
-        assertTrue(unlit.size <= pages.size / 3, "too few pages show a focused control: $unlit do not")
     }
 
     private inner class Stage(private val page: Page) : AutoCloseable {
@@ -95,6 +97,8 @@ class TvFocusUnderCardTest {
         }
         private var allowed by mutableStateOf(false)
         private var pageFocus: FocusManager? = null
+        var unlit = false
+            private set
         private var frame = 0L
         private val scene: ImageComposeScene = surface.scene(deterministicImages) {
             AppWithUpdates(updater, television = true, promptAllowed = allowed) {
@@ -174,9 +178,9 @@ class TvFocusUnderCardTest {
             }
         }
 
-        fun problems(unlit: MutableList<String>): List<String> {
+        fun problems(): List<String> {
             open()
-            val owner = focusOwner() ?: return emptyList<String>().also { unlit += page.name }
+            val owner = focusOwner() ?: return emptyList<String>().also { unlit = true }
             val control = nodes(owner).first { it.focused() }
             val name = "'${control.semanticsLabel().take(40)}'"
             val place = control.place()
@@ -195,7 +199,7 @@ class TvFocusUnderCardTest {
             val look = Look(place.inflate(surface.px(RING_ROOM)), card, calm)
             val before = look.percentChanged(lit, plain)
             if (before <= SAME) {
-                unlit += page.name
+                unlit = true
                 val hidden = place.intersect(card) == place || place.width * place.height >= surface.width * surface.height / 2f
                 return if (hidden) emptyList() else listOf("$name does not look focused before the card: $before % at $place")
             }

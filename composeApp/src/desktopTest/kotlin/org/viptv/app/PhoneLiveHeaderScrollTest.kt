@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.cast.CastEvent
 import org.viptv.app.features.live.PhoneGuideTimelineTag
 import org.viptv.app.guardrails.TestTimeout
@@ -25,11 +26,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @TestTimeout(300)
+@RunWith(CaseRunner::class)
 class PhoneLiveHeaderScrollTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val phones = listOf("phone-390", "phone-360", "phone-landscape", "phone-landscape-small").map(NoticeLayout::named)
     private val names = listOf("Harbour News", "Field Sports", "Orchard Kids", "Night Cinema", "Garden Plus", "River Music", "Summit Travel", "Lantern Drama",
         "Meadow Food", "Quarry History", "Tide Weather", "Forest Docs", "Bridge Comedy", "Coast Classics")
     private val channels = names.mapIndexed { index, name -> LiveChannel("c$index", "m3u:1",
@@ -90,13 +91,19 @@ class PhoneLiveHeaderScrollTest {
     }
     private fun NoticeStage.toTheEnd(area: Area) = untilItStops(area, -area.height * 0.9f)
 
-    private fun everyPhone(sizes: List<Float> = listOf(1f, 1.3f, 2f), casts: List<Boolean> = listOf(false, true), check: NoticeStage.(textSize: Float, casting: Boolean, what: String) -> Unit) {
-        for (phone in phones) for (size in sizes) for (casting in casts) NoticeStage(phone, deterministicImages).use { stage ->
-            stage.check(size, casting, "${phone.name} at text $size${if (casting) " while casting" else ""}")
-        }
+    data class Shown(val phone: String, val textSize: Float, val casting: Boolean) {
+        override fun toString() = "$phone at text $textSize${if (casting) " while casting" else ""}"
     }
 
-    @Test fun aWholeChannelRowAndThePanelsButtonsAreInReach() = everyPhone { size, casting, what ->
+    private val everyPhone = listOf("phone-390", "phone-360", "phone-landscape", "phone-landscape-small").flatMap { phone ->
+        listOf(1f, 1.3f, 2f).flatMap { size -> listOf(false, true).map { Shown(phone, size, casting = it) } }
+    }
+    private val leftAndOpenedAgain = everyPhone.filter { !it.casting && it.textSize != 1.3f }
+
+    private fun on(shown: Shown, check: NoticeStage.(textSize: Float, casting: Boolean, what: String) -> Unit) =
+        NoticeStage(NoticeLayout.named(shown.phone), deterministicImages).use { stage -> stage.check(shown.textSize, shown.casting, "$shown") }
+
+    @Test @Each("everyPhone") fun aWholeChannelRowAndThePanelsButtonsAreInReach(shown: Shown) = on(shown) { size, casting, what ->
         val area = live(size, casting)
         val rowHeight = rows().values.first().height
         val reached = mutableSetOf<String>()
@@ -125,7 +132,7 @@ class PhoneLiveHeaderScrollTest {
         }
     }
 
-    @Test fun theLastRowScrollsClearOfJumpToNowAndStaysAboveTheBarsOnceItIsPressed() = everyPhone { size, casting, what ->
+    @Test @Each("everyPhone") fun theLastRowScrollsClearOfJumpToNowAndStaysAboveTheBarsOnceItIsPressed(shown: Shown) = on(shown) { size, casting, what ->
         val area = live(size, casting)
         scrollTimeline()
         val before = assertNotNull(button("Jump to now"), "$what: jump to now shows")
@@ -141,7 +148,7 @@ class PhoneLiveHeaderScrollTest {
         assertTrue(assertNotNull(rows()[names.last()]).bottom <= area.bottom, "$what: the last row stays above the bars")
     }
 
-    @Test fun backRestoresTheRowsWithTheHeaderAway() = everyPhone(sizes = listOf(1f, 2f), casts = listOf(false)) { size, _, what ->
+    @Test @Each("leftAndOpenedAgain") fun backRestoresTheRowsWithTheHeaderAway(shown: Shown) = on(shown) { size, _, what ->
         val area = live(size)
         wheelToTheEnd(area)
         val live = controller.state.value

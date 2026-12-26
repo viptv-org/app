@@ -48,8 +48,10 @@ whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
   focus returns to it when the cover goes away.
 - Every desktop test fails after 60 s with a thread dump in
   `composeApp/build/reports/test-guardrails/timeouts`; give a slow class
-  `@TestTimeout(seconds)`. A test that leaves `ApplicationController` coroutines
-  active fails the task (`.../leaks`): cancel the controller's scope before returning.
+  `@TestTimeout(seconds)`. A test over many pages or layouts takes them as
+  `@Each("property")` cases under `CaseRunner`, so each is a test of its own. A test
+  that leaves `ApplicationController` coroutines active fails the task (`.../leaks`):
+  cancel the controller's scope before returning.
 - CI retries a failed test once and lists every retried pass as a flake in the job
   summary; on `edge` each flake files or updates a `Flaky desktop test:` issue.
 - Classes that start libmpv carry `@RealPlayerTest` and run only in the
