@@ -170,7 +170,13 @@ internal fun ApplicationController.profileMutation(action: String, optimistic: (
     revert: (ApplicationState) -> ApplicationState = { it }, operation: suspend () -> Unit) {
     // One profile write at a time: a second dialog must not stack on, or replace, the write already running.
     if (mutable.value.mutations.running(MutationKind.Profile)) return
-    mutate(profileMutationTarget(action), optimistic, revert, ownsControllerJob = true, operation = operation)
+    mutate(profileMutationTarget(action), optimistic, revert, message = { notDone(profileNotDone(action), it) }, ownsControllerJob = true, operation = operation)
+}
+
+private fun profileNotDone(action: String) = when (action) {
+    PROFILE_CREATE -> "Could not add this profile."
+    PROFILE_DELETE -> "Could not delete this profile."
+    else -> COULD_NOT_SAVE
 }
 
 internal class AvatarChange(val show: (ApplicationState) -> ApplicationState = { it }, val undo: (ApplicationState) -> ApplicationState = { it })

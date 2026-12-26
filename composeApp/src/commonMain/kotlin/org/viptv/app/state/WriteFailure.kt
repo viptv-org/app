@@ -49,6 +49,13 @@ internal fun couldNot(what: String, error: Exception): String = when {
     else -> "$what Try again."
 }
 
+/** [couldNot], unless the failure already is a sentence of its own, such as a wrong PIN or what is wrong with a login. */
+internal fun notDone(what: String, error: Exception): String {
+    val ownSentence = error is LocalFailure || error is RemoteFailure && (error.code != null || failureKind(error) == FailureKind.Refused) &&
+        error.message != ServerMessages.REQUEST_REFUSED && error.message != ServerMessages.REQUEST_FAILED
+    return error.message.takeIf { ownSentence } ?: couldNot(what, error)
+}
+
 /** What is [missing] on the server was removed on another device: that is what was asked for. */
 internal suspend fun removeUnlessGone(missing: String, remove: suspend () -> Unit) {
     try { remove() } catch (error: RemoteFailure) { if (error.code != missing) throw error }

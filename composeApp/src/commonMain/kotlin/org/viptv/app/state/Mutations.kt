@@ -29,7 +29,7 @@ internal fun ApplicationController.mutate(
     target: MutationTarget,
     optimistic: (ApplicationState) -> ApplicationState = { it },
     revert: (ApplicationState) -> ApplicationState = { it },
-    message: (Exception) -> String? = ::failureMessage,
+    message: (Exception) -> String? = { notDone(COULD_NOT_SAVE, it) },
     prepare: (ApplicationState) -> Unit = {},
     ownsControllerJob: Boolean = false,
     changed: ChangedElsewhere? = null,
