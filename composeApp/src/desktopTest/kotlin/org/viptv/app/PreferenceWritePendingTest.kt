@@ -185,4 +185,63 @@ class PreferenceWritePendingTest {
             assertEquals("Refresh parental controls first.", f.controller.state.value.mutations.failure(target))
         } finally { f.close() }
     }
+
+    @Test fun steppingThroughASubtitleSettingKeepsTheLastStep() = runTest {
+        val styled = saved.copy(subtitle_edge_style = "auto", subtitle_lift = 0)
+        for (inPlayer in listOf(false, true)) {
+            val release = CompletableDeferred<Unit>()
+            val writes = EngineRequests<ProfilePreferences>()
+            val f = Fixture(this, testScheduler) { request ->
+                val sent = Json.decodeFromString<ProfilePreferences>(
+                    Json.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject.getValue("preferences").toString())
+                writes += sent
+                if (writes.size == 1) release.await()
+                respond(snapshot(sent, 4L + writes.size), headers = json)
+            }
+            f.controller.mutable.value = f.controller.state.value.copy(preferences = PreferencesSnapshot(4, styled))
+            fun shown() = f.controller.state.value.preferences!!.preferences
+            fun choose(next: ProfilePreferences) {
+                if (inPlayer) f.controller.savePlaybackPreferences(next) else f.controller.updatePreferences(next, "Position")
+                runCurrent()
+            }
+            val target = preferenceTarget(if (inPlayer) PLAYER_SETTINGS_TARGET else "Position")
+            try {
+                for (lift in listOf(20, 10, 0)) {
+                    choose(shown().copy(subtitle_lift = lift))
+                    assertEquals(lift, shown().subtitle_lift, "$lift shows in the frame of its press")
+                }
+                choose(shown().copy(subtitle_edge_style = "shadow"))
+                assertEquals(1, writes.size)
+                release.complete(Unit); advanceUntilIdle()
+                assertEquals(listOf(20 to "auto", 0 to "shadow"), writes.map { it.subtitle_lift to it.subtitle_edge_style })
+                assertEquals(0 to "shadow", shown().let { it.subtitle_lift to it.subtitle_edge_style })
+                assertFalse(f.controller.state.value.mutations.isPending(target))
+            } finally { release.complete(Unit); f.close() }
+        }
+    }
+
+    @Test fun aRefusedSubtitleSettingReturnsToTheSavedOneUnlessALaterPressIsOut() = runTest {
+        val styled = saved.copy(subtitle_edge_style = "auto", subtitle_lift = 0)
+        val release = CompletableDeferred<Unit>()
+        var puts = 0
+        val f = Fixture(this, testScheduler) { request ->
+            if (++puts == 1) { release.await(); respond("nope", HttpStatusCode.InternalServerError) }
+            else if (puts == 2) respond(snapshot(Json.decodeFromString<ProfilePreferences>(Json.parseToJsonElement(
+                (request.body as io.ktor.http.content.TextContent).text).jsonObject.getValue("preferences").toString()), 5), headers = json)
+            else respond("nope", HttpStatusCode.InternalServerError)
+        }
+        f.controller.mutable.value = f.controller.state.value.copy(preferences = PreferencesSnapshot(4, styled))
+        fun lift() = f.controller.state.value.preferences!!.preferences.subtitle_lift
+        try {
+            f.controller.savePlaybackPreferences(styled.copy(subtitle_lift = 20)); runCurrent()
+            f.controller.savePlaybackPreferences(styled.copy(subtitle_lift = 10)); runCurrent()
+            release.complete(Unit); advanceUntilIdle()
+            assertEquals(10, lift(), "The later press is saved")
+            assertNull(f.controller.state.value.mutations.failure(preferenceTarget(PLAYER_SETTINGS_TARGET)))
+            f.controller.savePlaybackPreferences(styled.copy(subtitle_lift = 20)); runCurrent()
+            advanceUntilIdle()
+            assertEquals(10, lift(), "A refused value goes back to the last good one")
+            assertNotNull(f.controller.state.value.mutations.failure(preferenceTarget(PLAYER_SETTINGS_TARGET)))
+        } finally { release.complete(Unit); f.close() }
+    }
 }

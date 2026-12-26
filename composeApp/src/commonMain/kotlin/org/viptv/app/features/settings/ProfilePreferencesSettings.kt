@@ -18,9 +18,6 @@ import org.viptv.app.theme.Palette
 
 private val sourceOptions = listOf(SelectOption("best", "Best match"), SelectOption("ask", "Always ask"))
 private val hdrOptions = hdrPreferenceChoices.map { (value, label) -> SelectOption(value, label) }
-private val textColourOptions = listOf(
-    SelectOption("#FFFFFF", "White"), SelectOption("#FFE16B", "Yellow"),
-    SelectOption("#7AE0EC", "Blue"), SelectOption("#B5EF98", "Green"))
 private val languageOptions = languageChoices.map { (tag, name) -> SelectOption(tag, name) }
 
 @Composable
@@ -55,18 +52,12 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
                 if (section == "Subtitles & audio") {
                     SubtitleStylePreview(value)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SearchableSelect("Size", subtitleSizeChoices.map { (scale, label) -> SelectOption(scale.toString(), label) },
-                            listOf(value.subtitle_font_scale.toString()),
-                            { ids -> ids.firstOrNull()?.toDoubleOrNull()?.let { apply(value.copy(subtitle_font_scale = it), "Size") } },
-                            anyLabel = null, placeholder = "Choose")
-                        SearchableSelect("Background", listOf(SelectOption("none", "None"), SelectOption("box", "Box")),
-                            listOf(if (value.subtitle_background_color.equals("#00000000", true)) "none" else "box"),
-                            { ids -> apply(value.copy(subtitle_background_color = when (ids.firstOrNull()) {
-                                "none" -> "#00000000"; else -> value.subtitle_background_color.takeUnless { it.equals("#00000000", true) } ?: "#B3000000" }), "Background") },
-                            anyLabel = null, placeholder = "Choose")
-                        SearchableSelect("Text colour", textColourOptions, listOf(value.subtitle_text_color.uppercase()),
-                            { ids -> ids.firstOrNull()?.let { apply(value.copy(subtitle_text_color = it), "Text colour") } },
-                            anyLabel = null, placeholder = "Choose")
+                        subtitleStyleSettings(value).forEach { setting ->
+                            SearchableSelect(setting.row, setting.choices.map { SelectOption(it, it) }, listOfNotNull(setting.selected(value)),
+                                { ids -> ids.firstOrNull()?.let { apply(setting.choose(value, it), setting.row) } },
+                                anyLabel = null, placeholder = setting.label(value))
+                            if (setting == SubtitleStyleSetting.EdgeStyle) SubtitleShadowNote(value)
+                        }
                         SearchableSelect("Audio language", languageOptions, listOfNotNull(languageCode(value.preferred_audio_language) ?: value.preferred_audio_language),
                             { ids -> apply(value.copy(preferred_audio_language = ids.firstOrNull()), "Audio language") },
                             anyLabel = "Original language", searchPlaceholder = "Search audio languages")

@@ -1,5 +1,8 @@
 package org.viptv.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -11,6 +14,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.junit.runner.RunWith
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
 import org.viptv.app.player.*
 import org.viptv.app.theme.ViptvTheme
@@ -42,12 +46,15 @@ class AudioSubtitlesPanelUiTest {
         PlaybackTrack(id, when (id) { 3 -> "English"; 4 -> "English (SDH)"; 5 -> "Spanish"; else -> "English" }, id == 3, "en")
     }
 
-    private fun scene(width: Int, height: Int, phone: Boolean, audio: List<PlaybackTrack>, subs: List<PlaybackTrack>): ImageComposeScene {
+    private val styled = ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)
+
+    private fun scene(width: Int, height: Int, phone: Boolean, audio: List<PlaybackTrack>, subs: List<PlaybackTrack>,
+        preferences: () -> ProfilePreferences = { styled }, update: (ProfilePreferences) -> Unit = {}): ImageComposeScene {
         val facts = kotlinx.coroutines.flow.MutableSharedFlow<PlayerFact>(replay = 1)
         facts.tryEmit(PlayerFact.Tracks(PlaybackTracks(audio, subs)))
         return ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
             org.viptv.app.features.player.PlayerScreen(null, true, {}, {}, {}, title = title, preview = progress,
-                phone = phone, externalFacts = facts, openSettings = {})
+                phone = phone, externalFacts = facts, openSettings = {}, preferences = preferences(), updatePreferences = update)
         } }
     }
 
@@ -77,11 +84,16 @@ class AudioSubtitlesPanelUiTest {
             try {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
                 val off = assertNotNull(clickable(scene, "Off"), "No subtitle rows at $width").boundsInRoot
-                val settings = listOf("Always", "Default", "Medium", "Box")
+                val settings = listOf("Always", "Default", "Medium", "Box", "Text colour Yellow", "Shadow", "High")
                 val bounds = settings.associateWith { label -> assertNotNull(clickable(scene, label), "The $label setting is missing at $width").boundsInRoot }
                 bounds.forEach { (label, box) ->
+                    assertTrue(box.height >= 32f, "$width: the $label setting is cut to ${box.height}")
                     assertTrue(box.top >= off.bottom, "$width: the $label setting must sit below the track columns: $box vs $off")
                     assertTrue(box.bottom <= height && box.right <= width, "$width: the $label setting leaves the player: $box")
+                }
+                for (colour in listOf("White", "Yellow", "Blue", "Green")) {
+                    val swatch = assertNotNull(clickable(scene, "Text colour $colour"), "No $colour at $width").boundsInRoot
+                    assertEquals(swatch.height, swatch.width, "$width: $colour is round")
                 }
                 val link = assertNotNull(clickable(scene, PLAYER_SETTINGS_LINK), "No footer at $width").boundsInRoot
                 val lowest = bounds.values.maxBy { it.bottom }
@@ -158,7 +170,7 @@ class AudioSubtitlesPanelUiTest {
             try {
                 frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
                 val unmerged = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
-                for (label in listOf("Small", "Medium", "Large", "None", "Box")) {
+                for (label in listOf("Small", "Medium", "Large", "None", "Box", "Outline", "Shadow", "Bottom", "Raised", "High")) {
                     val pill = assertNotNull(clickable(scene, label), "No $label pill at $width").boundsInRoot
                     val text = assertNotNull(unmerged.firstOrNull { node ->
                         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true && node.boundsInRoot.width > 0f
@@ -186,9 +198,81 @@ class AudioSubtitlesPanelUiTest {
         val scene = scene(390, 844, phone = true, audio = listOf(PlaybackTrack(1, "English · 5.1", true, "en")), subs = subtitles(3))
         try {
             frames(scene); click(scene, "Audio & subtitles"); frames(scene, 20)
-            for (value in listOf("Default audio", "Subtitles", "Show subtitles", "Language", "Size", "Background", PLAYER_SETTINGS_LINK, "Always", "Default")) {
+            for (value in listOf("Default audio", "Subtitles", "Show subtitles", "Language", "Size", "Background", "Text colour", "Edge style", "Position",
+                PLAYER_SETTINGS_LINK, "Always", "Default")) {
                 assertTrue(shows(scene, value), "The phone sheet is missing \"$value\"")
             }
+        } finally { scene.close() }
+    }
+
+    private val layouts = listOf(Window(390, 844, phone = true), Window(1280, 844, phone = false))
+
+    private fun selected(scene: ImageComposeScene, value: String) = clickable(scene, value)?.config?.getOrNull(SemanticsProperties.Selected)
+
+    @Test @Each("layouts") fun aSettingChangesInTheSameFrameAndSavesTheWholeProfile(window: Window) {
+        val (width, height, phone) = window
+        var preferences by mutableStateOf(styled.copy(subtitle_background_color = "#B3000000", preferred_audio_language = "ja"))
+        val saved = mutableListOf<ProfilePreferences>()
+        val scene = scene(width, height, phone, emptyList(), subtitles(3), { preferences }) { saved += it }
+        try {
+            frames(scene); click(scene, if (phone) "Audio & subtitles" else "Audio and subtitles"); frames(scene, 20)
+            assertEquals(true, selected(scene, "Box"), "A box of any opacity is a box")
+            fun choose(label: String, expected: ProfilePreferences) {
+                assertTrue(clickable(scene, label)!!.config[SemanticsActions.OnClick].action!!.invoke())
+                frames(scene, 1)
+                assertEquals(true, selected(scene, label), "$label is chosen at once, the save still out")
+                assertEquals(expected, saved.last())
+                preferences = expected; frames(scene, 2)
+            }
+            choose("Shadow", preferences.copy(subtitle_edge_style = "shadow"))
+            choose("High", preferences.copy(subtitle_lift = 20))
+            choose("Text colour Green", preferences.copy(subtitle_text_color = "#B5EF98"))
+            assertEquals("#B3000000", saved.last().subtitle_background_color, "The other settings leave an old box alone")
+            assertTrue(shows(scene, "No shadow with a background here."))
+            choose("None", preferences.copy(subtitle_background_color = "#00000000"))
+            assertFalse(shows(scene, "No shadow with a background here."))
+            choose("Box", preferences.copy(subtitle_background_color = "#B3000000"))
+            choose("Large", preferences.copy(subtitle_font_scale = 1.25))
+        } finally { scene.close() }
+    }
+
+    @Test fun aRefusedSavePutsTheControlBack() {
+        var preferences by mutableStateOf(styled)
+        val scene = scene(1280, 800, phone = false, emptyList(), subtitles(3), { preferences }) { }
+        try {
+            frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
+            click(scene, "High"); frames(scene, 1)
+            assertEquals(true, selected(scene, "High"))
+            preferences = preferences.copy(subtitle_lift = 20); frames(scene, 2)
+            preferences = styled.copy(); frames(scene, 2)
+            assertEquals(false, selected(scene, "High"))
+            assertEquals(true, selected(scene, "Bottom"))
+        } finally { scene.close() }
+    }
+
+    @Test @Each("layouts") fun aServerWithoutEdgeStyleAndPositionShowsNeither(window: Window) {
+        val (width, height, phone) = window
+        val scene = scene(width, height, phone, emptyList(), subtitles(3), { ProfilePreferences() })
+        try {
+            frames(scene); click(scene, if (phone) "Audio & subtitles" else "Audio and subtitles"); frames(scene, 20)
+            assertTrue(shows(scene, "Text colour"))
+            listOf("Edge style", "Position", "Shadow", "High").forEach { assertFalse(shows(scene, it), it) }
+        } finally { scene.close() }
+    }
+
+    @Test fun aPanelInAShortPlayerScrollsAsOne() {
+        val audio = listOf(PlaybackTrack(1, "English · 5.1", true, "en"), PlaybackTrack(2, "Japanese · Stereo", false, "ja"))
+        val scene = scene(1280, 460, phone = false, audio = audio, subs = subtitles(3, 4, 5))
+        try {
+            frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
+            val link = assertNotNull(clickable(scene, PLAYER_SETTINGS_LINK)).boundsInRoot
+            assertTrue(link.top >= 0 && link.bottom <= 460, "The footer stays in the player: $link")
+            val scrolling = nodes(scene).filter { it.config.contains(SemanticsActions.ScrollBy) &&
+                it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.let { range -> range.maxValue() > 0 } == true }
+            assertEquals(1, scrolling.size, "One scrolling area")
+            assertTrue(scrolling.single().config[SemanticsActions.ScrollBy].action!!.invoke(0f, 5_000f)); frames(scene, 60)
+            val lift = assertNotNull(clickable(scene, "High")).boundsInRoot
+            assertTrue(lift.height >= 32f && lift.bottom <= link.top, "The last setting is reached: $lift above $link")
         } finally { scene.close() }
     }
 }

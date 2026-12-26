@@ -18,6 +18,7 @@ class SidecarPlaybackQaActivity : ComponentActivity() {
     private val commands = MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16)
     private var paused by mutableStateOf(false)
     private var surfaceVisible by mutableStateOf(true)
+    private var preferences by mutableStateOf(ProfilePreferences(subtitle_font_scale = 1.25, subtitle_text_color = "#FFE16B", subtitle_background_color = "#B3000000"))
     private var progress: PlayerFact.Progress? = null
     private var tracks = PlaybackTracks()
     private val diagnostics = mutableMapOf<String, String>()
@@ -32,7 +33,7 @@ class SidecarPlaybackQaActivity : ComponentActivity() {
         require(parsed.scheme == "http" && parsed.host == "10.0.2.2")
         val candidates = listOf("srt", "vtt", "ass", "slow", "invalid").map { SubtitleCandidate(it, "local-qa", "en", it) }
         val input = PlaybackInput("sidecar-isolated-qa", uri, timelineOffsetMillis = 600_000, durationMillis = 660_000,
-            preferences = ProfilePreferences(subtitle_font_scale = 1.25, subtitle_text_color = "#FFE16B", subtitle_background_color = "#B3000000"),
+            preferences = preferences,
             providerSubtitles = candidates, subtitleContent = { id ->
                 if (id == "slow") withContext(NonCancellable) { delay(700) }
                 subtitleFixture(id).encodeToByteArray()
@@ -41,7 +42,7 @@ class SidecarPlaybackQaActivity : ComponentActivity() {
                     .forEach { diagnostics[it[0]] = it[1] }
             })
         setContent {
-            if (surfaceVisible) PlayerSurface(input, paused, false, Modifier.layout { child, constraints ->
+            if (surfaceVisible) CompositionLocalProvider(LocalCaptionLook provides captionLook(preferences)) { PlayerSurface(input, paused, false, Modifier.layout { child, constraints ->
                 val measured = child.measure(constraints.copy(minWidth = constraints.maxWidth, minHeight = constraints.maxHeight))
                 layout(measured.width, measured.height) { measured.place(0, 0) }
             }, { fact -> when (fact) {
@@ -51,7 +52,7 @@ class SidecarPlaybackQaActivity : ComponentActivity() {
                 PlayerFact.Failed -> failures++
                 is PlayerFact.ControlFailed -> controlFailures++
                 else -> Unit
-            } }, commands)
+            } }, commands) }
         }
         scope.launch {
             try {
@@ -94,7 +95,7 @@ class SidecarPlaybackQaActivity : ComponentActivity() {
                 commands.emit(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, Int.MIN_VALUE + 4))
                 await { controlFailures == 1 }
                 require(tracks.subtitles.single { it.selected }.id == Int.MIN_VALUE + 1)
-                commands.emit(PlayerCommand.SubtitleSize(1.5f))
+                preferences = preferences.copy(subtitle_font_scale = 1.5)
                 await { subtitleScale == 1.5f }
                 commands.emit(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, null))
                 await { tracks.subtitles.none { it.selected } && diagnostics["sidecar_active"] == "false" }

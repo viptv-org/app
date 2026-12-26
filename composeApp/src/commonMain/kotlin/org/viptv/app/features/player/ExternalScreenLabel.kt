@@ -29,7 +29,7 @@ import org.viptv.app.theme.Palette
 
 internal const val ExternalScreenSubtitles = "These subtitles can’t show on the TV"
 internal const val ExternalScreenSubtitleRow = "Not available on the TV"
-internal const val ExternalScreenCaptionLook = "Size and background don’t change subtitles on the TV."
+internal const val ExternalScreenCaptionLook = "Subtitle styles don’t apply on the TV."
 internal const val PictureInPictureLine = "Playing in picture in picture"
 internal const val PictureInPictureSubtitles = "These subtitles can’t show in the window"
 

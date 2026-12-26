@@ -51,9 +51,8 @@ class SubtitleRenderingTest {
     private fun drawn(cues: List<Cue>, width: Int = 2400, height: Int = 1080, preferences: ProfilePreferences = ProfilePreferences(),
         scale: Float = 1f, capture: String? = null, stack: Boolean = true): Bitmap {
         val view = SubtitleView(RuntimeEnvironment.getApplication())
-        val caption = Media3CaptionStyle(preferences)
+        val caption = Media3CaptionStyle(captionLook(preferences.copy(subtitle_font_scale = scale.toDouble())))
         caption.attach(view)
-        caption.size(scale)
         if (stack) caption.show(view, cues) else view.setCues(cues)
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
@@ -186,7 +185,7 @@ class SubtitleRenderingTest {
         val cue = fixture("multi-line-dialogue.srt").cuesAt(1_500_000)
         val free = glyphRows(cue, 1920, 1080).lowest
         val view = SubtitleView(RuntimeEnvironment.getApplication())
-        Media3CaptionStyle(ProfilePreferences()).run { attach(view); show(view, cue) }
+        Media3CaptionStyle(captionLook(ProfilePreferences())).run { attach(view); show(view, cue) }
         view.setPadding(0, 0, 0, 234)
         view.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, 1920, 1080)

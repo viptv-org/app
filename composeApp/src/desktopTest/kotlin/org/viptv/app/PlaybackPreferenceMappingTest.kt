@@ -92,7 +92,9 @@ class PlaybackPreferenceMappingTest {
         assertFalse("Start with subtitles" in tvPlaybackRows())
         assertEquals(listOf("Next episode button", autoplayNextRow, stillWatchingRow, "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", crossTitleSourceRow, "Default source", "Preferred quality",
             "HDR and Dolby Vision", "Match frame rate"), tvPlaybackRows(deviceRows = true))
-        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour"), tvSubtitleRows)
+        val older = listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour")
+        assertEquals(older, tvSubtitleRows(ProfilePreferences()))
+        assertEquals(older + listOf("Edge style", "Position"), tvSubtitleRows(ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)))
     }
 
     @Test fun theNextEpisodeButtonAndSkipIntrosSwitchesRoundTrip() {
@@ -131,6 +133,17 @@ class PlaybackPreferenceMappingTest {
         assertFalse(profilePreferencesWire(off).getValue("skip_credits").jsonPrimitive.boolean)
     }
 
+    @Test fun edgeStyleAndPositionGoOnlyToServersThatReportThem() {
+        val keys = setOf("subtitle_edge_style", "subtitle_lift")
+        val older = codec.decodeFromString<ProfilePreferences>("""{"subtitles_enabled":true}""")
+        assertTrue(profilePreferencesWire(older).keys.none(keys::contains))
+        assertTrue(profilePreferencesWire(older.tvSettings().profilePreferences(older)).keys.none(keys::contains))
+        val current = codec.decodeFromString<ProfilePreferences>("""{"subtitles_enabled":true,"subtitle_edge_style":"shadow","subtitle_lift":20}""")
+        val wire = profilePreferencesWire(current.tvSettings().copy(audioLanguage = "French").profilePreferences(current))
+        assertEquals("shadow" to 20, wire.getValue("subtitle_edge_style").jsonPrimitive.content to wire.getValue("subtitle_lift").jsonPrimitive.int)
+        assertEquals("fr", wire.getValue("preferred_audio_language").jsonPrimitive.content)
+    }
+
     @Test fun foreignAudioRuleFollowsTheSpecCases() {
         val tracks = listOf(SubtitleModeTrack("forced-en", "en", forced = true), SubtitleModeTrack("es", "spa"),
             SubtitleModeTrack("en", "eng"), SubtitleModeTrack("en2", "en-US"))
@@ -156,7 +169,6 @@ class PlaybackPreferenceMappingTest {
         assertEquals("Original language", audioLanguageChoices.first().second)
         assertEquals("Default", subtitleLanguageChoices.first().second)
         assertTrue(languageChoices.any { it.second == "Japanese" })
-        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour"), tvSubtitleRows)
         assertEquals(listOf("Small", "Medium", "Large", "Extra large"), subtitleSizeChoices.map { it.second })
     }
 

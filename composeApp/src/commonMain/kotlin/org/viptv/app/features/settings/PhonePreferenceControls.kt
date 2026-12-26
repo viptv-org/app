@@ -68,22 +68,31 @@ internal fun PhonePreferenceSegments(values: List<Pair<String, String>>, selecte
     // Measure the labels so each segment gets its text plus the minimum M3 padding.
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-    val labelPadding = with(density) { 12.dp.roundToPx() } * 2
-    val widths = values.map { (_, label) ->
-        measurer.measure(label, labelStyle, maxLines = 1, softWrap = false).size.width + labelPadding
-    }
-    val total = widths.sum().coerceAtLeast(1)
-    Row(modifier.fillMaxWidth().height(40.dp).background(Color(0xFF272727), RoundedCornerShape(20.dp)).selectableGroup().padding(4.dp)) {
-        values.forEachIndexed { index, (value, label) ->
-            val active = selected == value
-            Box(Modifier.weight(widths[index].toFloat() / total).fillMaxHeight()
-                .background(if (active) Palette.text else Color.Transparent, RoundedCornerShape(16.dp))
-                .pointerSelectable(active, enabled = enabled, role = Role.RadioButton, onClick = { choose(value) }, shape = RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center) {
-                Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (active) Palette.background else Palette.secondary, maxLines = 1, softWrap = false)
-            }
+    val labelStyle = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+    val sizes = values.map { (_, label) -> measurer.measure(label, labelStyle, maxLines = 1, softWrap = false).size }
+    val labels = sizes.map { it.width }
+    val height = with(density) { maxOf(32.dp, sizes.maxOf { it.height }.toDp() + 4.dp) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val room = constraints.maxWidth - with(density) { 8.dp.roundToPx() }
+        val tightest = with(density) { 4.dp.roundToPx() } * 2
+        val roomy = with(density) { 12.dp.roundToPx() } * 2
+        val lines = (values.size downTo 1).map { values.indices.chunked(it) }
+            .let { splits -> splits.firstOrNull { split -> split.all { line -> line.sumOf { labels[it] + tightest } <= room } } ?: splits.last() }
+        Column(Modifier.fillMaxWidth().background(Color(0xFF272727), RoundedCornerShape(20.dp)).selectableGroup().padding(4.dp)) {
+            lines.forEach { line -> Row(Modifier.fillMaxWidth().height(height)) {
+                val padding = ((room - line.sumOf { labels[it] }) / line.size).coerceIn(1, roomy)
+                line.forEach { index ->
+                    val (value, label) = values[index]
+                    val active = selected == value
+                    Box(Modifier.weight((labels[index] + padding).toFloat()).fillMaxHeight()
+                        .background(if (active) Palette.text else Color.Transparent, RoundedCornerShape(16.dp))
+                        .pointerSelectable(active, enabled = enabled, role = Role.RadioButton, onClick = { choose(value) }, shape = RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center) {
+                        Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (active) Palette.background else Palette.secondary, maxLines = 1, softWrap = false)
+                    }
+                }
+            } }
         }
     }
 }

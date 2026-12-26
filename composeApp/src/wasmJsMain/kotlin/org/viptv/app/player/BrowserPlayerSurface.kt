@@ -30,8 +30,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     var hlsController by remember(video) { mutableStateOf<Hls?>(null) }
     val captionId = remember(video) { "viptv-caption-${++nextCaptionStyle}" }
     val captionStyle = remember(video) { document.createElement("style") as HTMLStyleElement }
-    var captionScale by remember { mutableStateOf(input.preferences.subtitle_font_scale.toFloat().takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f) }
-    var captionBackground by remember(video) { mutableStateOf(input.preferences.subtitle_background_color) }
+    val look by rememberUpdatedState(LocalCaptionLook.current ?: captionLook(input.preferences))
+    val cover = rememberCaptionCover()
     val tracks = remember(video) { mutableMapOf<Int, HTMLTrackElement>() }
     val trackListeners = remember(video) { DomListeners() }
     val blobs = remember(video) { mutableListOf<String>() }
@@ -43,12 +43,11 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     var audioLanguage by remember(video) { mutableStateOf<String?>(null) }
     val latestObserve by rememberUpdatedState(observe)
     LaunchedEffect(video, fill) { video.style.objectFit = if (fill) "cover" else "contain" }
-    LaunchedEffect(captionStyle, captionScale, captionBackground, input.preferences) {
-        val declarations = browserCaptionDeclarations(input.preferences.copy(subtitle_background_color = captionBackground), captionScale)
-        captionStyle.textContent = if (declarations.isEmpty()) "" else "#$captionId::cue {$declarations}"
-        tracks.values.forEach { liftProviderCues(it, providerCueLine(captionScale)) }
-        latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, captionScale))
+    LaunchedEffect(captionStyle, look) {
+        captionStyle.textContent = "#$captionId::cue {${browserCaptionDeclarations(look)}}"
+        latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, look.scale))
     }
+    LaunchedEffect(video) { snapshotFlow { browserCueLine(look, cover.covered) }.collect { liftCues(video, it) } }
     val candidates by input.providerSubtitles.collectAsState()
     fun refreshAudio(hls: Hls?) {
         val current = hls?.let { readHlsAudioTracks(it) } ?: emptyList()
@@ -59,7 +58,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         latestObserve(PlayerFact.Tracks(PlaybackTracks(audio = audioTracks, subtitles = input.providerTracks(selected))))
     }
     LaunchedEffect(video, candidates, audioTracks) { publishTracks() }
-    Box(modifier)
+    Box(modifier.then(cover.modifier))
     DisposableEffect(video) {
         val container = requireNotNull(document.getElementById("viptv-video-layer") as? HTMLElement)
         video.id = captionId
@@ -156,7 +155,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val id = candidate?.let { input.providerTrackId(it.id) }
         val chosen = subtitleTouched
         try {
-            selected = selectBrowserSubtitle(input, video, id, tracks, trackListeners, blobs, { providerCueLine(captionScale) }, suppressEmbedded = { hlsController?.subtitleDisplay = false }) { cause ->
+            selected = selectBrowserSubtitle(input, video, id, tracks, trackListeners, blobs, { browserCueLine(look, cover.covered) }, suppressEmbedded = { hlsController?.subtitleDisplay = false }) { cause ->
                 input.controlFailed(PlaybackControl.Track, cause, if (chosen) latestObserve else null)
             }
             publishTracks()
@@ -170,8 +169,6 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                     is PlayerCommand.Seek -> if (input.remoteSeek != null) input.remoteSeek.invoke(command.positionMillis)
                         else video.currentTime = command.positionMillis.coerceAtLeast(0) / 1000.0
                     is PlayerCommand.Volume -> video.volume = command.value.coerceIn(0f, 1f).toDouble()
-                    is PlayerCommand.SubtitleSize -> captionScale = command.value.takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f
-                    is PlayerCommand.SubtitleBackground -> captionBackground = command.color ?: "#00000000"
                     is PlayerCommand.SelectTrack -> when (command.kind) {
                         PlaybackTrackKind.Subtitle -> {
                             val candidate = command.id?.let { requireNotNull(input.providerSubtitle(it)) }
@@ -183,7 +180,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                     }
                     is PlayerCommand.Speed -> video.playbackRate = command.value.coerceIn(0.25, 2.0)
                 }
-                latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, captionScale))
+                latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, look.scale))
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(latestObserve)) }
         }

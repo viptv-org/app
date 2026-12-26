@@ -41,20 +41,21 @@ internal fun launchDesktopPlayerQa() = application {
                 subtitle_background_color = System.getenv("VIPTV_DESKTOP_QA_BACKGROUND_COLOR") ?: "#00000000"),
             diagnostics = probe::diagnostic)
     }
+    var look by remember { mutableStateOf(captionLook(input.preferences)) }
     Window(onCloseRequest = ::exitApplication, title = "VIPTV Desktop Playback QA", state = state) {
         LaunchedEffect(window) { window.toFront(); window.requestFocus() }
-        org.viptv.app.player.mpv.MpvWindow(window) {
+        CompositionLocalProvider(LocalCaptionLook provides look) { org.viptv.app.player.mpv.MpvWindow(window) {
         if (controls) org.viptv.app.theme.ViptvTheme {
             org.viptv.app.features.player.PlayerScreen(input, paused, { paused = !paused }, probe::observe, ::exitApplication,
                 desktopShortcuts = true)
         } else PlayerSurface(input, paused, false, Modifier.fillMaxSize().background(Color.Black), observe = probe::observe, commands = commands)
-        LaunchedEffect(input) { if (scripted) { probe.run(input, commands) { paused = it }; exitApplication() } }
+        LaunchedEffect(input) { if (scripted) { probe.run(input, commands, { look = look.copy(scale = it) }) { paused = it }; exitApplication() } }
         LaunchedEffect(input) {
             System.getenv("VIPTV_DESKTOP_QA_SECONDS")?.toLongOrNull()?.takeIf { it > 0 }?.let { seconds ->
                 delay(seconds * 1000 + 500)
                 exitApplication()
             }
         }
-    }
+    } }
         }
 }

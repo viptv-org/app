@@ -18,10 +18,7 @@ internal fun ProfilePreferences.tvSettings() = TvSettingsPreferences(
     subtitleMode = subtitleMode,
     subtitleLanguage = preferenceLanguageLabel(preferred_subtitle_language) ?: "Default",
     audioLanguage = preferenceLanguageLabel(preferred_audio_language) ?: "Original language",
-    subtitleSize = when (subtitle_font_scale) { .75 -> "Small"; 1.0 -> "Medium"; 1.25 -> "Large"; 1.5 -> "Extra large"; else -> "$subtitle_font_scale×" },
-    subtitleColor = subtitle_text_color.removePrefix("#").toLongOrNull(16)?.or(0xFF000000) ?: 0xFFFFFFFF,
-    subtitleBackground = if (subtitle_background_color == "#00000000") "None" else "Box",
-    subtitleBackgroundColor = subtitle_background_color,
+    subtitleStyle = this,
 )
 
 internal fun TvSettingsPreferences.profilePreferences(base: ProfilePreferences = ProfilePreferences()) = base.copy(
@@ -35,10 +32,11 @@ internal fun TvSettingsPreferences.profilePreferences(base: ProfilePreferences =
     max_quality_height = if (quality == "4K") 2160 else quality.removeSuffix("p").toIntOrNull(),
     hdr_preference = hdrPreferenceValue(hdr),
     match_frame_rate = frameRate,
-    subtitle_font_scale = when (subtitleSize) { "Small" -> .75; "Medium" -> 1.0; "Large" -> 1.25; "Extra large" -> 1.5; else -> subtitleSize.removeSuffix("×").toDoubleOrNull() ?: base.subtitle_font_scale },
-    subtitle_text_color = "#" + (subtitleColor and 0xFFFFFF).toString(16).padStart(6, '0').uppercase(),
-    subtitle_background_color = if (subtitleBackground == "None") "#00000000" else
-        subtitleBackgroundColor.takeUnless { it == "#00000000" } ?: "#B3000000",
+    subtitle_font_scale = subtitleStyle.subtitle_font_scale,
+    subtitle_text_color = subtitleStyle.subtitle_text_color,
+    subtitle_background_color = subtitleStyle.subtitle_background_color,
+    subtitle_edge_style = subtitleStyle.subtitle_edge_style,
+    subtitle_lift = subtitleStyle.subtitle_lift,
 ).let { if (it.subtitleMode == subtitleMode) it else it.withSubtitleMode(subtitleMode) }
 
 internal fun TvSettingsPreferences.audioLanguageTag(): String? = languageTag(audioLanguage)

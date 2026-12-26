@@ -3,6 +3,7 @@ package org.viptv.app.preview
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.player.*
 import org.viptv.app.player.*
 import org.viptv.app.state.Screen
@@ -32,6 +33,7 @@ internal fun PreviewTvPlayer(variant: String, go: (Screen) -> Unit, backChanged:
         else -> PreviewTvPlayback.tracks
     }) }
     var paused by remember { mutableStateOf(true) }
+    var preferences by remember { mutableStateOf(ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)) }
     val duration = 3132000L
     val openSources = { go(Screen.Sources) }
     val previewExtras = when {
@@ -51,7 +53,6 @@ internal fun PreviewTvPlayer(variant: String, go: (Screen) -> Unit, backChanged:
                     else tracks.copy(subtitles = tracks.subtitles.map { it.copy(selected = it.id == value.id) })
                 facts.tryEmit(PlayerFact.Tracks(tracks))
             }
-            is PlayerCommand.SubtitleSize -> facts.tryEmit(PlayerFact.Properties(1f, 1.0, value.value))
             else -> Unit
         }
     }
@@ -71,6 +72,7 @@ internal fun PreviewTvPlayer(variant: String, go: (Screen) -> Unit, backChanged:
         openSources.takeUnless { variant == "ErrorSourceOnly" || variant == "ErrorBackOnly" }, backChanged,
         previewFrame = if (scene == TvPlayerScene.Skip) PreviewTvPlayback.skipFrame else PreviewTvPlayback.frame,
         scene = scene, initialFacts = initial, externalFacts = facts, previewCommand = if (native) null else command,
+        preferences = preferences, updatePreferences = { preferences = it },
         trackFocus = if (variant == "TracksInvalidFocus" || variant == "TracksAudioOnly" || variant == "TracksEmpty") 999
             else if (scene == TvPlayerScene.Tracks) 11 else null)
 }

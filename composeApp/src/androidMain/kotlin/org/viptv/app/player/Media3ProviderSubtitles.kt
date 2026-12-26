@@ -193,24 +193,28 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     private fun assRequest(): AssRequest? = libass?.request(
         sidecarTimeMs = { input.subtitleSync.subtitleTimeUs(positionMillis().coerceAtLeast(0) * 1000) / 1000 },
         embeddedTimeMs = { player.currentPosition - input.offsets.subtitleUs / 1000 },
-        fontScale = captionStyle.scale)
+        fontScale = captionStyle.look.scale)
 
     fun clearance(top: Int?) {
         clearanceTop = top
         lift()
     }
 
+    fun look(next: CaptionLook) {
+        captionStyle.show(next)
+        lift()
+    }
+
     private fun lift() {
-        val owner = view ?: return
+        val owner = view?.takeIf { it.height > 0 } ?: return
         owner.getLocationInWindow(ownerAt)
-        val top = clearanceTop
         for (layer in layers() + listOfNotNull(assLayer)) {
-            val lift = if (top == null || layer.height == 0) 0 else {
-                layer.getLocationInWindow(layerAt)
-                (layerAt[1] - ownerAt[1] + layer.height - top).coerceIn(0, layer.height / 2)
-            }
-            if (layer is AssLayer) layer.lift = lift
-            else if (layer.paddingBottom != lift) layer.setPadding(0, 0, 0, lift)
+            if (layer.height == 0) continue
+            layer.getLocationInWindow(layerAt)
+            val place = subtitlePlace(owner.width, owner.height, layerAt[0] - ownerAt[0], layerAt[1] - ownerAt[1], layer.width, layer.height,
+                clearanceTop, captionStyle.look.lift)
+            if (layer is SubtitleView) captionStyle.place(layer, place)
+            else if (layer is AssLayer) layer.lift = place.bottom
         }
     }
 

@@ -14,6 +14,8 @@ data class ProfilePreferences(
     val subtitle_font_scale: Double = 1.0,
     val subtitle_text_color: String = "#FFFFFF",
     val subtitle_background_color: String = "#00000000",
+    val subtitle_edge_style: String? = null,
+    val subtitle_lift: Int? = null,
     val hdr_preference: String = "any",
     val subtitle_mode: String? = null,
     val next_episode_button: Boolean = true,
@@ -24,6 +26,10 @@ data class ProfilePreferences(
 )
 
 val ProfilePreferences.skipCredits: Boolean get() = skip_credits ?: true
+
+val ProfilePreferences.subtitleEdge: String get() = subtitle_edge_style ?: "auto"
+
+val ProfilePreferences.storesSubtitleEdgeAndLift: Boolean get() = subtitle_edge_style != null && subtitle_lift != null
 
 private val subtitleModes = setOf("always", "foreign", "never")
 
@@ -38,13 +44,15 @@ data class PreferencesSnapshot(val revision: Long = 0, val preferences: ProfileP
 
 private val preferencesCodec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-// Servers reject fields they predate, so defaults stay out; skip_credits goes only to servers that sent it.
+// Servers reject fields they predate, so defaults stay out; skip_credits, subtitle_edge_style and subtitle_lift go only to servers that sent them.
 internal fun profilePreferencesWire(preferences: ProfilePreferences): JsonObject {
     val mode = preferences.subtitleMode
     val encoded = preferencesCodec.encodeToJsonElement(preferences.copy(subtitles_enabled = mode != "never")).jsonObject.toMutableMap()
     if (preferences.hdr_preference == "any") encoded -= "hdr_preference"
     if (preferences.next_episode_button) encoded -= "next_episode_button"
     if (preferences.skip_credits == null) encoded -= "skip_credits"
+    if (preferences.subtitle_edge_style == null) encoded -= "subtitle_edge_style"
+    if (preferences.subtitle_lift == null) encoded -= "subtitle_lift"
     if (preferences.remembered_source_reuse) encoded -= "remembered_source_reuse"
     if (mode == "foreign") encoded["subtitle_mode"] = JsonPrimitive(mode) else encoded -= "subtitle_mode"
     return JsonObject(encoded)

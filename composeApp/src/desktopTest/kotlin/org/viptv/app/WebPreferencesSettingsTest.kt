@@ -36,11 +36,11 @@ class WebPreferencesSettingsTest {
                 sessionNotice = null, install = {}, toggle = { _, _ -> }, remove = {}, profiles = {}, leave = {},
                 initialSection = "Subtitles & audio", browser = true,
                 sectionPreferences = { section, _ ->
-                    ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, {})
+                    ProfilePreferencesSettings(section, PreferencesSnapshot(9, ProfilePreferences(subtitle_edge_style = "auto", subtitle_lift = 0)), false, null, {}, {})
                 })
         }.use { ui ->
             val triggers = ui.triggers()
-            assertEquals(listOf("Size: Medium", "Background: None", "Text colour: White",
+            assertEquals(listOf("Size: Medium", "Background: None", "Text colour: White", "Edge style: Outline", "Position: Bottom",
                 "Audio language: Original language", "Subtitles: Always", "Subtitle language: Default"), triggers)
             assertTrue(ui.nodes().any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Subtitle style preview") == true },
                 "the live subtitle preview renders over the still frame")
