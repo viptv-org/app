@@ -50,6 +50,7 @@ class TvTextEntryScanTest {
             "features/settings/TvAddonSettings.kt" to "TvTextField(",
             "features/settings/TvSourceIntegrationForm.kt" to "TvTextField(",
             "features/settings/TvXtreamConnections.kt" to "TvTextField(",
+            "features/settings/TvParentTitles.kt" to "TvTextField(",
             "features/settings/TvVodMatchesSettings.kt" to "TvTextField(")
         for ((name, field) in surfaces) assertTrue(File(root, name).readText().contains(field), "$name types into $field")
         assertTrue(File(root, "features/search/TvSearchScreen.kt").readText().contains("\"Results\""),

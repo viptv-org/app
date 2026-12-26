@@ -56,7 +56,7 @@ class SettingsReadsCanBeAskedAgainTest {
                 page.askAgain(name, way)
             }
         reportSettingsProblems(listOfNotNull(
-            behind("Approved titles", way = "Refresh approved titles", section = "Parental controls") {
+            behind("Approved titles", way = if (surface.television) "Retry" else "Refresh approved titles", section = "Parental controls") {
                 controller.mutable.value = state.copy(parentSettings = kidsHousehold)
                 controller.openParentTitles("1")
             },

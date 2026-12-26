@@ -12,6 +12,7 @@ import org.viptv.app.state.Screen
 import org.viptv.app.state.chooseSource
 import org.viptv.app.state.navigate
 import org.viptv.app.state.open
+import org.viptv.app.state.openParentTitles
 import org.viptv.app.state.openSettingsSection
 import org.viptv.app.state.search
 import kotlin.test.Test
@@ -53,6 +54,12 @@ internal class RetryKeepsTheRemoteTest {
         settings("Profile", "GET /api/profiles?", "Name"),
         settings("Parental controls", "GET /api/profiles?", "parent PIN"),
         settings("Parental controls", "GET /api/profiles?", "parent PIN", known = parentFixture(), name = "Parental controls of a known household"),
+        Page("Approved and blocked titles", "GET /api/profiles/2/approvals?", "Refresh approved titles", "Display") {
+            controller.mutable.value = state.copy(parentSettings = parentFixture(kids = true))
+            controller.openSettingsSection("Parental controls")
+            until("the parental controls") { !state.busy }
+            controller.openParentTitles("2")
+        },
         settings("VOD matches", "GET /api/iptv/matches?", "Quiet Orbit"),
         settings("Account", "GET /api/auth/me?", "Devices & sessions"))
 

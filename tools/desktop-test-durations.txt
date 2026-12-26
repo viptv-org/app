@@ -830,7 +830,7 @@
 0.123 org.viptv.app.TvNewAccountsAskedAgainTest
 82.034 org.viptv.app.TvOneCardRowFocusTest
 53.545 org.viptv.app.TvPageWalkTest
-3.287 org.viptv.app.TvParentalControlsFocusTest
+14.273 org.viptv.app.TvParentalControlsFocusTest
 10.337 org.viptv.app.TvParentalDialogsTest
 2.282 org.viptv.app.TvPasskeyFollowupsUiTest
 0.628 org.viptv.app.TvPinScreenTest
@@ -861,6 +861,7 @@
 0.929 org.viptv.app.TvShelfFocusRegressionTest
 0.234 org.viptv.app.TvShelfRefreshFocusTest
 0.515 org.viptv.app.TvShelfScrollVisualTest
+5.935 org.viptv.app.TvSmallestTextTest
 2.589 org.viptv.app.TvSourcePickerUiTest
 0.033 org.viptv.app.TvSourceRowSelectionTest
 37.555 org.viptv.app.TvTabPageBackTest
