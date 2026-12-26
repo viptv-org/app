@@ -103,8 +103,8 @@ internal fun TvSettingsWriteRow(target: MutationTarget, label: String, subtitle:
 }
 
 @Composable
-internal fun TvSettingsActionsRow(label: String, subtitle: String?, scale: Float, actions: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).background(TvSettingsRowFill, rowShape(scale)).padding(rowPadding(scale)),
+internal fun TvSettingsActionsRow(label: String, subtitle: String?, scale: Float, rowHeight: Int = 96, actions: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = rowHeight.dp * scale).background(TvSettingsRowFill, rowShape(scale)).padding(rowPadding(scale)),
         contentAlignment = Alignment.CenterStart) {
         TvSettingsRowContent(label, subtitle, scale, tvSurfaceInk().ink, lineGap = 14.dp * scale, trailing = actions)
     }

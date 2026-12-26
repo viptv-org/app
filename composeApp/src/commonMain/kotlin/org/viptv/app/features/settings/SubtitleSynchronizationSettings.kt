@@ -48,8 +48,14 @@ internal fun SubtitleSynchronizationSettings(scale: Float = 1f, sidebar: FocusRe
     @Composable fun Note(text: String) = Text(text, color = Palette.secondary, fontSize = (if (tv) 20 * scale else 14f).sp,
         lineHeight = (if (tv) 26 * scale else 20f).sp)
     @Composable fun Action(label: String, value: String, enabled: Boolean, run: () -> Unit) {
-        if (sidebar != null) TvSettingsRow(label, scale = scale, value = value, enabled = enabled, left = sidebar, rowHeight = 72, activate = run)
-        else PhonePreferenceRow(label, value, enabled, choose = run)
+        when {
+            sidebar == null -> PhonePreferenceRow(label, value, enabled, choose = run)
+            enabled -> TvSettingsRow(label, scale = scale, value = value, left = sidebar, rowHeight = 72, activate = run)
+            else -> TvSettingsActionsRow(label, subtitle = null, scale = scale, rowHeight = 72) {
+                Text(value, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
+                    fontWeight = FontWeight.Medium)
+            }
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy((if (tv) 10 * scale else 8f).dp)) {
         SubtitleSettingsHeading("Synchronization", scale, tv)
