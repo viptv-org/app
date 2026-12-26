@@ -243,7 +243,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         controller.observePlaybackFor(from.input, fact)
         when (fact) {
             is PlayerFact.Progress -> offer()
-            is PlayerFact.Status, PlayerFact.Failed, PlayerFact.Undecodable -> refresh()
+            is PlayerFact.Status, PlayerFact.Failed, PlayerFact.Stuck, PlayerFact.Undecodable -> refresh()
             else -> Unit
         }
     }

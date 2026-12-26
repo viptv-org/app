@@ -3,12 +3,14 @@ package org.viptv.app.state
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.features.player.PlaybackWaitingStatuses
+import org.viptv.app.player.PLAYBACK_WAIT_LIMIT_MILLIS
 import org.viptv.app.player.PLAYBACK_WAIT_NOTICE_MILLIS
 import org.viptv.app.player.PlaybackWait
 import org.viptv.app.player.PlaybackWaitNotice
 import org.viptv.app.player.PlayerFact
 
 internal const val PLAYBACK_STALL_WINDOW_MILLIS = 30_000L
+internal const val PLAYER_GAVE_UP = "stall_player_gave_up"
 
 // A renderer that keeps waiting on a dead socket reports a waiting status and no failure: a window without progress is the failure.
 internal fun ApplicationController.watchPlaybackStall(fact: PlayerFact) {
@@ -20,8 +22,8 @@ internal fun ApplicationController.watchPlaybackStall(fact: PlayerFact) {
             if (playbackWaiting) armPlaybackStall(lastProgress?.positionMillis ?: 0L) else cancelPlaybackStall()
         }
         is PlayerFact.Progress -> if (playbackWaiting && mutable.value.playbackFailure == null && fact.positionMillis != playbackStallPosition) armPlaybackStall(fact.positionMillis)
-        is PlayerFact.Working -> playbackWait?.takeIf { mutable.value.playback?.live == false }?.let { it.observe(fact); showWaitNotice(it.notice) }
-        PlayerFact.Failed, PlayerFact.Undecodable -> cancelPlaybackStall()
+        is PlayerFact.Working -> playbackWait?.let { it.observe(fact); showWaitNotice(it.notice) }
+        PlayerFact.Failed, PlayerFact.Stuck, PlayerFact.Undecodable -> cancelPlaybackStall()
         else -> Unit
     }
 }
@@ -35,9 +37,9 @@ private fun ApplicationController.armPlaybackStall(positionMillis: Long) {
     playbackWait = wait
     showWaitNotice(null)
     playbackStall = scope.launch {
-        val notice = launch { delay(PLAYBACK_WAIT_NOTICE_MILLIS); wait.overdue = true; showWaitNotice(wait.notice) }
-        val end = wait.end(PLAYBACK_STALL_WINDOW_MILLIS)
-        notice.cancel()
+        val notice = if (input.live) null else launch { delay(PLAYBACK_WAIT_NOTICE_MILLIS); wait.overdue = true; showWaitNotice(wait.notice) }
+        val end = wait.end(PLAYBACK_STALL_WINDOW_MILLIS, if (input.live) PLAYBACK_STALL_WINDOW_MILLIS else PLAYBACK_WAIT_LIMIT_MILLIS)
+        notice?.cancel()
         playbackStall = null
         playbackWait = null
         showWaitNotice(null)
@@ -56,7 +58,7 @@ internal fun ApplicationController.cancelPlaybackStall() {
     showWaitNotice(null)
 }
 
-internal fun ApplicationController.decodingFedPlayback(): Boolean = playbackWait?.let { it.fed && it.decoding } == true
+internal fun ApplicationController.startHeldByDevice(): Boolean = playbackWait?.heldByDevice == true
 
 private fun ApplicationController.showWaitNotice(notice: PlaybackWaitNotice?) {
     if (mutable.value.waitNotice != notice) updateState { it.copy(waitNotice = notice) }

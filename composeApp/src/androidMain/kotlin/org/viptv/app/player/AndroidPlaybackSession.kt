@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.media3.common.*
+import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -40,6 +41,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var lookup: Job? = null
     private var lookupTarget: Long? = null
     private val loaded = LoadedBytes()
+    private val answers = LooperAnswers()
     // A torrent read can wait for peers well past Media3's 8 s default.
     private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded),
         startUs = audioClockStart(input.positionMillis) * 1_000, ::note)
@@ -136,7 +138,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
                 return
             }
             input.failureDetail = detail
-            emit(if (media3DecodeFailure(error)) PlayerFact.Undecodable else PlayerFact.Failed)
+            emit(media3FailureFact(error))
         }
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) { speed = playbackParameters.speed; properties() }
         override fun onVolumeChanged(volume: Float) = properties()
@@ -240,12 +242,12 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis()))
         input.stats.bufferedAhead(player.bufferedPosition - player.currentPosition)
         input.stats.sourceBitrate(player.videoFormat?.bitrate?.takeIf { it != Format.NO_VALUE }?.toLong())
+        if (player.playbackState == Player.STATE_BUFFERING) emit(working())
         // Media3 reports one buffered end: the media it holds from the playhead forward.
         if (input.live) return
         val buffered = input.mediaBuffered(listOf(BufferedRange(player.currentPosition, player.bufferedPosition)), windowOffsetMillis()).ranges
         if (buffered != lastBuffered) { lastBuffered = buffered; emit(PlayerFact.Buffered(buffered)) }
         if (!presented) startup()
-        if (player.playbackState == Player.STATE_BUFFERING) emit(working())
     }
     private fun working(): PlayerFact.Working {
         val counters = player.videoDecoderCounters ?: player.audioDecoderCounters
@@ -253,7 +255,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         val ahead = player.totalBufferedDuration
         return PlayerFact.Working(loaded.value,
             counters?.run { renderedOutputBufferCount + skippedOutputBufferCount + droppedBufferCount + skippedInputBufferCount }?.toLong() ?: 0,
-            fed = ahead >= MEDIA3_FED_MS * speed || ahead > 0 && !player.isLoading)
+            fed = ahead >= MEDIA3_FED_MS * speed || ahead > 0 && !player.isLoading,
+            silentMillis = answers.silentMillis(player.playbackLooper))
     }
     // Media3's DefaultLoadControl starts playback once this much sits ahead of the playhead.
     private fun startup() {
@@ -475,6 +478,15 @@ private val media3DecodeFailureCodes = setOf(
 )
 
 internal fun media3DecodeFailure(error: PlaybackException): Boolean = error.errorCode in media3DecodeFailureCodes
+
+internal fun media3FailureFact(error: PlaybackException): PlayerFact = when {
+    media3DecodeFailure(error) -> PlayerFact.Undecodable
+    error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT && !stuckBuffering(error) -> PlayerFact.Stuck
+    else -> PlayerFact.Failed
+}
+
+private fun stuckBuffering(error: PlaybackException): Boolean =
+    (error.cause as? StuckPlayerException)?.stuckType in setOf(StuckPlayerException.STUCK_BUFFERING_NOT_LOADING, StuckPlayerException.STUCK_BUFFERING_NO_PROGRESS)
 
 internal fun media3FailureDetail(error: PlaybackException): PlaybackErrorDetail {
     val causes = generateSequence(error.cause) { it.cause }.take(8).toList()

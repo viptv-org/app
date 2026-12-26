@@ -52,7 +52,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
         return true
     }
-    if (isLiveChannel && liveAutoFailover && !firstFrameSeen && state.sources.size > 1) {
+    if (origin != PlaybackFailureOrigin.DeviceStall && isLiveChannel && liveAutoFailover && !firstFrameSeen && state.sources.size > 1) {
         liveFailoverTried.add(source.id)
         val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
         if (backup != null) {
@@ -73,7 +73,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     val attempts = recovering?.attempts ?: 0
     if (attempts >= liveRecoveryDelaysMillis.size) {
         cancelLiveRecovery()
-        if (isLiveChannel && state.sources.size > 1) {
+        if (origin != PlaybackFailureOrigin.DeviceStall && isLiveChannel && state.sources.size > 1) {
             liveFailoverTried.add(source.id)
             val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
             if (backup != null) {
