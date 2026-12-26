@@ -15,7 +15,9 @@ internal class MpvTextureSet(val width: Int, val height: Int, val textures: IntA
     fun claim() = claimed.compareAndSet(false, true)
 }
 
-internal class MpvGlFrame(val set: MpvTextureSet, val slot: Int) { val texture get() = set.textures[slot] }
+internal class MpvGlFrame(val set: MpvTextureSet, val slot: Int, val subtitleRevision: Long) {
+    val texture get() = set.textures[slot]
+}
 
 // Renders mpv into shared GL textures on its own thread, so mpv's pacing never waits for a Compose frame.
 internal class MpvGlPresenter(
@@ -31,6 +33,7 @@ internal class MpvGlPresenter(
     @Volatile private var running = true
     @Volatile private var desiredWidth = 0
     @Volatile private var desiredHeight = 0
+    @Volatile private var desiredSubtitles = 0L
     @Volatile var failure: Throwable? = null; private set
     // Strong ownership is essential: native mpv retains this function pointer.
     private val updateCallback = object : MpvNative.UpdateCallback {
@@ -44,9 +47,11 @@ internal class MpvGlPresenter(
         catch (failure: Exception) { close(); throw failure.cause ?: failure }
     }
 
-    fun resize(width: Int, height: Int) {
-        if (width == desiredWidth && height == desiredHeight) return
-        desiredWidth = width; desiredHeight = height; wake.release()
+    fun resize(width: Int, height: Int, subtitleRevision: Long = 0L) {
+        if (width == desiredWidth && height == desiredHeight && subtitleRevision == desiredSubtitles) return
+        desiredWidth = width; desiredHeight = height
+        desiredSubtitles = subtitleRevision
+        wake.release()
     }
 
     fun acquire(): MpvGlFrame? = if (ring.acquire()) frames[ring.front] else null
@@ -74,6 +79,7 @@ internal class MpvGlPresenter(
             }
             api.mpv_render_context_set_update_callback(requireNotNull(context), updateCallback, null)
             ready.complete(Unit)
+            var renderedSubtitles = 0L
             while (running) {
                 wake.tryAcquire(100, TimeUnit.MILLISECONDS); wake.drainPermits()
                 if (!running) break
@@ -83,8 +89,9 @@ internal class MpvGlPresenter(
                 val resized = set == null || set.width != w || set.height != h
                 if (resized) { set?.let { retire(it) }; set = allocate(w, h) }
                 val current = requireNotNull(set)
+                val subtitles = desiredSubtitles
                 val changed = api.mpv_render_context_update(requireNotNull(context)) and 1L != 0L
-                if (!changed && !resized) continue
+                if (!needsMpvFrame(changed, resized, subtitles, renderedSubtitles)) continue
                 MpvParams().use { p ->
                     val fbo = p.memory(16).also { it.setInt(0, current.framebuffers[ring.back]); it.setInt(4, w); it.setInt(8, h); it.setInt(12, 0) }
                     // This thread reports its own swaps, so mpv must not block the render waiting for one.
@@ -92,7 +99,8 @@ internal class MpvGlPresenter(
                     mpvCheck(api.mpv_render_context_render(requireNotNull(context), p.pointer()))
                 }
                 gl.glx.glFinish()
-                frames[ring.back] = MpvGlFrame(current, ring.back)
+                frames[ring.back] = MpvGlFrame(current, ring.back, subtitles)
+                renderedSubtitles = subtitles
                 ring.publish()
                 api.mpv_render_context_report_swap(requireNotNull(context))
                 onFrame()

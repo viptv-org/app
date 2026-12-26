@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.skia.Rect
 import org.viptv.app.connection.subtitleMode
 import org.viptv.app.player.mpv.*
@@ -123,9 +124,14 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         }
         LaunchedEffect(opened, session) {
             if (!opened) return@LaunchedEffect
-            input.subtitleSync.requests.collect { request ->
+            var first = true
+            input.subtitleSync.requests.collectLatest { request ->
                 try {
-                    session.property("sub-delay", ((request.timing.manualUs ?: 0) / 1_000_000.0).toString())
+                    val offset = request.timing.manualUs ?: 0L
+                    val repaint = !first || offset != 0L
+                    first = false
+                    session.subtitleDelay(offset)
+                    if (repaint) renderer.redrawSubtitles()
                     input.subtitleSync.rendered(request, input.mediaProgress(session.state.value.positionMs, null).positionMillis * 1000)
                 } catch (error: CancellationException) { throw error }
                 catch (_: Exception) { input.subtitleSync.refused(request) }

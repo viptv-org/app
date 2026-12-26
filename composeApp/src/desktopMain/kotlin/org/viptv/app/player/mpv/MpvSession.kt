@@ -152,6 +152,12 @@ internal class MpvSession(input: PlaybackInput) {
     suspend fun property(name: String, value: String) = withContext(dispatcher) {
         check(!closing.get()); mpvCheck(api.mpv_set_property_string(handle, name, value))
     }
+    suspend fun subtitleDelay(microseconds: Long) = withContext(dispatcher) {
+        check(!closing.get())
+        val seconds = microseconds / 1_000_000.0
+        mpvCheck(api.mpv_set_property_string(handle, "sub-delay", seconds.toString()))
+        check(kotlin.math.abs(requireNotNull(number("sub-delay")) - seconds) <= 0.000001)
+    }
     suspend fun open(input: PlaybackInput) {
         rendererReady.await()
         if (input.positionMillis > 0) property("start", (input.positionMillis / 1000.0).toString())

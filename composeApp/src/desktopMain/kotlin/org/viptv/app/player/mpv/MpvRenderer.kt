@@ -27,6 +27,8 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     private var glInterop: MpvSkikoGl? = null
     private val glImages = HashMap<MpvTextureSet, List<Image>>()
     private var glFrameWaiting = false
+    private val subtitles = MpvSubtitleFrames { host.redraw() }
+    private var imageSubtitles = 0L
     private val stopped = AtomicBoolean(false)
     private var failed = false
     // Strong ownership is essential: native mpv retains this function pointer.
@@ -35,6 +37,15 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     }
 
     fun start() = host.add(this)
+    suspend fun redrawSubtitles() = subtitles.refresh()
+
+    private fun preparedSubtitles(revision: Long) {
+        if (imageSubtitles == revision) return
+        imageSubtitles = revision
+        // A callback before prepare can invalidate the old image while playback is paused.
+        invalidate()
+    }
+
     fun authorizePresentation() { session.presentationAllowed = true; invalidate(); host.redraw() }
     fun close() { if (stopped.compareAndSet(false, true)) host.remove(this) }
     fun prepare() {
@@ -87,12 +98,13 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     private fun prepareGl(w: Int, h: Int) {
         val presenter = requireNotNull(gl)
         if (presenter.failure != null) return fallBackToSoftware()
-        presenter.resize(w, h)
+        presenter.resize(w, h, subtitles.requested)
         presenter.acquire()?.let { frame ->
             val images = glImages[frame.set] ?: adopt(frame.set)?.also { glImages[frame.set] = it }
             if (images != null) {
                 glImages.keys.filter { it !== frame.set }.forEach { stale -> glImages.remove(stale)?.let(::release) }
                 image = images[frame.slot]
+                preparedSubtitles(frame.subtitleRevision)
                 glFrameWaiting = true
             }
         }
@@ -140,9 +152,10 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
             session.rendererReady.complete(Unit)
         }
         val ctx = requireNotNull(context)
+        val requested = subtitles.requested
         val changed = api.mpv_render_context_update(ctx) and 1L != 0L
         val first = generation == 0L && session.presentationAllowed && session.state.value.width > 0
-        if (!changed && !first && width == w && height == h) return
+        if (!needsMpvFrame(changed, first || width != w || height != h, requested, imageSubtitles)) return
         val stride = (w * 4 + 63) and -64
         Data.makeUninitialized(Math.multiplyExact(stride, h)).use { data ->
             MpvParams().use { p ->
@@ -156,7 +169,8 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
             image = replacement
         }
         width = w; height = h
-        if ((changed || first) && session.presentationAllowed && session.state.value.width > 0) {
+        if ((changed || first || requested != imageSubtitles) && session.presentationAllowed && session.state.value.width > 0) {
+            preparedSubtitles(requested)
             framePositionMs = session.state.value.videoMs
             generation++
         }
@@ -178,7 +192,10 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     private var sampleBitmap: Bitmap? = null
     private var sampleFailed = false
 
-    fun drawn() { if (renderPath != MpvRenderPath.Gl) context?.let { api.mpv_render_context_report_swap(it) } }
+    fun drawn() {
+        if (renderPath != MpvRenderPath.Gl) context?.let { api.mpv_render_context_report_swap(it) }
+        subtitles.drawn(imageSubtitles)
+    }
     fun destroy() {
         try {
             gl?.close(); gl = null

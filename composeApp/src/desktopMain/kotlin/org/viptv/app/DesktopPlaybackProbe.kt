@@ -82,6 +82,7 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
             captionSize(1.25f)
             withTimeout(5_000) { properties.filterNotNull().first { abs(it.subtitleSize - 1.25f) < .01f } }
             record("caption-sized"); delay(1200)
+            if (System.getenv("VIPTV_DESKTOP_QA_TIMING") == "1") verifyPausedTiming(input.subtitleSync)
             val audio = tracks.value.audio
             check(audio.size >= 2) { "Owned fixture must expose two audio tracks" }
             commands.emit(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, audio.last().id))
@@ -91,5 +92,25 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
         } catch (error: Exception) {
             record("failed", passed = false, message = error.message ?: error.javaClass.simpleName)
         }
+    }
+
+    private suspend fun verifyPausedTiming(sync: SubtitleSyncSession) {
+        val fixed = requireNotNull(progress.value).positionMillis
+        suspend fun settled(phase: String, expectedUs: Long) {
+            withTimeout(3_000) { sync.ui.first { !it.applying && !it.failed && it.appliedUs == expectedUs } }
+            check(status.value.equals("Paused", true) && progress.value?.positionMillis == fixed)
+            record(phase)
+            delay(1200)
+        }
+        for ((name, offsetUs) in listOf("later" to 2_400_000L, "earlier" to -1_700_000L)) {
+            sync.manualDelay(offsetUs)
+            settled(name, offsetUs)
+            sync.resetTiming()
+            settled("$name-reset", 0)
+            sync.undo()
+            settled("$name-undo", offsetUs)
+        }
+        sync.resetTiming()
+        settled("timing-cleared", 0)
     }
 }
