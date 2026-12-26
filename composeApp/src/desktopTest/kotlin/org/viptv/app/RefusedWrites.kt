@@ -230,6 +230,15 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         open = { controller.editProfile("1"); until("the editor") { control("Change avatar") != null } }) { tap("Change avatar"); pickAvatar() },
     RefusedWrite("The Kids profile switch", "saveProfileKids", "PUT /api/profiles/1/kids", "Kids profile", profileMutationTarget(PROFILE_KIDS),
         open = { settings("Profile", "Maturity limit") }) { tap("Kids profile") },
+    RefusedWrite("The household PIN for the Kids profile switch", "saveProfileKids", "POST /api/parent/unlock", "Continue", profileMutationTarget(PROFILE_KIDS),
+        answers = mapOf("POST /api/parent/unlock" to "{}"), onTv = Retries.ByHand, elsewhere = Retries.ByHand, after = "Kids profile",
+        open = {
+            server.household = parentFixture(unlocked = false)
+            settings("Profile", "Maturity limit")
+            tap("Kids profile")
+            until("the question") { shows("Turn on Kids profile") }
+            type("4826")
+        }) { tap("Continue") },
     profileForm("The name on the profile settings", "saveProfileName", "PATCH /api/profiles/1", PROFILE_RENAME, "Name", "Save") { type("Robin") },
     profileForm("The maturity limit on the profile settings", "saveProfileKids", "PUT /api/profiles/1/kids", PROFILE_LIMITS, "Maturity limit", "Save"),
     profileForm("Deleting the profile from its settings", "deleteSelectedProfile", "DELETE /api/profiles/1", PROFILE_DELETE, "Delete profile", "Delete profile", leaves = true),
