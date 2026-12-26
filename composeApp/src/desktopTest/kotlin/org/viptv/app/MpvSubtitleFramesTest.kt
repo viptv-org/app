@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -85,5 +86,26 @@ class MpvSubtitleFramesTest {
         assertFalse(second.isCompleted)
         frames.drawn(frames.requested)
         second.await()
+    }
+
+    @Test fun aQueuedImageIsOutOfDateAsSoonAsThePropertyWriteBegins() = runBlocking {
+        val native = CompletableDeferred<Unit>()
+        var redraws = 0
+        val frames = MpvSubtitleFrames { redraws++ }
+        val old = frames.requested
+        val reset = async(start = CoroutineStart.UNDISPATCHED) {
+            frames.refresh { native.await() }
+        }
+        assertTrue(frames.writing)
+        assertNotEquals(old, frames.requested)
+        frames.drawn(old)
+        assertEquals(0, redraws)
+        native.complete(Unit)
+        yield()
+        assertFalse(frames.writing)
+        assertEquals(1, redraws)
+        assertFalse(reset.isCompleted)
+        frames.drawn(frames.requested)
+        reset.await()
     }
 }

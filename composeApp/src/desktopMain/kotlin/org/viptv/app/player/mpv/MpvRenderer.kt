@@ -29,7 +29,6 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     private var glFrameWaiting = false
     private val subtitles = MpvSubtitleFrames { host.redraw() }
     private var imageSubtitles = 0L
-    @Volatile private var selectingSubtitles = false
     private val stopped = AtomicBoolean(false)
     private var failed = false
     // Strong ownership is essential: native mpv retains this function pointer.
@@ -38,18 +37,8 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     }
 
     fun start() = host.add(this)
-    suspend fun redrawSubtitles() = subtitles.refresh()
-
-    suspend fun selectPausedSubtitle(id: Int) {
-        selectingSubtitles = true
-        try {
-            session.selectPausedSubtitle(id)
-        } finally {
-            selectingSubtitles = false
-            host.redraw()
-        }
-        redrawSubtitles()
-    }
+    suspend fun subtitleDelay(microseconds: Long) = subtitles.refresh { session.subtitleDelay(microseconds) }
+    suspend fun selectPausedSubtitle(id: Int) = subtitles.refresh { session.selectPausedSubtitle(id) }
 
     private fun preparedSubtitles(revision: Long) {
         if (imageSubtitles == revision) return
@@ -61,7 +50,7 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     fun authorizePresentation() { session.presentationAllowed = true; invalidate(); host.redraw() }
     fun close() { if (stopped.compareAndSet(false, true)) host.remove(this) }
     fun prepare() {
-        if (stopped.get() || failed || selectingSubtitles) return
+        if (stopped.get() || failed || subtitles.writing) return
         val w = desiredWidth.coerceIn(0, 8192)
         val h = desiredHeight.coerceIn(0, 8192)
         if (w < 1 || h < 1) return

@@ -29,11 +29,20 @@ internal fun selectBufferedSubtitle(id: Int, bufferedSeconds: Double?, previous:
 internal class MpvSubtitleFrames(private val redraw: () -> Unit) {
     private val issued = AtomicLong()
     private val displayed = MutableStateFlow(0L)
+    @Volatile private var ready = 0L
     val requested: Long get() = issued.get()
+    val writing: Boolean get() = requested != ready
 
-    suspend fun refresh() {
+    suspend fun refresh(write: suspend () -> Unit = {}) {
         val revision = issued.incrementAndGet()
-        redraw()
+        try {
+            write()
+        } finally {
+            if (revision == requested) {
+                ready = revision
+                redraw()
+            }
+        }
         checkNotNull(withTimeoutOrNull(1_500) { displayed.first { it >= revision } })
     }
 
