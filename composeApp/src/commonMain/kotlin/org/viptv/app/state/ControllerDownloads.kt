@@ -12,6 +12,8 @@ import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.missedLanding
+import org.viptv.app.player.runtimeMillis
 import org.viptv.app.player.signsOnlySubtitle
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
@@ -202,7 +204,7 @@ internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
 internal fun ApplicationController.playLocalCopy(source: SourceCandidate): Boolean {
     val id = mutable.value.downloadedSources[source.id] ?: return false
     if (downloadEngine?.record(id)?.state != DownloadState.Completed) return false
-    playDownload(id)
+    playDownload(id, startOver = takeRestart())
     return true
 }
 
@@ -223,7 +225,8 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     offlineLanding = false
     val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(record.card) }
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
-        error = null, playbackFailure = null, playerNotice = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin()) }
+        error = null, playbackFailure = null, playerNotice = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin(),
+        sourcesStartOver = false) }
     openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, localCopy = id)
 }
 
@@ -256,23 +259,56 @@ internal suspend fun ApplicationController.openDownload(id: String, profile: Str
     return input
 }
 
+private const val ACCOUNT_PLACE_TIMEOUT_MILLIS = 5_000L
+
 private suspend fun ApplicationController.localResume(record: DownloadRecord, profile: String): Long {
-    val stored = when (val state = playbackProgressState(record.positionMillis, record.durationMillis, watched = record.watchedAtMillis != null)) {
-        is PlaybackProgressState.Resume -> state.positionMillis
-        PlaybackProgressState.Finished, PlaybackProgressState.Unstarted -> 0L
-    }
-    val unsynced = downloadEngine?.pendingProgress()?.lastOrNull { it.profileId == profile && sameLookupIdentity(it.card.identity, record.card.identity) }
-    if (unsynced != null) {
-        return when (val state = playbackProgressState(unsynced.positionMillis, unsynced.durationMillis ?: record.durationMillis, ended = unsynced.ended)) {
-            is PlaybackProgressState.Resume -> state.positionMillis
-            PlaybackProgressState.Finished, PlaybackProgressState.Unstarted -> 0L
+    val engine = requireNotNull(downloadEngine)
+    val askedAt = clockMillis()
+    val account = accountPlace(record, profile)
+    if (account != null) { engine.adoptPlace(record.id, account, askedAt); return account }
+    val stored = engine.record(record.id) ?: record
+    val unsent = unsentProgress(profile, record.card)
+    if (unsent != null && unsent.atMillis >= stored.positionAtMillis)
+        return resumeMillis(playbackProgressState(unsent.positionMillis, unsent.durationMillis ?: stored.durationMillis, ended = unsent.ended))
+    val saved = resumeMillis(playbackProgressState(stored.positionMillis, stored.durationMillis, watched = stored.watchedAtMillis != null))
+    if (unsent != null) return saved
+    val shown = mutable.value.shownPlace(record.card, stored.durationMillis ?: record.card.runtimeMillis) ?: return saved
+    return if (missedLanding(shown, saved, null) || missedLanding(saved, shown, null)) shown else saved
+}
+
+private fun resumeMillis(state: PlaybackProgressState): Long = (state as? PlaybackProgressState.Resume)?.positionMillis ?: 0L
+
+private fun ApplicationController.unsentProgress(profile: String, card: Card): OfflineProgress? =
+    downloadEngine?.pendingProgress()?.filter { it.profileId == profile && sameLookupIdentity(it.card.identity, card.identity) }?.maxByOrNull { it.atMillis }
+
+private suspend fun ApplicationController.accountPlace(record: DownloadRecord, profile: String): Long? {
+    val remote = connection?.takeIf { downloadsOnline() } ?: return null
+    return try {
+        withTimeoutOrNull(ACCOUNT_PLACE_TIMEOUT_MILLIS) {
+            sendUnsentProgress(profile, record.card)
+            if (unsentProgress(profile, record.card) == null) remote.savedPosition(record.card) else null
         }
+    } catch (_: TimeoutCancellationException) { null }
+    catch (error: CancellationException) { throw error }
+    catch (_: Exception) { null }
+}
+
+private suspend fun ApplicationController.sendUnsentProgress(profile: String, card: Card) {
+    val engine = downloadEngine ?: return
+    val remote = downloadServer() ?: return
+    progressGate.withLock {
+        engine.pendingProgress().filter { it.profileId == profile && sameLookupIdentity(it.card.identity, card.identity) }
+            .sortedBy { it.atMillis }.forEach { sendQueuedProgress(remote, engine, it) }
     }
-    val remote = connection?.takeIf { downloadsOnline() } ?: return stored
-    val saved = try { withTimeoutOrNull(5_000) { remote.savedPosition(record.card) } }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { null }
-    return saved ?: stored
+}
+
+internal fun ApplicationState.shownPlace(card: Card, durationMillis: Long?): Long? {
+    val length = durationMillis?.takeIf { it > 0 } ?: return null
+    val continuing = continueWatching?.takeIf { it.profile == selectedProfile }?.cards.orEmpty() +
+        home?.rows.orEmpty().filter { it.id == org.viptv.app.features.home.CONTINUE_ROW }.flatMap { it.cards }
+    val opened = detail?.takeIf { it.ownsCard(card) }?.let { it.episodes + it.item }.orEmpty()
+    val fraction = (continuing + opened).filter { sameContinuingCard(it, card) }.firstNotNullOfOrNull { it.resumableFraction() } ?: return null
+    return (fraction * length).toLong()
 }
 
 internal fun ApplicationController.storedSkipTimes(downloadId: String): List<TvSkipRange> =
@@ -303,12 +339,12 @@ internal fun ApplicationState.downloadedEpisodes(card: Card?): List<Card> {
     return downloads.filter { it.state == DownloadState.Completed && it.profileId == profile && it.card.parent_identity == parent }.map { it.card }
 }
 
-internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailureOrigin, input: PlaybackInput?): Boolean {
+internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailureOrigin, input: PlaybackInput?, requestedMillis: Long? = null): Boolean {
     if (!downloadsOnline()) return false
     val state = mutable.value
     val card = state.sourceTitle ?: return false
     val profile = state.selectedProfile ?: return false
-    val position = lastProgress?.positionMillis?.takeIf { it > 0 } ?: input?.positionMillis ?: 0L
+    val position = if (input == null) requestedMillis else placeToReopen()?.takeIf { it > 0 } ?: input.positionMillis
     if (input != null && !completionSeen) saveProgress(false)
     val cause = origin.failure
     updateState { it.copy(playbackFailure = cause, paused = it.paused || input != null) }
@@ -363,12 +399,12 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val id = input.downloadId() ?: return null
     val engine = downloadEngine ?: return null
     val record = engine.record(id) ?: return null
-    val snapshot = lastProgress ?: return null
+    val snapshot = savableProgress() ?: return null
     val duration = snapshot.durationMillis ?: record.durationMillis
     val position = if (completed && duration != null) duration else snapshot.positionMillis
     if (position <= 0) return null
     val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
-    engine.played(id, position, duration, watched)
+    engine.played(id, position, duration, watched, progressEventAtMillis())
     if (watched || engine.record(id)?.watchedAtMillis == null)
         engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis(), report = input.finishReport))
     progressSavedAt = freshness.time.markNow()
@@ -379,10 +415,13 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
 internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
     val engine = downloadEngine ?: return
     val profile = input.profileId ?: return
-    val record = engine.recordOf(profile, card)?.takeIf { it.state == DownloadState.Completed }
+    val record = engine.recordOf(profile, card)
     val duration = durationMillis ?: record?.durationMillis
     val watched = playbackProgressState(positionMillis, duration, ended = completed) is PlaybackProgressState.Finished
-    record?.let { engine.played(it.id, positionMillis, duration, watched) }
+    record?.let {
+        val whole = it.state == DownloadState.Completed
+        engine.played(it.id, if (watched && !whole) 0 else positionMillis, duration, watched && whole, progressEventAtMillis())
+    }
     if (watched) noteWatched(input, profile, card)
 }
 
@@ -528,8 +567,17 @@ private suspend fun ApplicationController.sendQueuedProgress(remote: RemoteConne
 private fun ApplicationController.enqueueDownloads(requests: List<DownloadRequest>) {
     val engine = downloadEngine ?: return
     if (requests.isEmpty()) return
-    engine.enqueue(requests)
+    val ids = engine.enqueue(requests)
     updateState { it.copy(downloads = engine.items.value) }
+    val started = requests.zip(ids).filter { (request, _) -> requests.size == 1 || request.card.isResuming() }
+    scope.launch { started.forEach { (request, id) -> rememberAccountPlace(id, request.profileId) } }
+}
+
+private suspend fun ApplicationController.rememberAccountPlace(id: String, profile: String) {
+    val engine = downloadEngine ?: return
+    val record = engine.record(id)?.takeIf { it.positionAtMillis == 0L } ?: return
+    val askedAt = clockMillis()
+    accountPlace(record, profile)?.let { engine.adoptPlace(id, it, askedAt) }
 }
 
 private fun ApplicationController.downloadEpisodes(series: Card, release: SourceCandidate?, choose: (List<Card>) -> List<Card>) {
@@ -546,8 +594,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
             return@launch
         }
         if (mutable.value.selectedProfile != profile) return@launch
-        engine.enqueue(choose(airedEpisodes(episodes, clockMillis())).map { DownloadRequest(profile, it, series.title, release = release) })
-        updateState { it.copy(downloads = engine.items.value) }
+        enqueueDownloads(choose(airedEpisodes(episodes, clockMillis())).map { DownloadRequest(profile, it, series.title, release = release) })
     }
 }
 

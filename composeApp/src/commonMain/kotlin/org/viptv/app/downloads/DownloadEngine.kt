@@ -511,7 +511,7 @@ internal class DownloadEngine(
         else { checkPending(); sweep() }
     }
 
-    fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean) {
+    fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean, atMillis: Long = clock()) {
         change(id) { record ->
             val duration = durationMillis ?: record.durationMillis
             val finished = playbackProgressState(positionMillis, duration, ended = watched) is PlaybackProgressState.Finished
@@ -522,11 +522,18 @@ internal class DownloadEngine(
                     finished && duration != null -> duration
                     else -> positionMillis
                 },
+                positionAtMillis = atMillis,
                 durationMillis = duration,
                 lastPlayedAtMillis = clock(),
                 watchedAtMillis = if (finished || staysFinished) record.watchedAtMillis ?: clock() else null,
             )
         }
+    }
+
+    fun adoptPlace(id: String, positionMillis: Long, askedAtMillis: Long) = change(id) { record ->
+        if (record.positionAtMillis > askedAtMillis) record
+        else record.copy(positionMillis = positionMillis, positionAtMillis = askedAtMillis,
+            watchedAtMillis = record.watchedAtMillis.takeIf { positionMillis == 0L })
     }
 
     fun queueProgress(progress: OfflineProgress) = mutate { current ->
@@ -541,7 +548,7 @@ internal class DownloadEngine(
     fun markUnfinished(profileId: String, card: Card, positionMillis: Long) = mutate { current ->
         current.copy(
             records = current.records.map {
-                if (it.profileId == profileId && sameTitle(it.card, card)) it.copy(watchedAtMillis = null, positionMillis = positionMillis) else it
+                if (it.profileId == profileId && sameTitle(it.card, card)) it.copy(watchedAtMillis = null, positionMillis = positionMillis, positionAtMillis = clock()) else it
             },
             progress = current.progress.filterNot { it.profileId == profileId && sameTitle(it.card, card) },
         )

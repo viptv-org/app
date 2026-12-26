@@ -75,6 +75,16 @@ class PlayerControlFailureTest {
         assertNull(state.controlError)
     }
 
+    @Test fun aRefusedSeekGivesTheTvPlayerItsPositionBack() {
+        val state = TvPlayerState(null, emptyList<PlayerFact>(), TvPlayerScene.Controls)
+        state.observe(PlayerFact.Progress(20_000, 3_132_000))
+        state.skip(10_000)
+        assertEquals(30_000, state.position)
+        state.observe(PlayerFact.ControlFailed(PlaybackControl.Seek))
+        state.observe(PlayerFact.Progress(20_500, 3_132_000))
+        assertEquals(20_500, state.position)
+    }
+
     @Test fun theNoticeAppearsCentrallyAndDoesNotOutliveItsWindow() {
         val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
         val scene = ImageComposeScene(1280, 720, Density(1f), Dispatchers.Unconfined) { ViptvTheme {

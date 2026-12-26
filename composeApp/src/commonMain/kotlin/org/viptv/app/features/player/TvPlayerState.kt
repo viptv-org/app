@@ -11,6 +11,7 @@ internal const val MediaSkipMillis = 10_000L
 internal const val ScrubCommitMillis = 1_000L
 
 internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, scene: TvPlayerScene, title: Card? = null, val upNext: UpNext = UpNext()) {
+    var rendering: PlaybackInput? = input
     private val inputLive = input?.live == true
     private val titleLive = isLiveChannelTitle(title)
     val live: Boolean get() = inputLive || (titleLive && duration == null)
@@ -92,17 +93,18 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             is PlayerFact.ControlFailed -> when {
                 fact.control == PlaybackControl.Track && pendingSubtitle != null -> { subtitleError = pendingSubtitle; pendingSubtitle = null }
                 fact.control == PlaybackControl.Track && pendingAudio != null -> { audioError = pendingAudio; pendingAudio = null }
-                else -> controlError = playbackControlErrorCopy
+                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = playbackControlErrorCopy }
             }
         }
     }
     fun keepWatching() { upNext.dismiss(); visible = false }
     fun reveal(audio: Boolean = false) { focusAudio = audio; visible = true; interaction++ }
-    fun send(command: PlayerCommand, preview: ((PlayerCommand) -> Unit)?) {
+    fun send(command: PlayerCommand, preview: ((PlayerCommand) -> Unit)?, chosen: Boolean = !command.isAutomatic) {
         if (live && command is PlayerCommand.Seek) return
         if (command is PlayerCommand.Seek) {
             seekTarget = command.positionMillis; position = command.positionMillis
             seekStarted = TimeSource.Monotonic.markNow()
+            rendering?.place?.sought(command.positionMillis, chosen)
             if (!command.automatic) { autoSkip.seeked(command.positionMillis); upNext.seeked(command.positionMillis) }
         }
         commands.tryEmit(command); preview?.invoke(command); interaction++; if (!command.isAutomatic) controlError = null
@@ -135,7 +137,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         send(PlayerCommand.Seek((position + deltaMillis).coerceIn(0, length)), preview)
     }
     fun skip(range: TvSkipRange, preview: ((PlayerCommand) -> Unit)? = null) {
-        if (seekTarget == null) send(PlayerCommand.Seek(range.endMillis.coerceAtMost(duration?.takeIf { it > 0 } ?: Long.MAX_VALUE)), preview)
+        if (seekTarget == null) send(PlayerCommand.Seek(range.endMillis.coerceAtMost(duration?.takeIf { it > 0 } ?: Long.MAX_VALUE)), preview, chosen = false)
     }
     fun autoSkip(input: PlaybackInput?, segments: List<TvSkipRange>, enabled: (TvSkipRange) -> Boolean, preview: ((PlayerCommand) -> Unit)?) {
         val due = autoSkip.due(input, position, segments, enabled) ?: return
