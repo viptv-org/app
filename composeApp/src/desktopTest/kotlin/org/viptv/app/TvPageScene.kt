@@ -149,10 +149,14 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text })?.takeIf { it.isNotBlank() }
         } ?: config.getOrNull(SemanticsProperties.Role)?.toString() ?: "unlabelled"
 
-        private fun SemanticsNode.laidOut(): TextLayoutResult? {
+        fun SemanticsNode.laidOut(): TextLayoutResult? {
             val layouts = mutableListOf<TextLayoutResult>()
             config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             return layouts.singleOrNull()?.takeIf { it.lineCount > 0 && it.layoutInput.text.isNotBlank() }
+        }
+
+        fun SemanticsNode.smallestText(): Float? = laidOut()?.layoutInput?.let { input ->
+            (input.text.spanStyles.map { it.item.fontSize } + input.style.fontSize).filter { it.isSp }.minOfOrNull { with(input.density) { it.toPx() } }
         }
 
         fun SemanticsNode.missingHeight(): Float = laidOut()?.let { it.multiParagraph.height - it.size.height } ?: 0f

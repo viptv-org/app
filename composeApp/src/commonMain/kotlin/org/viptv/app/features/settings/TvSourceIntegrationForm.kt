@@ -194,9 +194,9 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                                             labels = listOfNotNull(
                                                 TvTileLabel(info.category.label,
                                                     color = if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary,
-                                                    fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp),
+                                                    fontSize = (18 * scale).sp, lineHeight = (22 * scale).sp),
                                                 if (info.recommended) TvTileLabel("Recommended", color = Palette.accent,
-                                                    fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp) else null,
+                                                    fontSize = (18 * scale).sp, lineHeight = (22 * scale).sp) else null,
                                             ),
                                             scale = scale,
                                         )

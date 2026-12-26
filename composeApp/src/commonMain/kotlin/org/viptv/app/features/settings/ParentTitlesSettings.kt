@@ -23,23 +23,24 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.features.settings.TvConfirmDialog
 
-private const val SearchFocusKey = "\u0000search"
-private const val OtherFocusKey = "\u0000other"
+internal const val PARENT_TITLES_QUERY_LIMIT = 200
+internal const val SearchFocusKey = "\u0000search"
+internal const val OtherFocusKey = "\u0000other"
 
-private data class TitleChoice(val kind: String, val id: String, val title: String, val action: String,
+internal data class TitleChoice(val kind: String, val id: String, val title: String, val action: String,
     val row: String? = null, val saved: ApprovedTitle? = null, val blocked: BlockedTitle? = null,
     val candidate: org.viptv.engine.wire.Card? = null, val focusKey: String? = null)
 
-private data class ParentTitlesRestore(val key: String, val serial: Int)
+internal data class ParentTitlesRestore(val key: String, val serial: Int)
 
-private class ParentTitlesRowTargets {
+internal class ParentTitlesRowTargets {
     var approve: FocusRequester? = null
     var block: FocusRequester? = null
     var approveEnabled = false
     var blockEnabled = false
 }
 
-private class ParentTitlesFocusState {
+internal class ParentTitlesFocusState {
     val targets = mutableMapOf<String, ParentTitlesRowTargets>()
     val search = FocusRequester()
     var focusedKey: String? = null
@@ -85,16 +86,87 @@ private suspend fun focusNearestControl(key: String, focus: ParentTitlesFocusSta
     }
 }
 
+internal class ParentTitleResult(val key: String, val card: org.viptv.engine.wire.Card, val approved: Boolean, val blocked: Boolean,
+    val blockLabel: String, val approveFocus: FocusRequester, val blockFocus: FocusRequester,
+    val approveEnabled: Boolean, val blockEnabled: Boolean, private val row: ParentTitleRow) {
+    val blockable get() = card.identity.kind == "movie" || card.identity.kind == "series"
+
+    fun approval() = TitleChoice(card.identity.kind, card.identity.id, card.title, "approve", row.id, candidate = card)
+
+    fun block() = TitleChoice(card.identity.kind, card.identity.id, card.title, "block", row.id, candidate = card, focusKey = key)
+}
+
+@Composable
+internal fun rememberParentTitleResult(state: ParentTitlesState, row: ParentTitleRow, item: ParentTitleItem, busy: Boolean,
+    pageFocus: ParentTitlesFocusState): ParentTitleResult {
+    val card = item.card
+    val itemKey = rowFocusKey(row, card)
+    val approved = state.isApproved(item)
+    val savedBlocked = state.isSavedBlocked(item)
+    val blocked = savedBlocked || item.blocked
+    val blockLabel = when {
+        item.blocked && !savedBlocked && card.identity.isAnimeSeason() -> "Blocked with its show"
+        blocked -> "Blocked"
+        else -> "Block title"
+    }
+    val approveFocus = remember(itemKey) { FocusRequester() }
+    val blockFocus = remember(itemKey) { FocusRequester() }
+    val target = remember(itemKey) { ParentTitlesRowTargets() }
+    val approveEnabled = !busy && item.approval_supported && !approved
+    val blockEnabled = !busy && !blocked
+    SideEffect {
+        target.approve = approveFocus
+        target.block = blockFocus
+        target.approveEnabled = approveEnabled
+        target.blockEnabled = blockEnabled
+        pageFocus.targets[itemKey] = target
+    }
+    DisposableEffect(itemKey) {
+        onDispose { if (pageFocus.targets[itemKey] === target) pageFocus.targets.remove(itemKey) }
+    }
+    var wasBlocked by remember(itemKey) { mutableStateOf(blocked) }
+    val focusedAtBlock = pageFocus.focusedKey == itemKey
+    LaunchedEffect(blocked) {
+        if (blocked && !wasBlocked) {
+            val focused = pageFocus.focusedKey
+            val focusedNow = focusedAtBlock || focused == itemKey
+            val movedOn = focused != null && focused != itemKey
+            val pending = pageFocus.pendingBlockKey == itemKey
+            if (pending) pageFocus.pendingBlockKey = null
+            if (!(pending && movedOn) && (pending || focusedNow)) pageFocus.requestRestore(itemKey)
+        }
+        wasBlocked = blocked
+    }
+    return ParentTitleResult(itemKey, card, approved, blocked, blockLabel, approveFocus, blockFocus, approveEnabled, blockEnabled, row)
+}
+
+internal fun parentTitlesHeading(blocks: Boolean) = if (blocks) "Approved and blocked titles" else "Approved titles"
+
+internal fun parentTitlesIntro(blocks: Boolean) =
+    if (blocks) "Allow individual titles beyond this profile’s age limit, or block titles entirely. Adult titles cannot be approved. Search uses the integrations enabled for this profile."
+    else "Allow individual titles beyond this profile’s age limit. Adult titles cannot be approved. Search uses the integrations enabled for this profile."
+
+internal fun parentTitlesNoResults(row: ParentTitleRow) =
+    if (row.state == "Ready") "No matching titles." else "These results are unavailable. Try searching again."
+
+internal fun parentTitleKind(kind: String) = when (kind) { "series" -> "Series"; "movie" -> "Movie"; else -> kind }
+
+internal fun ApprovedTitle.removal() = TitleChoice(type, id, name ?: id, "revoke", saved = this)
+
+internal fun BlockedTitle.unblocking() = TitleChoice(type, id, name ?: id, "unblock", blocked = this)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error: String?, back: () -> Unit,
     search: (String) -> Unit, refresh: (Boolean) -> Unit, approve: (String, org.viptv.engine.wire.Card) -> Unit,
     revoke: (ApprovedTitle) -> Unit, block: ((org.viptv.engine.wire.Card) -> Unit)? = null,
     unblock: ((BlockedTitle) -> Unit)? = null, refreshBlocked: ((Boolean) -> Unit)? = null,
-    first: FocusRequester? = null, backLabel: String = "Back to parental controls", television: Boolean = false, scale: Float = 1f) {
+    first: FocusRequester? = null, backLabel: String = "Back to parental controls", television: Boolean = false, scale: Float = 1f,
+    sidebar: FocusRequester? = null, retry: () -> Unit = { refresh(false) }) {
     val blocks = block != null && unblock != null && refreshBlocked != null
     var query by remember(state.profile) { mutableStateOf(state.query) }
     var choice by remember(state.profile) { mutableStateOf<TitleChoice?>(null) }
+    var saving by remember(state.profile) { mutableStateOf(false) }
     val pageFocus = remember(state.profile) { ParentTitlesFocusState() }
     val rowKeys = state.rows.flatMap { row -> row.items.map { rowFocusKey(row, it.card) } }
     val restore = pageFocus.restore
@@ -117,21 +189,24 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         focusNearestControl(restore.key, pageFocus, rowKeys)
     }
     if (first != null) LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    if (television) TvParentTitles(state, busy, saving, error, query, { query = it }, pageFocus, blocks, back, backLabel,
+        search = { saving = false; search(it) }, refresh = { saving = false; refresh(it) },
+        refreshBlocked = { saving = false; refreshBlocked?.invoke(it) }, retry = { saving = false; retry() },
+        choose = { choice = it }, first, sidebar, scale)
+    else BoxWithConstraints(Modifier.fillMaxSize()) {
     val compact = maxWidth < 640.dp
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!compact) TextButton(back, modifier = (if (first != null) Modifier.focusRequester(first) else Modifier)
                     .onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) }) { Text(backLabel) }
-                Text(if (blocks) "Approved and blocked titles" else "Approved titles", style = MaterialTheme.typography.headlineMedium)
+                Text(parentTitlesHeading(blocks), style = MaterialTheme.typography.headlineMedium)
                 Text("For ${state.profileName}", style = MaterialTheme.typography.titleMedium)
-                Text(if (blocks) "Allow individual titles beyond this profile’s age limit, or block titles entirely. Adult titles cannot be approved. Search uses the integrations enabled for this profile."
-                    else "Allow individual titles beyond this profile’s age limit. Adult titles cannot be approved. Search uses the integrations enabled for this profile.", color = Palette.secondary)
+                Text(parentTitlesIntro(blocks), color = Palette.secondary)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = Palette.danger) }
                 state.notice?.let { Text(it, color = Palette.secondary) }
-                AppTextField(query, { query = it.take(200) }, label = "Search titles", enabled = !busy,
+                AppTextField(query, { query = it.take(PARENT_TITLES_QUERY_LIMIT) }, label = "Search titles", enabled = !busy,
                     modifier = Modifier.fillMaxWidth().focusRequester(pageFocus.search).onFocusChanged { pageFocus.changed(SearchFocusKey, it.isFocused) })
                 Button({ search(query) }, modifier = Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) },
                     enabled = !busy && query.isNotBlank()) { Text("Search titles") }
@@ -143,62 +218,24 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(row.title, style = MaterialTheme.typography.titleLarge)
                     row.message?.let { Text(ServerMessages.human(it, ServerMessages.PARENT_ROW), color = Palette.secondary) }
-                    if (row.items.isEmpty()) Text(if (row.state == "Ready") "No matching titles." else "These results are unavailable. Try searching again.", color = Palette.secondary)
+                    if (row.items.isEmpty()) Text(parentTitlesNoResults(row), color = Palette.secondary)
                 }
             }
             items(row.items) { item ->
                 val card = item.card
-                val itemKey = rowFocusKey(row, card)
-                val approved = state.isApproved(item)
-                val savedBlocked = state.isSavedBlocked(item)
-                val blocked = savedBlocked || item.blocked
-                val blockLabel = when {
-                    item.blocked && !savedBlocked && card.identity.isAnimeSeason() -> "Blocked with its show"
-                    blocked -> "Blocked"
-                    else -> "Block title"
-                }
-                val approveFocus = remember(itemKey) { FocusRequester() }
-                val blockFocus = remember(itemKey) { FocusRequester() }
-                val target = remember(itemKey) { ParentTitlesRowTargets() }
-                val approveEnabled = !busy && item.approval_supported && !approved
-                val blockEnabled = !busy && !blocked
-                SideEffect {
-                    target.approve = approveFocus
-                    target.block = blockFocus
-                    target.approveEnabled = approveEnabled
-                    target.blockEnabled = blockEnabled
-                    pageFocus.targets[itemKey] = target
-                }
-                DisposableEffect(itemKey) {
-                    onDispose { if (pageFocus.targets[itemKey] === target) pageFocus.targets.remove(itemKey) }
-                }
-                var wasBlocked by remember(itemKey) { mutableStateOf(blocked) }
-                val focusedAtBlock = pageFocus.focusedKey == itemKey
-                LaunchedEffect(blocked) {
-                    if (blocked && !wasBlocked) {
-                        val focused = pageFocus.focusedKey
-                        val focusedNow = focusedAtBlock || focused == itemKey
-                        val movedOn = focused != null && focused != itemKey
-                        val pending = pageFocus.pendingBlockKey == itemKey
-                        if (pending) pageFocus.pendingBlockKey = null
-                        if (!(pending && movedOn) && (pending || focusedNow)) pageFocus.requestRestore(itemKey)
-                    }
-                    wasBlocked = blocked
-                }
+                val result = rememberParentTitleResult(state, row, item, busy, pageFocus)
                 ParentTitleRowCard(card.title, card.identity.kind, item.message?.let { ServerMessages.human(it, ServerMessages.PARENT_TITLE) }) {
-                    FlowRow(Modifier.onFocusChanged { pageFocus.changed(itemKey, it.hasFocus) },
+                    FlowRow(Modifier.onFocusChanged { pageFocus.changed(result.key, it.hasFocus) },
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "approve",
-                            row.id, candidate = card) },
-                            modifier = Modifier.focusRequester(approveFocus),
-                            enabled = approveEnabled) { Text(if (approved) "Approved" else "Approve title") }
-                        if (blocks && (card.identity.kind == "movie" || card.identity.kind == "series")) {
-                            if (blocked) Text(blockLabel, color = Palette.secondary)
-                            else TextButton({ choice = TitleChoice(card.identity.kind, card.identity.id, card.title, "block",
-                                row.id, candidate = card, focusKey = itemKey) },
-                                modifier = Modifier.focusRequester(blockFocus),
-                                enabled = blockEnabled) { Text(blockLabel) }
+                        OutlinedButton({ choice = result.approval() },
+                            modifier = Modifier.focusRequester(result.approveFocus),
+                            enabled = result.approveEnabled) { Text(if (result.approved) "Approved" else "Approve title") }
+                        if (blocks && result.blockable) {
+                            if (result.blocked) Text(result.blockLabel, color = Palette.secondary)
+                            else TextButton({ choice = result.block() },
+                                modifier = Modifier.focusRequester(result.blockFocus),
+                                enabled = result.blockEnabled) { Text(result.blockLabel) }
                         }
                     }
                 }
@@ -214,7 +251,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         }
         items(state.approved) { title ->
             ParentTitleRowCard(title.name ?: title.id, title.type, null) {
-                TextButton({ choice = TitleChoice(title.type, title.id, title.name ?: title.id, "revoke", saved = title) },
+                TextButton({ choice = title.removal() },
                     modifier = Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) },
                     enabled = !busy) { Text("Remove approval", color = Palette.danger) }
             }
@@ -233,7 +270,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
             }
             items(state.blocked) { title ->
                 ParentTitleRowCard(title.name ?: title.id, title.type, null) {
-                    TextButton({ choice = TitleChoice(title.type, title.id, title.name ?: title.id, "unblock", blocked = title) },
+                    TextButton({ choice = title.unblocking() },
                         modifier = Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) },
                         enabled = !busy) { Text("Unblock title") }
                 }
@@ -263,6 +300,7 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         }
         val run = {
             if (!busy) {
+                saving = true
                 when (selected.action) {
                     "approve" -> { pageFocus.pendingBlockKey = null; approve(requireNotNull(selected.row), requireNotNull(selected.candidate)) }
                     "block" -> { pageFocus.pendingBlockKey = selected.focusKey; requireNotNull(block).invoke(requireNotNull(selected.candidate)) }
@@ -292,7 +330,7 @@ private fun ParentTitleRowCard(title: String, kind: String, message: String?, ac
     Surface(shape = MaterialTheme.shapes.medium, color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(when (kind) { "series" -> "Series"; "movie" -> "Movie"; else -> kind }, color = Palette.secondary)
+            Text(parentTitleKind(kind), color = Palette.secondary)
             message?.let { Text(it, color = Palette.secondary) }
             action()
         }
