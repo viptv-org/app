@@ -23,6 +23,7 @@ data class LiveOrganizeState(
     val error: String? = null,
 ) {
     internal val unreadHealth: PartRead? get() = healthRead.takeIf { healthStatus == null }
+    internal val refreshedHealth: PartRead? get() = healthRead.takeIf { healthStatus != null }
 }
 
 private fun ApplicationController.liveOrganizeRemote(): RemoteConnection =
@@ -99,7 +100,7 @@ private suspend fun ApplicationController.refreshLiveAfterOrganize(clearConnecti
 }
 
 fun ApplicationController.loadLiveOrganize() {
-    askForLiveHealth()
+    pollLiveHealth()
     runLiveOrganize { remote ->
         val settingsBeforeLoad = mutable.value.liveOrganize.settings
         val (settings, categories, lineups) = coroutineScope {
@@ -392,26 +393,36 @@ fun ApplicationController.cancelLiveHealthCheck() = runLiveOrganize { remote ->
     }
 }
 
-fun ApplicationController.askForLiveHealth() = askOnce("Live health") {
+fun ApplicationController.askForLiveHealth() {
+    if (connection == null) return
+    updateState { it.copy(liveOrganize = it.liveOrganize.copy(healthRead = PartRead.ReadingAgain)) }
+    pollLiveHealth()
+}
+
+fun ApplicationController.pollLiveHealth() = askOnce("Live health") {
     val remote = connection ?: return@askOnce null
     val profile = mutable.value.selectedProfile
     val known = mutable.value.liveOrganize.healthStatus
-    updateState { it.copy(liveOrganize = it.liveOrganize.copy(healthRead = it.liveOrganize.healthRead.askedAgain())) }
+    if (known == null) updateState { it.copy(liveOrganize = it.liveOrganize.copy(healthRead = it.liveOrganize.healthRead.askedAgain())) }
     scope.launch {
         val read = try { readOr(null) { remote.liveHealthStatus() } }
             catch (_: RemoteFailure) { return@launch expireSession(remote, null) }
-        if (connection !== remote || mutable.value.selectedProfile != profile || mutable.value.liveOrganize.healthStatus !== known) return@launch
+        if (connection !== remote || mutable.value.selectedProfile != profile) return@launch
+        if (mutable.value.liveOrganize.healthStatus.let { it != null && it !== known }) return@launch updateState {
+            it.copy(liveOrganize = it.liveOrganize.copy(healthRead = PartRead.Reading))
+        }
         val finished = known?.running == true && read?.completed == true
         updateState { next ->
+            val quiet = read == null && known != null && next.liveOrganize.healthRead != PartRead.ReadingAgain
             next.copy(
                 liveOrganize = next.liveOrganize.copy(
                     healthStatus = read ?: known,
-                    healthRead = partRead(read),
+                    healthRead = if (quiet) next.liveOrganize.healthRead else partRead(read),
                     notice = if (finished) "Stream health check complete." else next.liveOrganize.notice,
                 ),
             )
         }
-        if (finished) refreshLiveAfterOrganize()
+        if (finished) scope.launch { refreshLiveAfterOrganize() }
     }
 }
 

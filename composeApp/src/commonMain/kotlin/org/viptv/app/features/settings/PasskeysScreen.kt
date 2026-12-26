@@ -32,6 +32,7 @@ import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.dangerButtonColors
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.connection.AccountIdentity
@@ -117,10 +118,10 @@ private fun PasskeyRow(passkey: AccountPasskey, model: PasskeySettingsModel, com
         val idle = model.pending == null
         AccountSignOutButton("Rename", !idle, compact) { model.openRename(passkey) }
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides if (compact) 44.dp else 0.dp) {
+            val removing = model.pending == "remove:${passkey.id}"
             TextButton({ model.openRemove(passkey) }, Modifier.height(if (compact) 40.dp else 32.dp), enabled = idle && blocked == null,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = Palette.danger)) {
-                Text(if (model.pending == "remove:${passkey.id}") "Removing…" else "Remove", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                contentPadding = PaddingValues(horizontal = 12.dp), colors = dangerButtonColors(removing)) {
+                Text(if (removing) "Removing…" else "Remove", fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

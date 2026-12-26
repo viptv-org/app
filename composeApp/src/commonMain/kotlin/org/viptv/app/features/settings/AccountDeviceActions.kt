@@ -16,6 +16,7 @@ import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.dangerButtonColors
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.cleanDeviceName
 import org.viptv.app.theme.Palette
@@ -112,8 +113,8 @@ internal fun DeviceMoreSheet(device: AccountDevice, now: Long, clock24: Boolean,
 @Composable
 private fun SheetAction(label: String, danger: Boolean, click: () -> Unit) {
     TextButton(click, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp)) {
-        Text(label, Modifier.fillMaxWidth(), color = if (danger) Palette.danger else Palette.text, fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold)
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = if (danger) dangerButtonColors() else ButtonDefaults.textButtonColors(contentColor = Palette.text)) {
+        Text(label, Modifier.fillMaxWidth(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }

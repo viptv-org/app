@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -249,8 +248,7 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
                 TextButton(password, enabled = editable) { Text("Password") }
                 if (connection.scopes.enabled && connection.scopes.live && !defaultLive)
                     TextButton(useDefault, enabled = canManage && !busy && !pending) { Text("Set default") }
-                val removable = editable && !pending
-                TextButton(remove, enabled = removable) { Text("Remove", color = if (removable) Palette.danger else Color.Unspecified) }
+                DangerConfirmButton("Remove", remove, enabled = editable && !pending)
             }
             MutationFailure(target)
         }
@@ -327,7 +325,7 @@ private fun SourceCard(schema: SourceIntegrationSchema, canManage: Boolean, conf
                 Button(configure, Modifier.heightIn(min = 40.dp), enabled = true, shape = RoundedCornerShape(10.dp)) {
                     Text(if (configured) "Replace" else "Configure", fontSize = 14.sp)
                 }
-                remove?.let { TextButton(it) { Text("Remove", color = Palette.danger) } }
+                remove?.let { DangerConfirmButton("Remove", it) }
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.DangerConfirmButton
+import org.viptv.app.components.DisabledInk
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.ProfileEditScreen
@@ -42,11 +44,12 @@ class DangerConfirmButtonUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private var frame = 0L
-    private val inks = listOf(Palette.text, Palette.body, Palette.secondary, Palette.tertiary, Palette.danger)
+    private val disabledInk = DisabledInk.compositeOver(Palette.dialog)
+    private val inks = listOf(Palette.text, Palette.body, Palette.secondary, Palette.tertiary, Palette.danger, disabledInk)
 
     @Test fun enabledDrawsTheDangerInk() = state(enabled = true, pending = false, expectedLabel = "Remove PIN", expected = Palette.danger)
 
-    @Test fun disabledDrawsTheTertiaryInk() = state(enabled = false, pending = false, expectedLabel = "Remove PIN", expected = Palette.tertiary)
+    @Test fun disabledDrawsTheDisabledInk() = state(enabled = false, pending = false, expectedLabel = "Remove PIN", expected = disabledInk)
 
     @Test fun pendingKeepsDangerInkAndShowsTheSpinner() =
         state(enabled = true, pending = true, expectedLabel = "Removing…", expected = Palette.danger, spinner = true)
@@ -68,7 +71,7 @@ class DangerConfirmButtonUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun aDisabledDeleteButtonWithAnEmptyPinFieldIsTertiary() {
+    @Test fun aDeleteButtonWithAnEmptyPinFieldIsDimmed() {
         val locked = Profile("2", "Harbor Kid", null, locked = true)
         val scene = uiScene(390, 844) {
             ViptvTheme {
@@ -80,7 +83,7 @@ class DangerConfirmButtonUiTest {
             repeat(16) { scene.renderFrame(frame++ * 16_666_667L) }
             click(scene, "Delete profile")
             val node = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }.first { label(it) == "Delete" }
-            assertEquals(Palette.tertiary, renderedInk(scene, node), "an empty PIN leaves Delete in the disabled tertiary ink")
+            assertEquals(disabledInk, renderedInk(scene, node), "an empty PIN leaves Delete in the disabled ink")
         } finally { scene.close() }
     }
 

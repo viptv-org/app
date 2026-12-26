@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.*
+import org.viptv.app.state.VodMatchRow
+import org.viptv.app.state.VodMatchesState
 import org.viptv.app.state.householdPinOwnerOnly
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
@@ -26,6 +28,9 @@ class SettingsGateMessageTest {
         ProfileCapabilities(FeatureAvailability("Available"), FeatureAvailability("Available"), FeatureAvailability("Available"),
             FeatureAvailability("Available"), FeatureAvailability("Unsupported"), FeatureAvailability("Available")),
         ParentAccess(pin_configured = true, unlocked = true, restricted = false))
+
+    private fun matches(error: String?) = VodMatchesState(error = error, loaded = true,
+        rows = if (error == null) listOf(VodMatchRow("vod:1", 1, "movie", "The Glass Harbour", 2016)) else emptyList())
 
     private class Gated(val name: String, val note: String, val width: Int, val height: Int,
         val content: @Composable (canManage: Boolean, error: String?) -> Unit)
@@ -47,6 +52,12 @@ class SettingsGateMessageTest {
         },
         Gated("Household PIN", householdPinOwnerOnly, 390, 1200) { canManage, error ->
             HouseholdPinSettings(management, false, error, null, 0L, {}, {}, { _, _ -> }, compact = true, canManage = canManage)
+        },
+        Gated("phone VOD matches", vodMatchesReadOnly, 390, 1200) { canManage, error ->
+            VodMatchesSettings(matches(error), {}, {}, {}, {}, {}, {}, {}, {}, {}, compact = true, canManage = canManage)
+        },
+        Gated("TV VOD matches", vodMatchesReadOnly, 1920, 1080) { canManage, error ->
+            TvVodMatchesSettings(matches(error), 1f, FocusRequester(), FocusRequester(), {}, {}, {}, {}, {}, {}, {}, {}, {}, canManage = canManage)
         },
     )
 

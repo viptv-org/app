@@ -251,9 +251,8 @@ internal fun ParentTitlesSettings(state: ParentTitlesState, busy: Boolean, error
         }
         items(state.approved) { title ->
             ParentTitleRowCard(title.name ?: title.id, title.type, null) {
-                TextButton({ choice = title.removal() },
-                    modifier = Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) },
-                    enabled = !busy) { Text("Remove approval", color = Palette.danger) }
+                DangerConfirmButton("Remove approval", { choice = title.removal() },
+                    Modifier.onFocusChanged { pageFocus.changed(OtherFocusKey, it.isFocused) }, enabled = !busy)
             }
         }
         if (state.nextOffset != null) item { OutlinedButton({ refresh(true) }, enabled = !busy) { Text("Load more approvals") } }
