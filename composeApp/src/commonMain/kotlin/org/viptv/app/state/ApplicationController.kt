@@ -182,7 +182,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val playingDetailGate = SynchronizedObject()
     internal var playingDetailJob: Job? = null
     internal var playingDetailCard: org.viptv.engine.wire.Card? = null
-    @Volatile internal var offeredDetailRemote: RemoteConnection? = null
+    @Volatile internal var offeredPlayback: OfferedPlayback? = null
     internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null

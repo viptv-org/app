@@ -262,10 +262,10 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
     }
     val restored = outcome.getOrThrow()
     val playedProfile = mutable.value.selectedProfile ?: mutable.value.playback?.profileId
-    offerPlayingDetail(remote)
+    offerPlaybackConnection(remote, restored.selected)
     try { mutable.first { it.screen != Screen.Player } }
-    catch (error: CancellationException) { clearOfferedDetail(remote); remote.close(); throw error }
-    clearOfferedDetail(remote)
+    catch (error: CancellationException) { clearPlaybackConnectionOffer(remote); remote.close(); throw error }
+    clearPlaybackConnectionOffer(remote)
     if (!offlineStart || connection != null || local != null) { remote.close(); return true }
     val before = mutable.value
     offlineStart = false

@@ -49,8 +49,7 @@ internal fun ApplicationController.updateConnectivity(change: (ApplicationState)
     }
     if (reached) {
         resumePlayingDetail()
-        val input = mutable.value.playback
-        if (input?.downloadId() != null && subtitleDiscovery == null) input.retryProviderDiscovery()
+        resumeDownloadedSubtitles()
     }
 }
 

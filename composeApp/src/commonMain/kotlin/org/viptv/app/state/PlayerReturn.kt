@@ -77,13 +77,16 @@ internal fun ApplicationController.resumePlayingDetail() {
     loadPlayingDetail(card)
 }
 
-internal fun ApplicationController.offerPlayingDetail(remote: RemoteConnection) {
-    offeredDetailRemote = remote
+internal class OfferedPlayback(val remote: RemoteConnection, val profile: String?)
+
+internal fun ApplicationController.offerPlaybackConnection(remote: RemoteConnection, profile: String?) {
+    offeredPlayback = OfferedPlayback(remote, profile)
     resumePlayingDetail()
+    resumeDownloadedSubtitles()
 }
 
-internal fun ApplicationController.clearOfferedDetail(remote: RemoteConnection) {
-    if (offeredDetailRemote === remote) offeredDetailRemote = null
+internal fun ApplicationController.clearPlaybackConnectionOffer(remote: RemoteConnection) {
+    if (offeredPlayback?.remote === remote) offeredPlayback = null
 }
 
 internal fun ApplicationController.loadPlayingDetail(card: Card) {
@@ -92,7 +95,7 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
     if (state.detail?.takeIf { !state.detailShell }?.ownsCard(card) == true) return
     if (sourceDetailJob?.isActive == true) return
     val profile = state.selectedProfile ?: state.playback?.profileId ?: return
-    val remote = connection?.takeIf { !serverOffline(state) } ?: offeredDetailRemote
+    val remote = connection?.takeIf { !serverOffline(state) } ?: offeredPlayback?.remote
     val device = local
     if (remote == null && device == null) return
     synchronized(playingDetailGate) {

@@ -325,11 +325,21 @@ internal suspend fun ApplicationController.downloadSkipTimes(downloadId: String,
     return fetched
 }
 
+internal fun ApplicationController.downloadSubtitleRemote(profile: String?): RemoteConnection? {
+    val state = mutable.value
+    if (profile == null || (state.selectedProfile ?: state.playback?.profileId) != profile) return null
+    if (connection != null) return connection?.takeIf { downloadsOnline() }
+    return offeredPlayback?.takeIf { it.profile == profile && downloadEngine?.online == true }?.remote
+}
+
 internal suspend fun ApplicationController.downloadSubtitleContent(input: PlaybackInput, card: Card, subtitleId: String): ByteArray {
     val id = requireNotNull(input.downloadId())
     downloadEngine?.subtitleBytes(id, subtitleId)?.let { return it }
-    val remote = connection?.takeIf { downloadsOnline() } ?: return ByteArray(0)
-    return remote.subtitleContent(subtitleId).encodeToByteArray().also { content -> storeDownloadSubtitle(input, card, subtitleId, content) }
+    val remote = downloadSubtitleRemote(input.profileId) ?: return ByteArray(0)
+    val content = remote.subtitleContent(subtitleId).encodeToByteArray()
+    if (remote !== downloadSubtitleRemote(input.profileId)) return ByteArray(0)
+    storeDownloadSubtitle(input, card, subtitleId, content)
+    return content
 }
 
 internal fun ApplicationController.downloadedNextEpisode(profile: String, card: Card, follows: (Card, Card) -> Boolean = ::validNextEpisode): Card? =
