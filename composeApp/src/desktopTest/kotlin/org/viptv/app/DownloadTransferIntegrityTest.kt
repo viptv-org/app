@@ -240,7 +240,7 @@ class DownloadTransferIntegrityTest {
         val files = partialFiles(payload.copyOf(100_000))
         val engine = engine(files, { resolution() }) { request ->
             if (request.headers[HttpHeaders.Range] == null) respondWhole(payload)
-            else respond(payload.copyOf(0, 100_000), HttpStatusCode.PartialContent,
+            else respond(payload.copyOfRange(0, 100_000), HttpStatusCode.PartialContent,
                 headersOf(HttpHeaders.ContentRange, "bytes 0-99999/${payload.size}"))
         }
         val id = recordId()
