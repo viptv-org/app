@@ -9,8 +9,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import java.io.IOException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
@@ -18,6 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.viptv.app.connection.DeviceCapability
 import org.viptv.app.connection.PreferencesSnapshot
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemotePlaybackLease
@@ -49,6 +52,7 @@ import org.viptv.app.state.Freshness
 import org.viptv.app.state.closePlayer
 import org.viptv.app.state.dismissPlayerNotice
 import org.viptv.app.state.downloadTitle
+import org.viptv.app.state.incompleteDescription
 import org.viptv.app.state.observePlayback
 import org.viptv.app.state.playDownload
 import org.viptv.app.state.playEpisode
@@ -72,6 +76,7 @@ import org.viptv.engine.wire.Scope
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -95,11 +100,12 @@ class SavedPlaceTest {
         Silent(null),
     }
 
-    private class Server(var resume: Answer) {
+    private class Server(var resume: Answer, private val network: StateFlow<DownloadNetwork>) {
         var progress = HttpStatusCode.OK
         val writes = EngineRequests<Pair<Long, Boolean>>()
 
         suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData = with(scope) {
+            if (network.value == DownloadNetwork.None) throw IOException("no connection")
             val sent = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             val path = request.url.encodedPath
             val (body, status) = when {
@@ -124,8 +130,8 @@ class SavedPlaceTest {
     }
 
     private class Device(val clock: ControllerClock, resume: Answer, kind: DownloadNetwork, vararg records: DownloadRecord) {
-        val server = Server(resume)
         val network = MutableStateFlow(kind)
+        val server = Server(resume, network)
         val files = Files()
         val opened = EngineRequests<Long?>()
         private val client = clock.server { request -> server.answer(this, request) }
@@ -312,6 +318,17 @@ class SavedPlaceTest {
         }
     }
 
+    @Test fun aDownloadWhosePlayerGivesUpStaysOnTheDevice() = device(records = arrayOf(record(positionMillis = HALF))) {
+        opens { playDownload(id) }
+        plays(HALF)
+        does { observePlayback(PlayerFact.Stuck); observePlayback(PlayerFact.Failed) }
+        clock.pass(5.seconds)
+        assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure)
+        assertNull(state.fallbackNotice)
+        assertEquals(emptyList(), opened.snapshot(), "the file is fine, so nothing streams instead")
+        assertEquals(HALF, place())
+    }
+
     @Test fun aDownloadThatFailsOfflineSaysSoAndTriesTheFileAgainFromItsPlace() =
         device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
             val input = opens { playDownload(id) }
@@ -332,6 +349,100 @@ class SavedPlaceTest {
         assertEquals("This download could not play. Trying the next best source…", state.fallbackNotice?.message)
         clock.until("the stream") { opened.snapshot().isNotEmpty() }
         assertEquals(listOf<Long?>(HALF), opened.snapshot())
+    }
+
+    @Test fun aFileThatCanNoLongerBeReadStreamsFromTheViewersPlace() {
+        fun Device.skips(positionMillis: Long) = remote().send(PlayerCommand.Seek(positionMillis), null)
+        val places = mapOf<String, Pair<Long, Device.() -> Unit>>(
+            "before the first picture" to (HALF to {}),
+            "playing on" to (HALF + 5_000 to { plays(HALF, HALF + 500, HALF + 5_000) }),
+            "a skip ahead" to (1_000_000L to { plays(HALF, HALF + 500); skips(1_000_000) }),
+            "a short skip ahead" to (HALF + 10_500 to { plays(HALF, HALF + 500); skips(HALF + 10_500) }),
+            "a skip back" to (60_000L to { plays(HALF, HALF + 500); skips(60_000) }),
+            "playing on after a skip back" to (61_000L to { plays(HALF, HALF + 500); skips(60_000); plays(60_000, 60_500, 61_000) }),
+            "back at the beginning" to (0L to { plays(HALF, HALF + 500); skips(0); plays(0) }),
+        )
+        for ((name, expected) in places) device(records = arrayOf(record(positionMillis = HALF))) {
+            val (place, moves) = expected
+            opens { playDownload(id) }
+            moves()
+            does { observePlayback(PlayerFact.Failed) }
+            clock.until("the stream after $name") { opened.snapshot().isNotEmpty() }
+            assertEquals(listOf<Long?>(place), opened.snapshot(), name)
+        }
+    }
+
+    private fun Device.reachesTheCut(endMillis: Long = CUT) = does { observePlayback(PlayerFact.CutShort(endMillis)) }
+
+    private fun cutDownload(kind: DownloadNetwork, test: Device.(PlaybackInput) -> Unit) = device(kind = kind, records = arrayOf(record(positionMillis = HALF), record(second))) {
+        val input = opens { playDownload(id) }
+        plays(HALF, HALF + 500)
+        test(input)
+    }
+
+    @Test fun aCutDownloadGoesOnFromAStreamAtTheSamePlace() = cutDownload(DownloadNetwork.Unmetered) {
+        reachesTheCut()
+        assertEquals("This download is incomplete. Continuing from a stream…", state.fallbackNotice?.message)
+        clock.until("the stream") { opened.snapshot().isNotEmpty() && state.playback?.uri == "https://cdn.test/stream" }
+        assertEquals(listOf<Long?>(CUT), opened.snapshot())
+        assertNull(state.fallbackNotice)
+        assertNull(state.playbackFailure)
+        assertEquals(CUT to false, server.writes.snapshot().last())
+        assertEquals(CUT, engine.record(id)!!.endsAtMillis)
+        assertNull(engine.record(id)!!.watchedAtMillis)
+    }
+
+    @Test fun aCutDownloadWithoutAStreamShowsItsPage() = cutDownload(DownloadNetwork.Unmetered) {
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> null }
+        reachesTheCut()
+        clock.pass(1.seconds)
+        assertNull(state.fallbackNotice)
+        assertEquals(PlaybackFailure.DownloadIncomplete, state.playbackFailure)
+        assertEquals("The file on this device ends at 12:30. Download it again, or choose another source.", controller.incompleteDescription(state))
+    }
+
+    @Test fun aStreamTakesOverAtTheCutOnAlwaysAskToo() = cutDownload(DownloadNetwork.Unmetered) {
+        does { updateState { it.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask"))) } }
+        reachesTheCut()
+        clock.until("the stream") { opened.snapshot().isNotEmpty() && state.playback?.uri == "https://cdn.test/stream" }
+        assertEquals(Screen.Player, state.screen)
+        assertEquals(listOf<Long?>(CUT), opened.snapshot())
+    }
+
+    @Test fun aCutDownloadOfflineShowsWhereItEndsAndKeepsThatPlace() = cutDownload(DownloadNetwork.None) {
+        reachesTheCut()
+        assertEquals(PlaybackFailure.DownloadIncomplete, state.playbackFailure)
+        assertEquals("The file on this device ends at 12:30. Download it again when you’re connected.", controller.incompleteDescription(state))
+        assertTrue(state.paused)
+        assertFalse(state.playbackEnded)
+        clock.pass(5.seconds)
+        assertEquals(first, state.sourceTitle, "no next episode starts")
+        leaves()
+        assertEquals(CUT to false, engine.pendingProgress().single().let { it.positionMillis to it.ended })
+        assertEquals(CUT, opens { playDownload(id) }.positionMillis)
+    }
+
+    @Test fun aSkipPastTheCutStreamsFromTheWantedPlace() = cutDownload(DownloadNetwork.Unmetered) {
+        remote().send(PlayerCommand.Seek(1_000_000), null)
+        reachesTheCut()
+        clock.until("the stream") { opened.snapshot().isNotEmpty() }
+        assertEquals(listOf<Long?>(1_000_000), opened.snapshot())
+    }
+
+    @Test fun offlineASkipPastTheCutKeepsTheLastPlaceWatched() = cutDownload(DownloadNetwork.None) {
+        remote().send(PlayerCommand.Seek(1_000_000), null)
+        reachesTheCut()
+        assertEquals(PlaybackFailure.DownloadIncomplete, state.playbackFailure)
+        leaves()
+        assertEquals(HALF + 500, place())
+    }
+
+    @Test fun aCutInTheLastTenthCountsAsWatched() = cutDownload(DownloadNetwork.None) {
+        plays(LENGTH - 90_000)
+        reachesTheCut(LENGTH - 80_000)
+        assertFalse(state.playbackEnded)
+        leaves()
+        assertNotNull(engine.record(id)!!.watchedAtMillis)
     }
 
     private fun Device.startsAtZeroInsteadOf(open: Device.() -> PlaybackInput) {
@@ -479,6 +590,7 @@ class SavedPlaceTest {
     private companion object {
         const val LENGTH = 1_440_000L
         const val HALF = 720_000L
+        const val CUT = 750_000L
         val show = MediaIdentity("show", "series", emptyList())
         val before = episode(1)
         val first = episode(2)

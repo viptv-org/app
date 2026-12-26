@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import org.viptv.app.EngineRequests
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,13 +69,13 @@ class PlaybackClientFactsTest {
             ),
         )
 
-        val enriched = enrichPlaybackClientFacts(baseFacts("android", canPlayDirect = true, width = 1920, height = 1080), capability)
-        assertEquals("android", enriched.getValue("platform").jsonPrimitive.content)
+        val enriched = enrichPlaybackClientFacts(baseFacts("android_tv", canPlayDirect = true, width = 1920, height = 1080), capability)
+        assertEquals("android_tv", enriched.getValue("platform").jsonPrimitive.content)
         assertTrue(enriched.getValue("can_play_direct").jsonPrimitive.boolean)
         assertTrue(enriched.getValue("supports_required_audio_index").jsonPrimitive.boolean)
         assertEquals(3840, enriched.getValue("max_width").jsonPrimitive.int)
         assertEquals(2160, enriched.getValue("max_height").jsonPrimitive.int)
-        assertEquals(listOf("hls_fmp4", "hls_ts"), enriched.getValue("containers").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("hls_fmp4", "hls_ts", "mp4"), enriched.getValue("containers").jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("h264", "hevc", "vp9"), enriched.getValue("video_codecs").jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("aac", "ac3", "eac3"), enriched.getValue("audio_codecs").jsonArray.map { it.jsonPrimitive.content })
 
@@ -133,8 +134,8 @@ class PlaybackClientFactsTest {
         assertFalse(video[2].getValue("ten_bit").jsonPrimitive.boolean)
     }
 
-    @Test fun desktopMpvPreservesDirectPlayAndAdvertises4kTenBitSurroundWithoutHdr() {
-        val capability = desktopCapability(setOf("h264", "hevc", "vp9", "av1"))
+    @Test fun desktopMpvPreservesDirectPlayAndReportsDetectedDecodersWithoutHdr() {
+        val capability = desktopCapability(setOf("h264", "hevc", "vp9", "av1", "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "mp3"))
         val enriched = enrichPlaybackClientFacts(baseFacts("desktop", canPlayDirect = true, width = 1920, height = 1080), capability)
 
         assertEquals("desktop", enriched.getValue("platform").jsonPrimitive.content)
@@ -144,17 +145,25 @@ class PlaybackClientFactsTest {
         assertEquals(2160, enriched.getValue("max_height").jsonPrimitive.int)
         assertEquals(listOf("hls_fmp4", "hls_ts"), enriched.getValue("containers").jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("h264", "hevc", "vp9", "av1"), enriched.getValue("video_codecs").jsonArray.map { it.jsonPrimitive.content })
-        assertEquals(listOf("aac", "ac3", "eac3"), enriched.getValue("audio_codecs").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "mp3"),
+            enriched.getValue("audio_codecs").jsonArray.map { it.jsonPrimitive.content })
 
         val video = enriched.getValue("video").jsonArray.map { it.jsonObject }
         assertEquals(4, video.size)
-        assertFalse(video[0].getValue("ten_bit").jsonPrimitive.boolean)
-        assertNull(video[0]["hdr"])
-        for (entry in video.drop(1)) {
+        for (entry in video) {
             assertEquals(2160, entry.getValue("max_height").jsonPrimitive.int)
             assertTrue(entry.getValue("ten_bit").jsonPrimitive.boolean)
             assertNull(entry["hdr"])
         }
+    }
+
+    @Test fun desktopDoesNotAdvertiseAudioDecodersMissingFromTheProbe() {
+        val base = baseFacts("desktop", canPlayDirect = true)
+        val videoOnly = enrichPlaybackClientFacts(base, desktopCapability(setOf("h264")))
+        assertTrue(videoOnly.getValue("audio_codecs").jsonArray.isEmpty())
+
+        val withDts = enrichPlaybackClientFacts(base, desktopCapability(setOf("h264", "dts")))
+        assertEquals(listOf("dts"), withDts.getValue("audio_codecs").jsonArray.map { it.jsonPrimitive.content })
     }
 
     @Test fun iosHevcMain10HdrAndSurroundAudio() {
@@ -280,11 +289,11 @@ class PlaybackClientFactsTest {
         assertEquals(explicitVideo, enrichPlaybackClientFacts(explicitVideo, capability))
     }
 
-    @Test fun openPlaybackEnrichesDefaultClientFacts() = runBlocking {
-        var sentClient: JsonObject? = null
+    @Test fun openPlaybackSendsDetectedDesktopCodecs() = runBlocking {
+        val sentClients = EngineRequests<JsonObject>()
         val client = HttpClient(MockEngine { request ->
             if (request.url.encodedPath == "/api/playback") {
-                sentClient = Json.parseToJsonElement((request.body as TextContent).text).jsonObject.getValue("client").jsonObject
+                sentClients += Json.parseToJsonElement((request.body as TextContent).text).jsonObject.getValue("client").jsonObject
             }
             respond(
                 """{"id":"pb-1","status":"ready","renew_after_seconds":20,"delivery":{"kind":"direct","url":"https://media.example/movie.mp4"}}""",
@@ -298,17 +307,20 @@ class PlaybackClientFactsTest {
         }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         try {
-            remote.openPlayback(SourceCandidate("s1", "addon:1", "Movie", delivery = "direct"), "1", torrents = null)
+            remote.openPlayback(SourceCandidate("s1", "addon:1", "Movie", delivery = "direct"), "1", torrents = null,
+                capability = { desktopCapability(setOf("h264", "hevc", "aac", "eac3", "dts", "truehd", "flac")) })
         } finally {
             remote.close()
         }
-        val sent = requireNotNull(sentClient)
+        val sent = sentClients.single()
         assertEquals("desktop", sent.getValue("platform").jsonPrimitive.content)
         assertTrue(sent.getValue("can_play_direct").jsonPrimitive.boolean)
         assertEquals(listOf("hls_fmp4", "hls_ts"), sent.getValue("containers").jsonArray.map { it.jsonPrimitive.content })
-        assertTrue(sent.getValue("video").jsonArray.isNotEmpty())
-        assertEquals("h264", sent.getValue("video").jsonArray.first().jsonObject.getValue("codec").jsonPrimitive.content)
-        assertEquals("h264", sent.getValue("video_codecs").jsonArray.first().jsonPrimitive.content)
-        assertEquals("aac", sent.getValue("audio_codecs").jsonArray.first().jsonPrimitive.content)
+        val video = sent.getValue("video").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("h264", "hevc"), video.map { it.getValue("codec").jsonPrimitive.content })
+        assertTrue(video.first().getValue("ten_bit").jsonPrimitive.boolean)
+        assertEquals(listOf("h264", "hevc"), sent.getValue("video_codecs").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("aac", "eac3", "dts", "truehd", "flac"),
+            sent.getValue("audio_codecs").jsonArray.map { it.jsonPrimitive.content })
     }
 }

@@ -59,5 +59,10 @@ internal class PlaybackPlace(startMillis: Long) {
     fun toTrack(progress: PlayerFact.Progress): PlayerFact.Progress =
         if (missed(progress)) progress.copy(positionMillis = reached ?: target) else progress
 
-    fun toReopen(progress: PlayerFact.Progress): Long = if (missed(progress)) target else progress.positionMillis
+    fun cutAt(endMillis: Long): Long = if (settled) endMillis else maxOf(target, endMillis)
+
+    fun toReopen(progress: PlayerFact.Progress): Long {
+        val unseen = !settled && previous == null
+        return if (unseen || progress.positionMillis <= 0) target else progress.positionMillis
+    }
 }

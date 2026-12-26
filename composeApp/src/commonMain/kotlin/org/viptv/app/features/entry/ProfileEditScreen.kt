@@ -55,7 +55,8 @@ fun ProfileEditScreen(
     var pickingAvatar by remember(profile?.id) { mutableStateOf(false) }
     val nameForm = rememberFormSave(profileMutationTarget(PROFILE_RENAME))
     val pinForm = rememberFormSave(profileMutationTarget(PROFILE_PIN))
-    val blocked = busy || profileWriteRunning()
+    val writeRunning = profileWriteRunning()
+    val blocked = busy || writeRunning
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val minHeight = (maxHeight - LocalBottomClearance.current - 48.dp).coerceAtLeast(0.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(horizontal = 24.dp, vertical = 24.dp),

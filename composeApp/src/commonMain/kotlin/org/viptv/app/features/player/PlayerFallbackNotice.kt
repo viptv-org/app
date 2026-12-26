@@ -27,9 +27,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.SourceCandidate
 
 @androidx.compose.runtime.Immutable
-data class PlayerFallbackNotice(val reason: String, val nextLabel: String, val nextFacts: String) {
-    val message: String get() = "$reason. Trying the next best source…"
-}
+data class PlayerFallbackNotice(val message: String, val nextLabel: String = "", val nextFacts: String = "")
 
 internal fun SourceCandidate.fallbackFacts(): String = listOfNotNull(
     qualityLabel(), sourceTags().joinToString(" · ").takeIf { it.isNotEmpty() }, providerLabel(),
@@ -38,7 +36,7 @@ internal fun SourceCandidate.fallbackFacts(): String = listOfNotNull(
 @Composable
 internal fun PlayerFallbackPage(notice: PlayerFallbackNotice, stop: (() -> Unit)?, style: PlayerFailureStyle,
     insets: WindowInsets = WindowInsets(0, 0, 0, 0)) {
-    PlayerFailurePage(style, notice.message, description = listOfNotNull(notice.nextLabel, notice.nextFacts).joinToString(" \u00b7 "),
+    PlayerFailurePage(style, notice.message, description = listOf(notice.nextLabel, notice.nextFacts).filter(String::isNotEmpty).joinToString(" \u00b7 "),
         primary = stop?.let { PlayerFailureAction("Stop", null, it) }, insets = insets)
 }
 

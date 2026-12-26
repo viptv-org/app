@@ -27,6 +27,7 @@ import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.ProviderSubtitleDiscovery
 import org.viptv.app.state.backendOutcome
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
@@ -95,6 +96,8 @@ class OfflinePlayingDetailsTest {
         @Volatile var detailItem: () -> Card = { show }
         @Volatile var detailFail: (Int) -> Boolean = { false }
         @Volatile var bootstrapProfile: String = "12"
+        @Volatile var subtitleAvailable = false
+        @Volatile var subtitleProviderFailed = false
         @Volatile var bigPayload: ByteArray? = null
         private val store = object : RemoteSessionStore {
             override suspend fun read() = if (savedSession) SavedRemoteSession("https://watch.example", "r1") else null
@@ -128,9 +131,12 @@ class OfflinePlayingDetailsTest {
                 "/api/profiles/12/continue/next" -> respond("""{"status":"Unavailable"}""", HttpStatusCode.OK, json)
                 "/api/profiles/12/playback-events" -> respond("""{"state":"recorded","action":"start","completed":false}""", HttpStatusCode.OK, json)
                 "/api/profiles/12/progress" -> { progressWrites += body; respond("{}", HttpStatusCode.OK, json) }
-                else -> if (request.url.encodedPath.startsWith("/api/subtitles/"))
-                    respond("""{"scope":{"connection_id":"c1","account_id":"a1","profile_id":"12","revision":1},"candidates":[],"providers":[],"complete":true}""", HttpStatusCode.OK, json)
-                else respond("{}", HttpStatusCode.OK, json)
+                "/api/subtitle-content/available" -> respond("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n")
+                else -> if (request.url.encodedPath.startsWith("/api/subtitles/")) {
+                    val choices = if (subtitleAvailable) """[{"id":"available","provider_id":"captions","language":"en","label":"English"}]""" else "[]"
+                    val providers = if (subtitleProviderFailed) """[{"provider_id":"captions","state":"Failed"}]""" else "[]"
+                    respond("""{"scope":{"connection_id":"c1","account_id":"a1","profile_id":"$bootstrapProfile","revision":1},"candidates":$choices,"providers":$providers,"complete":true}""", HttpStatusCode.OK, json)
+                } else respond("{}", HttpStatusCode.OK, json)
             }
         }
         private val files = MemoryFiles()
@@ -223,6 +229,7 @@ class OfflinePlayingDetailsTest {
 
     @Test fun networkDropAndReturnTwiceRequestsDetailsOnceWhileMissing() {
         val h = Harness()
+        h.subtitleAvailable = true
         val gate = CompletableDeferred<Unit>()
         h.firstDetailGate = gate
         try {
@@ -233,6 +240,8 @@ class OfflinePlayingDetailsTest {
             h.network.value = DownloadNetwork.Unmetered
             h.clock.until(what = "the first Details request") { h.detailRequests.size == 1 }
             h.awaitServerQuiet(allSegments = true)
+            val discovered = assertNotNull(h.app.subtitleDiscovery)
+            assertEquals("available", h.app.state.value.playback?.providerSubtitles?.value?.single()?.id)
             h.app.backendOutcome(false)
             h.clock.until(what = "offline again while the answer is in flight") { h.app.state.value.offline }
             h.app.backendOutcome(true)
@@ -247,6 +256,7 @@ class OfflinePlayingDetailsTest {
             h.app.backendOutcome(true)
             h.clock.until(what = "online again after Details loaded") { !h.app.state.value.offline }
             assertEquals(1, h.detailRequests.size, "loaded Details are never refetched")
+            assertSame(discovered, h.app.subtitleDiscovery, "reconnecting keeps the completed subtitle lookup")
             h.app.closePlayer()
             h.clock.settle()
             assertEquals(2, h.detailRequests.size, "closing the player refreshes the shown Details once")
@@ -360,6 +370,62 @@ class OfflinePlayingDetailsTest {
                 assertEquals(Screen.Downloads, h.app.state.value.screen, "offline start")
             } finally { h.close() }
         }
+    }
+
+    @Test fun aProviderFailureCanRecoverWhenTheSameDownloadReturnsOnline() {
+        val h = Harness(initialNetwork = DownloadNetwork.Unmetered)
+        try {
+            h.subtitleProviderFailed = true
+            h.app.playDownload(downloadId("12", episodes[0]))
+            h.awaitPlaying()
+            val input = assertNotNull(h.app.state.value.playback)
+            h.clock.until(what = "the provider failure") { input.providerDiscovery.value == ProviderSubtitleDiscovery.Failed }
+            h.app.backendOutcome(false)
+            h.awaitOffline()
+            h.subtitleProviderFailed = false
+            h.subtitleAvailable = true
+            h.app.backendOutcome(true)
+            h.clock.until(what = "recovered subtitles") { input.providerSubtitles.value.any { it.id == "available" } }
+            assertSame(input, h.app.state.value.playback)
+        } finally { h.close() }
+    }
+
+    @Test fun restoringTheSameProfileOffersNewSubtitlesWithoutLeavingTheOfflinePlayer() {
+        val h = Harness(savedSession = true, connectRemote = false)
+        try {
+            h.subtitleAvailable = true
+            h.app.restore()
+            h.clock.until(what = "offline downloads") { h.app.state.value.screen == Screen.Downloads && h.app.state.value.offline }
+            h.app.playDownload(downloadId("12", episodes[0]))
+            h.awaitPlaying()
+            val input = assertNotNull(h.app.state.value.playback)
+            assertNull(h.app.subtitleDiscovery)
+            h.network.value = DownloadNetwork.Unmetered
+            h.clock.until(what = "subtitle discovery during restored playback") { input.providerSubtitles.value.any { it.id == "available" } }
+            assertNull(h.app.connection)
+            assertSame(input, h.app.state.value.playback)
+            val body = h.clock.act { input.subtitleContent?.invoke("available")?.decodeToString() }
+            assertEquals("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n", body)
+        } finally { h.close() }
+    }
+
+    @Test fun aDifferentRestoredProfileCannotSupplySubtitlesForTheCurrentDownload() {
+        val h = Harness(savedSession = true, connectRemote = false)
+        try {
+            h.bootstrapProfile = "13"
+            h.subtitleAvailable = true
+            h.app.restore()
+            h.clock.until(what = "offline downloads") { h.app.state.value.screen == Screen.Downloads && h.app.state.value.offline }
+            h.app.playDownload(downloadId("12", episodes[0]))
+            h.awaitPlaying()
+            val input = assertNotNull(h.app.state.value.playback)
+            h.network.value = DownloadNetwork.Unmetered
+            h.clock.until(what = "session restoration") { h.app.offeredPlayback != null }
+            h.clock.act { input.retryProviderDiscovery() }
+            assertNull(h.app.subtitleDiscovery)
+            assertEquals(emptyList(), input.providerSubtitles.value)
+            assertEquals(0, h.clock.act { input.subtitleContent?.invoke("available")?.size })
+        } finally { h.close() }
     }
 
     @Test fun aDetailThatNeverOwnsTheCardIsRequestedOnceAcrossFiftyDownloadSteps() {

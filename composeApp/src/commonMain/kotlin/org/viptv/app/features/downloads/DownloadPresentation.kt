@@ -16,6 +16,7 @@ import org.viptv.app.format.gigabytes
 import org.viptv.app.format.megabytes
 import org.viptv.app.format.sizeLabel
 import org.viptv.app.features.sources.qualityLabel
+import org.viptv.app.features.player.playbackTime
 import org.viptv.app.features.player.providerSubtitleLine
 import org.viptv.app.features.details.episodeKey
 import org.viptv.engine.wire.Card
@@ -30,6 +31,7 @@ internal const val CHANGE_SOURCE_OFFLINE_REASON = "Changing sources needs a conn
 internal const val DOWNLOAD_DETAILS_TITLE = "Download details"
 internal const val CHOOSE_SOURCE = "Choose source…"
 internal const val CHANGE_SOURCE = "Change source"
+internal const val DOWNLOAD_AGAIN = "Download again"
 internal const val DOWNLOAD_SUBTITLES = "Download subtitles"
 internal const val RELEASE_PROMPT_TITLE = "Download more from this release?"
 internal const val REST_OF_SEASON = "Rest of season"
@@ -40,7 +42,7 @@ internal const val DELETE_OTHER_SERVERS_TITLE = "Delete downloads from another s
 internal const val ANOTHER_PROFILE = "Another profile"
 internal const val DOWNLOAD_SUBTITLES_BODY = "Saves add-on subtitles in your language with each download."
 
-internal enum class DownloadControlState { None, Requested, Queued, Resolving, Downloading, Halted, Completed, Failed }
+internal enum class DownloadControlState { None, Requested, Queued, Resolving, Downloading, Halted, Completed, Incomplete, Failed }
 
 internal fun DownloadItem?.controlState(requested: Boolean): DownloadControlState = when (this?.state) {
     null -> if (requested) DownloadControlState.Requested else DownloadControlState.None
@@ -48,7 +50,7 @@ internal fun DownloadItem?.controlState(requested: Boolean): DownloadControlStat
     DownloadState.Resolving -> DownloadControlState.Resolving
     DownloadState.Downloading -> DownloadControlState.Downloading
     DownloadState.Paused, DownloadState.WaitingForNetwork, DownloadState.WaitingForSpace -> DownloadControlState.Halted
-    DownloadState.Completed -> DownloadControlState.Completed
+    DownloadState.Completed -> if (endsAtMillis == null) DownloadControlState.Completed else DownloadControlState.Incomplete
     DownloadState.Failed -> DownloadControlState.Failed
 }
 
@@ -65,6 +67,10 @@ internal fun resumeDisabledReason(item: DownloadItem, offline: Boolean): String?
     OFFLINE_ACTION_REASON.takeIf { offline && item.state == DownloadState.Paused }
 
 internal fun changeSourceDisabledReason(offline: Boolean): String? = OFFLINE_ACTION_REASON.takeIf { offline }
+
+internal val DownloadItem.incomplete: Boolean get() = state == DownloadState.Completed && endsAtMillis != null
+
+internal fun incompleteLine(endMillis: Long): String = "Incomplete · ends at ${playbackTime(endMillis)}"
 
 internal val DownloadItem.watched: Boolean get() = watchedAtMillis != null
 
@@ -103,6 +109,7 @@ internal fun downloadStateLine(item: DownloadItem, settings: DownloadSettings, n
 private fun completedLine(item: DownloadItem, nowMillis: Long): String {
     val expires = item.expiresAtMillis
     return when {
+        item.endsAtMillis != null -> incompleteLine(item.endsAtMillis)
         item.watched && item.keep -> "Watched · kept"
         item.watched && expires != null -> "Watched · deletes in ${expiryLabel(expires - nowMillis)}"
         else -> listOfNotNull(item.qualityHeight?.let { "${it}p" }, sizeLabel(item.bytesTotal ?: item.bytesDone),
@@ -117,7 +124,7 @@ internal fun downloadSourceLine(item: DownloadItem): String? {
 }
 
 internal fun downloadRowStatus(item: DownloadItem, settings: DownloadSettings, nowMillis: Long): String? =
-    if (item.state == DownloadState.Completed && !item.watched && downloadSourceLine(item) != null) "Kept".takeIf { item.keep }
+    if (item.state == DownloadState.Completed && !item.incomplete && !item.watched && downloadSourceLine(item) != null) "Kept".takeIf { item.keep }
     else downloadStateLine(item, settings, nowMillis)
 
 internal fun missingSubtitlesLine(item: DownloadItem, preferences: ProfilePreferences?): String? {
@@ -184,6 +191,7 @@ internal fun episodeLabel(card: Card): String {
 internal fun controlName(card: Card, item: DownloadItem?, requested: Boolean): String = when (item.controlState(requested)) {
     DownloadControlState.None, DownloadControlState.Failed -> "Download ${card.identity.episode?.let { "S${it.seasonNumber()} E${it.episode}" } ?: card.title}"
     DownloadControlState.Completed -> "Downloaded"
+    DownloadControlState.Incomplete -> "Download incomplete"
     else -> "Downloading ${item?.percent() ?: 0}%"
 }
 

@@ -224,6 +224,7 @@ fun App(
         org.viptv.app.features.details.LocalEpisodeFiller provides episodeFiller,
         org.viptv.app.features.details.LocalDetailSeasonPicked provides controller::detailSeasonPicked,
         org.viptv.app.features.downloads.LocalDownloadActions provides downloadActions,
+        org.viptv.app.features.downloads.LocalDownloadsOffline provides serverDown,
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
         LocalPlayerSession provides playerSession,
         LocalDownloadsShown provides (downloadActions != null),

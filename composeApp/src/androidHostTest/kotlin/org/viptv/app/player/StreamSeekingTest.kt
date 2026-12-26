@@ -28,10 +28,13 @@ import org.viptv.app.downloads.ReadLimit
 class StreamSeekingTest : SeekingTest() {
     private val workers = Executors.newCachedThreadPool()
     private val asked = RecordedList<String>()
+    private val places = RecordedList<Int>()
     private val moves = AtomicInteger()
     @Volatile private var ranges = true
     @Volatile private var refusals = 0
     @Volatile private var refusedFrom = Int.MAX_VALUE
+    @Volatile private var refusedOnce: Int? = null
+    @Volatile private var brokenOnce: Int? = null
     @Volatile private var gate: CountDownLatch? = null
     private var server: HttpServer? = null
 
@@ -99,6 +102,24 @@ class StreamSeekingTest : SeekingTest() {
             refusedFrom = Int.MAX_VALUE
             seeks(119_000)
         }
+    }
+
+    @Test fun aRequestRefusedOnceIsAskedAgainAtItsOwnPlace() = indexed.forEach { film ->
+        val plain = startsAndSeeks(film)
+        listOf(plain[0], plain[1], plain[plain.lastIndex - 1], plain.last()).distinct().forEach { place ->
+            refusedOnce = place
+            val asked = startsAndSeeks(film)
+            assertEquals(null, refusedOnce)
+            assertEquals(place, asked[asked.indexOf(place) + 1], "$place in $asked, without a refusal $plain")
+        }
+    }
+
+    @Test fun aReadThatBreaksOffGoesOnWhereItStopped() = indexed.forEach { film ->
+        val place = startsAndSeeks(film).last()
+        brokenOnce = place
+        val asked = startsAndSeeks(film)
+        assertEquals(null, brokenOnce)
+        assertTrue(asked[asked.indexOf(place) + 1] - place in 200_000..BROKEN_AFTER, "$place in $asked")
     }
 
     @Test fun aSeekThatFindsNoPlaceStopsReadingAndPlaysOn() {
@@ -192,6 +213,20 @@ class StreamSeekingTest : SeekingTest() {
         assertTrue(PlayerFact.Failed !in facts.snapshot())
     }
 
+    private val indexed get() = listOf(film(Index.Listed, filled = true), Mp4File.of(120, indexFirst = true), Mp4File.of(120, indexFirst = false))
+
+    private fun startsAndSeeks(film: ByteArray): List<Int> {
+        places.clear()
+        streams(film) {
+            idleUntil { !player.isLoading }
+            assertEquals(60_000, player.currentPosition)
+            seeks(10_000)
+            idleUntil { !player.isLoading }
+            assertTrue(player.bufferedPosition in 60_000L..75_000L, "${player.bufferedPosition}")
+        }
+        return places.snapshot()
+    }
+
     private fun streams(content: ByteArray, startMillis: Long = 60_000, check: Playing.() -> Unit) = plays(serve(content), startMillis, check)
 
     private fun serve(content: ByteArray): String {
@@ -212,13 +247,19 @@ class StreamSeekingTest : SeekingTest() {
         gate?.await(20, TimeUnit.SECONDS)
         try {
             val from = range?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
+            places += from
+            if (from == refusedOnce) { refusedOnce = null; sendResponseHeaders(503, -1); return }
             if (range != null && refusals > 0) { refusals--; sendResponseHeaders(503, -1); return }
             if (from >= refusedFrom) { sendResponseHeaders(503, -1); return }
             val to = range?.substringAfter('-')?.toIntOrNull() ?: (content.size - 1)
             responseHeaders.add("Content-Type", "video/x-matroska")
             if (range != null) responseHeaders.add("Content-Range", "bytes $from-$to/${content.size}")
             sendResponseHeaders(if (range != null) 206 else 200, to - from + 1L)
-            responseBody.write(content, from, to - from + 1)
+            val broken = from == brokenOnce
+            if (broken) brokenOnce = null
+            responseBody.write(content, from, if (broken) BROKEN_AFTER else to - from + 1)
         } catch (_: IOException) { } finally { close() }
     }
 }
+
+private const val BROKEN_AFTER = 300_000

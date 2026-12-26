@@ -75,7 +75,7 @@ internal fun TvRemoteOverlay(
     engineFactory: (() -> VizioRemoteEngine?)? = null,
 ) {
     val context = LocalPlatformContext.current
-    val resolvedSetup = setupEngine ?: if (engineFactory == null) rememberVizioSetupEngine() else null
+    val resolvedSetup = rememberVizioSetupEngine(setupEngine, own = engineFactory == null)
     val moveDevice by rememberUpdatedState(onMoveDevice)
     val controller = remember(context, scope, tv.origin, receiverUrl, resolvedSetup) {
         TvRemoteController(engineFactory ?: ({ vizioRemoteEngine(context, tv.origin) }), scope, receiverUrl,

@@ -1,5 +1,6 @@
 package org.viptv.app.player
 
+import java.security.MessageDigest
 import android.view.View
 import android.view.ViewGroup
 import androidx.media3.common.*
@@ -28,8 +29,14 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     private var touched = false
     private var pending: String? = null
     private var desired: String? = null
-    private class Sidecar(val timeline: SidecarCueTimeline<Cue>, val ass: ByteArray?)
-    private val cache = mutableMapOf<String, Sidecar>()
+    private class Sidecar(val timeline: SidecarCueTimeline<Cue>, val ass: ByteArray?, val digest: String, val canonical: ByteArray?)
+    private val cache = linkedMapOf<String, Sidecar>()
+
+    private fun rememberSidecar(id: String, sidecar: Sidecar) {
+        cache.remove(id)
+        cache[id] = sidecar
+        if (cache.size > 4) cache.remove(cache.keys.first())
+    }
     private var timeline: SidecarCueTimeline<Cue>? = null
     private var view: PlayerView? = null
     private var overlay: SubtitleView? = null
@@ -78,22 +85,20 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
 
     private fun layers() = listOfNotNull(overlay, embeddedLayer)
 
-    suspend fun select(id: Int?) {
+    suspend fun select(id: Int?, restore: Long? = null) {
+        val candidate = input.providerSubtitle(id)
+        if (!input.permitsProviderRestore(restore, candidate?.id)) return
         touched = true
         generation++; job?.cancel(); job = null; pending = null
-        val candidate = input.providerSubtitle(id)
         if (candidate == null) {
             // Validate and select embedded tracks before clearing a working provider choice.
             tracks.select(PlaybackTrackKind.Subtitle, id)
             clear()
-        } else {
-            clear()
-            attach(candidate, chosen = true)
-        }
+        } else attach(candidate, chosen = true, restore = restore)
     }
 
     fun autoSelect(values: List<SubtitleCandidate>) {
-        if (closed || touched || player.currentTracks.isEmpty || player.currentMediaItem == null) return
+        if (closed || touched || input.suppressAutomaticProvider || player.currentTracks.isEmpty || player.currentMediaItem == null) return
         if (input.preferences.subtitleMode == "foreign") { foreignAudio(values); return }
         if (desired != null || pending != null) return
         val preferences = input.preferences
@@ -153,20 +158,26 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             player.trackSelectionParameters = parameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
     }
 
-    private fun attach(candidate: SubtitleCandidate, chosen: Boolean = false) {
+    private fun attach(candidate: SubtitleCandidate, chosen: Boolean = false, restore: Long? = null) {
         val operation = ++generation
         pending = candidate.id
         job = scope.launch {
             try {
-                val parsed = cache[candidate.id] ?: loadSidecar(candidate.id).also { if (generation == operation) cache[candidate.id] = it }
+                val parsed = cache[candidate.id].takeIf { restore == null }
+                    ?: withTimeoutOrNull(8_000) { loadSidecar(candidate.id, restore) }
+                    ?: error("Subtitle load timed out")
                 ensureActive()
-                if (closed || generation != operation || input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
+                if (closed || generation != operation || !input.permitsProviderRestore(restore, candidate.id) ||
+                    input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
                 // Only text selection changes: the media item, seek position and audio override do not.
                 tracks.select(PlaybackTrackKind.Subtitle, null)
-                input.subtitleSync.select(SubtitleSyncIdentity(input.id, selectedAudioIdentity(), candidate.id), parsed.timeline.intervals())
                 libassSidecar(parsed.ass)
                 timeline = parsed.timeline; desired = candidate.id; shown = null
+                rememberSidecar(candidate.id, parsed)
+                parsed.canonical?.let { input.rememberProviderContent(candidate.id, it) }
+                input.identifyProviderTiming(candidate.id, parsed.digest)
                 tracks.providerSelected(desired)
+                input.providerCueTiming(candidate.id, parsed.timeline.intervals().takeUnless { signsOnlySubtitle(candidate.label, false) }.orEmpty())
                 render()
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { if (!closed && generation == operation) failed(error, chosen) }
@@ -174,9 +185,12 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         }
     }
 
-    private suspend fun loadSidecar(id: String): Sidecar {
-        val bytes = requireNotNull(input.subtitleContent)(id)
-        return withContext(Dispatchers.Default) { Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA }) }
+    private suspend fun loadSidecar(id: String, restore: Long?): Sidecar {
+        val bytes = input.loadProviderSubtitle(id, restore)
+        return withContext(Dispatchers.Default) {
+            Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA },
+                MessageDigest.getInstance("SHA-256").digest(bytes).toHexString(), bytes.takeIf { it.size <= GATEWAY_CAPTION_BYTES })
+        }
     }
 
     private fun libassSidecar(bytes: ByteArray?) {
@@ -190,10 +204,17 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         if (bytes != null && libass.sidecarActive) input.diagnostics?.invoke("subtitle_ass_renderer=libass subtitle_ass_source=sidecar")
     }
 
-    private fun assRequest(): AssRequest? = libass?.request(
-        sidecarTimeMs = { input.subtitleSync.subtitleTimeUs(positionMillis().coerceAtLeast(0) * 1000) / 1000 },
-        embeddedTimeMs = { player.currentPosition - input.offsets.subtitleUs / 1000 },
-        fontScale = captionStyle.look.scale)
+    private fun assRequest(): AssRequest? {
+        val renderer = libass ?: return null
+        val titleUs = positionMillis().coerceAtLeast(0) * 1000
+        val timing = input.subtitleSync.renderTiming(titleUs)
+        return renderer.request(
+            sidecarTimeMs = { timing.timing.subtitleTimeUs(titleUs) / 1000 },
+            embeddedTimeMs = { player.currentPosition - (timing.timing.manualUs ?: 0) / 1000 },
+            fontScale = captionStyle.look.scale,
+            current = { timing == input.subtitleSync.requests.value },
+            applied = { input.subtitleSync.rendered(timing, titleUs) })
+    }
 
     fun clearance(top: Int?) {
         clearanceTop = top
@@ -219,15 +240,15 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     }
 
     fun prefetch(values: List<SubtitleCandidate>) {
-        if (closed || input.preferences.subtitleMode == "never") return
+        if (closed || input.suppressAutomaticProvider || input.preferences.subtitleMode == "never") return
         val preferred = input.preferences.preferred_subtitle_language ?: return
         for (candidate in values) {
             if (candidate.id in cache || !sameLanguage(candidate.language, preferred)) continue
             scope.launch {
                 try {
-                    val parsed = loadSidecar(candidate.id)
+                    val parsed = loadSidecar(candidate.id, null)
                     if (closed) return@launch
-                    cache[candidate.id] = parsed
+                    rememberSidecar(candidate.id, parsed)
                 } catch (error: CancellationException) { throw error }
                 catch (_: Exception) { }
             }
@@ -244,22 +265,31 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     }
 
     private fun clear() { libass?.sidecar(null); timeline = null; desired = null; shown = null; input.subtitleSync.select(null); tracks.providerSelected(null); render() }
-    fun audioChanged() { input.subtitleSync.audioChanged(selectedAudioIdentity()) }
-    private fun selectedAudioIdentity() = player.currentTracks.groups.withIndex().filter { it.value.type == C.TRACK_TYPE_AUDIO }
-        .flatMap { (groupIndex, group) -> (0 until group.length).filter(group::isTrackSelected)
-            .map { index -> "$groupIndex:${group.mediaTrackGroup.id}:$index" } }.joinToString()
     private fun render() {
         if (closed) return
         embeddedLayer?.visibility = if (timeline == null) View.VISIBLE else View.INVISIBLE
         val titleUs = positionMillis().coerceAtLeast(0) * 1000
         lift()
+        val layer = overlay ?: return
         val drawn = timeline?.takeUnless { libass?.sidecarActive == true }
-        var cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs)) ?: emptyList()
-        if (cues.isEmpty()) cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs, cueGap = true)) ?: emptyList()
-        if (cues !== shown) {
-            overlay?.let { captionStyle.show(it, cues) }; shown = cues
-            input.diagnostics?.invoke("sidecar_active=${timeline != null} sidecar_cues=${cues.size} sidecar_position_ms=${positionMillis()}")
+        if (drawn == null) {
+            if (shown?.isEmpty() != true) {
+                shown = emptyList()
+                captionStyle.show(layer, emptyList())
+            }
+            return
         }
+        var request = input.subtitleSync.renderTiming(titleUs)
+        var cues = drawn.cuesAt(request.timing.subtitleTimeUs(titleUs))
+        if (cues.isEmpty()) {
+            request = input.subtitleSync.renderTiming(titleUs, cueGap = true)
+            cues = drawn.cuesAt(request.timing.subtitleTimeUs(titleUs))
+        }
+        if (cues !== shown) {
+            captionStyle.show(layer, cues); shown = cues
+            input.diagnostics?.invoke("sidecar_active=true sidecar_cues=${cues.size} sidecar_position_ms=${positionMillis()}")
+        }
+        input.subtitleSync.rendered(request, titleUs)
     }
     fun close() {
         if (closed) return

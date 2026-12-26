@@ -142,11 +142,13 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val active = enabled && (interaction.pointerHovered() || (focused && isKeyboardFocusVisible()) || pressed)
+    val hovered = interaction.pointerHovered()
+    val focusVisible = isKeyboardFocusVisible()
+    val active = enabled && (hovered || (focused && focusVisible) || pressed)
     val fill by animateColorAsState(if (active) Palette.raised else Color.Transparent, responseSpec(), label = "Popover row fill")
     val shape = RoundedCornerShape(metrics.rowRadius)
     Box(Modifier.padding(horizontal = metrics.outerPadding).fillMaxWidth().heightIn(min = metrics.rowMinHeight).pressScale(interaction, Motion.row)
-        .then(if (metrics.television) Modifier.tvFocusOutline(focused && isKeyboardFocusVisible(), metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing) else Modifier)
+        .then(if (metrics.television) Modifier.tvFocusOutline(focused && focusVisible, metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing) else Modifier)
         .clip(shape).background(fill)
         .then(if (requester == null || !enabled) Modifier else requester.requestFocusWhenPlaced())
         .pointerClickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick, shape = shape, hover = null)) {

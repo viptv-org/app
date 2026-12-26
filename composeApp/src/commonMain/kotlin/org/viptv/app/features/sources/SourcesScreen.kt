@@ -214,7 +214,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 items(rows, key = { it.key }) { row ->
                     val source = row.source
                     val download = row.download
-                    val taken = forDownload && (download is SourceRowDownload.Saved || download is SourceRowDownload.Saving)
+                    val taken = forDownload && (download is SourceRowDownload.Saved && download.endsAtMillis == null || download is SourceRowDownload.Saving)
                     SourceRow(source, television, choose, enabled = !busy && !taken && download !is SourceRowDownload.Blocked, selected = source.matchesSourceKey(selectedSource),
                         header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
                         focusChanged = { has -> if (has) focusedSource = row.key else if (focusedSource == row.key) focusedSource = null },
@@ -243,7 +243,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
 internal const val CHOOSE_DOWNLOAD_SOURCE = "Choose a source to download"
 
 internal fun sourceRowDownload(item: DownloadItem?, blocked: String?): SourceRowDownload? = when {
-    item?.state == DownloadState.Completed -> SourceRowDownload.Saved(item.bytesTotal ?: item.bytesDone)
+    item?.state == DownloadState.Completed -> SourceRowDownload.Saved(item.bytesTotal ?: item.bytesDone, item.endsAtMillis)
     item != null && item.active -> SourceRowDownload.Saving(item.fraction, item.percent())
     blocked != null -> SourceRowDownload.Blocked(blocked)
     else -> null

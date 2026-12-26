@@ -77,18 +77,24 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     if (remotePlayback !== lease || mutable.value.playback !== input) return
     val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
     val paused = mutable.value.paused && resumeAfterRenewal !== input
+    val desktopLocal = desktopLocalPlayback(source)
     resumeAfterRenewal = null
     if (!completionSeen) saveProgress(false)
     val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
     presentedPlayback = null
+    val tracks = input.trackChoicesForReopen().takeIf { it.provider != null }?.copy(audio = null)
     // Opening releases the old lease, which cancels this renewal.
     run {
         val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks)
         } ?: return@run
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()
+        if (desktopLocal) {
+            failOpen(mutable.value.playingSource ?: source, failure, position, paused)
+            return@run
+        }
         val gone = failure is RemoteFailure && failure.status in listOf(404, 410)
         updateState { next -> next.copy(playback = null, screen = Screen.Sources, error =
             if (gone) "The server playback session ended and this source is no longer available. Choose the source again."
@@ -101,6 +107,7 @@ private suspend fun ApplicationController.freshLiveCandidate(source: SourceCandi
     val channel = livePlaybackChannel ?: return null
     val remote = connection ?: return null
     val fresh = liveSourcesOf(remote, null, profile, channel)
+    if (desktopLocalPlayback(source)) return fresh.matchingSourceKey(source)
     return fresh.firstOrNull { it.id == source.id }
         ?: fresh.firstOrNull { it.provider_id == source.provider_id }
         ?: fresh.firstOrNull()

@@ -28,8 +28,25 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     var visible by mutableStateOf(scene !in listOf(TvPlayerScene.Skip, TvPlayerScene.Buffer, TvPlayerScene.Error))
     var showTracks by mutableStateOf(scene == TvPlayerScene.Tracks)
     var sync by mutableStateOf<SyncKind?>(null)
+    var restoreTiming by mutableStateOf<SyncKind?>(null)
+    var restoreTrackSettings by mutableStateOf(false)
+    val syncFocus = SyncFocusMemory()
+    fun dismissTiming() {
+        restoreTiming = sync
+        restoreTrackSettings = false
+        sync = null
+        showTracks = true
+    }
     val showNext: Boolean get() = upNext.episode != null
     var showEpisodes by mutableStateOf(false)
+    val episodesFocus = androidx.compose.ui.focus.FocusRequester()
+    val episodeMemory = EpisodePickerMemory()
+    var restoreEpisodesFocus by mutableStateOf(false)
+    fun dismissEpisodes() {
+        showEpisodes = false
+        restoreEpisodesFocus = true
+        reveal()
+    }
     val ended: Boolean get() = upNext.ended
     var progressed by mutableStateOf(false)
     var scrub by mutableStateOf<Long?>(if (scene == TvPlayerScene.Scrub) 1300000 else null)
@@ -81,13 +98,13 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             }
             is PlayerFact.Buffered -> buffered = fact.ranges
             PlayerFact.ProbableErrorSlate -> Unit
-            is PlayerFact.Properties, is PlayerFact.Startup, is PlayerFact.Working -> Unit
+            is PlayerFact.Properties, is PlayerFact.Startup, is PlayerFact.Working, PlayerFact.Stuck -> Unit
             is PlayerFact.Status -> {
                 buffering = fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.name == "Ended")
             }
             is PlayerFact.Presentation -> { hasPresented = true; buffering = false; undecodable = false }
-            PlayerFact.Failed, PlayerFact.Undecodable -> if (live) buffering = true else if (fact == PlayerFact.Failed) {
+            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (live) buffering = true else if (fact != PlayerFact.Undecodable) {
                 buffering = false; failed = true
             } else { buffering = false; undecodable = true }
             is PlayerFact.ControlFailed -> when {
@@ -102,6 +119,9 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         showTracks = false
         showEpisodes = false
         sync = null
+        restoreTiming = null
+        restoreTrackSettings = false
+        restoreEpisodesFocus = false
         scrub = null
         upNext.stop()
         autoSkip.notice = null
@@ -119,11 +139,16 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         commands.tryEmit(command); preview?.invoke(command); interaction++; if (!command.isAutomatic) controlError = null
     }
     fun chooseSubtitle(id: Int?, preview: ((PlayerCommand) -> Unit)?) {
-        pendingSubtitle = SubtitleSelection.of(id); subtitleError = null; controlError = null
+        if (pendingSubtitle != null || pendingAudio != null) return
+        rendering?.viewerChoseTrack(PlaybackTrackKind.Subtitle, id)
+        val selection = SubtitleSelection.of(id)
+        pendingSubtitle = selection.takeUnless { it.resolved(tracks) }
+        subtitleError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id), preview)
     }
     fun chooseAudio(id: Int, preview: ((PlayerCommand) -> Unit)?) {
-        if (pendingAudio == id) return
+        if (pendingAudio != null || pendingSubtitle != null || tracks.audio.any { it.id == id && it.selected }) return
+        rendering?.viewerChoseTrack(PlaybackTrackKind.Audio, id)
         pendingAudio = id; audioError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id), preview)
     }
@@ -160,9 +185,9 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     }
     fun back(close: () -> Unit, chromeDrawn: Boolean = true): Boolean {
         when {
-            sync != null -> sync = null
+            sync != null -> dismissTiming()
             showTracks -> dismissTracks?.invoke() ?: run { showTracks = false }
-            showEpisodes -> showEpisodes = false
+            showEpisodes -> dismissEpisodes()
             upNext.asking -> { close(); return false }
             showNext -> keepWatching()
             scrub != null -> { scrub = null; reveal() }

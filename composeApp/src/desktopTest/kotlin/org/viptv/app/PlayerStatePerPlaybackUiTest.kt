@@ -90,7 +90,7 @@ class PlayerStatePerPlaybackUiTest {
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_750_000, 1_800_000)); player.frames(40)
             player.click("Watch credits"); player.frames(40)
-            player.click("Episodes"); player.frames(60); player.click("3. Episode 3")
+            player.click("Episodes"); player.frames(60); player.click("S1 E3 Episode 3")
             assertEquals(listOf(3L), player.played)
             player.frames(40)
             assertFalse(player.hasText("Up next"))

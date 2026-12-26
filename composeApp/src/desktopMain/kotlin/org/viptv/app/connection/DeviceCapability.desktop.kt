@@ -8,7 +8,7 @@ import org.viptv.app.player.mpv.mpvDecoderCodecs
 private data class DesktopVideoCodec(val codec: String, val mpv: String, val tenBit: Boolean)
 
 private val VIDEO_CODECS = listOf(
-    DesktopVideoCodec("avc", "h264", tenBit = false),
+    DesktopVideoCodec("avc", "h264", tenBit = true),
     DesktopVideoCodec("hevc", "hevc", tenBit = true),
     DesktopVideoCodec("av1", "av1", tenBit = true),
     DesktopVideoCodec("vp9", "vp9", tenBit = true),
@@ -16,10 +16,7 @@ private val VIDEO_CODECS = listOf(
 
 private val DESKTOP_HDR_FORMATS = listOf("hdr10", "hlg", "dv")
 
-private val DESKTOP_AUDIO_CODECS = listOf(
-    AudioCodecSupport("ac3", DecodeSupport.SUPPORTED),
-    AudioCodecSupport("eac3", DecodeSupport.SUPPORTED),
-)
+private val DESKTOP_AUDIO_CODECS = listOf("aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "mp3")
 
 internal data class DesktopVideoOutput(val renderPath: MpvRenderPath, val hdrDisplay: Boolean) {
     val hdrOutput: Boolean get() = renderPath != MpvRenderPath.Software && hdrDisplay
@@ -39,7 +36,9 @@ internal fun desktopCapability(decoders: Set<String>, output: DesktopVideoOutput
     },
     dolbyVision = if (output.hdrOutput && "hevc" in decoders) DecodeSupport.SUPPORTED else DecodeSupport.UNSUPPORTED,
     displayHdr = DESKTOP_HDR_FORMATS.map { HdrSupport(it, if (output.hdrOutput) DecodeSupport.SUPPORTED else DecodeSupport.UNSUPPORTED) },
-    audioCodecs = DESKTOP_AUDIO_CODECS,
+    audioCodecs = DESKTOP_AUDIO_CODECS.map { codec ->
+        AudioCodecSupport(codec, if (codec in decoders) DecodeSupport.SUPPORTED else DecodeSupport.UNSUPPORTED)
+    },
 )
 
 internal actual suspend fun platformDeviceCapability(): DeviceCapability = withContext(Dispatchers.IO) {
