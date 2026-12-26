@@ -72,6 +72,7 @@ sealed interface PlayerFact {
     data object Failed : PlayerFact
     // The renderer gave up on the device: it no longer answers or no longer moves. No screen shows this fact by itself.
     data object Stuck : PlayerFact
+    data class CutShort(val endMillis: Long) : PlayerFact
     data class ControlFailed(val control: PlaybackControl) : PlayerFact
     // The clock advances with no presented frame: a stream this device cannot decode.
     data object Undecodable : PlayerFact
@@ -82,7 +83,7 @@ sealed interface PlayerFact {
 internal data class PlaybackErrorDetail(val code: String, val status: Int? = null, val detail: String? = null)
 
 internal fun PlayerFact.stopsRenderer(input: PlaybackInput?): Boolean =
-    (this == PlayerFact.Failed || this == PlayerFact.Undecodable) && input?.live != true
+    (this == PlayerFact.Failed || this == PlayerFact.Undecodable || this is PlayerFact.CutShort) && input?.live != true
 
 // Milliseconds on the title clock; ranges stay separate so a seek that leaves a gap keeps it.
 data class BufferedRange(val startMillis: Long, val endMillis: Long)

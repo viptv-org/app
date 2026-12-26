@@ -86,16 +86,17 @@ private class PlacedDataSource(private val source: DataSource, private val place
     private var placed: DataSpec? = null
     private var refused: IOException? = null
     private var read = 0L
+    private val DataSpec.progressive get() = isFlagSet(DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION)
 
     // Media3 tries a failed open again where the read before the seek had stopped, so the failure waits for the first read.
     override fun open(dataSpec: DataSpec): Long {
-        val places = places() ?: return source.open(dataSpec)
+        if (!dataSpec.progressive) return source.open(dataSpec)
         placed = dataSpec
-        return try { open(places, dataSpec) } catch (error: IOException) { refused = error; C.LENGTH_UNSET.toLong() }
+        return try { open(places(), dataSpec) } catch (error: IOException) { refused = error; C.LENGTH_UNSET.toLong() }
     }
 
-    private fun open(places: StreamPlaces, dataSpec: DataSpec): Long {
-        val place = places.at(dataSpec.position) ?: return source.open(dataSpec)
+    private fun open(places: StreamPlaces?, dataSpec: DataSpec): Long {
+        val place = places?.at(dataSpec.position) ?: return source.open(dataSpec)
         val start = place.offset + (dataSpec.position and (1L shl PLACE_SHIFT) - 1)
         val spec = dataSpec.buildUpon().setPosition(start).build()
         val blocks = place.blocks?.takeIf { dataSpec.length == C.LENGTH_UNSET.toLong() && it.holds(start) } ?: return source.open(spec)

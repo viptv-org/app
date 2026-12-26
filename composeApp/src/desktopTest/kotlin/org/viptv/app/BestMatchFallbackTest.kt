@@ -111,7 +111,7 @@ class BestMatchFallbackTest {
             controller.observePlayback(PlayerFact.Failed)
             val notice = controller.state.value.fallbackNotice
             assertNotNull(notice)
-            assertEquals("b", notice.next.id, "The camera release is never a fallback target")
+            assertEquals("b", notice.next?.id, "The camera release is never a fallback target")
             assertEquals("This source could not play. Trying the next best source…", notice.message)
             assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure,
                 "Stop leaves the existing failure screen's description")
@@ -127,7 +127,7 @@ class BestMatchFallbackTest {
             controller.observePlayback(PlayerFact.Undecodable)
             val notice = controller.state.value.fallbackNotice
             assertNotNull(notice)
-            assertEquals("b", notice.next.id)
+            assertEquals("b", notice.next?.id)
             assertEquals("${FALLBACK_REASON_UNDECODABLE}. Trying the next best source…", notice.message)
             assertEquals(PlaybackFailure.Undecodable, controller.state.value.playbackFailure)
             awaitPlayback(controller, "b")
@@ -193,7 +193,7 @@ class BestMatchFallbackTest {
             controller.observePlayback(PlayerFact.Undecodable)
             val notice = controller.state.value.fallbackNotice
             assertNotNull(notice, "A video decoder error before a video frame still starts the fallback")
-            assertEquals("b", notice.next.id)
+            assertEquals("b", notice.next?.id)
             awaitPlayback(controller, "b")
         }
 
