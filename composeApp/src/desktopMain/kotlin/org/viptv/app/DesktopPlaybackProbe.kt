@@ -27,7 +27,7 @@ internal class DesktopPlaybackProbe(private val result: Path?) {
             is PlayerFact.Status -> { status.value = fact.name; println("VIPTV_DESKTOP_QA: state=${fact.name}") }
             is PlayerFact.Presentation -> { proof = fact.proof.name; presented.value = true }
             is PlayerFact.Buffered, is PlayerFact.Startup, is PlayerFact.Working, PlayerFact.ProbableErrorSlate -> Unit
-            PlayerFact.Failed, is PlayerFact.ControlFailed, PlayerFact.Undecodable, is PlayerFact.CutShort -> failure = true
+            PlayerFact.Failed, PlayerFact.Stuck, is PlayerFact.ControlFailed, PlayerFact.Undecodable, is PlayerFact.CutShort -> failure = true
         }
     }
     fun diagnostic(value: String) {

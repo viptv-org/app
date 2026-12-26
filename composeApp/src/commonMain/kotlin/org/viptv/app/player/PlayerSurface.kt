@@ -305,10 +305,12 @@ sealed interface PlayerFact {
     // The renderer's own share of the buffer it needs before a first frame; a renderer without that measure sends nothing.
     data class Startup(val fraction: Float) : PlayerFact
     // Sent while waiting. fed: the renderer holds enough media to play on; decoded is null where it cannot be counted.
-    data class Working(val loaded: Long, val decoded: Long?, val fed: Boolean) : PlayerFact
+    data class Working(val loaded: Long, val decoded: Long?, val fed: Boolean, val silentMillis: Long = 0) : PlayerFact
     data class Properties(val volume: Float, val speed: Double, val subtitleSize: Float = 1f) : PlayerFact
     data class Tracks(val options: PlaybackTracks) : PlayerFact
     data object Failed : PlayerFact
+    // The renderer gave up on the device: it no longer answers or no longer moves. No screen shows this fact by itself.
+    data object Stuck : PlayerFact
     data class CutShort(val endMillis: Long) : PlayerFact
     data class ControlFailed(val control: PlaybackControl) : PlayerFact
     // The clock advances with no presented frame: a stream this device cannot decode.

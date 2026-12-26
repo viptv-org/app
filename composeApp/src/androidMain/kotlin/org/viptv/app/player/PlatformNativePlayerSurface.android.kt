@@ -55,7 +55,12 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
             session.view = view
             session.activity = activity
             view.applyFill(fill)
-        }, onRelease = { if (session.view === it) session.view = null; it.player = null })
+        }, onRelease = {
+            // Taking the view from a player whose decoder hangs blocks for 2 s and ends in an error: close the player first.
+            if (activity?.isChangingConfigurations != true) model.release(session)
+            if (session.view === it) session.view = null
+            it.player = null
+        })
         DisposableEffect(session, lifecycle) {
             AndroidPictureInPicture.bind(session)
             val observer = LifecycleEventObserver { _, event ->
