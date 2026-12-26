@@ -481,12 +481,15 @@ internal fun media3DecodeFailure(error: PlaybackException): Boolean = error.erro
 
 internal fun media3FailureFact(error: PlaybackException): PlayerFact = when {
     media3DecodeFailure(error) -> PlayerFact.Undecodable
-    error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT && !stuckBuffering(error) -> PlayerFact.Stuck
+    error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT && !stuckOnTheSource(error) -> PlayerFact.Stuck
     else -> PlayerFact.Failed
 }
 
-private fun stuckBuffering(error: PlaybackException): Boolean =
-    (error.cause as? StuckPlayerException)?.stuckType in setOf(StuckPlayerException.STUCK_BUFFERING_NOT_LOADING, StuckPlayerException.STUCK_BUFFERING_NO_PROGRESS)
+private fun stuckOnTheSource(error: PlaybackException): Boolean = (error.cause as? StuckPlayerException)?.stuckType in setOf(
+    StuckPlayerException.STUCK_BUFFERING_NOT_LOADING,
+    StuckPlayerException.STUCK_BUFFERING_NO_PROGRESS,
+    StuckPlayerException.STUCK_PLAYING_NOT_ENDING,
+)
 
 internal fun media3FailureDetail(error: PlaybackException): PlaybackErrorDetail {
     val causes = generateSequence(error.cause) { it.cause }.take(8).toList()

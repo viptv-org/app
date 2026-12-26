@@ -25,12 +25,13 @@ class Media3StuckTest {
     @Test fun aPlayerThatGivesUpOnTheDeviceIsStuck() {
         for (operation in listOf(ExoTimeoutException.TIMEOUT_OPERATION_RELEASE, ExoTimeoutException.TIMEOUT_OPERATION_SET_FOREGROUND_MODE,
             ExoTimeoutException.TIMEOUT_OPERATION_DETACH_SURFACE)) assertEquals(PlayerFact.Stuck, fact(ExoTimeoutException(operation)), "$operation")
-        for (type in listOf(StuckPlayerException.STUCK_PLAYING_NO_PROGRESS, StuckPlayerException.STUCK_PLAYING_NOT_ENDING, StuckPlayerException.STUCK_SUPPRESSED))
+        for (type in listOf(StuckPlayerException.STUCK_PLAYING_NO_PROGRESS, StuckPlayerException.STUCK_SUPPRESSED))
             assertEquals(PlayerFact.Stuck, fact(stuck(type)), "$type")
     }
 
     @Test fun everythingElseKeepsItsReason() {
-        for (type in listOf(StuckPlayerException.STUCK_BUFFERING_NOT_LOADING, StuckPlayerException.STUCK_BUFFERING_NO_PROGRESS))
+        for (type in listOf(StuckPlayerException.STUCK_BUFFERING_NOT_LOADING, StuckPlayerException.STUCK_BUFFERING_NO_PROGRESS,
+            StuckPlayerException.STUCK_PLAYING_NOT_ENDING))
             assertEquals(PlayerFact.Failed, fact(stuck(type)), "$type")
         assertEquals(PlayerFact.Failed, fact(null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT))
         assertEquals(PlayerFact.Undecodable, fact(null, PlaybackException.ERROR_CODE_DECODING_FAILED))
