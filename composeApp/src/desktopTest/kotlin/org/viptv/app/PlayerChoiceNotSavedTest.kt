@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
@@ -31,6 +32,8 @@ internal class PlayerChoiceNotSavedTest {
 
     private val layouts = settingsLayouts
     private val audio = trackChoiceTarget(PlaybackTrackKind.Audio)
+    private val setting = preferenceTarget(PLAYER_SETTINGS_TARGET)
+    private val lists = listOf("every setting", "Size", "Background")
 
     private fun app(surface: TestSurface = Surfaces.phone, player: Boolean = true, check: RetryApp.() -> Unit) =
         RetryApp(surface, images, density = if (System.getenv("VIPTV_RETRY_RENDERS") != null) surface.density else 1f, player = player).use {
@@ -86,9 +89,78 @@ internal class PlayerChoiceNotSavedTest {
         val saved = state.preferences!!.preferences
         controller.rememberTrackChoice(PlaybackTrackKind.Audio, saved.preferred_audio_language)
         assertNull(state.mutations.failed(audio), "the row of the saved language would say it was not saved")
-        assertNotNull(state.mutations.failed(preferenceTarget(PLAYER_SETTINGS_TARGET)))
+        assertNotNull(state.mutations.failed(setting))
         controller.savePlaybackPreferences(saved)
-        assertNull(state.mutations.failed(preferenceTarget(PLAYER_SETTINGS_TARGET)))
+        assertNull(state.mutations.failed(setting))
+    }
+
+    private fun RetryApp.failASettingAndPlayTheNextFilm() {
+        openTracks()
+        tap("Size")
+        tap("Large")
+        until("the failed setting") { state.mutations.failure(setting) != null }
+        play(1)
+        until("the closed panel") { control("Spanish") == null }
+        openTracks()
+    }
+
+    private fun RetryApp.open(list: String): String {
+        val first = when (list) { "Size" -> "Small"; "Background" -> "None"; else -> "Size" }
+        if (first != "Size") tap(list)
+        until(first) { control(first) != null }
+        frames(30)
+        return first
+    }
+
+    private fun RetryApp.reasonStandsAbove(row: String) {
+        val below = checkNotNull(control(row)).boundsInRoot
+        val reason = lines().filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { state.mutations.failure(setting)!! in it.text } }
+        assertTrue(reason.any { it.boundsInRoot.height >= it.size.height - 1 && it.boundsInRoot.top > 0 && it.boundsInRoot.bottom <= below.top },
+            "the reason is not above $row at $below: ${reason.map { it.boundsInRoot }}, ${labels()}")
+    }
+
+    @Test @Each("lists") fun aSettingThatFailedInTheLastPlaybackIsRepeatedFromAnyListOfThisOne(list: String) = app(Surfaces.tv) {
+        server.unreachable = { it.startsWith("PUT $PREFERENCES") }
+        failASettingAndPlayTheNextFilm()
+        val first = open(list)
+        reasonStandsAbove(first)
+        capture("earlier-setting-$list-no-answer")
+        reach(first)
+        key(Key.DirectionUp)
+        frames(4)
+        assertTrue(focused().singleOrNull().orEmpty().startsWith("Retry"), "Up from $first leads to ${focused()}")
+        server.unreachable = { false }
+        key(Key.Enter)
+        until("the saved setting") { state.mutations.entries.isEmpty() }
+        frames(30)
+        assertNull(control("Retry"), "Retry stays after the setting was saved")
+        assertEquals(true, control(first)?.config?.getOrNull(SemanticsProperties.Focused), "Retry left the remote on ${focused()}")
+    }
+
+    @Test @Each("lists") fun aSettingThatWasRefusedInTheLastPlaybackSaysWhyInAnyListOfThisOne(list: String) = app(Surfaces.tv) {
+        server.refusing = { it.startsWith("PUT $PREFERENCES") }
+        failASettingAndPlayTheNextFilm()
+        reasonStandsAbove(open(list))
+        assertNull(control("Retry"), "a refusal offers Retry")
+        capture("earlier-setting-$list-refused")
+    }
+
+    @Test fun aSettingThatFailsBehindAnotherOpenOneIsNamedAboveIt() = app(Surfaces.tv) {
+        openTracks()
+        server.unreachable = { it.startsWith("PUT $PREFERENCES") }
+        held {
+            tap("Size")
+            tap("Large")
+            back()
+            open("Background")
+        }
+        val remote = focused()
+        until("the failed setting") { state.mutations.failure(setting) != null }
+        frames(30)
+        assertEquals(remote, focused(), "the reason moved the remote")
+        reasonStandsAbove("None")
+        assertTrue(lines().any { label(it) == "Size" }, "nothing says which setting it was: ${labels()}")
+        capture("setting-behind-another")
     }
 
     @Test fun aChoiceMadeWhileAnotherDeviceChangedTheSettingsIsLeftToTheViewer() = app {

@@ -305,8 +305,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         controller.connection = remote
         controller.accept(boot)
         clock.settle()
-        if (player) controller.mutable.value = state.copy(screen = Screen.Player, sourceTitle = server.card("movie", 0), paused = true,
-            playback = PlaybackInput("film", "https://media.example/film", profileId = "1", durationMillis = 5_400_000, positionMillis = 840_000))
+        if (player) play(0)
         scene = uiScene((surface.widthDp * density).toInt(), (surface.heightDp * density).toInt(), Density(density, surface.fontScale)) {
             if (player) Player() else CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
                 App(television = surface.television, browser = surface.browser, desktopChrome = surface.desktop,
@@ -315,21 +314,26 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
         }
     }
 
+    fun play(film: Int) {
+        controller.mutable.value = state.copy(screen = Screen.Player, sourceTitle = server.card("movie", film), paused = true,
+            playback = PlaybackInput("film-$film", "https://media.example/film-$film", profileId = "1", durationMillis = 5_400_000, positionMillis = 840_000))
+    }
+
     @Composable
     private fun Player() {
         val state by controller.state.collectAsState()
         surface.Themed {
             CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(state.mutations, controller::retryMutation)) {
                 PlayerRoute(state, controller, surface.television, phone = !surface.television && !surface.pointer, browser = surface.browser,
-                    backChanged = { pageBack = it }, surface = { _, _, _, _, observe, commands -> Film(observe, commands) })
+                    backChanged = { pageBack = it }, surface = { input, _, _, _, observe, commands -> Film(input, observe, commands) })
             }
         }
     }
 
     @Composable
-    private fun Film(observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {
+    private fun Film(input: PlaybackInput, observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {
         val tell by rememberUpdatedState(observe)
-        LaunchedEffect(Unit) {
+        LaunchedEffect(input) {
             var chosen = mapOf<PlaybackTrackKind, Int?>(PlaybackTrackKind.Audio to 1, PlaybackTrackKind.Subtitle to 3)
             fun track(kind: PlaybackTrackKind, id: Int, name: String, language: String) = PlaybackTrack(id, name, chosen[kind] == id, language)
             fun tracks() = PlayerFact.Tracks(PlaybackTracks(

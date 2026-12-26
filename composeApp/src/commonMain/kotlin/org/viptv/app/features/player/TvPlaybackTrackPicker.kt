@@ -219,10 +219,11 @@ private fun TvTrackHeading(label: String, scale: Float) {
 
 @Composable
 internal fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, list: LazyListState = rememberPageListState(),
-    content: LazyListScope.() -> Unit) {
+    above: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
         Text(label, Modifier.padding(start = 16.dp * scale).semantics { heading() }, color = Palette.text,
             fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold)
+        above()
         LazyColumn(state = list, tvScale = scale, contentPadding = PaddingValues(vertical = 4.dp * scale),
             verticalArrangement = Arrangement.spacedBy(4.dp * scale), content = content)
     }
