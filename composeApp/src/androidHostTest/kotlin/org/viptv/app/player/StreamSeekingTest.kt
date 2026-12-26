@@ -102,11 +102,7 @@ class StreamSeekingTest : SeekingTest() {
     }
 
     @Test fun aSeekThatFindsNoPlaceStopsReadingAndPlaysOn() {
-        val gap = 64 shl 20
-        val opening = MatroskaFile.EBML + MatroskaFile.segment(header(durationMillis = 1_200_000) + clusters(0 until 60) + hex("EC08") + number(gap, 4))
-        val ending = clusters(1_140 until 1_200)
-        val film = opening.copyOf(opening.size + gap + ending.size).also { ending.copyInto(it, opening.size + gap) }
-        streams(film, startMillis = 30_000) {
+        streams(gapped(before = 120, filled = true), startMillis = 30_000) {
             assertEquals(30_000, player.currentPosition)
             val before = asked.size
             isRefused(600_000)
@@ -117,6 +113,15 @@ class StreamSeekingTest : SeekingTest() {
             }
             assertTrue(read in (30L shl 20)..(32L shl 20), "$read bytes for one seek")
         }
+    }
+
+    @Test fun aSeekIntoALoadedGapLandsWithoutALookupAndPlaysOn() = streams(gapped(before = 60, filled = false), startMillis = 30_000) {
+        assertTrue(player.bufferedPosition > 1_140_000, "${player.bufferedPosition}")
+        val before = asked.size
+        seeks(600_000)
+        assertEquals(before, asked.size)
+        player.play()
+        idleUntil { player.currentPosition > 1_140_000 }
     }
 
     @Test fun thePlayerGoesOnBehindWhatTheLookupHolds() = streams(film(Index.None, filled = true)) {
@@ -170,7 +175,13 @@ class StreamSeekingTest : SeekingTest() {
         }
     }
 
-    private fun clusters(seconds: IntRange) = seconds.fold(ByteArray(0)) { media, second -> media + cluster(second, filled = false) }
+    private fun gapped(before: Int, filled: Boolean): ByteArray {
+        val gap = 64 shl 20
+        fun clusters(seconds: IntRange) = seconds.fold(ByteArray(0)) { media, second -> media + cluster(second, filled) }
+        val opening = MatroskaFile.EBML + MatroskaFile.segment(header(durationMillis = 1_200_000) + clusters(0 until before) + hex("EC08") + number(gap, 4))
+        val ending = clusters(1_140 until 1_200)
+        return opening.copyOf(opening.size + gap + ending.size).also { ending.copyInto(it, opening.size + gap) }
+    }
 
     private fun Playing.isRefused(positionMillis: Long) {
         val place = input.place.toReopen(PlayerFact.Progress(500, null))
