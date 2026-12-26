@@ -16,8 +16,8 @@ class RefusedWriteScanTest {
         "saveProfileName", "setSelectedProfilePin", "saveProfileKids", "deleteSelectedProfile", "finishProfileSetup", "createProfile", "renameProfile",
         "deleteProfile", "setProfilePin", "configureSourceIntegration", "createXtreamConnection", "updateXtreamConnection", "replaceXtreamPassword")
     private val shownByTheXtreamTests = setOf("checkXtreamConnection", "syncXtreamConnection", "setXtreamDefaultLive", "deleteXtreamConnection")
-    private val settingsRows = setOf("updatePreferences")
-    private val silentInThePlayer = setOf("rememberTrackChoice", "savePlaybackPreferences")
+    private val settingsRows = setOf("updatePreferences", "savePlaybackPreferences")
+    private val silentInThePlayer = setOf("rememberTrackChoice")
     private val runTheWrite = setOf("mutate", "retryMutation", "profileMutation", "pageWrite", "enqueuePreferenceWrite", "retryPreferenceMutation")
     private val changeNothing = setOf("runLiveOrganize", "loadPlayerSources", "offerPasskeyAutofill")
 
@@ -39,9 +39,11 @@ class RefusedWriteScanTest {
 
     @Test fun everyListedWriteStillExists() = assertEquals(emptySet(), (listed + runTheWrite) - functions().keys)
 
-    @Test fun thePlayerIsStillSilentAboutItsOwnSettings() {
-        val shown = root.resolve("features/player").walkTopDown().filter { it.extension == "kt" }
-            .filter { file -> file.readText().let { text -> listOf("MutationFailure(", "mutations.failure", "mutations.failed").any { it in text } } }.map { it.name }.toList()
-        assertEquals(emptyList(), shown, "the player says why now: move $silentInThePlayer into RefusedWrites.kt")
+    @Test fun inlineSubtitleWritesShowFailureAtTheirOwnTarget() {
+        for (name in listOf("PlaybackTrackPicker.kt", "TvSubtitleStyleColumn.kt")) {
+            val controls = root.resolve("features/player/$name").readText()
+            assertTrue("preferenceTarget(PLAYER_SETTINGS_TARGET)" in controls && ".failure(" in controls,
+                "$name must expose the player preference failure at its own controls")
+        }
     }
 }

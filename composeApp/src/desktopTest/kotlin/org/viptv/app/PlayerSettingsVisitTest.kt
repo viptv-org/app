@@ -293,6 +293,22 @@ class PlayerSettingsVisitTest {
         controller.closePlayer()
     }
 
+    @Test fun anInlineRefusalRestoresTheLastCaptionStyleAndKeepsThePlayer() = runTest {
+        val server = Server().apply { rejectPreferences = true }
+        val controller = controller(server)
+        play(controller)
+        val original = assertNotNull(controller.state.value.preferences).preferences
+        val input = assertNotNull(controller.state.value.playback)
+        controller.savePlaybackPreferences(original.copy(subtitle_font_scale = 1.25))
+        runCurrent()
+        assertEquals(original, controller.state.value.preferences?.preferences)
+        val refusal = assertNotNull(controller.state.value.mutations.failed(preferenceTarget(PLAYER_SETTINGS_TARGET)))
+        assertTrue(refusal.reason.startsWith("Couldn't save this setting."))
+        assertFalse(refusal.canRetry)
+        assertSame(input, controller.state.value.playback)
+        controller.closePlayer()
+    }
+
     @Test fun theLinkDoesNothingWithoutAPlayer() = runTest {
         val server = Server()
         val controller = controller(server)

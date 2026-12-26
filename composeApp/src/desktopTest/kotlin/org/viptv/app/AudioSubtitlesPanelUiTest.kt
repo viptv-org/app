@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.junit.runner.RunWith
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
+import org.viptv.app.state.*
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
 import org.viptv.app.player.*
 import org.viptv.app.theme.ViptvTheme
@@ -270,6 +274,24 @@ class AudioSubtitlesPanelUiTest {
             assertFalse(shows(scene, "No shadow with a background here."))
             choose("Box", preferences.copy(subtitle_background_color = "#B3000000"))
             choose("Large", preferences.copy(subtitle_font_scale = 1.25))
+        } finally { scene.close() }
+    }
+
+    @Test fun aFailedInlineWriteShowsItsScopedReasonAndRetriesTheSameChoice() {
+        val target = preferenceTarget(PLAYER_SETTINGS_TARGET)
+        val reason = "Couldn't save this setting. Try again."
+        val failed = PendingMutations().failed(target, WriteFailure(reason, FailureKind.NoAnswer))
+        val retries = mutableListOf<MutationTarget>()
+        val scene = uiScene(390, 1_200, Density(1f)) { ViptvTheme {
+            CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(failed, retries::add)) {
+                org.viptv.app.features.player.PlaybackTrackPicker(PlaybackTracks(), {}, {}, true, styled, {}, "#BF000000",
+                    androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0))
+            }
+        } }
+        try {
+            scene.renderUntil { shows(scene, reason) && clickable(scene, "Retry") != null }
+            assertTrue(clickable(scene, "Retry")!!.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(listOf(target), retries)
         } finally { scene.close() }
     }
 
