@@ -74,9 +74,10 @@ class TvCardFailureLineUiTest {
 
     private fun home(): Pair<HomeSnapshot, Card> {
         val first = card("p1", title)
+        val hero = card("hero", "Featured Title")
         val row = HomeRow(id = "popular", title = "Popular", provider_id = "fixture", state = RowState.READY,
-            cards = listOf(first) + listOf(2, 3, 4).map { card("p$it", if (it == 2) "Harbor Lights 2" else "Harbor Lights $it") })
-        return HomeSnapshot(Scope("server", "owner", "12", 1), 1, hero = first, featured = listOf(first), rows = listOf(row), complete = true) to first
+            cards = listOf(first) + listOf(2, 3, 4).map { card("p$it", "Harbor Lights $it") })
+        return HomeSnapshot(Scope("server", "owner", "12", 1), 1, hero = hero, featured = listOf(hero), rows = listOf(row), complete = true) to first
     }
 
     private fun failed(target: org.viptv.app.state.MutationTarget) = PendingMutations(mapOf(
