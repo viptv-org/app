@@ -17,8 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.theme.Palette
 
-internal const val SKIP_TIME_SOURCES = "Skip times from AniSkip, Anime Skip, TheIntroDB and SkipDB."
-internal const val SKIP_TIME_SOURCE_LICENCE = "AniSkip and SkipDB data is available under the ODbL 1.0."
+internal const val SKIP_TIME_SOURCE_LICENCE = "AniSkip data is available under the ODbL 1.0."
 internal const val ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/"
 
 internal data class SkipTimeSource(val name: String, val url: String)
@@ -27,8 +26,12 @@ internal val skipTimeSources = listOf(
     SkipTimeSource("AniSkip", "https://aniskip.com"),
     SkipTimeSource("Anime Skip", "https://anime-skip.com"),
     SkipTimeSource("TheIntroDB", "https://theintrodb.org"),
-    SkipTimeSource("SkipDB", "https://skipdb.tv"),
 )
+
+private fun skipTimeSourceNames(): String = if (skipTimeSources.size == 1) skipTimeSources.single().name
+else skipTimeSources.dropLast(1).joinToString(", ") { it.name } + " and " + skipTimeSources.last().name
+
+internal fun skipTimeSourceLine(): String = "Skip times from ${skipTimeSourceNames()}."
 
 private fun linkStyles() = TextLinkStyles(style = SpanStyle(color = Palette.secondary, textDecoration = TextDecoration.Underline))
 
@@ -51,7 +54,7 @@ internal fun skipTimeSourceText(onOpen: (String) -> Unit): AnnotatedString = bui
 }
 
 internal fun skipTimeSourceLicenceText(onOpen: (String) -> Unit): AnnotatedString = buildAnnotatedString {
-    append("AniSkip and SkipDB data is available under the ")
+    append("AniSkip data is available under the ")
     pushLink(LinkAnnotation.Url(ODBL_URL, linkStyles(), linkListener(onOpen)))
     append("ODbL 1.0")
     pop()
@@ -62,7 +65,7 @@ internal fun skipTimeSourceLicenceText(onOpen: (String) -> Unit): AnnotatedStrin
 internal fun SkipTimeSources(television: Boolean = false, scale: Float = 1f) {
     if (television) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-            Text(SKIP_TIME_SOURCES, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
+            Text(skipTimeSourceLine(), color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
             Text(SKIP_TIME_SOURCE_LICENCE, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
         }
         return

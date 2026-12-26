@@ -26,12 +26,13 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Rule
 import org.viptv.app.components.TvFocusColumn
 import org.viptv.app.features.settings.ODBL_URL
-import org.viptv.app.features.settings.SKIP_TIME_SOURCES
 import org.viptv.app.features.settings.SKIP_TIME_SOURCE_LICENCE
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.TvAboutSettings
 import org.viptv.app.features.settings.skipTimeSourceLicenceText
+import org.viptv.app.features.settings.skipTimeSourceLine
 import org.viptv.app.features.settings.skipTimeSourceText
+import org.viptv.app.features.settings.skipTimeSources
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
@@ -142,10 +143,11 @@ class SkipTimeSourcesUiTest {
     }
 
     @Test fun everyAboutLayoutShowsTheSkipTimeSourcesAndTheOdbLCredit() = forEachLayout { layout, scene ->
+        val sourceLine = skipTimeSourceLine()
         val nodes = scene.unmerged()
-        val source = nodes.firstOrNull { scene.text(it) == SKIP_TIME_SOURCES }
+        val source = nodes.firstOrNull { scene.text(it) == sourceLine }
         val licence = nodes.firstOrNull { scene.text(it) == SKIP_TIME_SOURCE_LICENCE }
-        assertCreditNode(scene, layout, source, SKIP_TIME_SOURCES)
+        assertCreditNode(scene, layout, source, sourceLine)
         assertCreditNode(scene, layout, licence, SKIP_TIME_SOURCE_LICENCE)
         if (layout.television) {
             assertTrue(source!!.config.getOrNull(SemanticsProperties.Text).orEmpty()
@@ -158,12 +160,11 @@ class SkipTimeSourcesUiTest {
     @Test fun phoneLinksOpenEachProjectAndTheOdbLLicence() = aboutScene(layouts.first()).use { scene ->
         scene.render()
         scene.scrollToEnd()
-        val credit = scene.unmerged().single { scene.text(it) == SKIP_TIME_SOURCES }
+        val credit = scene.unmerged().single { scene.text(it) == skipTimeSourceLine() }
         val licence = scene.unmerged().single { scene.text(it) == SKIP_TIME_SOURCE_LICENCE }
         val sourceLinks = links(credit)
-        assertEquals(listOf("https://aniskip.com", "https://anime-skip.com", "https://theintrodb.org", "https://skipdb.tv"),
-            sourceLinks.map { it.url })
-        assertEquals(listOf("AniSkip", "Anime Skip", "TheIntroDB", "SkipDB"),
+        assertEquals(skipTimeSources.map { it.url }, sourceLinks.map { it.url })
+        assertEquals(skipTimeSources.map { it.name },
             sourceLinks.map { credit.config[SemanticsProperties.Text].first().text.substring(it.first, it.second) })
         val licenceLinks = links(licence)
         assertEquals(listOf(ODBL_URL), licenceLinks.map { it.url })
@@ -186,13 +187,15 @@ class SkipTimeSourcesUiTest {
     }
 
     @Test fun sourceAndLicenceTextLinkEveryNameInTheRightPlace() {
+        assertEquals(listOf("AniSkip", "Anime Skip", "TheIntroDB"), skipTimeSources.map { it.name })
         val text = skipTimeSourceText { }
-        assertEquals(SKIP_TIME_SOURCES, text.text)
+        assertEquals("Skip times from AniSkip, Anime Skip and TheIntroDB.", text.text)
+        assertEquals(text.text, skipTimeSourceLine())
         val sourceLinks = text.getLinkAnnotations(0, text.length).map { it.item as LinkAnnotation.Url }
-        assertEquals(listOf("https://aniskip.com", "https://anime-skip.com", "https://theintrodb.org", "https://skipdb.tv"),
-            sourceLinks.map { it.url })
+        assertEquals(skipTimeSources.map { it.url }, sourceLinks.map { it.url })
         val licence = skipTimeSourceLicenceText { }
-        assertEquals(SKIP_TIME_SOURCE_LICENCE, licence.text)
+        assertEquals("AniSkip data is available under the ODbL 1.0.", licence.text)
+        assertEquals(licence.text, SKIP_TIME_SOURCE_LICENCE)
         assertEquals(listOf(ODBL_URL), licence.getLinkAnnotations(0, licence.length).map { (it.item as LinkAnnotation.Url).url })
     }
 
