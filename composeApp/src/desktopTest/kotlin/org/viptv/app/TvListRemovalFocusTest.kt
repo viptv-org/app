@@ -20,6 +20,11 @@ import org.viptv.app.ListRemovalHost.Companion.libraryCard
 import org.viptv.app.features.continuewatching.ContinueWatchingPage
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.features.library.TvLibraryScreen
+import org.viptv.app.features.home.TvHomeScreen
+import org.viptv.app.features.settings.TvDialogPanelTag
+import org.viptv.engine.wire.HomeRow
+import org.viptv.engine.wire.HomeSnapshot
+import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.LibrarySnapshot
 import org.viptv.app.theme.Palette
@@ -45,6 +50,26 @@ class TvListRemovalFocusTest {
             page.click("Remove from Continue Watching")
             page.until("the confirmation") { page.texts().any { it == "Remove from Continue Watching?" } }
             assertTrue(page.texts().any { it.contains("Watched history is preserved.") })
+            page.click("Remove")
+            assertEquals(listOf(continueCard(1)), removed)
+        }
+    }
+
+    @Test fun tvHomeAsksToRemoveFromContinueWatchingInTheTvDialog(): Unit = runBlocking {
+        val removed = mutableListOf<Card>()
+        val row = HomeRow(id = "continue", title = "Continue Watching", provider_id = "fixture", state = RowState.READY,
+            cards = listOf(continueCard(1), continueCard(2)))
+        val home = HomeSnapshot(ListRemovalHost.scope, 1, hero = null, featured = emptyList(), rows = listOf(row), complete = true)
+        Page {
+            TvHomeScreen(home, open = {}, play = {}, retry = {}, navigate = {}, profile = null, busy = false,
+                removeContinueWatching = { removed += it })
+        }.use { page ->
+            page.until("the Continue Watching card") { page.nodes().any { it.config.contains(SemanticsActions.RequestFocus) && page.text(it).contains("Show 01") } }
+            page.focusFirstCard()
+            page.hold("Remove from Continue Watching")
+            page.click("Remove from Continue Watching")
+            page.until("the confirmation panel") { page.hasTag(TvDialogPanelTag) && page.texts().any { it == "Remove from Continue Watching?" } }
+            page.until("the TV dialog takes focus on Cancel") { page.panelFocus()?.contains("Cancel") == true }
             page.click("Remove")
             assertEquals(listOf(continueCard(1)), removed)
         }
@@ -114,12 +139,24 @@ class TvListRemovalFocusTest {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         private fun description(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
         fun texts() = nodes().map(::text)
+        fun hasTag(tag: String) = nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        fun panelFocus(): String? {
+            val panel = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == TvDialogPanelTag } ?: return null
+            val focused = flatten(panel).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: return null
+            return flatten(focused).map(::text).filter { it.isNotBlank() }.joinToString(" ")
+        }
         fun focusedText() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.let { text(it).ifBlank { description(it) } }
 
         fun until(what: String, condition: () -> Boolean) {
             val deadline = System.nanoTime() + 10_000_000_000L
             while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what (focus: ${focusedText()})" }; frames(2) }
+        }
+
+        fun focusFirstCard() {
+            val card = nodes().first { it.config.contains(SemanticsActions.RequestFocus) && text(it).contains("Show 01") }
+            assertTrue(card.config[SemanticsActions.RequestFocus].action?.invoke() == true, "the card takes focus")
+            frames()
         }
 
         fun focusCard(title: String) {

@@ -238,8 +238,8 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                 }
             }
             if (saved) confirming?.let { card ->
-                ListRemovalConfirmation(card, REMOVE_LIBRARY_LABEL, confirm = { confirming = null; removed = card; remove?.invoke(card) }, dismiss = { confirming = null })
-            } else continueRemoval.confirmation()
+                ListRemovalConfirmation(card, REMOVE_LIBRARY_LABEL, confirm = { confirming = null; removed = card; remove?.invoke(card) }, dismiss = { confirming = null }, television = false)
+            } else continueRemoval.confirmation(television = false)
         }
     }
 }

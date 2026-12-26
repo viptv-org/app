@@ -30,7 +30,7 @@ internal class ContinueWatchingRemoval(private val remove: ((Card) -> Unit)?) {
     fun dismiss() { confirming = null }
 
     @Composable
-    fun confirmation(television: Boolean = false, scale: Float = 1f) {
+    fun confirmation(television: Boolean, scale: Float = 1f) {
         confirming?.let { card ->
             ListRemovalConfirmation(card, REMOVE_CONTINUE_LABEL, confirm = ::confirm, dismiss = ::dismiss,
                 television = television, scale = scale)

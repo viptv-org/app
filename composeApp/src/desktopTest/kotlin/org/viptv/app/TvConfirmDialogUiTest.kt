@@ -188,7 +188,7 @@ class TvConfirmDialogUiTest {
     @Test fun thePhoneLayoutKeepsItsMaterialDialog() = onEdt {
         val scene = ImageComposeScene(390, 844, Density(1f)) {
             ViptvTheme { Box(Modifier.fillMaxSize().background(Palette.background)) {
-                ListRemovalConfirmation(card, REMOVE_CONTINUE_LABEL, confirm = {}, dismiss = {})
+                ListRemovalConfirmation(card, REMOVE_CONTINUE_LABEL, confirm = {}, dismiss = {}, television = false)
             } }
         }
         try {
