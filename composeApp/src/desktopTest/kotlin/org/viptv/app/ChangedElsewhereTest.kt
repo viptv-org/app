@@ -167,7 +167,7 @@ internal class ChangedElsewhereTest {
         fun shown() = state.profiles.first { it.id == "1" }.let { it.avatarStyle to it.avatarChoice }
         val before = shown()
         server.unreachable = { it.startsWith("PATCH /api/profiles/1") }
-        controller.setSelectedProfileAvatar("adventurer", 3)
+        controller.setSelectedProfileAvatar("adventurer", 3, "")
         assertEquals<Any>("adventurer" to 3, shown(), "the press does not show the avatar")
         clock.settle()
         assertEquals<Any>(before, shown(), "the avatar that was not saved stays")
