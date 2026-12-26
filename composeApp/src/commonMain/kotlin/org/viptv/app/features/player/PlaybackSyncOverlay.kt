@@ -86,6 +86,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
     var repeat by remember { mutableStateOf<Job?>(null) }
     var discreteKey by remember { mutableStateOf<Key?>(null) }
     var holding by remember { mutableStateOf(false) }
+    var closeFocused by remember { mutableStateOf(false) }
     fun stopHold() {
         direction = null
         repeat?.cancel()
@@ -215,8 +216,14 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                         fontSize = 13.sp, lineHeight = 16.sp, color = if (failed) Palette.danger else Palette.secondary,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"))
                 }
-                AccessibleIconButton(Lucide.X, "Close ${syncTitle(kind).lowercase()}", latestClose, modifier = nav(Modifier.size(minTarget), SyncAction.Close),
-                    iconSize = (if (tv) 26 else 18).dp * scale, wash = null)
+                val closeShape = minTarget / 2
+                val closeLook = if (tv) Modifier.onFocusLook { closeFocused = it }
+                    .tvFocusOutline(closeFocused, closeShape, scale) else Modifier
+                AccessibleIconButton(Lucide.X, "Close ${syncTitle(kind).lowercase()}", latestClose,
+                    modifier = nav(Modifier.size(minTarget), SyncAction.Close).then(closeLook),
+                    iconSize = (if (tv) 26 else 18).dp * scale,
+                    tint = if (tv && closeFocused) Palette.background else Palette.text,
+                    wash = Palette.text.takeIf { tv && closeFocused })
             }
             if (!compact) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                 Text(status, Modifier.clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = announced },

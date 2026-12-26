@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -36,6 +40,11 @@ import org.junit.runner.RunWith
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.features.entry.loadAvatarCatalog
+import org.viptv.app.features.player.PlaybackSyncOverlay
+import org.viptv.app.features.player.SyncKind
+import org.viptv.app.player.PlaybackOffsets
+import org.viptv.app.player.SubtitleSyncSession
+import org.viptv.app.player.TimingOffsets
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.AppWithUpdates
@@ -221,6 +230,21 @@ internal class TvFocusUnderCardTest {
             return Look(place.inflate(surface.px(RING_ROOM)), card, listOf(under)).percentChanged(under, back) > SAME
         }
 
+        fun synchronizationCloseOnlyAnswersAfterTheCard(closed: () -> Int) {
+            fun accept() {
+                scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
+                scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
+                settle()
+            }
+            open()
+            showCard()
+            accept()
+            assertEquals(0, closed(), "The update card owns the remote while shown")
+            closeCard()
+            accept()
+            assertEquals(1, closed(), "Close owns the remote after the update card")
+        }
+
         private fun blur(owner: Int, control: SemanticsNode): Boolean {
             val place = control.place()
             if (owner == 0) checkNotNull(pageFocus).clearFocus(force = true)
@@ -239,6 +263,17 @@ internal class TvFocusUnderCardTest {
             .filter { it.name in setOf("offline-page", TvStatePages.CHIPS, "settings-leave-pin", "signin-password", "source-details") }
         assertEquals(6, pages.size)
         assertEquals(emptyList(), pages.filterNot { page -> Stage(page).use { it.looksFocusedAgain() } }.map { it.name })
+    }
+
+    @Test fun theUpdateCardTakesAndReturnsSynchronizationFocus() {
+        var closed = 0
+        val sync = Page("player-sync-close") { surface ->
+            surface.Themed {
+                PlaybackSyncOverlay(SyncKind.Audio, remember { PlaybackOffsets(TimingOffsets(), SubtitleSyncSession()) },
+                    close = { closed++ }, scale = surface.widthDp / 1920f, tv = true)
+            }
+        }
+        Stage(sync).use { stage -> stage.synchronizationCloseOnlyAnswersAfterTheCard { closed } }
     }
 
     @Test fun onlyTheTopPopupOfAPageLooksFocused() {
