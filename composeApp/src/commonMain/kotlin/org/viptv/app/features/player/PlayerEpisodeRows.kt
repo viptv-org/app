@@ -58,9 +58,15 @@ internal fun PlayerEpisodeRows(current: Card?, episodes: List<Card>, layout: Epi
     val television = layout == EpisodePickerLayout.Television
     val phone = layout == EpisodePickerLayout.Phone
     val currentKey = current?.let(::cardLookupKey)
-    val initialKey = remember { (memory.browsed ?: failed)?.takeIf { key -> episodes.any { cardLookupKey(it) == key } } ?: currentKey }
-    val initialIndex = remember { episodes.indexOfFirst { cardLookupKey(it) == initialKey }.coerceAtLeast(0) }
-    val list = rememberPageListState(initialIndex)
+    val initialKey = remember(episodes.isEmpty()) {
+        listOfNotNull(memory.browsed, failed, currentKey).firstOrNull { candidate ->
+            episodes.any { cardLookupKey(it) == candidate }
+        } ?: episodes.firstOrNull()?.let(::cardLookupKey)
+    }
+    val list = key(initialKey) {
+        val initialIndex = remember { episodes.indexOfFirst { cardLookupKey(it) == initialKey }.coerceAtLeast(0) }
+        rememberPageListState(initialIndex)
+    }
     val initial = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
     val reveal = rememberArriveFade()
@@ -140,7 +146,7 @@ internal fun PlayerEpisodeRows(current: Card?, episodes: List<Card>, layout: Epi
                 }
             }
         }
-        LaunchedEffect(Unit) {
+        LaunchedEffect(initialKey) {
             if (episodes.isEmpty() || !initial.focusWhenPlaced()) closeFocus.focusWhenPlaced()
         }
     }
