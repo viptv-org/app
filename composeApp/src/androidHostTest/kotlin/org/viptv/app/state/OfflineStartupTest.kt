@@ -35,6 +35,7 @@ import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.MemoryFiles
+import org.viptv.app.downloads.OfflineProgress
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
 import org.viptv.app.startupUnreachable
@@ -332,8 +333,8 @@ class OfflineStartupTest {
     }
 
     @Test fun theNetworkReturningIsNotMissedWhileTheServerIsDown() = runBlocking<Unit> {
-        val flow = HeldNetworkFlow(DownloadNetwork.Unmetered)
-        val app = controller(downloads = engine(flow))
+        val flow = HeldFlow(DownloadNetwork.Unmetered)
+        val app = controller(downloads = engine(network = flow))
         app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
         app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
         awaitState(what = "the network watchers") { flow.subscribers.get() >= 3 && flow.emitted.get() >= 3 }
@@ -354,20 +355,132 @@ class OfflineStartupTest {
         assertTrue(app.downloadsOnline())
     }
 
+    @Test fun aServerAnswerGivenSinceTheNetworkReturnBeatsTheQueuedReturn() = runBlocking<Unit> {
+        freshAnswerBeatsQueuedChange(validatedInitially = false)
+    }
+
+    @Test fun aServerAnswerGivenSinceTheValidationLossBeatsTheQueuedChange() = runBlocking<Unit> {
+        freshAnswerBeatsQueuedChange(validatedInitially = true)
+    }
+
+    @Test fun anAnswerFromBeforeTheNetworkWentAwayIsWithdrawn() = runBlocking<Unit> {
+        val app = controller()
+        app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
+        assertTrue(app.connection!!.probeHealth(WAIT_TIMEOUT.inWholeMilliseconds), "the server answered while the network was up")
+        assertTrue(app.downloadEngine!!.serverAnswered.value)
+        assertTrue(app.downloadsOnline())
+
+        network.value = DownloadNetwork.None
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.offline } }
+        assertFalse(app.downloadsOnline())
+        assertFalse(app.downloadEngine!!.online)
+        assertFalse(app.downloadEngine!!.serverAnswered.value, "an answer from before the network went away does not stand")
+    }
+
+    @Test fun losingValidationWhileOnlineAsksTheServerAtOnce() = runBlocking<Unit> {
+        val app = controller()
+        app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
+        assertTrue(app.connection!!.probeHealth(WAIT_TIMEOUT.inWholeMilliseconds), "the server answered while validation was on")
+        assertTrue(app.downloadEngine!!.serverAnswered.value)
+
+        healthHeld = CompletableDeferred()
+        requests.clear()
+        validated.value = false
+        awaitState(what = "the immediate health check") { "/api/health" in requests }
+        assertFalse(app.downloadsOnline(), "the answer from before validation was lost does not stand")
+        assertFalse(app.downloadEngine!!.online)
+        assertFalse(app.downloadEngine!!.serverAnswered.value)
+        assertTrue(app.state.value.offline)
+
+        healthHeld!!.complete(Unit)
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
+        assertTrue(app.downloadsOnline())
+        assertTrue(app.downloadEngine!!.online)
+        assertTrue(app.downloadEngine!!.serverAnswered.value)
+    }
+
+    @Test fun anUnvalidatedNetworkFollowsTheServerAnswerWithoutExtraChecks() = runBlocking<Unit> {
+        validated.value = false
+        val app = controller()
+        app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+        awaitState(what = "the server answered on an unvalidated network") { app.downloadsOnline() && app.downloadEngine!!.online }
+        assertTrue(app.downloadEngine!!.serverAnswered.value)
+        awaitState(what = "the startup checks settled") { app.serverCheck?.isActive != true }
+        val probes = requests.count { it == "/api/health" }
+        assertTrue(probes >= 1)
+
+        server = Server.Down
+        assertFalse(app.connection!!.probeHealth(WAIT_TIMEOUT.inWholeMilliseconds), "the server stopped answering")
+        awaitState(what = "the offline banner") { app.state.value.offline }
+        assertFalse(app.downloadsOnline())
+        assertFalse(app.downloadEngine!!.online)
+        assertFalse(app.downloadEngine!!.serverAnswered.value)
+
+        server = Server.Up
+        app.retryConnection()
+        awaitState(what = "the server answering again") { app.downloadsOnline() && !app.state.value.offline }
+        assertTrue(app.downloadEngine!!.serverAnswered.value)
+        assertEquals(probes + 2, requests.count { it == "/api/health" }, "one failing check and one retry, no loop while unvalidated")
+    }
+
+    private suspend fun freshAnswerBeatsQueuedChange(validatedInitially: Boolean) {
+        val networkFlow = HeldFlow(DownloadNetwork.None)
+        val validatedFlow = HeldFlow(validatedInitially)
+        val engine = engine(network = networkFlow, validatedFlow = validatedFlow)
+        val app = controller(downloads = engine)
+        app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+        awaitState(what = "the network watchers") { networkFlow.subscribers.get() >= 3 && networkFlow.emitted.get() >= 3 }
+        awaitState(what = "the network waiter") { networkFlow.subscribers.get() >= 4 }
+
+        networkFlow.hold = true
+        validatedFlow.hold = true
+        networkFlow.set(DownloadNetwork.Unmetered)
+        validatedFlow.set(false)
+        engine.queueProgress(OfflineProgress("12", episodes[0], positionMillis = 10, durationMillis = 100, ended = false, atMillis = 1))
+        assertTrue(app.connection!!.probeHealth(WAIT_TIMEOUT.inWholeMilliseconds), "the server answered after the change")
+        awaitState(what = "the answer synced the first progress") { engine.pendingProgress().isEmpty() }
+        engine.queueProgress(OfflineProgress("12", episodes[0], positionMillis = 20, durationMillis = 100, ended = false, atMillis = 2))
+        healthHeld = CompletableDeferred()
+        val baseline = requests.snapshot().size
+        val healthBaseline = requests.count { it == "/api/health" }
+        val progressBaseline = requests.count { it == "/api/profiles/12/progress" }
+        try {
+            networkFlow.hold = false
+            validatedFlow.hold = false
+            awaitState(what = "the queued change was handled") { requests.snapshot().size > baseline }
+            assertTrue(app.downloadsOnline(), "the newer answer still stands")
+            assertFalse(app.state.value.offline, "the banner never comes back")
+            assertTrue(engine.serverAnswered.value)
+            assertTrue(engine.online)
+            assertEquals(healthBaseline, requests.count { it == "/api/health" }, "a fresh answer needs no new health check")
+            assertEquals(progressBaseline + 1, requests.count { it == "/api/profiles/12/progress" },
+                "the queued change syncs progress with the fresh answer")
+        } finally {
+            healthHeld?.complete(Unit)
+            healthHeld = null
+        }
+    }
+
     private fun controller(offlineStartMillis: Long = 4_000, downloads: DownloadEngine = engine()) = ApplicationController(scope, store,
         remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
         offlineStartMillis = offlineStartMillis, reconnectDelays = listOf(50L), downloads = downloads)
 
-    private fun engine(network: StateFlow<DownloadNetwork> = this.network): DownloadEngine {
+    private fun engine(network: StateFlow<DownloadNetwork> = this.network, validatedFlow: StateFlow<Boolean> = validated): DownloadEngine {
         val files = MemoryFiles()
         val record = DownloadRecord(downloadId("12", episodes[0]), "12", episodes[0], "Show", DownloadState.Completed,
             bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = 1, segments = emptyList(), subtitlesFetched = true)
         files.write(record.fileName, ByteArray(10))
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
-        return DownloadEngine(files, client, network, scope, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10, validated = validated)
+        return DownloadEngine(files, client, network, scope, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10, validated = validatedFlow)
     }
 
-    private class HeldNetworkFlow(initial: DownloadNetwork) : StateFlow<DownloadNetwork> {
+    private class HeldFlow<T>(initial: T) : StateFlow<T> {
         private val state = MutableStateFlow(initial)
         private val ticks = MutableStateFlow(0L)
         val subscribers = AtomicInteger()
@@ -375,13 +488,13 @@ class OfflineStartupTest {
         @Volatile var hold = false
             set(value) { field = value; ticks.update { it + 1 } }
 
-        fun set(value: DownloadNetwork) { state.value = value; ticks.update { it + 1 } }
-        override val value: DownloadNetwork get() = state.value
-        override val replayCache: List<DownloadNetwork> get() = listOf(state.value)
+        fun set(value: T) { state.value = value; ticks.update { it + 1 } }
+        override val value: T get() = state.value
+        override val replayCache: List<T> get() = listOf(state.value)
 
-        override suspend fun collect(collector: FlowCollector<DownloadNetwork>): Nothing {
+        override suspend fun collect(collector: FlowCollector<T>): Nothing {
             subscribers.incrementAndGet()
-            var last: DownloadNetwork? = null
+            var last: T? = null
             while (true) {
                 val seen = ticks.value
                 if (!hold) {
