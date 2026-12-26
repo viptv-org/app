@@ -16,6 +16,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +38,7 @@ import org.viptv.app.components.TvUnreadPart
 import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
+import org.viptv.app.components.tvControlAlpha
 import org.viptv.app.state.VodMatchForm
 import org.viptv.app.state.VodMatchRow
 import org.viptv.app.state.VodMatchesState
@@ -54,7 +57,8 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
     var openedRow by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
     val retryFocus = remember { FocusRequester() }
-    val landing = if (state.rows.isEmpty() || !canManage) searchChip else initial
+    val unreadFocus = remember { FocusRequester() }
+    val landing = if (state.rows.isEmpty()) searchChip else initial
     val standIn = rememberTvStandIn(retryState(state.error != null, state.loading), failure = retryFocus) { landing.claim() }
     LaunchedEffect(state.loaded) {
         if (!state.loaded || entered) return@LaunchedEffect
@@ -63,6 +67,14 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
             withFrameNanos { }
             if (landing.requestFocus()) { entered = true; return@LaunchedEffect }
         }
+    }
+    val lastTitle by rememberUpdatedState(state.rows.lastOrNull()?.vodId)
+    var loadingAfter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.rows.size) {
+        val last = loadingAfter ?: return@LaunchedEffect
+        val next = state.rows.getOrNull(state.rows.indexOfFirst { it.vodId == last } + 1) ?: return@LaunchedEffect
+        loadingAfter = null
+        requesters.getOrPut(next.vodId) { FocusRequester() }.claim()
     }
     LaunchedEffect(searching) {
         if (searching) wasSearching = true
@@ -83,7 +95,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
         TvVodMatchFilters(state, scale, searchChip, sidebar, searching, providerChanged, typeChanged, { searching = true },
             { providerChanged(null); typeChanged(null); search("") })
         val unread = LocalUnreadAccess.current.sources
-        TvUnreadPart(unread, scale, requester = initial, left = sidebar) { landing.claim() }
+        TvUnreadPart(unread, scale, requester = if (state.rows.isEmpty()) initial else unreadFocus, left = sidebar) { landing.claim() }
         settingsGateMessage(canManage || unread != null, readOnlyNote, state.error)?.takeUnless { it.failure }?.let {
             Text(it.text, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
         }
@@ -119,10 +131,11 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                             if (row.vodId == state.rows.firstOrNull()?.vodId) initial else FocusRequester()
                         }
                         var focused by remember { mutableStateOf(false) }
-                        TvAction(Modifier.fillMaxWidth().heightIn(min = 112.dp * scale).focusProperties { left = sidebar },
-                            scale, requester = requester, ring = false, enabled = !state.saving && canManage, background = Color(0xFF191919),
+                        TvAction(Modifier.fillMaxWidth().heightIn(min = 112.dp * scale).focusProperties { left = sidebar }
+                            .semantics { if (!canManage) disabled() },
+                            scale, requester = requester, ring = false, enabled = !state.saving, keepFocus = true, background = Color(0xFF191919),
                             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-                            onFocusedChanged = { focused = it }, activate = { openForm(row) }) { tint ->
+                            onFocusedChanged = { focused = it }, activate = { if (canManage) openForm(row) }) { tint ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                                 Text(row.name, Modifier.readsInFull(focused), color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -133,15 +146,17 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                                 Text(row.metadataId?.let { "Matched · $it" } ?: "No metadata match",
                                     Modifier.readsInFull(focused), color = tint.copy(alpha = 0.7f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(if (row.metadataId != null) "Edit match" else "Match title", color = tint,
+                                Text(if (row.metadataId != null) "Edit match" else "Match title",
+                                    color = tint.copy(alpha = tvControlAlpha(canManage, focused)),
                                     fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                     if (state.nextCursor != null) {
                         item(key = "more") {
-                            TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale), scale, enabled = !state.loading,
-                                background = Color(0xFF191919), activate = loadMore) { tint ->
+                            TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale), scale, enabled = !state.loading, keepFocus = true,
+                                background = Color(0xFF191919), onFocusedChanged = { if (!it && loadingAfter == lastTitle) loadingAfter = null },
+                                activate = { loadingAfter = lastTitle; loadMore() }) { tint ->
                                 Text("Load more titles", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
                             }
                         }

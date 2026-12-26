@@ -85,7 +85,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val ownLockedNote = parentLockedNote.takeIf { ownGate == OwnAccountGate.ParentLocked }
     val xtreamCanManage = integrationWrites
     val unread = rememberUnreadAccess(state, controller)
-    val xtreamManageNote = unread.sources?.note ?: xtreamReadOnly
+    val xtreamManageNote = unread.sources?.note ?: state.sourcesReadOnlyNote(xtreamReadOnly)
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
     if (organizeOpen && !state.localMode) {
         if (television) TvLiveOrganizeScreen(

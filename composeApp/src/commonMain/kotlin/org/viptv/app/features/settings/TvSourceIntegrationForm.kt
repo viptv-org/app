@@ -46,6 +46,7 @@ import org.viptv.app.components.TvTextField
 import org.viptv.app.components.scrollsAsOne
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.tvReadingStop
 import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
@@ -275,9 +276,11 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val configured = schema.connection_id != null
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
+    val changeable = available && canManage
     var hasFocus by remember { mutableStateOf(false) }
     val focused = hasFocus && isKeyboardFocusVisible()
-    Column(Modifier.pageRow().fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }.graphicsLayer { this.alpha = alpha }
+    Column(Modifier.pageRow().fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { hasFocus = it.hasFocus }
+        .then(if (changeable) Modifier else Modifier.tvReadingStop(16.dp * scale, scale, requester, left)).graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))
         .background(if (available) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.03f))
         .padding(start = 28.dp * scale, end = 28.dp * scale, top = 24.dp * scale, bottom = 20.dp * scale),
@@ -326,7 +329,7 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
             }
             Text(sourceIntegrationDetail(schema), Modifier.weight(1f).readsInFull(focused), color = Palette.secondary, fontSize = (22 * scale).sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (available && canManage) {
+            if (changeable) {
                 if (configured) {
                     TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, primary = true,
                         requester = requester, left = left, ring = false, enabled = enabled, keepFocus = true, activate = configure) { tint ->

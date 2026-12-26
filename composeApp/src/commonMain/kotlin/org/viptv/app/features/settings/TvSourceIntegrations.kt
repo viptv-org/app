@@ -84,6 +84,9 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
         return
     }
     val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
+    val accounts = sourceListState(connections?.size, reading, connectionsError)
+    val unread = LocalUnreadAccess.current.sources
+    val sourcesOpenThePage = !serverMode || accounts == SourceListState.None && !xtreamCanManage && unread == null
     TvTitledScroll(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp * scale)) {
         Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
         if (!serverMode) {
@@ -93,13 +96,12 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
             Text("IPTV & Xtream accounts", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
             Text("Live TV, movies and series from your provider logins.", color = Palette.secondary, fontSize = (22 * scale).sp)
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp) }
-            val unread = LocalUnreadAccess.current.sources
             if (connectionsError == null && unread == null) settingsGateMessage(xtreamCanManage, manageNote, null)?.let {
                 Text(it.text, color = Palette.tertiary, fontSize = (22 * scale).sp)
             }
             run {
                 val list = connections.orEmpty()
-                val state = sourceListState(connections?.size, reading, connectionsError)
+                val state = accounts
                 val unreadFocus = remember { FocusRequester() }
                 TvUnreadPart(unread, scale, requester = if (state == SourceListState.None) first else unreadFocus, left = sidebar) {
                     landAfterAnswer(first, sidebar)
@@ -183,7 +185,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
         Text("M3U playlists & VIPTV Sources", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
         Text("Playlists and metadata providers for this profile.", color = Palette.secondary, fontSize = (22 * scale).sp)
         TvSourceIntegrationList(snapshot.copy(schemas = sources), loaded, reading, error, retry, { editingSource = it }, { deletingSource = it },
-            scale, first = if (serverMode) null else first, left = sidebar, profileName = profileName, canManage = canManage, showHeading = false)
+            scale, first = first.takeIf { sourcesOpenThePage }, left = sidebar, profileName = profileName, canManage = canManage, showHeading = false)
     }
     editingSource?.let { schema ->
         val form = rememberFormSave(sourceIntegrationConfigureTarget(schema.plugin_id))

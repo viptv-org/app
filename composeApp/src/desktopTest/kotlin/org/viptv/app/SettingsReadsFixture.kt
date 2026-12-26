@@ -79,6 +79,14 @@ internal val organizerAnswers = mapOf(
     LIVE_HEALTH to """{"state":"completed","checked":100,"total":100,"alive":92,"dead":5,"skipped":3}""",
 )
 
+internal enum class SettingsViewer(role: String, capabilities: String) {
+    Owner("owner", ""","capabilities":{"manage_account":true,"manage_integrations":true,"manage_own_account":true}"""),
+    Member("member", ""),
+    Locked("owner", ""","capabilities":{"manage_account":true,"manage_integrations":false}""");
+
+    val account = """{"account":{"id":"1","username":"sam","name":"Sam","role":"$role"},"role":"$role"$capabilities}"""
+}
+
 internal class SettingsReadsServer {
     val asked = EngineRequests<String>()
     val failing = mutableSetOf<String>()
@@ -95,6 +103,8 @@ internal class SettingsReadsServer {
     private var installed = 0
     var sources = listOf("VIPTV Sources")
     val answers = mutableMapOf<String, String>()
+
+    fun signedInAs(viewer: SettingsViewer) = apply { answers[ACCOUNT] = viewer.account }
 
     fun count(path: String) = asked.snapshot().count { it == "GET $path" }
 
@@ -222,6 +232,12 @@ internal class SettingsReadsPage(val surface: TestSurface, @Suppress("UNUSED_PAR
     fun type(field: String, text: String) {
         val node = nodes().first { it.config.contains(SemanticsActions.SetText) && field in label(it) }
         check(node.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(text))) { "cannot type into $field on $surface" }
+    }
+
+    fun knowsTheViewer() {
+        controller.mutable.value = state.copy(accountRole = "member", manageAccount = false, manageIntegrations = null)
+        settled()
+        until("what this session may change") { state.accountAccess != null }
     }
 
     fun frames(count: Int) {
