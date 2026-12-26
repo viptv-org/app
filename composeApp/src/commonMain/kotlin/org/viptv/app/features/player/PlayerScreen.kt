@@ -106,7 +106,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
     picture: PlayerPicture? = LocalPlayerSession.current?.picture,
-    surface: PlaybackSurface = DevicePlaybackSurface) {
+    surface: PlaybackSurface = DevicePlaybackSurface,
+    localFailure: Boolean = false, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -400,7 +401,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.ControlFailed -> when {
                 fact.control == PlaybackControl.Track && pendingSubtitle != null -> { subtitleError = pendingSubtitle; pendingSubtitle = null }
                 fact.control == PlaybackControl.Track && pendingAudio != null -> { audioError = pendingAudio; pendingAudio = null }
-                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = playbackControlErrorCopy }
+                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
             PlayerFact.ProbableErrorSlate -> slateNotice = true
             PlayerFact.Failed, PlayerFact.Undecodable -> if (!fact.stopsRenderer(rendering)) buffering = true else {
@@ -910,12 +911,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)
-                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure),
+                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure),
                         failure = if (undecodable) PlaybackFailure.Undecodable else failure,
-                        source = failedSource, positionMillis = position, live = isLive,
+                        source = failedSource, positionMillis = failurePositionMillis ?: position, live = isLive,
                         description = tvExtras.failureDescription,
-                        primary = failureAction(failure, tryAgain, retry, tvExtras.fallbackLabel),
-                        choose = chooseSources?.let(::chooseSourceAction),
+                        primary = failureAction(failure, tryAgain, retry, tvExtras.fallbackLabel, localFailure),
+                        choose = chooseSources?.let { chooseSourceAction(localFailure, it) },
                         back = close, title = title, insets = controlInsets)
                     reconnecting -> {
                         if (!controlsShown && !locked) BackControl(close, Modifier.align(Alignment.TopStart)
@@ -933,7 +934,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                             artMaxHeight = if (phone) 220.dp else 320.dp, reduceMotion = reduceMotion, backdrop = !phone,
                             close = close, insets = controlInsets, desktop = !phone)
                         else if (waiting && !(phone && controlsShown)) CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Palette.text)
-                        controlError?.let { Text(it, Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(24.dp), color = Palette.danger) }
                     }
                 }
                 if (!stopped && !showEnded && slateNotice && phonePanel == null && !showTracks)
@@ -946,7 +946,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
-                (playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
+                (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
                     val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
                     PlayerNoticePill(notice, television = false, phone = phone, topInset = topInset)
                 }

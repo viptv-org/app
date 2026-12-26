@@ -80,7 +80,10 @@ private fun ApplicationController.startNextEpisodePreparation(card: Card, key: N
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
         if (generation != nextEpisodePreparationGeneration) return@launch
-        val lease = prepared?.source?.let { source -> nextEpisodeDeliveryPreparer.prepare(remote, source, key.profile) }
+        val lease = try {
+            prepared?.source?.let { source -> nextEpisodeDeliveryPreparer.prepare(remote, source, key.profile) }
+        } catch (error: CancellationException) { throw error }
+        catch (_: Exception) { null }
         if (generation != nextEpisodePreparationGeneration) { lease?.let { releaseQuietly(it) }; return@launch }
         nextEpisodePreparedLease = lease
         updateState { latest ->
@@ -184,7 +187,6 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
     catch (_: Exception) { null }
     closePlaybackQuietly(outgoing)
     if (promoted == null) {
-        releaseQuietly(lease)
         fallbackPreparedHandoff(source, session)
         return
     }
@@ -198,7 +200,11 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
 private suspend fun ApplicationController.fallbackPreparedHandoff(source: SourceCandidate, session: BestMatchSession) {
     updateState { it.copy(bestMatch = session,
         fallbackNotice = null, audioNotice = null, playingSource = source, openingSource = source) }
-    openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None)
+    try { openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None) }
+    catch (error: CancellationException) { throw error }
+    catch (error: Exception) {
+        if (!desktopLocalPlayback(source) || !failOpen(source, error)) throw error
+    }
 }
 
 internal fun RankedSources.rememberedTarget(remembered: RememberedSource, local: Boolean): SourceCandidate? =

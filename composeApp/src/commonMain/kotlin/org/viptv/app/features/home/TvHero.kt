@@ -29,7 +29,8 @@ import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
-import org.viptv.app.components.TvRetryAction
+import org.viptv.app.components.TvRetryLabel
+import org.viptv.app.components.TvRetryPadding
 import org.viptv.app.components.saveActionName
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
@@ -73,10 +74,14 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
             }
             val mutations = LocalPendingMutation.current
             val target = saveTarget(presented)
-            if (mutations.failure(target) != null) TvRetryAction(target, scale, Modifier.anchor("save", 1).heightIn(min = 72.dp * scale).focusProperties { if (down != null) this.down = down })
-            else TvAction(Modifier.anchor("save", 1).size(72.dp * scale).focusProperties { if (down != null) this.down = down }.saveActionName(presentedSaved),
-                scale, round = true, ring = false, activate = { save(presented) }) {
-                if (mutations.isPending(target)) MutationSpinner(30.dp, scale = scale, strokeWidth = 3.dp)
+            val retry = mutations.canRetry(target)
+            // One control through every state, so the remote stays on it.
+            TvAction(Modifier.anchor("save", 1).then(if (retry) Modifier.heightIn(min = 72.dp * scale) else Modifier.size(72.dp * scale))
+                .focusProperties { if (down != null) this.down = down }.then(if (retry) Modifier else Modifier.saveActionName(presentedSaved)),
+                scale, round = !retry, ring = false, activate = { if (retry) mutations.retry(target) else save(presented) },
+                contentPadding = PaddingValues(horizontal = if (retry) TvRetryPadding * scale else 0.dp)) {
+                if (retry) TvRetryLabel(it, scale)
+                else if (mutations.isPending(target)) MutationSpinner(30.dp, scale = scale, strokeWidth = 3.dp)
                 else Icon(if (presentedSaved) Lucide.Check else Lucide.Plus, null, Modifier.size(30.dp * scale), it)
             }
             TvAction(Modifier.anchor("info", 2).size(72.dp * scale).focusProperties { if (down != null) this.down = down }, scale, round = true, ring = false,

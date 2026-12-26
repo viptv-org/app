@@ -11,6 +11,7 @@ import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
+import org.viptv.app.components.ServerMessages
 
 class LiveControllerTest {
     private fun channel(id: String) = LiveChannel(id, "m3u:1", Card(MediaIdentity(id, "live", emptyList()), provider_id = "m3u:1", title = id, badges = emptyList()))
@@ -224,12 +225,13 @@ class LiveControllerTest {
         } finally { f.close() }
     }
 
-    @Test fun aBareForbiddenFavoriteOffersRetryWithoutBlamingTheProfile() = runTest {
+    @Test fun aBareForbiddenFavoriteSaysSoWithoutBlamingTheProfileOrOfferingRetry() = runTest {
         val f = Fixture(this, testScheduler, status = { HttpStatusCode.Forbidden }) { """{"error":"Forbidden"}""" }
         try {
             f.controller.toggleLiveFavorite("one"); advanceUntilIdle()
             assertFalse(f.controller.state.value.isLiveFavorite("one"))
-            assertEquals("This request could not be completed. Try again.", f.controller.state.value.mutations.failure(liveFavoriteTarget("one")))
+            assertEquals(ServerMessages.REQUEST_REFUSED, f.controller.state.value.mutations.failure(liveFavoriteTarget("one")))
+            assertFalse(f.controller.state.value.mutations.canRetry(liveFavoriteTarget("one")))
         } finally { f.close() }
     }
 

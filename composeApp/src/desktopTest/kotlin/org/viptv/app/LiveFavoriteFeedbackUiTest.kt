@@ -38,7 +38,7 @@ class LiveFavoriteFeedbackUiTest {
 
     private fun feedback(pending: Boolean = false, failure: String? = null) = PendingMutationUi(
         when {
-            failure != null -> PendingMutations().failed(target(), failure)
+            failure != null -> PendingMutations().unanswered(target(), failure)
             pending -> PendingMutations().starting(target())
             else -> PendingMutations()
         }, retry = { retried++ })

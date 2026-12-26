@@ -20,6 +20,7 @@ internal data class MpvState(
     val sourceFps: Double = 0.0, val buffering: Boolean = false, val error: Int? = null, val transfer: String? = null,
     val bitrate: Long? = null, val startupFill: Float? = null,
     val cacheAheadMs: Long? = null, val cacheBytesPerSecond: Long? = null, val audioCodec: String? = null,
+    val videoCodec: String? = null, val audioOutputChannels: String? = null,
 )
 
 internal fun mpvSubtitlesOn(audio: List<PlaybackTrack>, preferences: ProfilePreferences): Boolean =
@@ -65,6 +66,7 @@ internal class MpvSession(input: PlaybackInput) {
             api.setOptionalOption(handle, "ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
             option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
+            option("audio-channels", "auto-safe")
             option("hwdec", "auto-safe"); option("network-timeout", "30")
             option("cache", "yes"); option("cache-pause-initial", "no")
             option("demuxer-max-bytes", (64L shl 20).toString()); option("demuxer-max-back-bytes", (16L shl 20).toString())
@@ -138,7 +140,8 @@ internal class MpvSession(input: PlaybackInput) {
             text("hwdec-current") ?: "no", number("frame-drop-count")?.toLong() ?: 0, number("container-fps") ?: 0.0, buffering, error,
             text("video-params/gamma"), number("video-bitrate")?.toLong(),
             number("cache-buffering-state")?.let { (it / 100).toFloat().coerceIn(0f, 1f) },
-            number("demuxer-cache-duration")?.let { (it * 1000).toLong() }, number("cache-speed")?.toLong(), text("audio-codec-name"))
+            number("demuxer-cache-duration")?.let { (it * 1000).toLong() }, number("cache-speed")?.toLong(), text("audio-codec-name"),
+            text("video-codec"), text("audio-out-params/channels"))
     }
     suspend fun command(vararg args: String) = withContext(dispatcher) {
         check(!closing.get()); require(args.none { '\u0000' in it })
@@ -151,7 +154,9 @@ internal class MpvSession(input: PlaybackInput) {
         rendererReady.await()
         if (input.positionMillis > 0) property("start", (input.positionMillis / 1000.0).toString())
         command("loadfile", input.uri, "replace")
-        withTimeout(35_000) { state.first { it.loaded || it.error != null }.also { check(it.error == null) } }
+        val opened = withTimeoutOrNull(35_000) { state.first { it.loaded || it.error != null } }
+        checkNotNull(opened) { "Media did not open in time." }
+        check(opened.error == null) { "Media open failed with mpv error ${opened.error}." }
         toneMapHdrSource()
     }
 
@@ -162,7 +167,8 @@ internal class MpvSession(input: PlaybackInput) {
         if (!mpvNeedsToneMap(transfer)) return
         // The GL path tone maps in mpv's own shaders instead of in a source filter.
         val filter = mpvSourceFilter(renderPath, transfer)
-        toneMappedValue = filter == null || runCatching { command("vf", "set", filter) }.isSuccess
+        if (filter != null) command("vf", "set", filter)
+        toneMappedValue = true
     }
 
     // Runs before the render context exists: mpv reads these when it initialises the video output.

@@ -46,8 +46,11 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
             if (retryFullCapacity) retryingFullCapacity { openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice) }
             else openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, localCopy = localCopy)
         }
-        catch (error: CancellationException) { throw error }
         catch (error: Exception) {
+            if (error is CancellationException) {
+                if (error !is TimeoutCancellationException || !desktopLocalPlayback(source)) throw error
+                currentCoroutineContext().ensureActive()
+            }
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true &&
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
@@ -56,7 +59,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
-            if (!failOpen(source, error)) throw error
+            if (!failOpen(mutable.value.playingSource ?: source, error, positionMillis, pausedAfterOpen)) throw error
         }
     }
 }
@@ -144,7 +147,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         PlaybackTracking(scope, events::emit)
     } else null
     firstFrameSeen = false
-    if (lease != null) keepPlaybackLease(lease, source, forceGateway, input)
+    if (lease != null) keepPlaybackLease(lease, source, forceGateway && !desktopLocalPlayback(source), input)
     lastProgress=null
     completionSeen=false
     progressSavedAt=freshness.time.markNow()
@@ -213,8 +216,34 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
 }
 
 fun ApplicationController.retrySource(source: SourceCandidate) {
+    val state = mutable.value
+    if (state.playbackFailure != null && state.playingSource?.id == source.id && desktopLocalPlayback(source)) {
+        val current = state.sources.matchingSourceKey(source) ?: source
+        val input = state.playback
+        val download = input?.downloadId()
+        if (download == null && rejectOfflinePlayerAction()) return
+        if (!beginPendingSource(current)) return
+        if (!completionSeen) saveProgress(false)
+        val failedOpen = state.openFailure
+        val position = when {
+            input?.live == true || state.sourceTitle?.isLiveCard() == true -> null
+            input != null -> placeToReopen() ?: input.titlePositionMillis
+            else -> failedOpen?.positionMillis
+        }
+        cancelSeekReopen()
+        cancelLiveRecovery()
+        clearBestMatchSession()
+        openSource(current, forceGateway = false, positionMillis = position, pausedAfterOpen = failedOpen?.paused ?: state.paused, localCopy = download)
+        return
+    }
     if (!completionSeen) saveProgress(false)
     playSource(source)
+}
+
+internal fun ApplicationController.desktopLocalPlayback(source: SourceCandidate?): Boolean {
+    if (local != null || !playbackPlatform.isNativeDesktop) return false
+    return source?.id?.let { connection?.playbackRoute(it) }?.let { it == PlaybackRoute.DesktopLocal }
+        ?: (remotePlayback == null && connection?.browserSession != true)
 }
 
 fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.paused)
@@ -295,6 +324,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
         mutable.value.playback?.place?.observe(fact)
+        noticeMissedStart(fact)
         tracking?.progressed(fact)
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
         val creditsReached = leavingInEndCredits() && !possibleStandIn(fact.durationMillis)

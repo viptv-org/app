@@ -12,7 +12,8 @@ fun ApplicationController.chooseAnotherSource() {
     val state = mutable.value
     if (state.screen != Screen.Player) return
     val title = state.sourceTitle ?: return
-    if (title.direct_play && state.playback?.live != true && playerChannel(state) == null) return
+    val desktopFailure = state.playbackFailure != null && desktopLocalPlayback(state.playingSource)
+    if (title.direct_play && !desktopFailure && state.playback?.live != true && playerChannel(state) == null) return
     if (!state.findingSources && !state.sourceListComplete() && rejectOfflinePlayerAction()) return
     updateState { it.copy(playerSources = true, error = null, errorCode = null) }
     if (state.findingSources || state.sourceListComplete()) return
@@ -45,7 +46,8 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if (rejectOfflinePlayerAction()) return
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
-    val position = if (live) null else placeToReopen() ?: refusedPlayback()?.chosenPositionMillis
+    val failedPosition = state.openFailure?.positionMillis.takeIf { desktopLocalPlayback(playing) }
+    val position = if (live) null else failedPosition ?: placeToReopen() ?: refusedPlayback()?.chosenPositionMillis
     if (!live && !completionSeen && lastProgress != null) saveProgress(false)
     cancelSeekReopen()
     cancelLiveRecovery()
