@@ -87,7 +87,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
     pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
-    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null,
+    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null, waitNotice: String? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
     desktopShortcuts: Boolean = false, liveSurf: org.viptv.app.features.live.LiveSurf? = null,
     guide: (@Composable ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
@@ -126,7 +126,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
                 fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
                 slateProvider = slateProvider, configureSource = configureSource,
-                failure = failure, failedSource = failedSource, tryAgain = tryAgain, startup = startup,
+                failure = failure, failedSource = failedSource, tryAgain = tryAgain, waitNotice = waitNotice, startup = startup,
                 stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
                 guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
                 replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
@@ -390,7 +390,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     position = fact.positionMillis; seekTarget = null
                 }
             }
-            is PlayerFact.Startup -> Unit
+            is PlayerFact.Startup, is PlayerFact.Working -> Unit
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.name == "Ended")
@@ -946,9 +946,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
-                playerNotice?.let { notice ->
+                (playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
                     val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
-                    PlayerNoticePill(notice.text, television = false, phone = phone, topInset = topInset)
+                    PlayerNoticePill(notice, television = false, phone = phone, topInset = topInset)
                 }
             }
         }

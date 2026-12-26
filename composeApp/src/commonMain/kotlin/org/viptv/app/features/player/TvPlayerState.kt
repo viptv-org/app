@@ -81,7 +81,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             }
             is PlayerFact.Buffered -> buffered = fact.ranges
             PlayerFact.ProbableErrorSlate -> Unit
-            is PlayerFact.Properties, is PlayerFact.Startup -> Unit
+            is PlayerFact.Properties, is PlayerFact.Startup, is PlayerFact.Working -> Unit
             is PlayerFact.Status -> {
                 buffering = fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.name == "Ended")

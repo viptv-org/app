@@ -31,6 +31,7 @@ import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.home.CONTINUE_ROW
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerState
 import org.viptv.app.features.player.TvSkipKind
@@ -53,6 +54,7 @@ import org.viptv.app.state.playSource
 import org.viptv.app.state.playTitle
 import org.viptv.app.state.playTitleFromStart
 import org.viptv.app.state.savePosition
+import org.viptv.app.state.tryPlaybackAgain
 import org.viptv.app.state.updateState
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
@@ -70,6 +72,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -284,6 +287,49 @@ class SavedPlaceTest {
         files.unreadable = true
         opens { playDownload(id) }
         assertEquals(listOf<Long?>(null), opened.snapshot())
+    }
+
+    private fun Device.waits(seconds: Int) {
+        does { observePlayback(PlayerFact.Status("Buffering")) }
+        repeat(seconds) { second -> does { observePlayback(PlayerFact.Working(second.toLong(), 0, fed = true)) }; clock.pass(1.seconds) }
+    }
+
+    @Test fun aDownloadOnASlowDeviceStaysOnTheDeviceAndTriesAgainFromItsPlace() {
+        for (kind in listOf(DownloadNetwork.Unmetered, DownloadNetwork.None)) device(kind = kind, records = arrayOf(record(positionMillis = HALF))) {
+            val input = opens { playDownload(id) }
+            plays(HALF)
+            waits(32)
+            assertEquals(PlaybackFailure.DeviceStalled, state.playbackFailure, "$kind")
+            clock.pass(5.seconds)
+            assertEquals(emptyList(), opened.snapshot(), "$kind: the file is fine, so nothing streams instead")
+            does { tryPlaybackAgain() }
+            assertNull(state.playbackFailure, "$kind")
+            assertNull(state.playerNotice, "$kind")
+            assertSame(input, state.playback, "$kind")
+            assertEquals(HALF, input.positionMillis, "$kind")
+        }
+    }
+
+    @Test fun aDownloadThatFailsOfflineSaysSoAndTriesTheFileAgainFromItsPlace() =
+        device(kind = DownloadNetwork.None, records = arrayOf(record(positionMillis = HALF))) {
+            val input = opens { playDownload(id) }
+            plays(HALF + 5_000)
+            does { observePlayback(PlayerFact.Failed) }
+            assertEquals(PlaybackFailure.DownloadFailed, state.playbackFailure)
+            does { tryPlaybackAgain() }
+            clock.until("the file again") { state.playback != null && state.playback !== input }
+            assertNull(state.playbackFailure)
+            assertEquals(HALF + 5_000, state.playback!!.positionMillis)
+        }
+
+    @Test fun aDownloadThatFailsOnlineStreamsInsteadWithoutNamingASource() = device(records = arrayOf(record(positionMillis = HALF))) {
+        opens { playDownload(id) }
+        plays(HALF)
+        does { observePlayback(PlayerFact.Failed) }
+        clock.until("the notice") { state.fallbackNotice != null }
+        assertEquals("This download could not play. Trying the next best source…", state.fallbackNotice?.message)
+        clock.until("the stream") { opened.snapshot().isNotEmpty() }
+        assertEquals(listOf<Long?>(HALF), opened.snapshot())
     }
 
     private fun Device.startsAtZeroInsteadOf(open: Device.() -> PlaybackInput) {
