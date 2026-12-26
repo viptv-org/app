@@ -44,7 +44,7 @@ class BestMatchFallbackUiTest {
         var stopped = 0
         val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = title, phone = true, failure = PlaybackFailure.Failed,
-                fallback = PlayerFallbackNotice("This source could not play", "Source b", "1080p · WEB-DL · addon:b"),
+                fallback = PlayerFallbackNotice("This source could not play. Trying the next best source…", "Source b", "1080p · WEB-DL · addon:b"),
                 stopFallback = { stopped++ })
         } }
         try {

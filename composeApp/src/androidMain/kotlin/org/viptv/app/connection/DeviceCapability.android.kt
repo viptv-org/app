@@ -45,6 +45,8 @@ internal data class DecoderFact(
     val maxLevel: Int? = null,
 )
 
+private val DECODER_LIMIT_ORDER = compareBy<DecoderFact>({ it.maxHeight }, { it.maxLevel }, { it.tenBit })
+
 internal actual suspend fun platformDeviceCapability(): DeviceCapability {
     val context = AndroidDisplayCapability.context ?: return DeviceCapability()
     return withContext(Dispatchers.IO) { androidDeviceCapability(context) }
@@ -67,12 +69,15 @@ internal fun videoCodecSupports(facts: List<DecoderFact>): List<VideoCodecSuppor
         if (matching.isEmpty()) VideoCodecSupport(codec, DecodeSupport.UNSUPPORTED)
         else {
             val hardware = matching.filter { it.hardware == true }
+            val measured = if (ViptvClientIdentity.platform == ClientPlatform.AndroidTv) {
+                listOfNotNull(hardware.maxWithOrNull(DECODER_LIMIT_ORDER))
+            } else hardware
             VideoCodecSupport(
                 codec = codec,
                 support = DecodeSupport.SUPPORTED,
-                maxHeight = hardware.mapNotNull { it.maxHeight }.maxOrNull(),
-                tenBit = hardware.any { it.tenBit },
-                maxLevel = hardware.mapNotNull { it.maxLevel }.maxOrNull(),
+                maxHeight = measured.mapNotNull { it.maxHeight }.maxOrNull(),
+                tenBit = measured.any { it.tenBit },
+                maxLevel = measured.mapNotNull { it.maxLevel }.maxOrNull(),
                 softwareOnly = matching.all { it.hardware == false },
             )
         }
@@ -147,6 +152,11 @@ private fun hevcWireLevel(level: Int): Int? = when {
     level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel5 -> 150
     level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel41 -> 123
     level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel4 -> 120
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel31 -> 93
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel3 -> 90
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel21 -> 63
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel2 -> 60
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel1 -> 30
     else -> null
 }
 
@@ -160,6 +170,16 @@ private fun avcWireLevel(level: Int): Int? = when {
     level >= MediaCodecInfo.CodecProfileLevel.AVCLevel42 -> 42
     level >= MediaCodecInfo.CodecProfileLevel.AVCLevel41 -> 41
     level >= MediaCodecInfo.CodecProfileLevel.AVCLevel4 -> 40
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel32 -> 32
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel31 -> 31
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel3 -> 30
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel22 -> 22
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel21 -> 21
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel2 -> 20
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel13 -> 13
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel12 -> 12
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel11 -> 11
+    level == MediaCodecInfo.CodecProfileLevel.AVCLevel1 -> 10
     else -> null
 }
 

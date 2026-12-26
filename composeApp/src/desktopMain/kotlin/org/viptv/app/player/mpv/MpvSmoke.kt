@@ -64,24 +64,40 @@ private class FixturePlayback {
     var hwdec = "no"
     var videoCodec = ""
     var audioCodec = ""
+    var pixelFormat = ""
+    var audioChannels = ""
     var subtitle = ""
     var subtitleCodec = ""
     var gamma = ""
+    var outputGamma = ""
+    var toneMapped = false
     var error = ""
 }
 
 private suspend fun playFixture(media: String): FixturePlayback {
-    val session = MpvSession(PlaybackInput("mpv-packaging", "about:blank"))
-    val context = createSwRenderContext(session)
+    val input = PlaybackInput("mpv-packaging", media)
+    val session = MpvSession(input)
+    var context: Pointer? = null
     val playback = FixturePlayback()
     try {
-        // The player disables subtitle tracks by default; a packaging fixture must prove libass and PGS render.
+        val local = runCatching { Path.of(media) }.getOrNull()?.takeIf { Files.isRegularFile(it) }
+        val caption = local?.resolveSibling(local.fileName.toString().substringBeforeLast('.') + ".srt")
+        val pcm = System.getenv("VIPTV_MPV_SMOKE_PCM_DIR")?.let(Path::of)?.let { directory ->
+            local?.fileName?.toString()?.takeIf { it.startsWith("hi10-") }?.let { directory.resolve("$it.wav") }
+        }
+        if (System.getenv("VIPTV_MPV_SMOKE_SOFTWARE") == "1") session.property("hwdec", "no")
         session.property("sid", "auto")
-        // A packaging host has no audio device, and mpv only starts the audio decoder once an output exists.
-        session.property("ao", "null")
-        session.command("loadfile", media, "replace")
-        withTimeout(20_000) { session.state.first { it.loaded || it.error != null } }
-        check(session.state.value.error == null) { "fixture failed to load: ${session.state.value.error}" }
+        if (pcm != null) {
+            session.property("ao", "pcm")
+            session.property("ao-pcm-file", pcm.toString())
+            session.property("audio-format", "s16")
+            session.property("audio-channels", "stereo")
+        } else session.property("ao", "null")
+        val render = createSwRenderContext(session)
+        context = render
+        session.rendererReady.complete(Unit)
+        session.open(input)
+        if (caption != null && Files.isRegularFile(caption)) session.command("sub-add", caption.toString(), "select")
         withTimeout(20_000) { session.state.first { it.width > 0 || it.error != null } }
         check(session.state.value.error == null) { "fixture has no video: ${session.state.value.error}" }
         playback.width = session.state.value.width
@@ -89,28 +105,35 @@ private suspend fun playFixture(media: String): FixturePlayback {
         session.property("pause", "no")
         val width = 256
         val height = 144
-        val buffer = Memory((width * 4 * height).toLong())
         val deadline = System.nanoTime() + 20_000_000_000L
-        while (System.nanoTime() < deadline && !(playback.frames >= 2 && playback.picture)) {
-            session.state.value.error?.let { error("fixture playback failed: $it") }
-            if (session.api.mpv_render_context_update(context) and 1L != 0L) {
-                buffer.clear()
-                mpvCheck(renderFrame(session, context, width, height, buffer))
-                playback.frames++
-                if (hasPicture(buffer, width, height)) playback.picture = true
+        Memory((width * 4 * height).toLong()).use { buffer ->
+            while (System.nanoTime() < deadline) {
+                val state = session.state.value
+                state.error?.let { error("fixture playback failed: $it") }
+                if (session.api.mpv_render_context_update(render) and 1L != 0L) {
+                    buffer.clear()
+                    mpvCheck(renderFrame(session, render, width, height, buffer))
+                    playback.frames++
+                    if (hasPicture(buffer, width, height)) playback.picture = true
+                }
+                if (playback.frames >= 2 && playback.picture && (pcm == null || state.positionMs >= 300)) break
+                delay(10)
             }
-            delay(10)
         }
         playback.videoCodec = session.readText("current-tracks/video/codec").orEmpty()
         playback.audioCodec = session.readText("audio-codec-name").orEmpty()
+        playback.pixelFormat = session.readText("video-params/pixelformat").orEmpty()
+        playback.audioChannels = session.readText("audio-out-params/channel-count").orEmpty()
         playback.subtitleCodec = session.readText("current-tracks/sub/codec").orEmpty()
         playback.subtitle = session.readText("sub-text").orEmpty()
         playback.hwdec = session.state.value.hwdec
         playback.gamma = session.state.value.transfer.orEmpty()
+        playback.outputGamma = session.readText("video-out-params/gamma").orEmpty()
+        playback.toneMapped = session.toneMapped
     } catch (failure: Throwable) {
         playback.error = failure.message ?: failure::class.simpleName.orEmpty()
     } finally {
-        session.api.mpv_render_context_free(context)
+        context?.let { session.api.mpv_render_context_free(it) }
         session.closeAfterRenderer()
         withTimeoutOrNull(5_000) { session.closed.await() }
     }
@@ -148,8 +171,10 @@ internal fun verifyPackagedMpv() = runBlocking {
             "media" to media, "width" to playback.width.toString(), "height" to playback.height.toString(),
             "frames" to playback.frames.toString(), "picture" to playback.picture.toString(),
             "hwdec" to playback.hwdec, "vcodec" to playback.videoCodec, "acodec" to playback.audioCodec,
+            "pixfmt" to playback.pixelFormat, "channels" to playback.audioChannels,
             "sub" to playback.subtitle, "subcodec" to playback.subtitleCodec,
-            "gamma" to playback.gamma, "error" to playback.error,
+            "gamma" to playback.gamma, "outputgamma" to playback.outputGamma,
+            "tonemapped" to playback.toneMapped.toString(), "error" to playback.error,
             "ms" to ((System.nanoTime() - started) / 1_000_000).toString(),
         ))
         report?.let { Files.writeString(it, line + "\n", StandardOpenOption.APPEND) }

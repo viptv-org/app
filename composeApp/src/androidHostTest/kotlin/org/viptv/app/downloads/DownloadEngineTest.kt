@@ -60,7 +60,7 @@ class DownloadEngineTest {
         val done = engine.awaitState(id, DownloadState.Completed)
         assertEquals(payload.size.toLong(), done.bytesDone)
         assertContentEquals(payload, files.bytes(engine.record(id)!!.fileName))
-        assertEquals("bytes=100000-", requests.last().headers[HttpHeaders.Range])
+        assertEquals("bytes=34464-", requests.last().headers[HttpHeaders.Range])
         assertEquals(files.path(engine.record(id)!!.fileName), engine.localFile(id))
     }
 
@@ -79,7 +79,7 @@ class DownloadEngineTest {
         val id = engine.enqueue(listOf(DownloadRequest("p", episode(1), "Show"))).single()
         engine.awaitState(id, DownloadState.Completed)
         assertEquals(2, resolutions)
-        assertEquals("bytes=120000-", requests.last().headers[HttpHeaders.Range])
+        assertEquals("bytes=54464-", requests.last().headers[HttpHeaders.Range])
         assertContentEquals(payload, files.bytes(engine.record(id)!!.fileName))
     }
 
@@ -388,23 +388,24 @@ internal class MemoryFiles : DownloadFiles {
     private class Entry { @Volatile var bytes = ByteArray(0) }
 
     private val data = ConcurrentHashMap<String, Entry>()
+    private val keysLock = Any()
     private var book: String? = null
     var free = 1L shl 40
 
-    fun names(): Set<String> = data.keys.toSet()
+    fun names(): Set<String> = synchronized(keysLock) { data.keys.toSet() }
     fun bytes(name: String) = data[name]?.bytes ?: ByteArray(0)
     override fun size(name: String) = bytes(name).size.toLong()
     override fun open(name: String, append: Boolean): DownloadSink {
-        val entry = data.getOrPut(name) { Entry() }
+        val entry = synchronized(keysLock) { data.getOrPut(name) { Entry() } }
         if (!append) entry.bytes = ByteArray(0)
         return object : DownloadSink {
             override fun write(bytes: ByteArray, count: Int) { entry.bytes += bytes.copyOf(count) }
             override fun close() {}
         }
     }
-    override fun write(name: String, bytes: ByteArray) { data[name] = Entry().also { it.bytes = bytes } }
+    override fun write(name: String, bytes: ByteArray) { synchronized(keysLock) { data[name] = Entry().also { it.bytes = bytes } } }
     override fun read(name: String) = data[name]?.bytes
-    override fun delete(name: String) { data.remove(name) }
+    override fun delete(name: String) { synchronized(keysLock) { data.remove(name) } }
     override fun path(name: String) = "/downloads/$name"
     override fun freeBytes() = free
     override fun readBook() = book

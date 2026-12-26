@@ -40,6 +40,7 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
     val downloads = actions.downloads
     val completed = item.state == DownloadState.Completed
     val changeSourceReason = changeSourceDisabledReason(offline)
+    val againReason = retryDisabledReason(offline)
     LaunchedEffect(item.id) { actions.detailsOpened(item.id) }
     DownloadSheetFrame(DOWNLOAD_DETAILS_TITLE, dismiss) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
@@ -47,7 +48,7 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     item.seriesTitle?.let { Text(it, color = Palette.secondary, fontSize = 13.sp) }
                     Text(episodeLabel(item.card), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    listOfNotNull(item.failure, missing).forEach { Text(it, Modifier.padding(top = 4.dp), color = Palette.danger, fontSize = 13.sp, lineHeight = 18.sp) }
+                    listOfNotNull(item.endsAtMillis?.takeIf { item.incomplete }?.let(::incompleteLine), item.failure, missing).forEach { Text(it, Modifier.padding(top = 4.dp), color = Palette.danger, fontSize = 13.sp, lineHeight = 18.sp) }
                 }
                 if (item.sourceLabel != null || item.sourceDetail != null) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.raised).padding(14.dp),
@@ -72,6 +73,8 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (item.incomplete) PillButton(DOWNLOAD_AGAIN, { dismiss(); downloads.downloadAgain(item.id) },
+                        enabled = againReason == null, disabledReason = againReason)
                     if (completed) PillButton("Play", { dismiss(); actions.play(item.id) })
                     PillButton(CHANGE_SOURCE, { dismiss(); actions.changeSource(item.id) },
                         enabled = changeSourceReason == null, disabledReason = changeSourceReason)

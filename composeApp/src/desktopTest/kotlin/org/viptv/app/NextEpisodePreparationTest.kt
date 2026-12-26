@@ -270,7 +270,7 @@ class NextEpisodePreparationTest {
         assertEquals("next-stream", controller.state.value.playingSource?.id)
         assertNotNull(controller.state.value.bestMatch, "The handoff opens as a Best match start")
         controller.observePlaybackFor(first, PlayerFact.Failed); runCurrent()
-        assertEquals("backup-stream", assertNotNull(controller.state.value.fallbackNotice).next.id)
+        assertEquals("backup-stream", assertNotNull(controller.state.value.fallbackNotice).next?.id)
         advanceTimeBy(2_100); runCurrent()
         assertEquals("backup-stream", controller.state.value.playingSource?.id)
         assertEquals("lease-1", controller.state.value.playback?.id)

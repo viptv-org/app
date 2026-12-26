@@ -1,4 +1,4 @@
-"""Regenerate the PGS and DVB teletext fixtures the desktop runtime checks play.
+"""Regenerate the synthetic fixtures used by the desktop runtime checks.
 
 Needs an ffmpeg with libx265, eac3 and libx264; the output is committed so the
 checks never need an encoder. The HLS, DASH, SRT and HDR fixtures live in
@@ -279,16 +279,39 @@ def build(directory):
         stale.unlink()
 
 
+def software_decoder_fixtures(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    captions = directory / "hi10-flac.srt"
+    captions.write_text("1\n00:00:00,000 --> 00:00:02,000\nVIPTV local subtitle\n", encoding="utf-8")
+    for name, codec, audio_options in (
+        ("dts", "dca", ["-b:a", "768k"]),
+        ("truehd", "truehd", []),
+        ("flac", "flac", []),
+        ("eac3", "eac3", ["-b:a", "192k"]),
+    ):
+        subtitle_input = ["-i", captions, "-map", "2:s", "-c:s", "srt", "-disposition:s:0", "default"] if name == "eac3" else []
+        run(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=20",
+             "-f", "lavfi", "-i", "aevalsrc=0|0|0.25*sin(2*PI*440*t)|0|0|0:s=48000:c=5.1",
+             *subtitle_input, "-map", "0:v", "-map", "1:a", "-t", "2",
+             "-c:v", "libx264", "-profile:v", "high10", "-pix_fmt", "yuv420p10le", "-preset", "veryfast",
+             "-threads", "1", "-c:a", codec, "-strict", "experimental", *audio_options,
+             directory / f"hi10-{name}.mkv"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--teletext", action="store_true")
+    parser.add_argument("--software-decoders", action="store_true")
     args = parser.parse_args()
-    if args.teletext:
+    if args.software_decoders:
+        software_decoder_fixtures(args.output)
+    elif args.teletext:
         teletext("ffmpeg", args.output)
     else:
         build(args.output)
         teletext("ffmpeg", args.output)
+        software_decoder_fixtures(args.output)
     for path in sorted(args.output.rglob("*")):
         if path.is_file():
             print(f"{path.relative_to(ROOT)} {path.stat().st_size}")

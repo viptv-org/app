@@ -145,7 +145,7 @@ class DownloadMobileDataTest {
             waitsForWifi()
             network.value = DownloadNetwork.Unmetered
             completes()
-            assertEquals(listOf("start", "bytes=$HALF-"), requests.snapshot())
+            assertEquals(listOf("start", "bytes=${HALF - 64 * 1024}-"), requests.snapshot())
         }
 
         suspend fun completes() {
