@@ -35,9 +35,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         observe(fact)
     }
 
-    // An error leaves the player idle, so the place reached is reported here instead of by the next tick; before playback started there is no place to report.
+    // An error leaves the player idle, so no later tick reports the place.
     private fun reportPlace() {
-        if (closed || !started) return
+        if (closed || !started || cutShort) return
         emit(input.mediaProgress(player.currentPosition,
             player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis()))
     }
@@ -125,7 +125,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var seekingNoted = false
     private val window = Timeline.Window()
     private val listener = object : Player.Listener {
-        override fun onPlaybackStateChanged(state: Int) = status()
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY || state == Player.STATE_ENDED) started = true
+            status()
+        }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (holdingForFrameRate && !settingHold) frameRateResume = playWhenReady
             status()
@@ -258,7 +261,6 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     fun progress() {
         if (closed || player.playbackState == Player.STATE_IDLE || atTheCut()) return
-        if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) started = true
         if (player.playWhenReady && player.playbackState == Player.STATE_READY && ended()) player.pause()
         sampleSlate()
         stall()
