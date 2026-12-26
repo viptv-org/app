@@ -78,6 +78,10 @@ class OutroStartsUiTest {
     @Test fun anOutroWithoutAnEndIsTheEndWhateverItsEstimateSays() =
         case("open ended, estimated short", Outro(LENGTH - 40_000, openEnded = true)) { upNext }
 
+    @Test fun anOutroThatIsOnlyKnownAfterItStartedOpensUpNextThen() = case("known 2 s late", toTheEnd, outroAnswersAfter = LEAD + 2_000) {
+        Seen(emptySet(), setOf(Sign.NextEpisodePlays), emptyList(), 5)
+    }
+
     @Test fun theLastEpisodesOutroJumpsToTheEndPanel() = case("last episode, to the end", toTheEnd, next = false) { finale }
 
     @Test fun theLastEpisodesOutroPastTheFileJumpsToTheFilesEnd() = case("last episode, past the end", pastTheEnd, next = false) { finale }
@@ -169,9 +173,9 @@ class OutroStartsUiTest {
     }
 
     private fun case(name: String, outro: Outro, next: Boolean = true, nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0,
-        jump: Boolean = false, gateway: Boolean = false, waitForNext: Boolean = next, expected: (TestSurface) -> Seen) {
+        jump: Boolean = false, gateway: Boolean = false, waitForNext: Boolean = next, outroAnswersAfter: Long = 0, expected: (TestSurface) -> Seen) {
         val seen = surfaces.associate { surface ->
-            surface.name to Watching(surface, outro, next, nextAnswersAfter, lengthKnownAt, gateway).use { it.seen(name, jump, waitForNext) }
+            surface.name to Watching(surface, outro, next, nextAnswersAfter, lengthKnownAt, gateway, outroAnswersAfter).use { it.seen(name, jump, waitForNext) }
         }
         assertEquals(surfaces.associate { it.name to expected(it) }, seen, name)
     }
@@ -180,7 +184,7 @@ class OutroStartsUiTest {
         surfaces.forEach { surface -> Watching(surface, outro, next).use(check) }
 
     private inner class Watching(val surface: TestSurface, private val outro: Outro, private val next: Boolean = true,
-        private val nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0, gateway: Boolean = false) : AutoCloseable {
+        private val nextAnswersAfter: Long = 0, lengthKnownAt: Long = 0, gateway: Boolean = false, private val outroAnswersAfter: Long = 0) : AutoCloseable {
         val clock = ControllerClock()
         val requests = RecordedList<String>()
         val player = FilePlayer(lengthKnownAt)
@@ -224,7 +228,10 @@ class OutroStartsUiTest {
             val body = (request.body as? TextContent)?.text?.let { Json.parseToJsonElement(it) as? JsonObject }
             requests += "${request.method.value} $path" + if (body?.get("ended")?.jsonPrimitive?.booleanOrNull == true) " ended" else ""
             return when {
-                path == "/api/playback/episode-1/segments" -> json(outro.wire)
+                path == "/api/playback/episode-1/segments" -> {
+                    delay(outroAnswersAfter)
+                    json(outro.wire)
+                }
                 path == "/api/playback/episode-2/segments" -> json("""{"segments":[]}""")
                 path == "/api/profiles/1/continue/next" -> {
                     if (requests.count { it.endsWith("/continue/next") } == 1) delay(nextAnswersAfter)
