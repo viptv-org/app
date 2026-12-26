@@ -201,7 +201,7 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite, ne
     catch (error: Exception) { error }
 }
 
-private fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
+internal fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
     val state = playbackProgressState(positionMillis, durationMillis, ended = completed)
     val finished = state is PlaybackProgressState.Finished
     val progress = (state as? PlaybackProgressState.Resume)?.progress

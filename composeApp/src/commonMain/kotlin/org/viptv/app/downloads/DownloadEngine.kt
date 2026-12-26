@@ -211,6 +211,8 @@ internal class DownloadEngine(
 
     fun serves(server: ServerIdentity): Boolean = synchronized(lock) { book.server }?.sameServer(server) != false
 
+    fun onDevice(): Boolean = synchronized(lock) { book.server?.sameServer(ServerIdentity.Device) == true }
+
     private fun probePending() = all().filter { it.state == DownloadState.Completed && !it.probed }.forEach { probeTracks(it) }
 
     fun host(available: Boolean) {
