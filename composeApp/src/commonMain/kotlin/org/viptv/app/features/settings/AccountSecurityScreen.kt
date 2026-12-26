@@ -22,6 +22,7 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
@@ -31,6 +32,7 @@ import org.viptv.app.components.pointerToggleable
 import org.viptv.app.connection.*
 import org.viptv.app.state.allowNewAccountsOffNote
 import org.viptv.app.state.allowNewAccountsOnNote
+import org.viptv.app.state.allowNewAccountsUnread
 import org.viptv.app.theme.Palette
 
 internal const val accountSecurityTitle = "Account & security"
@@ -70,7 +72,7 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
     passkeys: PasskeySettingsModel? = null, confirmations: AccountConfirmations = remember { AccountConfirmations() },
     allowNewAccounts: Boolean? = null, allowNewAccountsError: String? = null,
     loadAllowNewAccounts: (() -> Unit)? = null, setAllowNewAccounts: ((Boolean) -> Unit)? = null,
-    twoFactor: TwoFactorState? = null) {
+    twoFactor: TwoFactorState? = null, allowNewAccountsFailed: Boolean = false, allowNewAccountsAsked: Boolean = false) {
     LaunchedEffect(Unit) { load() }
     LaunchedEffect(passkeys) { passkeys?.load(); passkeys?.returnFromRecovery(made = true) }
     val shouldLoadAllowNewAccounts = loadAllowNewAccounts != null
@@ -135,9 +137,12 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
                     action = actions?.takeUnless { stepUpBlocked }?.let { { if (!makingRecovery) { recoveryFailure = null; confirmingRecovery = true } } })
             }
             recoveryFailure?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
-            if (identity.role == "owner" && allowNewAccounts != null) {
+            if (identity.role == "owner" && (allowNewAccounts != null || allowNewAccountsFailed)) {
                 AccountGroup("Server", layout) {
-                    AllowNewAccountsRow(allowNewAccounts, setAllowNewAccounts)
+                    if (allowNewAccounts != null) AllowNewAccountsRow(allowNewAccounts, setAllowNewAccounts)
+                    else AccountRow("Allow new accounts", LOAD_RETRY.takeUnless { allowNewAccountsAsked },
+                        note = if (allowNewAccountsAsked) "Loading…" else allowNewAccountsUnread, pending = allowNewAccountsAsked,
+                        actionLabel = LOAD_RETRY, action = loadAllowNewAccounts.takeUnless { allowNewAccountsAsked })
                 }
                 allowNewAccountsError?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
             }
@@ -189,8 +194,9 @@ private fun AccountGroup(label: String, layout: SettingsLayout, content: @Compos
 private fun AccountDivider() { HorizontalDivider(color = Palette.raised, thickness = 1.dp) }
 
 @Composable
-private fun AccountRow(label: String, value: String?, note: String? = null, pending: Boolean = false, action: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().then(if (action != null) Modifier.pointerClickable(onClick = action) else Modifier)
+private fun AccountRow(label: String, value: String?, note: String? = null, pending: Boolean = false, actionLabel: String? = null,
+    action: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().then(if (action != null) Modifier.pointerClickable(onClickLabel = actionLabel, onClick = action) else Modifier)
         .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -3,6 +3,7 @@ package org.viptv.app.state
 import org.viptv.app.connection.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 
 fun ApplicationController.refreshParentControls() = runOnce("Parental controls") {
     updateState { next -> next.copy(parentSettingsNotice = null) }
@@ -15,6 +16,29 @@ fun ApplicationController.refreshParentControls() = runOnce("Parental controls")
                 refreshSnapshot(snapshot, busy = true)
             snapshot.profileManagement ?: remote.profileManagement()
         } else remote.profileManagement()
+    }
+}
+
+fun ApplicationController.askForProfileControls(profile: String) = askOnce("Parental controls $profile") {
+    val remote = connection ?: return@askOnce null
+    val viewer = mutable.value.selectedProfile
+    val known = mutable.value.parentControls[profile] ?: ParentProfileControls()
+    val pins = mutable.value.parentSettings?.profilePinAvailable == true
+    updateState { it.copy(parentControlsAsked = it.parentControlsAsked + profile) }
+    scope.launch {
+        var refused = false
+        val (read, settings) = try {
+            val policy = known.policy ?: readOr(null, { refused = true }) { remote.kidsPolicy(profile) }
+            val leavePin = known.leavePin ?: if (pins) readOr(null, { refused = true }) { remote.profilePin(profile).configured } else null
+            val settings = if (refused) readOr(null) { remote.profileManagement() } else null
+            ParentProfileControls(policy, leavePin) to settings
+        } catch (_: RemoteFailure) {
+            return@launch expireSession(remote, null)
+        }
+        if (connection === remote && mutable.value.selectedProfile == viewer) updateState { next ->
+            next.withControls(profile) { it.orKnown(read) }
+                .copy(parentSettings = settings ?: next.parentSettings, parentControlsAsked = next.parentControlsAsked - profile)
+        }
     }
 }
 
@@ -33,7 +57,7 @@ fun ApplicationController.unlockParentControls(pin: String) {
 fun ApplicationController.changeParentPin(current: String, next: String) {
     val before = mutable.value
     mutate(preferenceTarget(PARENT_PIN_TARGET),
-        revert = { it.copy(parentControls = before.parentControls, parentSettings = before.parentSettings) },
+        revert = { it.copy(parentSettings = before.parentSettings) },
         prepare = {
             val status = it.parentSettings?.parent ?: throw LocalFailure("Refresh parental controls first.")
             if (status.pin_configured && !validParentPin(current)) throw LocalFailure("Enter the current parent PIN.")
@@ -85,9 +109,9 @@ fun ApplicationController.cancelHouseholdPin() {
 fun ApplicationController.changeKidsPolicy(profile: String, policy: KidsPolicy) {
     val before = mutable.value
     mutate(preferenceTarget(kidsPolicyTarget(profile)),
-        optimistic = { state -> state.copy(parentControls = state.parentControls +
-            (profile to (state.parentControls[profile] ?: ParentProfileControls()).copy(policy = policy))) },
-        revert = { it.copy(parentControls = before.parentControls, parentSettings = before.parentSettings) },
+        optimistic = { state -> state.withControls(profile) { it.copy(policy = policy) } },
+        revert = { state -> state.copy(parentSettings = before.parentSettings)
+            .withControls(profile) { it.copy(policy = before.parentControls[profile]?.policy) } },
         prepare = {
             val settings = it.parentSettings ?: throw LocalFailure("Refresh parental controls first.")
             if (settings.profiles.none { existing -> existing.id == profile }) throw LocalFailure("Choose one of this account’s profiles.")
@@ -115,8 +139,7 @@ fun ApplicationController.changeKidsPolicy(profile: String, policy: KidsPolicy) 
             } else remote.profileManagement()
         }
         saved?.let { written ->
-            updateState { next -> next.copy(parentControls = next.parentControls +
-                (profile to (next.parentControls[profile] ?: ParentProfileControls()).copy(policy = written))) }
+            updateState { next -> next.withControls(profile) { it.copy(policy = written) } }
         }
     }
 }
@@ -124,9 +147,9 @@ fun ApplicationController.changeKidsPolicy(profile: String, policy: KidsPolicy) 
 fun ApplicationController.changeProfileLeavePin(profile: String, current: String, next: String) {
     val before = mutable.value
     mutate(preferenceTarget(leavePinTarget(profile)),
-        optimistic = { state -> state.copy(parentControls = state.parentControls +
-            (profile to (state.parentControls[profile] ?: ParentProfileControls()).copy(leavePin = next.isNotEmpty()))) },
-        revert = { it.copy(parentControls = before.parentControls, parentSettings = before.parentSettings) },
+        optimistic = { state -> state.withControls(profile) { it.copy(leavePin = next.isNotEmpty()) } },
+        revert = { state -> state.copy(parentSettings = before.parentSettings)
+            .withControls(profile) { it.copy(leavePin = before.parentControls[profile]?.leavePin) } },
         prepare = {
             val settings = it.parentSettings ?: throw LocalFailure("Refresh parental controls first.")
             if (settings.profiles.none { existing -> existing.id == profile }) throw LocalFailure("Choose one of this account’s profiles.")
@@ -155,7 +178,7 @@ private suspend fun ApplicationController.parentRequest(notice: String? = null, 
         val result = action(remote)
         val controls = loadParentControls(remote, result)
         if (connection === remote && generation == owner) updateState { next -> next.copy(
-            parentSettings = result, parentSettingsNotice = notice, parentControls = controls,
+            parentSettings = result, parentSettingsNotice = notice, parentControls = controls.orKnown(next.parentControls),
             parentSettingsSaved = next.parentSettingsSaved + if (notice != null) 1 else 0,
             profiles = result.cards(), profileManagement = result) }
     } catch (failure: RemoteFailure) {
@@ -180,15 +203,30 @@ internal suspend fun ApplicationController.loadParentControls(remote: RemoteConn
     val current = mutable.value.parentControls
     return management.profiles.associate { profile ->
         val previous = current[profile.id]
-        val policy = try { remote.kidsPolicy(profile.id) }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { previous?.policy }
-        val leavePin = if (!pins) null else try { remote.profilePin(profile.id).configured }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { previous?.leavePin }
-        profile.id to ParentProfileControls(policy, leavePin)
+        profile.id to ParentProfileControls(
+            policy = readOr(previous?.policy) { remote.kidsPolicy(profile.id) },
+            leavePin = if (pins) readOr(previous?.leavePin) { remote.profilePin(profile.id).configured } else null)
     }
 }
+
+internal suspend fun <T> readOr(known: T?, refused: () -> Unit = {}, read: suspend () -> T): T? =
+    try { read() }
+    catch (cancelled: CancellationException) { throw cancelled }
+    catch (failure: RemoteFailure) {
+        if (failure.sessionExpired) throw failure
+        if (failure.status == 403) refused()
+        known
+    }
+    catch (_: Exception) { known }
+
+internal fun Map<String, ParentProfileControls>.orKnown(known: Map<String, ParentProfileControls>) =
+    mapValues { (profile, read) -> read.orKnown(known[profile]) }
+
+private fun ParentProfileControls.orKnown(known: ParentProfileControls?) =
+    copy(policy = policy ?: known?.policy, leavePin = leavePin ?: known?.leavePin)
+
+private fun ApplicationState.withControls(profile: String, change: (ParentProfileControls) -> ParentProfileControls) =
+    copy(parentControls = parentControls + (profile to change(parentControls[profile] ?: ParentProfileControls())))
 
 internal suspend fun ApplicationController.invalidatePolicyContent() {
     libraryHydration?.cancelAndJoin(); libraryHydration = null
@@ -202,7 +240,7 @@ internal suspend fun ApplicationController.invalidatePolicyContent() {
     val current = mutable.value
     mutable.value = current.keepShell().copy(screen = Screen.Settings, selectedProfile = current.selectedProfile,
         profiles = current.profiles, profileManagement = current.profileManagement,
-        parentSettings = current.parentSettings, parentControls = current.parentControls,
+        parentSettings = current.parentSettings, parentControls = current.parentControls, parentControlsAsked = current.parentControlsAsked,
         parentTitles = current.parentTitles, parentSettingsSaved = current.parentSettingsSaved,
         busy = true, policyRefreshNeeded = true, listingRules = current.listingRules)
 }

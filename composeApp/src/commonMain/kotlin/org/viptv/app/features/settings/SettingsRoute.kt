@@ -178,7 +178,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             allowNewAccountsError = state.mutations.failure(ALLOW_NEW_ACCOUNTS_TARGET).takeIf { state.isServerOwner },
             loadAllowNewAccounts = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
             setAllowNewAccounts = if (state.isServerOwner) controller::setAllowNewAccounts else null,
-            twoFactor = twoFactor) }),
+            twoFactor = twoFactor, allowNewAccountsFailed = state.serverRegistrationUnread && state.isServerOwner,
+            allowNewAccountsAsked = state.serverRegistrationAsked) }),
         accountNote = accountSecurityNote(state.accountIdentity ?: state.accountDevices?.account),
         recoveryCode = state.newRecoveryCode?.let { code -> @Composable { pageCompact: Boolean ->
             NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode,
@@ -244,7 +245,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         serverAddress = controller.connection?.accountDashboardUrl,
         tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let {
             TvAccountInfo(it.name, it.username, it.role, security = it.security,
-                allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner })
+                allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner },
+                allowNewAccountsFailed = state.serverRegistrationUnread && state.isServerOwner, allowNewAccountsAsked = state.serverRegistrationAsked)
         },
         accountRequested = if (!state.localMode) controller::refreshAccountIdentity else null,
         adminSettingsRequested = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
@@ -261,7 +263,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
                 controller::unlockParentControls, controller::changeKidsPolicy,
                 controller::changeProfileLeavePin, controller::openParentTitles,
-                openHouseholdPin = { controller.showSettingsPage(SettingsPage("Household PIN")) }, compact = compact)
+                openHouseholdPin = { controller.showSettingsPage(SettingsPage("Household PIN")) }, compact = compact,
+                asked = state.parentControlsAsked, ask = controller::askForProfileControls)
             else ParentControlsNative({ controller.navigate(Screen.Profiles) }, compact = compact)
         },
         tvParental = ({ first: FocusRequester, sidebar: FocusRequester, scale: Float ->
@@ -273,7 +276,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             else TvParentControlsSettings(state.parentSettings, state.parentControls, state.busy, state.error,
                 state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
                 controller::unlockParentControls, controller::changeParentPin, controller::changeKidsPolicy,
-                controller::changeProfileLeavePin, controller::openParentTitles, first, sidebar, scale)
+                controller::changeProfileLeavePin, controller::openParentTitles, first, sidebar, scale,
+                asked = state.parentControlsAsked, ask = controller::askForProfileControls)
         }),
         tvDevices = if (!state.localMode) ({ first, sidebar, scale, back ->
             TvAccountDevices(state.accountDevices, state.busy, state.error, controller::refreshAccountDevices, scale, first, sidebar, back,

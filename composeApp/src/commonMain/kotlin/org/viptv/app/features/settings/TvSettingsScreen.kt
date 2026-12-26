@@ -137,7 +137,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
         val landing = if (waiting && !onReplaced) sidebar else first
         TvRequestedFocus(landing, listOf(section, installing, devicesPage), enabled = !covered)
         key(section) {
-            TvFocusAfterAnswer(listOf(failedPreferences, missingPreferences, missingAccount, waiting, accountPending), waiting = waiting,
+            TvFocusAfterAnswer(listOf(failedPreferences, missingPreferences, missingAccount, waiting, accountPending,
+                account?.allowNewAccounts != null), waiting = waiting,
                 first = landing, section = sidebar, replaced = onReplaced, opensPage = !covered)
         }
         if (installing) {
@@ -254,7 +255,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                             openDevices = if (tvDevices != null && !local) ({ devicesPage = true }) else null,
                             busy = busy, error = error,
                             retry = accountRequested?.let { reload -> { reload(); adminSettingsRequested?.invoke() } },
-                            onReplaced = { onReplaced = it })
+                            onReplaced = { onReplaced = it }, loadAllowNewAccounts = adminSettingsRequested)
                     TvSettingsSection.Display -> {
                         val display = LocalTvDisplayState.current ?: rememberTvDisplayState()
                         TvDisplaySettings(display.value, scale, first, sidebar,

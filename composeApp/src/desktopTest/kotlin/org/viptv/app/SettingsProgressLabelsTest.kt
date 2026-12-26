@@ -33,7 +33,7 @@ class SettingsProgressLabelsTest {
         val named = listOf("Add-ons", "Profile", "Parental controls")
         val kidsNotes = mapOf("Profile" to "Open Parental controls to try again.", "Parental controls" to "limits unavailable")
         val households = listOf(
-            Triple("grown-up", kidsHousehold.copy(profiles = kidsHousehold.profiles.map { it.copy(kids = false) }), kidsNotes - "Parental controls"),
+            Triple("grown-up", kidsHousehold.copy(profiles = kidsHousehold.profiles.map { it.copy(kids = false) }), kidsNotes),
             Triple("kids", kidsHousehold, kidsNotes))
         reportSettingsProblems(households.flatMap { (whose, household, notes) ->
             val pages = if (household == kidsHousehold) named - "Add-ons" else (named + settingsPages(surface, SettingsPageKind.Reads)).distinct()
