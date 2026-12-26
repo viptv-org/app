@@ -38,5 +38,6 @@ internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandi
     val ranked = remote.rankSources(profile, outcome.candidates, context)
     if (mutable.value.viewerMovedOn(profile, card)) return null
     updateState { it.replacingSourceIds(ranked.rows).withSourceList(card, ranked.rows, ranked.groups, producersLabelled(outcome.producers)) }
-    return ranked.equivalentOf(stale)
+    return if (desktopLocalPlayback(stale)) ranked.rows.firstOrNull { it.sourceListKey() == stale.sourceListKey() }
+    else ranked.equivalentOf(stale)
 }

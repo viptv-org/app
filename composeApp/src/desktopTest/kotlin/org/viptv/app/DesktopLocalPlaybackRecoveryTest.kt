@@ -17,7 +17,8 @@ class DesktopLocalPlaybackRecoveryTest {
     private val source = SourceCandidate("first", "addon:1", "First", delivery = "direct")
     private val alternate = source.copy(id = "alternate", provider_id = "addon:2")
 
-    private class Server(fixture: LocalSetupFixture, val source: SourceCandidate, val alternate: SourceCandidate, val live: Boolean) {
+    private class Server(fixture: LocalSetupFixture, val source: SourceCandidate, alternate: SourceCandidate, val live: Boolean,
+        torrents: LocalTorrents? = null) {
         val admissions = EngineRequests<JsonObject>()
         val releases = EngineRequests<String>()
         var refused = false
@@ -32,7 +33,10 @@ class DesktopLocalPlaybackRecoveryTest {
                     if (refused) respond(
                         """{"error_code":"delivery_unsupported","error":"This source cannot be played locally."}""",
                         HttpStatusCode.NotAcceptable, headers,
-                    ) else {
+                    ) else if (body.getValue("client").jsonObject["native_torrent"] != null) {
+                        respond("""{"id":"lease-${admissions.size}","status":"ready","delivery":{"kind":"native_torrent","grant":{}}}""",
+                            headers = headers)
+                    } else {
                         val position = body.getValue("position")
                         respond("""{"id":"lease-${admissions.size}","status":"ready","renew_after_seconds":1,
                             "delivery":{"kind":"direct","url":"https://media.example/original.m3u8","format":"hls",
@@ -55,6 +59,10 @@ class DesktopLocalPlaybackRecoveryTest {
         val app = fixture.controller().apply {
             connection = RemoteConnection("https://watch.example", fixture.store, client, browserMode = false)
             capability = { DeviceCapability() }
+            if (torrents != null) leaseOpener = PlaybackLeaseOpener { remote, candidate, profile, forceGateway, position, stage ->
+                remote.openPlayback(candidate, profile, forceGateway = forceGateway, positionMillis = position, torrents = torrents,
+                    capability = { DeviceCapability() }, stage = stage)
+            }
             clockMillis = { fixture.clock.now.inWholeMilliseconds }
             livePlaybackChannel = "channel".takeIf { live }
             liveAutoFailover = live
@@ -128,6 +136,65 @@ class DesktopLocalPlaybackRecoveryTest {
             server.assertOnlyOriginalLocalSource()
         } finally {
             fixture.close(app)
+        }
+    }
+
+    @Test fun rejectedLeaseReacquisitionKeepsTheLocalRetryAndSettingsReturnUsesNoNewLease() {
+        val fixture = LocalSetupFixture()
+        val server = Server(fixture, source, alternate, live = false)
+        val app = server.app
+        val clock = fixture.clock
+        try {
+            clock.act { app.playSource(source) }
+            val input = assertNotNull(app.state.value.playback)
+            clock.act {
+                app.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
+                app.observePlaybackFor(input, PlayerFact.Progress(72_000, 600_000))
+                app.openPlayerSettings()
+                app.mutable.value = app.state.value.withPreferences(PreferencesSnapshot(preferences = ProfilePreferences(preferred_audio_language = "ja")))
+                app.navigateBack()
+            }
+            assertEquals(1, server.admissions.size)
+            assertSame(input, app.state.value.playback)
+            assertEquals(72_000L, input.positionMillis)
+            assertEquals("ja", input.preferences.preferred_audio_language)
+            assertNull(input.remoteSeek)
+
+            server.expired = true
+            server.refused = true
+            clock.until("retry after lease expiry", timeout = 3.seconds) { app.state.value.playbackFailure != null }
+            assertEquals(Screen.Player, app.state.value.screen)
+            assertEquals(source.id, app.state.value.playingSource?.id)
+            server.refused = false
+            clock.act { app.retrySource(source) }
+            assertEquals(listOf(0.0, 72.0, 72.0), server.admissions.map { it.getValue("position").jsonPrimitive.double })
+            assertTrue(app.state.value.paused)
+            assertEquals("ja", app.state.value.playback?.preferences?.preferred_audio_language)
+            server.assertOnlyOriginalLocalSource()
+        } finally {
+            fixture.close(app)
+        }
+    }
+
+    @Test fun nativeTorrentAcquisitionFailureClosesTheLeaseWithoutOpeningAGateway() {
+        val fixture = LocalSetupFixture()
+        val torrents = object : LocalTorrents {
+            override val capability = buildJsonObject { put("version", 2); put("network_policy", NATIVE_TORRENT_POLICY) }
+            override suspend fun negotiate(remote: RemoteConnection) = true
+            override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit): LocalTorrentPlayback =
+                throw RemoteFailure(502, "This torrent could not be played on this device.", code = NATIVE_TORRENT_FAILURE)
+        }
+        val torrent = source.copy(delivery = "torrent")
+        val server = Server(fixture, torrent, alternate, live = false, torrents = torrents)
+        try {
+            fixture.clock.act { server.app.playSource(torrent) }
+            assertEquals(PlaybackFailure.Failed, server.app.state.value.playbackFailure)
+            assertNull(server.app.state.value.playback)
+            assertNotNull(server.admissions.single().getValue("client").jsonObject["native_torrent"])
+            assertEquals(listOf("/api/playback/lease-1"), server.releases)
+            server.assertOnlyOriginalLocalSource()
+        } finally {
+            fixture.close(server.app)
         }
     }
 }

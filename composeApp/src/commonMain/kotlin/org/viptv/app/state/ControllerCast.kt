@@ -127,6 +127,7 @@ internal fun ApplicationController.castFromPlayer() {
 internal fun ApplicationController.castInstead(source: SourceCandidate, positionMillis: Long?): Boolean {
     val state = mutable.value
     if (castBypass) { castBypass = false; return false }
+    if (!state.sourcesForCast && (state.playbackFailure != null || state.liveReconnecting) && desktopLocalPlayback(state.playingSource)) return false
     val connected = cast.state.value.connected
     if (state.sourcesForCast && !connected) {
         backSources()

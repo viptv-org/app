@@ -86,8 +86,9 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
         state.sourceTitle?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
-    val retry = fallback?.let { { controller.retrySource(it) } }
-        ?: state.playingSource?.takeIf { isLive }?.let { { controller.retrySource(it) } }
+    val localFailure = state.playbackFailure != null && controller.desktopLocalPlayback(state.playingSource)
+    val retrySource = if (localFailure) state.playingSource else fallback ?: state.playingSource?.takeIf { isLive }
+    val retry = retrySource?.let { { controller.retrySource(it) } }
     val hasRelated = state.sourceTitle?.let { card ->
         detail?.takeIf { detailMatchesPlayback(it, card) }?.recommendations?.isNotEmpty() == true
     } == true
@@ -99,7 +100,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
             nextEpisode = playing.next.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
             failureDescription = state.openFailureDescription() ?: state.standInDescription()),
-        chooseSources = if (state.sourceTitle?.direct_play == true && !isLive) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
+        chooseSources = if (state.sourceTitle?.direct_play == true && !isLive && !localFailure) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = retry, tryAgain = controller::retryStandIn, backChanged = backChanged,
         playbackKey = playerScreenKey(current.key, state.playbackFailure),
         trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,
@@ -128,7 +129,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         sourcePicker = { PlayerSourcePicker(state, television, tablet = phone, browser = browser,
             choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,
             manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) },
-        mediaCard = state.sourceTitle, surface = surface)
+        mediaCard = state.sourceTitle, surface = surface,
+        localFailure = localFailure, failurePositionMillis = state.openFailure?.positionMillis.takeIf { localFailure })
 }
 
 internal fun SourceCandidate.failureName(): String {

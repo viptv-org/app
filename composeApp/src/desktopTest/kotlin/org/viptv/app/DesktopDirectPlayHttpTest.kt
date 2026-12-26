@@ -146,6 +146,31 @@ class DesktopDirectPlayHttpTest {
         }
     }
 
+    @Test fun desktopReleasesAnUnexpectedGatewayDeliveryOnActiveLeaseRenewal() = runBlocking {
+        val requests = EngineRequests<String>()
+        val client = HttpClient(MockEngine { request ->
+            val call = "${request.method.value} ${request.url.encodedPath}"
+            requests += call
+            val body = when (call) {
+                "POST /api/playback" ->
+                    """{"id":"lease","status":"ready","delivery":{"kind":"direct","url":"https://media.example/original.mkv"}}"""
+                "POST /api/playback/lease/heartbeat" ->
+                    """{"id":"lease","status":"ready","delivery":{"kind":"gateway","url":"https://gw.example/media/index.m3u8"}}"""
+                else -> "{}"
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { configureTransport() }
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        try {
+            val source = SourceCandidate("http", "addon:1", "HTTP source", delivery = "direct")
+            val lease = remote.openPlayback(source, "1", torrents = null, capability = { DeviceCapability() })
+            assertEquals("delivery_unsupported", assertFailsWith<RemoteFailure> { lease.renew() }.code)
+            assertEquals(listOf("POST /api/playback", "POST /api/playback/lease/heartbeat", "DELETE /api/playback/lease"), requests)
+        } finally {
+            remote.close()
+        }
+    }
+
     @Test fun desktopReleasesUnexpectedGatewayPlansDuringPrepareRenewAndPromote() = runBlocking {
         val source = SourceCandidate("next", "addon:1", "Next episode", delivery = "direct")
         for (phase in listOf("prepare", "renew", "promote")) {

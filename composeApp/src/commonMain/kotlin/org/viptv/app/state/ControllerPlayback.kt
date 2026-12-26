@@ -48,8 +48,11 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
             if (retryFullCapacity) retryingFullCapacity { openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice) }
             else openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, localCopy = localCopy)
         }
-        catch (error: CancellationException) { throw error }
         catch (error: Exception) {
+            if (error is CancellationException) {
+                if (error !is TimeoutCancellationException || !desktopLocalPlayback(source)) throw error
+                currentCoroutineContext().ensureActive()
+            }
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true &&
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
@@ -217,7 +220,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
 fun ApplicationController.retrySource(source: SourceCandidate) {
     val state = mutable.value
     if (state.playbackFailure != null && state.playingSource?.id == source.id && desktopLocalPlayback(source)) {
-        val current = state.sources.matchingSource(source) ?: source
+        val current = state.sources.firstOrNull { it.sourceListKey() == source.sourceListKey() } ?: source
         val input = state.playback
         val download = input?.downloadId()
         if (download == null && rejectOfflinePlayerAction()) return
