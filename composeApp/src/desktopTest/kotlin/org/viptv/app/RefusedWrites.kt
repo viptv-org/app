@@ -80,6 +80,7 @@ private const val NEW_ADDON = "Willow Lane"
 private val addonNames = listOf(FIRST_ADDON, "Paper Lantern")
 internal const val FIRST_CARD = "Harbor Lights 1"
 private const val SECOND_CARD = "Harbor Lights 2"
+private const val NOTICE_TOAST = "notice-toast"
 private const val FIRST_CHANNEL = "Harbor News 1"
 internal const val VISIBILITY = "PUT /api/profiles/1/continue/visibility"
 internal const val CORRECTION = "PUT /api/profiles/1/progress/correct"
@@ -140,7 +141,9 @@ private fun String.afterTheInitial() = if (getOrNull(1) == ' ') drop(2) else thi
 internal fun RetryApp.again(): SemanticsNode? = windowsOf(this).flatten()
     .firstOrNull { node -> node.usable() && label(node).let { it == "Retry" || it == "Try again" } && !node.onTheServerBanner() }
 
-private fun SemanticsNode.onTheServerBanner() = generateSequence(parent) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == OFFLINE_BANNER_TAG }
+private fun SemanticsNode.under(tag: String) = generateSequence(parent) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+private fun SemanticsNode.onTheServerBanner() = under(OFFLINE_BANNER_TAG)
 
 internal fun RetryApp.lines(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
 
@@ -148,14 +151,24 @@ internal fun RetryApp.says(words: String) = lines().any { node -> node.config.ge
 
 internal fun RetryApp.reach(name: String) {
     until(name) { control(name) != null }
-    if (!surface.television) return
-    repeat(2) { focus(checkNotNull(control(name))) }
-    check(focused().singleOrNull().orEmpty().contains(name)) { "the remote cannot reach $name, it is on ${focused()}" }
+    if (surface.television) bringRemoteTo(name) { control(name) }
 }
 
-internal fun RetryApp.tap(name: String) {
-    reach(name)
-    if (surface.television) key(Key.Enter) else checkNotNull(control(name)).config[SemanticsActions.OnClick].action!!.invoke()
+private fun RetryApp.bringRemoteTo(name: String, find: () -> SemanticsNode?) {
+    fun there() = find()?.config?.getOrNull(SemanticsProperties.Focused) == true
+    if (find()?.under(NOTICE_TOAST) == true) repeat(6) { if (!there()) { key(Key.DirectionUp); frames(4) } }
+    else repeat(2) { focus(checkNotNull(find())) }
+    check(there()) { "the remote cannot reach $name, it is on ${focused()}" }
+}
+
+internal fun RetryApp.tap(name: String) = press(name) { control(name) }
+
+internal fun RetryApp.pressAgain() = press("Retry") { again() }
+
+private fun RetryApp.press(name: String, find: () -> SemanticsNode?) {
+    until(name) { find() != null }
+    if (surface.television) { bringRemoteTo(name, find); key(Key.Enter) }
+    else checkNotNull(find()).config[SemanticsActions.OnClick].action!!.invoke()
     frames(4)
 }
 
@@ -195,6 +208,7 @@ private fun RetryApp.openTitleMenu(title: String) {
 internal fun RetryApp.list(screen: Screen) {
     controller.navigate(screen)
     until(FIRST_CARD) { !state.busy && control(FIRST_CARD) != null }
+    frames(30)
 }
 
 private fun RetryApp.manageAddon() { reach(FIRST_ADDON); hold("Move down") }
@@ -310,7 +324,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     gatewayWrite("Deleting a gateway", "deleteGateway", "Delete", GATEWAY_DELETE_ACTION, on = pointerAndTouch,
         ask = "DELETE $GATEWAYS/g0", leaves = true) { tap("Delete"); until("the question") { shows("Delete Harbor transcoder?") }; tap("Delete") },
     leavingContinueWatching("Leaving Continue Watching") { list(Screen.ContinueWatching) },
-    leavingContinueWatching("Leaving Continue Watching on Home") { server.continueRow = true; controller.refresh(); list(Screen.Home) },
+    leavingContinueWatching("Leaving Continue Watching on Home") { openHomeWithContinueWatching() },
     RefusedWrite("Undo on Continue Watching", "undoRemoveFromContinueWatching", VISIBILITY, "Harbor Lights", undoTarget(CONTINUE_ROW, firstCard),
         answers = mapOf(VISIBILITY to hiddenFromContinue), leaves = true, asTheServerHasIt = { control(FIRST_CARD) == null },
         open = { list(Screen.ContinueWatching); removeFirstCard(REMOVE_CONTINUE_LABEL) }) { tap(NOTICE_UNDO_LABEL) },
@@ -342,6 +356,15 @@ internal fun RetryApp.openTracks() {
     frames(30)
 }
 
+private fun RetryApp.openHomeWithContinueWatching() {
+    server.continueRow = true
+    controller.refresh()
+    until("Continue Watching") { !state.busy && shows("Continue Watching") }
+    frames(30)
+    if (surface.television) key(Key.DirectionUp)
+    list(Screen.Home)
+}
+
 private fun RetryApp.leaveList(label: String) {
     openTitleMenu(FIRST_CARD)
     tap(label)
@@ -358,7 +381,7 @@ internal fun RetryApp.removeFirstCard(label: String) {
 }
 
 private fun RetryApp.openChannelMenu() {
-    reach(FIRST_CHANNEL)
+    until(FIRST_CHANNEL) { focused().singleOrNull().orEmpty().contains(FIRST_CHANNEL) }
     hold("Favourite channel")
 }
 

@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
@@ -147,15 +146,6 @@ internal class EveryRefusalSaysWhyTest {
         assertTrue(drawn.any { node -> node.boundsInRoot.let { it.top >= 0 && it.bottom <= height && it.height >= node.size.height - 1 && it.width >= node.size.width - 1 } },
             "“$reason” is cut off or off the screen: ${drawn.map { it.boundsInRoot to it.size }}")
         return reason
-    }
-
-    private fun RetryApp.pressAgain() {
-        until("Retry") { again() != null }
-        if (!surface.television) { again()!!.config[SemanticsActions.OnClick].action!!.invoke(); frames(4); return }
-        repeat(2) { focus(checkNotNull(again())) }
-        assertTrue(again()?.config?.getOrNull(SemanticsProperties.Focused) == true, "the remote cannot reach Retry, it is on ${focused()}")
-        key(Key.Enter)
-        frames(4)
     }
 
     private fun RetryApp.remoteOn(spot: String, at: String) {

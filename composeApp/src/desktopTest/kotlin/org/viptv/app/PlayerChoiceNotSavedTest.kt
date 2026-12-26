@@ -71,7 +71,7 @@ internal class PlayerChoiceNotSavedTest {
         until("the reason") { says(WHAT) }
         assertEquals(NoticeAction.Retry, state.notice?.action)
         server.unreachable = { false }
-        tap("Retry")
+        pressAgain()
         until("the saved choice") { state.mutations.entries.isEmpty() }
         frames(30)
         assertNull(state.notice)
@@ -100,7 +100,7 @@ internal class PlayerChoiceNotSavedTest {
         assertEquals("de", state.preferences?.preferences?.preferred_audio_language)
         assertEquals(1, server.asked.snapshot().count { it.startsWith("PUT $PREFERENCES") }, "the choice was sent again without a press")
         server.changedElsewhere = { false }
-        tap("Retry")
+        pressAgain()
         until("the saved choice") { state.mutations.entries.isEmpty() }
         assertEquals(2, server.asked.snapshot().count { it.startsWith("PUT $PREFERENCES") })
     }

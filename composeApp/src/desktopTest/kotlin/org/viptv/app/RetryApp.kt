@@ -65,6 +65,7 @@ import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.player.PlaybackTracks
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
 import org.viptv.app.state.accept
@@ -334,7 +335,7 @@ internal class RetryApp(val surface: TestSurface, @Suppress("UNUSED_PARAMETER") 
             fun tracks() = PlayerFact.Tracks(PlaybackTracks(
                 audio = listOf(track(PlaybackTrackKind.Audio, 1, "English", "en"), track(PlaybackTrackKind.Audio, 2, "Spanish", "es")),
                 subtitles = listOf(track(PlaybackTrackKind.Subtitle, 3, "French", "fr"), track(PlaybackTrackKind.Subtitle, 4, "German", "de"))))
-            tell(PlayerFact.Status("Playing")); tell(PlayerFact.Progress(842_000, 5_400_000)); tell(tracks())
+            tell(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted)); tell(PlayerFact.Status("Playing")); tell(PlayerFact.Progress(842_000, 5_400_000)); tell(tracks())
             commands.collect { if (it is PlayerCommand.SelectTrack) { chosen = chosen + (it.kind to it.id); tell(tracks()) } }
         }
     }

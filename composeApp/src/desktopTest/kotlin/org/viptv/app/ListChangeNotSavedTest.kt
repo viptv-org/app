@@ -42,11 +42,11 @@ internal class ListChangeNotSavedTest {
         removeFirstCard(REMOVE_CONTINUE_LABEL)
         server.unreachable = { it.startsWith(VISIBILITY) }
         tap(NOTICE_UNDO_LABEL)
-        until("Retry") { control("Retry") != null }
+        until("Retry") { again() != null }
         assertNull(control(FIRST_CARD), "the server still has the title off the list")
         server.unreachable = { false }
         server.gone = emptySet()
-        tap("Retry")
+        pressAgain()
         until("the title") { control(FIRST_CARD) != null && state.mutations.entries.isEmpty() }
         frames(40)
         assertNull(state.notice, "the notice stays after the title came back")
