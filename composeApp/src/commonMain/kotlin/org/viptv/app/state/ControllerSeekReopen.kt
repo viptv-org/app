@@ -4,6 +4,8 @@ import kotlinx.coroutines.*
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.engine.wire.SourceCandidate
 
+private const val reopenBeforeEndMillis = 1_000L
+
 private val capacityCodes = setOf("gateway_capacity", "playback_capacity", "viewer_capacity")
 
 internal val Exception.capacityFull: Boolean get() = this is RemoteFailure && code in capacityCodes
@@ -15,8 +17,10 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             delay(seekReopenSettleMillis)
             seekReopenSettle = null
             if (mutable.value.playingSource?.id != source.id || mutable.value.selectedProfile != profile) return@launch
+            val length = (lastProgress?.durationMillis ?: mutable.value.playback?.durationMillis)?.takeIf { it > 0 }
+            val position = length?.let { target.coerceIn(0, (it - reopenBeforeEndMillis).coerceAtLeast(0)) } ?: target
             saveProgress(false)
-            openSource(source, forceGateway = true, positionMillis = target, pausedAfterOpen = mutable.value.paused, retryFullCapacity = true)
+            openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = mutable.value.paused, retryFullCapacity = true)
             seekReopenOpen = job
         }
     }

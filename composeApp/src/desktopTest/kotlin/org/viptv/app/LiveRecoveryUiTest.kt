@@ -157,7 +157,7 @@ class LiveRecoveryUiTest {
             playingSource = SourceCandidate("live-1", "xtream:1", "BBC News"),
             liveReconnecting = true,
             preferences = PreferencesSnapshot(),
-        )
+        ).answering(Screen.Live)
         controller.startLiveSurf(bbc.id)
         var backHandler: (() -> Unit)? = null
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {

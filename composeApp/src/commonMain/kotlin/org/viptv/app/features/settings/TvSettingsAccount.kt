@@ -11,15 +11,18 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvReplacedByAnswer
 import org.viptv.app.connection.AccountSecurity
 import org.viptv.app.state.allowNewAccountsOffNote
 import org.viptv.app.state.allowNewAccountsOnNote
+import org.viptv.app.state.allowNewAccountsUnread
 import org.viptv.app.theme.Palette
 
 internal data class TvAccountInfo(val name: String, val username: String, val role: String, val devices: Int? = null,
-    val security: AccountSecurity? = null, val allowNewAccounts: Boolean? = null)
+    val security: AccountSecurity? = null, val allowNewAccounts: Boolean? = null,
+    val allowNewAccountsFailed: Boolean = false, val allowNewAccountsAsked: Boolean = false)
 
 internal const val tvAccountSecurityNote = "Change these from VIPTV on your phone or computer, or in a browser."
 
@@ -28,7 +31,8 @@ private fun onOff(value: Boolean) = if (value) "On" else "Off"
 @Composable
 internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Float, initial: FocusRequester,
     sidebar: FocusRequester, leave: () -> Unit, openDashboard: (() -> Unit)?, openDevices: (() -> Unit)? = null,
-    busy: Boolean = false, error: String? = null, retry: (() -> Unit)? = null, onReplaced: (Boolean) -> Unit) {
+    busy: Boolean = false, error: String? = null, retry: (() -> Unit)? = null, onReplaced: (Boolean) -> Unit,
+    loadAllowNewAccounts: (() -> Unit)? = null) {
     val missing = !local && info == null && retry != null
     val openDevicesOrDashboard = openDevices ?: openDashboard
     val devicesFirst = !local && info != null && openDevicesOrDashboard != null
@@ -56,6 +60,10 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
                 info.allowNewAccounts?.let { enabled ->
                     TvAccountValue("Allow new accounts", onOff(enabled), scale,
                         note = if (enabled) allowNewAccountsOnNote else allowNewAccountsOffNote)
+                }
+                if (info.allowNewAccounts == null && info.allowNewAccountsFailed && loadAllowNewAccounts != null) TvReplacedByAnswer(onReplaced) {
+                    TvSettingsRow("Allow new accounts", subtitle = if (info.allowNewAccountsAsked) "Loading…" else allowNewAccountsUnread,
+                        scale = scale, value = LOAD_RETRY, left = sidebar, pending = info.allowNewAccountsAsked, activate = loadAllowNewAccounts)
                 }
             }
             Text(tvAccountSecurityNote, Modifier.padding(horizontal = 28.dp * scale, vertical = 8.dp * scale),

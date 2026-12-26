@@ -1,8 +1,10 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
@@ -26,6 +28,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.pageRow
 import org.viptv.app.state.GATEWAY_CHECK_ACTION
 import org.viptv.app.state.GATEWAY_DELETE_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
@@ -75,9 +78,10 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
         }
         val operationMessage = gatewayCodeMessage(errorCode) ?: error
         operationMessage?.let { Text(it, color = Palette.danger) }
-        if (snapshot == null && busy) ListRowSkeleton(rows = 2)
         if (failure == null) settingsGateMessage(canManage, readOnlyNote, null)?.let { Text(it.text, color = Palette.secondary) }
         if (canManage) Button({ registering = true }, enabled = secretStorageConfigured && !busy) { Text("Register gateway") }
+        if (snapshot == null && busy) ListRowSkeleton(rows = 2, gap = 12.dp,
+            card = SkeletonCard(14.dp, PaddingValues(16.dp), height = if (compact) 346.dp else 258.dp, alignment = Alignment.Top))
         snapshot?.items.orEmpty().forEach { gateway ->
             GatewayCard(gateway, checks[gateway.id], busy,
                 { check(gateway.id) }, { setEnabled(gateway.id, it) },
@@ -100,12 +104,12 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     unsharing?.let { target -> InputAlertDialog(onDismissRequest = { unsharing = null }, containerColor = Palette.surface,
         title = { Text("Stop sharing ${target.name}?") },
         text = { Text("Accounts without their own access lose this gateway at their next playback.") },
-        confirmButton = { TextButton({ share(target.id, false); unsharing = null }) { Text("Stop sharing", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Stop sharing", onClick = { share(target.id, false); unsharing = null }) },
         dismissButton = { TextButton({ unsharing = null }) { Text("Cancel") } }) }
     deleting?.let { target -> InputAlertDialog(onDismissRequest = { deleting = null }, containerColor = Palette.surface,
         title = { Text("Delete ${target.name}?") },
         text = { Text("Playback that uses this gateway will stop until another gateway is configured or shared with your account.") },
-        confirmButton = { TextButton({ remove(target.id); deleting = null }, enabled = !busy) { Text("Delete", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Delete", onClick = { remove(target.id); deleting = null }, enabled = !busy) },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
     granting?.let { opened ->
         val target = snapshot?.items?.find { it.id == opened.id } ?: opened
@@ -125,7 +129,7 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
     val enabling = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
     val deleting = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_DELETE_ACTION))
     val checking = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION))
-    Surface(color = Palette.surface, shape = RoundedCornerShape(14.dp)) {
+    Surface(Modifier.pageRow(), color = Palette.surface, shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -221,7 +225,7 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
     revoking?.let { id -> InputAlertDialog(onDismissRequest = { if (!busy) revoking = null }, containerColor = Palette.surface,
         title = { Text("Revoke access?") },
         text = { Text("Account $id will lose access to ${gateway.name}.") },
-        confirmButton = { TextButton({ revoke(id); revoking = null }, enabled = !busy) { Text("Revoke", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Revoke", onClick = { revoke(id); revoking = null }, enabled = !busy) },
         dismissButton = { TextButton({ revoking = null }, enabled = !busy) { Text("Cancel") } }) }
 }
 

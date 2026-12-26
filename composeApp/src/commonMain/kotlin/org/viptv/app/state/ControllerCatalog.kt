@@ -193,7 +193,7 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
     readList(Screen.Search, pending = { state -> if (retry) state.askingFailedGroupsAgain() else state }) { readSearch(term) }
 }
 
-internal fun ApplicationState.withoutSearchResults(): ApplicationState = copy(results = emptyList(), searchRows = emptyList(), searchFor = null)
+internal fun ApplicationState.withoutSearchResults(): ApplicationState = copy(results = emptyList(), searchRows = emptyList()).unanswered(Screen.Search)
 
 private fun ApplicationState.askingFailedGroupsAgain(): ApplicationState = copy(searchRows = searchRows.map { row ->
     if (row.offersRetry()) row.copy(state = "Loading", message = null, error_code = null) else row
@@ -235,9 +235,9 @@ private suspend fun ApplicationController.searchRemote(remote: RemoteConnection,
             if (!session()) return@searchStreamResults
             when (event) {
                 is SearchStreamEvent.Plan -> {
-                    val shown = mutable.value.takeIf { !inPlace && it.searchFor == term }?.searchRows.orEmpty().associateBy { it.id }
+                    val shown = mutable.value.takeIf { !inPlace && it.listAnswers[Screen.Search] == it.asks(Screen.Search) }?.searchRows.orEmpty().associateBy { it.id }
                     found = event.rows.map { shown[it.id] ?: it }
-                    if (!inPlace) updateState { it.copy(searchRows = found, searchFor = term) }
+                    if (!inPlace) updateState { it.copy(searchRows = found).answering(Screen.Search) }
                 }
                 is SearchStreamEvent.Row -> {
                     found = found.map { if (it.id == event.row.id) event.row else it }
@@ -248,18 +248,18 @@ private suspend fun ApplicationController.searchRemote(remote: RemoteConnection,
     }
     if (streamed == null) throw LocalFailure(SEARCH_TIMEOUT_MESSAGE)
     if (streamed) {
-        if (inPlace && session()) updateState { state -> state.copy(searchRows = found, searchFor = term, results = found.flatMap { it.cards }) }
+        if (inPlace && session()) updateState { state -> state.copy(searchRows = found, results = found.flatMap { it.cards }) }
         return
     }
     val grouped = remote.searchResults(term)
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else remote.search(term).cards
-    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty(), searchFor = term) }
+    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
 }
 
 private suspend fun ApplicationController.searchLocal(device: LocalConnection, profile: String, term: String, session: () -> Boolean) {
     val grouped = device.searchResults(profile, term)
     val cards = if (grouped != null) grouped.rows.flatMap { it.cards } else device.search(profile, term).cards
-    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty(), searchFor = term) }
+    if (session()) updateState { it.copy(results = cards, searchRows = grouped?.rows.orEmpty()) }
 }
 
 private const val SEARCH_TIMEOUT_MESSAGE = "Your server took too long to answer this search. Try again."

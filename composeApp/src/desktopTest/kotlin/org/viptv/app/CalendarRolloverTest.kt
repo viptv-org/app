@@ -7,6 +7,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.*
+import org.viptv.app.features.calendar.CalendarDay
 import org.viptv.app.state.*
 import java.time.Clock
 import java.time.Instant
@@ -83,5 +84,15 @@ class CalendarRolloverTest {
             controller.disconnect()
             appDateClock = previous
         }
+    }
+
+    @Test fun aDayRolloverWithoutAServerLeavesThePageAsItIs() = runBlocking<Unit> {
+        val shown = ApplicationState(screen = Screen.Calendar, selectedProfile = "one", calendarAvailable = false,
+            calendarDays = listOf(CalendarDay("day-1", "Mon", "1", "Monday 1", "Dec 1")), error = "The server took too long to answer.")
+        val controller = ApplicationController(this, store).also { it.mutable.value = shown }
+        try {
+            controller.rolloverCalendar()
+            assertEquals(shown, controller.state.value)
+        } finally { controller.disconnect() }
     }
 }

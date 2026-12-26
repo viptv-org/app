@@ -31,17 +31,21 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.viptv.app.connection.CALENDAR_REQUEST_MARGIN_DAYS
+import org.viptv.app.connection.CALENDAR_VISIBLE_DAYS_PER_SIDE
 import org.viptv.app.connection.CalendarPage
 import org.viptv.app.connection.CalendarRelease
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
 import org.viptv.app.connection.FeatureAvailability
+import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.connection.SearchSnapshot
 import org.viptv.app.connection.SearchStreamPlan
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.ServerProfile
 import org.viptv.app.connection.appDateClock
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.connection.deviceCapability
@@ -68,6 +72,7 @@ import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.engine.wire.LibrarySnapshot
 import org.viptv.engine.wire.LiveChannel
+import org.viptv.engine.wire.LiveGroup
 import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.PlaybackRecord
@@ -76,6 +81,9 @@ import org.viptv.engine.wire.QueryValue
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
 import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZonedDateTime
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -84,12 +92,17 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var failing: (asked: String) -> Boolean = { false }
     var hold: CompletableDeferred<Unit>? = null
     var discovery = "Available"
+    var household = parentFixture()
+    var limits: (ServerProfile) -> KidsPolicy = { parentKids(it.kids, it.max_age ?: 12) }
     var size = 24
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
     var search = listOf(found("addon:7", "movie"))
     var streams = false
     var slow = emptySet<String>()
+    var libraryControls = emptyList<QueryControl>()
+    var groups = emptyList<LiveGroup>()
+    var says: (asked: String) -> String? = { null }
 
     fun card(type: String, index: Int) = Card(MediaIdentity("$type-$index", type, emptyList()), provider_id = "addon:7",
         title = "${names.getValue(type)} ${index + 1}", subtitle = if (type == "movie") "Movie" else "Series", badges = emptyList())
@@ -116,18 +129,27 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         }) }
     }
 
-    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE)
+    private fun library(show: String) = LibrarySnapshot(scope, 1, defaultLibraryQuery().copy(show = show), List(12) { card("movie", it) }, complete = true, availability = Availability.AVAILABLE,
+        controls = libraryControls)
 
     private fun continuing() = ContinuationPage(scope, 1, List(8) { card("movie", it) }.map { card ->
         ContinuationEntry(card, PlaybackRecord(identity = card.identity, provider_id = card.provider_id, title = card.title,
             position_millis = 600_000, duration_millis = 6_000_000, updated_at_millis = 1_780_000_000_000L), ContinuationStatus.RESUME)
     }, complete = true)
 
-    private fun calendar() = (appDateClock ?: Clock.systemDefaultZone()).instant().toString().let { now ->
-        CalendarPage(List(3) { CalendarRelease("release-$it", card("series", it), now) }, complete = true)
+    private fun calendar(month: String?, start: String?): CalendarPage {
+        val now = ZonedDateTime.now(appDateClock ?: Clock.systemDefaultZone())
+        val today = now.toLocalDate()
+        val firstShown = start?.let { LocalDate.parse(it).plusDays(CALENDAR_REQUEST_MARGIN_DAYS.toLong()) }
+        val day = when {
+            month != null -> YearMonth.parse(month).takeIf { it != YearMonth.from(today) }?.atDay(10)
+            firstShown != null -> firstShown.takeIf { today !in it..it.plusDays(CALENDAR_VISIBLE_DAYS_PER_SIDE * 2L) }
+            else -> null
+        } ?: today
+        return CalendarPage(List(3) { CalendarRelease("release-$it", card("series", it), now.with(day).toInstant().toString()) }, complete = true)
     }
 
-    private fun live() = LivePage(List(8) { LiveChannel("channel-$it", "iptv:1", card("movie", it).copy(title = "Harbor News ${it + 1}")) }, emptyList(),
+    private fun live() = LivePage(List(8) { LiveChannel("channel-$it", "iptv:1", card("movie", it).copy(title = "Harbor News ${it + 1}")) }, groups,
         listOf(IntegrationConnection("iptv:1", "xtream", "1", null, "Harbor TV", true, 1, listOf(Capability.LIVETV))), complete = true, availability = Availability.AVAILABLE)
 
     fun home() = HomeSnapshot(scope, 1, rows = addons.map { addon ->
@@ -159,6 +181,8 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         val path = request.url.encodedPath
         val query = request.url.parameters
         val ask = "${request.method.value} $path" + query.entries().sortedBy { it.key }.joinToString("&", prefix = "?") { "${it.key}=${it.value.first()}" }
+        fun json(text: String, status: HttpStatusCode = HttpStatusCode.OK) =
+            respond(titled(ask, text), status, headersOf(HttpHeaders.ContentType, "application/json"))
         asked += ask
         hold?.await()
         when {
@@ -177,14 +201,16 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path == "/api/profiles/1/history" -> json(history().toString())
             path == "/api/profiles/1/library" -> json(Json.encodeToString(library(query["show"] ?: "all")))
             path == "/api/profiles/1/continue" -> json(Json.encodeToString(continuing()))
-            path == "/api/calendar" -> json(Json.encodeToString(calendar()))
+            path == "/api/calendar" -> json(Json.encodeToString(calendar(query["month"], query["start"])))
             path == "/api/profiles/1/live/channels" -> json(Json.encodeToString(live()))
             path == "/api/profiles/1/live/favorites" -> json("""{"channel_ids":[]}""")
             path == "/api/profiles/1/live/guides" -> json("""{"guides":[]}""")
             path.startsWith("/api/meta/") -> path.removePrefix("/api/meta/").split('/').let { (type, id) -> json(Json.encodeToString(detail(type, id.substringAfter('-').toInt(), query["offset"]?.toInt() ?: 0))) }
             path == "/api/profiles/1/preferences" -> json("""{"revision":1,"preferences":{}}""")
-            path == "/api/profiles" -> json(Json.encodeToString(parentFixture()))
-            path.endsWith("/kids") -> json(Json.encodeToString(parentKids(enabled = false)))
+            path == "/api/profiles" -> json(Json.encodeToString(household))
+            path.endsWith("/kids") -> json(Json.encodeToString(household.profiles.first { path == "/api/profiles/${it.id}/kids" }.let(limits)))
+            path.endsWith("/pin") -> json("""{"availability":"Available","configured":false}""")
+            path == "/api/auth/admin/settings" -> json("""{"registration_enabled":true}""")
             path == "/api/account/devices" -> json(accountFixture)
             path == "/api/iptv/connections" -> json("""{"items":[{"id":1,"name":"Harbor TV"}]}""")
             path == "/api/iptv/matches" -> json("""{"items":[{"vod_id":"vod:1:1","provider_id":1,"type":"movie","name":"Quiet Orbit"},{"vod_id":"vod:1:2","provider_id":1,"type":"movie","name":"Paper Lantern"}]}""")
@@ -203,7 +229,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         search.forEach { row ->
             if (row.id in slow) hold?.await()
             if (failing(ask)) return emit("error", """{"status":502,"error":"The server did not answer."}""")
-            emit("row", Json.encodeToString(row))
+            emit("row", titled(ask, Json.encodeToString(row)))
         }
         emit("done", """{"complete":true}""")
     }
@@ -214,8 +240,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
         put("complete", true)
     })
 
-    private fun MockRequestHandleScope.json(text: String, status: HttpStatusCode = HttpStatusCode.OK) =
-        respond(text, status, headersOf(HttpHeaders.ContentType, "application/json"))
+    private fun titled(asked: String, answer: String) = says(asked)?.let { answer.replace("\"title\":\"", "\"title\":\"$it ") } ?: answer
 
     companion object { const val EPISODES = 8 }
 }

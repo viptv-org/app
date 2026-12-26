@@ -145,6 +145,8 @@
 0.197 org.viptv.app.CreditsCompletionTest
 0.022 org.viptv.app.CrossTitleSourceMemoryTest
 0.016 org.viptv.app.CurrentPlaybackTest
+0.816 org.viptv.app.DangerConfirmButtonUiTest
+1.189 org.viptv.app.DangerConfirmScanTest
 0.048 org.viptv.app.DeleteAccountTest
 1.131 org.viptv.app.DeleteAccountUiTest
 0.940 org.viptv.app.DesignCopyTest
@@ -293,6 +295,7 @@
 0.087 org.viptv.app.HomeGenresTest
 6.580 org.viptv.app.HomeHeaderControlsUiTest
 45.243 org.viptv.app.HomeHeroBackTest
+4.143 org.viptv.app.HomeHeroButtonsLineUpTest
 23.683 org.viptv.app.HomeHeroContinueHoverTest
 0.002 org.viptv.app.HomePageStateTest
 11.154 org.viptv.app.HomePageStatesUiTest
@@ -304,6 +307,7 @@
 0.532 org.viptv.app.HomeRowRefreshAnchorTest
 23.402 org.viptv.app.HomeRowsBelowTest
 1.451 org.viptv.app.HomeScreenTitleTest
+0.077 org.viptv.app.HomeSummaryEnrichmentTest
 1.243 org.viptv.app.HouseholdPinTest
 3.664 org.viptv.app.IdlePlayerCloseTest
 39.123 org.viptv.app.IdleRenderTest
@@ -336,6 +340,7 @@
 0.316 org.viptv.app.LibraryPagingFooterTest
 0.008 org.viptv.app.LibraryRefreshTest
 1.032 org.viptv.app.LimitsDropLoadedTitlesTest
+0.041 org.viptv.app.ListAnswersTest
 4.793 org.viptv.app.ListBottomEdgeUiTest
 0.004 org.viptv.app.ListEndFooterRenderTest
 0.135 org.viptv.app.ListEndFooterUiTest
@@ -444,15 +449,18 @@
 0.464 org.viptv.app.OfflinePlayingDetailsTest
 3.141 org.viptv.app.OfflineProfilePickerTest
 0.843 org.viptv.app.OfflineSignOutTest
+8.994 org.viptv.app.OneProfilesLimitsTest
 15.436 org.viptv.app.OpenSourceLicencesTest
 0.035 org.viptv.app.OpeningDropTest
 0.385 org.viptv.app.OriginalLanguageRankingTest
+107.519 org.viptv.app.OutroStartsUiTest
 0.107 org.viptv.app.OverlayMotionTest
 2.179 org.viptv.app.OwnAccountSelfServiceTest
 0.727 org.viptv.app.PageBackControlTest
 2.781 org.viptv.app.PageEdgeFadeFirstFrameTest
 85.615 org.viptv.app.PageFontScaleUiTest
 77.056 org.viptv.app.PageMatrixTest
+43.326 org.viptv.app.PagePlaceholderPlacementTest
 0.533 org.viptv.app.PageRequestOwnershipTest
 5.117 org.viptv.app.PageRestoreUiTest
 58.593 org.viptv.app.PageUnderCardsTest
@@ -546,6 +554,7 @@
 0.351 org.viptv.app.ProfileAdministrationTest
 1.603 org.viptv.app.ProfileAdministrationUiTest
 0.199 org.viptv.app.ProfileConfigurationRefreshTest
+0.112 org.viptv.app.ProfileControlsAskedAgainTest
 0.198 org.viptv.app.ProfileHomeSkeletonTest
 0.004 org.viptv.app.ProfileLimitTest
 4.464 org.viptv.app.ProfileMenuUiTest
@@ -602,6 +611,7 @@
 0.871 org.viptv.app.ResumePreferredSourceParityTest
 84.748 org.viptv.app.RetryKeepsTheRemoteTest
 1.978 org.viptv.app.RouteBackUiTest
+57.581 org.viptv.app.RowsLandAfterTryAgainTest
 5.999 org.viptv.app.RuleTestsCommandScanTest
 0.135 org.viptv.app.RunBookkeepingTest
 0.008 org.viptv.app.RunCancellationBusyTest
@@ -641,6 +651,7 @@
 0.848 org.viptv.app.SettingsOnePaneUiTest
 0.379 org.viptv.app.SettingsPageTitleTest
 0.626 org.viptv.app.SettingsPaneStyleTest
+12.947 org.viptv.app.SettingsPlaceholderPlacementTest
 20.750 org.viptv.app.SettingsProgressLabelsTest
 0.231 org.viptv.app.SettingsRailLayoutTest
 28.465 org.viptv.app.SettingsReadsCanBeAskedAgainTest
@@ -658,6 +669,8 @@
 0.425 org.viptv.app.SizeLabelScanTest
 9.384 org.viptv.app.SkipPromptClearanceUiTest
 11.782 org.viptv.app.SkipSegmentsUiTest
+1.511 org.viptv.app.SkipTimeSourcesUiTest
+1.610 org.viptv.app.SkipTimesRetryTest
 8.563 org.viptv.app.SlowSavedSignInTest
 0.040 org.viptv.app.SourceConfigureNavigationTest
 3.364 org.viptv.app.SourceDetailsUiTest
@@ -814,6 +827,7 @@
 43.600 org.viptv.app.TvLostTitleFocusTest
 5.457 org.viptv.app.TvMenuMetricsTest
 0.195 org.viptv.app.TvNavigationFocusTest
+0.123 org.viptv.app.TvNewAccountsAskedAgainTest
 82.034 org.viptv.app.TvOneCardRowFocusTest
 53.545 org.viptv.app.TvPageWalkTest
 3.287 org.viptv.app.TvParentalControlsFocusTest

@@ -17,7 +17,8 @@ data class TvPlaybackExtras(
     val skipIntros: Boolean = false,
     val skipCredits: Boolean = false,
 )
-data class TvSkipRange(val startMillis: Long, val endMillis: Long, val kind: TvSkipKind = TvSkipKind.Intro, val mixed: Boolean = false) {
+data class TvSkipRange(val startMillis: Long, val endMillis: Long, val kind: TvSkipKind = TvSkipKind.Intro, val mixed: Boolean = false,
+    val openEnded: Boolean = false) {
     val label: String get() = when (kind) {
         TvSkipKind.Intro -> "Skip intro"
         TvSkipKind.Recap -> "Skip recap"

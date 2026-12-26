@@ -8,7 +8,7 @@ import org.viptv.engine.wire.MetadataOrigin
 import org.viptv.engine.wire.MediaIdentity
 
 @Serializable
-data class ParentTitleItem(val card: Card, val approval_supported: Boolean = false, val message: String? = null)
+data class ParentTitleItem(val card: Card, val approval_supported: Boolean = false, val message: String? = null, val blocked: Boolean = false)
 @Serializable
 data class ParentTitleRow(val id: String, val title: String, val provider_id: String, val addon_id: Long? = null,
     val state: String = "Ready", val message: String? = null, val items: List<ParentTitleItem> = emptyList())
@@ -37,10 +37,16 @@ data class ParentTitlesState(val profile: String, val profileName: String, val q
             (saved.metadata_origin == item.card.metadata_origin || saved.metadata_origin == null && saved.metadata_provider_id != null)
     }
 
-    fun isBlocked(item: ParentTitleItem) = blocked.any { saved ->
+    fun isSavedBlocked(item: ParentTitleItem) = blocked.any { saved ->
         saved.type == item.card.identity.kind && saved.id == item.card.identity.id
     }
+
+    fun isBlocked(item: ParentTitleItem) = isSavedBlocked(item) || item.blocked
 }
+
+private val animeSeasonPrefixes = listOf("mal:", "kitsu:", "anilist:", "anidb:", "simkl:anime:")
+
+internal fun MediaIdentity.isAnimeSeason() = kind == "series" && animeSeasonPrefixes.any { id.startsWith(it) }
 
 internal suspend fun RemoteConnection.parentTitleSearch(profile: String, query: String): ParentTitleSearch =
     Json { ignoreUnknownKeys = true }.decodeFromJsonElement(call("/api/parent/search?query=${query.encodeURLParameter()}&profile_id=${profile.encodeURLParameter()}"))
@@ -54,12 +60,13 @@ internal suspend fun RemoteConnection.blockedTitles(profile: String, offset: Int
         call("/api/profiles/${profile.encodeURLPathPart()}/blocked?offset=$offset")).items
 
 internal suspend fun RemoteConnection.saveBlockedTitle(profile: String, kind: String, id: String, blocked: Boolean,
-    name: String? = null, poster: String? = null) {
+    name: String? = null, poster: String? = null): Boolean {
     require(kind == "movie" || kind == "series")
-    call("/api/profiles/${profile.encodeURLPathPart()}/blocked", HttpMethod.Post, buildJsonObject {
+    val reply = call("/api/profiles/${profile.encodeURLPathPart()}/blocked", HttpMethod.Post, buildJsonObject {
         put("type", kind); put("id", id); put("blocked", blocked)
         name?.let { put("name", it) }; poster?.let { put("poster", it) }
     })
+    return (reply as? JsonObject)?.get("blocked")?.jsonPrimitive?.booleanOrNull ?: false
 }
 
 internal suspend fun RemoteConnection.saveTitleApproval(profile: String, kind: String, id: String, approved: Boolean,

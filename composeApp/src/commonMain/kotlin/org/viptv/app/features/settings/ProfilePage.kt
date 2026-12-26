@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.InputAlertDialog
@@ -328,9 +329,13 @@ internal fun ProfileLockDialog(locked: Boolean, pinRequired: Boolean, busy: Bool
             ProfilePinField(if (locked) "New PIN (blank removes the lock)" else "New PIN", next, { next = it }, !blocked, onEscape = { if (!blocked) dismiss() })
             FormFailure(failure)
         } },
-        confirmButton = { TextButton({ if (!blocked && valid) save(old, next) }, enabled = !blocked && valid) {
-            FormSaveLabel(pending, if (locked && next.isEmpty()) "Remove PIN" else "Save PIN")
-        } },
+        confirmButton = {
+            if (locked && next.isEmpty()) DangerConfirmButton("Remove PIN", onClick = { if (!blocked && valid) save(old, next) },
+                enabled = !blocked && valid, pending = pending, pendingLabel = "Saving…")
+            else TextButton({ if (!blocked && valid) save(old, next) }, enabled = !blocked && valid) {
+                FormSaveLabel(pending, "Save PIN")
+            }
+        },
         dismissButton = { TextButton(dismiss, enabled = !blocked) { Text("Cancel") } })
 }
 
@@ -355,9 +360,7 @@ internal fun DeleteProfileDialog(name: String, pinRequired: Boolean, busy: Boole
             if (pinRequired) ProfilePinField("Current PIN", pin, { pin = it }, !blocked, onEscape = { if (!blocked) dismiss() })
             FormFailure(failure)
         } },
-        confirmButton = { TextButton({ if (!blocked && valid) delete(pin) }, enabled = !blocked && valid) {
-            FormSaveLabel(pending, "Delete profile", "Deleting…", Palette.danger)
-        } },
+        confirmButton = { DangerConfirmButton("Delete profile", onClick = { if (!blocked && valid) delete(pin) }, enabled = !blocked && valid, pending = pending, pendingLabel = "Deleting…") },
         dismissButton = { TextButton(dismiss, enabled = !blocked) { Text("Cancel") } })
 }
 

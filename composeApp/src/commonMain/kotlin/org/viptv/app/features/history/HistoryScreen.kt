@@ -1,8 +1,10 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.TextLineSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.layout.*
@@ -35,6 +37,7 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
+import org.viptv.app.components.artworkBesideText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
 
@@ -124,7 +127,12 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
                     }
                 }
             }
-            if (pageState == ListPageState.Loading) item(key = "busy") { ListRowSkeleton(artwork = if (phone) 136.dp else 160.dp) }
+            if (pageState == ListPageState.Loading) item(key = "busy") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextLineSkeleton(72.dp, 12.sp, Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    ListRowSkeleton(artwork = if (phone) artworkBesideText(136.dp) else 160.dp, artworkGap = if (phone) 12.dp else 18.dp)
+                }
+            }
             else if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             if (pageState == ListPageState.Failed) item(key = "error") { HistoryFailure(error.orEmpty(), retry) }
             if (localMode) item(key = "server") { Text("Progress corrections need a server.", color = Palette.secondary) }
@@ -152,7 +160,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
     }
     if (confirm) InputAlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear history?") },
         text = { Text("This removes viewing history for this profile.") },
-        confirmButton = { TextButton(onClick = { clear(); confirm = false }) { Text("Clear") } },
+        confirmButton = { DangerConfirmButton("Clear", onClick = { clear(); confirm = false }) },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 

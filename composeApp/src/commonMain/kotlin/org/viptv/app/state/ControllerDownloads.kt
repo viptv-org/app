@@ -275,15 +275,12 @@ private suspend fun ApplicationController.localResume(record: DownloadRecord, pr
     return saved ?: stored
 }
 
-internal suspend fun ApplicationController.downloadSegments(input: PlaybackInput, card: Card): List<TvSkipRange> {
-    val engine = downloadEngine ?: return emptyList()
-    val id = input.downloadId() ?: return emptyList()
-    val stored = engine.record(id)?.segments.orEmpty().mapNotNull { it.skipRange() }
-    val remote = connection?.takeIf { downloadsOnline() } ?: return stored
-    val fetched = try { remote.titleSegments(card) }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { return stored }
-    engine.storeSegments(id, fetched.map { it.downloadSegment() })
+internal fun ApplicationController.storedSkipTimes(downloadId: String): List<TvSkipRange> =
+    downloadEngine?.record(downloadId)?.segments.orEmpty().mapNotNull { it.skipRange() }
+
+internal suspend fun ApplicationController.downloadSkipTimes(downloadId: String, card: Card): List<TvSkipRange> {
+    val fetched = requireNotNull(connection).titleSegments(card)
+    downloadEngine?.storeSegments(downloadId, fetched.map { it.downloadSegment() })
     return fetched
 }
 
@@ -338,11 +335,11 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     return true
 }
 
-private fun TvSkipRange.downloadSegment() = DownloadSegment(kind.name.lowercase(), startMillis, endMillis, mixed)
+private fun TvSkipRange.downloadSegment() = DownloadSegment(kind.name.lowercase(), startMillis, endMillis, mixed, openEnded)
 
 private fun DownloadSegment.skipRange(): TvSkipRange? {
     val kind = TvSkipKind.entries.firstOrNull { it.name.lowercase() == kind } ?: return null
-    return TvSkipRange(startMillis, endMillis, kind, mixed).takeIf { endMillis > startMillis }
+    return TvSkipRange(startMillis, endMillis, kind, mixed, openEnded).takeIf { endMillis > startMillis }
 }
 
 internal fun PlaybackInput.downloadId(): String? =

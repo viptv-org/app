@@ -11,6 +11,7 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.TvFocusColumn
 import org.viptv.app.connection.*
+import org.viptv.app.components.LOAD_RETRY
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.claim
 import org.viptv.app.components.rememberTvStandIn
@@ -25,7 +26,8 @@ import org.viptv.app.theme.Palette
 internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Map<String, ParentProfileControls>,
     busy: Boolean, error: String?, notice: String?, saved: Long, load: () -> Unit, unlock: (String) -> Unit,
     pin: (String, String) -> Unit, policy: (String, KidsPolicy) -> Unit, leavePin: (String, String, String) -> Unit,
-    titles: (String) -> Unit, first: FocusRequester, sidebar: FocusRequester, scale: Float) {
+    titles: (String) -> Unit, first: FocusRequester, sidebar: FocusRequester, scale: Float,
+    asked: Set<String> = emptySet(), ask: (String) -> Unit = {}) {
     val mutations = LocalPendingMutation.current
     val writes = listOf(PARENT_PIN_TARGET) + snapshot?.profiles.orEmpty().flatMap { listOf(kidsPolicyTarget(it.id), leavePinTarget(it.id)) }
     val saving = writes.any { mutations.isPending(preferenceTarget(it)) }
@@ -73,17 +75,22 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
                 Text("Profile restrictions", color = Palette.text, fontSize = (30 * scale).sp, lineHeight = (38 * scale).sp)
                 current.profiles.forEach { profile ->
                     val profileControls = controls[profile.id]
-                    TvSettingsRow(profile.name, subtitle = kidsSummary(profile, profileControls?.policy, loading),
-                        scale = scale, left = sidebar, value = "Edit") {
-                        if (profileControls?.policy == null) load() else editing = profile
+                    val asking = profile.id in asked
+                    TvSettingsRow(profile.name, subtitle = kidsSummary(profile, profileControls?.policy, loading || asking),
+                        scale = scale, left = sidebar, value = if (profileControls?.policy == null && !loading) LOAD_RETRY else "Edit",
+                        pending = asking && profileControls?.policy == null) {
+                        if (profileControls?.policy != null) editing = profile else if (!loading) ask(profile.id)
                     }
                     if (profile.kids) TvSettingsRow("Approved and blocked titles",
                         subtitle = "Allow or block individual titles for ${profile.name}.",
                         scale = scale, left = sidebar) { titles(profile.id) }
                     if (current.profilePinAvailable) TvSettingsRow(
                         if (profileControls?.leavePin != false) "Change leave PIN" else "Set leave PIN",
-                        subtitle = leavePinSummary(profileControls?.leavePin, loading),
-                        scale = scale, left = sidebar) { leavePinFor = profile }
+                        subtitle = leavePinSummary(profileControls?.leavePin, loading || asking),
+                        scale = scale, left = sidebar, value = LOAD_RETRY.takeIf { profileControls?.leavePin == null && !loading },
+                        pending = asking && profileControls?.leavePin == null) {
+                        if (profileControls?.leavePin != null) leavePinFor = profile else if (!loading) ask(profile.id)
+                    }
                 }
             }
         }

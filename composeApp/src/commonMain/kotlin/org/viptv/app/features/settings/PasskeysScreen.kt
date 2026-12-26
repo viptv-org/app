@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -177,8 +178,7 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -
                 model.dialogError?.let { Text(it, color = Palette.danger) }
             } },
             dismissButton = { TextButton(model::closeRemove, enabled = !removing) { Text("Cancel") } },
-            confirmButton = { TextButton({ model.remove(passkey) }, enabled = !removing,
-                colors = ButtonDefaults.textButtonColors(contentColor = Palette.danger)) { Text(if (removing) "Removing…" else "Remove") } })
+            confirmButton = { DangerConfirmButton("Remove", onClick = { model.remove(passkey) }, enabled = !removing, pending = removing, pendingLabel = "Removing…") })
     }
     if (model.turningOn) {
         var saved by remember { mutableStateOf(false) }

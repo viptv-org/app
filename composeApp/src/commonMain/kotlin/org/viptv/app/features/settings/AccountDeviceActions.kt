@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -54,10 +55,8 @@ internal fun AccountDeviceConfirmation(kind: DeviceSignOut, error: String?, dism
             error?.let { Text(it, color = Palette.danger) }
         } },
         // The guard re-reads the live state: a repeat press inside the same frame must not publish twice.
-        confirmButton = { TextButton({ if (!submitting && !pending) { submitting = true; confirm() } }, enabled = !locked) {
-            if (locked) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Signing out…", color = Palette.danger) }
-            else Text(kind.confirm, color = Palette.danger)
-        } },
+        confirmButton = { DangerConfirmButton(kind.confirm, onClick = { if (!submitting && !pending) { submitting = true; confirm() } },
+            enabled = !locked, pending = locked, pendingLabel = "Signing out…") },
         dismissButton = { TextButton({ if (!locked) dismiss() }, enabled = !locked) { Text("Cancel") } })
 }
 

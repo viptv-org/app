@@ -161,13 +161,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
-    playbackSegmentsJob?.cancel()
-    playbackSegmentsJob = scope.launch {
-        val segments = try { withTimeoutOrNull(8_000) { if (download != null) downloadSegments(input, card) else lease?.segments() } ?: emptyList() }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { emptyList() }
-        if (mutable.value.playback === input) updateState { next -> next.copy(playbackSegments = PlaybackSegments(input, segments)) }
-    }
+    loadSkipTimes(input, card, lease)
     subtitleDiscovery = scope.launch {
         try {
             if (download != null && !downloadsOnline()) return@launch
@@ -210,13 +204,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
-    playbackSegmentsJob?.cancel()
-    playbackSegmentsJob = scope.launch {
-        val segments = try { withTimeoutOrNull(8_000) { lease.segments() } ?: emptyList() }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { emptyList() }
-        if (mutable.value.playback === input) updateState { next -> next.copy(playbackSegments = PlaybackSegments(input, segments)) }
-    }
+    loadSkipTimes(input, card, lease)
     subtitleDiscovery = scope.launch {
         try {
             val snapshot = remote.subtitles(card)

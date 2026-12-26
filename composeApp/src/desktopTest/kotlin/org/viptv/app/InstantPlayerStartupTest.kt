@@ -37,6 +37,7 @@ import org.viptv.app.state.Screen
 import org.viptv.app.state.SourceMemoryBook
 import org.viptv.app.state.SourceMemoryStore
 import org.viptv.app.state.StartupStage
+import org.viptv.app.state.answering
 import org.viptv.app.state.chooseSource
 import org.viptv.app.state.closePlayer
 import org.viptv.app.state.navigateBack
@@ -182,7 +183,7 @@ class InstantPlayerStartupTest {
                 detailReturnScreen = screen,
                 livePage = LivePage(listOf(liveChannel), emptyList(), emptyList(), complete = true, availability = Availability.AVAILABLE),
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = selection)),
-            )
+            ).answering(Screen.Live)
         }
 
         fun close(controller: ApplicationController) {

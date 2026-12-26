@@ -50,18 +50,16 @@ class RemotePlaybackSegmentsTest {
         connection.close()
     }
 
-    @Test fun aServerWithoutTheRouteHidesTheFeature() = runBlocking {
-        val connection = connection(mutableListOf()) { HttpStatusCode.NotFound to """{"error_code":"not_found"}""" }
-        connection.login("fixture", "disposable")
-        assertTrue(connection.playbackSegments("lease").isEmpty())
-        connection.close()
+    @Test fun aFailedLookupIsNotAnEmptyAnswer() = runBlocking {
+        for (status in listOf(HttpStatusCode.NotFound, HttpStatusCode.InternalServerError)) {
+            val connection = connection(mutableListOf()) { status to "{}" }
+            connection.login("fixture", "disposable")
+            assertEquals(status.value, assertFailsWith<RemoteFailure> { connection.playbackSegments("lease") }.status)
+            connection.close()
+        }
     }
 
-    @Test fun aFailedLookupOrAnUnknownKindIsNoSegment() = runBlocking {
-        val failed = connection(mutableListOf()) { HttpStatusCode.InternalServerError to "{}" }
-        failed.login("fixture", "disposable")
-        assertTrue(failed.playbackSegments("lease").isEmpty())
-        failed.close()
+    @Test fun anUnknownKindIsNoSegment() = runBlocking {
         val mixed = connection(mutableListOf()) {
             HttpStatusCode.OK to """{"segments":[{"kind":"mixed-op","start_ms":0,"end_ms":1000},""" +
                 """{"kind":"recap","start_ms":5000,"end_ms":5000},{"kind":"recap","start_ms":0,"end_ms":30000}]}"""
@@ -79,5 +77,14 @@ class RemotePlaybackSegmentsTest {
         assertEquals(listOf(TvSkipRange(0, 90000, TvSkipKind.Intro, mixed = true), TvSkipRange(1290000, 1380000, TvSkipKind.Credits)),
             flagged.playbackSegments("lease"))
         flagged.close()
+    }
+
+    @Test fun creditsWithoutAKnownEndSaySo() = runBlocking {
+        val open = connection(mutableListOf()) {
+            HttpStatusCode.OK to """{"segments":[{"kind":"credits","start_ms":1290000,"end_ms":1890000,"open_ended":true}]}"""
+        }
+        open.login("fixture", "disposable")
+        assertEquals(listOf(TvSkipRange(1290000, 1890000, TvSkipKind.Credits, openEnded = true)), open.playbackSegments("lease"))
+        open.close()
     }
 }

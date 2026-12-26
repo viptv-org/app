@@ -16,15 +16,13 @@ import org.viptv.app.features.player.TvSkipRange
 private data class SegmentsBody(val segments: List<Segment> = emptyList())
 
 @Serializable
-private data class Segment(val kind: String = "", @SerialName("start_ms") val startMillis: Long = 0, @SerialName("end_ms") val endMillis: Long = 0, val mixed: Boolean = false)
+private data class Segment(val kind: String = "", @SerialName("start_ms") val startMillis: Long = 0, @SerialName("end_ms") val endMillis: Long = 0, val mixed: Boolean = false,
+    @SerialName("open_ended") val openEnded: Boolean = false)
 
 private val segmentsCodec = Json { ignoreUnknownKeys = true }
 
-internal suspend fun RemoteConnection.playbackSegments(playbackId: String): List<TvSkipRange> {
-    val body = try { call("/api/playback/${playbackId.encodeURLPathPart()}/segments") }
-    catch (_: RemoteFailure) { return emptyList() }
-    return skipRanges(body)
-}
+internal suspend fun RemoteConnection.playbackSegments(playbackId: String): List<TvSkipRange> =
+    skipRanges(call("/api/playback/${playbackId.encodeURLPathPart()}/segments"))
 
 internal suspend fun RemoteConnection.titleSegments(card: Card): List<TvSkipRange> =
     skipRanges(call("/api/segments", HttpMethod.Post, buildJsonObject { put("card", Json.encodeToJsonElement(card)) }))
@@ -37,5 +35,5 @@ private fun skipRanges(body: JsonElement): List<TvSkipRange> =
             "credits" -> TvSkipKind.Credits
             else -> return@mapNotNull null
         }
-        TvSkipRange(segment.startMillis, segment.endMillis, kind, segment.mixed).takeIf { it.endMillis > it.startMillis }
+        TvSkipRange(segment.startMillis, segment.endMillis, kind, segment.mixed, segment.openEnded).takeIf { it.endMillis > it.startMillis }
     }

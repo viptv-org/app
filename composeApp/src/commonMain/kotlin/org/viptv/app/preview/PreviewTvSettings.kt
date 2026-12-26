@@ -2,7 +2,9 @@ package org.viptv.app.preview
 
 import androidx.compose.runtime.*
 import org.viptv.app.connection.FeatureAvailability
+import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.ParentAccess
+import org.viptv.app.connection.ParentProfileControls
 import org.viptv.app.connection.ProfileCapabilities
 import org.viptv.app.connection.ProfileManagement
 import org.viptv.app.connection.ServerProfile
@@ -34,6 +36,7 @@ internal fun PreviewTvSettings(variant: String, go: (Screen) -> Unit) {
         ProfileCapabilities(FeatureAvailability("Available"), FeatureAvailability("Available"), FeatureAvailability("Available"),
             FeatureAvailability("Available"), FeatureAvailability("Unsupported"), FeatureAvailability("Available")),
         ParentAccess(true, true, false)) }
+    val parentalControls = remember { mapOf("preview" to ParentProfileControls(KidsPolicy()), "zayne" to ParentProfileControls(KidsPolicy(true, 10))) }
     val sources = remember { SourceIntegrationSnapshot(listOf(
         SourceIntegrationSchema("viptv_sources", "VIPTV Sources", "Ready", runtime_enabled = true, connection_id = "viptv-sources",
             credential_fields = listOf(SourceCredentialField("tmdb_key", "TMDB key")), provider_choices = List(8) { SourceProviderChoice("p$it", "Provider $it") }),
@@ -47,7 +50,7 @@ internal fun PreviewTvSettings(variant: String, go: (Screen) -> Unit) {
         initialLeave = variant == "SignOut",
         sourceIntegrations = { first, sidebar, scale -> SourceIntegrationSettings(sources, true, false, null, false, null, null, {}, { _, _, _ -> }, {}, television = true, profileName = "vynxc", tvScale = scale, first = first, left = sidebar) },
         gateways = null,
-        parental = { first, sidebar, scale -> TvParentControlsSettings(parentalSnapshot, emptyMap(), false, null, null, 0, {}, {}, { _, _ -> }, { _, _ -> }, { _, _, _ -> }, {}, first, sidebar, scale) },
+        parental = { first, sidebar, scale -> TvParentControlsSettings(parentalSnapshot, parentalControls, false, null, null, 0, {}, {}, { _, _ -> }, { _, _ -> }, { _, _, _ -> }, {}, first, sidebar, scale) },
         accountRequested = null, adminSettingsRequested = null, accountDashboard = null, accountAccessRequested = null, gatewaysRequested = null,
         dashboardAddress = null, preferencesError = null, retryPreferences = null, installWithCompletion = null, devicePlayback = null,
         profilePage = null, profileTitles = null, tvDevices = null, vodMatches = null,

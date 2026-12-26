@@ -53,6 +53,7 @@ internal val RemoteFailure.metadataNotFound: Boolean get() = status == 404 && co
 internal val RemoteFailure.updateRequired: Boolean get() = isClientUpdateRequired(status, code)
 
 internal fun isClientUpdateRequired(status: Int, code: String?): Boolean = status == 409 && code == "client_update_required"
+internal fun isFinalRefusal(status: Int): Boolean = status in 400..499 && status != 408 && status != 429
 
 // Only the credential refresh says the session is gone: any other 401 is a failed request the viewer can retry.
 internal fun sessionExpired() = RemoteFailure(401, "Sign in to continue.", sessionExpired = true)

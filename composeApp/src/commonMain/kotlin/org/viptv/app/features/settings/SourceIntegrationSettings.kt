@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.pageRow
 import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
@@ -115,7 +117,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
     }
     deleting?.let { schema -> InputAlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
         text = { Text("This removes its saved credentials and source assignment from this profile.") },
-        confirmButton = { TextButton({ schema.connection_id?.let(remove); deleting = null }, enabled = !busy) { Text("Remove") } },
+        confirmButton = { DangerConfirmButton("Remove", onClick = { schema.connection_id?.let(remove); deleting = null }, enabled = !busy) },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
     xtreamMode?.let { mode ->
         val target = xtreamEditing
@@ -131,7 +133,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, load
     xtreamDeleting?.let { connection ->
         InputAlertDialog(onDismissRequest = { if (!busy) xtreamDeleting = null }, title = { Text("Remove ${connection.name}?") },
             text = { Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.") },
-            confirmButton = { TextButton({ removeXtream(connection.id); xtreamDeleting = null }, enabled = !busy) { Text("Remove", color = Palette.danger) } },
+            confirmButton = { DangerConfirmButton("Remove", onClick = { removeXtream(connection.id); xtreamDeleting = null }, enabled = !busy) },
             dismissButton = { TextButton({ xtreamDeleting = null }, enabled = !busy) { Text("Cancel") } })
     }
 }
@@ -183,7 +185,7 @@ private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Bool
     val status = xtreamStatusLabel(connection)
     val editable = canManage && !busy && connection.credentialsEncrypted
     val now = xtreamNowMillis()
-    Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
+    Surface(Modifier.pageRow(), shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Lucide.Server, null, Modifier.size(20.dp), tint = Palette.secondary)
@@ -259,7 +261,7 @@ private fun SourceCard(schema: SourceIntegrationSchema, canManage: Boolean, conf
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
     val configured = schema.connection_id != null
-    Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
+    Surface(Modifier.pageRow(), shape = RoundedCornerShape(16.dp), color = Palette.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(sourceIntegrationIcon(schema.plugin_id), null, Modifier.size(20.dp), tint = Palette.secondary)

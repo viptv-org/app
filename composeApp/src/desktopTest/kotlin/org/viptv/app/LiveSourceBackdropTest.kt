@@ -30,6 +30,7 @@ import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
+import org.viptv.app.state.answering
 import org.viptv.app.state.chooseLiveSources
 import org.viptv.app.state.navigateBack
 import org.viptv.engine.wire.Availability
@@ -125,7 +126,7 @@ class LiveSourceBackdropTest {
         accountAccess = AccountAccess("owner", true),
         livePage = livePage,
         preferences = PreferencesSnapshot(),
-    )
+    ).answering(Screen.Live)
 
     @Test fun webLiveSourcesKeepLiveBehindTheDrawerAndCloseReturnsToLive() {
         AppScene(1440, 900, television = false, browser = true, state = liveState(Screen.Live)).use { app ->

@@ -84,10 +84,12 @@ internal class EveryRetryAsksAgainTest {
         settings("Profile"), settings("Playback", on = layouts - Surfaces.tv), settings("Devices", on = layouts - Surfaces.tv),
         settings("Household PIN", on = layouts - Surfaces.tv), settings("Parental controls"),
         settings("Parental controls", name = "Parental controls of a known household", known = parentFixture(kids = true)),
+        settings("Parental controls", on = layouts - Surfaces.tv, name = "One profile's limits", fails = { it.startsWith("GET /api/profiles/1/kids?") }),
         settings("Gateways", on = layouts - Surfaces.tv), settings("Playback gateways", on = listOf(Surfaces.tv)),
         settings("Source integrations"),
         settings("VOD matches"), settings("Account", fails = { it.startsWith("GET /api/auth/me?") }),
-        settings("Account", on = layouts - Surfaces.tv, name = "Two-factor", fails = { it.startsWith("GET /api/auth/totp?") }))
+        settings("Account", on = layouts - Surfaces.tv, name = "Two-factor", fails = { it.startsWith("GET /api/auth/totp?") }),
+        settings("Account", on = layouts - Surfaces.tv, name = "Allow new accounts", fails = { it.startsWith("GET /api/auth/admin/settings?") }))
 
     private val visits = pages.flatMap { page -> page.on.map { Visit(page, it) } }
 

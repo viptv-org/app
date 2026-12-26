@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -96,6 +97,6 @@ internal fun TwoFactorTurnOffDialog(state: TwoFactorState) {
     InputAlertDialog(onDismissRequest = state::keepOn, containerColor = Palette.surface, modifier = Modifier.widthIn(max = 460.dp),
         title = { Text("Turn off two-factor authentication?") },
         text = { Text("Signing in with your password will no longer ask for a code.") },
-        confirmButton = { TextButton(state::turnOff, enabled = !state.busy) { Text("Turn off", color = Palette.danger) } },
+        confirmButton = { DangerConfirmButton("Turn off", onClick = state::turnOff, enabled = !state.busy) },
         dismissButton = { TextButton(state::keepOn) { Text("Cancel") } })
 }

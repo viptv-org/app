@@ -82,10 +82,10 @@ class PhoneMessagesTest {
         Message("Home without catalogs", Screen.Home, listOf("No catalogs are available.", "Add or enable"), listOf("Open settings")) {
             it.copy(home = HomeSnapshot(scope, 1, rows = emptyList(), complete = true)) },
         Message("Movies failed", Screen.Movies, listOf("Couldn’t load", "The server took"), listOf("Try again", "Choose another catalog")) {
-            it.copy(browseControls = controls, browseQuery = BrowseQuery("movie", catalog = "top"), browseFor = Screen.Movies, error = trouble) },
+            it.copy(browseControls = controls, browseQuery = BrowseQuery("movie", catalog = "top"), error = trouble) },
         Message("Movies filtered to nothing", Screen.Movies, listOf("Nothing matches these filters"), listOf("Choose another catalog")) {
-            it.copy(browseControls = controls, browseFor = Screen.Movies, browseQuery = BrowseQuery("movie", catalog = "top", genre = "action",
-                values = listOf(QueryValue("genre", listOf("action"))))) },
+            it.copy(browseControls = controls, browseQuery = BrowseQuery("movie", catalog = "top", genre = "action",
+                values = listOf(QueryValue("genre", listOf("action"))))).answering(Screen.Movies) },
         Message("an empty calendar", Screen.Calendar, listOf("Nothing is scheduled in these dates."), listOf("Manage integrations")) {
             it.copy(calendarAvailable = true, calendarDays = week) },
         Message("the calendar without series", Screen.Calendar, listOf("The calendar needs series in My List."), listOf("Manage integrations")) {

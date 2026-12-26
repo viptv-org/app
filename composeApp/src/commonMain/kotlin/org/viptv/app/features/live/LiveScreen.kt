@@ -27,6 +27,7 @@ import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.FilterBarSkeleton
 
 @Composable
 fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, now: Int?, watch: (LiveChannel) -> Unit, groupLabels: Map<String, String> = emptyMap(),
@@ -149,6 +150,8 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 }
             }
             if (searchable) draft?.let { LiveSearchField(it, maxWidth = true) }
+            else if (draft != null && spread == LiveSpread.Loading) LiveSearchSkeleton(Modifier.widthIn(max = 460.dp))
+            if (!hasFilters && spread == LiveSpread.Loading) FilterBarSkeleton(gutter)
             if (hasFilters) LiveFilters(if (chipsOnly) emptyMap() else groups, if (chipsOnly) null else category.takeUnless { it == AllGroups }, chooseGroup,
                 favoritesOnly, if (chipsOnly) null else favoritesFilter, reset,
                 sources, selectedSource, sourceChanged, organize = organizeForBar, gutter = gutter)
@@ -158,12 +161,14 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                     noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
                 }
             }
+            val awaited = visible.isEmpty() && (spread.awaitsChannels(busy) || typing)
+            if (awaited && !fullGuide) LivePreviewSkeleton()
             if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram, now,
                 { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (start != null) ({ fullGuide = true }) else null,
                 chooseSources = chooseSources?.let { pick -> { pick(channel) } }) }
             if (fullGuide) TextButton(onClick = { fullGuide = false }) { Text("Show preview") }
-            if (visible.isEmpty() && (spread.awaitsChannels(busy) || typing)) {
-                Box(Modifier.weight(1f)) { LiveChannelSkeletons(false, 1f, false) }
+            if (awaited) {
+                Box(Modifier.weight(1f)) { LiveGuideSkeleton() }
             } else if (visible.isEmpty() && spread == LiveSpread.NoChannels) {
                 LiveNoChannels(false, 1f, false, noChannelsReason, noChannelsRetry, sourceIntegrations)
             } else if (visible.isEmpty() && spread == LiveSpread.Failed) {

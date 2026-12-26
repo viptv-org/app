@@ -3,16 +3,16 @@ package org.viptv.app.state
 import org.viptv.app.connection.firstPage
 import org.viptv.engine.wire.DetailSnapshot
 
-private val LISTS = restoredListScreens + Screen.Search
-
 internal fun ApplicationState.outdated(list: Screen): Boolean = list in LISTS && (listedUnder[list] ?: 0L) != listingRules
 
-internal fun ApplicationState.listed(list: Screen, rules: Long): ApplicationState = copy(listedUnder = listedUnder + (list to rules))
+internal fun ApplicationState.underRules(list: Screen, rules: Long): ApplicationState = copy(listedUnder = listedUnder + (list to rules))
 
-private fun listsOn(screen: Screen): Set<Screen> =
+internal fun ApplicationState.listed(list: Screen, rules: Long): ApplicationState = underRules(list, rules).answering(list)
+
+internal fun listsOn(screen: Screen): Set<Screen> =
     if (screen == Screen.Library) setOf(Screen.Library, Screen.ContinueWatching) else setOf(screen)
 
-private fun ApplicationState.withoutRows(list: Screen): ApplicationState = when (list) {
+internal fun ApplicationState.withoutRows(list: Screen): ApplicationState = when (list) {
     in BROWSE_LISTS -> awaitingBrowse().copy(browseControls = null)
     Screen.Library -> copy(libraryPage = null, libraryPageError = null)
     Screen.Live -> copy(livePage = null, livePageError = null, liveRecent = emptyList(), liveGuides = emptyMap(), liveGuideChannel = null)
@@ -21,7 +21,7 @@ private fun ApplicationState.withoutRows(list: Screen): ApplicationState = when 
     Screen.ContinueWatching -> copy(continueWatchingRead = null, continueWatchingPageError = null)
     Screen.Search -> withoutSearchResults()
     else -> this
-}
+}.unanswered(list)
 
 internal fun ApplicationState.withoutOutdatedRows(): ApplicationState =
     listsOn(screen).filter(::outdated).fold(this) { state, list -> state.withoutRows(list) }

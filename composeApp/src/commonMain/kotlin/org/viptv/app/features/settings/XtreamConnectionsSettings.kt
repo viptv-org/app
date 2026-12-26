@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.FormFailure
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.FieldAutofill
@@ -185,7 +186,7 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
     deleting?.let { connection ->
         InputAlertDialog(onDismissRequest = { if (!busy) deleting = null }, title = { Text("Remove ${connection.name}?") },
             text = { Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.") },
-            confirmButton = { TextButton({ remove(connection.id); deleting = null }, enabled = !busy) { Text("Remove", color = Palette.danger) } },
+            confirmButton = { DangerConfirmButton("Remove", onClick = { remove(connection.id); deleting = null }, enabled = !busy) },
             dismissButton = { TextButton({ deleting = null }, enabled = !busy) { Text("Cancel") } })
     }
 }

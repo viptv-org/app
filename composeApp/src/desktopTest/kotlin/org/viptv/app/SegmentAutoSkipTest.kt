@@ -5,6 +5,7 @@ import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.features.player.endCreditsReached
 import org.viptv.app.features.player.skipsItself
+import org.viptv.app.features.player.within
 import org.viptv.app.player.PlaybackInput
 import kotlin.test.*
 
@@ -56,6 +57,13 @@ class SegmentAutoSkipTest {
         assertEquals(openingIntro, skip.due(opened, 8_000, listOf(openingIntro), all))
     }
 
+    @Test fun markersThatArriveAfterTheSegmentLeavePlaybackWhereItIs() {
+        val skip = SegmentAutoSkip(); val opened = input(30_000)
+        assertNull(skip.due(opened, intro.endMillis - 1, emptyList(), all))
+        assertNull(skip.due(opened, intro.endMillis, listOf(intro), all))
+        assertNull(skip.due(opened, intro.endMillis + 60_000, listOf(intro), all))
+    }
+
     @Test fun watchFromTheBeginningPlaysAnIntroAtZero() {
         val skip = SegmentAutoSkip(); val opened = input(0, chosen = true)
         assertNull(skip.due(opened, 2_000, listOf(openingIntro), all))
@@ -71,6 +79,14 @@ class SegmentAutoSkipTest {
         assertNull(skip.due(opened, 61_000, listOf(intro), all))
         skip.seeked(30_000)
         assertNull(skip.due(opened, 60_400, listOf(intro), all), "Running into it again still plays it")
+    }
+
+    @Test fun anUndoneSegmentStaysUndoneWhenItsEndMoves() {
+        val skip = SegmentAutoSkip(); val opened = input(1_200_000)
+        val due = assertNotNull(skip.due(opened, 1_290_100, listOf(credits), all))
+        skip.skipped(due); skip.undo(credits); skip.seeked(1_200_000)
+        skip.due(opened, 1_200_100, listOf(credits), all)
+        assertNull(skip.due(opened, 1_290_100, listOf(credits).within(1_350_000), all))
     }
 
     @Test fun backToBackSegmentsSkipInTurn() {
@@ -93,19 +109,37 @@ class SegmentAutoSkipTest {
 
     @Test fun eachKindFollowsItsSettingAndMixedNeverSkipsItself() {
         val length = 1_800_000L
-        assertTrue(intro.skipsItself(intros = true, credits = false, durationMillis = length, nextEpisode = true))
-        assertTrue(recap.skipsItself(intros = true, credits = false, durationMillis = length, nextEpisode = true))
-        assertFalse(intro.skipsItself(intros = false, credits = true, durationMillis = length, nextEpisode = true))
-        assertFalse(intro.copy(mixed = true).skipsItself(intros = true, credits = true, durationMillis = length, nextEpisode = true))
-        assertFalse(credits.copy(mixed = true).skipsItself(intros = true, credits = true, durationMillis = length, nextEpisode = false))
-        assertFalse(credits.skipsItself(intros = true, credits = false, durationMillis = length, nextEpisode = false))
+        assertTrue(intro.skipsItself(intros = true, credits = false, durationMillis = length, nothingFollows = false))
+        assertTrue(recap.skipsItself(intros = true, credits = false, durationMillis = length, nothingFollows = false))
+        assertFalse(intro.skipsItself(intros = false, credits = true, durationMillis = length, nothingFollows = false))
+        assertFalse(intro.copy(mixed = true).skipsItself(intros = true, credits = true, durationMillis = length, nothingFollows = false))
+        assertFalse(credits.copy(mixed = true).skipsItself(intros = true, credits = true, durationMillis = length, nothingFollows = true))
+        assertFalse(credits.skipsItself(intros = true, credits = false, durationMillis = length, nothingFollows = true))
     }
 
     @Test fun creditsSkipWhenAScenePlaysAfterThemOrNoEpisodeFollows() {
-        assertTrue(credits.skipsItself(intros = false, credits = true, durationMillis = 1_390_001, nextEpisode = true))
-        assertFalse(credits.skipsItself(intros = false, credits = true, durationMillis = 1_390_000, nextEpisode = true), "10 s or less is the end")
-        assertFalse(credits.skipsItself(intros = false, credits = true, durationMillis = null, nextEpisode = true), "Unknown length is the end")
-        assertTrue(credits.skipsItself(intros = false, credits = true, durationMillis = 1_390_000, nextEpisode = false))
+        assertTrue(credits.skipsItself(intros = false, credits = true, durationMillis = 1_390_001, nothingFollows = false))
+        assertFalse(credits.skipsItself(intros = false, credits = true, durationMillis = 1_390_000, nothingFollows = false), "10 s or less is the end")
+        assertFalse(credits.skipsItself(intros = false, credits = true, durationMillis = null, nothingFollows = false), "Unknown length is the end")
+        assertTrue(credits.skipsItself(intros = false, credits = true, durationMillis = 1_390_000, nothingFollows = true))
+        assertFalse(credits.skipsItself(intros = false, credits = true, durationMillis = null, nothingFollows = true), "The end to jump to is not known yet")
+    }
+
+    @Test fun openEndedCreditsAreTheEndHoweverFarTheirEstimateFallsShort() {
+        val open = credits.copy(openEnded = true)
+        assertFalse(open.skipsItself(intros = false, credits = true, durationMillis = 1_800_000, nothingFollows = false))
+        assertTrue(open.skipsItself(intros = false, credits = true, durationMillis = 1_800_000, nothingFollows = true))
+        assertTrue(listOf(open).endCreditsReached(1_300_000, credits = true, durationMillis = 1_800_000))
+    }
+
+    @Test fun segmentsStayWithinTheFile() {
+        val open = credits.copy(openEnded = true)
+        val ranges = listOf(intro, credits, open)
+        assertEquals(ranges, ranges.within(null), "Unknown length")
+        assertEquals(listOf(intro, credits.copy(endMillis = 1_350_000), open.copy(endMillis = 1_350_000)), ranges.within(1_350_000))
+        assertEquals(listOf(intro, credits, open.copy(endMillis = 1_800_000)), ranges.within(1_800_000))
+        assertEquals(ranges.within(1_800_000), ranges.within(1_800_000).within(1_800_000))
+        assertEquals(listOf(intro), ranges.within(1_290_000), "Credits that start at the end have nothing to skip")
     }
 
     @Test fun upNextWaitsPastCreditsThatSkipToAScene() {
