@@ -29,8 +29,14 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     private var touched = false
     private var pending: String? = null
     private var desired: String? = null
-    private class Sidecar(val timeline: SidecarCueTimeline<Cue>, val ass: ByteArray?, val digest: String)
-    private val cache = mutableMapOf<String, Sidecar>()
+    private class Sidecar(val timeline: SidecarCueTimeline<Cue>, val ass: ByteArray?, val digest: String, val canonical: ByteArray?)
+    private val cache = linkedMapOf<String, Sidecar>()
+
+    private fun rememberSidecar(id: String, sidecar: Sidecar) {
+        cache.remove(id)
+        cache[id] = sidecar
+        if (cache.size > 4) cache.remove(cache.keys.first())
+    }
     private var timeline: SidecarCueTimeline<Cue>? = null
     private var view: PlayerView? = null
     private var overlay: SubtitleView? = null
@@ -157,8 +163,9 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         pending = candidate.id
         job = scope.launch {
             try {
-                val parsed = cache[candidate.id] ?: (withTimeoutOrNull(8_000) { loadSidecar(candidate.id, restore) }
-                    ?: error("Subtitle load timed out")).also { if (generation == operation) cache[candidate.id] = it }
+                val parsed = cache[candidate.id].takeIf { restore == null }
+                    ?: withTimeoutOrNull(8_000) { loadSidecar(candidate.id, restore) }
+                    ?: error("Subtitle load timed out")
                 ensureActive()
                 if (closed || generation != operation || !input.permitsProviderRestore(restore, candidate.id) ||
                     input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
@@ -166,6 +173,8 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
                 tracks.select(PlaybackTrackKind.Subtitle, null)
                 libassSidecar(parsed.ass)
                 timeline = parsed.timeline; desired = candidate.id; shown = null
+                rememberSidecar(candidate.id, parsed)
+                parsed.canonical?.let { input.rememberProviderContent(candidate.id, it) }
                 input.identifyProviderTiming(candidate.id, parsed.digest)
                 tracks.providerSelected(desired)
                 input.providerCueTiming(candidate.id, parsed.timeline.intervals().takeUnless { signsOnlySubtitle(candidate.label, false) }.orEmpty())
@@ -180,7 +189,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         val bytes = input.loadProviderSubtitle(id, restore)
         return withContext(Dispatchers.Default) {
             Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA },
-                MessageDigest.getInstance("SHA-256").digest(bytes).toHexString())
+                MessageDigest.getInstance("SHA-256").digest(bytes).toHexString(), bytes.takeIf { it.size <= GATEWAY_CAPTION_BYTES })
         }
     }
 
@@ -231,15 +240,15 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     }
 
     fun prefetch(values: List<SubtitleCandidate>) {
-        if (closed || input.preferences.subtitleMode == "never") return
+        if (closed || input.suppressAutomaticProvider || input.preferences.subtitleMode == "never") return
         val preferred = input.preferences.preferred_subtitle_language ?: return
         for (candidate in values) {
             if (candidate.id in cache || !sameLanguage(candidate.language, preferred)) continue
             scope.launch {
                 try {
-                    val parsed = loadSidecar(candidate.id, restore)
+                    val parsed = loadSidecar(candidate.id, null)
                     if (closed) return@launch
-                    cache[candidate.id] = parsed
+                    rememberSidecar(candidate.id, parsed)
                 } catch (error: CancellationException) { throw error }
                 catch (_: Exception) { }
             }

@@ -142,6 +142,11 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         check(permitsProviderRestore(restore, id))
         val bytes = if (restore != null) requireNotNull(verifiedProvider).intent.bytes.copyOf()
             else requireNotNull(subtitleContent)(id)
+        rememberProviderContent(id, bytes)
+        return bytes
+    }
+
+    internal fun rememberProviderContent(id: String, bytes: ByteArray) {
         if (bytes.isNotEmpty() && bytes.size <= GATEWAY_CAPTION_BYTES) {
             loadedProviderContent.remove(id)
             loadedProviderContent[id] = bytes.copyOf()
@@ -149,7 +154,6 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
             if (loadedProviderContent.size > 2)
                 loadedProviderContent.remove(loadedProviderContent.keys.first { it != selected })
         }
-        return bytes
     }
 
     internal fun restoredTrackCommands(tracks: PlaybackTracks): List<PlayerCommand.SelectTrack> = buildList {
