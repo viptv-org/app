@@ -35,6 +35,19 @@ class ReleaseOffsetsMemoryTest {
         assertEquals(TimingOffsets(), SourceMemoryBook(memory).offsets("default", row("e4", binge = "subsplease-1080")))
     }
 
+    @Test fun exactProviderTimingKeepsItsSeparateStorageRange() {
+        val memory = Memory()
+        val release = assertNotNull(exactTimingRelease("default", episode(1), row("e1", fingerprint = "file")))
+        val book = SourceMemoryBook(memory)
+        book.rememberTimingOffset(release, "exact:audio:1", "exact:subtitle-content:digest", 118_500_000L)
+        book.rememberTimingOffset(release, "exact:audio:1", null, 118_500_000L)
+        book.rememberTimingOffset(release, "session:unknown", "exact:subtitle-content:digest", 118_500_000L)
+        val reopened = SourceMemoryBook(memory)
+        assertEquals(118_500_000L, reopened.timingOffset(release, "exact:audio:1", "exact:subtitle-content:digest"))
+        assertEquals(10_000_000L, reopened.timingOffset(release, "exact:audio:1", null))
+        assertNull(reopened.timingOffset(release, "session:unknown", "exact:subtitle-content:digest"))
+    }
+
     @Test fun playbackRestoresOnlyAnAcknowledgedOffsetOnTheExactEpisodeAndTracks() {
         val fixture = LocalSetupFixture()
         val device = object : LocalConnection by fixture.local {

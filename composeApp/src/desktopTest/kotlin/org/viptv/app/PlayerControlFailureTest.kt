@@ -1,5 +1,8 @@
 package org.viptv.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsNode
@@ -9,6 +12,8 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Rule
+import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.features.player.PlayerNoticeTag
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerState
@@ -19,9 +24,12 @@ import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.control
 import org.viptv.app.player.controlFailed
 import org.viptv.app.player.failureObserver
-import org.viptv.app.player.playbackControlErrorCopy
+import org.viptv.app.player.seekErrorCopy
 import org.viptv.app.player.playbackControlErrorVisibleMillis
+import org.viptv.app.state.AppNotice
 import org.viptv.app.theme.ViptvTheme
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -70,7 +78,7 @@ class PlayerControlFailureTest {
     @Test fun theTvPlayerShowsTheNoticeUntilTheNextControl() {
         val state = TvPlayerState(null, emptyList<PlayerFact>(), TvPlayerScene.Controls)
         state.observe(PlayerFact.ControlFailed(PlaybackControl.Seek))
-        assertEquals(playbackControlErrorCopy, state.controlError)
+        assertEquals(seekErrorCopy, state.controlError)
         state.send(PlayerCommand.Volume(0.4f), null)
         assertNull(state.controlError)
     }
@@ -99,7 +107,7 @@ class PlayerControlFailureTest {
             assertFalse(showsNotice(scene), "a healthy player shows no control error")
             assertTrue(facts.tryEmit(PlayerFact.ControlFailed(PlaybackControl.Seek)))
             render(2)
-            assertTrue(showsNotice(scene), "a failed viewer command is visible in the middle of the picture")
+            assertTrue(showsNotice(scene), "a failed viewer command is visible over the picture")
             render(17)
             assertTrue(showsNotice(scene), "at ${sceneMillis()} ms of scene time the notice is still inside its window")
             render(3)
@@ -108,8 +116,41 @@ class PlayerControlFailureTest {
         } finally { scene.close() }
     }
 
-    private fun showsNotice(scene: ImageComposeScene) = nodes(scene).any { text(it) == playbackControlErrorCopy }
+    @Test fun aRefusedSkipIsReadableInEveryLayoutAndGoesBeforeOtherNotices() {
+        val film = Card(MediaIdentity("film", "movie", emptyList()), provider_id = "addon:7", title = "A Movie", subtitle = "2026", badges = emptyList())
+        for ((width, height, kind) in listOf(Triple(390, 844, "phone"), Triple(844, 390, "phone"), Triple(1280, 800, "wide"), Triple(1920, 1080, "tv")))
+            for (fontScale in listOf(1f, 2f)) {
+                val name = "$kind $width x $height at text $fontScale"
+                val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 8)
+                var failure by mutableStateOf<PlaybackFailure?>(null)
+                val scene = ImageComposeScene(width, height, Density(1f, fontScale), Dispatchers.Unconfined) { ViptvTheme(television = kind == "tv") {
+                    PlayerScreen(PlaybackInput("film", "https://media.example/film", durationMillis = 3_132_000), false, {}, {}, {}, title = film,
+                        phone = kind == "phone", television = kind == "tv", externalFacts = facts, surface = { _, _, _, _, _, _ -> },
+                        playerNotice = AppNotice("Another notice", serial = 1), failure = failure)
+                } }
+                var time = 0L
+                fun render() = repeat(20) { scene.render(time).close(); time += 16_666_667L }
+                fun placed(tag: String) = nodes(scene).filter { it.layoutInfo.isPlaced && it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+                try {
+                    render()
+                    facts.tryEmit(PlayerFact.Status("Playing")); facts.tryEmit(PlayerFact.Progress(842_000, 3_132_000))
+                    facts.tryEmit(PlayerFact.ControlFailed(PlaybackControl.Seek))
+                    render()
+                    assertTrue(showsNotice(scene), "$name: the refused skip is said")
+                    val pill = placed(PlayerNoticeTag).single().boundsInRoot
+                    val others = nodes(scene).filter { it.layoutInfo.isPlaced && label(it) in setOf("Play", "Pause", "A Movie", "2026") }
+                    assertTrue(others.size >= 3, "$name: the controls are up: ${others.map(::label)}")
+                    for (other in others) assertFalse(pill.overlaps(other.boundsInRoot), "$name: the notice at $pill covers ${label(other)} at ${other.boundsInRoot}")
+                    failure = PlaybackFailure.Failed
+                    render()
+                    assertFalse(showsNotice(scene), "$name: the failure page says it now")
+                } finally { scene.close() }
+            }
+    }
+
+    private fun showsNotice(scene: ImageComposeScene) = nodes(scene).any { text(it) == seekErrorCopy }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+    private fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
 }

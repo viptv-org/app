@@ -33,6 +33,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.*
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.TextButton
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.features.settings.SubtitleSettingFailure
 import org.viptv.app.state.PLAYER_SETTINGS_TARGET
@@ -123,47 +124,41 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                     SectionLabel("Audio", Modifier.weight(1f))
                     SectionLabel("Subtitles", Modifier.weight(1f))
                 }
-                val scroll = rememberScrollState()
-                TvRingRoomScroll(18.dp) {
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().drawWithContent {
-                    drawContent()
-                    if (scroll.canScrollBackward) {
-                        val fade = 18.dp.toPx().coerceAtMost(size.height)
-                        drawRect(Brush.verticalGradient(listOf(Palette.surface, Color.Transparent), startY = 0f, endY = fade),
-                            size = Size(size.width, fade))
-                    }
-                    if (scroll.canScrollForward) {
-                        val fade = 22.dp.toPx().coerceAtMost(size.height)
-                        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Palette.surface), startY = size.height - fade, endY = size.height),
-                            topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade))
-                    }
-                }.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    val audio: @Composable (Modifier) -> Unit = { modifier ->
-                        AudioColumn(tracks.audio, select, modifier, pendingAudio, audioError, retryAudio, rowHeight, stacked)
-                    }
-                    val subtitles: @Composable (Modifier) -> Unit = { modifier ->
-                        SubtitlesColumn(tracks.subtitles, groups, select, modifier, pendingSubtitle, subtitleError, retrySubtitle,
-                            onExternalScreen, expanded, { expanded = it }, initial, groupFocus, rowHeight, discovery, retryDiscovery, stacked)
-                    }
-                    if (stacked) {
-                        audio(Modifier)
-                        subtitles(Modifier)
-                    } else {
-                        var audioWidth by remember { mutableFloatStateOf(0f) }
-                        Row(Modifier.fillMaxWidth().drawWithContent {
-                            drawContent()
-                            drawRect(Palette.raised, Offset(audioWidth + 8.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
-                        }, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            audio(Modifier.weight(1f).onGloballyPositioned { audioWidth = it.size.width.toFloat() })
-                            subtitles(Modifier.weight(1f))
-                        }
-                    }
-                    HorizontalDivider(color = Palette.raised)
+                val audio: @Composable () -> Unit = {
+                    AudioColumn(tracks.audio, select, Modifier.fillMaxWidth(), pendingAudio, audioError, retryAudio, rowHeight, stacked)
+                }
+                val subtitles: @Composable () -> Unit = {
+                    SubtitlesColumn(tracks.subtitles, groups, select, Modifier.fillMaxWidth(), pendingSubtitle, subtitleError, retrySubtitle,
+                        onExternalScreen, expanded, { expanded = it }, initial, groupFocus, rowHeight, discovery, retryDiscovery, stacked)
+                }
+                val appearance: @Composable () -> Unit = {
                     SectionLabel("Appearance")
                     SubtitleSettings(draft, apply, shownBox, row = !stacked, saving = saving) { dialog = it }
-                    if (mutations.failure(saveTarget) != null) SubtitleSettingFailure { mutations.retry(saveTarget) }
+                    if (mutations.failure(saveTarget) != null) SubtitleSettingFailure(saveTarget)
                     if (onExternalScreen) CaptionLookNote()
                 }
+                var audioWidth by remember { mutableFloatStateOf(0f) }
+                val separator = Modifier.drawWithContent {
+                    drawContent()
+                    drawRect(Palette.raised, Offset(audioWidth + 8.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
+                }
+                if (!stacked && panelHeight >= 480.dp) {
+                    Row(Modifier.weight(1f).fillMaxWidth().then(separator), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TrackPanelScroll(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { audioWidth = it.size.width.toFloat() }, audio)
+                        TrackPanelScroll(Modifier.weight(1f).fillMaxHeight(), subtitles)
+                    }
+                    HorizontalDivider(color = Palette.raised)
+                    TrackPanelScroll(Modifier.fillMaxWidth().heightIn(max = 162.dp).padding(top = 8.dp), appearance)
+                } else TrackPanelScroll(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                    if (stacked) {
+                        audio()
+                        subtitles()
+                    } else Row(Modifier.fillMaxWidth().then(separator), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Box(Modifier.weight(1f).onGloballyPositioned { audioWidth = it.size.width.toFloat() }) { audio() }
+                        Box(Modifier.weight(1f)) { subtitles() }
+                    }
+                    HorizontalDivider(color = Palette.raised)
+                    appearance()
                 }
                 HorizontalDivider(color = Palette.raised)
                 Column(Modifier.padding(top = 6.dp)) {
@@ -207,6 +202,25 @@ internal const val PLAYER_SETTINGS_LINK = "Subtitles & audio settings"
 internal const val subtitleTrackErrorCopy = "Couldn't select this track. Try again."
 
 internal const val audioTrackErrorCopy = "Couldn't switch audio."
+
+@Composable
+private fun TrackPanelScroll(modifier: Modifier, content: @Composable () -> Unit) {
+    val scroll = rememberScrollState()
+    TvRingRoomScroll(18.dp) {
+        Column(modifier.drawWithContent {
+            drawContent()
+            val fade = 18.dp.toPx().coerceAtMost(size.height)
+            if (scroll.canScrollBackward) drawRect(
+                Brush.verticalGradient(listOf(Palette.surface, Color.Transparent), startY = 0f, endY = fade),
+                size = Size(size.width, fade),
+            )
+            if (scroll.canScrollForward) drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Palette.surface), startY = size.height - fade, endY = size.height),
+                topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade),
+            )
+        }.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    }
+}
 
 @Composable
 private fun SyncPanelEntry(title: String, label: String, enabled: Boolean, modifier: Modifier, open: () -> Unit) {

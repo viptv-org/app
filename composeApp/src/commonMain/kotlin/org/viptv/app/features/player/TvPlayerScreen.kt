@@ -56,7 +56,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     canvasColor: Color = Color.Black, openSettings: (() -> Unit)? = null, autoplayNext: Boolean = false, reduceMotion: Boolean = false,
     fallback: PlayerFallbackNotice? = null, stopFallback: (() -> Unit)? = null, audioNotice: String? = null, nextSource: (() -> Unit)? = null,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
-    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null, startup: StartupProgress? = null,
+    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null, waitNotice: String? = null, startup: StartupProgress? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null, liveSurf: LiveSurf? = null,
     guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
     liveReconnecting: Boolean = false,
@@ -68,12 +68,13 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
+    val episodePicker = LocalEpisodePicker.current
     val state = remember(playbackKey, rendering != null) {
         TvPlayerState(input, initialFacts, scene, title, UpNext(stillWatching)).also { state ->
             state.sync = rendering?.returnToSync
             state.restoreTrackSettings = rendering?.returnToTrackSettings == true
             if (state.restoreTrackSettings && state.sync == null) state.showTracks = true
-            state.showEpisodes = rendering?.returnToEpisodePicker == true
+            state.showEpisodes = rendering?.returnToEpisodePicker == true || episodePicker.awaitingPresentation
         }
     }
     SideEffect { state.rendering = rendering; rendering?.returnToTrackSettings = false; rendering?.returnToSync = null; rendering?.returnToEpisodePicker = false }
@@ -109,7 +110,12 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         val callback = latestReplay
         if (callback != null) callback() else if (paused) toggle()
     }
-    val episodePicker = LocalEpisodePicker.current
+    LaunchedEffect(episodePicker.awaitingPresentation, rendering) {
+        if (!episodePicker.awaitingPresentation && rendering?.episodeSwitchConfirmed == true) {
+            rendering.episodeSwitchConfirmed = false
+            state.showEpisodes = false
+        }
+    }
     val back = {
         if (latestSourcesOpen) {
             latestCloseSources()
@@ -321,7 +327,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         val syncing = state.sync
         if (syncing != null && rendering != null && !stopped)
             PlaybackSyncOverlay(syncing, rendering.offsets, state::dismissTiming, scale = scale, tv = true, focusMemory = state.syncFocus)
-        if (state.showEpisodes && !sourcesOpen) TvPlayerEpisodePicker(extras.episodes, scale, title, { episode ->
+        if (state.showEpisodes && !sourcesOpen) TvPlayerEpisodePicker(episodePicker.previousEpisodes ?: extras.episodes, scale,
+            episodePicker.previousTitle ?: title, { episode ->
             val choose = episodePicker.choose
             if (choose != null) choose(episode) else { state.dismissEpisodes(); playEpisode?.invoke(episode) }
         }, { episodePicker.cancel(); state.dismissEpisodes() }, show, state.episodeMemory)
@@ -334,7 +341,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
         if (sourcesOpen) sourcePicker()
-        playerNotice?.let { PlayerNoticePill(it.text, television = true, phone = false, topInset = 0.dp, scale = scale) }
+        (state.controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { PlayerNoticePill(it, television = true, phone = false, topInset = 0.dp, scale = scale) }
     }
     }
 }

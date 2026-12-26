@@ -33,6 +33,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal var stableFileTracks = false
     internal var returnToTrackSettings = false
     internal var returnToEpisodePicker = false
+    internal var episodeSwitchConfirmed = false
     internal var returnToSync: org.viptv.app.features.player.SyncKind? = null
     internal var lastTimingTracks = PlaybackTracks()
         private set
@@ -64,6 +65,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         }
     }
 
+    private var timingRevoked = false
     private val providerTimingIdentity = mutableMapOf<String, String>()
     private var timingAudio = "session:unknown"
 
@@ -75,6 +77,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
 
     internal fun reportTimingTracks(tracks: PlaybackTracks) {
         lastTimingTracks = tracks
+        if (timingRevoked) return
         val selectedAudio = tracks.audio.firstOrNull { it.selected }
         val subtitle = tracks.subtitles.firstOrNull { it.selected }
         timingAudio = selectedAudio?.timingKey() ?: "session:unknown"
@@ -84,7 +87,13 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     }
 
     internal fun providerCueTiming(track: String, cues: List<SubtitleCueInterval>) {
-        subtitleSync.select(SubtitleSyncIdentity(id, timingAudio, providerTimingKey(track)), cues)
+        if (!timingRevoked) subtitleSync.select(SubtitleSyncIdentity(id, timingAudio, providerTimingKey(track)), cues)
+    }
+
+    internal fun revokeTiming() {
+        timingRevoked = true
+        subtitleSync.selectTrack(null, providerTrack = false)
+        offsets.scopeAudio(null)
     }
 
     private fun PlaybackTrack.timingKey(): String = if (fromProvider) providerSubtitleId(id)?.let(::providerTimingKey) ?: "session:track:$id"
@@ -133,6 +142,8 @@ sealed interface PlayerFact {
     data class Status(val name: String) : PlayerFact
     // The renderer's own share of the buffer it needs before a first frame; a renderer without that measure sends nothing.
     data class Startup(val fraction: Float) : PlayerFact
+    // Sent while waiting. fed: the renderer holds enough media to play on; decoded is null where it cannot be counted.
+    data class Working(val loaded: Long, val decoded: Long?, val fed: Boolean) : PlayerFact
     data class Properties(val volume: Float, val speed: Double, val subtitleSize: Float = 1f) : PlayerFact
     data class Tracks(val options: PlaybackTracks) : PlayerFact
     data object Failed : PlayerFact

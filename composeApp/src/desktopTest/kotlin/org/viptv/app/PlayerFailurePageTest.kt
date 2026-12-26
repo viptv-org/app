@@ -168,12 +168,24 @@ class PlayerFailurePageTest {
         assertEquals("$source is still preparing this video. Try again in a few minutes, or choose another source.", notReadyDescription(source, 0))
     }
 
-    private fun failurePages(cause: PlaybackFailure, position: Long): Map<String, List<String>> {
+    @Test fun aSlowDeviceAndABrokenDownloadOfferTryAgainFirstOnEveryPlatform() {
+        for ((cause, headline, description) in listOf(
+                Triple(PlaybackFailure.DeviceStalled, "This device couldn’t show the video",
+                    "The picture took too long on this device. Try again, or choose a source in lower quality"),
+                Triple(PlaybackFailure.DownloadFailed, "This download stopped working",
+                    "The file on this device didn’t play. Try again, or choose another source"))) {
+            for ((position, end) in listOf(0L to ".", 842_000L to " to continue from 14:02."))
+                for ((name, labels) in failurePages(cause, position, tryAgain = {}))
+                    assertEquals(listOf("Back", "Choose another source", description + end, headline, "Try again").sorted(), labels, "$name with $cause at $position")
+        }
+    }
+
+    private fun failurePages(cause: PlaybackFailure, position: Long, tryAgain: (() -> Unit)? = null): Map<String, List<String>> {
         fun pointer(phone: Boolean, web: Boolean = false) = pageLabels(if (phone) 844 else 1440, if (phone) 390 else 900) {
             PlayerScreen(null, true, {}, {}, {}, null, phone = phone,
                 canvasColor = if (web) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
                 preview = PlayerFact.Progress(position, 3_132_000), tvExtras = TvPlaybackExtras(fallbackLabel = "Fixture 1080p"),
-                retry = {}, chooseSources = {}, failure = cause, failedSource = source)
+                retry = {}, chooseSources = {}, failure = cause, failedSource = source, tryAgain = tryAgain)
         }
         return mapOf(
             "phone" to pointer(phone = true),
@@ -181,7 +193,7 @@ class PlayerFailurePageTest {
             "web" to pointer(phone = false, web = true),
             "television" to pageLabels(1920, 1080, television = true) { TvPlayerScreen(null, false, {}, {}, {}, null,
                 TvPlaybackExtras(fallbackLabel = "Fixture 1080p"), {}, null, {}, {}, initialFacts = listOf(PlayerFact.Progress(position, 3_132_000)),
-                failure = cause, failedSource = source) },
+                failure = cause, failedSource = source, tryAgain = tryAgain) },
         )
     }
 

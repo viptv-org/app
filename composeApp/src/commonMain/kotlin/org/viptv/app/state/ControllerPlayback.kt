@@ -12,8 +12,6 @@ import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
 
-internal const val PLAYBACK_STALL_WINDOW_MILLIS = 30_000L
-
 fun ApplicationController.playSource(source: SourceCandidate) = playSource(source, forceGateway = false)
 
 fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean) = playSource(source, forceGateway, SourceChoice.Manual)
@@ -67,9 +65,17 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
 internal suspend fun ApplicationController.openSourceNow(requested: SourceCandidate, forceGateway: Boolean, positionMillis: Long?, pausedAfterOpen: Boolean,
     choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false, openedEpisode: OpenedEpisodePlayback? = null) {
     var source = requested
-    if (openedEpisode == null) episodeRollback = null
+    fun admissionCurrent(): Boolean = openedEpisode == null || (generation == openedEpisode.generation &&
+        mutable.value.selectedProfile == openedEpisode.profile && sameTitle(mutable.value.sourceTitle, openedEpisode.episode) &&
+        mutable.value.screen == Screen.Player)
+    if (!admissionCurrent()) return
     progressJob?.join()
-    val stopping = releaseRemotePlayback()
+    currentCoroutineContext().ensureActive()
+    if (!admissionCurrent()) return
+    val episodeHandoff = openedEpisode != null && !openedEpisode.reuseInput
+    val reused = openedEpisode?.takeIf { it.reuseInput }
+    val parked = if (episodeHandoff) episodeRollback?.previousLease else reused?.lease
+    val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = episodeHandoff, retainTimingFor = reused?.input)
     this.sourceChoice = choice
     firstFrameSeen = false
     updateState { next ->
@@ -86,8 +92,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val owner = mutable.value.selectedProfile
     val profile = requireNotNull(owner ?: localCopy?.let { downloadEngine?.record(it)?.profileId })
     val title = mutable.value.sourceTitle
-    if (openedEpisode != null && (generation != openedEpisode.generation || owner != openedEpisode.profile ||
-            !sameTitle(title, openedEpisode.episode) || mutable.value.screen != Screen.Player)) return
+    if (!admissionCurrent()) return
     if (mutable.value.preferences == null && owner != null && (localCopy == null || downloadsOnline())) loadPreferences()
     val profilePreferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
     val reuseAudio = mutable.value.bestMatch?.reuseAudioLanguages?.get(source.id) ?: remote?.reuseAudioLanguages?.get(source.id)
@@ -127,7 +132,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         return
     }
     val card = requireNotNull(title)
-    val input = PlaybackInput(opened.id, opened.uri, opened.headers, startPosition, opened.profileId,
+    val input = opened.takeIf { openedEpisode?.reuseInput == true }?.also { it.reopenAt(positionMillis, preferences) }
+        ?: PlaybackInput(opened.id, opened.uri, opened.headers, startPosition, opened.profileId,
         opened.revision, timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = preferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
         requiredAudioIndex = opened.requiredAudioIndex, localTorrent = opened.localTorrent, title = card.title, startChosen = positionMillis != null,
@@ -172,7 +178,10 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     armStartDeadline(input, source)
     loadNextEpisode()
     loadSkipTimes(input, card, lease)
-    if (download == null || downloadsOnline()) discoverPlaybackSubtitles(input, profile) {
+    if (openedEpisode?.reuseInput == true && input.providerDiscovery.value == org.viptv.app.player.ProviderSubtitleDiscovery.Finding)
+        input.reportProviderDiscovery(org.viptv.app.player.ProviderSubtitleDiscovery.Failed)
+    if ((openedEpisode?.reuseInput != true || input.providerSubtitles.value.isEmpty()) && (download == null || downloadsOnline()))
+        discoverPlaybackSubtitles(input, profile) {
         val snapshot = store?.subtitles(profile, card) ?: requireNotNull(remote).subtitles(card)
         val stored = download?.providerSubtitles?.value.orEmpty()
         snapshot.copy(candidates = (stored + snapshot.candidates).distinctBy { it.id })
@@ -296,8 +305,9 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.fraction != startupBuffered) { startupBuffered = fact.fraction; updateState { it } }
         return
     }
+    if (fact is PlayerFact.Working) return watchPlaybackStall(fact)
     if (fact is PlayerFact.Presentation && !firstFrameSeen) {
-        if (episodeRollback?.replacementId == mutable.value.playback?.id) episodeRollback = null
+        confirmEpisodeSwitch(mutable.value.playback)
         presentedPlayback = mutable.value.presentedPlayback()
         updateState { next -> next.copy(presentation = fact, openingSource = null) }
         firstFrameSeen = true
@@ -322,6 +332,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
         mutable.value.playback?.place?.observe(fact)
+        noticeMissedStart(fact)
         tracking?.progressed(fact)
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
         val creditsReached = leavingInEndCredits() && !possibleStandIn(fact.durationMillis)
@@ -356,41 +367,6 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     clearDisprovedFailure(fact)
     noteLiveRecoveryHealth(fact)
     watchPlaybackStall(fact)
-}
-
-// A renderer that keeps waiting on a dead socket reports a waiting status and no failure: a window without progress is the failure.
-private fun ApplicationController.watchPlaybackStall(fact: PlayerFact) {
-    // A torrent buffers while its runtime gathers pieces, on its own 120 s startup budget, and reports its own failures.
-    if (mutable.value.playingSource?.delivery == "torrent") return
-    when (fact) {
-        is PlayerFact.Status -> {
-            playbackWaiting = fact.name in PlaybackWaitingStatuses
-            if (playbackWaiting) armPlaybackStall(lastProgress?.positionMillis ?: 0L) else cancelPlaybackStall()
-        }
-        is PlayerFact.Progress -> if (playbackWaiting && mutable.value.playbackFailure == null && fact.positionMillis != playbackStallPosition) armPlaybackStall(fact.positionMillis)
-        PlayerFact.Failed, PlayerFact.Undecodable -> cancelPlaybackStall()
-        else -> Unit
-    }
-}
-
-private fun ApplicationController.armPlaybackStall(positionMillis: Long) {
-    val input = mutable.value.playback ?: return cancelPlaybackStall()
-    if (playbackStall?.isActive == true && playbackStallPosition == positionMillis) return
-    playbackStallPosition = positionMillis
-    playbackStall?.cancel()
-    playbackStall = scope.launch {
-        delay(PLAYBACK_STALL_WINDOW_MILLIS)
-        playbackStall = null
-        if (mutable.value.playback !== input || mutable.value.paused) return@launch
-        if ((lastProgress?.positionMillis ?: positionMillis) != positionMillis) return@launch
-        sourceChoice = SourceChoice.None
-        startFailed(PlaybackFailureOrigin.Stall, input, operation = "stall_window")
-    }
-}
-
-internal fun ApplicationController.cancelPlaybackStall() {
-    playbackWaiting = false
-    playbackStall?.cancel(); playbackStall = null
 }
 
 fun ApplicationController.closePlayer() {

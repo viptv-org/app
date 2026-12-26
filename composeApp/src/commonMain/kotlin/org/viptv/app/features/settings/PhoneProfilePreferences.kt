@@ -16,8 +16,7 @@ import org.viptv.app.components.TextButton
 
 @Composable
 internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnapshot?, busy: Boolean, error: String?,
-    retry: () -> Unit, save: (ProfilePreferences) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null,
-    saveRow: ((ProfilePreferences, String) -> Unit)? = null, subtitleDesktop: Boolean = false) {
+    retry: () -> Unit, save: (ProfilePreferences, String) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null) {
     val sourceMemory = remember { org.viptv.app.state.SourceMemory.book() }
     var draft by remember(snapshot) { mutableStateOf(snapshot?.preferences) }
     var dialog by remember(section) { mutableStateOf<PhonePreferenceField?>(null) }
@@ -26,19 +25,18 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
     val subtitle = section == "Subtitles & audio"
     fun apply(next: ProfilePreferences, row: String) {
         draft = next
-        if (saveRow != null) saveRow(next, row) else save(next)
+        save(next, row)
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val short = maxHeight < 550.dp
-    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (subtitleDesktop) 24.dp else 16.dp, vertical = 12.dp).pageBottomClearance(),
+    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (busy && !subtitle) LinearProgressIndicator(Modifier.fillMaxWidth())
         val value = draft
         if (!subtitle || value == null) {
             error?.let { Text(it, color = Palette.danger) }
-            if (value == null || error != null) TextButton(retry, enabled = !busy) { Text(if (value == null && error == null) "Load settings" else "Try again") }
+            if (value == null || error != null) TextButton(retry, enabled = !busy) { Text(if (value == null && error == null) "Load settings" else "Retry settings") }
         }
-        if (subtitleDesktop) SettingsPaneTitle(section)
         if (section == "Playback" && devicePlayback != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Next episode", Modifier.padding(horizontal = 4.dp), color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             PhonePreferenceGroup {
@@ -49,7 +47,7 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
             Text(stillWatchingDescription, Modifier.padding(horizontal = 4.dp), color = Palette.secondary, fontSize = 13.sp)
         }
         if (value != null) {
-            if (subtitle) PhoneSubtitlePreferences(value, busy, { next, row -> apply(next, row) }, { dialog = it }, desktop = subtitleDesktop, short = short)
+            if (subtitle) PhoneSubtitlePreferences(value, busy, { next, row -> apply(next, row) }, { dialog = it }, short = short)
             else {
                 Text("Playback resumes from your saved position.", color = Palette.secondary, fontSize = 13.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

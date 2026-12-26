@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.closesOnBack
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.rememberTvDrawerMotion
@@ -65,17 +67,19 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
             expanded == null -> providerFocus.focusWhenPlaced()
         }
     }
-    DisposableEffect(motion.dismiss, expanded, styling) {
-        dismissChanged {
-            when {
-                styling != null -> styling = null
-                expanded != null -> { usedLanguage = expanded; expanded = null }
-                else -> motion.dismiss()
-            }
+    fun dismissBack() {
+        when {
+            styling != null -> styling = null
+            expanded != null -> { usedLanguage = expanded; expanded = null }
+            else -> motion.dismiss()
         }
+    }
+    DisposableEffect(motion.dismiss, expanded, styling) {
+        dismissChanged(::dismissBack)
         onDispose { dismissChanged(null) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().repeatPlayerRows().focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+    BoxWithConstraints(Modifier.fillMaxSize().repeatPlayerRows().closesOnBack(dismissOnKeyUp = true, close = ::dismissBack)
+        .focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
         .semantics { paneTitle = "Audio and subtitles" }) {
         Box(Modifier.fillMaxSize().dismissScrim(motion.dismiss))
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 96.dp * scale, vertical = 54.dp * scale)
@@ -222,12 +226,13 @@ private fun TvSubtitleChoice(id: Int?, title: String, secondary: String?, select
 @Composable
 internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester: FocusRequester?,
     pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true,
-    secondary: String? = null, expanded: Boolean? = null, choose: () -> Unit) {
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale).semantics {
+    secondary: String? = null, expanded: Boolean? = null, compact: Boolean = false, choose: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    TvAction(Modifier.fillMaxWidth().heightIn(min = (if (compact) 64 else 80).dp * scale).semantics {
         selectionState?.let { this.selected = it }
         expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" }
     },
-        scale, requester = requester, activate = choose, enabled = enabled, keepFocus = enabled,
+        scale, requester = requester, activate = choose, enabled = enabled, keepFocus = enabled, onFocusedChanged = { focused = it },
         background = if (selected) Palette.raised else Color.Transparent, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 16.dp * scale)) { tint ->
         val surface = tvSurfaceInk()
@@ -239,11 +244,11 @@ internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requeste
         }
         Spacer(Modifier.width(16.dp * scale))
         Column(Modifier.weight(1f)) {
-            Text(label, color = if (selected) surface.ink else surface.body,
-                fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(label, Modifier.readsInFull(focused), color = if (selected) surface.ink else surface.body,
+                fontSize = ((if (compact) 22 else 24) * scale).sp, lineHeight = ((if (compact) 26 else 30) * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-            if (secondary != null) Text(secondary, color = surface.body, fontSize = (18 * scale).sp,
-                lineHeight = (24 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (secondary != null) Text(secondary, Modifier.readsInFull(focused), color = surface.body, fontSize = (18 * scale).sp,
+                lineHeight = ((if (compact) 20 else 24) * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (error != null) Text(error, color = surface.danger, fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp)
         }
         if (expanded != null) Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)

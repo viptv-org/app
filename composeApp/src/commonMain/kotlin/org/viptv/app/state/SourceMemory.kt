@@ -10,6 +10,7 @@ import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.failsHardFilter
 import org.viptv.app.player.TimingOffsets
 import org.viptv.app.player.clampOffset
+import org.viptv.app.player.clampProviderSubtitleOffset
 import org.viptv.app.player.languageCode
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
@@ -208,7 +209,8 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
     fun rememberTimingOffset(release: String, audio: String, subtitle: String?, offset: Long?) {
         val key = exactOffsetKey(release, audio, subtitle) ?: return
         if (record.exactOffsets[key] == offset) return
-        val next = record.exactOffsets - key + if (offset == null) emptyMap() else mapOf(key to clampOffset(offset))
+        val next = record.exactOffsets - key + if (offset == null) emptyMap() else
+            mapOf(key to if (subtitle != null) clampProviderSubtitleOffset(offset) else clampOffset(offset))
         record = record.copy(exactOffsets = next.keepNewest(MAX_OFFSETS))
         persist()
     }

@@ -14,8 +14,12 @@ import org.viptv.engine.wire.RowState
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
 
-internal fun ApplicationController.releaseRemotePlayback(): Job? {
-    cancelEpisodeSwitch()
+internal fun ApplicationController.releaseRemotePlayback(keepEpisodeLease: RemotePlaybackLease? = null, carryEpisodeSwitch: Boolean = false,
+    retainTimingFor: PlaybackInput? = null): Job? {
+    if (!carryEpisodeSwitch) {
+        abandonEpisodeSwitch()
+        mutable.value.playback?.takeUnless { it === retainTimingFor }?.revokeTiming()
+    }
     endDownloadPlayback(mutable.value.playback)
     cancelNextEpisode()
     cancelPlaybackSeason()
@@ -31,11 +35,11 @@ internal fun ApplicationController.releaseRemotePlayback(): Job? {
     playbackRenewal?.cancel(); playbackRenewal = null
     val lease = remotePlayback ?: return null
     remotePlayback = null
+    if (lease === keepEpisodeLease) return trackingStop
     return scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { withTimeoutOrNull(5_000) { try { trackingStop?.join(); acknowledgment?.join(); lease.close() } catch (_: Exception) { } } } }
 }
 
 internal fun ApplicationController.releasePlaybackSession(): Job? {
-    episodeRollback = null
     presentedPlayback = null
     val releasingPrepared = cancelNextEpisodePreparation()
     val releasingPlayback = releaseRemotePlayback()

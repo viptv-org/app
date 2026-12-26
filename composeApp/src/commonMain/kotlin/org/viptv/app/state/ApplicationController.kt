@@ -140,6 +140,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val episodeMetadata = MutableStateFlow(org.viptv.app.features.player.EpisodeMetadataState.Ready)
     internal var episodeSwitchJob: Job? = null
     internal var episodeRollback: EpisodeSwitchRollback? = null
+    internal var episodeLeaseRenewal: Job? = null
     internal var nextEpisodeKey: NextEpisodeKey? = null
     internal var nextEpisodeGeneration = 0L
     internal var nextEpisodePreparationJob: Job? = null
@@ -188,6 +189,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var audioNoticeDismissed: Any? = null
     internal var playbackStall: Job? = null
     internal var playbackStallPosition = 0L
+    internal var playbackWait: org.viptv.app.player.PlaybackWait? = null
     internal var liveRecovery: LiveRecovery? = null
     internal var liveRecoveryJob: Job? = null
     internal val liveFailoverTried = mutableSetOf<String>()

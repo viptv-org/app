@@ -18,6 +18,25 @@ class PlaybackOffsetsTest {
         assertEquals(OFFSET_LIMIT_US, offsets(TimingOffsets(audioUs = 60_000_000)).audioUs)
     }
 
+    @Test fun longProviderAdjustmentsAreIndependentOfAudioAndEmbeddedLimits() {
+        val sync = SubtitleSyncSession()
+        val offsets = offsets(sync = sync)
+        val identity = SubtitleSyncIdentity("release", "audio", "captions")
+        sync.select(identity, listOf(SubtitleCueInterval(0, 1_000_000)))
+        offsets.shiftSubtitle(120_500_000L)
+        assertEquals(120_000_000L, offsets.subtitleUs)
+        assertEquals(10_000_000L, sync.subtitleTimeUs(130_000_000L))
+        offsets.shiftAudio(120_000_000L)
+        assertEquals(10_000_000L, offsets.audioUs)
+        sync.undo()
+        assertEquals(130_000_000L, sync.subtitleTimeUs(130_000_000L))
+        offsets.shiftSubtitle(-120_500_000L)
+        assertEquals(120_000_000L, sync.subtitleTimeUs(0))
+        sync.select(identity.copy(subtitle = "embedded"), emptyList(), providerTrack = false)
+        offsets.shiftSubtitle(120_000_000L)
+        assertEquals(10_000_000L, offsets.subtitleUs)
+    }
+
     @Test fun resetsAreIndependent() {
         val offsets = offsets()
         offsets.shiftAudio(500_000)

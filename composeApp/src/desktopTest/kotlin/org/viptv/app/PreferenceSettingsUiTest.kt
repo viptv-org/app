@@ -65,7 +65,7 @@ class PreferenceSettingsUiTest {
         var profile by mutableStateOf("one")
         var saves = 0
         val scene = ImageComposeScene(390, 1100, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", PreferencesSnapshot(9, original), false, null, {}, { saves++ }, profileId = profile)
+            PhoneProfilePreferences("Playback", PreferencesSnapshot(9, original), false, null, {}, { _, _ -> saves++ }, profileId = profile)
         } }
         var frame = 0L
         fun row() = nodes(scene).single { text(it).startsWith(crossTitleSourceRow) && it.config.contains(SemanticsActions.OnClick) }
@@ -109,16 +109,18 @@ class PreferenceSettingsUiTest {
         val scene = phone("Subtitles & audio", save = { saved += it })
         try {
             frames(scene); assertFalse(nodes(scene).any { text(it) == "Save preferences" })
-            click(scene, "L"); frames(scene, 10); assertEquals(1.25, saved.last().subtitle_font_scale)
-            colour(scene, "Text colour Yellow"); frames(scene, 20); assertEquals("#FFE16B", saved.last().subtitle_text_color)
-            click(scene, "Subtitles Always"); frames(scene, 30); click(scene, "Never"); frames(scene, 40)
+            click(scene, "Size Medium"); click(scene, "Large"); frames(scene, 10); assertEquals(1.25, saved.last().subtitle_font_scale)
+            click(scene, "Done")
+            click(scene, "Text colour White"); click(scene, "Yellow"); frames(scene, 20); assertEquals("#FFE16B", saved.last().subtitle_text_color)
+            click(scene, "Done")
+            click(scene, "Show subtitles Always"); frames(scene, 30); click(scene, "Never"); frames(scene, 40)
             assertEquals(false, saved.last().subtitles_enabled)
-            click(scene, "Audio language cs-CZ"); frames(scene, 50); type(scene, "Language tag", "pt-BR"); frames(scene, 60)
+            click(scene, "Preferred audio cs-CZ"); frames(scene, 50); type(scene, "Language tag", "pt-BR"); frames(scene, 60)
             click(scene, "Use value"); frames(scene, 70); assertEquals("pt-BR", saved.last().preferred_audio_language)
-            click(scene, "Custom background"); frames(scene, 80); type(scene, "Background colour", "#40223344"); frames(scene, 90)
+            click(scene, "Background None"); click(scene, "Custom background"); frames(scene, 80); type(scene, "Background colour", "#40223344"); frames(scene, 90)
             click(scene, "Use value"); frames(scene, 100); assertEquals("#40223344", saved.last().subtitle_background_color)
             val results = mutableListOf<TextLayoutResult>()
-            nodes(scene).single { text(it) == "I didn’t hear you come in." }.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+            nodes(scene).single { text(it) == "This is how your subtitles look." }.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
             assertEquals(22.5f, results.single().layoutInput.style.fontSize.value)
             assertEquals(phonePreferenceColor("#FFE16B"), results.single().layoutInput.style.color)
             capture(scene, "phone-subtitle-preferences")
@@ -131,7 +133,7 @@ class PreferenceSettingsUiTest {
         val snapshot0 = PreferencesSnapshot(9, original)
         var snapshot by mutableStateOf(snapshot0)
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", snapshot, false, null, {}, { next ->
+            PhoneProfilePreferences("Playback", snapshot, false, null, {}, { next, _ ->
                 snapshot = PreferencesSnapshot(10, next)
             })
         } }
@@ -152,7 +154,7 @@ class PreferenceSettingsUiTest {
     @Test fun phoneSettingsRoutesPlaybackAndSubtitlesToDistinctSections() {
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
-                sectionPreferences = { section, compact -> assertTrue(compact); PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, {}) })
+                sectionPreferences = { section, compact -> assertTrue(compact); PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, { _, _ -> }) })
         } }
         try {
             frames(scene); click(scene, "Playback"); frames(scene, 20)
@@ -167,15 +169,15 @@ class PreferenceSettingsUiTest {
         var retry = 0; var saved = 0
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
             PhoneProfilePreferences("Subtitles & audio", snapshot, busy, if (snapshot == null) "Could not load profile preferences. Try again." else null,
-                { retry++; busy = true }, { saved++ })
+                { retry++; busy = true }, { _, _ -> saved++ })
         } }
         try {
             frames(scene); click(scene, "Retry settings"); frames(scene, 20); assertEquals(1, retry)
             assertTrue(action(scene, "Retry settings").config.contains(SemanticsProperties.Disabled)); assertEquals(0, saved)
             snapshot = PreferencesSnapshot(9, original); busy = false; frames(scene, 40)
-            click(scene, "Audio language cs-CZ"); frames(scene, 60); type(scene, "Language tag", "not a tag"); frames(scene, 80)
+            click(scene, "Preferred audio cs-CZ"); frames(scene, 60); type(scene, "Language tag", "not a tag"); frames(scene, 80)
             assertTrue(action(scene, "Use value").config.contains(SemanticsProperties.Disabled)); click(scene, "Cancel"); frames(scene, 100)
-            assertTrue(nodes(scene).any { text(it) == "Audio language cs-CZ" }); assertEquals(0, saved)
+            assertTrue(nodes(scene).any { text(it) == "Preferred audio cs-CZ" }); assertEquals(0, saved)
             assertFalse(nodes(scene).any { text(it) == "Save preferences" })
         } finally { scene.close() }
     }
@@ -208,7 +210,7 @@ class PreferenceSettingsUiTest {
     }
 
     private fun phone(section: String, save: (ProfilePreferences) -> Unit) = ImageComposeScene(390, 844, Density(1f)) {
-        ViptvTheme { PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, save) }
+        ViptvTheme { PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, { next, _ -> save(next) }) }
     }
     private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }

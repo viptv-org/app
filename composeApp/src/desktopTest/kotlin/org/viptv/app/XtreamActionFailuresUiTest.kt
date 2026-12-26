@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.viptv.app.components.ServerMessages
 
 @OptIn(ExperimentalComposeUiApi::class)
 @TestTimeout(240)
@@ -31,10 +32,10 @@ class XtreamActionFailuresUiTest {
 
     private val target = MutationTarget(MutationKind.Xtream, xtreamTarget(2))
     private val phoneTarget = MutationTarget(MutationKind.Xtream, xtreamTarget(1))
-    private val refused = "This request could not be completed. Try again."
-    private val unreachable = "Could not reach your server. Check the connection and try again."
+    private val refused = ServerMessages.REQUEST_REFUSED
+    private val unreachable = UNREACHABLE
 
-    @Test fun phoneActionsSayTheyAreRunningThenShowRefusalsBesideTheirAccountAndRetry() = phoneCheck(false)
+    @Test fun phoneActionsSayTheyAreRunningThenShowRefusalsBesideTheirAccountWithoutRetry() = phoneCheck(false)
     @Test fun phoneActionsShowAnUnreachableServerBesideTheirAccountAndRetry() = phoneCheck(true)
     @Test fun tvActionsSayTheyAreRunningThenShowRefusalsAndKeepTheRemoteOnTheAccountRow() = tvCheck(false)
     @Test fun tvActionsShowAnUnreachableServerAndKeepTheRemoteOnTheAccountRow() = tvCheck(true)
@@ -75,12 +76,12 @@ class XtreamActionFailuresUiTest {
                     }
                 }
                 server.release(path)
-                until("the failure beside Harbor TV") { shows(reason) && button("Retry") != null }
+                until("the failure beside Harbor TV") { shows(reason) && (button("Retry") != null) == outOfReach }
                 assertTrue(shows("Harbor TV"), "$action: the account row is still here: ${labels()}")
                 assertTrue(state.mutations.failure(phoneTarget) != null, "$action: failure is stored on the account")
                 if (action == Action.Default) assertEquals(2L, state.xtreamDefaultLive, "a refused default reverts")
                 if (action == Action.Remove) assertTrue(state.xtreamConnections?.any { it.id == 1L } == true, "a refused removal comes back")
-                server.refuseActions = false
+                if (!outOfReach) return@with
                 server.unreachableActions = false
                 pressAction(page, "Retry")
                 until("$action retrying") {
@@ -120,7 +121,7 @@ class XtreamActionFailuresUiTest {
                     assertTrue(focused().any { it.contains(action.running!!) }, "the remote left $action: ${focused()}")
                 }
                 server.release(action.path)
-                until("the failure on the account") { shows(reason) && button("Retry") != null }
+                until("the failure on the account") { shows(reason) && (button("Retry") != null) == outOfReach }
                 if (action == Action.Remove) {
                     until("the remote back on Meadow TV") { focused().any { it.contains("Meadow TV") } }
                     assertTrue(focused().none { it == "Retry" }, "the remote stays on the account row, not Retry: ${focused()}")
@@ -132,7 +133,7 @@ class XtreamActionFailuresUiTest {
                     assertTrue(shows(reason), "$action reason stays under the account row: ${labels()}")
                 }
                 assertTrue(state.mutations.failure(target) != null, "$action: failure is stored on the account")
-                server.refuseActions = false
+                if (!outOfReach) return@with
                 server.unreachableActions = false
                 pressAction(page, "Retry")
                 until("$action retrying") {

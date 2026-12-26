@@ -83,8 +83,8 @@ class PhonePlayerActionsUiTest {
         try {
             frames(scene)
             assertFalse(action(scene, "Episodes").config.contains(SemanticsProperties.Disabled))
-            click(scene, "Episodes"); frames(scene)
-            assertTrue(nodes(scene).any { text(it) == "No episodes available" })
+            click(scene, "Episodes")
+            scene.renderUntil { nodes(scene).any { text(it) == "No episodes available" } }
             click(scene, "Close episodes")
             assertFalse(nodes(scene).any { text(it) == "Next episode" }, "no next episode: the Next button is hidden")
             assertFalse(nodes(scene).any { text(it) == "Finding next episode…" || text(it) == "Next episode unavailable" })

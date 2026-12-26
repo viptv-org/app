@@ -98,7 +98,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             }
             is PlayerFact.Buffered -> buffered = fact.ranges
             PlayerFact.ProbableErrorSlate -> Unit
-            is PlayerFact.Properties, is PlayerFact.Startup -> Unit
+            is PlayerFact.Properties, is PlayerFact.Startup, is PlayerFact.Working -> Unit
             is PlayerFact.Status -> {
                 buffering = fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.name == "Ended")
@@ -110,7 +110,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             is PlayerFact.ControlFailed -> when {
                 fact.control == PlaybackControl.Track && pendingSubtitle != null -> { subtitleError = pendingSubtitle; pendingSubtitle = null }
                 fact.control == PlaybackControl.Track && pendingAudio != null -> { audioError = pendingAudio; pendingAudio = null }
-                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = playbackControlErrorCopy }
+                else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
         }
     }

@@ -51,6 +51,7 @@ internal data class SubtitleSyncUiState(
     val trackCanBeAnalysed: Boolean = false,
     val qualified: Boolean = false,
     val scopeRevision: Long = 0,
+    val trackSelected: Boolean = false,
 )
 
 internal class SubtitleSyncSession {
@@ -106,14 +107,14 @@ internal class SubtitleSyncSession {
         cues = if (provider) intervals else emptyList()
         if (changed) {
             scopeRevision++
-            val saved = value?.let { remembered[it] ?: readManual(it) }
+            val saved = value?.let { remembered[it] ?: readManual(it) }?.let(::clampManual)
             failed = null
             undo = null
             previousUndo = null
             currentGesture = false
             pendingPersistence = false
             applied = SubtitleTiming()
-            request(SubtitleTiming(manualUs = saved))
+            request(SubtitleTiming(manualUs = saved), force = true)
         }
         restart()
     }
@@ -231,9 +232,11 @@ internal class SubtitleSyncSession {
 
     fun manualDelay(delayUs: Long, newGesture: Boolean = true) {
         if (newGesture) gesture()
-        request(SubtitleTiming(applied.correction, clampOffset(delayUs)), persist = true)
+        request(SubtitleTiming(applied.correction, clampManual(delayUs)), persist = true)
         restart()
     }
+
+    private fun clampManual(value: Long) = if (provider) clampProviderSubtitleOffset(value) else clampOffset(value)
 
     fun adjustManual(deltaUs: Long, newGesture: Boolean = true) = manualDelay((wanted.manualUs ?: 0) + deltaUs, newGesture)
 
@@ -301,7 +304,7 @@ internal class SubtitleSyncSession {
     private fun publish() {
         mutableUi.value = SubtitleSyncUiState(provider, localAudioAvailable, automatic, applied.manualUs != null,
             applied.manualUs ?: 0, availability, applied.correction != null, applied.effectiveUs(lastTitleUs),
-            wanted != applied, failed != null, undo != null, automatic && route?.qualified != true, trackEligible, route?.qualified == true, scopeRevision)
+            wanted != applied, failed != null, undo != null, automatic && route?.qualified != true, trackEligible, route?.qualified == true, scopeRevision, identity != null)
         mutableTarget.value = if (automatic && !manual && canAnalyse && availability != SubtitleSyncAvailability.Failed)
             SubtitleAnalysisTarget(epoch, cues) else null
     }

@@ -92,7 +92,7 @@ class SourceIntegrationsUiTest {
         val scene = ImageComposeScene(430, 1000, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 val target = sourceIntegrationConfigureTarget("vsources")
-                val running = PendingMutations().let { if (configurePending()) it.starting(target) else configureError()?.let { reason -> it.failed(target, reason) } ?: it }
+                val running = PendingMutations().let { if (configurePending()) it.starting(target) else configureError()?.let { reason -> it.unanswered(target, reason) } ?: it }
                 CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(running)) {
                     SourceIntegrationSettings(snapshot, true, false, null, false, null, null, {}, configure, {}, profileName = "Parent")
                 }

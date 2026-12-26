@@ -182,7 +182,7 @@ class SubtitleStyleUiTest {
     @Test fun thePhonePageGroupsSettingsAndMovesTheLiveSampleWithPosition() {
         val page = Page().apply { snapshot = PreferencesSnapshot(9, stored) }
         Ui(390, 1200) {
-            PhoneProfilePreferences("Subtitles & audio", page.snapshot, false, null, {}, {}, saveRow = { value, row ->
+            PhoneProfilePreferences("Subtitles & audio", page.snapshot, false, null, {}, { value, row ->
                 page.saved += row to value
                 page.snapshot = PreferencesSnapshot(page.snapshot.revision + 1, value)
             })
@@ -212,8 +212,8 @@ class SubtitleStyleUiTest {
     @Test @Each("pages") fun thePagesHideWhatAnOlderServerCannotStore(page: String) {
         val old = PreferencesSnapshot(9, ProfilePreferences())
         Ui(800, 1200) {
-            if (page == "phone") PhoneProfilePreferences("Subtitles & audio", old, false, null, {}, {})
-            else ProfilePreferencesSettings("Subtitles & audio", old, false, null, {}, {})
+            if (page == "phone") PhoneProfilePreferences("Subtitles & audio", old, false, null, {}, { _, _ -> })
+            else ProfilePreferencesSettings("Subtitles & audio", old, false, null, {}, { _, _ -> })
         }.use { ui ->
             ui.frames()
             assertTrue(ui.nodes().any { ui.label(it).startsWith("Size") })
@@ -228,7 +228,7 @@ class SubtitleStyleUiTest {
 
     @Test @Each("textSizes") fun phoneStepsKeepTheirWholeLabelsAtLargerText(fontScale: Float) {
         Ui(360, 2400, Density(1f, fontScale)) {
-            PhoneProfilePreferences("Subtitles & audio", PreferencesSnapshot(9, stored), false, null, {}, {})
+            PhoneProfilePreferences("Subtitles & audio", PreferencesSnapshot(9, stored), false, null, {}, { _, _ -> })
         }.use { ui ->
             ui.frames()
             for ((row, labels) in listOf("Background 75%" to listOf("25%", "50%", "75%", "100%"),

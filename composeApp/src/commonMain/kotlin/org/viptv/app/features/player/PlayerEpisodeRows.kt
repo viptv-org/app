@@ -130,6 +130,13 @@ internal fun PlayerEpisodeRows(current: Card?, episodes: List<Card>, layout: Epi
                             }
                         }
                     }
+                    if (status == EpisodeMetadataState.Failed) item(key = "failed-metadata") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
+                            Text("Couldn't load episodes. Try again.", fontSize = label, color = Palette.danger)
+                            if (television) TvAction(Modifier.heightIn(min = 64.dp * scale), scale, activate = retry) { ink -> Text("Try again", color = ink, fontSize = label) }
+                            else TextButton(retry) { Text("Try again") }
+                        }
+                    }
                 }
             }
         }

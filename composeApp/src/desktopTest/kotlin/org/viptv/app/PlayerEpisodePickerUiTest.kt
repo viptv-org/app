@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -185,7 +186,23 @@ class PlayerEpisodePickerUiTest {
             assertFalse("The crew regroups" in ui.text(row))
             ui.click(ui.text(row))
             assertEquals(0, starts)
-            assertTrue(ui.clickable().none { it.config.getOrNull(SemanticsProperties.Selected) == true && "Episode 4" in ui.text(it) })
+            scene.renderUntil { ui.clickable().none { it.config.getOrNull(SemanticsProperties.Selected) == true && "Episode 4" in ui.text(it) } }
+        } finally { scene.close() }
+    }
+
+    @Test fun aFailedSeasonPageKeepsLoadedRowsAndOffersRetryAtTheEnd() {
+        var retries = 0
+        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+            CompositionLocalProvider(LocalEpisodePicker provides EpisodePickerState(metadata = EpisodeMetadataState.Failed,
+                retryMetadata = { retries++ })) {
+                PhoneEpisodePicker(current, listOf(current), {}, {}, WindowInsets(0, 0, 0, 0))
+            }
+        } }
+        val ui = Ui(scene)
+        try {
+            ui.click("Try again")
+            assertEquals(1, retries)
+            assertTrue("Playing" in ui.text(ui.row(4)))
         } finally { scene.close() }
     }
 

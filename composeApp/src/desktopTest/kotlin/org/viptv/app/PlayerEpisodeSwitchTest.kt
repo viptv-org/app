@@ -3,6 +3,7 @@ package org.viptv.app
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
@@ -21,8 +22,8 @@ class PlayerEpisodeSwitchTest {
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome =
                 SourcesOutcome(listOf(source))
-            override suspend fun rankSources(profile: String, candidates: List<SourceCandidate>, context: RankingContext): RankedSources =
-                RankedSources(candidates)
+            override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources =
+                RankedSources(sources)
             override suspend fun openSource(id: String): PlaybackInput = open(id)
         }
         return ApplicationController(fixture.scope, fixture.store, localFactory = { device }).also {
@@ -66,9 +67,14 @@ class PlayerEpisodeSwitchTest {
             assertEquals(EpisodeSwitchPhase.Failed, controller.episodeSwitch.value?.phase)
             assertSame(old, controller.state.value.playback)
             fixture.clock.act { controller.choosePlayerEpisode(second) }
-            assertNull(controller.episodeSwitch.value)
+            assertEquals(EpisodeSwitchPhase.Starting, controller.episodeSwitch.value?.phase)
             assertEquals("episode-2", controller.state.value.sourceTitle?.identity?.id)
-            assertEquals("second", controller.state.value.playback?.id)
+            val secondPlayback = assertNotNull(controller.state.value.playback)
+            assertEquals("second", secondPlayback.id)
+            fixture.clock.act {
+                controller.observePlaybackFor(secondPlayback, PlayerFact.Presentation(org.viptv.app.player.PresentationProof.DesktopDrawCompleted))
+            }
+            assertNull(controller.episodeSwitch.value)
             assertEquals(2, count)
         } finally { fixture.close(controller) }
     }
@@ -85,10 +91,51 @@ class PlayerEpisodeSwitchTest {
             assertEquals("episode-2-release", attempted.id)
             fixture.clock.act { controller.observePlaybackFor(attempted, PlayerFact.Failed) }
             val restored = assertNotNull(controller.state.value.playback)
-            assertEquals("episode-1-release", restored.id)
+            assertSame(old, restored)
             assertEquals(36_500L, restored.positionMillis)
             assertEquals(EpisodeSwitchPhase.Failed, controller.episodeSwitch.value?.phase)
             assertTrue(restored.returnToEpisodePicker)
+        } finally { fixture.close(controller) }
+    }
+
+    @Test fun backAfterAdmissionWhileProgressIsStillSavingLeavesTheOldEpisodeInPlace() {
+        val fixture = LocalSetupFixture()
+        val saved = CompletableDeferred<Unit>()
+        val admitted = CompletableDeferred<Unit>()
+        val controller = setup(fixture) {
+            admitted.complete(Unit)
+            PlaybackInput("candidate", "file:///candidate.mp4", profileId = "default")
+        }
+        try {
+            fixture.clock.act {
+                controller.progressJob = fixture.scope.launch { saved.await() }
+                controller.choosePlayerEpisode(second)
+            }
+            assertTrue(admitted.isCompleted)
+            assertEquals(EpisodeSwitchPhase.Opening, controller.episodeSwitch.value?.phase)
+            assertSame(old, controller.state.value.playback)
+            assertEquals("episode-1", controller.state.value.sourceTitle?.identity?.id)
+            fixture.clock.act { controller.cancelEpisodeSwitch(); saved.complete(Unit) }
+            assertSame(old, controller.state.value.playback)
+            assertNull(controller.episodeSwitch.value)
+            assertEquals(Screen.Player, controller.state.value.screen)
+        } finally { fixture.close(controller) }
+    }
+
+    @Test fun backDuringDecoderStartupRestoresThePriorInputAndFencesLatePresentation() {
+        val fixture = LocalSetupFixture()
+        val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+        try {
+            fixture.clock.act { controller.choosePlayerEpisode(second) }
+            val superseded = assertNotNull(controller.state.value.playback)
+            assertEquals(EpisodeSwitchPhase.Starting, controller.episodeSwitch.value?.phase)
+            fixture.clock.act {
+                controller.cancelEpisodeSwitch()
+                controller.observePlaybackFor(superseded, PlayerFact.Presentation(org.viptv.app.player.PresentationProof.DesktopDrawCompleted))
+            }
+            assertSame(old, controller.state.value.playback)
+            assertNull(controller.episodeSwitch.value)
+            assertNull(controller.state.value.presentation)
         } finally { fixture.close(controller) }
     }
 

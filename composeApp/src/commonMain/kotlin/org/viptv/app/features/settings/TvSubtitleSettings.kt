@@ -21,11 +21,8 @@ internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, init
     val mutations = LocalPendingMutation.current
     var styleChoice by remember { mutableStateOf<SubtitleStyleSetting?>(null) }
     @Composable fun Row(row: String, value: String, requester: FocusRequester? = null, activate: () -> Unit) {
-        val target = preferenceTarget(row)
-        TvSettingsRow(row, scale = scale, pending = mutations.isPending(target), value = value, requester = requester,
+        TvSettingsWriteRow(preferenceTarget(row), row, scale = scale, value = value, requester = requester,
             left = sidebar, rowHeight = 72, activate = activate)
-        if (mutations.failure(target) != null) TvSettingsRow("Couldn't save this setting. Try again.", scale = scale,
-            value = "Try again", rowHeight = 72, left = sidebar) { mutations.retry(target) }
     }
     Column(Modifier.repeatPlayerRows().focusGroup(), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
         TvSettingsHeading("Subtitles & audio", scale)
@@ -61,7 +58,7 @@ internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, init
         }), scale, dismiss = { styleChoice = null }, keepOpen = true, preview = {
             SubtitleStylePreview(prefs.subtitleStyle, Modifier.width(320.dp * scale), size = (20 * scale).sp,
                 rest = 16.dp * scale, compactHeight = 140.dp * scale)
-            if (mutations.failure(target) != null) SubtitleSettingFailure { mutations.retry(target) }
+            SubtitleSettingFailure(target)
         }, pending = mutations.isPending(target))
     }
 }

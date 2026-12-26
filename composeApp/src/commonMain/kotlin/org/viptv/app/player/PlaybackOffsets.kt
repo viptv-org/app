@@ -10,8 +10,11 @@ data class OffsetSupport(val audio: Boolean = false, val subtitles: Boolean = fa
 
 internal const val OFFSET_STEP_US = 100_000L
 internal const val OFFSET_LIMIT_US = 10_000_000L
+internal const val PROVIDER_SUBTITLE_LIMIT_US = 120_000_000L
 
 internal fun clampOffset(us: Long): Long = us.coerceIn(-OFFSET_LIMIT_US, OFFSET_LIMIT_US)
+
+internal fun clampProviderSubtitleOffset(us: Long): Long = us.coerceIn(-PROVIDER_SUBTITLE_LIMIT_US, PROVIDER_SUBTITLE_LIMIT_US)
 
 internal fun offsetLabel(us: Long): String {
     val magnitude = (kotlin.math.abs(us).toDouble() / OFFSET_STEP_US).roundToLong()

@@ -93,17 +93,22 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     val hasRelated = state.sourceTitle?.let { card ->
         detail?.takeIf { detailMatchesPlayback(it, card) }?.recommendations?.isNotEmpty() == true
     } == true
-    val switching = controller.episodeSwitch.collectAsState().value?.takeIf { it.current === current.input }
+    val switching = controller.episodeSwitch.collectAsState().value?.takeIf {
+        it.current === current.input || it.phase == EpisodeSwitchPhase.Starting && sameTitle(it.episode, state.sourceTitle)
+    }
+    val openingEpisode = switching?.phase == EpisodeSwitchPhase.Starting
+    val previous = controller.episodeRollback?.previous.takeIf { openingEpisode }?.playingTitle()
     val metadata = controller.episodeMetadata.collectAsState().value
     val episodeSources = switching?.takeIf { it.phase == EpisodeSwitchPhase.Choosing }?.let { selection ->
-        val ranked = selection.sources ?: return@let null
+        val ranked = selection.ranked ?: return@let null
         state.copy(sourceTitle = selection.episode, sourceListOwner = null, playingSource = null, findingSources = false,
             error = null, openFailure = null, failedOpens = emptyList(), downloadedSources = emptyMap())
             .withSourceList(selection.episode, rows = ranked.rows, groups = ranked.groups, complete = true)
     }
     val closeSources = if (episodeSources != null) controller::cancelEpisodeSwitch else controller::closePlayerSources
     val episodePicker = EpisodePickerState(metadata, pending = switching?.key?.takeUnless { switching.phase == EpisodeSwitchPhase.Failed },
-        failed = switching?.key?.takeIf { switching.phase == EpisodeSwitchPhase.Failed }, choose = controller::choosePlayerEpisode,
+        failed = switching?.key?.takeIf { switching.phase == EpisodeSwitchPhase.Failed }, awaitingPresentation = openingEpisode,
+        previousTitle = previous?.card, previousEpisodes = previous?.episodes, choose = controller::choosePlayerEpisode,
         cancel = controller::cancelEpisodeSwitch, retryMetadata = controller::retryEpisodeMetadata)
     CompositionLocalProvider(LocalEpisodePicker provides episodePicker) {
     PlayerScreen(current.input, state.paused, controller::pausePlayback,
@@ -115,7 +120,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             nextEpisode = playing.next.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
             failureDescription = state.openFailureDescription() ?: state.standInDescription()),
         chooseSources = if (state.sourceTitle?.direct_play == true && !isLive) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
-        retry = retry, tryAgain = controller::retryStandIn, backChanged = backChanged,
+        retry = retry, tryAgain = controller::tryPlaybackAgain, waitNotice = state.waitNotice?.text, backChanged = backChanged,
         playbackKey = playerScreenKey(current.key, state.playbackFailure),
         trackChosen = { kind, language ->
             if (kind == org.viptv.app.player.PlaybackTrackKind.Audio) controller.rememberTrackChoice(kind, language)

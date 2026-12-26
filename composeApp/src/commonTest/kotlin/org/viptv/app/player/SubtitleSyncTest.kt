@@ -141,6 +141,22 @@ class SubtitleSyncTest {
         assertFalse(session.ui.value.manual)
     }
 
+    @Test fun changingToATrackWithTheSameSavedDelayStillGetsItsOwnRendererAcknowledgement() {
+        val session = SubtitleSyncSession().apply { readManual = { 100_000L } }
+        session.selectTrack(SubtitleSyncIdentity("film", "audio", "one"), providerTrack = false)
+        val earlier = session.requests.value
+        session.rendered(earlier, 1_000_000)
+        assertEquals(100_000L, session.ui.value.appliedUs)
+        session.selectTrack(SubtitleSyncIdentity("film", "audio", "two"), providerTrack = false)
+        val later = session.requests.value
+        assertTrue(later.revision > earlier.revision)
+        session.rendered(earlier, 1_000_000)
+        assertTrue(session.ui.value.applying)
+        session.rendered(later, 1_000_000)
+        assertEquals(100_000L, session.ui.value.appliedUs)
+        assertFalse(session.ui.value.applying)
+    }
+
     @Test fun aConfirmedDubChangeKeepsProviderCueEvidenceButClearsTheOldMapping() {
         val input = PlaybackInput("film", "file:///film.mkv", providerSubtitles = listOf(
             org.viptv.engine.wire.SubtitleCandidate("sub", "provider", "en", "English")))

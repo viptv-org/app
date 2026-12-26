@@ -56,6 +56,7 @@ import org.viptv.app.state.playSource
 import org.viptv.app.state.retryPlayerSources
 import org.viptv.app.state.retrySource
 import org.viptv.app.state.retryStandIn
+import org.viptv.app.state.tryPlaybackAgain
 import org.viptv.app.state.pickPlayerSource
 import org.viptv.app.state.showNotice
 import org.viptv.engine.wire.Card
@@ -110,12 +111,12 @@ class PlayerOfflineActionTest {
     }
 
     private inner class Shell(downloaded: List<Card> = listOf(first), initialNetwork: DownloadNetwork = DownloadNetwork.None,
-        localRow: SourceCandidate? = null) : AutoCloseable {
+        localRow: SourceCandidate? = null,
+        val input: PlaybackInput = PlaybackInput("download:${first.identity.id}", "file:///memory/first", profileId = "p1", durationMillis = 1_800_000)) : AutoCloseable {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val network = MutableStateFlow(initialNetwork)
         private val files = MemoryFiles()
         private val client = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })
-        val input = PlaybackInput("download:${first.identity.id}", "file:///memory/first", profileId = "p1", durationMillis = 1_800_000)
         val engine: DownloadEngine
 
         init {
@@ -184,6 +185,21 @@ class PlayerOfflineActionTest {
             "stand-in try again" to { controller.refusedStandIn = RefusedStandIn(input, SourceChoice.None); controller.retryStandIn() },
         )
         for ((name, press) in entries) Shell().use { shell -> assertAnsweredInThePlayer(name, shell) { shell.press() } }
+    }
+
+    @Test fun tryingAgainAfterASlowDeviceNeedsTheServerOnlyForAStream() {
+        fun Shell.stalled() = controller.updateState { it.copy(playbackFailure = PlaybackFailure.DeviceStalled) }
+        Shell(input = PlaybackInput("stream", "https://media.example/first.mp4", profileId = "p1", durationMillis = 1_800_000)).use { shell ->
+            shell.stalled()
+            assertAnsweredInThePlayer("try again on a stream", shell) { shell.controller.tryPlaybackAgain() }
+            assertEquals(PlaybackFailure.DeviceStalled, shell.controller.state.value.playbackFailure)
+        }
+        Shell().use { shell ->
+            shell.stalled()
+            shell.controller.tryPlaybackAgain()
+            assertNull(shell.controller.state.value.playbackFailure)
+            assertNull(shell.controller.state.value.playerNotice)
+        }
     }
 
     @Test fun theNextEpisodeThatIsDownloadedStillPlaysOffline() = runBlocking<Unit> {
