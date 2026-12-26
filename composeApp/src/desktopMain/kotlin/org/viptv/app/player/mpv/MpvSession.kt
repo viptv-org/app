@@ -37,6 +37,7 @@ internal class MpvSession(input: PlaybackInput) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val closing = AtomicBoolean(false)
     private var loaded = false
+    private val length = MpvLength()
     @Volatile private var error: Int? = null
     val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f)))
     @Volatile var presentationAllowed = false
@@ -134,8 +135,11 @@ internal class MpvSession(input: PlaybackInput) {
             option.copy(timingIdentity = stream?.let { "exact:mpv:$type:$it" })
         }
         val buffering = text("paused-for-cache") == "yes"
+        val duration = number("duration")
+        val reading = node("demuxer-cache-state") as? JsonObject
         return MpvState(loaded, ((number("time-pos") ?: 0.0) * 1000).toLong(), ((number("video-pts") ?: number("time-pos") ?: 0.0) * 1000).toLong(),
-            number("duration")?.let { (it * 1000).toLong() },
+            if (loaded) length.of(duration, reading?.get("cache-end")?.jsonPrimitive?.doubleOrNull, atEnd = reading?.get("eof")?.jsonPrimitive?.booleanOrNull == true)
+                ?.let { (it * 1000).toLong() } else null,
             when { error != null -> "Failed"; !loaded -> "Opening"; text("eof-reached") == "yes" -> "Ended"; buffering -> "Buffering"; text("pause") == "yes" -> "Paused"; else -> "Playing" },
             ((number("volume") ?: 100.0) / 100).toFloat(), number("speed") ?: 1.0, (number("sub-scale") ?: 1.0).toFloat(),
             list("audio"), list("sub"), number("video-params/w")?.toInt() ?: 0, number("video-params/h")?.toInt() ?: 0,

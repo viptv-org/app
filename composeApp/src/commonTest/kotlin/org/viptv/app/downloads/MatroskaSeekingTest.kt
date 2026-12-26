@@ -57,6 +57,34 @@ class MatroskaSeekingTest {
         assertEquals(599_000_000L, seeking(film.file(cues = Cues.None, duration = false, clusterSizes = false)).clusters?.durationUs)
     }
 
+    @Test fun aHeaderThatIsFarTooShortGivesWayToTheLastBlock() = runTest {
+        for (sized in listOf(true, false)) {
+            val file = film.file(cues = Cues.None, clusterSizes = sized, headerSeconds = 30)
+            val listed = assertNotNull(seeking(file).clusters)
+            assertEquals(30_000_000L, listed.durationUs)
+            val clusters = listed.reachingTheLastBlock(bytes(file), readLimit = 2L shl 20)
+            assertEquals(599_000_000L, clusters.durationUs)
+            for (second in listOf(0, 31, 299, 598)) assertEquals(film.keyframeAt(second), film.secondOf(file, clusters.before(bytes(file), second * 1_000_000L).offset), "$second s")
+        }
+    }
+
+    @Test fun aLengthThatIsRightTooLongOrCannotBeCheckedStays() = runTest {
+        val whole = film.file(cues = Cues.None)
+        val short = film.file(cues = Cues.None, headerSeconds = 30)
+        val cases = mapOf(
+            "right" to Triple(whole, 600L, 2L shl 20),
+            "short by less than a minute" to Triple(film.file(cues = Cues.None, headerSeconds = 545), 545L, 2L shl 20),
+            "too long" to Triple(film.file(cues = Cues.None, headerSeconds = 900), 900L, 2L shl 20),
+            "cut" to Triple(whole.copyOf(whole.size / 2), 600L, 2L shl 20),
+            "no room to look" to Triple(short, 30L, 1L),
+            "ends in nothing readable" to Triple(short + ByteArray(3 shl 20), 30L, 2L shl 20),
+        )
+        for ((name, case) in cases) {
+            val (file, seconds, limit) = case
+            assertEquals(seconds * 1_000_000, assertNotNull(seeking(file).clusters).reachingTheLastBlock(bytes(file), limit).durationUs, name)
+        }
+    }
+
     @Test fun aGapOrRepeatedBytesAreSteppedOver() = runTest {
         val whole = film.file(cues = Cues.None)
         val gap = whole.copyOfRange(0, whole.size / 2) + whole.copyOfRange(whole.size / 2 + 7_001, whole.size)
@@ -186,9 +214,10 @@ class MatroskaSeekingTest {
             return file.unsigned(at + 4 + 8 + 6, 4).toInt() / 1_000
         }
 
-        fun file(cues: Cues, duration: Boolean = true, clusterSizes: Boolean = true, groups: Boolean = false, keyframes: Boolean = true, frame: ByteArray = ByteArray(0)): ByteArray {
+        fun file(cues: Cues, duration: Boolean = true, clusterSizes: Boolean = true, groups: Boolean = false, keyframes: Boolean = true, frame: ByteArray = ByteArray(0),
+            headerSeconds: Int = seconds): ByteArray {
             val info = element("1549A966", element("2AD7B1", number(1_000_000, 4)) +
-                (if (duration) element("4489", number((seconds * 1_000f).toRawBits(), 4)) else ByteArray(0)))
+                (if (duration) element("4489", number((headerSeconds * 1_000f).toRawBits(), 4)) else ByteArray(0)))
             val tracks = MatroskaFile.tracks(track(1, 1) + track(2, 2))
             val clusters = (0 until seconds).map { cluster(it, clusterSizes, groups, keyframes, frame) }
             val starts = clusters.runningFold(0) { at, cluster -> at + cluster.size }

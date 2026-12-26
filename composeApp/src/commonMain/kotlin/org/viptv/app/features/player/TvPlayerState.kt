@@ -85,7 +85,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         when (fact) {
             is PlayerFact.Progress -> {
                 progressed = true
-                duration = fact.durationMillis ?: duration
+                duration = fact.durationOr(duration)
                 val target = seekTarget
                 if (target == null || kotlin.math.abs(fact.positionMillis - target) <= 1500 || seekStarted.elapsedNow() >= 10.seconds) {
                     position = fact.positionMillis; seekTarget = null

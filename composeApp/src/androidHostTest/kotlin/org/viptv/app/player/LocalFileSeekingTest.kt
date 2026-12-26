@@ -28,6 +28,13 @@ class LocalFileSeekingTest : SeekingTest() {
         seeks(90_000)
     }
 
+    @Test fun aHeaderThatIsFarTooShortSeeksToTheRealEnd() = plays("film.mkv", film(Index.None, headerMillis = 3_000)) {
+        assertEquals(60_000, player.currentPosition)
+        seeks(115_000)
+        assertEquals(119_000, player.duration)
+        seeks(30_000)
+    }
+
     @Test fun onlyAWaitingPlayerReportsItsWork() = plays("film.mkv", film(Index.Unlisted)) {
         fun reports() = facts.snapshot().filterIsInstance<PlayerFact.Working>()
         session.progress()
