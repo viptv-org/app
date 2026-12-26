@@ -212,7 +212,9 @@ fun ApplicationController.downloadOpened(id: String) { downloadEngine?.probeIfMi
 
 fun ApplicationController.playDownload(id: String) = playDownload(id, startOver = false)
 
-internal fun ApplicationController.playDownload(id: String, startOver: Boolean) {
+internal fun ApplicationController.playDownload(id: String, startOver: Boolean) = playDownload(id, if (startOver) 0L else null)
+
+internal fun ApplicationController.playDownload(id: String, positionMillis: Long?) {
     val record = downloadEngine?.record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
     val source = record.localSource()
     val before = mutable.value
@@ -227,7 +229,7 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
         error = null, playbackFailure = null, playerNotice = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin(),
         sourcesStartOver = false) }
-    openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, localCopy = id)
+    openSource(source, forceGateway = false, positionMillis = positionMillis, localCopy = id)
 }
 
 internal fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCandidate(id, "download", card.title)
@@ -346,7 +348,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val profile = state.selectedProfile ?: return false
     val position = if (input == null) requestedMillis else placeToReopen()?.takeIf { it > 0 } ?: input.positionMillis
     if (input != null && !completionSeen) saveProgress(false)
-    val cause = origin.failure
+    val cause = origin.downloadFailure
     updateState { it.copy(playbackFailure = cause, paused = it.paused || input != null) }
     val remote = connection
     val device = local

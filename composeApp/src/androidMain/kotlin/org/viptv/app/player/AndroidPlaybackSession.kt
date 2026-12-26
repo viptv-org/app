@@ -9,6 +9,7 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -38,8 +39,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     @Volatile private var places: LocalFilePlaces? = null
     private var lookup: Job? = null
     private var lookupTarget: Long? = null
+    private val loaded = LoadedBytes()
     // A torrent read can wait for peers well past Media3's 8 s default.
-    private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }),
+    private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded),
         startUs = audioClockStart(input.positionMillis) * 1_000, ::note)
     private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors)
         else streamSeeking.extractors(mediaExtractors(matroskaFlags = 0))
@@ -243,6 +245,15 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         val buffered = input.mediaBuffered(listOf(BufferedRange(player.currentPosition, player.bufferedPosition)), windowOffsetMillis()).ranges
         if (buffered != lastBuffered) { lastBuffered = buffered; emit(PlayerFact.Buffered(buffered)) }
         if (!presented) startup()
+        if (player.playbackState == Player.STATE_BUFFERING) emit(working())
+    }
+    private fun working(): PlayerFact.Working {
+        val counters = player.videoDecoderCounters ?: player.audioDecoderCounters
+        counters?.ensureUpdated()
+        val ahead = player.totalBufferedDuration
+        return PlayerFact.Working(loaded.value,
+            counters?.run { renderedOutputBufferCount + skippedOutputBufferCount + droppedBufferCount + skippedInputBufferCount }?.toLong() ?: 0,
+            fed = ahead >= MEDIA3_FED_MS * speed || ahead > 0 && !player.isLoading)
     }
     // Media3's DefaultLoadControl starts playback once this much sits ahead of the playhead.
     private fun startup() {
@@ -486,3 +497,4 @@ private const val LOCAL_TORRENT_READ_TIMEOUT_MS = 60_000
 private const val LIVE_EDGE_RECOVERY_LIMIT = 3
 private const val LIVE_TARGET_OFFSET_MS = 20_000L
 private const val MEDIA3_START_BUFFER_MS = 2_500f
+private const val MEDIA3_FED_MS = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS

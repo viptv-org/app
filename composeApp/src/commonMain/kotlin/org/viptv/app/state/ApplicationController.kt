@@ -184,6 +184,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var audioNoticeDismissed: Any? = null
     internal var playbackStall: Job? = null
     internal var playbackStallPosition = 0L
+    internal var playbackWait: org.viptv.app.player.PlaybackWait? = null
     internal var liveRecovery: LiveRecovery? = null
     internal var liveRecoveryJob: Job? = null
     internal val liveFailoverTried = mutableSetOf<String>()
