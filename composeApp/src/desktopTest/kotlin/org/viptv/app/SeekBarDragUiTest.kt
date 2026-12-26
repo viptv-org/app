@@ -171,6 +171,7 @@ class SeekBarDragUiTest {
     }
 
     @Test @Each("touchPlayers") fun aDragThatStartsWhileTheControlsFadeOutSeeksAndKeepsThem(layout: Layout) = Page(layout).use { page ->
+        page.until(controlsAutoHideMillis - 300)
         while (page.pictureOffers("Hide controls")) page.advance(16)
         page.advance(32)
         assertTrue(page.controlsShown(), "$layout: the controls still fade out")
@@ -277,7 +278,12 @@ class SeekBarDragUiTest {
             state.session?.let { CastExpandedController(it.copy(phase = CastPhase.Playing, durationMillis = LENGTH), cast, {}, null) }
         }
 
-        fun until(target: Long) { while (millis < target) { millis += 16; scene.renderFrame(millis * 1_000_000L) } }
+        fun until(target: Long) {
+            while (millis < target) {
+                millis += if (target - millis > 500) 96 else 16
+                scene.renderFrame(millis * 1_000_000L)
+            }
+        }
         fun advance(by: Long) = until(millis + by)
 
         fun press(fraction: Float) = send(PointerEventType.Press, on(fraction))
