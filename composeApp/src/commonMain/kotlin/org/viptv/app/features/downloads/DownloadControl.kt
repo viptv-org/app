@@ -92,8 +92,11 @@ internal fun DownloadItemMenu(item: DownloadItem, actions: DownloadActions, expa
     val retryReason = retryDisabledReason(offline)
     val resumeReason = resumeDisabledReason(item, offline)
     val changeSourceReason = changeSourceDisabledReason(offline)
+    val againReason = retryDisabledReason(offline || LocalDownloadsOffline.current)
     PopoverMenu(expanded, dismiss, paneTitle = episodeLabel(item.card)) {
         val close = { act: () -> Unit -> { dismiss(); act() } }
+        if (item.incomplete) PopoverMenuItem(DOWNLOAD_AGAIN, Lucide.RotateCw, enabled = againReason == null, note = againReason,
+            onClick = close { downloads.downloadAgain(item.id) })
         when {
             item.state == DownloadState.Completed -> {
                 PopoverMenuItem("Play", Lucide.Play, onClick = close { actions.play(item.id) })
@@ -130,7 +133,7 @@ internal fun DownloadGlyph(state: DownloadControlState, fraction: Float?, size: 
         DownloadControlState.Completed -> Box(Modifier.size(size).background(accent, CircleShape), contentAlignment = Alignment.Center) {
             Icon(Lucide.Check, null, Modifier.size(size * .62f), tint = Palette.background)
         }
-        DownloadControlState.Failed -> Icon(Lucide.CircleAlert, null, Modifier.size(size), tint = Palette.danger)
+        DownloadControlState.Failed, DownloadControlState.Incomplete -> Icon(Lucide.CircleAlert, null, Modifier.size(size), tint = Palette.danger)
         DownloadControlState.Resolving -> {
             val spin = rememberInfiniteTransition(label = "download resolving")
             val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "spin")

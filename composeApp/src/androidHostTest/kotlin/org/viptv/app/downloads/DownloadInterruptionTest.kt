@@ -122,6 +122,15 @@ class DownloadInterruptionTest {
         } finally { run.close() }
     }
 
+    @Test fun aPauseReadWhileTheQueueRequeuesStaysPaused() = runBlocking<Unit> {
+        val run = Run()
+        try {
+            run.network.value = DownloadNetwork.None
+            run.interruptAtRequeue(Step.Queue) { run.engine.pause(run.id) }
+            assertHolds(HOLD, "a paused download") { run.state == DownloadState.Paused }
+        } finally { run.close() }
+    }
+
     @Test fun aNetworkThatIsBackBeforeItsLossIsNoticedKeepsTheDownloadGoing() = runBlocking<Unit> {
         val run = Run()
         try {
@@ -181,10 +190,21 @@ class DownloadInterruptionTest {
             }
         }
 
+        private val requeueRead = AtomicBoolean(false)
+        @Volatile private var requeueGate = false
+
         @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
         private val watchedNetwork = object : StateFlow<DownloadNetwork> by network {
             override val value get() = (if (Thread.currentThread() != caller && missedLoss.getAndSet(false)) DownloadNetwork.Metered else network.value).also {
-                if (armed.get() == Step.Queue && Thread.currentThread() != caller && state == DownloadState.Queued) reached(Step.Queue)
+                if (armed.get() != Step.Queue || Thread.currentThread() == caller || state != DownloadState.Queued) return@also
+                val stack = Throwable().stackTrace
+                when {
+                    stack.any { it.methodName == "pick" } -> {
+                        while (requeueGate && !requeueRead.get()) Thread.onSpinWait()
+                        reached(Step.Queue)
+                    }
+                    requeueGate && stack.any { it.methodName == "requeueWaiting" } -> requeueRead.set(true)
+                }
             }
         }
 
@@ -241,6 +261,17 @@ class DownloadInterruptionTest {
             this.action = action
             armed.set(step)
             add(step)
+            awaitState(what = "the transfer reached $step") { interrupted.value }
+            transfer.joinAll()
+        }
+
+        suspend fun interruptAtRequeue(step: Step, action: () -> Unit) {
+            this.action = action
+            requeueGate = true
+            armed.set(step)
+            add(step)
+            Thread { engine.resolver = engine.resolver }.apply { start() }.join()
+            awaitState(what = "the requeue read the network") { requeueRead.get() }
             awaitState(what = "the transfer reached $step") { interrupted.value }
             transfer.joinAll()
         }

@@ -111,7 +111,7 @@ class BestMatchFallbackTest {
             controller.observePlayback(PlayerFact.Failed)
             val notice = controller.state.value.fallbackNotice
             assertNotNull(notice)
-            assertEquals("b", notice.next.id, "The camera release is never a fallback target")
+            assertEquals("b", notice.next?.id, "The camera release is never a fallback target")
             assertEquals("This source could not play. Trying the next best source…", notice.message)
             assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure,
                 "Stop leaves the existing failure screen's description")
@@ -127,7 +127,7 @@ class BestMatchFallbackTest {
             controller.observePlayback(PlayerFact.Undecodable)
             val notice = controller.state.value.fallbackNotice
             assertNotNull(notice)
-            assertEquals("b", notice.next.id)
+            assertEquals("b", notice.next?.id)
             assertEquals("${FALLBACK_REASON_UNDECODABLE}. Trying the next best source…", notice.message)
             assertEquals(PlaybackFailure.Undecodable, controller.state.value.playbackFailure)
             awaitPlayback(controller, "b")
@@ -193,7 +193,7 @@ class BestMatchFallbackTest {
             controller.observePlayback(PlayerFact.Undecodable)
             val notice = controller.state.value.fallbackNotice
             assertNotNull(notice, "A video decoder error before a video frame still starts the fallback")
-            assertEquals("b", notice.next.id)
+            assertEquals("b", notice.next?.id)
             awaitPlayback(controller, "b")
         }
 
@@ -219,6 +219,44 @@ class BestMatchFallbackTest {
             assertNull(controller.state.value.fallbackNotice)
             assertNull(controller.state.value.playbackFailure)
             assertEquals(listOf("a"), fake.opened)
+        }
+
+    @Test fun theStartupDeadlineSparesAStartTheDeviceIsHoldingUp() {
+        for (held in listOf(PlayerFact.Working(1_000, 0, fed = true), PlayerFact.Working(0, 0, fed = false, silentMillis = 6_000)))
+            fallback(listOf(row("a"), row("b")), startDeadlineMillis = 120) { controller, fake ->
+                controller.observePlayback(PlayerFact.Status("Opening"))
+                controller.observePlayback(held)
+                delay(29_000)
+                assertNull(controller.state.value.playbackFailure, "$held")
+                delay(2_000)
+                assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "$held")
+                delay(60_000)
+                assertEquals(listOf("a"), fake.opened.snapshot(), "$held")
+            }
+    }
+
+    @Test fun nothingMovesToAnotherSourceAfterADeviceFailure() {
+        for (first in listOf(null, PlayerFact.Stuck)) for (late in listOf(PlayerFact.Stuck, PlayerFact.Failed, PlayerFact.Undecodable))
+            fallback(listOf(row("a"), row("b"))) { controller, fake ->
+                controller.observePlayback(PlayerFact.Status("Opening"))
+                if (first == null) for (loaded in 0L..31L) { controller.observePlayback(PlayerFact.Working(loaded, 0, fed = true)); delay(1_000) }
+                else controller.observePlayback(first)
+                assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "$first")
+                controller.observePlayback(late)
+                delay(60_000)
+                assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "$first, then $late")
+                assertNull(controller.state.value.fallbackNotice, "$first, then $late")
+                assertEquals(listOf("a"), fake.opened.snapshot(), "$first, then $late")
+            }
+    }
+
+    @Test fun aSecondReportOfOnePlayerCostsTheNextSourceNothing() =
+        fallback(listOf(row("a"), row("b"), row("c"))) { controller, fake ->
+            controller.observePlayback(PlayerFact.Failed)
+            controller.observePlayback(PlayerFact.Failed)
+            assertEquals(listOf("a"), controller.state.value.failedOpens)
+            awaitPlayback(controller, "b")
+            assertEquals(listOf("a", "b"), fake.opened.snapshot())
         }
 
     @Test fun theStartupDeadlineEndsAStartWhoseSourceIsStillSending() =

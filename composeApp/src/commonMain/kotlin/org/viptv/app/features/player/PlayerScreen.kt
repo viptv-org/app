@@ -391,7 +391,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     position = fact.positionMillis; seekTarget = null
                 }
             }
-            is PlayerFact.Startup, is PlayerFact.Working -> Unit
+            is PlayerFact.Startup, is PlayerFact.Working, PlayerFact.Stuck -> Unit
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.name == "Ended")
@@ -404,7 +404,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
             PlayerFact.ProbableErrorSlate -> slateNotice = true
-            PlayerFact.Failed, PlayerFact.Undecodable -> if (!fact.stopsRenderer(rendering)) buffering = true else {
+            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (!fact.stopsRenderer(rendering)) buffering = true else {
                 buffering = false; failed = true; if (fact == PlayerFact.Undecodable) undecodable = true
             }
         }

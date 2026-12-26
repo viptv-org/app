@@ -57,6 +57,7 @@ internal data class DownloadRecord(
     val rejected: List<SourceCandidate> = emptyList(),
     val verdict: DownloadVerdict? = null,
     val serverTotal: Long? = null,
+    val endsAtMillis: Long? = null,
 ) {
     val fileName: String get() = downloadFileName(replaces ?: id, revision)
 
@@ -79,7 +80,7 @@ internal data class DownloadRecord(
     fun replacedBy(file: DownloadRecord): DownloadRecord = copy(revision = file.revision, source = file.source, mimeType = file.mimeType,
         bytesDone = file.bytesDone, bytesTotal = file.bytesTotal, serverTotal = file.serverTotal, subtitles = file.subtitles, tracks = file.tracks,
         probeVersion = file.probeVersion, subtitlesListed = file.subtitlesListed, subtitlesFetched = file.subtitlesFetched,
-        subtitlesUnanswered = file.subtitlesUnanswered, failure = null)
+        subtitlesUnanswered = file.subtitlesUnanswered, failure = null, endsAtMillis = null)
 
     fun item(settings: DownloadSettings, replacing: Boolean = false): DownloadItem = DownloadItem(
         id = id, profileId = profileId, card = card, seriesTitle = seriesTitle, state = state,
@@ -91,7 +92,7 @@ internal data class DownloadRecord(
         sourceDetail = source?.detail, format = downloadFormat(source, mimeType),
         tracks = tracks + subtitles.map { DownloadTrack("subtitle", it.language, it.label, embedded = false) },
         tracksKnown = probed && (subtitlesFetched || subtitlesUnanswered || !settings.downloadSubtitles), subtitlesListed = subtitlesListed,
-        namedSubtitles = source?.subtitle_languages.orEmpty(), replacing = replacing,
+        namedSubtitles = source?.subtitle_languages.orEmpty(), replacing = replacing, endsAtMillis = endsAtMillis,
     )
 
     fun expiresAt(settings: DownloadSettings): Long? {
@@ -115,7 +116,8 @@ internal data class DownloadSegment(val kind: String, val startMillis: Long, val
 @Serializable
 internal data class DownloadPrevious(val revision: Int, val source: SourceCandidate?, val mimeType: String?, val bytes: Long,
     val subtitles: List<DownloadSubtitle>, val tracks: List<DownloadTrack>, val subtitlesFetched: Boolean,
-    val probeVersion: Int = 0, val subtitlesListed: Boolean = false, val subtitlesUnanswered: Boolean = false)
+    val probeVersion: Int = 0, val subtitlesListed: Boolean = false, val subtitlesUnanswered: Boolean = false,
+    val endsAtMillis: Long? = null, val again: Boolean = false)
 
 @Serializable
 internal data class OfflineProgress(val profileId: String, val card: Card, val positionMillis: Long, val durationMillis: Long?,

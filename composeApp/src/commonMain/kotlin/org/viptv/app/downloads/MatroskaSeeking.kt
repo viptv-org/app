@@ -4,7 +4,11 @@ internal class SeekPlace(val timeUs: Long, val offset: Long)
 
 internal enum class SeekReason { ListedCues, NoListedCues, UnusableCues, NoDuration, NoClusters }
 
-internal class MatroskaSeeking(val reason: SeekReason, val clusters: ClusterSeeker? = null)
+internal class MatroskaSeeking(val reason: SeekReason, private val seeker: ClusterSeeker? = null, val declaredUs: Long? = null) {
+    val clusters: ClusterSeeker? get() = seeker.takeIf { reason != SeekReason.ListedCues }
+
+    suspend fun after(ranges: ByteRanges, offset: Long): SeekPlace? = seeker?.after(ranges, offset)
+}
 
 internal const val LOOKUP_BYTES = 128L shl 20
 
@@ -20,18 +24,23 @@ internal suspend fun matroskaSeeking(ranges: ByteRanges, length: Long, readLimit
     try { header.read() } catch (_: ReadLimit) { }
     val first = header.firstCluster ?: return MatroskaSeeking(SeekReason.NoClusters)
     val reason = when {
-        header.usableCues && header.durationUs != null -> return MatroskaSeeking(SeekReason.ListedCues)
+        header.usableCues && header.durationUs != null -> SeekReason.ListedCues
         header.usableCues -> SeekReason.NoDuration
         header.listedCues != null -> SeekReason.UnusableCues
         else -> SeekReason.NoListedCues
     }
     val durationUs = header.durationUs ?: try { clusters.lastTicks(first)?.let { it * header.nanosPerTick / 1_000 } } catch (_: ReadLimit) { null }
-    return MatroskaSeeking(reason, ClusterSeeker(length, first, header.primary, header.nanosPerTick, durationUs))
+    return MatroskaSeeking(reason, ClusterSeeker(length, first, header.primary, header.nanosPerTick, durationUs), header.durationUs)
 }
 
 internal class ClusterSeeker(private val length: Long, val first: Long, private val primary: Long?, private val nanosPerTick: Long, val durationUs: Long?) {
+    private val latest = durationUs?.let { ticks(it + PAST_THE_LENGTH_US) } ?: Long.MAX_VALUE
+
+    suspend fun after(ranges: ByteRanges, offset: Long): SeekPlace? =
+        MatroskaClusters(ranges, length, latest).next(maxOf(offset, first), length)?.let { SeekPlace(it.ticks * nanosPerTick / 1_000, it.offset) }
+
     suspend fun before(ranges: ByteRanges, timeUs: Long, readLimit: Long = LOOKUP_BYTES): SeekPlace {
-        val clusters = MatroskaClusters(ranges.limited(readLimit), length, latest = durationUs?.let { ticks(it + PAST_THE_LENGTH_US) } ?: Long.MAX_VALUE)
+        val clusters = MatroskaClusters(ranges.limited(readLimit), length, latest)
         val target = ticks(timeUs)
         val search = KeyframeSearch(target, primary, ClusterPlace(0, first))
         try {

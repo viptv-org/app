@@ -20,6 +20,7 @@ import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerScreen
+import org.viptv.app.features.player.incompleteDescription
 import org.viptv.app.features.player.notReadyDescription
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.theme.Palette
@@ -195,11 +196,24 @@ class PlayerFailurePageTest {
         }
     }
 
-    private fun failurePages(cause: PlaybackFailure, position: Long, tryAgain: (() -> Unit)? = null): Map<String, List<String>> {
+    @Test fun aCutDownloadOffersAnotherSourceAndBackOnEveryPlatform() {
+        for ((offline, description) in listOf(
+                true to "The file on this device ends at 1:48:00. Download it again when you’re connected.",
+                false to "The file on this device ends at 1:48:00. Download it again, or choose another source.")) {
+            assertEquals(description, incompleteDescription(6_480_000, offline))
+            val pages = failurePages(PlaybackFailure.DownloadIncomplete, 6_480_000, tryAgain = {}, description = description)
+            for ((name, labels) in pages)
+                assertEquals(listOf("Back", "Choose another source", description, "This download is incomplete").sorted(), labels, "$name, offline $offline")
+        }
+    }
+
+    private fun failurePages(cause: PlaybackFailure, position: Long, tryAgain: (() -> Unit)? = null,
+        description: String? = null): Map<String, List<String>> {
+        val extras = TvPlaybackExtras(fallbackLabel = "Fixture 1080p", failureDescription = description)
         fun pointer(phone: Boolean, web: Boolean = false) = pageLabels(if (phone) 844 else 1440, if (phone) 390 else 900) {
             PlayerScreen(null, true, {}, {}, {}, null, phone = phone,
                 canvasColor = if (web) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
-                preview = PlayerFact.Progress(position, 3_132_000), tvExtras = TvPlaybackExtras(fallbackLabel = "Fixture 1080p"),
+                preview = PlayerFact.Progress(position, 3_132_000), tvExtras = extras,
                 retry = {}, chooseSources = {}, failure = cause, failedSource = source, tryAgain = tryAgain)
         }
         return mapOf(
@@ -207,7 +221,7 @@ class PlayerFailurePageTest {
             "desktop" to pointer(phone = false),
             "web" to pointer(phone = false, web = true),
             "television" to pageLabels(1920, 1080, television = true) { TvPlayerScreen(null, false, {}, {}, {}, null,
-                TvPlaybackExtras(fallbackLabel = "Fixture 1080p"), {}, null, {}, {}, initialFacts = listOf(PlayerFact.Progress(position, 3_132_000)),
+                extras, {}, null, {}, {}, initialFacts = listOf(PlayerFact.Progress(position, 3_132_000)),
                 failure = cause, failedSource = source, tryAgain = tryAgain) },
         )
     }
@@ -222,7 +236,7 @@ class PlayerFailurePageTest {
         for (television in listOf(false, true)) {
             for (phone in if (television) listOf(false) else listOf(true, false)) {
                 var stopped = 0
-                val notice = PlayerFallbackNotice("This source could not play", "Source b", "1080p · WEB-DL · addon:b")
+                val notice = PlayerFallbackNotice("This source could not play. Trying the next best source…", "Source b", "1080p · WEB-DL · addon:b")
                 scene(if (television) 1920 else 1440, if (television) 1080 else 900, television = television) {
                     if (television) TvPlayerScreen(null, false, {}, {}, {}, title, TvPlaybackExtras(), null, null, null, {},
                         fallback = notice, stopFallback = { stopped++ }, scene = TvPlayerScene.Error)

@@ -32,6 +32,7 @@ class FakeDownloads(items: List<DownloadItem> = emptyList(), storage: DownloadSt
         overview.value = overview.value.copy(others = overview.value.others
             .map { profile -> profile.copy(items = profile.items.filterNot { it.id == id }) }.filter { it.items.isNotEmpty() })
     }
+    override fun downloadAgain(id: String) { calls += "again:$id" }
     override fun deleteAll() {
         calls += "deleteAll"
         items.value = emptyList()
@@ -72,11 +73,11 @@ class FakeDownloads(items: List<DownloadItem> = emptyList(), storage: DownloadSt
             provider_id = "addon:cinemeta", title = title, badges = emptyList())
 
         fun item(card: Card, state: DownloadState, done: Long = 0, total: Long? = 2L * GIB, seriesTitle: String? = "Severance",
-            watchedAt: Long? = null, expiresAt: Long? = null, keep: Boolean = false, failure: String? = null, quality: Int? = 1080) =
+            watchedAt: Long? = null, expiresAt: Long? = null, keep: Boolean = false, failure: String? = null, quality: Int? = 1080, endsAt: Long? = null) =
             DownloadItem(id = "p1:${card.identity.id}:${card.identity.episode?.season}:${card.identity.episode?.episode}",
                 profileId = "p1", card = card, seriesTitle = seriesTitle.takeIf { card.identity.episode != null }, state = state,
                 bytesDone = done, bytesTotal = total, sourceLabel = "WEB-DL 1080p", qualityHeight = quality, failure = failure,
                 addedAtMillis = NOW - 3_600_000L, watchedAtMillis = watchedAt, expiresAtMillis = expiresAt, keep = keep,
-                lastPlayedAtMillis = null)
+                lastPlayedAtMillis = null, endsAtMillis = endsAt)
     }
 }

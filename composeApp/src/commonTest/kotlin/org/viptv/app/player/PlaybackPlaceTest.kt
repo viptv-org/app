@@ -147,6 +147,15 @@ class PlaybackPlaceTest {
         assertEquals(1_500, playing.saves(1_000, 1_500))
     }
 
+    @Test fun aCutIsThePlaceUnlessTheViewerWantedALaterOne() {
+        val playing = PlaybackPlace(half)
+        playing.plays(half, half + 500)
+        assertEquals(750_000, playing.cutAt(750_000))
+        playing.sought(1_000_000, chosen = true)
+        assertEquals(1_000_000, playing.cutAt(750_000))
+        assertEquals(1_000_000, PlaybackPlace(1_000_000).cutAt(750_000))
+    }
+
     @Test fun aSeekThatLandedIsNotUndoneByALaterRefusal() {
         val place = PlaybackPlace(half)
         place.plays(half, half + 500)
