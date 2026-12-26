@@ -7,6 +7,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,7 +28,6 @@ import org.viptv.app.connection.AddonTrackingState
 import org.viptv.app.connection.AddonTrackingStatus
 import org.viptv.app.state.ADDON_CONFIGURE_FAILURE
 import org.viptv.app.state.ADDON_ORDER_TARGET
-import org.viptv.app.state.ADDON_TRACKING_FAILURE
 import org.viptv.app.state.AddonConfigureRequest
 import org.viptv.app.state.addonTrackingTarget
 import org.viptv.app.theme.Palette
@@ -72,7 +75,7 @@ internal fun TvAddonManageDialog(
         ?.takeIf { profileChanges && setTrackingConsent != null }
         ?.let { tvTrackingActionLabel(it, trackingPending) }
     val hasTrackingAction = trackingActionLabel != null
-    val hasRetryAction = activeTracking != null && trackingFailure != null && profileChanges &&
+    val hasRetryAction = activeTracking != null && mutations.canRetry(trackingTarget) && profileChanges &&
         (retryTrackingConsent != null || setTrackingConsent != null)
     val showToggle = profileChanges
     val showConfigure = manageable && configurable
@@ -80,12 +83,14 @@ internal fun TvAddonManageDialog(
 
     val stopCount = (if (showToggle) 1 else 0) +
         (if (hasTrackingAction) 1 else 0) +
-        (if (hasRetryAction) 1 else 0) +
         (if (reorderable) 2 else 0) +
         (if (showConfigure) 1 else 0) +
         (if (showRemove) 1 else 0) +
         1
-    val stops = rememberTvDialogStops(stopCount)
+    // Kept apart from the counted stops: they are new objects when their number changes, and forget where the remote is.
+    val again = rememberTvDialogStop()
+    val counted = rememberTvDialogStops(stopCount)
+    val stops = if (hasRetryAction) counted.toMutableList().apply { add(listOf(showToggle, hasTrackingAction).count { it }, again) } else counted
     var cursor = 0
     val toggleStop = if (showToggle) stops[cursor++] else null
     val trackingStop = if (hasTrackingAction) stops[cursor++] else null
@@ -97,9 +102,17 @@ internal fun TvAddonManageDialog(
     val dismissStop = stops[cursor]
     val first = stops.first()
 
+    val other = { stop: TvDialogStop -> if (stop === upStop) downStop else upStop }
+    var pressed by remember { mutableStateOf<TvDialogStop?>(null) }
     LaunchedEffect(moveUp == null, moveDown == null) {
-        if (moveUp == null && upStop?.focused == true) downStop?.focus()
-        if (moveDown == null && downStop?.focused == true) upStop?.focus()
+        val spent = upStop.takeIf { moveUp == null && it?.focused == true } ?: downStop.takeIf { moveDown == null && it?.focused == true }
+        if (spent != null) other(spent)?.focus()
+    }
+    val orderFailure = mutations.failure(ADDON_ORDER_TARGET)
+    LaunchedEffect(orderFailure) {
+        val undone = pressed.takeIf { orderFailure != null } ?: return@LaunchedEffect
+        if (other(undone)?.focused == true) undone.focus()
+        pressed = null
     }
 
     TvDialogPanel(scale, "Manage ${addon.name}", stops, first, { if (!trackingPending) dismiss() }, actions = {
@@ -122,12 +135,13 @@ internal fun TvAddonManageDialog(
         }
         if (retryStop != null) {
             TvDialogAction(scale, "Try again", retryStop, enabled = !busy && !trackingPending) {
+                (trackingStop ?: first).focus()
                 retryTrackingConsent?.invoke() ?: mutations.retry(trackingTarget)
             }
         }
         if (reorderable) {
-            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null && !trackingPending) { moveUp?.invoke() }
-            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null && !trackingPending) { moveDown?.invoke() }
+            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null && !trackingPending) { pressed = upStop; moveUp?.invoke() }
+            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null && !trackingPending) { pressed = downStop; moveDown?.invoke() }
         }
         if (configureStop != null) TvDialogAction(scale, "Reconfigure", configureStop, enabled = !busy && !trackingPending) { reconfigure() }
         if (removeStop != null) TvDialogAction(scale, "Remove add-on", removeStop, danger = true, enabled = !busy && !trackingPending) { remove() }
@@ -196,7 +210,7 @@ internal fun TvAddonManageDialog(
             if (trackingFailure != null) {
                 Spacer(Modifier.height((12 * scale).dp))
                 Text(
-                    ADDON_TRACKING_FAILURE,
+                    trackingFailure,
                     Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                     color = Palette.danger,
                     fontSize = (22 * scale).sp,

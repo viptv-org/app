@@ -119,7 +119,7 @@ class ReorderAddonsTest {
             assertEquals(listOf("addon:3", "addon:1", "addon:2"), controller.state.value.addons.map { it.id })
             controller.settleOrder()
             assertEquals(listOf("addon:1", "addon:2", "addon:3"), controller.state.value.addons.map { it.id })
-            assertEquals(ADDON_ORDER_FAILURE, controller.state.value.mutations.failure(ADDON_ORDER_TARGET))
+            assertEquals("$ADDON_ORDER_FAILURE Try again.", controller.state.value.mutations.failure(ADDON_ORDER_TARGET))
         } finally { controller.connection?.close() }
     }
 

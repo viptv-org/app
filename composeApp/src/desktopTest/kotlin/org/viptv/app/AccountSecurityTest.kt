@@ -161,7 +161,7 @@ class AccountSecurityTest {
             fail.complete(HttpStatusCode.InternalServerError to """{"error":"boom"}""")
             controller.mutationJobs[ALLOW_NEW_ACCOUNTS_TARGET]?.join()
             assertEquals(false, controller.state.value.serverRegistrationEnabled)
-            assertEquals(allowNewAccountsFailed, controller.state.value.mutations.failure(ALLOW_NEW_ACCOUNTS_TARGET))
+            assertEquals("$allowNewAccountsFailed Try again.", controller.state.value.mutations.failure(ALLOW_NEW_ACCOUNTS_TARGET))
 
             val forbidden = CompletableDeferred<Pair<HttpStatusCode, String>>()
             gate = forbidden

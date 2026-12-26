@@ -54,6 +54,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.viptv.app.components.ServerMessages
 
 private object TvFocusNoSession : RemoteSessionStore {
     override suspend fun read(): SavedRemoteSession? = null
@@ -62,7 +63,6 @@ private object TvFocusNoSession : RemoteSessionStore {
 }
 
 private val tvXtreamFailureTarget = MutationTarget(MutationKind.Xtream, xtreamTarget(1))
-private const val tvXtreamRefusal = "This request could not be completed. Try again."
 private const val tvScale = 0.5f
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -80,14 +80,15 @@ class TvXtreamRemoteFocusTest {
     }
 
     private val failureTarget get() = tvXtreamFailureTarget
-    private val reason get() = tvXtreamRefusal
+    private val reason = ServerMessages.REQUEST_REFUSED
 
     private class Ui(val kind: ScreenKind, names: List<String> = listOf("Harbor TV", "Meadow TV"), defaultCatalog: Long = 2L,
-        refuse: Boolean) : AutoCloseable {
+        refuse: Boolean = false, unreachable: Boolean = false) : AutoCloseable {
         val server = SettingsReadsServer().apply {
             connections = names
             this.defaultCatalog = defaultCatalog
             refuseActions = refuse
+            unreachableActions = unreachable
         }
         val clock = ControllerClock()
         private val remote = RemoteConnection("https://watch.example", TvFocusNoSession, clock.server { server.answer(this, it) })
@@ -321,18 +322,18 @@ class TvXtreamRemoteFocusTest {
     }
 
     @Test fun retryOfRemovalFocusesTheNextRowWhilePending() = both { kind ->
-        Ui(kind, refuse = true).use { ui ->
+        Ui(kind, unreachable = true).use { ui ->
             ui.openRemoveConfirmation()
             ui.server.hold("/api/iptv/connections/1")
             ui.press(Key.Enter)
             ui.waitFor("next row focused while pending") { ui.mutationPending() && ui.focusedLabel().orEmpty().contains("Meadow TV") }
             ui.server.release("/api/iptv/connections/1")
-            ui.waitFor("refusal brought the row and its Retry back") {
+            ui.waitFor("the lost answer brought the row and its Retry back") {
                 ui.mutationFailure() != null && ui.shows("Harbor TV") && ui.focusedLabel().orEmpty().contains("Harbor TV")
             }
             ui.waitFor("Retry is drawn") { ui.shows("Retry") }
             ui.moveDownTo("Retry")
-            ui.server.refuseActions = false
+            ui.server.unreachableActions = false
             ui.server.hold("/api/iptv/connections/1")
             ui.press(Key.Enter)
             ui.waitFor("next row focused after Retry while pending") {
@@ -349,12 +350,12 @@ class TvXtreamRemoteFocusTest {
         if (action != Retried.Sync) ui.moveDownTo(action.label)
         ui.waitFor("${action.label} focused") { ui.focusedLabel() == action.label }
         ui.press(Key.Enter)
-        ui.waitFor("${action.label} refused") { ui.mutationFailure() != null && ui.shows(reason) }
+        ui.waitFor("${action.label} failed") { ui.mutationFailure() != null && ui.shows(UNREACHABLE) }
     }
 
     @Test fun retryOfSyncCheckAndDefaultFromTheListFocusesTheAccountRow() = both { kind ->
         for (action in Retried.entries) {
-            Ui(kind, refuse = true).use { ui ->
+            Ui(kind, unreachable = true).use { ui ->
                 failOnPage(ui, action)
                 ui.moveDownTo("Back")
                 ui.press(Key.Enter)
@@ -376,12 +377,12 @@ class TvXtreamRemoteFocusTest {
 
     @Test fun retryOnTheAccountPageFocusesTheRepeatedAction() = both { kind ->
         for (action in Retried.entries) {
-            Ui(kind, refuse = true).use { ui ->
+            Ui(kind, unreachable = true).use { ui ->
                 failOnPage(ui, action)
                 assertTrue(ui.focusedLabel() == action.label, "$kind $action stayed on the action after refusal: ${ui.focusedLabel()}")
                 ui.moveDownTo("Retry")
                 ui.server.hold(action.path)
-                if (action != Retried.Default) ui.server.refuseActions = false
+                if (action != Retried.Default) ui.server.unreachableActions = false
                 ui.press(Key.Enter)
                 ui.waitFor("${action.running} focused after Retry") {
                     ui.mutationPending() && ui.focusedLabel() == action.running

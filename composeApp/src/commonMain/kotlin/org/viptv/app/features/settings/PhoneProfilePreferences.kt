@@ -16,8 +16,7 @@ import org.viptv.app.components.TextButton
 
 @Composable
 internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnapshot?, busy: Boolean, error: String?,
-    retry: () -> Unit, save: (ProfilePreferences) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null,
-    saveRow: ((ProfilePreferences, String) -> Unit)? = null) {
+    retry: () -> Unit, save: (ProfilePreferences, String) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null) {
     val sourceMemory = remember { org.viptv.app.state.SourceMemory.book() }
     var draft by remember(snapshot) { mutableStateOf(snapshot?.preferences) }
     var dialog by remember(section) { mutableStateOf<PhonePreferenceField?>(null) }
@@ -25,7 +24,7 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
     val deviceHeight = remember { deviceMaxVideoHeight() }
     fun apply(next: ProfilePreferences, row: String) {
         draft = next
-        if (saveRow != null) saveRow(next, row) else save(next)
+        save(next, row)
     }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {

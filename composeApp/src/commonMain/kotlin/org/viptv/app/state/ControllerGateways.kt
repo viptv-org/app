@@ -39,7 +39,7 @@ fun ApplicationController.setGatewaySharing(id: String, shareWithAllAccounts: Bo
         optimistic = { state -> state.copy(gateways = state.gateways?.let { snapshot ->
             snapshot.copy(items = snapshot.items.map { if (it.id == id) it.copy(share_with_all_accounts = shareWithAllAccounts) else it }) }) },
         revert = { it.copy(gateways = before.gateways) },
-        message = { error -> if (error is RemoteFailure && error.code == "owner_required") gatewayShareOwnerOnly else gatewayShareFailed }) {
+        message = { error -> if (error is RemoteFailure && error.code == "owner_required") gatewayShareOwnerOnly else couldNot(gatewayShareFailed, error) }) {
         val remote = requireNotNull(connection)
         remote.shareGateway(id, shareWithAllAccounts)
         loadGateways()

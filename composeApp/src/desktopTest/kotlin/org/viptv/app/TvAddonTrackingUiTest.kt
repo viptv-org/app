@@ -254,7 +254,7 @@ class TvAddonTrackingUiTest {
         }
 
         var retried = 0
-        val failed = PendingMutations().failed(addonTrackingTarget(addon.id), ADDON_TRACKING_FAILURE)
+        val failed = PendingMutations().unanswered(addonTrackingTarget(addon.id), ADDON_TRACKING_FAILURE)
         val failScene = tvScene { scale ->
             CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(failed)) {
                 TvAddonManageDialog(

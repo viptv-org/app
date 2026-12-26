@@ -2,6 +2,7 @@ package org.viptv.app.features.settings
 
 import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.rememberFailureReveal
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -231,8 +232,10 @@ internal fun AddonSettings(
     val waiting = !inventoryLoaded && error == null && addons.isEmpty()
     val reorderable = reorder != null && managementAvailable && addons.size > 1
     var reorderMode by remember { mutableStateOf(false) }
+    var moved by remember { mutableStateOf<String?>(null) }
     val reordering = reorderMode && reorderable
     val orderPending = mutations.isPending(ADDON_ORDER_TARGET)
+    val movedRow = rememberFailureReveal(ADDON_ORDER_TARGET.takeIf { moved != null })
     val listState = rememberPageListState()
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
@@ -331,7 +334,7 @@ internal fun AddonSettings(
                         lineHeight = 18.sp,
                         color = Palette.secondary,
                     )
-                    MutationFailure(ADDON_ORDER_TARGET, Modifier.fillMaxWidth())
+                    if (shown.none { it.id == moved }) MutationFailure(ADDON_ORDER_TARGET, Modifier.fillMaxWidth())
                     if (inventoryLoaded && addons.isEmpty() && !busy && error == null) Text("No add-ons installed.", color = Palette.secondary)
                     if (addons.isNotEmpty() && shown.isEmpty()) Text("No add-ons match.", color = Palette.secondary)
                 }
@@ -359,9 +362,10 @@ internal fun AddonSettings(
                     profileChangesAvailable = profileChangesAvailable,
                     compact = compact,
                     reorder = if (reordering) AddonRowReorder(
-                        up = addonOrderAfterMove(addons, shown, addon.id, -1)?.let { order -> { reorder?.invoke(order) } },
-                        down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { reorder?.invoke(order) } },
+                        up = addonOrderAfterMove(addons, shown, addon.id, -1)?.let { order -> { moved = addon.id; reorder?.invoke(order) } },
+                        down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { moved = addon.id; reorder?.invoke(order) } },
                     ) else null,
+                    moved = movedRow.takeIf { addon.id == moved },
                     tracking = tracking,
                     onOpenDetails = if (tracking != null) ({ detailsAddonId = addon.id }) else null,
                     rowFocusRequester = rowRequester,
@@ -419,9 +423,9 @@ internal fun AddonSettings(
                 profileChangesAvailable = profileChangesAvailable && setTrackingConsent != null,
                 configurable = activeDetailsAddon.id in configurableAddons,
                 setTrackingConsent = { consented, overlap -> setTrackingConsent?.invoke(activeDetailsAddon.id, consented, overlap) },
-                retryTrackingConsent = {
+                retryTrackingConsent = if (mutations.canRetry(trackingTarget)) ({
                     retryTrackingConsent?.invoke(activeDetailsAddon.id) ?: mutations.retry(trackingTarget)
-                },
+                }) else null,
                 reconfigure = {
                     closeDetails()
                     configure(activeDetailsAddon.id)

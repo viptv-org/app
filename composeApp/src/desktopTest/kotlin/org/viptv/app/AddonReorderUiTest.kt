@@ -128,7 +128,7 @@ class AddonReorderUiTest {
     }
 
     @Test fun aFailedSaveShowsItsMessageWithRetry(): Unit = runBlocking {
-        val pending = PendingMutations().failed(ADDON_ORDER_TARGET, ADDON_ORDER_FAILURE)
+        val pending = PendingMutations().unanswered(ADDON_ORDER_TARGET, ADDON_ORDER_FAILURE)
         Scene(390, 844, pending = pending) { PhoneList(fixtures, mutableListOf()) }.use { scene ->
             scene.settle()
             assertNotNull(scene.node(ADDON_ORDER_FAILURE))
@@ -178,7 +178,7 @@ class AddonReorderUiTest {
                 scene.click("Reorder"); scene.settle(); scene.capture(dir, "after-$name")
             }
         }
-        val pending = PendingMutations().failed(ADDON_ORDER_TARGET, ADDON_ORDER_FAILURE)
+        val pending = PendingMutations().unanswered(ADDON_ORDER_TARGET, ADDON_ORDER_FAILURE)
         Scene(390, 844, pending = pending) { PhoneList(fixtures, mutableListOf()) }.use { scene ->
             scene.settle(); scene.click("Reorder"); scene.settle(); scene.capture(dir, "failed-phone-390")
         }

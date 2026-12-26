@@ -65,7 +65,7 @@ class PreferenceSettingsUiTest {
         var profile by mutableStateOf("one")
         var saves = 0
         val scene = ImageComposeScene(390, 1100, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", PreferencesSnapshot(9, original), false, null, {}, { saves++ }, profileId = profile)
+            PhoneProfilePreferences("Playback", PreferencesSnapshot(9, original), false, null, {}, { _, _ -> saves++ }, profileId = profile)
         } }
         var frame = 0L
         fun row() = nodes(scene).single { text(it).startsWith(crossTitleSourceRow) && it.config.contains(SemanticsActions.OnClick) }
@@ -131,7 +131,7 @@ class PreferenceSettingsUiTest {
         val snapshot0 = PreferencesSnapshot(9, original)
         var snapshot by mutableStateOf(snapshot0)
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", snapshot, false, null, {}, { next ->
+            PhoneProfilePreferences("Playback", snapshot, false, null, {}, { next, _ ->
                 snapshot = PreferencesSnapshot(10, next)
             })
         } }
@@ -152,7 +152,7 @@ class PreferenceSettingsUiTest {
     @Test fun phoneSettingsRoutesPlaybackAndSubtitlesToDistinctSections() {
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
-                sectionPreferences = { section, compact -> assertTrue(compact); PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, {}) })
+                sectionPreferences = { section, compact -> assertTrue(compact); PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, { _, _ -> }) })
         } }
         try {
             frames(scene); click(scene, "Playback"); frames(scene, 20)
@@ -167,7 +167,7 @@ class PreferenceSettingsUiTest {
         var retry = 0; var saved = 0
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
             PhoneProfilePreferences("Subtitles & audio", snapshot, busy, if (snapshot == null) "Could not load profile preferences. Try again." else null,
-                { retry++; busy = true }, { saved++ })
+                { retry++; busy = true }, { _, _ -> saved++ })
         } }
         try {
             frames(scene); click(scene, "Retry settings"); frames(scene, 20); assertEquals(1, retry)
@@ -208,7 +208,7 @@ class PreferenceSettingsUiTest {
     }
 
     private fun phone(section: String, save: (ProfilePreferences) -> Unit) = ImageComposeScene(390, 844, Density(1f)) {
-        ViptvTheme { PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, save) }
+        ViptvTheme { PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, { next, _ -> save(next) }) }
     }
     private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }

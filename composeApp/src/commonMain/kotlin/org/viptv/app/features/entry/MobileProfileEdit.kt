@@ -27,10 +27,12 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.FormSaveLabel
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.rememberFormSave
 import org.viptv.app.state.PROFILE_DELETE
 import org.viptv.app.state.PROFILE_PIN
 import org.viptv.app.state.PROFILE_RENAME
+import org.viptv.app.state.profileAvatarTarget
 import org.viptv.app.state.profileMutationTarget
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.IconButton
@@ -48,6 +50,7 @@ internal fun MobileProfileEdit(
     var editingName by remember(profile?.id) { mutableStateOf(false) }
     var editingPin by remember(profile?.id) { mutableStateOf(false) }
     var confirmingDelete by remember(profile?.id) { mutableStateOf(false) }
+    val blocked = busy || profileWriteRunning()
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         Box(Modifier.fillMaxWidth().height(56.dp)) {
             BackControl(back, Modifier.align(Alignment.CenterStart))
@@ -55,12 +58,13 @@ internal fun MobileProfileEdit(
             TextButton(onClick = back, Modifier.align(Alignment.CenterEnd)) { Text("Done", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         }
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().pointerClickable(enabled = !busy) { pickingAvatar = true },
+        Column(Modifier.fillMaxWidth().pointerClickable(enabled = !blocked) { pickingAvatar = true },
             horizontalAlignment = Alignment.CenterHorizontally) {
             ProfileAvatar(profile, 104.dp, 22.dp)
             Spacer(Modifier.height(12.dp))
             Text("Change avatar", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
+        MutationFailure(profileAvatarTarget(profile?.id.orEmpty()), Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
         Spacer(Modifier.height(28.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1B1B1D))) {
             EditSettingRow("Name", profile?.name.orEmpty(), onClick = { editingName = true })
@@ -78,10 +82,9 @@ internal fun MobileProfileEdit(
             }
         }
     } }
-    if (pickingAvatar) AvatarPicker(profile, busy, AvatarPickerLayout.Phone, { pickingAvatar = false }, { pick, pin ->
+    if (pickingAvatar) AvatarPicker(profile, blocked, AvatarPickerLayout.Phone, { pickingAvatar = false }, { pick, pin ->
         setAvatar(pick.style, pick.choice, pin); pickingAvatar = false
     }, pinAvailable = pinAvailable)
-    val blocked = busy || profileWriteRunning()
     if (editingName) NameDialog(profile, blocked, pinAvailable, { editingName = false }, rename)
     if (editingPin) PinDialog(profile, blocked, { editingPin = false }, setPin)
     guidance?.let { ProfilePreferenceGuidance(it, pinAvailable, editingCurrent, profile?.name, { guidance = null }, openSettings) }

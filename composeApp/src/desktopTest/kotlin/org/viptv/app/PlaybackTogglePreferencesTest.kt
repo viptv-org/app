@@ -20,7 +20,7 @@ class PlaybackTogglePreferencesTest {
     @Test fun phonePlaybackTogglesSaveTheProfilePreferenceBody() {
         val saved = mutableListOf<ProfilePreferences>()
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", PreferencesSnapshot(3, ProfilePreferences()), false, null, {}, { saved += it })
+            PhoneProfilePreferences("Playback", PreferencesSnapshot(3, ProfilePreferences()), false, null, {}, { next, _ -> saved += next })
         } }
         try {
             frames(scene)
@@ -47,7 +47,7 @@ class PlaybackTogglePreferencesTest {
     @Test fun desktopPlaybackTogglesSaveTheProfilePreferenceBody() {
         val saved = mutableListOf<ProfilePreferences>()
         val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
-            ProfilePreferencesSettings("Playback", PreferencesSnapshot(3, ProfilePreferences()), false, null, {}, { saved += it })
+            ProfilePreferencesSettings("Playback", PreferencesSnapshot(3, ProfilePreferences()), false, null, {}, { next, _ -> saved += next })
         } }
         try {
             frames(scene)

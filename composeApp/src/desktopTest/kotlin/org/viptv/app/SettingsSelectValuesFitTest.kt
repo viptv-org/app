@@ -147,8 +147,8 @@ class SettingsSelectValuesFitTest {
             },
             tvPreferences = preferences.tvSettings(), changeTvPreferences = { _, _ -> },
             sectionPreferences = { name, compact ->
-                if (compact && !layout.browser) PhoneProfilePreferences(name, snapshot, false, null, {}, {})
-                else ProfilePreferencesSettings(name, snapshot, false, null, {}, {})
+                if (compact && !layout.browser) PhoneProfilePreferences(name, snapshot, false, null, {}, { _, _ -> })
+                else ProfilePreferencesSettings(name, snapshot, false, null, {}, { _, _ -> })
             },
             vodMatches = { compact -> VodMatchesSettings(vodMatches, {}, {}, {}, {}, {}, {}, {}, {}, {}, compact = compact) },
             tvVodMatches = { first, sidebar, scale -> TvVodMatchesSettings(vodMatches, scale, first, sidebar, {}, {}, {}, {}, {}, {}, {}, {}, {}) })

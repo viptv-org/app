@@ -80,6 +80,7 @@ import org.viptv.engine.wire.QueryControl
 import org.viptv.engine.wire.QueryValue
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
+import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
@@ -90,6 +91,10 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     val asked = EngineRequests<String>()
     var failing: (asked: String) -> Boolean = { false }
+    var refusing: (asked: String) -> Boolean = { false }
+    var unreachable: (asked: String) -> Boolean = { false }
+    var changedElsewhere: (asked: String) -> Boolean = { false }
+    val answers = mutableMapOf<String, String>()
     var hold: CompletableDeferred<Unit>? = null
     var discovery = "Available"
     var household = parentFixture()
@@ -185,8 +190,13 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             respond(titled(ask, text), status, headersOf(HttpHeaders.ContentType, "application/json"))
         asked += ask
         hold?.await()
+        val prepared = answers["${request.method.value} $path"]
         when {
+            unreachable(ask) -> throw IOException("unreachable")
+            refusing(ask) -> json("""{"error":"No."}""", HttpStatusCode.Forbidden)
+            changedElsewhere(ask) -> json("""{"error":"This was changed.","code":"conflict"}""", HttpStatusCode.Conflict)
             failing(ask) -> json("""{"error":"The server did not answer."}""", HttpStatusCode.BadGateway)
+            prepared != null -> json(prepared)
             path == "/api/bootstrap" -> json(bootstrap())
             path == "/api/discovery-controls" -> json(Json.encodeToString(controls(query["type"]!!)))
             path.endsWith("/browse") -> json(browse(query["type"]!!))

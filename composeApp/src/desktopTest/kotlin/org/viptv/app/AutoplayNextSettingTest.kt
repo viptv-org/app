@@ -41,7 +41,7 @@ class AutoplayNextSettingTest {
         val store = MemoryStore()
         val saved = mutableListOf<ProfilePreferences>()
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, { saved += it }, remember { DevicePlaybackState(store) })
+            PhoneProfilePreferences("Playback", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, { next, _ -> saved += next }, remember { DevicePlaybackState(store) })
         } }
         try {
             frames(scene)
@@ -52,7 +52,7 @@ class AutoplayNextSettingTest {
             assertFalse(DevicePlaybackState(store).value.autoplayNext); assertTrue(saved.isEmpty(), "Not a profile preference")
         } finally { scene.close() }
         val subtitles = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Subtitles & audio", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, {}, remember { DevicePlaybackState(store) })
+            PhoneProfilePreferences("Subtitles & audio", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, { _, _ -> }, remember { DevicePlaybackState(store) })
         } }
         try { frames(subtitles); assertTrue(nodes(subtitles).none { text(it).startsWith(autoplayNextRow) }) } finally { subtitles.close() }
     }
@@ -60,7 +60,7 @@ class AutoplayNextSettingTest {
     @Test fun phoneShowsTheSwitchWhileProfilePreferencesFailToLoad() {
         val store = MemoryStore()
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", null, false, "Could not load profile preferences. Try again.", {}, {}, remember { DevicePlaybackState(store) })
+            PhoneProfilePreferences("Playback", null, false, "Could not load profile preferences. Try again.", {}, { _, _ -> }, remember { DevicePlaybackState(store) })
         } }
         try {
             frames(scene); switch(scene).config[SemanticsActions.OnClick].action!!.invoke(); frames(scene, 20)
@@ -71,7 +71,7 @@ class AutoplayNextSettingTest {
     @Test fun desktopPlaybackSwitchPersists() {
         val store = MemoryStore()
         val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
-            ProfilePreferencesSettings("Playback", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, {}, remember { DevicePlaybackState(store) })
+            ProfilePreferencesSettings("Playback", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, { _, _ -> }, remember { DevicePlaybackState(store) })
         } }
         try {
             frames(scene); switch(scene).config[SemanticsActions.OnClick].action!!.invoke(); frames(scene, 20)
@@ -111,7 +111,7 @@ class AutoplayNextSettingTest {
     @Test fun phoneStillWatchingRowChoosesFromTheEpisodeCounts() {
         val store = MemoryStore()
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhoneProfilePreferences("Playback", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, {}, remember { DevicePlaybackState(store) })
+            PhoneProfilePreferences("Playback", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, { _, _ -> }, remember { DevicePlaybackState(store) })
         } }
         try {
             frames(scene)

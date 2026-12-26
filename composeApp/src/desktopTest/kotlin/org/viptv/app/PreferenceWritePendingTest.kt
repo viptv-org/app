@@ -82,7 +82,7 @@ class PreferenceWritePendingTest {
             advanceUntilIdle()
             assertFalse(f.controller.state.value.preferences?.preferences?.skip_intros == true, "the refused value is reverted")
             assertEquals(4, f.controller.state.value.preferences?.revision)
-            assertNotNull(f.controller.state.value.preferencesError)
+            assertNull(f.controller.state.value.preferencesError, "the row says why, not the page")
             assertNotNull(f.controller.state.value.mutations.failure(target))
 
             f.controller.retryMutation(target)
@@ -159,7 +159,7 @@ class PreferenceWritePendingTest {
             assertEquals(5L, failed.preferences?.revision, "the refused change goes back to the last good snapshot")
             assertEquals(true, failed.preferences?.preferences?.next_episode_button, "the earlier accepted change stays")
             assertEquals(false, failed.preferences?.preferences?.skip_intros, "the refused change is reverted")
-            assertNotNull(failed.preferencesError)
+            assertNull(failed.preferencesError)
             assertNotNull(failed.mutations.failure(preferenceTarget(skipIntrosRow)))
             f.controller.retryMutation(preferenceTarget(skipIntrosRow))
             advanceUntilIdle()

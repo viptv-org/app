@@ -344,7 +344,7 @@ fun App(
                     state.busy, state.error, controller::submitProfilePin, controller::navigateBack, television,
                     leaving = state.leavePinFrom != null) }
                 Screen.ProfileEdit -> AboveChangeServer(belowPage, television, bannerFocus) { ProfileEditScreen(state.profiles.find { it.id == state.profileToEdit }, state.profiles.size,
-                    state.busy, state.profileEditFailure ?: state.error, compact, controller::navigateBack, controller::renameProfile,
+                    state.busy, state.error, compact, controller::navigateBack, controller::renameProfile,
                     controller::setProfilePin, controller::setProfileAvatar, controller::deleteProfile, television, entryBackChanged, pinAvailable = state.localMode,
                     editingCurrent = state.profileToEdit == state.selectedProfile, openSettings = controller::profileSettings,
                     language = state.preferences?.takeIf { state.profileToEdit == state.selectedProfile }?.preferences?.let { it.preferred_audio_language ?: "Original audio" },

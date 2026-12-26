@@ -23,13 +23,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LOAD_RETRY
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerToggleable
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.connection.*
+import org.viptv.app.state.ALLOW_NEW_ACCOUNTS_TARGET
 import org.viptv.app.state.allowNewAccountsOffNote
 import org.viptv.app.state.allowNewAccountsOnNote
 import org.viptv.app.state.allowNewAccountsUnread
@@ -70,7 +73,7 @@ private enum class AccountEditor { Name, Username }
 internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, error: String?, load: () -> Unit,
     actions: AccountSecurityActions?, compact: Boolean = false, layout: SettingsLayout = if (compact) SettingsLayout.Phone else SettingsLayout.Desktop,
     passkeys: PasskeySettingsModel? = null, confirmations: AccountConfirmations = remember { AccountConfirmations() },
-    allowNewAccounts: Boolean? = null, allowNewAccountsError: String? = null,
+    allowNewAccounts: Boolean? = null,
     loadAllowNewAccounts: (() -> Unit)? = null, setAllowNewAccounts: ((Boolean) -> Unit)? = null,
     twoFactor: TwoFactorState? = null, allowNewAccountsFailed: Boolean = false, allowNewAccountsAsked: Boolean = false) {
     LaunchedEffect(Unit) { load() }
@@ -138,13 +141,15 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
             }
             recoveryFailure?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
             if (identity.role == "owner" && (allowNewAccounts != null || allowNewAccountsFailed)) {
-                AccountGroup("Server", layout) {
-                    if (allowNewAccounts != null) AllowNewAccountsRow(allowNewAccounts, setAllowNewAccounts)
-                    else AccountRow("Allow new accounts", LOAD_RETRY.takeUnless { allowNewAccountsAsked },
-                        note = if (allowNewAccountsAsked) "Loading…" else allowNewAccountsUnread, pending = allowNewAccountsAsked,
-                        actionLabel = LOAD_RETRY, action = loadAllowNewAccounts.takeUnless { allowNewAccountsAsked })
+                Column(Modifier.revealedOnFailure(ALLOW_NEW_ACCOUNTS_TARGET), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccountGroup("Server", layout) {
+                        if (allowNewAccounts != null) AllowNewAccountsRow(allowNewAccounts, setAllowNewAccounts)
+                        else AccountRow("Allow new accounts", LOAD_RETRY.takeUnless { allowNewAccountsAsked },
+                            note = if (allowNewAccountsAsked) "Loading…" else allowNewAccountsUnread, pending = allowNewAccountsAsked,
+                            actionLabel = LOAD_RETRY, action = loadAllowNewAccounts.takeUnless { allowNewAccountsAsked })
+                    }
+                    MutationFailure(ALLOW_NEW_ACCOUNTS_TARGET)
                 }
-                allowNewAccountsError?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
             }
         } else Text(if (busy) "Loading your account…" else "Could not load your account.", color = Palette.secondary)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
