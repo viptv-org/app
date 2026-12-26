@@ -38,6 +38,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal var gatewaySubtitleLease: GatewaySubtitleLease? = null
     internal var gatewayAudioIdentity: GatewayAudioIdentity? = null
     internal var timingRelease: PlaybackTimingRelease? = null
+    internal var authorizedTimingRelease: String? = null
     internal var providerChoicesComplete = true
     val offsets = PlaybackOffsets(offsets, subtitleSync)
     internal var stableFileTracks = false
@@ -193,7 +194,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         if (timingRevoked) return
         val selectedAudio = tracks.audio.firstOrNull { it.selected }
         val subtitle = tracks.subtitles.firstOrNull { it.selected }
-        val inspected = gatewayAudioIdentity?.takeIf { allowGatewayAudio }?.timingKey(tracks.audio)
+        val inspected = gatewayAudioIdentity?.takeIf { allowGatewayAudio }?.timingKey(tracks.audio, authorizedTimingRelease.timingReleaseToken() != null)
         timingAudio = inspected ?: audioScope ?: selectedAudio?.timingKey() ?: "session:unknown"
         offsets.scopeAudio(selectedAudio?.timingKey())
         val identity = subtitle?.let { SubtitleSyncIdentity(id, timingAudio, it.timingKey()) }

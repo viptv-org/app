@@ -12,6 +12,7 @@ import org.viptv.app.player.TimingOffsets
 import org.viptv.app.player.clampOffset
 import org.viptv.app.player.clampProviderSubtitleOffset
 import org.viptv.app.player.languageCode
+import org.viptv.app.player.timingReleaseToken
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -343,12 +344,33 @@ internal fun releaseKey(profile: String, source: SourceCandidate): String? {
 
 private fun String.durableSourceText(): Boolean = isNotBlank() && length <= 256 && !contains("://") && none { it.isISOControl() }
 
-internal fun exactTimingRelease(profile: String, card: Card, source: SourceCandidate): String? {
-    val fingerprint = source.source_fingerprint?.takeIf { it.durableSourceText() } ?: return null
-    val identity = card.identity
+internal fun SourceCandidate.stableTimingSource(authorizedRelease: String?, allowProviderFingerprint: Boolean): String? {
+    authorizedRelease.timingReleaseToken()?.let { return "authorized:$it" }
+    if (!allowProviderFingerprint) return null
+    val fingerprint = source_fingerprint.timingReleaseToken() ?: return null
+    // Classic add-on HTTP fingerprints omit the URL and can collide across edits.
+    return when {
+        provider_id.startsWith("vsources:") -> "vsources:$fingerprint"
+        delivery == "torrent" -> "torrent:$fingerprint"
+        else -> null
+    }
+}
+
+internal fun Card.timingMediaIdentity(): MediaIdentity =
+    identity.copy(edition = identity.edition ?: parent_identity?.edition)
+
+internal fun exactTimingRelease(profile: String, card: Card, source: SourceCandidate, authorizedRelease: String? = null): String? =
+    source.stableTimingSource(authorizedRelease, allowProviderFingerprint = true)?.let { exactTimingReleaseKey(profile, card, it) }
+
+internal fun exactTimingReleaseKey(profile: String, card: Card, release: String): String? {
+    val identity = card.timingMediaIdentity()
     val media = listOf(identity.kind, card.provider_id, identity.id).takeIf { it.all(String::durableSourceText) } ?: return null
-    val episode = identity.episode?.let { listOf(it.order, it.season.toString(), it.episode.toString()) }.orEmpty()
-    return profileMemoryPrefix(profile) + (media + episode + fingerprint).joinToString("\u001F")
+    val edition = identity.edition?.let { it.takeIf(String::durableSourceText) ?: return null }.orEmpty()
+    val episode = identity.episode?.let {
+        if (!it.order.durableSourceText()) return null
+        listOf(it.order, it.season.toString(), it.episode.toString())
+    } ?: listOf("", "", "")
+    return profileMemoryPrefix(profile) + (listOf("timing-v2") + media + edition + episode + release).joinToString("\u001F")
 }
 
 private fun exactOffsetKey(release: String, audio: String, subtitle: String?): String? {

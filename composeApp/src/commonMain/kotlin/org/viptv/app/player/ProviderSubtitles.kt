@@ -27,16 +27,20 @@ internal data class PlaybackTimingRelease(
     val titleProvider: String,
     val sourceProvider: String,
     val sourceId: String?,
-    val fingerprint: String?,
+    val stableIdentity: String?,
 )
 
+internal fun String?.timingReleaseToken(): String? =
+    this?.takeIf { it.length == 64 && it.all { char -> char in '0'..'9' || char in 'a'..'f' } }
+
 internal data class GatewayAudioIdentity(val inputIndex: Int, val language: String?, val muxed: Boolean = true) {
-    fun timingKey(tracks: List<PlaybackTrack>): String? {
+    fun timingKey(tracks: List<PlaybackTrack>, exactRelease: Boolean): String? {
         val track = tracks.singleOrNull()?.takeIf { it.selected }
         if (track == null && !(tracks.isEmpty() && muxed)) return null
         val actual = languageCode(track?.language)
         if (language != null && actual != null && actual != language) return null
-        return "session:gateway-audio:$inputIndex:${(language ?: actual).orEmpty()}"
+        val authority = if (exactRelease) "exact" else "session"
+        return "$authority:gateway-audio:$inputIndex:${(language ?: actual).orEmpty()}"
     }
 }
 

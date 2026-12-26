@@ -42,7 +42,7 @@ class RemotePlaybackTest {
                     """{"id":"lease","status":"starting"}"""
                 }
                 "/api/playback/lease" -> if (request.method == HttpMethod.Delete) "{}" else
-                    """{"id":"lease","status":"ready","renew_after_seconds":20,"delivery":{"kind":"gateway","url":"https://media.example/scoped/index.m3u8","position":0,"timeline_offset_seconds":3,"duration":60,"required_audio_index":9}}"""
+                    """{"id":"lease","status":"ready","renew_after_seconds":20,"delivery":{"kind":"gateway","url":"https://media.example/scoped/index.m3u8","position":0,"timeline_offset_seconds":3,"duration":60,"required_audio_index":9,"timing_release":"${"a".repeat(64)}"}}"""
                 else -> "{}"
             }
             respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json"))
@@ -55,6 +55,7 @@ class RemotePlaybackTest {
         assertEquals(3000L, lease.input.timelineOffsetMillis)
         assertEquals(60_000L, lease.input.durationMillis)
         assertEquals("profile", lease.input.profileId)
+        assertEquals("a".repeat(64), lease.input.authorizedTimingRelease)
         assertNull(lease.input.requiredAudioIndex)
         lease.firstFrame(); lease.renew(); lease.close()
         assertEquals(listOf("POST /api/auth/login", "GET /api/bootstrap", "POST /api/playback", "GET /api/playback/lease", "POST /api/playback/lease/first-frame",
@@ -75,6 +76,7 @@ class RemotePlaybackTest {
         val native = buildJsonObject { put("can_play_direct", true) }
         val lease = connection.openPlayback(SourceCandidate("opaque", "addon:1", "Fixture"), "profile", native)
         assertEquals(1, lease.input.requiredAudioIndex)
+        assertNull(lease.input.authorizedTimingRelease)
         lease.firstFrame(); lease.renew(); lease.close()
         assertFalse(calls.any { it.endsWith("/first-frame") })
         assertTrue(calls.any { it.endsWith("/heartbeat") })

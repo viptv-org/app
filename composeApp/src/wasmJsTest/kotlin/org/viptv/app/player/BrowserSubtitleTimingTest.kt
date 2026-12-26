@@ -93,6 +93,11 @@ class BrowserSubtitleTimingTest {
         }
     }
 
+    @Test fun browserHashesTheCanonicalCaptionText() = runTest {
+        assertEquals("5cbfae5b241adda7f012cad8a4ca286864192ecb636fec8d5ff76dbd478dfbc2",
+            browserCaptionDigest("canonical caption"))
+    }
+
     @Test fun browserAppliesAnAcknowledgedManualOffsetAfterVerifiedReattachment() = runTest {
         val original = SubtitleCandidate("previous", "provider", "en", "Dialogue")
         val restored = original.copy(id = "fresh")

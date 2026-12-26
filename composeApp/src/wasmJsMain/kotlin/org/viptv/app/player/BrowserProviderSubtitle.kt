@@ -4,6 +4,8 @@ package org.viptv.app.player
 import kotlinx.browser.document
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import org.w3c.dom.*
 
 internal data class BrowserProviderSubtitle(
@@ -31,6 +33,13 @@ internal suspend fun loadBrowserSubtitle(input: PlaybackInput, video: HTMLVideoE
             element.readyState.toInt() == 2
         }
         check(loaded == true)
+        if (input.authorizedTimingRelease.timingReleaseToken() != null && input.gatewayAudioIdentity != null &&
+            bytes.size <= GATEWAY_CAPTION_BYTES) {
+            // Hash only canonical caption text. Source URLs and playback credentials stay outside timing memory.
+            val exactText = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull()
+            val digest = exactText?.let { withTimeoutOrNull(1_000) { browserCaptionDigest(it) } }
+            if (digest != null) input.identifyProviderTiming(candidate.id, digest)
+        }
         val canonical = vtt.takeIf { input.gatewaySubtitleLease != null && bytes.size <= GATEWAY_CAPTION_BYTES }
         return BrowserProviderSubtitle(element, canonical, canonical?.let { runCatching { browserCaptionProof(element) }.getOrNull() })
     } catch (failure: Throwable) {
@@ -40,3 +49,22 @@ internal suspend fun loadBrowserSubtitle(input: PlaybackInput, video: HTMLVideoE
         revokeSubtitleBlob(uri)
     }
 }
+
+
+internal suspend fun browserCaptionDigest(text: String): String? =
+    suspendCancellableCoroutine { continuation ->
+        computeBrowserCaptionDigest(text) { hash ->
+            if (continuation.isActive) continuation.resume(hash.timingReleaseToken())
+        }
+    }
+
+@JsFun("""(text, complete) => {
+    try {
+        if (!globalThis.crypto?.subtle) { complete(null); return; }
+        globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(
+            bytes => complete(Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')),
+            () => complete(null)
+        );
+    } catch (_) { complete(null); }
+}""")
+private external fun computeBrowserCaptionDigest(text: String, complete: (String?) -> Unit)

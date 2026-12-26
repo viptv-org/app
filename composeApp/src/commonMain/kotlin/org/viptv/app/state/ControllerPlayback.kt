@@ -160,12 +160,14 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.selectedAudioLanguage = opened.selectedAudioLanguage
     input.gatewaySubtitleLease = opened.gatewaySubtitleLease
     input.gatewayAudioIdentity = opened.gatewayAudioIdentity
-    input.timingRelease = playbackTimingRelease(profile, card, source)
+    input.authorizedTimingRelease = opened.authorizedTimingRelease
+    input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease,
+        allowProviderFingerprint = lease != null)
     if (trackRestore != null && openedEpisode?.reuseInput != true)
         input.restoreTrackChoices(if (lease?.gateway == true) trackRestore.copy(audio = null) else trackRestore)
     input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
-    rememberPlaybackOffsets(input, profile, card, source)
+    rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, when {
         download != null -> "local"
@@ -220,9 +222,10 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
     input.gatewaySubtitleLease = opened.gatewaySubtitleLease
     input.gatewayAudioIdentity = opened.gatewayAudioIdentity
-    input.timingRelease = playbackTimingRelease(profile, card, source)
+    input.authorizedTimingRelease = opened.authorizedTimingRelease
+    input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
-    rememberPlaybackOffsets(input, profile, card, source)
+    rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
     val events = RemotePlaybackEvents(remote, input, card)

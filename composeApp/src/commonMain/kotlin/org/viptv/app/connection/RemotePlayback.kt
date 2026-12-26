@@ -7,6 +7,7 @@ import kotlinx.serialization.json.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.GatewayAudioIdentity
 import org.viptv.app.player.languageCode
+import org.viptv.app.player.timingReleaseToken
 import org.viptv.engine.wire.SourceCandidate
 
 internal expect fun playbackClientFacts(): JsonObject
@@ -336,6 +337,7 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         val local = admission.native.acquire(this, playbackId, admission.request, stage)
         val input = PlaybackInput(playbackId, local.mediaUrl, positionMillis = (local.positionSeconds * 1000).toLong(), profileId = profile, localTorrent = true)
         input.selectedAudioLanguage = delivery.selectedAudioLanguage()
+        input.authorizedTimingRelease = delivery.authorizedTimingRelease()
         return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this,
             gateway = false, reopensForSeek = false, local = local)
     }
@@ -348,12 +350,16 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         durationMillis = delivery["duration"]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() },
         requiredAudioIndex = if (kind == "direct") delivery.requiredAudioIndex() else null)
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
+    input.authorizedTimingRelease = delivery.authorizedTimingRelease()
     input.gatewaySubtitleLease = gatewaySubtitleTiming(playbackId, delivery)
     input.gatewayAudioIdentity = if (kind == "gateway") gatewayPlaybackAudioIdentity(delivery) else null
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
         desktopAdmission = admission.takeIf { it.desktopLocal })
 }
+
+internal fun JsonObject.authorizedTimingRelease(): String? =
+    (get("timing_release") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.timingReleaseToken()
 
 internal fun gatewayPlaybackAudioIdentity(delivery: JsonObject): GatewayAudioIdentity? {
     val audio = delivery["selected_audio"] as? JsonObject ?: return null

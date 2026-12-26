@@ -5,9 +5,10 @@ import org.viptv.app.player.PlaybackTimingRelease
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
-internal fun ApplicationController.rememberPlaybackOffsets(input: PlaybackInput, profile: String, card: Card, source: SourceCandidate) {
+internal fun ApplicationController.rememberPlaybackOffsets(input: PlaybackInput, profile: String, card: Card) {
     input.subtitleSync.setPreference(sourceMemory.automaticSubtitleTiming(profile))
-    val release = exactTimingRelease(profile, card, source) ?: return
+    val identity = input.timingRelease?.stableIdentity ?: return
+    val release = exactTimingReleaseKey(profile, card, identity) ?: return
     fun active() = mutable.value.playback === input && mutable.value.selectedProfile == profile
     input.offsets.readAudio = { audio -> sourceMemory.timingOffset(release, audio, null).takeIf { active() } }
     input.offsets.writeAudio = { audio, offset -> if (active()) sourceMemory.rememberTimingOffset(release, audio, null, offset) }
@@ -26,8 +27,9 @@ internal fun ApplicationController.setAutomaticSubtitleTiming(enabled: Boolean) 
 }
 
 
-internal fun playbackTimingRelease(profile: String, card: Card, source: SourceCandidate): PlaybackTimingRelease {
-    val fingerprint = source.source_fingerprint.takeIf { exactTimingRelease(profile, card, source) != null }
-    return PlaybackTimingRelease(profile, card.identity, card.provider_id, source.provider_id,
-        source.id.takeUnless { fingerprint != null }, fingerprint)
+internal fun playbackTimingRelease(profile: String, card: Card, source: SourceCandidate,
+    authorizedRelease: String? = null, allowProviderFingerprint: Boolean = true): PlaybackTimingRelease {
+    val stableIdentity = source.stableTimingSource(authorizedRelease, allowProviderFingerprint)
+    return PlaybackTimingRelease(profile, card.timingMediaIdentity(), card.provider_id, source.provider_id,
+        source.id.takeUnless { stableIdentity != null }, stableIdentity)
 }
