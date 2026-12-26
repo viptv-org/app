@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.features.search.SEARCHING
 import org.viptv.app.guardrails.TestTimeout
@@ -24,13 +25,18 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 @TestTimeout(300)
-class SearchLeftUnansweredTest {
+@RunWith(CaseRunner::class)
+internal class SearchLeftUnansweredTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
 
-    private class Way(val name: String, val keepsPlace: Boolean = false, val back: RetryApp.() -> Unit = { this.back() }, val leave: RetryApp.() -> Unit)
+    class Way(val name: String, val keepsPlace: Boolean = false, val back: RetryApp.() -> Unit = { this.back() }, val leave: RetryApp.() -> Unit)
 
-    private class Interrupted(val name: String, val streams: Boolean, val start: RetryApp.() -> Unit)
+    class Interrupted(val name: String, val streams: Boolean, val start: RetryApp.() -> Unit)
+
+    class Left(val kind: Interrupted, val way: Way, val surface: TestSurface) {
+        override fun toString() = "${kind.name}, back from ${way.name}, on $surface"
+    }
 
     private val waiting = "addon:9"
 
@@ -48,6 +54,22 @@ class SearchLeftUnansweredTest {
     private val retried = Interrupted("a retry", streams = true) { failedOnce(); press() }
     private val retriedWithoutStream = Interrupted("a retry without the stream", streams = false) { failedOnce(); press() }
     private val first = Interrupted("the first search", streams = true) { ask() }
+    private val interrupted = listOf(retried, retriedWithoutStream, first)
+    private val unanswered = listOf(true, false).flatMap { streams -> listOf(true, false).map { sent ->
+        Interrupted("a search that was ${if (sent) "" else "not yet "}sent${if (streams) "" else " without the stream"}", streams) {
+            ask()
+            if (sent) until("the search") { asks() > 0 }
+        }
+    } }
+
+    private fun left(kinds: List<Interrupted>, ways: List<Way>) = listOf(Surfaces.tv, Surfaces.phone).flatMap { surface ->
+        kinds.flatMap { kind -> ways.map { Left(kind, it, surface) } }
+    }
+
+    private val leftInterrupted = left(interrupted, ways)
+    private val leftForATitle = left(interrupted, listOf(aTitle))
+    private val leftUnanswered = left(unanswered, ways.filterNot { it.keepsPlace })
+    private val leftRunning = left(listOf(first), listOf(aTitle))
 
     private fun RetryServer.groups(answered: Boolean = true) = List(3) { group ->
         SearchResultRow("addon:${20 + group}", "Add-on ${20 + group}", "addon:${20 + group}", cards = List(6) { card("movie", group * 6 + it) })
@@ -131,30 +153,22 @@ class SearchLeftUnansweredTest {
     private fun RetryApp.waitAWhile() = repeat(60) { frames(); clock.pass(16.milliseconds) }
 
     private fun RetryApp.picture(name: String, kind: Interrupted, way: Way) {
-        if (kind !== retried || way !== aTitle) return
+        if (kind.name != retried.name || way.name != aTitle.name) return
         frames(30)
         capture("search-left-$name")
     }
 
-    private fun every(kinds: List<Interrupted>, ways: List<Way>, check: RetryApp.(Interrupted, Way) -> Unit) {
-        val problems = listOf(Surfaces.tv, Surfaces.phone).flatMap { surface -> kinds.flatMap { kind -> ways.mapNotNull { way ->
-            RetryApp(surface, images, density = 1f).use { app ->
-                try {
-                    app.server.streams = kind.streams
-                    app.server.slow = setOf(waiting)
-                    app.server.search = app.server.groups()
-                    app.frames(10)
-                    app.check(kind, way)
-                    null
-                } catch (problem: Throwable) {
-                    app.waitAWhile()
-                    if (!surface.television) app.scrollToEnd()
-                    app.picture("2-later", kind, way)
-                    "${kind.name}, back from ${way.name}, on $surface: ${problem.message}"
-                }
-            }
-        } } }
-        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
+    private fun on(left: Left, check: RetryApp.(Interrupted, Way) -> Unit) = RetryApp(left.surface, images, density = 1f).use { app ->
+        app.server.streams = left.kind.streams
+        app.server.slow = setOf(waiting)
+        app.server.search = app.server.groups()
+        app.frames(10)
+        try { app.check(left.kind, left.way) } catch (problem: Throwable) {
+            app.waitAWhile()
+            if (!left.surface.television) app.scrollToEnd()
+            app.picture("2-later", left.kind, left.way)
+            throw problem
+        }
     }
 
     private fun RetryApp.comesBack(kind: Interrupted, way: Way): Offset? {
@@ -179,7 +193,7 @@ class SearchLeftUnansweredTest {
         return before
     }
 
-    private fun readAgain(kind: Interrupted) = every(listOf(kind), ways) { _, way ->
+    @Test @Each("leftInterrupted") fun anInterruptedSearchIsReadAgain(left: Left) = on(left) { kind, way ->
         var before: Offset? = null
         held { before = comesBack(kind, way) }
         until("the group's titles") { !state.busy && group().cards.isNotEmpty() }
@@ -190,13 +204,7 @@ class SearchLeftUnansweredTest {
         picture("2-later", kind, way)
     }
 
-    @Test fun anInterruptedRetryIsReadAgain() = readAgain(retried)
-
-    @Test fun anInterruptedRetryIsReadAgainWithoutTheStream() = readAgain(retriedWithoutStream)
-
-    @Test fun anInterruptedFirstSearchIsReadAgain() = readAgain(first)
-
-    @Test fun anotherFailureEndsAtTryAgain() = every(listOf(retried, retriedWithoutStream, first), listOf(aTitle)) { kind, way ->
+    @Test @Each("leftForATitle") fun anotherFailureEndsAtTryAgain(left: Left) = on(left) { kind, way ->
         held {
             comesBack(kind, way)
             server.failing = { it.startsWith("GET /api/search") }
@@ -212,29 +220,21 @@ class SearchLeftUnansweredTest {
         ended("after Try again")
     }
 
-    @Test fun aSearchLeftBeforeAnythingAnsweredIsReadAgain() {
-        val kinds = listOf(true, false).flatMap { streams -> listOf(true, false).map { sent ->
-            Interrupted("a search that was ${if (sent) "" else "not yet "}sent${if (streams) "" else " without the stream"}", streams) {
-                ask()
-                if (sent) until("the search") { asks() > 0 }
+    @Test @Each("leftUnanswered") fun aSearchLeftBeforeAnythingAnsweredIsReadAgain(left: Left) = on(left) { kind, way ->
+        server.slow = emptySet()
+        held {
+            kind.start(this)
+            val asked = asks()
+            leaveAndReturn(way)
+            repeat(20) {
+                frames()
+                assertTrue(state.busy && !shows("No matching titles"), "coming back the page says ${labels().take(40)}")
             }
-        } }
-        every(kinds, ways.filterNot { it.keepsPlace }) { kind, way ->
-            server.slow = emptySet()
-            held {
-                kind.start(this)
-                val asked = asks()
-                leaveAndReturn(way)
-                repeat(20) {
-                    frames()
-                    assertTrue(state.busy && !shows("No matching titles"), "coming back the page says ${labels().take(40)}")
-                }
-                waitAWhile()
-                assertEquals(asked + 1, asks(), "searches sent after coming back")
-            }
-            until("the titles") { !state.busy && shows("Harbor Lights") }
-            ended("after the answer")
+            waitAWhile()
+            assertEquals(asked + 1, asks(), "searches sent after coming back")
         }
+        until("the titles") { !state.busy && shows("Harbor Lights") }
+        ended("after the answer")
     }
 
     @Test fun backToAnOlderSearchShowsItsOwnTitles() = listOf(Surfaces.tv, Surfaces.phone).forEach { surface ->
@@ -262,7 +262,7 @@ class SearchLeftUnansweredTest {
         } }
     }
 
-    @Test fun aSearchThatIsStillRunningIsNotSentAgain() = every(listOf(first), listOf(aTitle)) { kind, _ ->
+    @Test @Each("leftRunning") fun aSearchThatIsStillRunningIsNotSentAgain(left: Left) = on(left) { kind, _ ->
         held {
             kind.start(this)
             until("the waiting group") { shows("Harbor Lights") }

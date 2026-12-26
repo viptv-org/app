@@ -10,10 +10,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import org.junit.runner.RunWith
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
 import org.viptv.app.player.*
@@ -22,6 +22,7 @@ import org.junit.Rule
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@RunWith(CaseRunner::class)
 class AudioSubtitlesPanelUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -112,25 +113,30 @@ class AudioSubtitlesPanelUiTest {
         }
     }
 
-    @Test fun escapeClosesOnlyThePanelOnDesktopAndWeb() {
-        for ((width, height, phone) in listOf(Triple(1280, 800, false), Triple(1440, 900, false), Triple(390, 844, true))) {
-            for (focusRow in listOf(false, true)) {
-                val player = Player(width, height, phone)
-                try {
-                    player.frames()
-                    player.click(if (phone) "Audio & subtitles" else "Audio and subtitles")
-                    player.frames(20)
-                    assertTrue(player.panelOpen(), "$width×$height: the panel did not open")
-                    if (focusRow) player.focus("English")
-                    else assertEquals("Close track selection", player.focused(), "$width×$height: opening the panel must put keyboard focus inside it")
-                    player.key(Key.Escape)
-                    assertFalse(player.panelOpen(), "$width×$height: Escape left the panel open (focusRow=$focusRow)")
-                    assertEquals(0, player.closed, "$width×$height: Escape with the panel open closed the player (focusRow=$focusRow)")
-                    player.focus("Play")
-                    player.key(Key.Escape)
-                    assertEquals(1, player.closed, "$width×$height: Escape with the panel closed must close the player (focusRow=$focusRow)")
-                } finally { player.close() }
-            }
+    data class Window(val width: Int, val height: Int, val phone: Boolean) {
+        override fun toString() = "${width}x$height"
+    }
+
+    private val windows = listOf(Window(1280, 800, phone = false), Window(1440, 900, phone = false), Window(390, 844, phone = true))
+
+    @Test @Each("windows") fun escapeClosesOnlyThePanelOnDesktopAndWeb(window: Window) {
+        val (width, height, phone) = window
+        for (focusRow in listOf(false, true)) {
+            val player = Player(width, height, phone)
+            try {
+                player.frames()
+                player.click(if (phone) "Audio & subtitles" else "Audio and subtitles")
+                player.frames(20)
+                assertTrue(player.panelOpen(), "$width×$height: the panel did not open")
+                if (focusRow) player.focus("English")
+                else assertEquals("Close track selection", player.focused(), "$width×$height: opening the panel must put keyboard focus inside it")
+                player.key(Key.Escape)
+                assertFalse(player.panelOpen(), "$width×$height: Escape left the panel open (focusRow=$focusRow)")
+                assertEquals(0, player.closed, "$width×$height: Escape with the panel open closed the player (focusRow=$focusRow)")
+                player.focus("Play")
+                player.key(Key.Escape)
+                assertEquals(1, player.closed, "$width×$height: Escape with the panel closed must close the player (focusRow=$focusRow)")
+            } finally { player.close() }
         }
     }
 

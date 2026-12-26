@@ -87,7 +87,18 @@ suspend fun ImageComposeScene.renderFor(duration: Duration, from: Long = 0L): Lo
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun ImageComposeScene.renderSettlingFrame(timeNanos: Long, index: Int, count: Int) {
+    val changed = hasChanged()
+    if (index == 0 || index == count - 1 || changed) renderFrame(timeNanos)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun ImageComposeScene.renderChangedFrame(timeNanos: Long) {
+    if (hasChanged()) renderFrame(timeNanos) else pumpSceneEvents()
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun ImageComposeScene.hasChanged(): Boolean {
     // An input handler can write state before the scene reports an invalidation.
     Snapshot.sendApplyNotifications()
-    if (index == 0 || index == count - 1 || hasInvalidations()) renderFrame(timeNanos)
+    return hasInvalidations()
 }

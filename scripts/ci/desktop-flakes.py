@@ -30,7 +30,8 @@ def failed_tests(directory):
     for path in sorted(Path(directory).glob("TEST-*.xml")):
         for case in ET.parse(path).getroot().iter("testcase"):
             if failed(case):
-                selectors.append(f"{case.get('classname')}.{case.get('name').removesuffix('[desktop]')}")
+                # Gradle selects a method, never one of its cases.
+                selectors.append(f"{case.get('classname')}.{case.get('name').split('[')[0]}")
     return list(dict.fromkeys(selectors))
 
 

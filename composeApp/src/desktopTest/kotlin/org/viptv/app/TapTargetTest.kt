@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.guardrails.TestTimeout
@@ -28,43 +29,44 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
 @TestTimeout(180)
+@RunWith(CaseRunner::class)
 class TapTargetTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    @Test fun everyClickableTargetOnEveryPageIsAtLeast44dp() {
+    private val pages = a11yPages.keys
+    private val surfaces = a11ySurfaces.filter { !it.television }.map { it.name }
+
+    @Test @Each("pages") fun everyClickableTargetOnAPhoneIsAtLeast44dp(page: String) = largeEnough(Surfaces.phone, page)
+    @Test @Each("pages") fun everyClickableTargetOnDesktopIsAtLeast44dp(page: String) = largeEnough(Surfaces.desktop1280, page)
+
+    @Test @Each("surfaces") fun everyClickableTargetOnASurfaceIsAtLeast44dp(name: String) = noViolations {
+        val surface = a11ySurfaces.single { it.name == name }
+        val scene = surface.surface.scene(deterministicImages) {
+            ViptvTheme(surface.television) {
+                Box(Modifier.fillMaxSize().background(Palette.background)) { surface.content() }
+            }
+        }
+        try {
+            scene.renderFrames(count = 80)
+            scene.semanticsNodes().tapTargetViolations(surface.width, surface.height, surface.surface.density)
+        } finally { scene.close() }
+    }
+
+    private fun largeEnough(surface: TestSurface, page: String) = noViolations {
+        AppShell(surface, deterministicImages).use { shell ->
+            shell.show(a11yPages.getValue(page))
+            shell.violations()
+        }
+    }
+
+    private fun noViolations(find: () -> List<String>) {
         val uncaught = RecordedList<Throwable>()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught += error }
-        val violations = try {
-            buildList {
-                for (surface in listOf(Surfaces.phone, Surfaces.desktop1280)) {
-                    AppShell(surface, deterministicImages).use { shell ->
-                        for ((name, state) in a11yPages) {
-                            shell.show(state)
-                            addAll(shell.violations().map { "$name on ${surface.name}: $it" })
-                        }
-                    }
-                }
-                addAll(surfaceViolations())
-            }
-        } finally { Thread.setDefaultUncaughtExceptionHandler(previous) }
-        assertTrue(uncaught.isEmpty(), "a page crashed while it was rendered:\n${uncaught.joinToString("\n")}")
+        val violations = try { find() } finally { Thread.setDefaultUncaughtExceptionHandler(previous) }
+        assertTrue(uncaught.isEmpty(), "the page crashed while it was rendered:\n${uncaught.joinToString("\n")}")
         assertTrue(violations.isEmpty(), "clickable targets under ${TapTargetPixels.toInt()}dp:\n${violations.joinToString("\n")}")
-    }
-
-    private fun surfaceViolations(): List<String> = buildList {
-        for (surface in a11ySurfaces.filter { !it.television }) {
-            val scene = surface.surface.scene(deterministicImages) {
-                ViptvTheme(surface.television) {
-                    Box(Modifier.fillMaxSize().background(Palette.background)) { surface.content() }
-                }
-            }
-            try {
-                scene.renderFrames(count = 80)
-                addAll(scene.semanticsNodes().tapTargetViolations(surface.width, surface.height, surface.surface.density).map { "${surface.name}: $it" })
-            } finally { scene.close() }
-        }
     }
 
     private class AppShell(private val surface: TestSurface, images: DeterministicImageLoaderRule) : AutoCloseable {

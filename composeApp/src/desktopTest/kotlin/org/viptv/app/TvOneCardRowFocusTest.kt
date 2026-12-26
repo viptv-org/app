@@ -95,7 +95,7 @@ class TvOneCardRowFocusTest {
     private suspend fun Ui.walk(vararg keys: List<Key>): List<String> =
         keys.map { stops -> stops.map { press(it).removePrefix("Play ").substringBefore(",") }.joinToString() }
 
-    private suspend fun Ui.crossesTheOneCardRow(rightOfTheOnlyCard: String, rightOfTheLastCard: String) {
+    private suspend fun Ui.crossesTheOneCardRow(rightOfTheOnlyCard: String) {
         focus("Lone 1")
         val alone = walk(listOf(Key.DirectionRight))
         focus("Lone 1")
@@ -103,14 +103,23 @@ class TvOneCardRowFocusTest {
             rightOfTheOnlyCard,
             "Full 1, Full 2, Full 3, Full 4",
             "Lone 1, Full 4, Last 1, Full 4",
-            "Full 5, Full 6, Full 7, Full 8, Full 9, Full 10, Full 11, Full 12",
-            rightOfTheLastCard,
         ).joinToString("\n"), (alone + walk(
             listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight),
             listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionDown, Key.DirectionUp),
+        )).joinToString("\n"))
+    }
+
+    private suspend fun Ui.walksToTheEndOfTheFullRow() {
+        focus("Lone 1")
+        press(Key.DirectionDown)
+        focus("Full 4")
+        assertEquals(listOf(
+            "Full 5, Full 6, Full 7, Full 8, Full 9, Full 10, Full 11, Full 12",
+            "Full 12",
+        ).joinToString("\n"), walk(
             List(8) { Key.DirectionRight },
             listOf(Key.DirectionRight),
-        )).joinToString("\n"))
+        ).joinToString("\n"))
     }
 
     private fun home() = HomeSnapshot(Scope("server", "owner", "12", 1), 1, hero = cards("Full", 1).single(), featured = emptyList(), complete = true,
@@ -123,22 +132,37 @@ class TvOneCardRowFocusTest {
         summaryCards = emptyMap(), busy = false, seeAllFor = { row -> if (seeAll) RowSeeAll(Screen.Movies, row.title, "Browse and filter") else null })
 
     @Test fun homeMovesBetweenAOneCardRowAndAFullRow() = onEdt {
+        Ui { Home(seeAll = false) }.use { it.crossesTheOneCardRow(rightOfTheOnlyCard = "Lone 1") }
+    }
+
+    @Test fun homeLeavesTheEndOfAFullRowForAOneCardRowAndComesBack() = onEdt {
         Ui { Home(seeAll = false) }.use { ui ->
-            ui.crossesTheOneCardRow(rightOfTheOnlyCard = "Lone 1", rightOfTheLastCard = "Full 12")
+            ui.walksToTheEndOfTheFullRow()
             assertEquals(listOf("Last 1, Full 12, Lone 1"), ui.walk(listOf(Key.DirectionDown, Key.DirectionUp, Key.DirectionUp)))
         }
     }
 
-    @Test fun homeRowsStopAtTheirSeeAllCard() = onEdt {
+    @Test fun aOneCardHomeRowStopsAtItsSeeAllCard() = onEdt {
         Ui { Home(seeAll = true) }.use { ui ->
             ui.focus("Lone 1")
             assertEquals(listOf(
                 "See all Continue Watching, See all Continue Watching, Lone 1",
                 "Full 1",
+            ).joinToString("\n"), ui.walk(
+                listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionLeft),
+                listOf(Key.DirectionDown),
+            ).joinToString("\n"))
+        }
+    }
+
+    @Test fun aFullHomeRowStopsAtItsSeeAllCard() = onEdt {
+        Ui { Home(seeAll = true) }.use { ui ->
+            ui.focus("Lone 1")
+            assertEquals(listOf(
+                "Full 1",
                 ((2..12).map { "Full $it" } + List(2) { "See all New this week" }).joinToString(),
                 "Lone 1, See all New this week",
             ).joinToString("\n"), ui.walk(
-                listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionLeft),
                 listOf(Key.DirectionDown),
                 List(13) { Key.DirectionRight },
                 listOf(Key.DirectionUp, Key.DirectionDown),
@@ -146,12 +170,18 @@ class TvOneCardRowFocusTest {
         }
     }
 
-    @Test fun searchMovesBetweenAOneCardRowAndAFullRow() = onEdt {
+    private fun search(): Ui {
         val rows = listOf(SearchResultRow("one", "First source", "stremio", cards = cards("Lone", 1)),
             SearchResultRow("two", "Second source", "stremio", cards = cards("Full", 12)),
             SearchResultRow("three", "Third source", "stremio", cards = cards("Last", 1)))
-        Ui {
+        return Ui {
             TvSearchScreen("invented", emptyList(), emptyList(), false, null, query = {}, open = {}, editQuery = {}, searchRows = rows)
-        }.use { it.crossesTheOneCardRow(rightOfTheOnlyCard = "Results", rightOfTheLastCard = "Full 12") }
+        }
     }
+
+    @Test fun searchMovesBetweenAOneCardRowAndAFullRow() = onEdt {
+        search().use { it.crossesTheOneCardRow(rightOfTheOnlyCard = "Results") }
+    }
+
+    @Test fun searchStopsAtTheEndOfAFullRow() = onEdt { search().use { it.walksToTheEndOfTheFullRow() } }
 }

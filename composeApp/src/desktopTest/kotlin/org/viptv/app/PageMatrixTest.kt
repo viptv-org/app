@@ -24,13 +24,15 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.TruncationReasonKey
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 
 @TestTimeout(600)
-class PageMatrixTest {
+@RunWith(CaseRunner::class)
+internal class PageMatrixTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
@@ -40,15 +42,18 @@ class PageMatrixTest {
         assertTrue(missing.isEmpty(), "add a CatalogPage for ${missing.joinToString { "${it.first} on ${it.second}" }} to PageCatalog")
     }
 
-    @Test fun noPageCutsOrClipsItsTextOnAnySurface() = assertNone(Invariant.TextFits, "cut or clipped texts")
+    class Cell(val surface: TestSurface, val page: CatalogPage) {
+        override fun toString() = "$page on $surface"
+    }
 
-    @Test fun noPageRunsTextPastTheScreenOnAnySurface() = assertNone(Invariant.OnScreen, "texts past the screen edge")
+    private val cells = Surfaces.selected().flatMap { surface -> PageCatalog.on(surface).map { Cell(surface, it) } }
 
-    @Test fun noPageTruncatesTextUnlessExplicitlyAllowed() = assertNone(Invariant.NoEllipsis, "unallowed truncated texts")
-
-    @Test fun everyTvPageHonorsTheTvCanvasScale() = assertNone(Invariant.TvScale, "TV scale violations")
-
-    @Test fun noPageDrawsTextWithoutAFontFamily() = assertNone(Invariant.FontFamily, "texts without a font family")
+    @Test @Each("cells") fun everyPageDrawsItsTextWhole(cell: Cell) {
+        val problems = inspect(cell.surface, captureName = cell.page.name, content = cell.page.content)
+        assertTrue(problems.isEmpty(), problems.entries.joinToString("\n") { (invariant, found) ->
+            found.joinToString("\n", prefix = "$cell: ${found.size} ${invariant.broken}:\n")
+        })
+    }
 
     @Test fun ellipsizedTextWithoutAllowanceFailsTheCheck() {
         val problems = inspect(Surfaces.phone) { surface ->
@@ -130,21 +135,10 @@ class PageMatrixTest {
         assertTrue(problems[Invariant.TvScale].orEmpty().isEmpty(), "expected properly scaled TV text to pass, got ${problems[Invariant.TvScale]}")
     }
 
-    private fun assertNone(invariant: Invariant, what: String) {
-        val failures = renders().flatMap { render -> render.problems[invariant].orEmpty().map { "${render.surface} / ${render.page}: $it" } }
-        assertTrue(failures.isEmpty(), failures.joinToString("\n", prefix = "${failures.size} $what:\n"))
+    private enum class Invariant(val broken: String) {
+        TextFits("cut or clipped texts"), OnScreen("texts past the screen edge"), NoEllipsis("unallowed truncated texts"),
+        TvScale("TV scale violations"), FontFamily("texts without a font family")
     }
-
-    private enum class Invariant { TextFits, OnScreen, NoEllipsis, TvScale, FontFamily }
-
-    private class Render(val surface: TestSurface, val page: CatalogPage, val problems: Map<Invariant, List<String>>)
-
-    private fun renders(): List<Render> = cache ?: Surfaces.selected().flatMap { surface ->
-        PageCatalog.on(surface).map { page -> render(surface, page) }
-    }.also { cache = it }
-
-    private fun render(surface: TestSurface, page: CatalogPage): Render =
-        Render(surface, page, inspect(surface, captureName = page.name, content = page.content))
 
     private fun inspect(surface: TestSurface, captureName: String? = null, content: @Composable (TestSurface) -> Unit): Map<Invariant, List<String>> {
         val scene = surface.scene(deterministicImages) { content(surface) }
@@ -279,6 +273,5 @@ class PageMatrixTest {
         const val TV_MIN_CANVAS_PX = 14.5f
         const val TV_MAX_CANVAS_PX = 108f
         const val TV_SCALE_TOLERANCE_PX = 1.5f
-        var cache: List<Render>? = null
     }
 }

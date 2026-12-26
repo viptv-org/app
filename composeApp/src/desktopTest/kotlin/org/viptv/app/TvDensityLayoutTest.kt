@@ -11,38 +11,41 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.TvPageScene.Companion.box
 import org.viptv.app.features.entry.loadAvatarCatalog
 import org.viptv.app.guardrails.TestTimeout
 
 @TestTimeout(900)
-class TvDensityLayoutTest {
+@RunWith(CaseRunner::class)
+internal class TvDensityLayoutTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val chips = TvStatePages.lists.single { it.name == TvStatePages.CHIPS }.let(TvPages::state)
+    private val catalog = TvPages.catalog
+    private val cards = TvPages.cards
+    private val browsing = TvPages.browsing
+    private val watching = TvPages.watching
+    private val setup = TvPages.setup
 
-    @Test fun everyCatalogPageLooksTheSameAtEveryDensity() = assertSameAtEveryDensity(TvPages.catalog)
+    @Test @Each("catalog") fun everyCatalogPageLooksTheSameAtEveryDensity(page: TvPage) = assertSameAtEveryDensity(page)
 
-    @Test fun everyPageOfCardsLooksTheSameAtEveryDensity() = assertSameAtEveryDensity(TvPages.cards)
+    @Test @Each("cards") fun everyPageOfCardsLooksTheSameAtEveryDensity(page: TvPage) = assertSameAtEveryDensity(page)
 
-    @Test fun everyBrowsingStateLooksTheSameAtEveryDensity() = assertSameAtEveryDensity(TvPages.browsing)
+    @Test @Each("browsing") fun everyBrowsingStateLooksTheSameAtEveryDensity(page: TvPage) = assertSameAtEveryDensity(page)
 
-    @Test fun everyWatchingStateLooksTheSameAtEveryDensity() = assertSameAtEveryDensity(TvPages.watching)
+    @Test @Each("watching") fun everyWatchingStateLooksTheSameAtEveryDensity(page: TvPage) = assertSameAtEveryDensity(page)
 
-    @Test fun everySetupStateLooksTheSameAtEveryDensity() = assertSameAtEveryDensity(TvPages.setup)
+    @Test @Each("setup") fun everySetupStateLooksTheSameAtEveryDensity(page: TvPage) = assertSameAtEveryDensity(page)
 
-    private fun assertSameAtEveryDensity(pages: List<TvPage>) {
+    private fun assertSameAtEveryDensity(page: TvPage) {
         runBlocking { loadAvatarCatalog() }
-        val problems = pages.flatMap { page ->
-            runCatching {
-                val designed = layout(ONE, page)
-                listOf(ONE_AND_A_HALF, Surfaces.tv).flatMap { surface ->
-                    differences(designed, layout(surface, page)).map { "${page.name} at density ${surface.density}: $it" }
-                }
-            }.getOrElse { listOf("${page.name} did not lay out: $it") }
+        val designed = layout(ONE, page)
+        val problems = listOf(ONE_AND_A_HALF, Surfaces.tv).flatMap { surface ->
+            differences(designed, layout(surface, page)).map { "at density ${surface.density}: $it" }
         }
-        assertTrue(problems.isEmpty(), "${problems.size} TV controls change with the density:\n${problems.joinToString("\n")}")
+        assertTrue(problems.isEmpty(), "${problems.size} controls of $page change with the density:\n${problems.joinToString("\n")}")
     }
 
     @Test fun theFocusRingFollowsThePillOfEveryFilterChip() {

@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -31,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.junit.runner.RunWith
 import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.LocalKeyboardInsets
@@ -55,6 +54,7 @@ import kotlin.test.fail
 
 @OptIn(DelicateCoilApi::class)
 @TestTimeout(600)
+@RunWith(CaseRunner::class)
 class PhoneSystemBarsUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -68,20 +68,20 @@ class PhoneSystemBarsUiTest {
     private val landscape = listOf(Bars("landscape-gesture-cutout", 852, 393, left = 40, top = 24, bottom = 24),
         Bars("landscape-buttons-cutout", 852, 393, left = 40, top = 24, right = 48))
 
-    @Test fun everyPhonePageScrollsBehindTheSystemBarsAndEndsAboveThem() {
-        val surface = Surfaces.phone
+    private val pages = PageCatalog.on(Surfaces.phone).filter { it.screen != Screen.Player }.map { it.name }
+
+    @Test @Each("pages") fun everyPhonePageScrollsBehindTheSystemBarsAndEndsAboveThem(name: String) {
+        val page = PageCatalog.on(Surfaces.phone).single { it.name == name }
         val problems = (portrait + landscape).flatMap { bars ->
-            PageCatalog.on(surface).filter { it.screen != Screen.Player }.flatMap { page ->
-                val shown = if (bars in portrait) surface else TestSurface(bars.name, bars.width, bars.height, 1f, FormFactor.Touch)
-                val scene = ImageComposeScene(bars.width, bars.height, Density(1f)) {
-                    CompositionLocalProvider(LocalSystemBarInsets provides bars.insets) {
-                        ScreenRoot(television = false, touch = true, fullBleed = false, modifier = Modifier.fillMaxSize()) { page.content(shown) }
-                    }
+            val shown = if (bars in portrait) Surfaces.phone else TestSurface(bars.name, bars.width, bars.height, 1f, FormFactor.Touch)
+            val scene = ImageComposeScene(bars.width, bars.height, Density(1f)) {
+                CompositionLocalProvider(LocalSystemBarInsets provides bars.insets) {
+                    ScreenRoot(television = false, touch = true, fullBleed = false, modifier = Modifier.fillMaxSize()) { page.content(shown) }
                 }
-                try { problems(scene, bars, bars.height - bars.bottom, "$bars-${page.name}").map { "$bars / $page: $it" } } finally { scene.close() }
             }
+            try { problems(scene, bars, bars.height - bars.bottom, "$bars-$name").map { "$bars: $it" } } finally { scene.close() }
         }
-        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "${problems.size} pages meet the system bars:\n"))
+        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "$name meets the system bars ${problems.size} times:\n"))
     }
 
     @Test fun everyAppPageClearsTheBottomBarAndTheSystemBarTogether() {
