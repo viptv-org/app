@@ -619,7 +619,7 @@ private suspend fun ApplicationController.migrateLocalProgress(device: LocalConn
                 engine.settleProgress(entry)
                 continue
             }
-            val duration = entry.durationMillis?.takeIf { it > 0 }
+            val duration = entry.durationMillis?.takeIf { it > 0 } ?: entry.positionMillis.takeIf { entry.finishes }
             val position = if (entry.finishes && duration != null) duration else entry.positionMillis
             if (position <= 0) {
                 engine.settleProgress(entry)

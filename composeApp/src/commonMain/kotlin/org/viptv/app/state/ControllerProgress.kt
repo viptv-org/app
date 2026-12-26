@@ -195,7 +195,7 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite, ne
             if (!needed()) return@withLock
             write.input.finishReport.send(write.completed) {
                 val store = write.store
-                if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
+                if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis ?: write.positionMillis.takeIf { write.completed })
                 else {
                     val remote = requireNotNull(write.remote)
                     if (!write.completed) sendProgressQueuedBefore(write, remote)
