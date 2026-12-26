@@ -133,8 +133,8 @@ class PlaybackSyncOverlayUiTest {
             scene.until { labelled(scene, "Audio sync") != null }
             assertTrue(shows(scene, "Manual +0.3 s"))
             assertTrue(shows(scene, SUBTITLES_OFF))
-            val subtitleRow = assertNotNull(nodes(scene).firstOrNull { node -> flatten(node).any { "Subtitle sync" in texts(it) } && node.config.contains(SemanticsProperties.Disabled) })
-            assertFalse(subtitleRow.config.contains(SemanticsActions.OnClick))
+            assertTrue(shows(scene, "Subtitle sync"))
+            assertNull(labelled(scene, "Subtitle sync"))
             labelled(scene, "Audio sync")!!.config[SemanticsActions.OnClick].action!!.invoke()
             subtitles = tracks.copy(subtitles = listOf(PlaybackTrack(3, "English", true, "en")))
             scene.until { labelled(scene, "Subtitle sync") != null }
