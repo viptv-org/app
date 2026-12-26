@@ -148,7 +148,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                         TrackPanelScroll(Modifier.weight(1f).fillMaxHeight(), subtitles)
                     }
                     HorizontalDivider(color = Palette.raised)
-                    TrackPanelScroll(Modifier.fillMaxWidth().heightIn(max = 162.dp).padding(top = 8.dp), appearance)
+                    TrackPanelScroll(Modifier.fillMaxWidth().heightIn(max = 206.dp).padding(top = 8.dp), appearance)
                 } else TrackPanelScroll(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                     if (stacked) {
                         audio()
@@ -362,7 +362,7 @@ private fun SubtitleSettings(preferences: ProfilePreferences, update: (ProfilePr
     val rows = listOf(listOf("Show subtitles" to 1.3f, "Language" to 1f, "Size" to 1.5f, "Background" to 1f),
         listOf("Text colour" to null, "Edge style" to 1f, "Position" to 1f)).map { line ->
             line.filter { (label, _) -> label in listOf("Show subtitles", "Language") || style.any { it.row == label } } }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { line ->
             if (row) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 line.forEach { (label, weight) -> Section(label, if (weight == null) Modifier.width(IntrinsicSize.Max) else Modifier.weight(weight)) }
