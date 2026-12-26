@@ -25,7 +25,6 @@ import org.viptv.app.player.mpv.MpvLocale
 import org.viptv.app.player.mpv.MpvSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @RealPlayerTest
 class MpvLengthTest {
@@ -43,25 +42,32 @@ class MpvLengthTest {
 
     @Test fun aLengthThatOnlyFollowsTheReadingIsUnknownUntilTheRealEnd() {
         for (header in listOf(3, null)) watching(headerSeconds = header, heldAtSecond = 60) { known, release ->
-            assertTrue(known().all { it == null || it == header?.times(1_000L) }, "header $header: ${known()}")
+            assertEquals(setOf<Long?>(null), known(), "header $header")
             release()
-            assertEquals(120_000, known().last(), "header $header: ${known()}")
+            assertEquals(setOf(null, 120_000L), known(), "header $header")
         }
+    }
+
+    @Test fun aLengthTheReadingLeavesFarBehindIsUnknownUntilTheRealEnd() = watching(headerSeconds = 30, heldAtSecond = 110) { known, release ->
+        assertEquals(setOf(30_000L, null), known())
+        release()
+        assertEquals(setOf(30_000L, null, 120_000L), known())
     }
 
     @Test fun theLengthFoundAtTheRealEndStaysAfterAJumpBack() {
         val length = MpvLength()
-        assertEquals(3.0, length.of(duration = 3.0, readTo = 0.5, atEnd = false))
-        assertEquals(3.0, length.of(duration = 59.0, readTo = 59.0, atEnd = false))
+        assertEquals(100.0, length.of(duration = 100.0, readTo = 0.5, atEnd = false))
+        assertEquals(100.0, length.of(duration = 111.0, readTo = 111.0, atEnd = false))
         assertEquals(120.0, length.of(duration = 111.0, readTo = 120.0, atEnd = true))
         assertEquals(120.0, length.of(duration = 120.0, readTo = 40.0, atEnd = false))
     }
 
-    @Test fun aLengthFirstSeenAtTheReadingIsUnknownUntilTheRealEnd() {
+    @Test fun aSparseSubtitleBehindTheReadingDoesNotMakeARunningLengthKnown() {
         val length = MpvLength()
-        assertEquals(null, length.of(duration = 60.0, readTo = 60.0, atEnd = false))
-        assertEquals(null, length.of(duration = 90.0, readTo = 70.0, atEnd = false))
-        assertEquals(120.0, length.of(duration = 120.0, readTo = 120.0, atEnd = true))
+        length.of(duration = 40.0, readTo = 20.0, atEnd = false)
+        assertEquals(null, length.of(duration = 101.0, readTo = 20.0, atEnd = false))
+        assertEquals(null, length.of(duration = 130.0, readTo = 110.0, atEnd = false))
+        assertEquals(3000.0, length.of(duration = 3000.0, readTo = 2990.0, atEnd = true))
     }
 
     private fun watching(headerSeconds: Int?, heldAtSecond: Int, check: suspend (known: () -> Set<Long?>, release: suspend () -> Unit) -> Unit) = runBlocking {
