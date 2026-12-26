@@ -320,7 +320,7 @@ class SeekBarDragUiTest {
         }
         private fun on(fraction: Float): Offset {
             val along = if (layout.rightToLeft) 1 - fraction else fraction
-            return Offset(bar.left + THUMB_RADIUS + (bar.width - THUMB_RADIUS * 2) * along, bar.center.y)
+            return Offset(bar.left + BAR_INSET + (bar.width - BAR_INSET * 2) * along, bar.center.y)
         }
         private fun isBar(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Playback position") } == true
         private fun times() = nodes().mapNotNull { node ->
@@ -355,7 +355,8 @@ class SeekBarDragUiTest {
     private companion object {
         const val START = 842_000L
         const val LENGTH = 3_132_000L
-        const val THUMB_RADIUS = 6f
+        // Material widens a slider's semantics bounds by 10 dp at each end; the thumb adds its 6 dp radius.
+        const val BAR_INSET = 16f
         val TIME = Regex("""(?:\d+:)?\d{1,2}:\d{2}""")
         val CAPTURES: String? = System.getenv("VIPTV_SEEK_BAR_CAPTURE_DIR")
     }

@@ -12,6 +12,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -32,6 +34,7 @@ internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> U
     skips: List<TvSkipRange> = emptyList(), buffered: List<BufferedRange> = emptyList(), held: (Boolean) -> Unit = {}) {
     var scrub by remember { mutableStateOf<Float?>(null) }
     var hover by remember { mutableStateOf<Float?>(null) }
+    var bar by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val length by rememberUpdatedState(duration?.takeIf { it > 0 })
     val latestSeek by rememberUpdatedState(seek)
     val latestHeld by rememberUpdatedState(held)
@@ -51,7 +54,7 @@ internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> U
                         when {
                             event.type == PointerEventType.Exit -> hover = null
                             change.pressed || change.type == PointerType.Touch -> hover = null
-                            else -> hover = fractionAt(change.position, rightToLeft)
+                            else -> hover = fractionAt(change.position.x, size.width, rightToLeft)
                         }
                     }
                 }
@@ -61,47 +64,52 @@ internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> U
                 finish = { at(scrub)?.let(seek); scrub = null },
                 accent = Palette.accent, segments = skips.timelineSegments(length), buffered = buffered, duration = length)
             if (preview != null) SeekPreviewBubble(playbackTime(preview), scrub ?: hover ?: 0f, maxWidth)
-            if (length != null) Box(Modifier.matchParentSize().pointerInput(rightToLeft) {
-                seekGestures(held = { latestHeld(it) }, follow = { scrub = it?.let { point -> fractionAt(point, rightToLeft) } },
-                    release = { at(fractionAt(it, rightToLeft))?.let(latestSeek) })
+            if (length != null) Box(Modifier.matchParentSize().onPlaced { bar = it }.pointerInput(rightToLeft) {
+                seekGestures(rightToLeft, rootX = { bar?.localToRoot(it)?.x ?: it.x }, held = { latestHeld(it) }, follow = { scrub = it },
+                    release = { at(it)?.let(latestSeek) })
             })
         }
         Text(length?.let { if (remaining) "-" + playbackTime((it - shown).coerceAtLeast(0)) else playbackTime(it) } ?: "--:--", fontSize = 12.sp, color = Palette.secondary)
     }
 }
 
-private fun PointerInputScope.fractionAt(position: Offset, rightToLeft: Boolean): Float {
+private fun PointerInputScope.fractionAt(x: Float, width: Int, rightToLeft: Boolean): Float {
     val inset = SeekPreviewInset.toPx()
-    val fraction = ((position.x - inset) / (size.width - inset * 2).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val fraction = ((x - inset) / (width - inset * 2).coerceAtLeast(1f)).coerceIn(0f, 1f)
     return if (rightToLeft) 1f - fraction else fraction
 }
 
-private suspend fun PointerInputScope.seekGestures(held: (Boolean) -> Unit, follow: (Offset?) -> Unit, release: (Offset) -> Unit) = awaitEachGesture {
+private suspend fun PointerInputScope.seekGestures(rightToLeft: Boolean, rootX: (Offset) -> Float, held: (Boolean) -> Unit,
+    follow: (Float?) -> Unit, release: (Float) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown()
     down.consume()
+    // The time labels change width during a drag, which moves the bar under a finger that rests.
+    val left = rootX(Offset.Zero)
+    val width = size.width
+    fun aimed(change: PointerInputChange) = fractionAt(rootX(change.position) - left, width, rightToLeft)
     held(true)
     try {
         val start = if (down.type == PointerType.Mouse) down
             else awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
         val end = if (start != null) {
-            follow(start.position)
-            followToRelease(start.id, follow)
+            follow(aimed(start))
+            followToRelease(start.id) { follow(aimed(it)) }
         } else currentEvent.changes.firstOrNull { it.changedToUp() && !it.isOutOfBounds(size, extendedTouchPadding) }
-        end?.let { release(it.position) }
+        end?.let { release(aimed(it)) }
     } finally {
         follow(null)
         held(false)
     }
 }
 
-private suspend fun AwaitPointerEventScope.followToRelease(pointer: PointerId, follow: (Offset) -> Unit): PointerInputChange? {
+private suspend fun AwaitPointerEventScope.followToRelease(pointer: PointerId, follow: (PointerInputChange) -> Unit): PointerInputChange? {
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == pointer }
         if (change == null || change.isConsumed) return null
         val lifted = change.changedToUp()
         change.consume()
         if (lifted) return change
-        follow(change.position)
+        follow(change)
     }
 }
 
