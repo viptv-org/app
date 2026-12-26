@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.NATIVE_TORRENT_FAILURE
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.isFinalRefusal
 import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
@@ -26,7 +27,7 @@ private fun unrecoverableAuthOrMissing(origin: PlaybackFailureOrigin, status: In
     origin == PlaybackFailureOrigin.OpenFailed && status in setOf(401, 403, 404, 410)
 
 private fun permanentOpenFailure(origin: PlaybackFailureOrigin, status: Int?): Boolean =
-    origin == PlaybackFailureOrigin.OpenFailed && status != null && status in 400..499 && status !in setOf(408, 429)
+    origin == PlaybackFailureOrigin.OpenFailed && status != null && isFinalRefusal(status)
 
 internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, input: PlaybackInput?,
     operation: String? = null, status: Int? = null, detail: String? = null, forceGateway: Boolean = false): Boolean {

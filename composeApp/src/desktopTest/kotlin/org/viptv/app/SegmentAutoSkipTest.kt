@@ -57,6 +57,13 @@ class SegmentAutoSkipTest {
         assertEquals(openingIntro, skip.due(opened, 8_000, listOf(openingIntro), all))
     }
 
+    @Test fun markersThatArriveAfterTheSegmentLeavePlaybackWhereItIs() {
+        val skip = SegmentAutoSkip(); val opened = input(30_000)
+        assertNull(skip.due(opened, intro.endMillis - 1, emptyList(), all))
+        assertNull(skip.due(opened, intro.endMillis, listOf(intro), all))
+        assertNull(skip.due(opened, intro.endMillis + 60_000, listOf(intro), all))
+    }
+
     @Test fun watchFromTheBeginningPlaysAnIntroAtZero() {
         val skip = SegmentAutoSkip(); val opened = input(0, chosen = true)
         assertNull(skip.due(opened, 2_000, listOf(openingIntro), all))
