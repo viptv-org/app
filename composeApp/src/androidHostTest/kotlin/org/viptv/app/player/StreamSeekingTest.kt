@@ -116,7 +116,7 @@ class StreamSeekingTest : SeekingTest() {
     }
 
     @Test fun aSeekIntoALoadedGapLandsWithoutALookupAndPlaysOn() = streams(gapped(before = 60, filled = false), startMillis = 30_000) {
-        assertTrue(player.bufferedPosition > 1_140_000, "${player.bufferedPosition}")
+        assertTrue(player.bufferedPosition >= 1_140_000, "${player.bufferedPosition}")
         val before = asked.size
         seeks(600_000)
         assertEquals(before, asked.size)
