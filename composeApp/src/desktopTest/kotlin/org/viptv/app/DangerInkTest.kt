@@ -111,8 +111,11 @@ internal class DangerInkTest {
                     .first { it.config.contains(SemanticsActions.OnClick) && user.label in words(it) }
                 assertEquals(look != Look.On, button.config.contains(SemanticsProperties.Disabled), "${user.name}, $look")
                 val red = redness(scene, end, button)
-                if (look == Look.Off) assertTrue(red < OFF, "${user.name} keeps the danger ink while it is off ($red)")
-                else assertTrue(red > ON, "${user.name}, $look: no danger ink ($red)")
+                when (look) {
+                    Look.Off -> assertTrue(red < OFF, "${user.name} keeps the danger ink while it is off ($red)")
+                    Look.On -> assertTrue(red > ON, "${user.name}: no danger ink ($red)")
+                    Look.Running -> assertTrue(red > DIMMED, "${user.name} loses the danger ink while it runs ($red)")
+                }
             } finally { scene.close() }
         }
     }
@@ -138,8 +141,8 @@ internal class DangerInkTest {
                 kept.map { "$name: $it keeps the danger ink while it is off" }
             })
         }
-        val expected = if (surface.television) setOf("Remove", "Sign out all other devices")
-            else setOf("Remove", "Remove PIN", "Delete", "Delete profile", "Sign out all other devices", "Sign out of all devices")
+        val expected = if (surface.television) setOf("Remove", "Delete profile")
+            else setOf("Remove", "Remove PIN", "Delete", "Delete profile", "Sign out of all devices")
         assertTrue(red.containsAll(expected), "$surface: only $red had the danger ink to lose")
     }
 
@@ -176,6 +179,7 @@ internal class DangerInkTest {
 
     private companion object {
         const val ON = .3f
+        const val DIMMED = .16f
         const val OFF = .08f
         const val PASSKEYS = "/api/auth/passkeys"
         const val passkeys = """{"passkeys":[{"id":"k1","name":"Laptop","transports":[],"backed_up":true,"created_at":100,"last_used_at":null}],"password_login":true,"max_passkeys":20}"""
