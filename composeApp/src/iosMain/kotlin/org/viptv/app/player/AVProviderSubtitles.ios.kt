@@ -3,8 +3,13 @@
 package org.viptv.app.player
 
 import kotlinx.coroutines.*
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
 import org.viptv.app.connection.subtitleMode
 import platform.AVFoundation.*
+import platform.CoreCrypto.CC_SHA256
+import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
 
 internal class AVProviderSubtitles(private val player: AVPlayer, private val input: PlaybackInput,
     private val scope: CoroutineScope, private val captions: AVCaptionLayer, private val embeddedChanged: () -> Unit,
@@ -109,12 +114,17 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         job = scope.launch {
             try {
                 val bytes = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(id, restore) } ?: error("Subtitle load timed out")
-                val parsed = withContext(Dispatchers.Default) { parseProviderTextCues(bytes) }
+                val exact = input.authorizedTimingRelease.timingReleaseToken() != null &&
+                    input.gatewayAudioIdentity?.verifiedOutput == true && bytes.isNotEmpty() && bytes.size <= GATEWAY_CAPTION_BYTES
+                val (parsed, digest) = withContext(Dispatchers.Default) {
+                    parseProviderTextCues(bytes) to if (exact) iosCaptionDigest(bytes) else null
+                }
                 ensureActive()
                 if (closed || generation != operation || !input.permitsProviderRestore(restore, id) ||
                     input.providerSubtitles.value.none { it.id == id }) return@launch
                 group(PlaybackTrackKind.Subtitle)?.let { player.currentItem?.selectMediaOption(null, it) }
                 timeline = parsed
+                if (digest != null) input.identifyProviderTiming(id, digest)
                 desired = id
                 captions.showExternal()
                 refresh()
@@ -152,3 +162,14 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
 
     fun close() { closed = true; clear() }
 }
+
+
+internal fun iosCaptionDigest(bytes: ByteArray): String =
+    ByteArray(CC_SHA256_DIGEST_LENGTH).apply {
+        usePinned { destination ->
+            bytes.usePinned { source ->
+                checkNotNull(CC_SHA256(if (bytes.isEmpty()) null else source.addressOf(0), bytes.size.toUInt(),
+                    destination.addressOf(0).reinterpret()))
+            }
+        }
+    }.toHexString()

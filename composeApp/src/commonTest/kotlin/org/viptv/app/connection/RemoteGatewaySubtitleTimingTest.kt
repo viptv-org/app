@@ -96,6 +96,28 @@ class RemoteGatewaySubtitleTimingTest {
         unsupported.forEach { (field, value) -> assertNull(gatewaySubtitleAudio(JsonObject(delivery + (field to value))), field) }
     }
 
+    @Test fun onlyASelectedInputMappedToOneManagedSubtitleRenditionIsEvidence() {
+        val subtitle = buildJsonObject {
+            put("input_index", 9)
+            put("output_index", 0)
+            put("output_stream_index", 0)
+            put("language", "eng")
+        }
+        val tracks = listOf(buildJsonObject { put("input_index", 9); put("selected", true); put("supported", true) })
+        val rebased = JsonObject(delivery + mapOf(
+            "timeline_offset_seconds" to JsonPrimitive(42.5),
+            "selected_subtitle" to subtitle,
+            "subtitle_tracks" to JsonArray(tracks),
+        ))
+        val proven = assertNotNull(gatewayPlaybackEmbeddedSubtitleIdentity(rebased))
+        assertEquals(9, proven.inputIndex)
+        assertEquals("en", proven.language)
+        assertNull(gatewayPlaybackEmbeddedSubtitleIdentity(JsonObject(rebased + ("mode" to JsonPrimitive("direct")))))
+        assertNull(gatewayPlaybackEmbeddedSubtitleIdentity(JsonObject(rebased + ("audio_mode" to JsonPrimitive("none")))))
+        assertNull(gatewayPlaybackEmbeddedSubtitleIdentity(JsonObject(rebased + ("selected_subtitle" to JsonObject(subtitle - "output_index")))))
+        assertNull(gatewayPlaybackEmbeddedSubtitleIdentity(JsonObject(rebased + ("subtitle_tracks" to JsonArray(tracks + tracks)))))
+    }
+
     @Test fun serverAffineCorrectionRemainsUnapplied() {
         val response = Json.parseToJsonElement(record("accepted", scale = 1.012)).jsonObject
         assertNull(gatewaySubtitleRecord(response).correction)

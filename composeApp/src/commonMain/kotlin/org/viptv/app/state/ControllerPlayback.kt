@@ -160,6 +160,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.selectedAudioLanguage = opened.selectedAudioLanguage
     input.gatewaySubtitleLease = opened.gatewaySubtitleLease
     input.gatewayAudioIdentity = opened.gatewayAudioIdentity
+    input.gatewayEmbeddedSubtitleIdentity = opened.gatewayEmbeddedSubtitleIdentity
     input.authorizedTimingRelease = opened.authorizedTimingRelease
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease,
         allowProviderFingerprint = lease != null)
@@ -222,6 +223,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
     input.gatewaySubtitleLease = opened.gatewaySubtitleLease
     input.gatewayAudioIdentity = opened.gatewayAudioIdentity
+    input.gatewayEmbeddedSubtitleIdentity = opened.gatewayEmbeddedSubtitleIdentity
     input.authorizedTimingRelease = opened.authorizedTimingRelease
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)

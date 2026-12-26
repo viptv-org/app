@@ -6,6 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.GatewayAudioIdentity
+import org.viptv.app.player.GatewayEmbeddedSubtitleIdentity
 import org.viptv.app.player.languageCode
 import org.viptv.app.player.timingReleaseToken
 import org.viptv.engine.wire.SourceCandidate
@@ -352,7 +353,10 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
     input.authorizedTimingRelease = delivery.authorizedTimingRelease()
     input.gatewaySubtitleLease = gatewaySubtitleTiming(playbackId, delivery)
-    input.gatewayAudioIdentity = if (kind == "gateway") gatewayPlaybackAudioIdentity(delivery) else null
+    if (kind == "gateway") {
+        input.gatewayAudioIdentity = gatewayPlaybackAudioIdentity(delivery)
+        input.gatewayEmbeddedSubtitleIdentity = gatewayPlaybackEmbeddedSubtitleIdentity(delivery)
+    }
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
         desktopAdmission = admission.takeIf { it.desktopLocal })
@@ -371,7 +375,30 @@ internal fun gatewayPlaybackAudioIdentity(delivery: JsonObject): GatewayAudioIde
     val declared = languageCode((selected["language"] as? JsonPrimitive)?.contentOrNull)
     if (language != null && declared != null && language != declared) return null
     val mode = (delivery["mode"] as? JsonPrimitive)?.contentOrNull
-    return GatewayAudioIdentity(index, language ?: declared, muxed = mode == "remux" || mode == "transcode")
+    val managed = mode == "remux" || mode == "transcode"
+    val audioMode = (delivery["audio_mode"] as? JsonPrimitive)?.contentOrNull
+    val verifiedOutput = (audio["output_audio_ordinal"] as? JsonPrimitive)?.intOrNull == 0 &&
+        (audioMode == "copy" || audioMode == "encode")
+    return GatewayAudioIdentity(index, language ?: declared, muxed = managed && verifiedOutput, verifiedOutput = verifiedOutput)
+}
+
+internal fun gatewayPlaybackEmbeddedSubtitleIdentity(delivery: JsonObject): GatewayEmbeddedSubtitleIdentity? {
+    val format = (delivery["format"] as? JsonPrimitive)?.contentOrNull
+    val mode = (delivery["mode"] as? JsonPrimitive)?.contentOrNull
+    if (format != "hls" || (mode != "remux" && mode != "transcode") ||
+        gatewayPlaybackAudioIdentity(delivery)?.verifiedOutput != true) return null
+    val subtitle = delivery["selected_subtitle"] as? JsonObject ?: return null
+    val index = (subtitle["input_index"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 } ?: return null
+    if ((subtitle["output_index"] as? JsonPrimitive)?.intOrNull != 0 ||
+        (subtitle["output_stream_index"] as? JsonPrimitive)?.intOrNull != 0) return null
+    val tracks = (delivery["subtitle_tracks"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+    val selected = tracks.singleOrNull { (it["selected"] as? JsonPrimitive)?.booleanOrNull == true } ?: return null
+    if ((selected["input_index"] as? JsonPrimitive)?.intOrNull != index ||
+        (selected["supported"] as? JsonPrimitive)?.booleanOrNull == false) return null
+    val language = languageCode((subtitle["language"] as? JsonPrimitive)?.contentOrNull)
+    val declared = languageCode((selected["language"] as? JsonPrimitive)?.contentOrNull)
+    if (language != null && declared != null && language != declared) return null
+    return GatewayEmbeddedSubtitleIdentity(index, language ?: declared)
 }
 
 private fun JsonObject.selectedAudioLanguage(): String? =

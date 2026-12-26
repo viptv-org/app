@@ -346,12 +346,12 @@ private fun String.durableSourceText(): Boolean = isNotBlank() && length <= 256 
 
 internal fun SourceCandidate.stableTimingSource(authorizedRelease: String?, allowProviderFingerprint: Boolean): String? {
     authorizedRelease.timingReleaseToken()?.let { return "authorized:$it" }
-    if (!allowProviderFingerprint) return null
+    // Older torrent fingerprints do not prove which member file was resolved.
+    if (!allowProviderFingerprint || delivery != "direct") return null
     val fingerprint = source_fingerprint.timingReleaseToken() ?: return null
     // Classic add-on HTTP fingerprints omit the URL and can collide across edits.
     return when {
         provider_id.startsWith("vsources:") -> "vsources:$fingerprint"
-        delivery == "torrent" -> "torrent:$fingerprint"
         else -> null
     }
 }

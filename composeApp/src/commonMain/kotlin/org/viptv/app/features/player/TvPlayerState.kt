@@ -128,7 +128,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     }
     fun chooseSubtitle(id: Int?, preview: ((PlayerCommand) -> Unit)?) {
         if (pendingSubtitle != null || pendingAudio != null) return
-        rendering?.cancelProviderRestore()
+        rendering?.cancelSubtitleRestore()
         val selection = SubtitleSelection.of(id)
         pendingSubtitle = selection.takeUnless { it.resolved(tracks) }
         subtitleError = null; controlError = null
@@ -136,7 +136,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     }
     fun chooseAudio(id: Int, preview: ((PlayerCommand) -> Unit)?) {
         if (pendingAudio != null || pendingSubtitle != null || tracks.audio.any { it.id == id && it.selected }) return
-        rendering?.cancelProviderRestore()
+        rendering?.cancelSubtitleRestore()
         pendingAudio = id; audioError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id), preview)
     }

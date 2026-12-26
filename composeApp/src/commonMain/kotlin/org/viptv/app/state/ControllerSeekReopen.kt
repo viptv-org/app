@@ -17,7 +17,7 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
     return seek@{ target ->
         val state = mutable.value
         if (state.playingSource?.id != source.id || state.selectedProfile != profile) return@seek
-        state.playback?.let { restore = it.providerChoicesForSeek() }
+        state.playback?.let { restore = it.subtitleChoicesForSeek() }
         cancelSeekReopen()
         seekReopenSettle = scope.launch {
             delay(seekReopenSettleMillis)
@@ -26,7 +26,7 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             if (current.playingSource?.id != source.id || current.selectedProfile != profile) return@launch
             val length = (lastProgress?.durationMillis ?: current.playback?.durationMillis)?.takeIf { it > 0 }
             val position = length?.let { target.coerceIn(0, (it - reopenBeforeEndMillis).coerceAtLeast(0)) } ?: target
-            val choices = current.playback?.let { it.providerChoicesForSeek() } ?: restore.takeIf { current.playback == null }
+            val choices = current.playback?.let { it.subtitleChoicesForSeek() } ?: restore.takeIf { current.playback == null }
             saveProgress(false)
             openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = current.paused,
                 retryFullCapacity = true, trackRestore = choices)
@@ -35,8 +35,8 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
     }
 }
 
-private fun PlaybackInput.providerChoicesForSeek(): PlaybackTrackRestore? =
-    trackChoicesForReopen().takeIf { it.provider != null || it.subtitle?.fromProvider == true }
+private fun PlaybackInput.subtitleChoicesForSeek(): PlaybackTrackRestore? =
+    trackChoicesForReopen().takeIf { it.provider != null || it.embedded != null || it.subtitle?.fromProvider == true }
 
 internal fun ApplicationController.cancelSeekReopen() {
     seekReopenSettle?.cancel(); seekReopenSettle = null

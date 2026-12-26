@@ -15,7 +15,8 @@ class ReleaseOffsetsMemoryTest {
         identity = MediaIdentity("show:1:$number", "series", emptyList(), EpisodeCoordinates("aired", 1, number)),
         parent_identity = series.identity, title = "Episode $number")
     private fun row(id: String, provider: String = "addon:a", binge: String? = null, fingerprint: String? = null) =
-        SourceCandidate(id, provider, "Source $id", binge_group = binge, source_fingerprint = fingerprint)
+        SourceCandidate(id, provider, "Source $id", binge_group = binge, source_fingerprint = fingerprint,
+            delivery = "direct".takeIf { provider.startsWith("vsources:") })
 
     private class Memory(var raw: String? = null) : SourceMemoryStore {
         override fun read(): String? = raw
@@ -58,7 +59,10 @@ class ReleaseOffsetsMemoryTest {
         assertNull(exactTimingRelease("default", card, first))
         assertNotEquals(playbackTimingRelease("default", card, first), playbackTimingRelease("default", card, different))
         assertEquals(playbackTimingRelease("default", card, first), playbackTimingRelease("default", card, first.copy()))
-        assertNotNull(exactTimingRelease("default", card, first.copy(delivery = "torrent")))
+        val unresolved = first.copy(delivery = "torrent", provider_id = "vsources:7")
+        assertNull(exactTimingRelease("default", card, unresolved))
+        assertNull(exactTimingRelease("default", card, unresolved.copy(delivery = null)))
+        assertNotNull(exactTimingRelease("default", card, unresolved, authorizedRelease))
         assertNull(playbackTimingRelease("default", card, first.copy(provider_id = "vsources:3"),
             allowProviderFingerprint = false).stableIdentity)
     }
