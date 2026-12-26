@@ -258,9 +258,8 @@ internal suspend fun ApplicationController.openDownload(id: String, profile: Str
     engine.playing(id)
     val path = engine.localFile(id) ?: run { engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
     val opened = engine.record(id) ?: record
-    val revision = local?.let { device -> try { device.profileConfiguration(profile)?.scope?.revision } catch (error: CancellationException) { throw error } catch (_: Exception) { null } } ?: 0L
     val input = PlaybackInput("$DOWNLOAD_PLAYBACK_PREFIX${kotlin.uuid.Uuid.random()}:$id", "file://$path", positionMillis = resume, profileId = profile,
-        revision = revision, durationMillis = record.durationMillis, mimeType = opened.mimeType)
+        durationMillis = record.durationMillis, mimeType = opened.mimeType)
     input.updateProviderSubtitles(opened.subtitles.map { it.candidate() })
     return input
 }
