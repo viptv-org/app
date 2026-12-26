@@ -181,7 +181,8 @@ internal fun ProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, erro
     retry: (() -> Unit)?, actions: ProfilePageActions, layout: SettingsLayout) {
     val dialogs = rememberProfileDialogs(values?.profile?.id.orEmpty(), saved)
     val avatarTarget = profileAvatarTarget(values?.profile?.id.orEmpty())
-    val blocked = busy || profileWriteRunning()
+    val writeRunning = profileWriteRunning()
+    val blocked = busy || writeRunning
     if (values == null) {
         Text("Choose a profile to edit it.", Modifier.padding(32.dp), color = Palette.secondary)
         return

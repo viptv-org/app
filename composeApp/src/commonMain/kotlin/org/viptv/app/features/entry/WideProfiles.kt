@@ -112,7 +112,8 @@ private fun ProfileTile(profile: Profile, busy: Boolean, available: Boolean, man
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.pointerHovered() && !busy
-    val focusVisible = focused && isKeyboardFocusVisible()
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focusVisible = focused && keyboardFocus
     val labelColor by animateColorAsState(
         if (focusVisible || hovered) Palette.text else Palette.secondary,
         responseSpec(),
@@ -172,7 +173,8 @@ private fun AddProfileTile(canAdd: Boolean, add: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.pointerHovered() && canAdd
-    val focusVisible = focused && isKeyboardFocusVisible()
+    val keyboardFocus = isKeyboardFocusVisible()
+    val focusVisible = focused && keyboardFocus
     val outline = when {
         !canAdd -> Color.White.copy(alpha = .10f)
         hovered || focusVisible -> Color.White.copy(alpha = .48f)
