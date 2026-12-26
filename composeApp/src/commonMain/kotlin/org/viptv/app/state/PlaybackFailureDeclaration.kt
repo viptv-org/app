@@ -48,15 +48,15 @@ internal fun ApplicationController.playbackFailureRecord(origin: PlaybackFailure
 }
 
 @androidx.compose.runtime.Immutable
-data class OpenFailure(val sourceId: String, val message: String)
+data class OpenFailure(val sourceId: String, val message: String, val positionMillis: Long? = null, val paused: Boolean = false)
 
 internal const val OPEN_FAILURE_HEADLINE = "Couldn’t open this source"
 internal const val OPEN_FAILURE_FALLBACK = "The server could not open this source."
 internal const val TRY_ANOTHER_SOURCE = "Try another source"
 
-internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exception): Boolean {
+internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exception, positionMillis: Long? = null, paused: Boolean = false): Boolean {
     if (error is RemoteFailure && error.sessionExpired) return false
-    val failure = OpenFailure(source.id, failureMessage(error) ?: OPEN_FAILURE_FALLBACK)
+    val failure = OpenFailure(source.id, failureMessage(error) ?: OPEN_FAILURE_FALLBACK, positionMillis, paused)
     val status = (error as? RemoteFailure)?.status
     val bestMatchAttempt = mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen
     updateState { it.copy(openFailure = failure, failedOpens = (it.failedOpens + source.id).distinct(),

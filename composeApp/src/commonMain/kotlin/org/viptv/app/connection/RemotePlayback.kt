@@ -180,6 +180,8 @@ internal suspend fun <T> RemoteConnection.withHeartbeatStats(stats: JsonObject?,
     }
 }
 
+internal enum class PlaybackRoute { DesktopLocal, Direct, Gateway }
+
 internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean, val desktopLocal: Boolean = false) {
     private fun supportsLocalKind(kind: String?): Boolean = kind == "direct" && canPlayDirect ||
         kind == "native_torrent" && native != null
@@ -195,11 +197,14 @@ internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorre
     }
 }
 
-private fun desktopDeliveryUnsupported() = RemoteFailure(406, "Can’t play this source on this device.", "delivery_unsupported")
+internal const val DESKTOP_PLAYBACK_UNAVAILABLE = "Can’t play this source on this device."
+
+private fun desktopDeliveryUnsupported() = RemoteFailure(406, DESKTOP_PLAYBACK_UNAVAILABLE, "delivery_unsupported")
+
+private val JsonObject.castReceiver: Boolean get() = get("kind")?.jsonPrimitive?.contentOrNull == "cast_receiver"
 
 private val JsonObject.desktopLocalPlayback: Boolean
-    get() = get("platform")?.jsonPrimitive?.contentOrNull == "desktop" &&
-        get("kind")?.jsonPrimitive?.contentOrNull != "cast_receiver"
+    get() = get("platform")?.jsonPrimitive?.contentOrNull == "desktop" && !castReceiver
 
 private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject?, forceGateway: Boolean, positionMillis: Long?, torrents: LocalTorrents?, capability: suspend () -> DeviceCapability = ::deviceCapability): PlaybackAdmission {
     val requestId = kotlin.uuid.Uuid.random().toString()
@@ -209,7 +214,11 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     val canPlayDirect = resolvedFacts["can_play_direct"]?.jsonPrimitive?.booleanOrNull == true
     val desktopLocal = resolvedFacts.desktopLocalPlayback
     val gateway = !desktopLocal && (forceGateway || !canPlayDirect)
-    directAdmissions[source.id] = !gateway
+    if (!resolvedFacts.castReceiver) playbackRoutes[source.id] = when {
+        desktopLocal -> PlaybackRoute.DesktopLocal
+        gateway -> PlaybackRoute.Gateway
+        else -> PlaybackRoute.Direct
+    }
     val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
@@ -291,7 +300,7 @@ private suspend fun RemoteConnection.awaitReadyPlayback(id: String, first: JsonO
         when (response.getValue("status").jsonPrimitive.content) {
             "ready" -> return response.withCastAdmission(first)
             "starting" -> {}
-            else -> throw if (admission.desktopLocal) RemoteFailure(502, "Can’t play this source on this device.",
+            else -> throw if (admission.desktopLocal) RemoteFailure(502, DESKTOP_PLAYBACK_UNAVAILABLE,
                 (response["error_code"] as? JsonPrimitive)?.contentOrNull)
             else RemoteFailure(502, "This source could not play through the server gateway.")
         }

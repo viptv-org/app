@@ -315,7 +315,7 @@ open class RemoteConnection(
     internal var providerAffinitySupported = true
     internal var originalLanguageSupported = true
     internal val reuseAudioLanguages = mutableMapOf<String, String?>()
-    internal val directAdmissions = mutableMapOf<String, Boolean>()
+    internal val playbackRoutes = mutableMapOf<String, PlaybackRoute>()
     internal var v4Supported = false
     private var v4Capability: Boolean? = null
     internal var v4DiscoverySummary: V4DiscoverySummary? = null

@@ -22,6 +22,9 @@ enum class ClientPlatform(val wire: String) {
 
 internal expect fun defaultClientPlatform(): ClientPlatform
 
+internal val ClientPlatform.isNativeDesktop: Boolean
+    get() = this == ClientPlatform.DesktopLinux || this == ClientPlatform.DesktopMacos || this == ClientPlatform.DesktopWindows
+
 object ViptvClientIdentity {
     private val identity = atomic<String?>(null)
     private val installed = atomic<ClientPlatform?>(null)

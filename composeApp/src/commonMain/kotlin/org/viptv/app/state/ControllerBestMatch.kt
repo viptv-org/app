@@ -112,10 +112,13 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val playing = session?.playingId
     val failedId = playing ?: mutable.value.playingSource?.id
     val started = firstFrameSeen && origin != PlaybackFailureOrigin.StandIn
-    if (session == null || playing == null || started || session.exhausted) {
+    val desktopLocal = desktopLocalPlayback(mutable.value.playingSource)
+    if (desktopLocal || session == null || playing == null || started || session.exhausted) {
         updateState { state ->
             val failed = if (failedId != null) (state.failedOpens + failedId).distinct() else state.failedOpens
-            state.copy(playbackFailure = cause, failedOpens = failed, paused = state.paused || input != null)
+            state.copy(playbackFailure = cause, failedOpens = failed, paused = state.paused || !desktopLocal && input != null,
+                openingSource = state.openingSource.takeUnless { desktopLocal },
+                pendingAction = state.pendingAction.takeUnless { desktopLocal })
         }
         return
     }
@@ -167,7 +170,7 @@ fun ApplicationController.dismissAudioNotice() {
 internal fun ApplicationController.armStartDeadline(input: org.viptv.app.player.PlaybackInput, source: SourceCandidate) {
     startDeadlineJob?.cancel()
     startDeadlineJob = null
-    val liveDirect = liveGatewayFallbackDue(source, input)
+    val liveDirect = directLiveStartup(source, input)
     if ((mutable.value.bestMatch == null && !liveDirect) || source.delivery == "torrent") return
     startDeadlineJob = scope.launch {
         delay(if (liveDirect) liveDirectStartMillis else startDeadlineMillis)
