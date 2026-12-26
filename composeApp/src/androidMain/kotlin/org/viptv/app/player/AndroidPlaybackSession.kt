@@ -38,10 +38,11 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     @Volatile private var places: LocalFilePlaces? = null
     private var lookup: Job? = null
     private var lookupTarget: Long? = null
-    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors) else mediaExtractors(matroskaFlags = 0)
     // A torrent read can wait for peers well past Media3's 8 s default.
-    private val sourceFactory = DefaultMediaSourceFactory(
-        media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }), extractors)
+    private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }), ::note)
+    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors)
+        else streamSeeking.extractors(mediaExtractors(matroskaFlags = 0))
+    private val sourceFactory = DefaultMediaSourceFactory(streamSeeking.sources, extractors)
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
     @Volatile private var speed = 1f

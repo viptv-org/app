@@ -67,7 +67,7 @@ private val BESIDE_CLUSTERS = TOP_LEVEL + PASSED_OVER
 private val CLUSTER_CONTENT = setOf(Matroska.SIMPLE_BLOCK, Matroska.BLOCK_GROUP, Matroska.ENCRYPTED_BLOCK, Matroska.POSITION,
     Matroska.PREVIOUS_SIZE, Matroska.SILENT_TRACKS, Matroska.VOID, Matroska.CRC)
 
-private class ReadLimit : Exception()
+internal class ReadLimit : Exception()
 
 private fun ByteRanges.limited(bytes: Long): ByteRanges {
     var left = bytes
