@@ -1,5 +1,9 @@
 package org.viptv.app.downloads
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.viptv.app.downloads.MatroskaFile.EBML
 import org.viptv.app.downloads.MatroskaFile.element
@@ -33,7 +37,7 @@ class MatroskaSeekingTest {
         for ((file, reason) in cases) {
             val found = seeking(file)
             assertEquals(reason, found.reason)
-            for (second in listOf(0, 3, 59, 60, 61, 299, 300, 599)) assertEquals(film.keyframeAt(second), landing(file, found, second), "$reason $second s")
+            for (second in listOf(0, 3, 59, 60, 61, 299, 300, 599, 600)) assertEquals(film.keyframeAt(minOf(second, 599)), landing(file, found, second), "$reason $second s")
         }
     }
 
@@ -57,7 +61,66 @@ class MatroskaSeekingTest {
         val whole = film.file(cues = Cues.None)
         val gap = whole.copyOfRange(0, whole.size / 2) + whole.copyOfRange(whole.size / 2 + 7_001, whole.size)
         val repeated = whole.copyOfRange(0, whole.size / 2) + whole.copyOfRange(whole.size / 2 - 7_001, whole.size)
-        for (file in listOf(gap, repeated)) for (second in listOf(100, 500)) assertEquals(film.keyframeAt(second), landing(file, seeking(file), second))
+        for (file in listOf(gap, repeated)) for (second in listOf(100, 330, 500)) assertEquals(film.keyframeAt(second), landing(file, seeking(file), second))
+    }
+
+    @Test fun clusterBytesInsideTheMediaAreNotAPlace() = runTest {
+        val id = hex("1F43B675")
+        val block = element("A3", hex("81000080") + ByteArray(20))
+        val decoys = mapOf(
+            "only the id" to id,
+            "no timestamp" to id + hex("90") + ByteArray(16),
+            "ends inside the media" to element("1F43B675", element("E7", number(200_000, 4)) + block),
+            "only one block" to id + hex("01FFFFFFFFFFFFFF") + element("E7", number(1, 4)) + block,
+            "far too late" to id + hex("01FFFFFFFFFFFFFF") + element("E7", number(90_000_000, 4)) + block + block + block + block,
+        )
+        for ((name, decoy) in decoys) for (sized in listOf(true, false)) {
+            val file = film.file(cues = Cues.None, clusterSizes = sized, frame = decoy)
+            val found = seeking(file)
+            for (second in listOf(0, 61, 299, 432, 599)) assertEquals(film.keyframeAt(second), landing(file, found, second), "$name $second s")
+        }
+    }
+
+    @Test fun aPlaceFarFromAnyKeyframeStillLandsBeforeIt() = runTest {
+        val sparse = Film(seconds = 600, keyframeSeconds = 90)
+        val file = sparse.file(cues = Cues.None)
+        for (second in listOf(80, 89, 90, 179, 500)) assertEquals(sparse.keyframeAt(second), landing(file, seeking(file), second))
+    }
+
+    @Test fun oneClusterForTheWholeFileIsItsOnlyPlace() = runTest {
+        val file = film.single(seconds = 30)
+        val found = seeking(file)
+        assertEquals(29_000_000L, found.clusters?.durationUs)
+        for (second in listOf(0, 15, 29)) assertEquals(0, film.secondOf(file, assertNotNull(found.clusters).before(bytes(file), second * 1_000_000L).offset))
+    }
+
+    @Test fun aLookupStopsAtItsReadLimitWithTheNearestPlaceSoFar() = runTest {
+        val long = Film(seconds = 600, frameBytes = 8_000)
+        val file = long.file(cues = Cues.None, clusterSizes = false)
+        val found = assertNotNull(seeking(file).clusters)
+        for (limit in listOf(0L, 100_000L, 400_000L)) {
+            var read = 0L
+            val counted = ByteRanges { offset, count -> bytes(file).read(offset, count).also { read += it.size } }
+            val place = found.before(counted, 500_000_000L, readLimit = limit)
+            assertTrue(read <= limit + 64 * 1024, "read $read of at most $limit")
+            assertTrue(long.secondOf(file, place.offset) <= 500)
+        }
+    }
+
+    @Test fun aLengthThatCannotBeFoundInTimeStaysUnknown() = runTest {
+        val file = Film(seconds = 600, frameBytes = 8_000).file(cues = Cues.None, duration = false)
+        val found = assertNotNull(matroskaSeeking(bytes(file), file.size.toLong(), readLimit = 1)).clusters
+        assertNull(found?.durationUs)
+    }
+
+    @Test fun aLookupEndsWithItsCaller() = runTest {
+        val file = film.file(cues = Cues.None)
+        val found = assertNotNull(seeking(file).clusters)
+        val reading = CompletableDeferred<Unit>()
+        val lookup = launch { found.before({ _, _ -> reading.complete(Unit); awaitCancellation() }, 300_000_000L) }
+        reading.await()
+        lookup.cancelAndJoin()
+        assertTrue(lookup.isCancelled)
     }
 
     @Test fun aTrackThatNeverMarksKeyframesLandsOnTheClusterBeforeThePlace() = runTest {
@@ -100,8 +163,8 @@ class MatroskaSeekingTest {
 
     private enum class Cues { None, Front, End, EndUnlisted, EndForSoundOnly }
 
-    private class Film(private val seconds: Int, private val frameBytes: Int = 400) {
-        fun keyframeAt(second: Int) = second - second % KEYFRAME_SECONDS
+    private class Film(private val seconds: Int, private val frameBytes: Int = 400, private val keyframeSeconds: Int = 5) {
+        fun keyframeAt(second: Int) = second - second % keyframeSeconds
 
         fun secondOf(file: ByteArray, offset: Long): Int {
             val at = offset.toInt()
@@ -109,13 +172,13 @@ class MatroskaSeekingTest {
             return file.unsigned(at + 4 + 8 + 6, 4).toInt() / 1_000
         }
 
-        fun file(cues: Cues, duration: Boolean = true, clusterSizes: Boolean = true, groups: Boolean = false, keyframes: Boolean = true): ByteArray {
+        fun file(cues: Cues, duration: Boolean = true, clusterSizes: Boolean = true, groups: Boolean = false, keyframes: Boolean = true, frame: ByteArray = ByteArray(0)): ByteArray {
             val info = element("1549A966", element("2AD7B1", number(1_000_000, 4)) +
                 (if (duration) element("4489", number((seconds * 1_000f).toRawBits(), 4)) else ByteArray(0)))
             val tracks = MatroskaFile.tracks(track(1, 1) + track(2, 2))
-            val clusters = (0 until seconds).map { cluster(it, clusterSizes, groups, keyframes) }
+            val clusters = (0 until seconds).map { cluster(it, clusterSizes, groups, keyframes, frame) }
             val starts = clusters.runningFold(0) { at, cluster -> at + cluster.size }
-            fun table(from: Int, track: Int = 1) = element("1C53BB6B", (0 until seconds step KEYFRAME_SECONDS).fold(ByteArray(0)) { points, second ->
+            fun table(from: Int, track: Int = 1) = element("1C53BB6B", (0 until seconds step keyframeSeconds).fold(ByteArray(0)) { points, second ->
                 points + element("BB", element("B3", number(second * 1_000, 4)) + element("B7", element("F7", number(track, 1)) + element("F1", number(from + starts[second], 4))))
             })
             fun list(position: Int) = element("114D9B74", element("4DBB", element("53AB", hex("1C53BB6B")) + element("53AC", number(position, 4))))
@@ -133,14 +196,22 @@ class MatroskaSeekingTest {
 
         private fun track(number: Int, type: Int) = element("AE", element("D7", number(number, 1)) + element("83", number(type, 1)))
 
-        private fun cluster(second: Int, sized: Boolean, groups: Boolean, keyframes: Boolean): ByteArray {
-            val keyframe = keyframes && second % KEYFRAME_SECONDS == 0
-            val content = element("E7", number(second * 1_000, 4)) + block(2, keyframe = true, groups) + block(1, keyframe, groups)
+        private fun cluster(second: Int, sized: Boolean, groups: Boolean, keyframes: Boolean, frame: ByteArray): ByteArray {
+            val keyframe = keyframes && second % keyframeSeconds == 0
+            val content = element("E7", number(second * 1_000, 4)) + block(2, keyframe = true, groups, frame) + block(1, keyframe, groups, frame)
             return hex("1F43B675") + (if (sized) hex("01000000") + number(content.size, 4) else hex("01FFFFFFFFFFFFFF")) + content
         }
 
-        private fun block(track: Int, keyframe: Boolean, grouped: Boolean): ByteArray {
-            val frame = ByteArray(frameBytes)
+        fun single(seconds: Int): ByteArray {
+            val blocks = (0 until seconds).fold(ByteArray(0)) { media, second ->
+                media + element("A3", byteArrayOf(0x81.toByte()) + number(second * 1_000, 2) + byteArrayOf(if (second % keyframeSeconds == 0) 0x80.toByte() else 0) + ByteArray(frameBytes))
+            }
+            val cluster = hex("1F43B67501000000") + number(blocks.size + 10, 4) + element("E7", number(0, 4)) + blocks
+            return EBML + segment(element("1549A966", element("2AD7B1", number(1_000_000, 4))) + MatroskaFile.tracks(track(1, 1)) + cluster)
+        }
+
+        private fun block(track: Int, keyframe: Boolean, grouped: Boolean, content: ByteArray): ByteArray {
+            val frame = ByteArray(frameBytes / 2) + content + ByteArray(frameBytes / 2)
             if (!grouped) return element("A3", byteArrayOf((0x80 or track).toByte(), 0, 0, if (keyframe) 0x80.toByte() else 0) + frame)
             return element("A0", element("A1", byteArrayOf((0x80 or track).toByte(), 0, 0, 0) + frame) + (if (keyframe) ByteArray(0) else element("FB", byteArrayOf(-1))))
         }
@@ -151,6 +222,4 @@ class MatroskaSeekingTest {
             fun add(part: ByteArray) { part.copyInto(bytes, at); at += part.size }
         }
     }
-
-    private companion object { const val KEYFRAME_SECONDS = 5 }
 }

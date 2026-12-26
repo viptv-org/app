@@ -16,8 +16,10 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import org.viptv.app.connection.subtitleMode
 import org.viptv.engine.wire.SubtitleCandidate
@@ -33,7 +35,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val cleanedSubtitles = Media3CleanedSubtitleParsers()
     private val libass = if (LibassAvailability.available) Media3Libass(cleanedSubtitles, input.diagnostics, input.stats) else null
     private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
-    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, ::mediaExtractors) else mediaExtractors(matroskaFlags = 0)
+    @Volatile private var places: LocalFilePlaces? = null
+    private var lookup: Job? = null
+    private val extractors = if (input.uri.startsWith("file:")) localFileExtractors(::note, { places = it }, ::mediaExtractors) else mediaExtractors(matroskaFlags = 0)
     // A torrent read can wait for peers well past Media3's 8 s default.
     private val sourceFactory = DefaultMediaSourceFactory(
         media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }), extractors)
@@ -306,11 +310,11 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     suspend fun command(command: PlayerCommand) {
         try { when (command) {
             is PlayerCommand.Seek -> {
+                lookup?.cancel()
                 if (cannotSeek()) { input.place.refused(); throw UnseekableMedia() }
                 slateDetector.reset()
-                seeking = true
-                if (input.remoteSeek != null) input.remoteSeek.invoke(command.positionMillis)
-                else player.seekTo(audioClockStart(input.mediaSeekPosition(command.positionMillis, windowOffsetMillis())))
+                if (input.remoteSeek != null) { seeking = true; input.remoteSeek.invoke(command.positionMillis) }
+                else seekLocally(command, audioClockStart(input.mediaSeekPosition(command.positionMillis, windowOffsetMillis())))
             }
             is PlayerCommand.Volume -> player.volume = command.value.coerceIn(0f, 1f)
             is PlayerCommand.Speed -> player.setPlaybackSpeed(command.value.toFloat().coerceIn(.25f, 2f))
@@ -320,6 +324,17 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             }
         } } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(::emit)) }
+    }
+    private fun jump(mediaMillis: Long) { seeking = true; player.seekTo(mediaMillis) }
+    private fun seekLocally(command: PlayerCommand.Seek, mediaMillis: Long) {
+        val places = places ?: return jump(mediaMillis)
+        lookup = scope.launch {
+            val reaches = try { places.reaches(mediaMillis * 1_000) } catch (_: IOException) { false }
+            if (closed) return@launch
+            if (reaches) return@launch jump(mediaMillis)
+            input.place.refused()
+            input.controlFailed(command.control, UnseekableMedia().controlCause(), command.failureObserver(::emit))
+        }
     }
     fun sessionMetadata(metadata: MediaSessionMetadata?) {
         val value = media3Metadata(metadata) ?: MediaMetadata.EMPTY
@@ -398,7 +413,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     fun close() {
         if (closed) return
-        closed = true; input.stats.stalled(false); subtitleDelivery.value = false; subtitleAnalysis.close(); player.removeListener(listener); subtitles.close()
+        closed = true; lookup?.cancel(); places?.close(); input.stats.stalled(false); subtitleDelivery.value = false; subtitleAnalysis.close(); player.removeListener(listener); subtitles.close()
         restoreFrameRate()
         if (systemControls) AndroidMediaSessions.withdraw(application, mediaSession.session)
         mediaSession.close(); player.release(); libass?.close(); view = null

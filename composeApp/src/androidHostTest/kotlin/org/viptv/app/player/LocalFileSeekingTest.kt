@@ -43,9 +43,7 @@ class LocalFileSeekingTest {
     @Test fun aFileWithoutAnIndexStartsAtItsPlaceAndSeeks() = plays("film.mkv", film(index = false)) {
         assertEquals(60_000, player.currentPosition)
         seeks(90_000)
-        assertEquals(90_000, player.currentPosition)
         seeks(30_000)
-        assertEquals(30_000, player.currentPosition)
         assertTrue(lines.snapshot().any { it.startsWith("local_file_seeking=NoListedCues") }, "${lines.snapshot()}")
         assertTrue(lines.snapshot().any { it.startsWith("container=video/x-matroska seekable=true") }, "${lines.snapshot()}")
     }
@@ -53,7 +51,32 @@ class LocalFileSeekingTest {
     @Test fun anIndexTheHeaderDoesNotListSeeksToo() = plays("film.mkv", film(index = true)) {
         assertEquals(60_000, player.currentPosition)
         seeks(90_000)
-        assertEquals(90_000, player.currentPosition)
+    }
+
+    @Test fun aNewDragReplacesTheOneStillLookingForItsPlace() = plays("film.mkv", film(index = false)) {
+        val sought = mutableListOf<Long>()
+        player.addListener(object : Player.Listener {
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) sought += new.positionMs }
+        })
+        scope.launch { listOf(90_000L, 100_000L, 30_000L).forEach { session.command(PlayerCommand.Seek(it)) } }
+        lands(30_000)
+        assertEquals(listOf(30_000L), sought)
+    }
+
+    @Test fun aJumpPastMissingBytesLands() = plays("film.mkv", film(index = false, missingAtSecond = 70), startMillis = 20_000) {
+        assertEquals(20_000, player.currentPosition)
+        seeks(90_000)
+        seeks(119_000)
+        seeks(0)
+    }
+
+    @Test fun aReadErrorDuringAJumpStaysWhereItIs() = plays("film.mkv", film(index = false)) {
+        assertTrue(folder.root.resolve("film.mkv").delete())
+        input.place.sought(90_000, chosen = true)
+        asks(PlayerCommand.Seek(90_000))
+        idleUntil { PlayerFact.ControlFailed(PlaybackControl.Seek) in facts.snapshot() }
+        assertEquals(60_000, player.currentPosition)
+        assertEquals(60_000, input.place.toReopen(PlayerFact.Progress(500, null)))
     }
 
     @Test fun aFileThatCannotSeekSaysSoAndStaysWhereItIs() = plays("sound.aac", unseekable()) {
@@ -69,12 +92,13 @@ class LocalFileSeekingTest {
     private class Playing(val input: PlaybackInput, val session: AndroidPlaybackSession, val scope: CoroutineScope) {
         val player get() = session.player
         fun ready() = idleUntil { player.playbackState == Player.STATE_READY && !player.currentTracks.isEmpty }
+        fun lands(positionMillis: Long) = idleUntil { player.playbackState == Player.STATE_READY && player.currentPosition == positionMillis }
         fun asks(command: PlayerCommand) {
             val asked = scope.launch { session.command(command) }
             idleUntil { asked.isCompleted }
         }
-        fun seeks(positionMillis: Long) { asks(PlayerCommand.Seek(positionMillis)); ready() }
-        private fun idleUntil(condition: () -> Boolean) {
+        fun seeks(positionMillis: Long) { asks(PlayerCommand.Seek(positionMillis)); lands(positionMillis) }
+        fun idleUntil(condition: () -> Boolean) {
             val deadline = System.currentTimeMillis() + 20_000
             while (!condition()) {
                 check(System.currentTimeMillis() < deadline) { "state=${player.playbackState} at ${player.currentPosition}: ${player.playerError?.cause}" }
@@ -83,10 +107,10 @@ class LocalFileSeekingTest {
         }
     }
 
-    private fun plays(name: String, content: ByteArray, check: Playing.() -> Unit) {
+    private fun plays(name: String, content: ByteArray, startMillis: Long = 60_000, check: Playing.() -> Unit) {
         val file = folder.newFile(name).apply { writeBytes(content) }
         val scope = CoroutineScope(Dispatchers.Main)
-        val input = PlaybackInput("local", Uri.fromFile(file).toString(), positionMillis = 60_000, diagnostics = { lines += it })
+        val input = PlaybackInput("local", Uri.fromFile(file).toString(), positionMillis = startMillis, diagnostics = { lines += it })
         val session = AndroidPlaybackSession(RuntimeEnvironment.getApplication(), input, scope) { facts += it }
         try {
             session.open(paused = true)
@@ -95,7 +119,7 @@ class LocalFileSeekingTest {
         } finally { session.close(); scope.cancel() }
     }
 
-    private fun film(index: Boolean): ByteArray {
+    private fun film(index: Boolean, missingAtSecond: Int? = null): ByteArray {
         val info = element("1549A966", element("2AD7B1", number(1_000_000, 4)) + element("4489", number(120_000f.toRawBits(), 4)))
         val sound = element("D7", number(1, 1)) + element("73C5", number(1, 1)) + element("83", number(2, 1)) +
             element("86", "A_AAC".encodeToByteArray()) + element("63A2", hex("1588")) +
@@ -108,7 +132,8 @@ class LocalFileSeekingTest {
         val cues = element("1C53BB6B", (0 until 120 step 5).fold(ByteArray(0)) { points, second ->
             points + element("BB", element("B3", number(second * 1_000, 4)) + element("B7", element("F7", number(1, 1)) + element("F1", number(starts[second], 4))))
         })
-        return MatroskaFile.EBML + MatroskaFile.segment(clusters.fold(opening) { media, cluster -> media + cluster } + (if (index) cues else ByteArray(0)))
+        val media = clusters.foldIndexed(opening) { second, media, cluster -> media + if (second == missingAtSecond) cluster.copyOf(cluster.size - 203) else cluster }
+        return MatroskaFile.EBML + MatroskaFile.segment(media + (if (index) cues else ByteArray(0)))
     }
 
     private fun unseekable(): ByteArray {

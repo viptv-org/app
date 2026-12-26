@@ -47,6 +47,10 @@ internal object Matroska {
     const val BLOCK_GROUP = 0xA0L
     const val BLOCK = 0xA1L
     const val REFERENCE_BLOCK = 0xFBL
+    const val ENCRYPTED_BLOCK = 0xAFL
+    const val POSITION = 0xA7L
+    const val PREVIOUS_SIZE = 0xABL
+    const val SILENT_TRACKS = 0x5854L
     const val CUES = 0x1C53BB6BL
     const val CUE_POINT = 0xBBL
     const val CUE_TIME = 0xB3L

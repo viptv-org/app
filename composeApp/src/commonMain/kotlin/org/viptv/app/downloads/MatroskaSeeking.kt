@@ -6,13 +6,18 @@ internal enum class SeekReason { ListedCues, NoListedCues, UnusableCues, NoDurat
 
 internal class MatroskaSeeking(val reason: SeekReason, val clusters: ClusterSeeker? = null)
 
-internal suspend fun matroskaSeeking(ranges: ByteRanges, length: Long): MatroskaSeeking? {
-    val window = ByteWindow(ranges)
+internal const val LOOKUP_BYTES = 128L shl 20
+
+internal suspend fun matroskaSeeking(ranges: ByteRanges, length: Long, readLimit: Long = LOOKUP_BYTES): MatroskaSeeking? {
+    val limited = ranges.limited(readLimit)
+    val window = ByteWindow(limited)
     val segment = try {
         val head = window.element(0).takeIf { it.id == Matroska.EBML } ?: return null
         window.element(head.end).takeIf { it.id == Matroska.SEGMENT } ?: return null
     } catch (_: Unreadable) { return null }
-    val header = MatroskaHeader(window, segment.start, length).apply { read() }
+    val clusters = MatroskaClusters(limited, length)
+    val header = MatroskaHeader(window, segment.start, length, clusters)
+    try { header.read() } catch (_: ReadLimit) { }
     val first = header.firstCluster ?: return MatroskaSeeking(SeekReason.NoClusters)
     val reason = when {
         header.usableCues && header.durationUs != null -> return MatroskaSeeking(SeekReason.ListedCues)
@@ -20,43 +25,59 @@ internal suspend fun matroskaSeeking(ranges: ByteRanges, length: Long): Matroska
         header.listedCues != null -> SeekReason.UnusableCues
         else -> SeekReason.NoListedCues
     }
-    val clusters = MatroskaClusters(window, length)
-    val durationUs = header.durationUs ?: (clusters.lastTicks(first) * header.nanosPerTick / 1_000)
+    val durationUs = header.durationUs ?: try { clusters.lastTicks(first)?.let { it * header.nanosPerTick / 1_000 } } catch (_: ReadLimit) { null }
     return MatroskaSeeking(reason, ClusterSeeker(length, first, header.primary, header.nanosPerTick, durationUs))
 }
 
-internal class ClusterSeeker(private val length: Long, private val first: Long, private val primary: Long?, private val nanosPerTick: Long, val durationUs: Long) {
-    suspend fun before(ranges: ByteRanges, timeUs: Long): SeekPlace {
-        val clusters = MatroskaClusters(ByteWindow(ranges), length)
+internal class ClusterSeeker(private val length: Long, private val first: Long, private val primary: Long?, private val nanosPerTick: Long, val durationUs: Long?) {
+    suspend fun before(ranges: ByteRanges, timeUs: Long, readLimit: Long = LOOKUP_BYTES): SeekPlace {
+        val clusters = MatroskaClusters(ranges.limited(readLimit), length, latest = durationUs?.let { ticks(it + PAST_THE_LENGTH_US) } ?: Long.MAX_VALUE)
         val target = ticks(timeUs)
-        var last: ClusterPlace? = null
-        for (reach in KEYFRAME_REACH_US) {
-            val start = clusters.nearest(first, minOf(target, last?.ticks ?: target) - ticks(reach))
-            val found = clusters.keyframeBefore(start, target, primary)
-            found.keyframe?.let { return place(it) }
-            last = last ?: found.last
-            if (start == first) break
-        }
-        return last?.let(::place) ?: SeekPlace(0, first)
+        val search = KeyframeSearch(target, primary, ClusterPlace(0, first))
+        try {
+            for (reach in KEYFRAME_REACH_US) {
+                val end = if (search.last.offset == first) target else minOf(target, search.last.ticks)
+                val start = clusters.nearest(first, end - ticks(reach), search::passed)
+                clusters.keyframes(start, search)
+                if (search.keyframe != null || start.offset == first) break
+            }
+        } catch (_: ReadLimit) { }
+        val found = search.keyframe ?: search.last
+        return SeekPlace(found.ticks * nanosPerTick / 1_000, found.offset)
     }
-
-    private fun place(cluster: ClusterPlace) = SeekPlace(cluster.ticks * nanosPerTick / 1_000, cluster.offset)
 
     private fun ticks(timeUs: Long) = timeUs * 1_000 / nanosPerTick
 }
 
-private const val SEARCH_BYTES = 64 * 1024
+private const val SCAN_BYTES = 64 * 1024
+private const val ELEMENT_BYTES = 16 * 1024
 private const val NEAR_BYTES = 256L * 1024
+private const val HOPS = 8
 private const val BLOCK_HEADER_BYTES = 12
 private const val KEYFRAME = 0x80
 private const val CLUSTER_START = 0x1F.toByte()
 private const val CLUSTER_OPENING_ELEMENTS = 4
+private const val CLUSTER_CONTENT_ELEMENTS = 4
+private const val PAST_THE_LENGTH_US = 600_000_000L
 private val KEYFRAME_REACH_US = listOf(6_000_000L, 30_000_000L, 120_000_000L)
 private val PASSED_OVER = setOf(Matroska.CHAPTERS, Matroska.TAGS, Matroska.ATTACHMENTS, Matroska.VOID, Matroska.CRC)
 private val TOP_LEVEL = setOf(Matroska.SEEK_HEAD, Matroska.INFO, Matroska.TRACKS, Matroska.CLUSTER, Matroska.CUES,
     Matroska.CHAPTERS, Matroska.TAGS, Matroska.ATTACHMENTS)
+private val BESIDE_CLUSTERS = TOP_LEVEL + PASSED_OVER
+private val CLUSTER_CONTENT = setOf(Matroska.SIMPLE_BLOCK, Matroska.BLOCK_GROUP, Matroska.ENCRYPTED_BLOCK, Matroska.POSITION,
+    Matroska.PREVIOUS_SIZE, Matroska.SILENT_TRACKS, Matroska.VOID, Matroska.CRC)
 
-private class MatroskaHeader(private val window: ByteWindow, private val segment: Long, private val length: Long) {
+private class ReadLimit : Exception()
+
+private fun ByteRanges.limited(bytes: Long): ByteRanges {
+    var left = bytes
+    return ByteRanges { offset, count ->
+        if (left <= 0) throw ReadLimit()
+        read(offset, count).also { left -= it.size }
+    }
+}
+
+private class MatroskaHeader(private val window: ByteWindow, private val segment: Long, private val length: Long, private val clusters: MatroskaClusters) {
     var firstCluster: Long? = null
         private set
     var listedCues: Long? = null
@@ -85,7 +106,7 @@ private class MatroskaHeader(private val window: ByteWindow, private val segment
                 }
                 at = element.end
             }
-        } catch (_: Unreadable) { firstCluster = MatroskaClusters(window, length).next(at + 1, length)?.offset }
+        } catch (_: Unreadable) { firstCluster = clusters.next(at + 1, length)?.offset }
         if (!usableCues) usableCues = try { listedCues?.let { window.element(it) }?.let { usable(it) } == true } catch (_: Unreadable) { false }
     }
 
@@ -103,83 +124,129 @@ private class MatroskaHeader(private val window: ByteWindow, private val segment
 
 private class ClusterPlace(val ticks: Long, val offset: Long)
 
-private class KeyframeSearch(val keyframe: ClusterPlace?, val last: ClusterPlace?)
+private class Block(val track: Long, val ticks: Long, val keyframe: Boolean)
 
-private class MatroskaClusters(private val window: ByteWindow, private val length: Long) {
-    private class Block(val track: Long, val ticks: Long, val keyframe: Boolean)
+private class KeyframeSearch(val target: Long, private val primary: Long?, first: ClusterPlace) {
+    var keyframe: ClusterPlace? = null
+        private set
+    var last = first
+        private set
 
-    suspend fun nearest(first: Long, ticks: Long): Long {
-        var low = first
+    fun passed(cluster: ClusterPlace) { if (cluster.ticks in last.ticks..target) last = cluster }
+
+    fun saw(cluster: ClusterPlace, block: Block) {
+        passed(cluster)
+        if (block.keyframe && block.ticks <= target && (primary == null || block.track == primary)) keyframe = ClusterPlace(block.ticks, cluster.offset)
+    }
+}
+
+private class MatroskaClusters(ranges: ByteRanges, private val length: Long, private val latest: Long = Long.MAX_VALUE) {
+    private val scanned = ByteWindow(ranges, SCAN_BYTES)
+    private val elements = ByteWindow(ranges, ELEMENT_BYTES)
+
+    suspend fun nearest(first: Long, ticks: Long, passed: (ClusterPlace) -> Unit): ClusterPlace {
+        var low = ClusterPlace(0, first)
         var high = length
-        while (high - low > NEAR_BYTES) {
-            val middle = low + (high - low) / 2
-            val found = next(middle, high)
-            if (found == null || found.ticks > ticks) high = middle else low = found.offset
+        var highest = latest
+        var byTime = true
+        while (low.ticks < ticks && high - low.offset > NEAR_BYTES) {
+            val share = if (byTime && highest < Long.MAX_VALUE) (ticks - low.ticks).toDouble() / (highest - low.ticks).coerceAtLeast(1) else 0.5
+            byTime = !byTime
+            val probe = low.offset + 1 + ((high - low.offset) * share.coerceIn(0.0, 0.95)).toLong()
+            val found = next(probe, high, low.ticks..highest)
+            if (found == null || found.ticks > ticks) {
+                high = probe
+                found?.let { highest = it.ticks }
+                continue
+            }
+            low = found.also(passed)
+            for (hop in 1..HOPS) {
+                val following = following(low) ?: break
+                if (following.ticks > ticks) return low
+                low = following.also(passed)
+            }
         }
         return low
     }
 
-    suspend fun next(from: Long, until: Long): ClusterPlace? {
+    suspend fun next(from: Long, until: Long, within: LongRange = 0..latest): ClusterPlace? {
         var at = from
         while (at < until) {
-            val bytes = window.upTo(at, SEARCH_BYTES)
+            val bytes = scanned.upTo(at, SCAN_BYTES)
             for (index in 0..bytes.size - 4)
-                if (bytes[index] == CLUSTER_START && bytes.unsigned(index, 4) == Matroska.CLUSTER) opening(at + index)?.let { return ClusterPlace(it, at + index) }
-            if (bytes.size < SEARCH_BYTES) return null
+                if (bytes[index] == CLUSTER_START && bytes.unsigned(index, 4) == Matroska.CLUSTER) opening(at + index)?.takeIf { it.ticks in within }?.let { return it }
+            if (bytes.size < SCAN_BYTES) return null
             at += bytes.size - 3
         }
         return null
     }
 
-    suspend fun keyframeBefore(start: Long, target: Long, primary: Long?): KeyframeSearch {
-        var keyframe: ClusterPlace? = null
-        var last: ClusterPlace? = null
-        walk(start, until = { it > target }) { cluster, block ->
-            if (last?.offset != cluster) last = ClusterPlace(block.ticks, cluster)
-            if (block.keyframe && block.ticks <= target && (primary == null || block.track == primary)) keyframe = ClusterPlace(block.ticks, cluster)
-        }
-        return KeyframeSearch(keyframe, last)
-    }
+    suspend fun keyframes(start: ClusterPlace, search: KeyframeSearch) = walk(start.offset, until = { it > search.target }, search::saw)
 
-    suspend fun lastTicks(first: Long): Long {
+    suspend fun lastTicks(first: Long): Long? {
         var latest = 0L
-        var back = SEARCH_BYTES.toLong()
+        var back = SCAN_BYTES.toLong()
         while (true) {
             val from = maxOf(first, length - back)
             walk(if (from == first) first else next(from, length)?.offset ?: length, until = { false }) { _, block -> latest = maxOf(latest, block.ticks) }
-            if (latest > 0 || from == first) return latest
+            if (latest > 0 || from == first) return latest.takeIf { it > 0 }
             back *= 4
         }
     }
 
-    private suspend fun opening(at: Long): Long? = try {
-        var child = window.element(window.element(at).start)
-        repeat(CLUSTER_OPENING_ELEMENTS) { if (child.id == Matroska.CRC || child.id == Matroska.VOID) child = window.element(child.end) }
-        child.takeIf { it.id == Matroska.TIMESTAMP && it.size in 1L..8L }?.let { window.at(it.start, (it.end - it.start).toInt()).number() }
+    private suspend fun following(cluster: ClusterPlace): ClusterPlace? = try {
+        opening(elements.element(cluster.offset).end)?.takeIf { it.ticks in cluster.ticks..latest }
     } catch (_: Unreadable) { null }
 
-    private suspend fun walk(start: Long, until: (Long) -> Boolean, block: (cluster: Long, Block) -> Unit) {
+    private suspend fun opening(at: Long): ClusterPlace? = try {
+        val cluster = elements.element(at)
+        var child = elements.element(cluster.start)
+        repeat(CLUSTER_OPENING_ELEMENTS) { if (child.id == Matroska.CRC || child.id == Matroska.VOID) child = elements.element(child.end) }
+        if (cluster.id != Matroska.CLUSTER || child.id != Matroska.TIMESTAMP || child.size !in 1L..8L) throw Unreadable()
+        val ticks = elements.at(child.start, (child.end - child.start).toInt()).number()
+        ClusterPlace(ticks, at).takeIf { ticks >= 0 && holdsContent(cluster, child.end) && isFollowed(cluster) }
+    } catch (_: Unreadable) { null }
+
+    private suspend fun holdsContent(cluster: EbmlElement, at: Long): Boolean {
+        val end = if (cluster.size == null) Long.MAX_VALUE else cluster.end
+        var next = at
+        repeat(CLUSTER_CONTENT_ELEMENTS) {
+            if (next == end || next >= length) return true
+            val content = elements.element(next)
+            if (cluster.size == null && content.id in TOP_LEVEL) return true
+            if (content.id !in CLUSTER_CONTENT || content.end > end) return false
+            next = content.end
+        }
+        return true
+    }
+
+    private suspend fun isFollowed(cluster: EbmlElement): Boolean =
+        cluster.size == null || cluster.end >= length || elements.element(cluster.end).id in BESIDE_CLUSTERS
+
+    private suspend fun walk(start: Long, until: (Long) -> Boolean, block: (ClusterPlace, Block) -> Unit) {
         var at = start
+        var reached = 0L
         while (at < length) {
             at = try {
-                val element = window.element(at)
+                val element = elements.element(at)
                 if (element.id == Matroska.CLUSTER) {
-                    val ticks = opening(at) ?: throw Unreadable()
-                    if (until(ticks)) return
-                    blocks(at, element, ticks, block)
-                } else element.end.takeIf { element.id in TOP_LEVEL + PASSED_OVER && it <= length } ?: throw Unreadable()
-            } catch (_: Unreadable) { next(at + 1, length)?.offset ?: return }
+                    val cluster = opening(at) ?: throw Unreadable()
+                    if (until(cluster.ticks)) return
+                    reached = maxOf(reached, cluster.ticks)
+                    blocks(cluster, element, block)
+                } else element.end.takeIf { element.id in BESIDE_CLUSTERS && it <= length } ?: throw Unreadable()
+            } catch (_: Unreadable) { next(at + 1, length, reached..latest)?.offset ?: return }
         }
     }
 
-    private suspend fun blocks(start: Long, cluster: EbmlElement, base: Long, report: (cluster: Long, Block) -> Unit): Long {
+    private suspend fun blocks(place: ClusterPlace, cluster: EbmlElement, report: (ClusterPlace, Block) -> Unit): Long {
         val end = if (cluster.size == null) null else cluster.end
         var at = cluster.start
         while (at < minOf(end ?: length, length)) {
-            val child = window.element(at)
+            val child = elements.element(at)
             if (end == null && child.id in TOP_LEVEL) return at
-            if (child.id == Matroska.SIMPLE_BLOCK) report(start, header(child, base))
-            if (child.id == Matroska.BLOCK_GROUP) grouped(child, base)?.let { report(start, it) }
+            if (child.id == Matroska.SIMPLE_BLOCK) report(place, header(child, place.ticks))
+            if (child.id == Matroska.BLOCK_GROUP) grouped(child, place.ticks)?.let { report(place, it) }
             at = child.end
         }
         return end ?: at
@@ -190,7 +257,7 @@ private class MatroskaClusters(private val window: ByteWindow, private val lengt
         var refers = false
         var at = group.start
         while (at < group.end) {
-            val child = window.element(at)
+            val child = elements.element(at)
             if (child.id == Matroska.BLOCK) block = header(child, base)
             if (child.id == Matroska.REFERENCE_BLOCK) refers = true
             at = child.end
@@ -199,7 +266,7 @@ private class MatroskaClusters(private val window: ByteWindow, private val lengt
     }
 
     private suspend fun header(element: EbmlElement, base: Long): Block {
-        val bytes = window.upTo(element.start, BLOCK_HEADER_BYTES)
+        val bytes = elements.upTo(element.start, BLOCK_HEADER_BYTES)
         val number = vintLength(bytes, 0, 8)
         if (bytes.size < number + 3) throw Unreadable()
         val track = bytes.unsigned(0, number) and ((1L shl (7 * number)) - 1)

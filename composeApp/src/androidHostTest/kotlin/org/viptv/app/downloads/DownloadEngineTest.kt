@@ -31,6 +31,7 @@ import org.viptv.engine.wire.SubtitleCandidate
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.viptv.app.awaitState
@@ -167,6 +168,34 @@ class DownloadEngineTest {
         assertEquals(DownloadState.Completed, engine.record(never)?.state)
         engine.keep(b, false)
         assertEquals(DownloadState.Completed, engine.record(b)?.state)
+    }
+
+    @Test fun theNewestPlaceWinsWhicheverSideItCameFrom() = runBlocking<Unit> {
+        val files = MemoryFiles()
+        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val first = engine(files, { url(1) }, firstScope) { serve(it.headers[HttpHeaders.Range]) }
+        val id = first.enqueue(listOf(DownloadRequest("p", episode(1), "Show"))).single()
+        first.awaitState(id, DownloadState.Completed)
+        val asked = now
+        now += 1_000
+        first.played(id, 5_000, 10_000, watched = false)
+        first.adoptPlace(id, 2_000, askedAtMillis = asked)
+        assertEquals(5_000, first.record(id)!!.positionMillis)
+        first.flush()
+        firstScope.cancel()
+
+        val engine = engine(files, { url(1) }) { serve(it.headers[HttpHeaders.Range]) }
+        engine.adoptPlace(id, 2_000, askedAtMillis = asked)
+        assertEquals(5_000, engine.record(id)!!.positionMillis)
+        engine.adoptPlace(id, 7_000, askedAtMillis = now + 1)
+        assertEquals(7_000, engine.record(id)!!.positionMillis)
+
+        now += 1_000
+        engine.played(id, 10_000, 10_000, watched = true)
+        engine.adoptPlace(id, 0, askedAtMillis = now + 1)
+        assertNotNull(engine.record(id)!!.watchedAtMillis)
+        engine.adoptPlace(id, 3_000, askedAtMillis = now + 2)
+        assertNull(engine.record(id)!!.watchedAtMillis)
     }
 
     @Test fun progressAndQueueSurviveARestart() = runBlocking<Unit> {
