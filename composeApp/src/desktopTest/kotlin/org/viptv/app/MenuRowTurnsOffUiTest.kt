@@ -136,27 +136,30 @@ class MenuRowTurnsOffUiTest {
     }
 
     private fun enabled(scene: ImageComposeScene, label: String): Boolean {
-        val node = nodes(scene).firstOrNull { label in text(it) && it.config.contains(SemanticsActions.OnClick) }
-            ?: fail("no clickable '$label' in ${labels(scene)}")
+        val node = clickable(scene, label) ?: fail("no clickable '$label' in ${labels(scene)}")
         return !node.config.contains(SemanticsProperties.Disabled)
     }
+
+    private fun clickable(scene: ImageComposeScene, label: String) =
+        nodes(scene).firstOrNull { label in text(it) && it.config.contains(SemanticsActions.OnClick) }
 
     private fun hasText(scene: ImageComposeScene, label: String) = labels(scene).any { label in it }
     private fun labels(scene: ImageComposeScene) = nodes(scene).map(::text).filter { it.isNotEmpty() }
 
     private fun click(scene: ImageComposeScene, label: String) {
-        nodes(scene).firstOrNull { label in text(it) && it.config.contains(SemanticsActions.OnClick) }
-            ?.config?.get(SemanticsActions.OnClick)?.action?.invoke()
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) { clickable(scene, label) }
         frames(scene, 4)
     }
 
-    private fun scene(width: Int, height: Int, pointer: Boolean = false, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+    private fun scene(width: Int, height: Int, pointer: Boolean = false, content: @Composable () -> Unit): ImageComposeScene {
+        frame = 0L
+        return uiScene(width, height, Density(1f)) {
             ViptvTheme(pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
+    }
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

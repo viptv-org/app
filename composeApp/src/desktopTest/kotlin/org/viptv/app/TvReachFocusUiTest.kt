@@ -101,7 +101,12 @@ class TvReachFocusUiTest {
             assertEquals("Favourite channel", page.focusedText(), "Down moves from Watch to Favourite channel")
             page.press(Key.DirectionCenter)
             page.until("the favourite row turns off while the menu closes") { toggled == listOf("ch-1") && page.hasText("Saving…") }
-            page.until("menu dismissed and focus restored on channel 1") { !page.hasText("Saving…") && page.focusedDescription()?.contains("Channel 1") == true }
+            page.until("menu dismissed and focus restored on channel 1") {
+                !page.hasText("Cancel") && page.focusedDescription()?.contains("Channel 1") == true
+            }
+            assertTrue(page.hasText("Saving…"), "the preview button says Saving while the change runs")
+            mutations = mutations.settled(liveFavoriteTarget("ch-1"))
+            page.until("the preview button stops saving") { !page.hasText("Saving…") }
         }
     }
 
