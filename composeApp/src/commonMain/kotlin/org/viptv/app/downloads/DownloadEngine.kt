@@ -3,6 +3,7 @@ package org.viptv.app.downloads
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.readAvailable
@@ -41,6 +42,12 @@ internal interface DownloadFiles {
     fun open(name: String, append: Boolean): DownloadSink
     fun write(name: String, bytes: ByteArray)
     fun read(name: String): ByteArray?
+    fun readRange(name: String, offset: Long, count: Int): ByteArray {
+        val bytes = read(name) ?: return ByteArray(0)
+        if (offset < 0 || offset >= bytes.size || count <= 0) return ByteArray(0)
+        val start = offset.toInt()
+        return bytes.copyOfRange(start, minOf(bytes.size, start + count))
+    }
     fun delete(name: String)
     fun path(name: String): String
     fun freeBytes(): Long
@@ -83,14 +90,32 @@ internal fun interface DownloadProbe {
 
 internal class DownloadUnavailable(message: String) : Exception(message)
 
+internal const val SOURCE_STOPPED = "The source stopped working."
+
 internal class DownloadDeferred(val retryAfterMillis: Long) : Exception()
 
 private class ExpiredUrl : Exception()
 private class OutOfSpace : Exception()
 private class TransferFailed(val status: Int) : Exception("The download server answered $status.")
 private class NetworkLost : Exception()
+private class RestartTransfer : Exception()
+private class DamagedTransfer : Exception()
+private class SourceRejected : Exception()
 
 private class RunningTransfer(val id: String, val job: Job, var startsOver: Boolean = false)
+
+private data class ContentRange(val start: Long, val end: Long, val total: Long?)
+
+private val CONTENT_RANGE = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
+
+private fun parseContentRange(value: String): ContentRange? {
+    val match = CONTENT_RANGE.matchEntire(value.trim()) ?: return null
+    val start = match.groupValues[1].toLongOrNull() ?: return null
+    val end = match.groupValues[2].toLongOrNull() ?: return null
+    val total = match.groupValues[3].let { if (it == "*") null else it.toLongOrNull() ?: return null }
+    if (end < start || (total != null && total <= end)) return null
+    return ContentRange(start, end, total)
+}
 
 internal class DownloadRequest(val profileId: String, val card: Card, val seriesTitle: String?, val smart: Boolean = false,
     val source: SourceCandidate? = null, val release: SourceCandidate? = null)
@@ -376,7 +401,7 @@ internal class DownloadEngine(
             }
             record.copy(revision = maxOf(record.revision, kept?.revision ?: 0) + 1, previous = kept, source = source, pinned = true,
                 release = source, url = null, headers = emptyMap(), mimeType = null, state = DownloadState.Queued, bytesDone = 0,
-                bytesTotal = null, failure = null, retryAtMillis = null, smartRetries = 0, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
+                bytesTotal = null, serverTotal = null, failure = null, retryAtMillis = null, smartRetries = 0, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
                 subtitlesUnanswered = false, probeVersion = 0, subtitlesListed = false)
         } ?: return false
         wake.trySend(Unit)
@@ -745,7 +770,7 @@ internal class DownloadEngine(
         return update(record.id, erased = { if (!keepBytes) files.delete(record.fileName) }) {
             it.copy(state = DownloadState.Downloading, source = resolution.source, url = resolution.url, headers = resolution.headers,
                 mimeType = resolution.mimeType, bytesTotal = total, bytesDone = if (keepBytes) it.bytesDone else 0,
-                unfit = (it.unfit + resolution.unfit).distinct())
+                serverTotal = it.serverTotal.takeIf { keepBytes }, unfit = (it.unfit + resolution.unfit).distinct())
         }
     }
 
@@ -772,59 +797,171 @@ internal class DownloadEngine(
     private suspend fun transfer(start: DownloadRecord): DownloadRecord {
         var record = update(start.id) { it.copy(state = DownloadState.Downloading, bytesDone = start.bytesDone) }
         val url = requireNotNull(record.url)
-        client.prepareGet(url) {
-            record.headers.forEach { (key, value) -> header(key, value) }
-            if (record.bytesDone > 0) header(HttpHeaders.Range, "bytes=${record.bytesDone}-")
-        }.execute { response ->
-            val status = response.status.value
-            when {
-                status == 401 || status == 403 || status == 404 || status == 410 -> throw ExpiredUrl()
-                status == 416 -> {
-                    val total = record.bytesTotal
-                    if (total != null && record.bytesDone >= total) { record = finish(record.id); return@execute }
-                    update(record.id, erased = { files.delete(record.fileName) }) { it.copy(bytesDone = 0) }
-                    throw TransferFailed(status)
-                }
-                status !in 200..299 -> throw TransferFailed(status)
-            }
-            val resumable = status == 206 || response.headers[HttpHeaders.AcceptRanges].equals("bytes", ignoreCase = true)
-            synchronized(lock) { running?.takeIf { it.id == record.id }?.startsOver = !resumable }
-            val resumed = status == 206 && record.bytesDone > 0
-            val total = if (status == 206) response.headers[HttpHeaders.ContentRange]?.substringAfter('/')?.toLongOrNull()
-                else response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-            var done = if (resumed) record.bytesDone else 0L
-            val channel = response.bodyAsChannel()
-            val sink = files.open(record.fileName, append = resumed)
+        var restarted = false
+        while (true) {
+            val before = record
+            val askedFrom = if (!restarted && before.bytesDone > 0) maxOf(0L, before.bytesDone - OVERLAP_BYTES) else null
             try {
-                record = update(record.id) { it.copy(bytesDone = done, bytesTotal = total ?: it.bytesTotal) }
-                val buffer = ByteArray(64 * 1024)
-                var checked = done
-                var reported = done
-                while (true) {
-                    awaitNoMobileData()
-                    val read = channel.readAvailable(buffer, 0, buffer.size)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    sink.write(buffer, read)
-                    done += read
+                return client.prepareGet(url) {
+                    before.headers.forEach { (key, value) -> header(key, value) }
+                    if (askedFrom != null) header(HttpHeaders.Range, "bytes=$askedFrom-")
+                }.execute { response -> receive(response, before, askedFrom) }
+            } catch (_: DamagedTransfer) {
+                rejectDamaged(before)
+            } catch (_: RestartTransfer) {
+                if (restarted) rejectDamaged(before)
+                restarted = true
+                record = update(before.id) { it }
+            }
+        }
+    }
+
+    private suspend fun receive(response: HttpResponse, before: DownloadRecord, askedFrom: Long?): DownloadRecord {
+        val status = response.status.value
+        when {
+            status == 401 || status == 403 || status == 404 || status == 410 -> throw ExpiredUrl()
+            status == 416 -> {
+                val total = before.serverTotal
+                if (before.bytesDone > 0 && total != null && before.bytesDone >= total) return finish(before.id)
+                update(before.id, erased = { files.delete(before.fileName) }) { it.copy(bytesDone = 0, bytesTotal = null, serverTotal = null) }
+                throw TransferFailed(status)
+            }
+            status !in 200..299 -> throw TransferFailed(status)
+        }
+        val resumable = status == 206 || response.headers[HttpHeaders.AcceptRanges].equals("bytes", ignoreCase = true)
+        synchronized(lock) { running?.takeIf { it.id == before.id }?.startsOver = !resumable }
+        return if (status == 206) receivePartial(response, before, askedFrom) else receiveWhole(response, before, askedFrom)
+    }
+
+    private suspend fun receiveWhole(response: HttpResponse, before: DownloadRecord, askedFrom: Long?): DownloadRecord {
+        val status = response.status.value
+        val length = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        val known = before.serverTotal ?: before.bytesTotal
+        if (askedFrom != null && length != null && known != null && before.bytesDone > 0 && length == known - before.bytesDone)
+            throw RestartTransfer()
+        val name = before.fileName
+        val buffer = ByteArray(BUFFER_BYTES)
+        var done = 0L
+        var sink: DownloadSink? = null
+        var started = false
+        var checked = 0L
+        var reported = 0L
+        try {
+            val channel = response.bodyAsChannel()
+            while (true) {
+                awaitNoMobileData()
+                val read = channel.readAvailable(buffer, 0, buffer.size)
+                if (read < 0) break
+                if (read == 0) continue
+                if (sink == null) {
+                    update(before.id) { it.copy(bytesDone = 0, bytesTotal = length ?: it.bytesTotal, serverTotal = length) }
+                    sink = files.open(name, append = false)
+                    started = true
+                }
+                sink.write(buffer, read)
+                done += read
+                if (done - reported >= REPORT_BYTES) {
+                    reported = done
+                    update(before.id) { it.copy(bytesDone = done) }
+                }
+                if (done - checked >= SPACE_CHECK_BYTES) {
+                    checked = done
+                    ensureSpace(update(before.id) { it }, grown = true)
+                }
+            }
+        } finally {
+            sink?.close()
+            if (started) update(before.id) { it.copy(bytesDone = done) }
+        }
+        if (!started && before.bytesDone > 0) throw TransferFailed(status)
+        val record = update(before.id) { it.copy(bytesDone = done, bytesTotal = length ?: it.bytesTotal, serverTotal = length) }
+        validateEnd(record, done, status)
+        return finish(before.id)
+    }
+
+    private suspend fun receivePartial(response: HttpResponse, before: DownloadRecord, askedFrom: Long?): DownloadRecord {
+        val status = response.status.value
+        val range = response.headers[HttpHeaders.ContentRange]?.let(::parseContentRange)
+            ?: throw if (askedFrom != null) RestartTransfer() else DamagedTransfer()
+        val total = range.total ?: (range.end + 1)
+        val disk = before.bytesDone
+        if (askedFrom != null) {
+            if (range.start > disk || range.end + 1 <= disk) throw RestartTransfer()
+            if (before.serverTotal != null && before.serverTotal != total) throw RestartTransfer()
+        } else {
+            if (range.start != 0L) throw DamagedTransfer()
+            if (disk > 0 && range.end + 1 <= disk) throw RestartTransfer()
+        }
+        val append = disk > 0
+        val name = before.fileName
+        val buffer = ByteArray(BUFFER_BYTES)
+        var done = if (append) disk else 0L
+        var pos = range.start
+        var sink: DownloadSink? = null
+        var checked = done
+        var reported = done
+        try {
+            val channel = response.bodyAsChannel()
+            while (true) {
+                awaitNoMobileData()
+                val read = channel.readAvailable(buffer, 0, buffer.size)
+                if (read < 0) break
+                if (read == 0) continue
+                var at = 0
+                if (pos < disk) {
+                    val check = minOf(read.toLong(), disk - pos).toInt()
+                    val onDisk = files.readRange(name, pos, check)
+                    if (onDisk.size != check || !onDisk.contentEquals(buffer.copyOf(check))) throw RestartTransfer()
+                    pos += check
+                    at = check
+                }
+                if (at < read) {
+                    if (sink == null) {
+                        update(before.id) { it.copy(bytesDone = done, bytesTotal = total, serverTotal = total) }
+                        sink = files.open(name, append = append)
+                    }
+                    val count = read - at
+                    if (at > 0) buffer.copyInto(buffer, 0, at, read)
+                    sink.write(buffer, count)
+                    pos += count
+                    done += count
                     if (done - reported >= REPORT_BYTES) {
                         reported = done
-                        update(record.id) { it.copy(bytesDone = done) }
+                        update(before.id) { it.copy(bytesDone = done) }
                     }
                     if (done - checked >= SPACE_CHECK_BYTES) {
                         checked = done
-                        ensureSpace(update(record.id) { it }, grown = true)
+                        ensureSpace(update(before.id) { it }, grown = true)
                     }
                 }
-            } finally {
-                sink.close()
-                record = update(record.id) { it.copy(bytesDone = done) }
             }
-            val expected = record.bytesTotal
-            if (expected != null && done < expected) throw TransferFailed(status)
-            record = finish(record.id)
+        } finally {
+            sink?.close()
+            if (sink != null) update(before.id) { it.copy(bytesDone = done) }
         }
-        return record
+        if (pos < disk) throw RestartTransfer()
+        val record = update(before.id) { it.copy(bytesDone = done, bytesTotal = total, serverTotal = total) }
+        validateEnd(record, done, status)
+        return finish(before.id)
+    }
+
+    private suspend fun validateEnd(record: DownloadRecord, done: Long, status: Int) {
+        val total = record.serverTotal
+        if (total != null) {
+            if (done < total) throw TransferFailed(status)
+            if (done > total) throw DamagedTransfer()
+            return
+        }
+        when (val end = declaredFileEnd { offset, count -> files.readRange(record.fileName, offset, count) }) {
+            is FileEnd.Declared -> if (done < end.end) throw DamagedTransfer()
+            FileEnd.MissingIndex -> throw DamagedTransfer()
+            FileEnd.Unknown -> Unit
+        }
+    }
+
+    private fun rejectDamaged(record: DownloadRecord): Nothing {
+        rejectSource(record, SOURCE_STOPPED)
+        throw SourceRejected()
     }
 
     private fun finish(id: String): DownloadRecord {
@@ -841,7 +978,7 @@ internal class DownloadEngine(
         val last = record.pinned || rejected.size >= DOWNLOAD_SOURCE_LIMIT
         update(record.id, erased = { files.delete(record.fileName) }) {
             it.copy(state = if (last) it.state else DownloadState.Queued, source = if (last) it.source else null, rejected = rejected,
-                url = null, headers = emptyMap(), mimeType = null, bytesDone = 0, bytesTotal = null)
+                url = null, headers = emptyMap(), mimeType = null, bytesDone = 0, bytesTotal = null, serverTotal = null)
         }
         if (last) fail(record.id, reason) else wake.trySend(Unit)
     }
@@ -924,7 +1061,7 @@ internal class DownloadEngine(
                 bytesDone = previous.bytes, bytesTotal = previous.bytes, subtitles = previous.subtitles, tracks = previous.tracks,
                 subtitlesFetched = previous.subtitlesFetched, subtitlesUnanswered = previous.subtitlesUnanswered, probeVersion = previous.probeVersion,
                 subtitlesListed = previous.subtitlesListed, unchecked = false, previous = null, url = null, headers = emptyMap(), retryAtMillis = null,
-                failure = "Couldn't switch source: ${message ?: "the download failed."}")
+                serverTotal = null, failure = "Couldn't switch source: ${message ?: "the download failed."}")
         }
     }
 
@@ -1129,6 +1266,8 @@ internal class DownloadEngine(
     private companion object {
         const val SPACE_CHECK_BYTES = 8L shl 20
         const val REPORT_BYTES = 512L shl 10
+        const val BUFFER_BYTES = 64 * 1024
+        const val OVERLAP_BYTES = 64L * 1024
         const val SMART_FIRST_RETRY_MILLIS = 60L * 60_000L
         const val SMART_SECOND_RETRY_MILLIS = 3L * 60L * 60_000L
         const val SMART_LATER_RETRY_MILLIS = 6L * 60L * 60_000L
