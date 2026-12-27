@@ -4,12 +4,14 @@ import org.viptv.app.downloads.MatroskaFile.hex
 import org.viptv.app.downloads.MatroskaFile.number
 
 internal object TransportStreamFile {
-    fun of(seconds: IntRange, picture: Int? = null): ByteArray {
+    fun of(seconds: IntRange, picture: Int? = null, soundUntil: Int = Int.MAX_VALUE, clockAt: (Int) -> Int = { FIRST_SECOND + it }): ByteArray {
         val filler = packet(0x1FFF, 0, start = false, ByteArray(BODY))
         var counter = 0
         val media = seconds.map { second ->
-            val sound = sound(second)
-            val first = packet(SOUND, counter++, start = true, sound.copyOf(BODY - CLOCK), clock = clock(second))
+            val ticks = clockAt(second) * 90_000L
+            if (second >= soundUntil) return@map (listOf(clockAlone(counter, ticks)) + List(FILLERS) { filler }).joined()
+            val sound = sound(ticks)
+            val first = packet(SOUND, counter++, start = true, sound.copyOf(BODY - CLOCK), clock = clock(ticks))
             val rest = sound.drop(BODY - CLOCK).chunked(BODY).map { packet(SOUND, counter++, start = false, it.toByteArray()) }
             (listOf(first) + rest + List(FILLERS) { filler }).joined()
         }
@@ -20,18 +22,18 @@ internal object TransportStreamFile {
 
     private fun stream(type: Int, id: Int) = number(type, 1) + number(0xE000 or id, 2) + number(0xF000, 2)
 
-    private fun sound(second: Int): ByteArray {
+    private fun sound(at: Long): ByteArray {
         val length = 7 + Mp4File.SAMPLE
         val frame = hex("FFF16C") + number(0x40 or (length shr 11), 1) + number(length shr 3, 1) + number((length and 7 shl 5) or 0x1F, 1) + hex("FC") +
             ByteArray(Mp4File.SAMPLE)
-        val at = ticks(second)
         val time = number((0x21 or (at shr 29 and 0x0E).toInt()), 1) + number((at shr 14 and 0xFFFE).toInt() or 1, 2) + number((at shl 1 and 0xFFFE).toInt() or 1, 2)
         return hex("000001C0") + number(8 + frame.size, 2) + hex("808005") + time + frame
     }
 
-    private fun clock(second: Int): ByteArray = number((ticks(second) shr 1).toInt(), 4) + hex("7E00")
+    private fun clock(at: Long): ByteArray = number((at shr 1).toInt(), 4) + hex("7E00")
 
-    private fun ticks(second: Int) = (FIRST_SECOND + second) * 90_000L
+    private fun clockAlone(counter: Int, at: Long): ByteArray =
+        hex("47") + number(SOUND, 2) + number(0x20 or (counter and 0xF), 1) + number(BODY - 1, 1) + hex("10") + clock(at) + ByteArray(BODY - CLOCK) { -1 }
 
     private fun packet(id: Int, counter: Int, start: Boolean, content: ByteArray, clock: ByteArray? = null): ByteArray {
         val spare = BODY - content.size
