@@ -30,10 +30,12 @@ internal object PageCatalog {
         put(Screen.ContinueWatching to FormFactor.Television, "TV has no Continue Watching page")
     }
 
-    private fun preview(name: String, screen: Screen, variant: String, on: Set<FormFactor> = everywhere) =
+    private fun preview(name: String, screen: Screen, variant: String, on: Set<FormFactor> = everywhere,
+        offline: Boolean = false, saveFailed: Boolean = false) =
         CatalogPage(name, screen, on) { surface ->
             UiPreview(television = surface.television, browser = surface.browser, desktop = surface.desktop,
-                handheld = surface.formFactor == FormFactor.Touch && surface.compact, screen = screen, tvDetailVariant = variant)
+                handheld = surface.formFactor == FormFactor.Touch && surface.compact, screen = screen, tvDetailVariant = variant,
+                offline = offline, saveFailed = saveFailed)
         }
 
     val pages: List<CatalogPage> = listOf(
@@ -61,6 +63,9 @@ internal object PageCatalog {
             }
         },
         preview("home", Screen.Home, "Home"),
+        preview("home-offline", Screen.Home, "Home", offline = true),
+        preview("home-failure-line", Screen.Home, "Home", saveFailed = true),
+        preview("home-offline-failure", Screen.Home, "Home", offline = true, saveFailed = true),
         preview("home-loading", Screen.Home, "Loading", tvOnly),
         preview("discover", Screen.Discover, "Movies"),
         preview("browse-movies", Screen.Movies, "Movies"),
@@ -79,7 +84,7 @@ internal object PageCatalog {
         preview("player-tracks", Screen.Player, "Tracks", tvOnly),
         preview("player-skip", Screen.Player, "Skip", tvOnly),
         preview("player-scrub", Screen.Player, "Scrub", tvOnly),
-        preview("player-error", Screen.Player, "Error", tvOnly),
+        preview("player-error", Screen.Player, "Error"),
         preview("live", Screen.Live, "Live"),
         preview("library", Screen.Library, "Library"),
         preview("library-empty", Screen.Library, "Empty", tvOnly),

@@ -56,9 +56,12 @@ internal object Surfaces {
     val phone = TestSurface("phone", 390, 844, 3f, FormFactor.Touch)
     val phoneFractional = TestSurface("phone-2.6x", 390, 844, 2.6f, FormFactor.Touch)
     val phoneLargeFont = TestSurface("phone-large-font", 390, 844, 3f, FormFactor.Touch, fontScale = 1.3f)
+    val phoneLargeFont2 = TestSurface("phone-large-font-2", 390, 844, 3f, FormFactor.Touch, fontScale = 2f)
+    val phoneLandscapeSmallLargeFont = TestSurface("phone-landscape-small-large-font", 568, 320, 2f, FormFactor.Touch, fontScale = 2f)
     val tablet = TestSurface("tablet", 1280, 800, 2f, FormFactor.Touch)
     val tv = TestSurface("tv", 960, 540, 2f, FormFactor.Television)
     val tvLargeText = TestSurface("tv-large-text", 960, 540, 2f, FormFactor.Television, tvTextScale = 1.3f)
+    val tvLargeText2 = TestSurface("tv-large-text-2", 960, 540, 2f, FormFactor.Television, tvTextScale = 2f)
     val desktop1280 = TestSurface("desktop-1280", 1280, 800, 1f, FormFactor.Pointer)
     val desktop1440 = TestSurface("desktop-1440", 1440, 900, 1f, FormFactor.Pointer)
     val web = TestSurface("web-1280", 1280, 800, 1f, FormFactor.Pointer, browser = true)
@@ -66,8 +69,8 @@ internal object Surfaces {
     val webPhone = TestSurface("web-phone", 390, 844, 1f, FormFactor.Pointer, browser = true)
     val webPhoneHiDpi = TestSurface("web-phone-2x", 390, 844, 2f, FormFactor.Pointer, browser = true)
 
-    val all = listOf(phone, phoneFractional, phoneLargeFont, tablet, tv, tvLargeText,
-        desktop1280, desktop1440, web, webHiDpi, webPhone, webPhoneHiDpi)
+    val all = listOf(phone, phoneFractional, phoneLargeFont, phoneLargeFont2, phoneLandscapeSmallLargeFont, tablet,
+        tv, tvLargeText, tvLargeText2, desktop1280, desktop1440, web, webHiDpi, webPhone, webPhoneHiDpi)
 
     fun selected(): List<TestSurface> {
         val only = System.getenv("VIPTV_SURFACES")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()

@@ -461,7 +461,7 @@
 0.727 org.viptv.app.PageBackControlTest
 2.781 org.viptv.app.PageEdgeFadeFirstFrameTest
 85.615 org.viptv.app.PageFontScaleUiTest
-77.056 org.viptv.app.PageMatrixTest
+120.000 org.viptv.app.PageMatrixTest
 43.326 org.viptv.app.PagePlaceholderPlacementTest
 0.533 org.viptv.app.PageRequestOwnershipTest
 5.117 org.viptv.app.PageRestoreUiTest
