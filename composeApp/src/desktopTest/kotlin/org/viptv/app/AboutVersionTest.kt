@@ -4,14 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.settings.TvAboutSettings
 import org.viptv.app.theme.Palette
@@ -26,9 +24,9 @@ class AboutVersionTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Scene(content: @androidx.compose.runtime.Composable () -> Unit) : AutoCloseable {
-        private val scene = ImageComposeScene(1920, 1080, Density(1f), content = content)
+        private val scene = uiScene(1920, 1080, content = content)
         private var frame = 0L
-        fun render() = repeat(12) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(12) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()

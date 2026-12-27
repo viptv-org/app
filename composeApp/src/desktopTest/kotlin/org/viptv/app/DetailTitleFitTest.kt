@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.TITLE_LOGO_TAG
 import org.viptv.app.features.details.DetailsScreen
@@ -47,11 +46,11 @@ class DetailTitleFitTest {
         seasons = listOf(EpisodeSeason(1, 3, 0)))
 
     private fun scene(width: Int, height: Int, television: Boolean, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
 
-    private fun ImageComposeScene.render() = repeat(14) { index -> render((index + 1) * 16_666_667L).close() }
+    private fun ImageComposeScene.render() = repeat(14) { index -> renderFrame((index + 1) * 16_666_667L) }
 
     private fun ImageComposeScene.nodes() = semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
 

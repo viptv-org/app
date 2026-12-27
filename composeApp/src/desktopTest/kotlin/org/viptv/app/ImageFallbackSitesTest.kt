@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.viptv.app.cast.CastArt
@@ -114,12 +112,13 @@ class ImageFallbackSitesTest {
     private class Shot(val pixels: IntArray, val texts: List<String>)
 
     private fun shot(television: Boolean, content: @Composable () -> Unit): Shot {
-        val scene = ImageComposeScene(1280, 720, Density(1f)) {
+        val scene = uiScene(1280, 720) {
             ViptvTheme(television) { Box(Modifier.fillMaxSize().background(Palette.background)) { content() } }
         }
         try {
             var image = scene.render(0)
-            for (frame in 1..30) { image.close(); image = scene.render(frame * 16_666_667L) }
+            pumpSceneEvents()
+            for (frame in 1..30) { image.close(); image = scene.render(frame * 16_666_667L); pumpSceneEvents() }
             val pixels = image.use { it.toComposeImageBitmap().toPixelMap().buffer.copyOf() }
             val texts = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
                 .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
