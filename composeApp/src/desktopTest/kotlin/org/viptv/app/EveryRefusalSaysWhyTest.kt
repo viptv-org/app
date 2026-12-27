@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
@@ -39,8 +38,7 @@ internal class EveryRefusalSaysWhyTest {
 
     class Row(val title: String, val option: String? = null, val appearance: Boolean = false)
 
-    private val told = refusedWrites.flatMap { write -> (write.on - write.silentOn).map { Case(write, it) } }
-    private val silent = refusedWrites.flatMap { write -> write.silentOn.map { Case(write, it) } }
+    private val told = refusedWrites.flatMap { write -> write.on.map { Case(write, it) } }
     private val pages = settingsLayouts.flatMap { surface ->
         listOf(Page("Playback", surface, playbackRows + if (surface.television) listOf(Row("Match frame rate")) else emptyList()),
             Page("Subtitles & audio", surface, subtitleRows))
@@ -48,28 +46,14 @@ internal class EveryRefusalSaysWhyTest {
 
     private fun density(surface: TestSurface) = if (captures) surface.density else 1f
 
-    private fun app(surface: TestSurface, check: RetryApp.() -> Unit) = RetryApp(surface, images, density = density(surface)).use { it.frames(10); it.check() }
+    private fun app(surface: TestSurface, player: Boolean = false, check: RetryApp.() -> Unit) = RetryApp(surface, images, density = density(surface), player = player).use { it.frames(10); it.check() }
 
-    @Test @Each("told") fun theReasonStandsByTheControlWithRetryOnlyWhereItHelps(case: Case) = app(case.surface) {
+    @Test @Each("told") fun theReasonStandsByTheControlWithRetryOnlyWhereItHelps(case: Case) = app(case.surface, case.write.player) {
         val write = case.write
         server.answers += write.answers
         write.open(this)
         frames(30)
-        saysWhy(write.name, checkNotNull(write.target), write)
-    }
-
-    @Test @Each("silent") fun aKnownGapIsStillOne(case: Case) = app(case.surface) {
-        val write = case.write
-        server.answers += write.answers
-        write.open(this)
-        frames(30)
-        server.refusing = { it.startsWith(write.ask) }
-        val before = server.asked.size
-        write.press(this)
-        until("the refusal") { server.asked.snapshot().drop(before).any { it.startsWith(write.ask) } && write.target?.let(state.mutations::isPending) != true }
-        clock.settle()
-        frames(60)
-        assertTrue(write.gap(this), "“$case” is no gap any more: take it out of silentOn. ${labels()}")
+        saysWhy(write.name, write.target, write)
     }
 
     @Test @Each("pages") fun everySettingSaysWhyItWasNotSaved(page: Page) {
@@ -79,8 +63,8 @@ internal class EveryRefusalSaysWhyTest {
             openPage(page)
             while (left.isNotEmpty()) {
                 val row = left.removeFirst()
-                val write = RefusedWrite(row.title, "updatePreferences", "PUT $PREFERENCES", row.title, open = {}) { change(row) }
-                runCatching { saysWhy(row.title, preferenceTarget(row.title), write) }.onFailure { wrong += "${row.title}: ${it.message}"; return@app }
+                val write = RefusedWrite(row.title, "updatePreferences", "PUT $PREFERENCES", row.title, preferenceTarget(row.title), open = {}) { change(row) }
+                runCatching { saysWhy(row.title, write.target, write) }.onFailure { wrong += "${row.title}: ${it.message}"; return@app }
             }
         }
         assertEquals(emptyList(), wrong)
@@ -120,6 +104,7 @@ internal class EveryRefusalSaysWhyTest {
         if (retries == Retries.OnItsOwn || retries == Retries.TheControl) assertTrue(offered() != null, "no Retry after no answer: ${labels()}")
         else assertNull(again(), "a Retry the remote cannot reach")
         remoteOn(if (retries == Retries.TheControl) "Retry" else write.spot, "after no answer")
+        assertTrue(write.asTheServerHasIt(this), "after no answer the page shows what was not saved: ${labels()}")
         capture("$name-no-answer")
 
         server.refusing = { it.startsWith(write.ask) }
@@ -135,6 +120,7 @@ internal class EveryRefusalSaysWhyTest {
         assertFalse(refused.contains("again", ignoreCase = true), "a refusal asks to try again: “$refused”")
         assertNull(offered(), "Retry stays after a refusal")
         remoteOn(if (retries == Retries.InItsMenu) write.menuSpot else write.spot, "after the refusal")
+        assertTrue(write.asTheServerHasIt(this), "after a refusal the page shows what was not saved: ${labels()}")
         capture("$name-refused")
         server.refusing = { false }
         if (write.leaves) return
@@ -161,15 +147,6 @@ internal class EveryRefusalSaysWhyTest {
         assertTrue(drawn.any { node -> node.boundsInRoot.let { it.top >= 0 && it.bottom <= height && it.height >= node.size.height - 1 && it.width >= node.size.width - 1 } },
             "“$reason” is cut off or off the screen: ${drawn.map { it.boundsInRoot to it.size }}")
         return reason
-    }
-
-    private fun RetryApp.pressAgain() {
-        until("Retry") { again() != null }
-        if (!surface.television) { again()!!.config[SemanticsActions.OnClick].action!!.invoke(); frames(4); return }
-        repeat(2) { focus(checkNotNull(again())) }
-        assertTrue(again()?.config?.getOrNull(SemanticsProperties.Focused) == true, "the remote cannot reach Retry, it is on ${focused()}")
-        key(Key.Enter)
-        frames(4)
     }
 
     private fun RetryApp.remoteOn(spot: String, at: String) {

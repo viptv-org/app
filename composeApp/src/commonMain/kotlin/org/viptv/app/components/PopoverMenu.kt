@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -28,12 +30,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import org.viptv.app.state.MutationTarget
 import org.viptv.app.theme.Palette
 
 internal const val PopoverMenuItemIconTag = "PopoverMenuItem.icon"
@@ -72,6 +75,8 @@ internal fun PopoverMenu(
     if (!motion.presented) return
     val density = LocalDensity.current
     val metrics = MenuMetrics(television, scale)
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val maxHeight = if (windowHeight > 0) with(density) { windowHeight.toDp() } - 8.dp * scale else Dp.Unspecified
     val menuShape = RoundedCornerShape(metrics.menuRadius)
     val washBrush = wash?.let { with(density) { Brush.verticalGradient(listOf(it.copy(alpha = .24f), Color.Transparent), endY = (88 * scale).dp.toPx()) } }
     // A closing menu keeps drawing its exit but must not hold the keyboard: the control it opened from owns the next Back.
@@ -80,7 +85,8 @@ internal fun PopoverMenu(
         properties = PopupProperties(focusable = expanded)) {
         CompositionLocalProvider(LocalMenuMetrics provides metrics) {
         val menuFocus = LocalFocusManager.current
-        Column(modifier.width(width?.times(scale) ?: metrics.width)
+        Box(modifier.width(width?.times(scale) ?: metrics.width)
+            .then(if (maxHeight == Dp.Unspecified) Modifier else Modifier.heightIn(max = maxHeight))
             .onPreviewKeyEvent { event ->
                 if (!expanded || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
@@ -101,9 +107,10 @@ internal fun PopoverMenu(
             .background(Palette.surface)
             .then(if (washBrush == null) Modifier else Modifier.background(washBrush, menuShape))
             .border(metrics.hairline, Hairline, menuShape)
-            .then(if (paneTitle == null) Modifier else Modifier.semantics { this.paneTitle = paneTitle })
-            .padding(vertical = metrics.ringRoom)) {
-            content()
+            .then(if (paneTitle == null) Modifier else Modifier.semantics { this.paneTitle = paneTitle })) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.padding(vertical = metrics.ringRoom)) { content() }
+            }
         }
         }
     }
@@ -121,8 +128,8 @@ private class PopoverMenuPosition(private val density: Density, private val besi
         }
         val toBottom = anchorBounds.bottom + offset
         val toTop = anchorBounds.top - offset - popupContentSize.height
-        val y = sequenceOf(toBottom, toTop).firstOrNull { it >= margin && it + popupContentSize.height <= windowSize.height - margin }
-            ?: toBottom
+        val y = (sequenceOf(toBottom, toTop).firstOrNull { it >= margin && it + popupContentSize.height <= windowSize.height - margin }
+            ?: toBottom).coerceIn(margin, maxOf(margin, windowSize.height - margin - popupContentSize.height))
         val toLeading = anchorBounds.left
         val toTrailing = anchorBounds.right - popupContentSize.width
         val toDisplayLeading = windowSize.width - offset - popupContentSize.width
@@ -130,7 +137,8 @@ private class PopoverMenuPosition(private val density: Density, private val besi
         val horizontal = if (layoutDirection == LayoutDirection.Ltr)
             sequenceOf(toLeading, toTrailing, toDisplayLeading, toDisplayTrailing)
         else sequenceOf(toTrailing, toLeading, toDisplayTrailing, toDisplayLeading)
-        val x = horizontal.firstOrNull { it >= margin && it + popupContentSize.width <= windowSize.width - margin } ?: toLeading
+        val x = (horizontal.firstOrNull { it >= margin && it + popupContentSize.width <= windowSize.width - margin } ?: toLeading)
+            .coerceIn(margin, maxOf(margin, windowSize.width - margin - popupContentSize.width))
         return IntOffset(x, y)
     }
 }
@@ -158,13 +166,18 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
                 tint = when { !enabled -> Palette.tertiary; active -> Palette.text; else -> Palette.secondary })
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, color = if (enabled) Palette.text else Palette.text.copy(alpha = .4f), fontSize = metrics.textSize, lineHeight = metrics.lineHeight,
-                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                note?.let { Text(it, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    fontWeight = FontWeight.Medium)
+                note?.let { Text(it, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp) }
             }
         }
         if (!metrics.television) FocusOutline(focused, metrics.rowRadius, 2.dp, Modifier.matchParentSize())
     }
 }
+
+@Composable
+internal fun MenuFailure(target: MutationTarget, control: FocusRequester, modifier: Modifier = Modifier, metrics: MenuMetrics = LocalMenuMetrics.current) =
+    MutationFailure(target, modifier.padding(start = metrics.rowPaddingH, end = metrics.rowPaddingH, top = metrics.failureTop, bottom = metrics.failureBottom),
+        scale = if (metrics.television) metrics.scale * 1.7f else metrics.scale, control = control)
 
 @Composable
 internal fun PopoverMenuDivider() {

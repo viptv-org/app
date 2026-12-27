@@ -33,6 +33,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
     }
     val removal = remember(removeContinueWatching) { ContinueWatchingRemoval(removeContinueWatching) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        removal.leaving.RevealOnReturn()
         val entrance = rememberListEntrance(home != null)
         val compact = maxWidth < 640.dp && !television
         val pageState = homePageState(home, busy, error)
@@ -73,7 +74,8 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                         HomeCatalogRow(row, compact, television, Modifier,
                             { focused = it }, open, scale, tablet, browser, play, gutter = gutter, seeAllFor = seeAllFor, openSeeAll = openSeeAll,
                             entrance = entrance,
-                            more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id])
+                            more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
+                            leaving = removal.leaving.takeIf { row.id == CONTINUE_ROW })
                     }
                 }
             }

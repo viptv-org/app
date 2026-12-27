@@ -44,6 +44,7 @@ import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvSurfaceInk
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
+import org.viptv.app.state.continueTarget
 import org.viptv.app.state.saveTarget
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
@@ -154,7 +155,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
             if (index < 0) return@let
             gone = null
             val moved = landed != null && !(gridHasRemote && lastFocused == landed)
-            if (moved || mutations.failure(saveTarget(card)) == null) return@let
+            if (moved || mutations.failure(if (saved) saveTarget(card) else continueTarget(card)) == null) return@let
             restore.mark(cardLookupKey(card), index)
             withFrameNanos { }
             if (!grid.shows(index)) grid.landOnItem(index)

@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.connection.continueWatching
@@ -15,6 +16,7 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.CONTINUE_PAGE
 import org.viptv.app.state.HOME_CONTINUE_ROW_CAP
 import org.viptv.app.state.HomeScreenOwner
+import org.viptv.app.state.MutationKind
 import org.viptv.app.state.Screen
 import org.viptv.app.state.continuingCards
 import org.viptv.app.state.homeScreenOwner
@@ -44,6 +46,8 @@ private fun ApplicationState.showsOnHomeScreen(profile: String): Boolean {
     return !management.parent.restricted && management.profiles.find { it.id == profile }?.let { !it.kids && !it.locked } == true
 }
 
+private val continueWrites = setOf(MutationKind.ContinueWatching, MutationKind.Watched, MutationKind.Undo)
+
 internal class WatchNextPublisher(private val controller: ApplicationController, private val shelf: WatchNextShelf,
     private val io: CoroutineDispatcher = Dispatchers.IO, private val settleMillis: Long = 1_500L,
     private val retryDelays: List<Long> = listOf(2_000L, 10_000L)) {
@@ -70,7 +74,8 @@ internal class WatchNextPublisher(private val controller: ApplicationController,
         withTimeoutOrNull(5_000) {
             // The check may have removed the row for a limit this app hasn't read yet.
             if (rewritten) controller.quietJob?.join()
-            controller.progressJob?.join(); controller.continueVisibilityJob?.join()
+            controller.progressJob?.join()
+            controller.mutationJobs.filterKeys { it.kind in continueWrites }.values.toList().joinAll()
         }
         val titles = readTitles(view)?.take(HOME_CONTINUE_ROW_CAP) ?: return
         if (controller.homeScreenOwner() != view.owner) return

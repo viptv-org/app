@@ -127,7 +127,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         retry = retry, tryAgain = controller::tryPlaybackAgain, waitNotice = state.waitNotice?.text, backChanged = backChanged,
         playbackKey = playerScreenKey(current.key, state.playbackFailure),
         trackChosen = { kind, language ->
-            if (kind == org.viptv.app.player.PlaybackTrackKind.Audio) controller.rememberTrackChoice(kind, language)
+            if (kind == org.viptv.app.player.PlaybackTrackKind.Audio) controller.rememberAudioLanguage(language)
         }, openSettings = controller::openPlayerSettings,
         preferences = state.preferences?.preferences, updatePreferences = controller::savePlaybackPreferences,
         autoplayNext = devicePlayback.autoplayNext, reduceMotion = rememberReducedMotion(),
