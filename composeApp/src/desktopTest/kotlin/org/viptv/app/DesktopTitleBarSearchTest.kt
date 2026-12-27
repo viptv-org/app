@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
@@ -30,10 +29,10 @@ class DesktopTitleBarSearchTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 
     private fun frames(scene: ImageComposeScene, start: Int = 0) =
-        repeat(8) { scene.render((start + it) * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame((start + it) * 16_666_667L) }
 
     private fun titleBar(screen: Screen, width: Int, host: DesktopPlayerKeyHost,
-        navigate: (Screen) -> Unit = {}) = ImageComposeScene(width, 120, Density(1f)) {
+        navigate: (Screen) -> Unit = {}) = uiScene(width, 120) {
         ViptvTheme(pointer = true) {
             CompositionLocalProvider(LocalDesktopPlayerKeyHost provides host) {
                 DesktopTitleBar(ApplicationState(screen = screen), mac = true, navigate = navigate, search = {}, menu = {},

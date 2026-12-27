@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.ProfilesScreen
@@ -30,7 +29,7 @@ class ProfilePickerAvatarTest {
         ViptvClientIdentity.registerServer("https://watch.example")
         // Phone picks the compact grid, tablet/web the centred row, desktop the chrome tiles.
         for ((width, desktop) in listOf(390 to false, 800 to false, 1440 to true)) {
-            val scene = ImageComposeScene(width, 900, Density(1f)) { ViptvTheme(pointer = desktop) {
+            val scene = uiScene(width, 900) { ViptvTheme(pointer = desktop) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val compact = maxWidth < 640.dp
                     ProfilesScreen(listOf(advanced), busy = false, error = null, local = false, managing = false,
@@ -49,7 +48,7 @@ class ProfilePickerAvatarTest {
         }
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun text(node: SemanticsNode): String =

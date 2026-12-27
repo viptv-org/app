@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.LocalSelectPresentation
 import org.viptv.app.components.SelectPresentation
@@ -30,7 +29,7 @@ class ClearTextButtonTest {
 
     @Test fun theSelectFieldClearTextIsA44dpButton() {
         var frame = 0L
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme(false) {
                 CompositionLocalProvider(LocalSelectPresentation provides SelectPresentation.Sheet) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) {
@@ -40,12 +39,12 @@ class ClearTextButtonTest {
             }
         }
         try {
-            repeat(20) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(frame++ * 16_666_667L) }
             val trigger = nodes(scene).singleOrNull {
                 it.config.contains(SemanticsActions.OnClick) && text(it) == "Rating: 8.0"
             } ?: fail("no Rating trigger: " + texts(scene))
             assertTrue(trigger.config[SemanticsActions.OnClick].action!!.invoke(), "the trigger opens the panel")
-            repeat(40) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(40) { scene.renderFrame(frame++ * 16_666_667L) }
             val clear = nodes(scene).singleOrNull {
                 it.config.contains(SemanticsActions.OnClick) &&
                     it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Clear text")

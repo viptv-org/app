@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import java.io.File
 import kotlin.test.*
 import org.jetbrains.skia.Bitmap
@@ -39,10 +38,10 @@ class LiveBadgeTest {
         title = "Channel One", badges = listOf("LIVE")), number = "1", id = "one", connectionId = "m3u:1", programs = listOf(program))
 
     private fun scene(width: Int, height: Int, television: Boolean, content: @Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television) { Box(Modifier.fillMaxSize()) { content() } }
         }
-        repeat(20) { scene.render(it * 16_666_667L).close() }
+        repeat(20) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 

@@ -7,12 +7,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -36,7 +34,7 @@ class CardPointerParityUiTest {
         for (width in listOf(420, 1000)) {
             var dialog by mutableStateOf(false)
             val actions = CardActions({}, {}, { false })
-            val scene = ImageComposeScene(width, 600, Density(1f)) { ViptvTheme(pointer = true) {
+            val scene = uiScene(width, 600) { ViptvTheme(pointer = true) {
                 CompositionLocalProvider(LocalCardActions provides actions) {
                     Box(Modifier.fillMaxSize().padding(20.dp)) { MediaCard(card, width = 180, portrait = true, open = { dialog = true }) }
                     if (dialog) AlertDialog(onDismissRequest = { dialog = false }, title = { Text("Details") },
@@ -46,7 +44,7 @@ class CardPointerParityUiTest {
             fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
             fun hasPreview() = nodes().any { "More info" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
             var frame = 0L
-            fun hoverInterval() { repeat(60) { scene.render(frame++ * 16_666_667L).close() } }
+            fun hoverInterval() { repeat(60) { scene.renderFrame(frame++ * 16_666_667L) } }
             try {
                 scene.renderUntil(what = "card title") { nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Fixture movie" } } }
                 scene.sendPointerEvent(PointerEventType.Move, Offset(80f, 100f))

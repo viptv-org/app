@@ -1,9 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -38,11 +36,11 @@ class AccountIdentityUiTest {
         try {
             controller.refreshAccountIdentity(); controller.job!!.join()
             assertEquals(listOf("/api/auth/me"), paths)
-            val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+            val scene = uiScene(390, 844) { ViptvTheme {
                 AccountSecurityScreen(controller.state.value.accountIdentity, false, null, {}, null)
             } }
             try {
-                repeat(16) { scene.render(it * 16_666_667L).close() }
+                repeat(16) { scene.renderFrame(it * 16_666_667L) }
                 val texts = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.map(::text)
                 assertTrue(texts.contains("Display name Viewer Name"))
                 assertTrue(texts.contains("Username You sign in with this. @viewer"))
