@@ -47,6 +47,11 @@ internal fun Card.isCaughtUp(): Boolean =
 internal fun EpisodeCoordinates.caption(): String =
     "S${seasonNumber()} E$episode"
 
+internal fun Card.episodeCaption(series: String): String? = identity.episode?.let { episode ->
+    val at = if (episode.season == null) "E${episode.episode}" else episode.caption()
+    title.takeUnless { it.isBlank() || it == identity.id || it == series }?.let { "$at · $it" } ?: at
+}
+
 internal fun Card.caughtUpCaption(): String? =
     identity.episode?.takeIf { isCaughtUp() }?.let { "${it.caption()} · $WATCHED_BADGE" }
 
