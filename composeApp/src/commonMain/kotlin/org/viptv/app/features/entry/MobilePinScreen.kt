@@ -56,6 +56,7 @@ internal fun MobilePinScreen(
 ) {
     SecureWindow()
     var forgot by remember { mutableStateOf(false) }
+    var headingWraps by remember { mutableStateOf(true) }
     val keySize = with(LocalDensity.current) { maxOf(78.dp, 32.sp.toDp() + 10.sp.toDp() + 16.dp) }
     val keypadGap = if (error == null) 120.dp else 32.dp
     val leastKeypadGap = if (LocalDensity.current.fontScale > 1f) 32.dp else keypadGap
@@ -69,7 +70,8 @@ internal fun MobilePinScreen(
             ProfileAvatar(profile, 72.dp, 16.dp)
             Spacer(Modifier.height(40.dp))
             Text(if (leaving) "Enter the PIN to leave ${profile?.name.orEmpty()}’s profile" else if (profile?.lockKind == "parent") "Enter the account parent PIN" else "Enter ${profile?.name.orEmpty()}’s PIN",
-                Modifier.padding(horizontal = 24.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Modifier.padding(horizontal = 24.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                textAlign = if (headingWraps) TextAlign.Center else TextAlign.Unspecified, onTextLayout = { headingWraps = it.lineCount > 1 })
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 repeat(maxOf(4, pin.length)) { index ->
