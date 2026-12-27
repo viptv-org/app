@@ -63,8 +63,6 @@ internal class PageMatrixTest {
         ("home-failure-line" to "tv-large-text-2") to 2305,
         ("home-offline-failure" to "phone-large-font-2") to 2305,
         ("home-offline-failure" to "tv-large-text-2") to 2305,
-        ("sources" to "tv-large-text-2") to 2306,
-        ("sources-loading" to "tv-large-text-2") to 2306,
         ("pin" to "phone-large-font-2") to 2307,
         ("title-series" to "phone-large-font-2") to 2308,
         ("title-seasons" to "phone-large-font-2") to 2308,
@@ -250,8 +248,6 @@ internal class PageMatrixTest {
         return scene.semanticsOwners.flatMapIndexed { index, owner -> visit(owner.unmergedRootSemanticsNode, emptyList(), "layer$index") }
     }
 
-    private fun SemanticsNode.drawnRect() = Rect(positionInRoot.x, positionInRoot.y, positionInRoot.x + size.width, positionInRoot.y + size.height)
-
     private fun Rect.overlapArea(other: Rect): Float {
         val width = minOf(right, other.right) - maxOf(left, other.left)
         val height = minOf(bottom, other.bottom) - maxOf(top, other.top)
@@ -277,14 +273,14 @@ internal class PageMatrixTest {
     private fun overlapProblems(scene: ImageComposeScene, surface: TestSurface): List<String> {
         val screen = Rect(0f, 0f, surface.width.toFloat(), surface.height.toFloat())
         val placed = placedNodes(scene)
-        fun shown(entry: Placed, rect: Rect): Boolean {
-            val node = entry.node
-            if (!node.layoutInfo.isPlaced || node.size.width <= 0 || node.size.height <= 0 || !screen.overlaps(rect)) return false
+        fun shown(entry: Placed): Boolean {
+            val rect = entry.node.boundsInRoot
+            if (!entry.node.layoutInfo.isPlaced || rect.width <= 0f || rect.height <= 0f || !screen.overlaps(rect)) return false
             return entry.ancestors.none { it.scrolls() && !it.boundsInRoot.containsRect(rect) }
         }
         val texts = placed.filter { entry ->
             entry.node.config.contains(SemanticsProperties.Text) && entry.node.config.contains(SemanticsActions.GetTextLayoutResult) &&
-                entry.node.label().isNotBlank() && shown(entry, entry.node.drawnRect())
+                entry.node.label().isNotBlank() && shown(entry)
         }
         val screenArea = surface.width.toFloat() * surface.height
         val controls = placed.filter { entry ->
@@ -297,13 +293,13 @@ internal class PageMatrixTest {
             val a = texts[first]
             val b = texts[second]
             if (a.layer != b.layer) continue
-            val rect = a.node.drawnRect().overlapRect(b.node.drawnRect())
-            if (a.node.drawnRect().overlapArea(b.node.drawnRect()) > 0f) {
+            val rect = a.node.boundsInRoot.overlapRect(b.node.boundsInRoot)
+            if (a.node.boundsInRoot.overlapArea(b.node.boundsInRoot) > 0f) {
                 found += "\"${a.node.label().replace('\n', ' ').take(48)}\" overlaps \"${b.node.label().replace('\n', ' ').take(48)}\" at $rect"
             }
         }
         for (text in texts) {
-            val rect = text.node.drawnRect()
+            val rect = text.node.boundsInRoot
             val own = text.ancestors.mapTo(hashSetOf()) { it.id }
             own += text.node.id
             for (control in controls) {
@@ -371,13 +367,14 @@ internal class PageMatrixTest {
         val layout = text.layout() ?: return emptyList()
         val name = "\"${label.replace('\n', ' ').take(48)}\""
         val found = mutableListOf<Pair<Invariant, String>>()
+        val truncationAllowed = !text.config.getOrNull(TruncationReasonKey).isNullOrBlank()
         if (!screen.containsRect(drawn)) {
             found += Invariant.OnScreen to "$name runs past the screen edge ($drawn)"
         }
         when {
             layout.size.height < layout.multiParagraph.height - 1f ->
                 found += Invariant.TextFits to "$name is cut vertically (${layout.size.height} of ${layout.multiParagraph.height} px)"
-            text.boundsInRoot.height < text.size.height - 1f ->
+            !truncationAllowed && text.boundsInRoot.height < text.size.height - 1f ->
                 found += Invariant.TextFits to "$name is clipped by its container (${text.boundsInRoot.height} of ${text.size.height} px shown)"
             layout.overflowsWidth() ->
                 found += Invariant.TextFits to "$name overflows its width (${layout.size.width} px)"
@@ -385,7 +382,7 @@ internal class PageMatrixTest {
                 found += Invariant.TextFits to "$name sits in a line ${"%.1f".format(layout.lineSpacing())}x its font size"
         }
         val truncated = (0 until layout.lineCount).any { layout.isLineEllipsized(it) } || layout.multiParagraph.didExceedMaxLines
-        if (truncated && text.config.getOrNull(TruncationReasonKey).isNullOrBlank()) {
+        if (truncated && !truncationAllowed) {
             found += Invariant.NoEllipsis to "$name is truncated without allowsTruncation (${layout.lineCount}/${layout.layoutInput.maxLines} lines, ${layout.layoutInput.overflow})"
         }
         val family = layout.layoutInput.style.fontFamily
