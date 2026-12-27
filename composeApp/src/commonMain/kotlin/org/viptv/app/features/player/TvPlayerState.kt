@@ -17,7 +17,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     val live: Boolean get() = inputLive || (titleLive && duration == null)
     val commands = MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16)
     var position by mutableLongStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: 0)
-    var duration by mutableStateOf<Long?>(input?.durationMillis)
+    var duration by mutableStateOf<Long?>(input?.believedMillis)
     var buffered by mutableStateOf(emptyList<BufferedRange>())
     var tracks by mutableStateOf(PlaybackTracks())
     var buffering by mutableStateOf(input != null || scene == TvPlayerScene.Buffer)
@@ -86,7 +86,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         when (fact) {
             is PlayerFact.Progress -> {
                 progressed = true
-                duration = fact.durationOr(duration)
+                duration = fact.durationOr(duration, rendering)
                 val target = seekTarget
                 if (target == null || kotlin.math.abs(fact.positionMillis - target) <= 1500 || seekStarted.elapsedNow() >= 10.seconds) {
                     position = fact.positionMillis; seekTarget = null
@@ -157,7 +157,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         if (live) return
         val length = duration?.takeIf { it > 0 } ?: return
         val increment = if (length < 60000) 1000L else 10000L
-        scrub = ((scrub ?: position) + direction * increment).coerceIn(0, length)
+        scrub = seekLanding((scrub ?: position) + direction * increment, position, length)
         scrubSteps++
         reveal()
     }
@@ -166,13 +166,12 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     }
     fun skip(deltaMillis: Long, preview: ((PlayerCommand) -> Unit)? = null) {
         if (live) return
-        val length = duration?.takeIf { it > 0 } ?: return
         scrub = null
         reveal()
-        send(PlayerCommand.Seek((position + deltaMillis).coerceIn(0, length)), preview)
+        send(PlayerCommand.Seek(seekLanding(position + deltaMillis, position, duration)), preview)
     }
     fun skip(range: TvSkipRange, preview: ((PlayerCommand) -> Unit)? = null) {
-        if (seekTarget == null) send(PlayerCommand.Seek(range.endMillis.coerceAtMost(duration?.takeIf { it > 0 } ?: Long.MAX_VALUE)), preview, chosen = false)
+        if (seekTarget == null) send(PlayerCommand.Seek(seekLanding(range.endMillis, position, duration)), preview, chosen = false)
     }
     fun autoSkip(input: PlaybackInput?, segments: List<TvSkipRange>, enabled: (TvSkipRange) -> Boolean, preview: ((PlayerCommand) -> Unit)?) {
         val due = autoSkip.due(input, position, segments, enabled) ?: return

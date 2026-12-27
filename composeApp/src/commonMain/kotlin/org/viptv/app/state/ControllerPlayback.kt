@@ -8,6 +8,7 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.ProviderSubtitleDiscovery
+import org.viptv.app.player.observed
 import org.viptv.app.player.possibleStandIn
 import org.viptv.app.player.isHlsPlaylist
 import org.viptv.app.crash.CrashFacts
@@ -201,6 +202,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     if (trackRestore != null && openedEpisode?.reuseInput != true)
         input.restoreTrackChoices(if (lease?.gateway == true) trackRestore.copy(audio = null) else trackRestore, keepManagedSubtitle)
     input.finishReport = finishReportFor(profile, card, positionMillis)
+    input.length = mediaLengths.of(input)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
@@ -264,6 +266,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     input.authorizedTimingRelease = opened.authorizedTimingRelease
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
+    input.length = mediaLengths.of(input)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
@@ -398,7 +401,7 @@ fun ApplicationController.resumePlayback() {
 }
 
 fun ApplicationController.observePlaybackFor(input: PlaybackInput?, fact: PlayerFact) {
-    if (input != null && mutable.value.playback === input) observePlayback(fact)
+    if (input != null && mutable.value.playback === input) observePlayback(input.observed(fact))
 }
 
 internal fun ApplicationController.observePlayback(fact: PlayerFact) {

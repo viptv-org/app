@@ -362,7 +362,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (!seekable) return
         val progress = input.mediaProgress(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
         val target = (lookupTarget ?: progress.positionMillis) + deltaMillis
-        seek(progress.durationMillis?.let { target.coerceIn(0, it) } ?: target.coerceAtLeast(0))
+        seek(seekLanding(target, progress.positionMillis, progress.durationMillis))
     }
     private suspend fun seek(titleMillis: Long) {
         input.place.sought(titleMillis, chosen = true)

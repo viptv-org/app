@@ -6,21 +6,31 @@ internal fun PlaybackInput.mediaProgress(positionMillis: Long, observedDurationM
     val offset = timelineOffsetMillis.coerceAtLeast(0) + windowOffsetMillis.coerceAtLeast(0)
     val position = positionMillis.coerceAtLeast(0) + offset
     val own = observedDurationMillis?.let { it + offset }
-    val duration = if (durationMillis == null || own != null && own > durationMillis + PAST_THE_LENGTH_MILLIS && !isHlsPlaylist()) own else durationMillis
-    return PlayerFact.Progress(position, duration.unlessPassed(position))
+    val duration = if (durationMillis == null || own != null && own > durationMillis + INDEX_PAST_MILLIS && !isHlsPlaylist()) own else durationMillis
+    return PlayerFact.Progress(position, duration.unlessPassed(position, length))
 }
 
-private const val PAST_THE_LENGTH_MILLIS = 60_000L
+internal fun Long?.unlessPassed(positionMillis: Long, length: MediaLength? = null): Long? =
+    this?.takeIf { positionMillis <= it + POSITION_PAST_MILLIS && length?.disproves(it) != true }
 
-internal fun Long?.unlessPassed(positionMillis: Long): Long? = this?.takeIf { positionMillis <= it + PAST_THE_LENGTH_MILLIS }
+internal fun PlayerFact.Progress.durationOr(known: Long?, input: PlaybackInput?): Long? =
+    durationMillis?.takeIf { it > 0 } ?: known.unlessPassed(positionMillis, input?.length)
 
-internal fun PlayerFact.Progress.durationOr(known: Long?): Long? = durationMillis?.takeIf { it > 0 } ?: known.unlessPassed(positionMillis)
+internal fun seekLanding(wantedMillis: Long, positionMillis: Long, lengthMillis: Long?): Long =
+    wantedMillis.coerceIn(0, lengthMillis?.takeIf { it > 0 }?.let { maxOf(it, positionMillis) } ?: Long.MAX_VALUE)
+
+internal fun placeOnTheBar(fraction: Float, positionMillis: Long, lengthMillis: Long): Long =
+    if (fraction >= 1f) maxOf(lengthMillis, positionMillis) else (fraction.coerceAtLeast(0f).toDouble() * lengthMillis).toLong()
 
 // Renderers report their own buffer in media coordinates; the timeline draws the title clock.
 internal fun PlaybackInput.mediaBuffered(ranges: List<BufferedRange>, windowOffsetMillis: Long = 0): PlayerFact.Buffered {
     val offset = timelineOffsetMillis.coerceAtLeast(0) + windowOffsetMillis.coerceAtLeast(0)
     return PlayerFact.Buffered(ranges.map { BufferedRange(it.startMillis + offset, it.endMillis + offset) }
         .filter { it.endMillis > it.startMillis })
+}
+
+internal fun PlaybackInput.mediaRead(endMillis: Long) {
+    if (!live) length.buffered(endMillis + timelineOffsetMillis.coerceAtLeast(0))
 }
 
 // Renderer seeks are relative to the current playlist; server seeks keep title coordinates.

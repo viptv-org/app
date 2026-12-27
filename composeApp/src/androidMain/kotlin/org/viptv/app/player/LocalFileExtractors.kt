@@ -12,6 +12,7 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.Mp4Extractor
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -48,7 +49,7 @@ internal fun localFileExtractors(report: (String) -> Unit, opened: (LocalFile) -
             val end = LocalFileEnd(file, seeking)
             opened(LocalFile(places, end))
             return (if (places != null) withoutCues else plain).createExtractors(uri, responseHeaders)
-                .map { if (places != null && it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> places } else it }
+                .map { if (places != null && it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> places } else it.reachingTheLastIndexEntry() }
                 .map { PartialFileExtractor(it, end) }.toTypedArray()
         }
     }
@@ -73,6 +74,18 @@ internal class SeekMapExtractor(private val extractor: Extractor, private val re
     }
     override fun getSniffFailureDetails() = extractor.sniffFailureDetails
     override fun getUnderlyingImplementation(): Extractor = extractor.underlyingImplementation
+}
+
+@UnstableApi
+internal fun Extractor.reachingTheLastIndexEntry(): Extractor =
+    if (underlyingImplementation is MatroskaExtractor || underlyingImplementation is Mp4Extractor) SeekMapExtractor(this) { found, _ -> found.reachingTheLastIndexEntry() } else this
+
+@UnstableApi
+internal fun SeekMap.reachingTheLastIndexEntry(): SeekMap {
+    val listedUs = durationUs
+    if (!isSeekable || listedUs == C.TIME_UNSET) return this
+    val lastUs = getSeekPoints(Long.MAX_VALUE).second.timeUs
+    return if (lastUs <= listedUs + INDEX_PAST_MILLIS * 1_000) this else object : SeekMap by this { override fun getDurationUs() = lastUs }
 }
 
 @UnstableApi
