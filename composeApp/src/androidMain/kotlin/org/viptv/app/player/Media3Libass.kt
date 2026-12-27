@@ -65,7 +65,8 @@ internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnos
 
     override val failed: Boolean get() = failure != null
 
-    fun extractors(base: DefaultExtractorsFactory, matroskaFlags: Int = 0): ExtractorsFactory = libassExtractors(base, parsers, handler, this, matroskaFlags)
+    fun extractors(base: DefaultExtractorsFactory, matroskaFlags: Int = 0, picture: () -> Unit = {}): ExtractorsFactory =
+        libassExtractors(base, parsers, handler, this, matroskaFlags, picture)
 
     fun attach(player: ExoPlayer) {
         this.player = player
