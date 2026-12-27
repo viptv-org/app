@@ -112,6 +112,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val ownAirPlay = remember { PlayerAirPlay() }
     DisposableEffect(ownAirPlay) { onDispose { ownAirPlay.close() } }
     val airPlay = LocalPlayerAirPlay.current ?: ownAirPlay
+    val pictureScreen = externalScreen ?: airPlay.screen
     LaunchedEffect(airPlay.noticeSerial) {
         if (airPlay.notice == null) return@LaunchedEffect
         frameDelay(playerNoticeMillis)
@@ -703,7 +704,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         with(LocalDensity.current) { (playerSizePx.height - timelineTopPx + 12.dp.toPx()).toDp() } else 76.dp
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - chromeTopPx).toDp() } else 0.dp
-    val elsewhere = pictureElsewhere(externalScreen, picture?.place == PicturePlace.Window, tracks.hasProviderSubtitle)
+    val elsewhere = pictureElsewhere(pictureScreen, picture?.place == PicturePlace.Window, tracks.hasProviderSubtitle)
     val elsewhereInHeader = elsewhere != null && with(LocalDensity.current) {
         pictureElsewhereLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
     val shownBox = rememberShownSubtitleBox(preferences)
@@ -961,7 +962,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = ::retrySubtitle,
                     pendingAudio = pendingAudio, audioError = audioError, retryAudio = ::retryAudio, subtitleSync = rendering?.subtitleSync,
                     offsets = rendering?.offsets, openSync = { kind -> showTracks = false; visible = false; sync = kind },
-                    onExternalScreen = externalScreen != null,
+                    onExternalScreen = pictureScreen != null,
                     discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
                     retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = restoreSync, restoreSettings = restoreTrackSettings,
                     presses = presses)

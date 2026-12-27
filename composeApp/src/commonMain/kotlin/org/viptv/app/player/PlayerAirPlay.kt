@@ -39,6 +39,7 @@ internal interface AirPlayVideo {
 }
 
 private val monotonicOrigin = TimeSource.Monotonic.markNow()
+private val UnnamedTv = ExternalScreen()
 
 @Stable
 internal class PlayerAirPlay(private val now: () -> Long = { monotonicOrigin.elapsedNow().inWholeMilliseconds }) {
@@ -50,6 +51,7 @@ internal class PlayerAirPlay(private val now: () -> Long = { monotonicOrigin.ela
     var noticeSerial by mutableStateOf(0L)
         private set
     val active: Boolean get() = phase == AirPlayPhase.Starting || phase == AirPlayPhase.OnTv
+    val screen: ExternalScreen? get() = UnnamedTv.takeIf { phase == AirPlayPhase.OnTv }
     val landingMillis: Long? get() = placeMillis.takeIf { active || !landed }
 
     private var element: AirPlayElement? = null

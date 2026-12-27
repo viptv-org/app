@@ -8,17 +8,27 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.viptv.app.features.player.ExternalScreenSubtitleRow
+import org.viptv.app.features.player.ExternalScreenSubtitles
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.features.player.PlayerChromeTag
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
+import org.viptv.app.player.AIRPLAY_DROP_MILLIS
+import org.viptv.app.player.AirPlayPhase
 import org.viptv.app.player.FakePage
 import org.viptv.app.player.FakeSafari
 import org.viptv.app.player.LocalPlayerAirPlay
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackSurface
+import org.viptv.app.player.PlaybackTrack
+import org.viptv.app.player.PlaybackTracks
 import org.viptv.app.player.PlayerAirPlay
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.theme.Palette
@@ -30,6 +40,8 @@ import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.MetadataOrigin
 import java.io.File
 import kotlin.test.*
+
+private const val PlayingOnTv = "Playing on TV"
 
 @OptIn(ExperimentalComposeUiApi::class)
 class AirPlayButtonUiTest {
@@ -44,7 +56,13 @@ class AirPlayButtonUiTest {
 
     private fun film(id: String) = PlaybackInput(id, "https://media.example.test/$id.m3u8", positionMillis = 842_000, durationMillis = 3_132_000)
 
-    private fun scene(width: Int, height: Int, available: Boolean, active: Boolean = false, failed: Boolean = false): Pair<ImageComposeScene, PlayerAirPlay> {
+    private val playlistSubtitle = PlaybackTrack(0, "Full Subtitles", false, "en", name = "Full Subtitles")
+    private val pageSubtitle = PlaybackTrack(Int.MIN_VALUE, "eng · Example subtitles", false, "en")
+    private fun chosen(subtitle: PlaybackTrack) =
+        PlayerFact.Tracks(PlaybackTracks(subtitles = listOf(playlistSubtitle, pageSubtitle).map { it.copy(selected = it.id == subtitle.id) }))
+
+    private fun scene(width: Int, height: Int, available: Boolean, active: Boolean = false, failed: Boolean = false,
+        subtitle: PlaybackTrack = playlistSubtitle): Pair<ImageComposeScene, PlayerAirPlay> {
         val safari = FakeSafari()
         val airPlay = PlayerAirPlay { safari.clock }
         airPlay.available = available
@@ -56,20 +74,23 @@ class AirPlayButtonUiTest {
             safari.settle()
         }
         assertEquals(active, airPlay.active)
-        val scene = uiScene(width, height) { ViptvTheme {
+        val scene = player(width, height, airPlay, MutableStateFlow(chosen(subtitle)))
+        var time = 0L
+        repeat(20) { scene.renderFrame(time); time += 16_666_667L }
+        return scene to airPlay
+    }
+
+    private fun player(width: Int, height: Int, airPlay: PlayerAirPlay, facts: Flow<PlayerFact>) =
+        uiScene(width, height) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 CompositionLocalProvider(LocalPlayerAirPlay provides airPlay) {
-                    PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = false,
-                        preview = PlayerFact.Progress(842_000, 3_132_000), chooseSources = {},
+                    PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = false, canvasColor = Palette.background,
+                        preview = PlayerFact.Progress(842_000, 3_132_000), externalFacts = facts, chooseSources = {},
                         tvExtras = TvPlaybackExtras(episodes = listOf(episode(24), episode(25)), nextEpisode = episode(25)),
                         playEpisode = {}, toggleFullscreen = {}, togglePictureInPicture = {}, controlInsets = WindowInsets(0, 0, 0, 0))
                 }
             }
         } }
-        var time = 0L
-        repeat(20) { scene.renderFrame(time); time += 16_666_667L }
-        return scene to airPlay
-    }
 
     private fun controls(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
         .filter { it.config.contains(SemanticsActions.OnClick) }
@@ -152,6 +173,83 @@ class AirPlayButtonUiTest {
         }
     }
 
+    @Test fun thePlayerSaysThatTheTvPlaysOnlyWhileItDoes() {
+        for ((width, height, inHeader) in listOf(Triple(1280, 720, false), Triple(390, 844, false), Triple(390, 320, true))) {
+            val window = "$width×$height"
+            val safari = FakeSafari()
+            val airPlay = PlayerAirPlay { safari.clock }
+            airPlay.available = true
+            val page = FakePage(safari, airPlay)
+            page.show(film("film"))
+            safari.settle()
+            val facts = MutableStateFlow<PlayerFact>(chosen(playlistSubtitle))
+            val scene = player(width, height, airPlay, facts)
+            var time = 0L
+            fun frames(count: Int) = repeat(count) { scene.renderFrame(time); time += 16_666_667L }
+            fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+            fun lines(text: String) = nodes().filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
+                .map { it.boundsInRoot }
+            fun assertBetweenTitleAndControls(line: Rect) {
+                val title = lines("The Long Road Home").first()
+                val controls = nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == PlayerChromeTag }.boundsInRoot
+                assertTrue(line.top >= title.bottom && line.bottom <= controls.top && line.left >= 0 && line.right <= width,
+                    "$window: $line, title $title, controls $controls")
+                if (inHeader) assertEquals(title.left, line.left, "$window: under the title")
+                else assertEquals(width / 2f, line.center.x, 20f, "$window: in the middle")
+            }
+            try {
+                frames(20)
+                assertEquals(emptyList(), lines(PlayingOnTv), "$window: before a TV is chosen")
+
+                safari.tvTakesNative = false
+                page.pickTv()
+                safari.settle()
+                assertEquals(AirPlayPhase.Starting, airPlay.phase)
+                frames(1)
+                assertEquals(emptyList(), lines(PlayingOnTv), "$window: while the TV starts")
+
+                page.element!!.route(true)
+                safari.settle()
+                assertEquals(AirPlayPhase.OnTv, airPlay.phase)
+                frames(2)
+                assertBetweenTitleAndControls(lines(PlayingOnTv).single())
+                assertEquals(emptyList(), lines(ExternalScreenSubtitles), "$window: the TV shows the playlist's subtitle")
+
+                facts.value = chosen(pageSubtitle)
+                frames(2)
+                assertBetweenTitleAndControls(lines(ExternalScreenSubtitles).single())
+                assertEquals(if (inHeader) 0 else 1, lines(PlayingOnTv).size, "$window: the header has room for one line")
+                facts.value = chosen(playlistSubtitle)
+                frames(2)
+                assertEquals(emptyList(), lines(ExternalScreenSubtitles), window)
+                assertEquals(1, lines(PlayingOnTv).size, window)
+
+                page.leaveTv()
+                safari.settle()
+                safari.clock += AIRPLAY_DROP_MILLIS
+                airPlay.tick(AIRPLAY_DROP_MILLIS)
+                assertEquals(AirPlayPhase.Returning, airPlay.phase)
+                frames(1)
+                assertEquals(emptyList(), lines(PlayingOnTv), "$window: once the TV is gone")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun theTrackPanelOffersOnlySubtitlesTheTvCanShow() {
+        for (active in listOf(false, true)) {
+            val (scene, _) = scene(1280, 720, available = true, active = active, subtitle = pageSubtitle)
+            try {
+                val open = controls(scene).first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Audio and subtitles") == true }
+                open.config[SemanticsActions.OnClick].action!!()
+                repeat(20) { scene.renderFrame(1_000_000_000L + it * 16_666_667L) }
+                val texts = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertTrue("Off" in texts, "the panel is open; saw $texts")
+                assertEquals(active, ExternalScreenSubtitleRow in texts, "on the TV: $active; saw $texts")
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun theElementOnTheTvOutlivesTitlesAndFailuresAndEndsWithThePlayer() {
         val safari = FakeSafari()
         var page: FakePage? = null
@@ -207,13 +305,13 @@ class AirPlayButtonUiTest {
     @Test fun capturesTheButtonAndActiveStateOnWideAndNarrowWindows() {
         val dir = System.getenv("VIPTV_AIRPLAY_CAPTURE_DIR")?.let(::File) ?: return
         dir.mkdirs()
-        for ((label, size) in listOf("wide" to (1280 to 720), "narrow" to (390 to 844))) {
-            for (active in listOf(false, true)) {
-                val (scene, _) = scene(size.first, size.second, available = true, active = active)
+        for ((label, size) in listOf("wide" to (1280 to 720), "narrow" to (390 to 844), "short" to (390 to 320))) {
+            for ((state, subtitle) in listOf("available" to playlistSubtitle, "active" to playlistSubtitle, "active-page-subtitle" to pageSubtitle)) {
+                val (scene, _) = scene(size.first, size.second, available = true, active = state != "available", subtitle = subtitle)
                 try {
                     scene.render(1_000_000_000L).use { image ->
                         image.encodeToData()!!.use { data ->
-                            File(dir, "airplay-$label-${if (active) "active" else "available"}.png").writeBytes(data.bytes)
+                            File(dir, "airplay-$label-$state.png").writeBytes(data.bytes)
                         }
                     }
                 } finally { scene.close() }
