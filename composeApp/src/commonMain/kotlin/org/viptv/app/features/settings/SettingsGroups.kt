@@ -18,32 +18,37 @@ internal enum class SettingsGroup(val label: String) {
     val rows: List<SettingsRow> get() = SettingsRow.entries.filter { it.group == this }
 }
 
-internal enum class SettingsRow(val group: SettingsGroup, val key: String, val label: String, val icon: ImageVector) {
-    Profile(SettingsGroup.Profile, "Profile", "Profile", Lucide.UserRound),
-    ParentalControls(SettingsGroup.Profile, "Parental controls", "Parental controls", Lucide.LockKeyhole),
-    ImportFromStremio(SettingsGroup.Profile, stremioImportSection, "Import from Stremio", Lucide.Import),
+internal enum class SettingsScope { Device, Server }
 
-    Playback(SettingsGroup.Playback, "Playback", "Playback", Lucide.CirclePlay),
-    SubtitlesAudio(SettingsGroup.Playback, "Subtitles & audio", "Subtitles & audio", Lucide.Captions),
+// Without an account, Settings lists only the pages that do something on this device.
+internal fun SettingsScope.listed(localMode: Boolean): Boolean = !localMode || this == SettingsScope.Device
 
-    Account(SettingsGroup.Account, "Account", "Account & security", Lucide.UserRound),
-    HouseholdPin(SettingsGroup.Account, "Household PIN", "Household PIN", Lucide.Lock),
-    Devices(SettingsGroup.Account, "Devices", "Devices & sessions", Lucide.Monitor),
-    AddDevice(SettingsGroup.Account, "Add a device", "Add a device", Lucide.Smartphone),
-    Addons(SettingsGroup.Account, "Add-ons", "Add-ons", Lucide.Puzzle),
-    SourceIntegrations(SettingsGroup.Account, "Source integrations", "Source integrations", Lucide.Server),
-    VodMatches(SettingsGroup.Account, "VOD matches", "VOD matches", Lucide.Merge),
-    Gateways(SettingsGroup.Account, "Gateways", "Playback gateways", Lucide.Network),
-    ChangeServer(SettingsGroup.Account, CHANGE_SERVER, CHANGE_SERVER, Lucide.ArrowLeftRight),
-    SignOut(SettingsGroup.Account, "Sign out", "Sign out", Lucide.LogOut),
-    DeleteAccount(SettingsGroup.Account, "Delete account", "Delete account", Lucide.Trash2),
+internal enum class SettingsRow(val group: SettingsGroup, val key: String, val label: String, val icon: ImageVector, val scope: SettingsScope) {
+    Profile(SettingsGroup.Profile, "Profile", "Profile", Lucide.UserRound, SettingsScope.Device),
+    ParentalControls(SettingsGroup.Profile, "Parental controls", "Parental controls", Lucide.LockKeyhole, SettingsScope.Device),
+    ImportFromStremio(SettingsGroup.Profile, stremioImportSection, "Import from Stremio", Lucide.Import, SettingsScope.Server),
 
-    Display(SettingsGroup.ThisDevice, "Display", "Display", Lucide.Monitor),
-    Downloads(SettingsGroup.ThisDevice, downloadsSection, downloadsSection, Lucide.Download),
-    WatchOnTv(SettingsGroup.ThisDevice, "Watch on TV", "Watch on TV", org.viptv.app.features.remote.RemoteGlyph),
+    Playback(SettingsGroup.Playback, "Playback", "Playback", Lucide.CirclePlay, SettingsScope.Device),
+    SubtitlesAudio(SettingsGroup.Playback, "Subtitles & audio", "Subtitles & audio", Lucide.Captions, SettingsScope.Device),
 
-    About(SettingsGroup.AboutHelp, "About", "About", Lucide.Info),
-    Help(SettingsGroup.AboutHelp, "Help", "Help", Lucide.Info);
+    Account(SettingsGroup.Account, "Account", "Account & security", Lucide.UserRound, SettingsScope.Server),
+    HouseholdPin(SettingsGroup.Account, "Household PIN", "Household PIN", Lucide.Lock, SettingsScope.Server),
+    Devices(SettingsGroup.Account, "Devices", "Devices & sessions", Lucide.Monitor, SettingsScope.Server),
+    AddDevice(SettingsGroup.Account, "Add a device", "Add a device", Lucide.Smartphone, SettingsScope.Server),
+    Addons(SettingsGroup.Account, "Add-ons", "Add-ons", Lucide.Puzzle, SettingsScope.Device),
+    SourceIntegrations(SettingsGroup.Account, "Source integrations", "Source integrations", Lucide.Server, SettingsScope.Device),
+    VodMatches(SettingsGroup.Account, "VOD matches", "VOD matches", Lucide.Merge, SettingsScope.Server),
+    Gateways(SettingsGroup.Account, "Gateways", "Playback gateways", Lucide.Network, SettingsScope.Server),
+    ChangeServer(SettingsGroup.Account, CHANGE_SERVER, CHANGE_SERVER, Lucide.ArrowLeftRight, SettingsScope.Server),
+    SignOut(SettingsGroup.Account, "Sign out", "Sign out", Lucide.LogOut, SettingsScope.Device),
+    DeleteAccount(SettingsGroup.Account, "Delete account", "Delete account", Lucide.Trash2, SettingsScope.Server),
+
+    Display(SettingsGroup.ThisDevice, "Display", "Display", Lucide.Monitor, SettingsScope.Device),
+    Downloads(SettingsGroup.ThisDevice, downloadsSection, downloadsSection, Lucide.Download, SettingsScope.Device),
+    WatchOnTv(SettingsGroup.ThisDevice, "Watch on TV", "Watch on TV", org.viptv.app.features.remote.RemoteGlyph, SettingsScope.Device),
+
+    About(SettingsGroup.AboutHelp, "About", "About", Lucide.Info, SettingsScope.Device),
+    Help(SettingsGroup.AboutHelp, "Help", "Help", Lucide.Info, SettingsScope.Device);
 
     val dangerous: Boolean get() = this == SignOut || this == DeleteAccount
     val opensPage: Boolean get() = !dangerous && this != ChangeServer
@@ -59,7 +64,7 @@ internal fun settingsSections(available: Set<SettingsRow>): List<SettingsSection
     }
 
 internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: Boolean, account: Boolean,
-    devices: Boolean, addDevice: Boolean, information: Boolean,
+    devices: Boolean, addDevice: Boolean, information: Boolean, localMode: Boolean,
     householdPin: Boolean = false, sourceIntegrations: Boolean = false, deleteAccount: Boolean = false,
     vodMatches: Boolean = false, gateways: Boolean = false, watchOnTv: Boolean = false, downloads: Boolean = false,
     changeServer: Boolean = false): Set<SettingsRow> = buildSet {
@@ -82,7 +87,7 @@ internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: 
     if (changeServer) add(SettingsRow.ChangeServer)
     add(SettingsRow.SignOut)
     if (deleteAccount) add(SettingsRow.DeleteAccount)
-}
+}.filterTo(mutableSetOf()) { it.scope.listed(localMode) }
 
 internal const val downloadsSection = "Downloads"
 internal const val passkeysSection = "Passkeys"
