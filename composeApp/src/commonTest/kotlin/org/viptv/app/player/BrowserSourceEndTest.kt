@@ -73,6 +73,23 @@ class BrowserSourceEndTest {
         assertEquals(whole, film(listed = fullLength, offset = 90 * minute).endsAfter(30 * minute - 200, own = null), "media that begins at a skip")
     }
 
+    @Test fun onATvThePauseAndTheEndAreTheTvsOwn() {
+        var onTv = true
+        val input = film()
+        val end = BrowserSourceEnd(input, onTv = { onTv })
+        end.loaded(fullLength)
+        end.progress(30 * minute, fullLength, ended = false)
+        assertEquals(PlayerFact.Status("Paused"), end.paused(ended = false), "paused at the TV")
+        assertEquals(PlayerFact.Progress(fullLength, fullLength), end.progress(fullLength, fullLength, ended = true), "the page heard nothing in between")
+        assertEquals(PlayerFact.Status("Paused"), end.paused(ended = true))
+        assertEquals(whole, end.ended())
+        assertNull(input.failureDetail)
+        onTv = false
+        end.progress(30 * minute, fullLength, ended = false)
+        assertNull(end.progress(fullLength, fullLength, ended = true))
+        assertEquals(PlayerFact.Failed, end.ended(), "back on the page a cut is a cut")
+    }
+
     @Test fun playlistsAndLiveChannelsKeepTheirEnd() {
         assertEquals(whole, film("https://media.test/film.m3u8").endsAfter(30 * minute))
         assertEquals(whole, film(live = true).endsAfter(30 * minute))

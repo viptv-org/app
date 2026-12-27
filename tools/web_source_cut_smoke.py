@@ -7,7 +7,9 @@ playback QA screen (`#playback-qa`) once per clip, side by side, and checks that
 1. a clip without a known size that is cut shows the failure page with the place of the cut,
 2. a whole clip without a known size shows the end panel,
 3. a whole long clip that is skipped to its last seconds shows the end panel,
-4. a clip that names neither its size nor its length shows the end panel.
+4. a clip that names neither its size nor its length shows the end panel,
+5. the cut clip shows the end panel while a TV plays it over AirPlay, because the page may have
+   missed the TV's last minutes. Safari's AirPlay calls are faked, no TV is involved.
 
 No account or real server is involved. The web app accepts only an HTTPS origin, so the
 fake server uses a throwaway self-signed certificate (needs `openssl` and `ffmpeg`) that
@@ -48,6 +50,16 @@ MEDIA_HANDLERS = """(() => {
     return install(action, handler);
   };
   document.addEventListener('playing', () => { window.__viptvStarted = true; }, true);
+})()"""
+
+PLAYS_ON_TV = """(() => {
+  let onTv = false;
+  HTMLVideoElement.prototype.webkitShowPlaybackTargetPicker = () => {};
+  Object.defineProperty(HTMLVideoElement.prototype, 'webkitCurrentPlaybackTargetIsWireless', { get: () => onTv });
+  document.addEventListener('playing', event => {
+    onTv = true;
+    event.target.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'));
+  }, { capture: true, once: true });
 })()"""
 
 
@@ -103,11 +115,13 @@ def launch(p, args):
                              args=["--autoplay-policy=no-user-gesture-required"] + args.browser_arg)
 
 
-def open_player(browser, origin, clip):
+def open_player(browser, origin, clip, on_tv=False):
     page = browser.new_context(ignore_https_errors=True, viewport={"width": 1280, "height": 720}).new_page()
     page.errors = []
     page.on("pageerror", lambda error: page.errors.append(str(error)))
     page.add_init_script(MEDIA_HANDLERS)
+    if on_tv:
+        page.add_init_script(PLAYS_ON_TV)
     page.route(FLOWER_URL, lambda route: route.fulfill(status=302, headers={"Location": origin + clip}))
     page.goto(origin + "/#playback-qa", wait_until="commit")
     return page
@@ -149,6 +163,7 @@ def main():
         with sync_playwright() as p:
             browser = launch(p, args)
             pages = {name: open_player(browser, origin, f"/{name}.webm") for name in ("cut", "whole", "skipped", "no-length")}
+            pages["on-tv"] = open_player(browser, origin, "/cut.webm", on_tv=True)
             silent = wait_for(pages, lambda page: page.evaluate(
                 "() => window.__viptvStarted || (window.__viptvMedia?.play?.({}), false)"), 40)
             check(not silent, f"every clip starts ({', '.join(silent) or 'all'})")

@@ -1,7 +1,7 @@
 package org.viptv.app.player
 
 // A browser puts a film whose source was cut at its full length before it says "pause" and "ended".
-internal class BrowserSourceEnd(private val input: PlaybackInput) {
+internal class BrowserSourceEnd(private val input: PlaybackInput, private val onTv: () -> Boolean = { false }) {
     private var placeMillis = input.positionMillis
     private var lengthMillis = input.durationMillis?.let { input.mediaSeekPosition(it) }
 
@@ -24,6 +24,7 @@ internal class BrowserSourceEnd(private val input: PlaybackInput) {
         return PlayerFact.Failed
     }
 
-    private fun isCut(): Boolean = !input.live && !input.isHlsPlaylist() &&
+    // A page that slept while the TV played last heard a place far behind the TV's own end.
+    private fun isCut(): Boolean = !input.live && !input.isHlsPlaylist() && !onTv() &&
         endsAtACut(placeMillis, lengthMillis, FileSize.Undeclared, damaged = false)
 }

@@ -146,7 +146,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         var removeHlsErrors: (() -> Unit)? = null
         var removeHlsAudioListeners: (() -> Unit)? = null
         var reportedBuffered: List<BufferedRange>? = null
-        val sourceEnd = BrowserSourceEnd(input)
+        val sourceEnd = BrowserSourceEnd(input, onTv = { airPlay?.active == true })
         fun positionMillis() = (video.currentTime * 1000).toLong()
         fun durationMillis() = video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
         fun reportFailure() {
