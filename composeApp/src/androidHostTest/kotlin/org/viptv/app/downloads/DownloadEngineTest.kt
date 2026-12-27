@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Test
+import org.viptv.app.connection.SavedPlace
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
@@ -179,23 +180,30 @@ class DownloadEngineTest {
         val asked = now
         now += 1_000
         first.played(id, 5_000, 10_000, watched = false)
-        first.adoptPlace(id, 2_000, askedAtMillis = asked)
+        first.adoptPlace(id, SavedPlace(2_000), askedAtMillis = asked)
         assertEquals(5_000, first.record(id)!!.positionMillis)
         first.flush()
         firstScope.cancel()
 
         val engine = engine(files, { url(1) }) { serve(it.headers[HttpHeaders.Range]) }
-        engine.adoptPlace(id, 2_000, askedAtMillis = asked)
+        engine.adoptPlace(id, SavedPlace(2_000), askedAtMillis = asked)
         assertEquals(5_000, engine.record(id)!!.positionMillis)
-        engine.adoptPlace(id, 7_000, askedAtMillis = now + 1)
+        engine.adoptPlace(id, SavedPlace(7_000), askedAtMillis = now + 1)
         assertEquals(7_000, engine.record(id)!!.positionMillis)
 
         now += 1_000
         engine.played(id, 10_000, 10_000, watched = true)
-        engine.adoptPlace(id, 0, askedAtMillis = now + 1)
+        engine.adoptPlace(id, SavedPlace(0), askedAtMillis = now + 1)
         assertNotNull(engine.record(id)!!.watchedAtMillis)
-        engine.adoptPlace(id, 3_000, askedAtMillis = now + 2)
+        engine.adoptPlace(id, SavedPlace(3_000), askedAtMillis = now + 2)
         assertNull(engine.record(id)!!.watchedAtMillis)
+
+        val saved = now
+        engine.adoptPlace(id, SavedPlace(4_000, savedAtMillis = saved), askedAtMillis = now + 10)
+        engine.adoptPlace(id, SavedPlace(0, savedAtMillis = saved - 1), askedAtMillis = now + 11)
+        assertEquals(4_000, engine.record(id)!!.positionMillis)
+        engine.adoptPlace(id, SavedPlace(0, savedAtMillis = saved + 5), askedAtMillis = now + 12)
+        assertEquals(0, engine.record(id)!!.positionMillis, "a finish from another device that arrived late")
     }
 
     @Test fun progressAndQueueSurviveARestart() = runBlocking<Unit> {
