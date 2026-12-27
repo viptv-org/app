@@ -69,9 +69,11 @@ class PlayerAirPlayTest {
 
     @Test fun aTvChosenWhileTheTitleStillOpensStartsAtTheTitlesPlace() {
         page.show(film("film", 1_800_000))
-        page.pickTv()
+        safari.tvPicked = true
+        page.element!!.routeBeforeOpening(true)
         safari.settle()
         assertEquals(FakeEngine.Native, page.element!!.engine)
+        assertEquals(AirPlayPhase.OnTv, airPlay.phase)
         assertEquals(1_800_000, page.element!!.position)
         assertTrue(page.reported.all { it >= 1_800_000 }, "${page.reported}")
     }

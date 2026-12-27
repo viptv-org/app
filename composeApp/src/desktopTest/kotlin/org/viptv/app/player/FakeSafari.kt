@@ -11,6 +11,7 @@ internal class FakeSafari {
     private val tasks = ArrayDeque<() -> Unit>()
 
     fun post(task: () -> Unit) { tasks += task }
+    fun postFirst(task: () -> Unit) { tasks.addFirst(task) }
     fun settle() { while (tasks.isNotEmpty()) tasks.removeFirst()() }
 }
 
@@ -73,8 +74,11 @@ internal class FakeVideoElement(private val safari: FakeSafari) : AirPlayElement
 
     fun fail() { opened = false; position = 0; onError?.invoke() }
 
-    fun route(value: Boolean) = safari.post {
-        if (value == wireless) return@post
+    fun route(value: Boolean) = safari.post { reroute(value) }
+    fun routeBeforeOpening(value: Boolean) = safari.postFirst { reroute(value) }
+
+    private fun reroute(value: Boolean) {
+        if (value == wireless) return
         wireless = value
         onRoute?.invoke(value)
     }
