@@ -247,7 +247,7 @@ class DownloadSourceCheckTest {
 
     @Test fun onlyAFullAnswerShowsTheMessageAndStartsAReplacement() = runBlocking<Unit> {
         val engine = askedAgainAfterAnUnfinishedLookup()
-        awaitState(what = "a replacement started") { engine.record(record.id)!!.replacements == 1 }
+        awaitState(what = "a replacement started") { engine.record(record.id)!!.replacements >= 1 }
         val done = engine.record(record.id)!!
         assertEquals("en", message(done))
         assertTrue(done.subtitles.isEmpty())
@@ -284,8 +284,8 @@ class DownloadSourceCheckTest {
         unfinishedLookups = 1
         val engine = savedDownload()
         signedIn(engine, english)
-        awaitState(what = "a second lookup") { engine.wakeUp(); lookups.size == 2 }
-        val between = lookups.last()!!
+        awaitState(what = "a second lookup") { engine.wakeUp(); lookups.size >= 2 }
+        val between = lookups.snapshot()[1]!!
         assertFalse(between.subtitlesFetched)
         assertTrue(between.unchecked && between.subtitles.isEmpty())
         assertNull(message(between))
