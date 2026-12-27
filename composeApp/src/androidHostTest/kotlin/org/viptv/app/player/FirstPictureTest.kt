@@ -90,18 +90,20 @@ class FirstPictureTest : SeekingTest() {
         return "http://127.0.0.1:${started.address.port}/film.mkv"
     }
 
-    private fun HttpExchange.answer(film: ByteArray, silentFrom: Int) = try {
-        val range = requestHeaders.getFirst("Range")
-        val from = range?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
-        val end = (range?.substringAfter('-')?.toIntOrNull() ?: (film.size - 1)) + 1
-        responseHeaders.add("Content-Type", "video/x-matroska")
-        if (range != null) responseHeaders.add("Content-Range", "bytes $from-${end - 1}/${film.size}")
-        sendResponseHeaders(if (range != null) 206 else 200, (end - from).toLong())
-        val silent = silentFrom.coerceIn(from, end)
-        responseBody.write(film, from, silent - from)
-        responseBody.flush()
-        if (silent < end) { goesOn.await(); responseBody.write(film, silent, end - silent) }
-    } catch (_: IOException) { } finally { close() }
+    private fun HttpExchange.answer(film: ByteArray, silentFrom: Int) {
+        try {
+            val range = requestHeaders.getFirst("Range")
+            val from = range?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
+            val end = (range?.substringAfter('-')?.toIntOrNull() ?: (film.size - 1)) + 1
+            responseHeaders.add("Content-Type", "video/x-matroska")
+            if (range != null) responseHeaders.add("Content-Range", "bytes $from-${end - 1}/${film.size}")
+            sendResponseHeaders(if (range != null) 206 else 200, (end - from).toLong())
+            val silent = silentFrom.coerceIn(from, end)
+            responseBody.write(film, from, silent - from)
+            responseBody.flush()
+            if (silent < end) { goesOn.await(); responseBody.write(film, silent, end - silent) }
+        } catch (_: IOException) { } finally { close() }
+    }
 }
 
 private const val FRAMES_PER_SECOND = 5
