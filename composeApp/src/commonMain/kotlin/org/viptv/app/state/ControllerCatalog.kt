@@ -389,7 +389,7 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
         return
     }
     val download = if (!manualSelection && !forDownload) completedDownloadFor(card) else null
-    if (download != null && serverOffline()) { playDownload(download, startOver); return }
+    if (download != null && !catalogOnline()) { playDownload(download, startOver); return }
     if (offlineWithoutCopy()) return
     if (!beginPendingPlayback(card)) return
     cancelSourceDetail()
@@ -665,7 +665,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     listing: (() -> Boolean)? = null) {
     val directPlay = card.direct_play && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast
     val startPlayback = sourcesStartPlayback || directPlay
-    if (!sourcesManualSelection && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast && !serverOffline())
+    if (!sourcesManualSelection && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast && catalogOnline())
         completedDownloadFor(card)?.let { offerDownload(it, mutable.value.sourcesStartOver) }
     var pickerHidden = reuse != null || startPlayback || automaticBestMatch(card, sourcesManualSelection)
     val memoryRevision = sourceMemory.revision

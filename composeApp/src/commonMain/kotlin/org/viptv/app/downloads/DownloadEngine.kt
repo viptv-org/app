@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlin.concurrent.Volatile
 import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.cardLookupKey
@@ -106,6 +107,8 @@ private class SourceRejected : Exception()
 
 private class RunningTransfer(val id: String, val job: Job, var startsOver: Boolean = false)
 
+private data class AnswerContext(val network: DownloadNetwork, val validated: Boolean)
+
 private data class ContentRange(val start: Long, val end: Long, val total: Long?)
 
 private val CONTENT_RANGE = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
@@ -162,6 +165,7 @@ internal class DownloadEngine(
     private val probing = mutableSetOf<String>()
     private val answered = MutableStateFlow(false)
     val serverAnswered: StateFlow<Boolean> = answered.asStateFlow()
+    @Volatile private var answeredIn: AnswerContext? = null
     private val answerChanges = MutableStateFlow(0L)
     // A collector of serverAnswered can miss a quick false-then-true flip; this count never repeats.
     val serverAnswerChanges: StateFlow<Long> = answerChanges.asStateFlow()
@@ -260,8 +264,15 @@ internal class DownloadEngine(
     fun checkPending() = permitted().filter { it.unchecked && it.state == DownloadState.Completed }.forEach { checkLanguage(it.id) }
 
     fun serverReachable(reachable: Boolean) {
-        if (answered.compareAndSet(!reachable, reachable)) answerChanges.update { it + 1 }
+        if (reachable) answeredIn = AnswerContext(network.value, validated.value)
+        if (answered.compareAndSet(!reachable, reachable)) {
+            if (!reachable) answeredIn = null
+            answerChanges.update { it + 1 }
+        }
     }
+
+    internal fun answerGivenIn(network: DownloadNetwork, validated: Boolean): Boolean =
+        answered.value && answeredIn == AnswerContext(network, validated)
 
     fun holdsDownloads(profileId: String): Boolean = permitted().any { it.replaces == null && it.profileId == profileId }
 

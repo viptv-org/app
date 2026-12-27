@@ -61,7 +61,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
             if (remote?.sessionExpired != true &&
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
             if (forceGateway && failBehindMissingGateway(source, error)) return@run
-            if (localCopy != null && downloadsOnline()) {
+            if (localCopy != null && catalogOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
@@ -102,7 +102,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val profile = requireNotNull(owner ?: localCopy?.let { downloadEngine?.record(it)?.profileId })
     val title = mutable.value.sourceTitle
     if (!admissionCurrent()) return
-    if (mutable.value.preferences == null && owner != null && (localCopy == null || downloadsOnline())) loadPreferences()
+    if (mutable.value.preferences == null && owner != null && (localCopy == null || catalogOnline())) loadPreferences()
     val profilePreferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
     val reuseAudio = mutable.value.bestMatch?.reuseAudioLanguages?.get(source.id) ?: remote?.reuseAudioLanguages?.get(source.id)
     val preferences = if (choice == SourceChoice.None && reuseAudio != null) profilePreferences.copy(preferred_audio_language = reuseAudio) else profilePreferences
@@ -210,7 +210,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         lease?.gateway == true -> "gateway"
         else -> "direct"
     })
-    tracking = if ((lease != null || (download != null && downloadsOnline())) && remote != null) {
+    tracking = if ((lease != null || (download != null && catalogOnline())) && remote != null) {
         val events = RemotePlaybackEvents(remote, input, card)
         PlaybackTracking(scope, events::emit)
     } else null
@@ -508,8 +508,8 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.let { it.sourceListOwner != null && !it.sourceListComplete() && it.selectedProfile != null } && !serverOffline() &&
-        (connection != null || local != null)) {
+    if (returnTo == Screen.Sources && mutable.value.let { it.sourceListOwner != null && !it.sourceListComplete() && it.selectedProfile != null } &&
+        catalogOnline() && (connection != null || local != null)) {
         sourcesManualSelection = true
         sourcesStartPlayback = false
         retrySources()

@@ -55,7 +55,8 @@ whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
 - CI retries a failed test once and lists every retried pass as a flake in the job
   summary; on `edge` each flake files or updates a `Flaky desktop test:` issue.
 - Classes that start libmpv carry `@RealPlayerTest` and run only in the
-  `app real-player` workflow (`edge` pushes and nightly), never in `app checks`;
+  `app real-player` workflow (`edge` pushes and nightly), never in `app checks`, on the
+  mpv the app ships, which has no lavfi source: draw a clip with `rawClip`;
   `RealPlayerTestScanTest` enforces the marker.
 - Wait for asynchronous controller work with `scene.renderUntil { … }`
   (`composeApp/src/desktopTest/kotlin/org/viptv/app/RenderUntil.kt`), never a fixed
