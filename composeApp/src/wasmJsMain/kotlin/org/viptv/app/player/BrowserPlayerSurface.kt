@@ -133,11 +133,13 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             val ranges = browserBufferedRanges(video)
             if (ranges != reportedBuffered) { reportedBuffered = ranges; latestObserve(input.mediaBuffered(ranges)); reportWork(ranges) }
         }
-        observeBrowserFrame(video) { if (!disposed) {
+        fun present() {
+            if (disposed) return
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
             reportBuffered()
             latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
-        } }
+        }
+        observeBrowserFrame(video) { present() }
         val listeners = DomListeners()
         fun refreshTextTracks() { embeddedTracks = readBrowserEmbeddedTracks(video); retime() }
         listeners.on(video.textTracks, "addtrack") { refreshTextTracks() }
@@ -196,7 +198,10 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                         if (!it) gatewayTiming.select(null)
                     }
                 }
+                val buffersCreated = Hls.Events.BUFFER_CREATED
+                val soundOnlyListener = listenForSoundOnlyStart(controller, buffersCreated, video) { present() }
                 removeHlsAudioListeners = {
+                    removeHlsListener(controller, buffersCreated, soundOnlyListener)
                     removeHlsListener(controller, audioUpdated, audioUpdatedListener)
                     removeHlsListener(controller, audioSwitched, audioSwitchedListener)
                     removeHlsListener(controller, audioSwitchingEvent, switchingListener)

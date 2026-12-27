@@ -8,18 +8,24 @@ import org.viptv.app.player.Mp4File.box
 internal object FragmentedMp4File {
     enum class Index { None, First, Last }
 
-    val opening = box("ftyp", "iso5".encodeToByteArray() + number(0, 4) + "iso5".encodeToByteArray()) + box("moov",
+    val opening = opening()
+
+    private fun opening(picture: String? = null) = box("ftyp", "iso5".encodeToByteArray() + number(0, 4) + "iso5".encodeToByteArray()) + box("moov",
         box("mvhd", number(0, 12) + number(1_000, 4) + ByteArray(84)),
-        box("trak", box("tkhd", number(1, 4) + ByteArray(8) + number(1, 4) + ByteArray(68)),
-            box("mdia", box("mdhd", number(0, 12) + number(RATE, 4) + number(0, 4) + number(0x55C40000, 4)),
-                box("hdlr", number(0, 8) + "soun".encodeToByteArray() + ByteArray(13)),
-                box("minf", box("smhd", ByteArray(8)), box("stbl", box("stsd", number(0, 4) + number(1, 4) + Mp4File.sound()),
-                    box("stts", ByteArray(8)), box("stsc", ByteArray(8)), box("stsz", ByteArray(12)), box("stco", ByteArray(8)))))),
+        track(1, "soun", Mp4File.sound()), picture?.let { track(2, "vide", Mp4File.picture(it)) } ?: ByteArray(0),
         box("mvex", box("trex", number(0, 4) + number(1, 4) + number(1, 4) + ByteArray(12))))
+
+    private fun track(id: Int, kind: String, format: ByteArray) =
+        box("trak", box("tkhd", number(1, 4) + ByteArray(8) + number(id, 4) + ByteArray(68)),
+            box("mdia", box("mdhd", number(0, 12) + number(RATE, 4) + number(0, 4) + number(0x55C40000, 4)),
+                box("hdlr", number(0, 8) + kind.encodeToByteArray() + ByteArray(13)),
+                box("minf", box("smhd", ByteArray(8)), box("stbl", box("stsd", number(0, 4) + number(1, 4) + format),
+                    box("stts", ByteArray(8)), box("stsc", ByteArray(8)), box("stsz", ByteArray(12)), box("stco", ByteArray(8))))))
 
     fun fragments(seconds: IntRange) = seconds.map(::fragment).joined()
 
-    fun of(seconds: Int, index: Index): ByteArray {
+    fun of(seconds: Int, index: Index, picture: String? = null): ByteArray {
+        val opening = opening(picture)
         val fragments = (0 until seconds).map(::fragment)
         val starts = fragments.runningFold(opening.size) { at, fragment -> at + fragment.size }
         val first = if (index == Index.First) listOf(sidx(fragments)) else emptyList()

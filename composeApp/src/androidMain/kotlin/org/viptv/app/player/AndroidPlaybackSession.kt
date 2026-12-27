@@ -54,6 +54,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var lookup: Job? = null
     private var lookupTarget: Long? = null
     private val loaded = LoadedBytes()
+    private val pictures = ListedPictures()
     private val answers = LooperAnswers()
     // A torrent read can wait for peers well past Media3's 8 s default.
     private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded),
@@ -133,6 +134,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_READY || state == Player.STATE_ENDED) started = true
+            if (state == Player.STATE_READY && soundOnly()) present(android.os.SystemClock.elapsedRealtime())
             status()
         }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -199,15 +201,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         player.addListener(listener)
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onRenderedFirstFrame(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                output: Any, renderTimeMs: Long) {
-                if (!presented) {
-                    presented = true
-                    stall()
-                    progress()
-                    emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented,
-                        atNanos = renderTimeMs * 1_000_000L, exact = false))
-                }
-            }
+                output: Any, renderTimeMs: Long) = present(renderTimeMs)
             override fun onAudioDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
                 decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { audioDecoder = decoderName; input.stats.decoders(null, decoderName) }
             override fun onVideoDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
@@ -253,7 +247,17 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         properties()
     }
     private fun mediaExtractors(matroskaFlags: Int): ExtractorsFactory = DefaultExtractorsFactory().setMatroskaExtractorFlags(matroskaFlags)
-        .setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it, matroskaFlags) ?: it }
+        .setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it, matroskaFlags, pictures::found) ?: it }
+        .let { pictures.noticedBy(it, subtitleParsers, matroskaFlags) }
+    private fun soundOnly() = !pictures.any && !player.currentTracks.containsType(C.TRACK_TYPE_VIDEO) &&
+        player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
+    private fun present(atMillis: Long) {
+        if (presented) return
+        presented = true
+        stall()
+        progress()
+        emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, atNanos = atMillis * 1_000_000L, exact = false))
+    }
     private fun stall() {
         if (player.playbackState == Player.STATE_READY) { seeking = false; liveEdgeRecoveries = 0 }
         if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) jump = null
