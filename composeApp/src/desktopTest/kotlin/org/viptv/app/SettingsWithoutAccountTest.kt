@@ -178,7 +178,7 @@ class SettingsWithoutAccountTest {
                 "Display" to "Accent colour", "About" to if (surface.television) "Local mode" else "VIPTV",
                 "Help" to "No titles or sources",
             )
-            for (label in expected) {
+            for (label in expected - "Switch profile") {
                 ui.click(label)
                 ui.until("$label on ${surface.name}") { ui.mentions(markers.getValue(label)) }
                 for (placeholder in placeholders) assertFalse(ui.mentions(placeholder), "${surface.name} $label shows '$placeholder'")
@@ -186,6 +186,10 @@ class SettingsWithoutAccountTest {
                     ui.controller.showSettingsPage(SettingsPage())
                     ui.frames(20)
                 }
+            }
+            if (surface.television) {
+                ui.click("Switch profile")
+                ui.until("the profile picker") { ui.shows("Screen: ${Screen.Profiles}") }
             }
         }
     }
