@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -167,7 +166,7 @@ class BufferedTimelineUiTest {
     @Test fun aNewPlaybackKeyDropsThePreviousBuffer() {
         var key by mutableStateOf("first")
         val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 8)
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, phone = true, preview = PlayerFact.Progress(60_000, 240_000),
                 playbackKey = key, externalFacts = facts)
         } }
@@ -220,7 +219,7 @@ class BufferedTimelineUiTest {
     }
 
     private fun scene(width: Int, height: Int, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Color.Black) { content() } } }
+        uiScene(width, height) { ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Color.Black) { content() } } }
 
     private data class Track(val start: Int, val playhead: Int, val end: Int, val bands: List<IntRange>, val row: List<Int>,
         val marker: IntRange = IntRange.EMPTY, val knob: IntRange = IntRange.EMPTY, val fill: IntRange = IntRange.EMPTY)
@@ -282,7 +281,7 @@ class BufferedTimelineUiTest {
     }
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene) = repeat(30) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(30) { scene.renderFrame(frame++ * 16_666_667L) }
 
     private fun capture(scene: ImageComposeScene, name: String) {
         System.getenv("VIPTV_BUFFERED_TIMELINE_CAPTURE_DIR")?.let { path ->

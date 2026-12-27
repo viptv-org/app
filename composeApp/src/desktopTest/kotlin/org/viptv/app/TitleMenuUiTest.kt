@@ -30,6 +30,7 @@ import org.viptv.app.features.home.MARK_WATCHED_LABEL
 import org.viptv.app.features.home.MediaCard
 import org.viptv.app.features.home.RESUME_PREVIOUS_LABEL
 import org.viptv.app.features.home.WATCH_FROM_START_LABEL
+import org.viptv.app.state.placeOfUnknownLength
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
@@ -116,6 +117,13 @@ class TitleMenuUiTest {
             assertNull(clickable(scene, REMOVE_CONTINUE_LABEL))
             tap(scene, CANCEL_LABEL)
             assertTrue(calls.made.isEmpty(), "Cancel has no side effect")
+        }
+    }
+
+    @Test fun aPlaceOfUnknownLengthIsOfferedToResume() {
+        withMenu(movie.placeOfUnknownLength(), actions = calls().actions) { scene ->
+            assertNotNull(clickable(scene, "Resume"))
+            assertNull(clickable(scene, "Play"))
         }
     }
 

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,7 +16,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.features.player.*
@@ -382,7 +380,7 @@ class NextEpisodeEndPanelUiTest {
         private var back: (() -> Unit)? = null
         var closed = 0
         private var time = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television = television) {
+        val scene = uiScene(width, height) { ViptvTheme(television = television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 PlayerScreen(null, true, {}, {}, { closed++ }, title = title, phone = phone, television = television,
                     canvasColor = Color.Transparent, externalFacts = facts,

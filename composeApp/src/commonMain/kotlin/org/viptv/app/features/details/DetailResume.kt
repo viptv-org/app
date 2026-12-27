@@ -15,8 +15,7 @@ import org.viptv.app.state.TitleContinuation
 import org.viptv.app.state.continuesMovieCard
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.isResuming
-import org.viptv.app.state.resumableFraction
-import org.viptv.app.state.resumableProgress
+import org.viptv.app.state.resumeProgress
 import org.viptv.app.state.resolveTitleContinuation
 import org.viptv.app.state.sourceTarget
 import org.viptv.engine.wire.Card
@@ -28,8 +27,8 @@ internal data class DetailResume(val season: Long?, val episode: Long, val progr
     fun matches(card: Card): Boolean = card.identity.episode?.let { it.seasonNumber() == season.seasonNumber() && it.episode == episode } == true
 
     fun mark(card: Card): Card {
-        val value = progress.resumableProgress() ?: return card
-        return if (matches(card) && !card.isFinished() && card.resumableFraction() == null) card.copy(progress = value) else card
+        val value = progress.resumeProgress() ?: return card
+        return if (matches(card) && !card.isFinished() && !card.isResuming()) card.copy(progress = value) else card
     }
 }
 
@@ -48,7 +47,7 @@ internal fun detailResume(detail: DetailSnapshot?, continuing: List<Card>, nowMi
         TitleContinuation.Play, TitleContinuation.Finished -> return null
     }
     val coordinates = card.identity.episode ?: return null
-    return DetailResume(coordinates.seasonNumber(), coordinates.episode, card.resumableFraction(), card)
+    return DetailResume(coordinates.seasonNumber(), coordinates.episode, card.resumeProgress(), card)
 }
 
 internal fun DetailResume?.heroEpisode(detail: DetailSnapshot): Card? {

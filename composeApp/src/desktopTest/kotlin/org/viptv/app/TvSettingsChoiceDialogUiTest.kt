@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -14,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -51,14 +49,14 @@ class TvSettingsChoiceDialogUiTest {
 
     private inner class Panel(val name: String, content: @Composable () -> Unit) : AutoCloseable {
         private var clock = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) { Box(Modifier.fillMaxSize().background(Palette.background)) { content() } }
         }
 
         fun tick(index: Int = 0, count: Int = 1) { scene.renderSettlingFrame(clock++ * 16_666_667L, index, count) }
 
         suspend fun settle(count: Int = 24) {
-            repeat(count) { tick(it, count); yield() }
+            repeat(count) { tick(it, count) }
             clock = scene.awaitRender(from = clock, what = "an idle $name scene") { Snapshot.sendApplyNotifications(); !scene.hasInvalidations() }
         }
 

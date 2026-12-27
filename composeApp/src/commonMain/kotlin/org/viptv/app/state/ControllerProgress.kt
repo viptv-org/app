@@ -263,7 +263,7 @@ internal fun Card.continuedBy(next: Card): Card = copy(
     provider_id = next.provider_id,
     parent_identity = next.parent_identity ?: parent_identity,
     subtitle = next.identity.episode?.caption(),
-    progress = next.resumableFraction(),
+    progress = next.resumeProgress(),
     badges = next.badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) },
     metadata_origin = next.metadata_origin ?: metadata_origin,
     direct_play = next.direct_play,

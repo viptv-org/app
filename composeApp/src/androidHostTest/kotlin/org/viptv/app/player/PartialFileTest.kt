@@ -160,11 +160,6 @@ class PartialFileTest : SeekingTest() {
     private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, live: Boolean = false, check: Playing.() -> Unit) =
         opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, fails, live, check)
 
-    private fun Playing.playsUntil(condition: () -> Boolean) {
-        player.play()
-        idleUntil { session.progress(); condition() }
-    }
-
     private fun Playing.endsNormally(before: Long) {
         ready()
         playsUntil(::hasEnded)

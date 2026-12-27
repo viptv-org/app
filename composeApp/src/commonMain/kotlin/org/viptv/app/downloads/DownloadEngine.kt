@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlin.concurrent.Volatile
+import org.viptv.app.connection.SavedPlace
 import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.cardLookupKey
@@ -555,10 +556,10 @@ internal class DownloadEngine(
         }
     }
 
-    fun adoptPlace(id: String, positionMillis: Long, askedAtMillis: Long) = change(id) { record ->
-        if (record.positionAtMillis > askedAtMillis) record
-        else record.copy(positionMillis = positionMillis, positionAtMillis = askedAtMillis,
-            watchedAtMillis = record.watchedAtMillis.takeIf { positionMillis == 0L })
+    fun adoptPlace(id: String, place: SavedPlace, askedAtMillis: Long) = change(id) { record ->
+        if (record.positionAtMillis > askedAtMillis || record.outlasts(place)) record
+        else record.copy(positionMillis = place.positionMillis, positionAtMillis = minOf(place.savedAtMillis ?: askedAtMillis, askedAtMillis),
+            watchedAtMillis = record.watchedAtMillis.takeIf { place.positionMillis == 0L })
     }
 
     fun queueProgress(progress: OfflineProgress) = mutate { current ->
