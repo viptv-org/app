@@ -208,6 +208,28 @@ class StandInPlaybackTest {
         assertUntouched()
     }
 
+    @Test fun aSkipInsideTheClipIsNoPlaceInTheFilm() {
+        for (startOver in listOf(false, true)) scenario {
+            fun skipsInsideTheClip() {
+                observe(PlayerFact.Progress(0, null), frame, PlayerFact.Status("Playing"))
+                playing.place.sought(10_000, chosen = true)
+                observe(PlayerFact.Progress(10_000, clipMillis))
+                assertEquals(PlaybackFailure.NotReady, state.playbackFailure)
+            }
+            controller.updateState { it.copy(sourcesStartOver = startOver) }
+            controller.playSource(clip); settle()
+            skipsInsideTheClip()
+            controller.retryStandIn(); settle()
+            assertEquals(Open("clip", 0.0, resume = !startOver), server.opens.last(), "Try again")
+            assertEquals(if (startOver) 0 else savedMillis, playing.positionMillis)
+            skipsInsideTheClip()
+            controller.chooseAnotherSource()
+            controller.pickPlayerSource(real); settle()
+            assertEquals(Open("real", 0.0, resume = !startOver), server.opens.last(), "another source")
+            assertEquals(if (startOver) 0 else savedMillis, playing.positionMillis)
+        }
+    }
+
     @Test fun switchingToAClipWhileWatchingKeepsThePositionReached() = scenario {
         controller.playSource(real); settle()
         observe(PlayerFact.Progress(savedMillis, episodeMillis), frame, PlayerFact.Status("Playing"), PlayerFact.Progress(750_000, episodeMillis))

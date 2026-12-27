@@ -4,7 +4,6 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -17,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -49,10 +47,10 @@ class TvRowEndEdgeTest {
     private class Ui(content: @Composable () -> Unit) : AutoCloseable {
         private var focusManager: FocusManager? = null
         private var frame = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { focusManager = LocalFocusManager.current; content() }
         }
-        suspend fun settle(frames: Int = 12) = repeat(frames) { scene.render(frame++ * 16_666_667L).close(); delay(2) }
+        suspend fun settle(frames: Int = 12) = repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun focusedOrNull(): SemanticsNode? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
         fun focused(): SemanticsNode = focusedOrNull() ?: fail("nothing holds focus")

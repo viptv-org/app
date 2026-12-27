@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,7 +60,7 @@ class SystemPictureInPictureUiTest {
             Box(modifier.graphicsLayer { alpha = opacity() }, Alignment.Center) { Icon(Lucide.Airplay, "AirPlay", Modifier.size(20.dp), tint = Palette.text) }
         }
         private var millis = 0L
-        val scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density)) { ViptvTheme {
+        val scene = uiScene((width * density).toInt(), (height * density).toInt(), Density(density)) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 PlayerScreen(null, false, {}, {}, {}, title = episode(1), phone = false, canvasColor = Palette.background, chooseSources = {}, playEpisode = {},
                     tvExtras = TvPlaybackExtras(episodes = (1L..4L).map(::episode), nextEpisode = episode(2)), failure = failure,
@@ -76,8 +75,8 @@ class SystemPictureInPictureUiTest {
             search.find(true)
         }
 
-        fun frame() { scene.render(millis * 1_000_000L).close(); millis += 16 }
-        suspend fun advance(by: Long) { val target = millis + by; while (millis <= target) { frame(); delay(1) } }
+        fun frame() { scene.renderFrame(millis * 1_000_000L); millis += 16 }
+        suspend fun advance(by: Long) { val target = millis + by; while (millis <= target) frame() }
         private fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         private fun described(label: String) = nodes().firstOrNull { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { label in it } }
         fun bounds(label: String): Rect = assertNotNull(described(label), label).boundsInRoot

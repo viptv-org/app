@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingMutationUi
@@ -29,7 +28,7 @@ class TvAccountRecoveryUiTest {
     @Test fun failedAccountFocusesRetryThenReplacesTheLoadingStateWithActualIdentity() = onEdt {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null)
         var info by mutableStateOf<TvAccountInfo?>(null); var loads = 0; var dashboards = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             TvSettingsFixture(false, emptyList(), emptySet(), busy, error, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Account, account = info,
                 accountRequested = { loads++; busy = true; error = null }, accountDashboard = { dashboards++ })
@@ -60,7 +59,7 @@ class TvAccountRecoveryUiTest {
 
     @Test fun cachedIdentityRemainsVisibleOnFailureAndDashboardFallbackStillWorks() = onEdt {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null); var loads = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             TvSettingsFixture(false, emptyList(), emptySet(), busy, error, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Account, account = TvAccountInfo("Cached", "cached", "owner"),
                 accountRequested = { loads++; busy = true; error = null }, dashboardAddress = "https://fixture.example/")
@@ -77,7 +76,7 @@ class TvAccountRecoveryUiTest {
 
     @Test fun localAccountNeverRequestsRemoteIdentityOrShowsServerRecovery() = onEdt {
         var loads = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             TvSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Account, accountRequested = { loads++ })
         } }
@@ -94,7 +93,7 @@ class TvAccountRecoveryUiTest {
         var writes by mutableStateOf(PendingMutations()); var attempts = 0
         var completion: ((Boolean) -> Unit)? = null
         val submitted = mutableListOf<String>()
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) { CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(writes)) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) { CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(writes)) {
             TvSettingsFixture(true, emptyList(), emptySet(), false, null, null, { throw AssertionError("Legacy install path used") }, { _, _ -> }, {}, {}, null,
                 initialSection = TvSettingsSection.Addons, installWithCompletion = { url, done ->
                     attempts++; submitted += url; completion = done
@@ -123,7 +122,7 @@ class TvAccountRecoveryUiTest {
     }
 
     private var frame = 0L
-    private suspend fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(frame++ * 16_666_667L).close(); delay(4) }
+    private suspend fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

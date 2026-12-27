@@ -18,10 +18,9 @@ import androidx.compose.ui.scene.ComposeScene
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.LayoutDirection
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.JsonObject
 import org.junit.Rule
@@ -240,7 +239,7 @@ class SeekBarDragUiTest {
             private set
         private var finger = Offset.Zero
         private val facts = flowOf(PlayerFact.Progress(START, LENGTH), PlayerFact.Status("Playing"))
-        private val film = PlaybackInput("film", "https://example.invalid/film.m3u8", positionMillis = START, durationMillis = LENGTH)
+        private val film = film()
         private val clock = ControllerClock()
         private val cast = CastController(clock.scope, Host)
         private val composeScene = ImageComposeScene::class.java.getDeclaredField("scene").apply { isAccessible = true }
@@ -253,6 +252,8 @@ class SeekBarDragUiTest {
                 clock.settle()
                 val card = Card(MediaIdentity("film", "movie", emptyList()), provider_id = "fixture", title = "Harbour Lights", badges = emptyList())
                 assertTrue(cast.cast(CastTarget(card, source = SourceCandidate(id = "film", provider_id = "fixture", label = "Film")), positionMillis = START))
+                clock.settle()
+                assertEquals(CastPhase.Playing, cast.state.value.session?.phase)
             }
             scene = uiScene(layout.width, layout.height) {
                 ViptvTheme(pointer = layout.mouse) {
@@ -342,7 +343,8 @@ class SeekBarDragUiTest {
 
     private class Sender(private val seeks: RecordedList<Long>) : CastSender by NoCastSender {
         override val link = MutableStateFlow<CastLink>(CastLink.Connected(CastDevice("Living Room TV")))
-        override val events: Flow<CastEvent> = emptyFlow()
+        override val events = MutableSharedFlow<CastEvent>(replay = 1, extraBufferCapacity = 4).apply { tryEmit(CastEvent.Facts(JsonObject(emptyMap()))) }
+        override suspend fun load(load: CastLoad) { events.tryEmit(CastEvent.FirstFrame(null)) }
         override fun seek(positionMillis: Long) { seeks += positionMillis }
     }
 
@@ -350,7 +352,8 @@ class SeekBarDragUiTest {
         override val profileId = "1"
         override val server: ServerIdentity? = null
         override val senderName = "Phone"
-        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean) = awaitCancellation()
+        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean) =
+            CastLease(film(), JsonObject(emptyMap())) {}
         override suspend fun channelSource(target: CastTarget): SourceCandidate? = null
         override fun chooseSource(target: CastTarget) = Unit
         override fun playHere(target: CastTarget, positionMillis: Long?) = Unit
@@ -361,6 +364,7 @@ class SeekBarDragUiTest {
     private companion object {
         const val START = 842_000L
         const val LENGTH = 3_132_000L
+        fun film() = PlaybackInput("film", "https://example.invalid/film.m3u8", positionMillis = START, durationMillis = LENGTH)
         // Material widens a slider's semantics bounds by 10 dp at each end; the thumb adds its 6 dp radius.
         const val BAR_INSET = 16f
         val TIME = Regex("""(?:\d+:)?\d{1,2}:\d{2}""")

@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.components.AppBasicTextField
 import org.viptv.app.theme.Palette
 
+internal val LocalSignInKeyboardFocus = staticCompositionLocalOf { false }
+
 @Composable
 internal fun SignInInput(
     value: String,
@@ -31,12 +33,13 @@ internal fun SignInInput(
     height: Dp = 44.dp,
     fontSize: TextUnit = 14.sp,
     secret: Boolean = false,
+    modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
-    AppBasicTextField(value, change, Modifier.fillMaxWidth().height(height)
+    AppBasicTextField(value, change, Modifier.fillMaxWidth().height(height).then(modifier)
         .background(Color.White.copy(alpha = .06f), shape)
         .border(if (focused) 2.dp else 1.dp, if (focused) Palette.text else Color.White.copy(alpha = .14f), shape),
         label = hint, interactionSource = interaction, visualTransformation = transformation,

@@ -85,7 +85,7 @@ data class HistoryDisplay(
     val position: Double = 0.0,
     val duration: Double = 0.0,
     val watched: Boolean = entry.completed_at_millis != null,
-    val resumeActive: Boolean = entry.completed_at_millis == null && (entry.card.progress ?: 0.0) > 0.0,
+    val resumeActive: Boolean = entry.resume_active,
     val completionOnly: Boolean = false,
     val watchDateKnown: Boolean = true,
 )

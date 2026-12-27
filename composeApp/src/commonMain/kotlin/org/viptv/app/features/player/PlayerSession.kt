@@ -50,7 +50,7 @@ internal val LocalPlayerSession = staticCompositionLocalOf<PlayerSession?> { nul
 internal class SessionPlayback(val input: PlaybackInput, private val owner: PlaybackOwner, scope: CoroutineScope,
     host: PlayerSessionHost, report: (SessionPlayback, PlayerFact) -> Unit) {
     val player: SessionPlayer = host.player(input, scope, ::observe)
-    val owned = OwnedPlayback(player, input.live, reopensToSeek = input.remoteSeek != null) { report(this, it) }
+    val owned = OwnedPlayback(player, input.live, reopensToSeek = input.remoteSeek != null, speed = input.chosenSpeed) { report(this, it) }
     var paused: Boolean? = null
     private var tracks: PlayerFact? = null
     private var progress: PlayerFact? = null
