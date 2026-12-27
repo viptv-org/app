@@ -859,16 +859,17 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                             pointerTracker.topBounds = it.boundsInRoot()
                             pointerOverControls = pointerTracker.overControls()
                         }
-                        .padding(24.dp)
+                        .heightIn(min = PlayerHeaderHeight)
+                        .padding(PlayerHeaderPadding)
                         .onGloballyPositioned { headerBottomPx = it.positionInRoot().y + it.size.height }, verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(PlayerHeaderSpacing)) {
                         BackControl(close, desktop = !phone)
                         val namesTitle = !isLive || displayedLiveChannel == null
                         val titleWidth = if (offersScreens) Modifier.weight(1f) else Modifier
                         if (namesTitle || elsewhereInHeader) Column(titleWidth) {
-                            if (namesTitle) Text(title?.title ?: "Playback", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            if (namesTitle) PlayerHeaderName(title?.title ?: "Playback")
                             if (elsewhere != null && elsewhereInHeader) PictureElsewhereHeaderLine(elsewhere)
-                            else if (namesTitle) title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
+                            else if (namesTitle) title?.subtitle?.let { PlayerHeaderSubtitle(it) }
                         } else if (offersScreens) Spacer(titleWidth)
                         if (offersScreens) {
                             val opacity = transition.animateFloat({ motionSpec(if (targetState == EnterExitState.Visible) tween(Motion.arrive, easing = Motion.standard)

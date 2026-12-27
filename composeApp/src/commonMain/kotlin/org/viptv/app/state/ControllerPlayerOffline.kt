@@ -5,10 +5,12 @@ import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
 import org.viptv.engine.wire.Card
 
 internal fun ApplicationController.playerServerUnreachable(state: ApplicationState = mutable.value): Boolean =
-    serverOffline(state) || (!state.localMode && (state.backendUnreachableSince != null || state.offline))
+    if (local != null && connection == null) !catalogOnline()
+    else serverOffline(state) || (!state.localMode && (state.backendUnreachableSince != null || state.offline))
 
 internal fun ApplicationController.deviceOffline(): Boolean =
-    downloadEngine?.let { it.network.value == DownloadNetwork.None && !it.serverAnswered.value } == true
+    if (local != null && connection == null) !catalogOnline()
+    else downloadEngine?.let { it.network.value == DownloadNetwork.None && !it.serverAnswered.value } == true
 
 internal fun ApplicationController.workingPlaybackProtected(state: ApplicationState = mutable.value): Boolean =
     state.playback != null && state.playbackFailure == null && refusedPlayback() == null
