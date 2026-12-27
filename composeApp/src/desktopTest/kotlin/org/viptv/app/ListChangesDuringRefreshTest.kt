@@ -37,11 +37,13 @@ import org.viptv.app.state.Screen
 import org.viptv.app.state.clearHistory
 import org.viptv.app.state.continueWatching
 import org.viptv.app.state.isSaved
+import org.viptv.app.state.libraryQuery
 import org.viptv.app.state.loadLibraryPage
 import org.viptv.app.state.readContinueWatching
 import org.viptv.app.state.removeFromContinueWatching
 import org.viptv.app.state.removeFromMyList
 import org.viptv.app.state.requestQuiet
+import org.viptv.app.state.saveTarget
 import org.viptv.app.state.toggleFavorite
 import org.viptv.app.state.undoRemoval
 import org.viptv.engine.wire.Availability
@@ -61,6 +63,7 @@ import org.viptv.engine.wire.QueueVisibilityReceipt
 import org.viptv.engine.wire.RowState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(CaseRunner::class)
@@ -81,6 +84,8 @@ internal class ListChangesDuringRefreshTest {
         var watched = continuing
         var watchedAfterTheClear = emptyList<Card>()
         var refuses = false
+        var unreadable = false
+        var writes = 0
         private var revision = 1
         private val holds = mutableMapOf<Call, Hold>()
 
@@ -93,6 +98,7 @@ internal class ListChangesDuringRefreshTest {
         }
 
         suspend fun write(change: () -> Unit): Boolean {
+            writes++
             answer(Call.Write, Unit)
             if (!refuses) change()
             return !refuses
@@ -115,7 +121,8 @@ internal class ListChangesDuringRefreshTest {
             HomeRow(id = "continue", title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = continuing),
             HomeRow(id = "favorites", title = "My List", provider_id = "library", state = RowState.READY, cards = saved)), complete = true)
         val membership get() = LibraryMembershipSnapshot(saved.map { it.identity }, 1, complete = true)
-        val page get() = LibrarySnapshot(ListRemovalHost.scope, 1, defaultLibraryQuery(), saved, complete = true, availability = Availability.AVAILABLE)
+        fun page(type: String) = LibrarySnapshot(ListRemovalHost.scope, 1, defaultLibraryQuery().copy(type = type),
+            saved.filter { type == "all" || it.identity.kind == type }, complete = true, availability = Availability.AVAILABLE)
         val continuation get() = ContinuationPage(ListRemovalHost.scope, 1,
             continuing.map { ContinuationEntry(it, ListRemovalHost.record(it), ContinuationStatus.RESUME) }, null, complete = true)
     }
@@ -127,9 +134,9 @@ internal class ListChangesDuringRefreshTest {
         override suspend fun history(profile: String) = shelf.answer(Call.History, shelf.watched).map { HistoryDisplay(HistoryEntry(it, WATCHED_AT), "Today") }
         override suspend fun clearHistory(profile: String) = write { shelf.clearHistory() }
         override suspend fun continuation(profile: String, offset: Int, limit: Int) = shelf.answer(Call.Page, shelf.continuation)
-        override suspend fun libraryMembership(profile: String) = shelf.membership
+        override suspend fun libraryMembership(profile: String) = if (shelf.unreadable) throw LocalFailure("The device is busy.") else shelf.membership
         override suspend fun library(profile: String) = shelf.answer(Call.Refresh, shelf.saved)
-        override suspend fun libraryPage(profile: String, query: LibraryQuery) = shelf.answer(Call.Page, shelf.page)
+        override suspend fun libraryPage(profile: String, query: LibraryQuery) = shelf.answer(Call.Page, shelf.page(query.type))
         override suspend fun removeFromContinueWatching(profile: String, card: Card) = write { shelf.list(card, false, Titles.ContinueWatching) }
         override suspend fun returnToContinueWatching(profile: String, card: Card) = write { shelf.list(card, true, Titles.ContinueWatching) }
         override suspend fun saveFavorite(profile: String, card: Card) = write { shelf.list(card, true, Titles.MyList) }
@@ -175,7 +182,7 @@ internal class ListChangesDuringRefreshTest {
                 path == "/api/profiles/1/history" -> if (request.method == HttpMethod.Delete) written { shelf.clearHistory() }
                     else json(shelf.answer(Call.History, "${history()}"))
                 path == "/api/profiles/1/continue" -> json(shelf.answer(Call.Page, Json.encodeToString(shelf.continuation)))
-                path == "/api/profiles/1/library/membership" -> json(Json.encodeToString(shelf.membership))
+                path == "/api/profiles/1/library/membership" -> if (shelf.unreadable) json("{}", HttpStatusCode.InternalServerError) else json(Json.encodeToString(shelf.membership))
                 path == "/api/profiles/1/continue/visibility" -> {
                     val hidden = body!!.getValue("hidden").jsonPrimitive.boolean
                     val title = Json.decodeFromJsonElement<MediaIdentity>(body.getValue(if (hidden) "parent_identity" else "identity"))
@@ -188,7 +195,7 @@ internal class ListChangesDuringRefreshTest {
                 request.method == HttpMethod.Delete -> written {
                     shelf.list(shelf.saved.single { path.endsWith("/${it.identity.id}") }, false, Titles.MyList)
                 }
-                path == "/api/profiles/1/library" -> json(shelf.answer(Call.Page, Json.encodeToString(shelf.page)))
+                path == "/api/profiles/1/library" -> json(shelf.answer(Call.Page, Json.encodeToString(shelf.page(request.url.parameters["type"] ?: "all"))))
                 else -> json("{}", HttpStatusCode.NotFound)
             }
         }
@@ -215,7 +222,7 @@ internal class ListChangesDuringRefreshTest {
             readPage()
         }
 
-        // The fake server has only the older start-up read, which the app also reads again after a clear.
+        // The fake server only has the older start-up read, which turns the newer protocol off.
         private fun speakItsProtocol() { controller.connection?.v4Supported = case.host != Host.OlderServer }
 
         fun refresh() { controller.requestQuiet(QuietWork.Refresh); clock.settle() }
@@ -234,9 +241,19 @@ internal class ListChangesDuringRefreshTest {
         fun clearHistory() { controller.clearHistory(); clock.settle(); speakItsProtocol() }
         fun openHistory() { controller.mutable.value = state.copy(screen = Screen.History) }
         fun undo() { controller.undoRemoval(); clock.settle() }
+        fun removeSaved(card: Card) { controller.removeFromMyList(card); clock.settle() }
+        fun filterBySeries() { controller.libraryQuery(defaultLibraryQuery().copy(type = "series")); clock.settle() }
+        fun writing(card: Card) = state.mutations.isPending(saveTarget(card))
+        fun offersUndo() = state.myListUndo != null
         fun toggle(card: Card) { controller.toggleFavorite(card); clock.settle() }
         fun elsewhere(number: Int, listed: Boolean) =
             shelf.list(if (case.titles == Titles.MyList) ListRemovalHost.libraryCard(number) else ListRemovalHost.continueCard(number), listed, case.titles)
+
+        fun filteredShows(page: List<Int>, all: List<Int>, at: String) {
+            fun titles(numbers: List<Int>) = numbers.map { "Show %02d".format(it) }
+            assertEquals(titles(page), state.libraryPage?.cards?.map { it.title }, "the filtered page $at")
+            assertEquals(titles(all), state.library.map { it.title }, "My List $at")
+        }
 
         fun shows(vararg numbers: Int, at: String) {
             listsShow(*numbers, at = at)
@@ -313,7 +330,7 @@ internal class ListChangesDuringRefreshTest {
         remove()
         val write = held(Call.Write) { undo() }
         refresh()
-        listsShow(1, 2, 3, 4, at = "while the undo is pending")
+        shows(1, 2, 3, 4, at = "while the undo is pending")
         release(write)
         shows(1, 2, 3, 4, at = "after the undo")
         agreesAfterARefresh(1, 2, 3, 4)
@@ -323,7 +340,9 @@ internal class ListChangesDuringRefreshTest {
         val read = held(Call.Refresh) { refresh() }
         remove()
         shelf.refuses = true
-        undo()
+        val write = held(Call.Write) { undo() }
+        shows(1, 2, 3, 4, at = "while the undo is pending")
+        release(write)
         shows(1, 3, 4, at = "after the failed undo")
         release(read)
         shows(1, 3, 4, at = "after the older read")
@@ -371,6 +390,56 @@ internal class ListChangesDuringRefreshTest {
         release(between)
         shows(1, 2, 3, 4, at = "after the second older read")
         agreesAfterARefresh(1, 2, 3, 4)
+    }
+
+    @Test @Each("hosts") fun aSavedUndoStaysWhenTheListsCannotBeReadAgain(host: Host) = viewer(Case(host, Titles.MyList)) {
+        remove()
+        shelf.unreadable = true
+        undo()
+        shows(1, 2, 3, 4, at = "after the undo")
+        shelf.unreadable = false
+        agreesAfterARefresh(1, 2, 3, 4)
+    }
+
+    @Test @Each("hosts") fun aTitleTakesOneWriteAtATime(host: Host) = viewer(Case(host, Titles.MyList)) {
+        val title = ListRemovalHost.libraryCard(2).copy(metadata_origin = null)
+        shelf.list(title, true, Titles.MyList)
+        refresh(); readPage()
+        removeSaved(title)
+        val undo = held(Call.Write) { undo() }
+        assertTrue(writing(title), "the star waits for the undo")
+        toggle(title)
+        shows(1, 2, 3, 4, at = "after a press on the star during the undo")
+        release(undo)
+        removeSaved(title)
+        val added = held(Call.Write) { toggle(title) }
+        undo()
+        assertFalse(offersUndo(), "the undo is still offered")
+        release(added)
+        assertEquals(4, shelf.writes)
+        agreesAfterARefresh(1, 2, 3, 4)
+    }
+
+    @Test @Each("hosts") fun aTitleComesBackOnlyToThePageOfItsOwnFilter(host: Host) = viewer(Case(host, Titles.MyList)) {
+        shelf.list(FILM, true, Titles.MyList)
+        refresh(); readPage()
+        filteredShows(page = listOf(1, 2, 3, 4), all = listOf(1, 2, 3, 4), at = "at first")
+        removeSaved(FILM)
+        val page = held(Call.Page) { filterBySeries() }
+        val write = held(Call.Write) { undo() }
+        release(page)
+        filteredShows(page = listOf(1, 3, 4), all = listOf(1, 2, 3, 4), at = "while the undo is pending")
+        release(write)
+        filteredShows(page = listOf(1, 3, 4), all = listOf(1, 2, 3, 4), at = "after the undo")
+    }
+
+    @Test @Each("hosts") fun aRemovedTitleStaysAwayUnderEveryFilter(host: Host) = viewer(Case(host, Titles.MyList)) {
+        val page = held(Call.Page) { filterBySeries() }
+        val write = held(Call.Write) { remove() }
+        release(page)
+        filteredShows(page = listOf(1, 3, 4), all = listOf(1, 3, 4), at = "while the removal is pending")
+        release(write)
+        filteredShows(page = listOf(1, 3, 4), all = listOf(1, 3, 4), at = "after the removal")
     }
 
     @Test @Each("hosts") fun aClearedHistoryStaysAwayWhenAnOlderReadArrives(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
@@ -424,6 +493,7 @@ internal class ListChangesDuringRefreshTest {
     }
 
     private companion object {
+        val FILM = ListRemovalHost.libraryCard(2).let { it.copy(identity = it.identity.copy(kind = "movie")) }
         const val SPARE = 5
         const val WATCHED_AT = 1_780_000_000_000L
     }

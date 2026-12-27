@@ -4,6 +4,7 @@ import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MY_LIST_ROW
+import org.viptv.app.features.library.sameList
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
@@ -93,7 +94,9 @@ private fun ApplicationState.withHistoryOf(shown: ApplicationState): Application
 
 private fun ApplicationState.keepingMyList(titles: List<ListedTitle>, shown: ApplicationState): ApplicationState = copy(
     library = library.keepingCards(titles, shown.library),
-    libraryPage = libraryPage?.let { it.copy(cards = it.cards.keepingCards(titles, shown.libraryPage?.cards)) },
+    libraryPage = libraryPage?.let { page ->
+        page.copy(cards = page.cards.keepingCards(titles, shown.libraryPage?.takeIf { it.query.sameList(page.query) }?.cards))
+    },
     home = home?.keepingRow(TitleList.MyList, shown.home) { it.keepingCards(titles, shown.home.cardsOf(TitleList.MyList) ?: shown.library) },
     // A press on the star asks these for the host's answer while it is pending, so a first read is taken as it is.
     favoriteKeys = shown.favoriteKeys?.let { keys -> favoriteKeys?.toList()?.keeping(titles, keys.toList()) { (kind, id) -> MediaIdentity(id, kind, emptyList()) }?.toSet() }
