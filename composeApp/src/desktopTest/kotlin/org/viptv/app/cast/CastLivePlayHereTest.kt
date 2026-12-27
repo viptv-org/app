@@ -176,6 +176,11 @@ class CastLivePlayHereTest {
             assertEquals("live-2", session?.target?.source?.id)
         }
 
+        fun listsSources(title: Card, source: SourceCandidate) {
+            controller.mutable.value = state.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Details, sourceTitle = title)
+                .withSourceList(title, rows = listOf(source), complete = true)
+        }
+
         fun current() = test.runCurrent()
         fun advance(millis: Long) { test.advanceTimeBy(millis); test.runCurrent() }
 
@@ -281,7 +286,7 @@ class CastLivePlayHereTest {
 
     @Test fun filmsAndEpisodesStillFindAnExpiredSourceThroughTheFilmSearch() = liveTest(connect = false) {
         server.expired = true
-        controller.mutable.value = state.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Details, sourceTitle = film, sources = listOf(filmSource))
+        listsSources(film, filmSource)
         controller.playSource(filmSource)
         settle()
         assertNotNull(state.playback, "the film plays: ${state.error}")
@@ -292,7 +297,7 @@ class CastLivePlayHereTest {
 
         controller.closePlayer()
         settle()
-        controller.mutable.value = state.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Details, sourceTitle = episode, sources = listOf(episodeSource))
+        listsSources(episode, episodeSource)
         controller.playSource(episodeSource)
         settle()
         assertNotNull(state.playback, "the episode plays: ${state.error}")
