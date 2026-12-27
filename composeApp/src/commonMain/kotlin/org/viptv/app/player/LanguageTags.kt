@@ -59,4 +59,9 @@ internal fun languageTag(value: String?): String? {
 
 internal fun sameLanguage(a: String?, b: String?): Boolean = languageCode(a)?.let { it == languageCode(b) } ?: false
 
+internal fun sameRegion(a: String?, b: String?): Boolean {
+    val regions = listOf(a, b).map { languageTag(it)?.substringAfter('-', "").orEmpty() }
+    return regions.any(String::isEmpty) || regions[0] == regions[1]
+}
+
 internal fun languageName(value: String?): String? = languageCode(value)?.let { names[it] ?: it }

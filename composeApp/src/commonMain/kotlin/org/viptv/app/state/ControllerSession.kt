@@ -577,6 +577,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     openServer(value)
     startSnapshot(value)
     val switchesProfile = value.selected != null && value.selected != mutable.value.selectedProfile
+    if (switchesProfile) subtitlePicks.end()
     val summary = if (local == null) connection?.v4DiscoverySummary else null
     val summaryTypes = summary?.mediaTypes?.takeIf { it.isNotEmpty() }
     val summaryGenres = if (summary != null && value.selected != null && value.home != null && summary.homeGenres.isNotEmpty()) {
