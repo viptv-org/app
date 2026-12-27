@@ -94,7 +94,7 @@ class DownloadInterruptionTest {
         engine.updateSettings(engine.settings.value.copy(wifiOnly = false))
         network.value = DownloadNetwork.Metered
         interrupt(step) { engine.updateSettings(engine.settings.value.copy(wifiOnly = true)) }
-        if (step != Step.Start) assertEquals(emptySet(), later - DownloadState.WaitingForNetwork, "written after the setting was turned on")
+        assertEquals(emptySet(), later - DownloadState.WaitingForNetwork, "written after the setting was turned on")
         awaitState(what = "the download waits for Wi-Fi") { state == DownloadState.WaitingForNetwork }
         assertHolds(HOLD, "a download that waits for Wi-Fi") { state == DownloadState.WaitingForNetwork && requestsLater == 0 }
         network.value = DownloadNetwork.Unmetered
@@ -290,7 +290,11 @@ class DownloadInterruptionTest {
             if (!armed.compareAndSet(step, null)) return false
             transfer = scope.coroutineContext.job.children.toSet() - loops
             action()
-            watching.launch { engine.items.collect { items -> items.forEach { seen += it.state } } }
+            // The value pending when this subscribes predates the interruption; only writes after it count.
+            watching.launch {
+                var pending = true
+                engine.items.collect { items -> if (pending) pending = false else items.forEach { seen += it.state } }
+            }
             interrupted.value = true
             return true
         }
