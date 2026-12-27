@@ -138,7 +138,8 @@ class SceneDispatcherScanTest {
             "TitlePageViewer",
             "TvDetailsArtworkRetryTest",
             "TvHeroParkTest",
+            "TvLeadingFocusTest",
             "TvLocalParentalSettingsTest",
-        )
+)
     }
 }

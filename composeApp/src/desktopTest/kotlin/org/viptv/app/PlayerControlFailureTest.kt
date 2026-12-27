@@ -31,7 +31,6 @@ import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
-import kotlin.time.TimeSource
 
 @OptIn(ExperimentalComposeUiApi::class)
 class PlayerControlFailureTest {
@@ -113,11 +112,8 @@ class PlayerControlFailureTest {
             assertTrue(showsNotice(scene), "at ${sceneMillis()} ms of scene time the notice is still inside its window")
             render(3)
             assertTrue(sceneMillis() > playbackControlErrorVisibleMillis, "the window is counted in the frames the scene renders")
-            val deadline = TimeSource.Monotonic.markNow() + WAIT_TIMEOUT
-            while (showsNotice(scene)) {
-                assertTrue(!deadline.hasPassedNow(), "the notice clears instead of staying over working playback")
-                render()
-            }
+            render(2)
+            assertFalse(showsNotice(scene), "the notice clears instead of staying over working playback")
         } finally { scene.close() }
     }
 

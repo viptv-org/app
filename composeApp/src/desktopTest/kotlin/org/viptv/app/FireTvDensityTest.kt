@@ -25,6 +25,7 @@ class FireTvDensityTest {
         "TvEpisodeJumpTest" to 1,
         "TvGuideChannelLabelTest" to 2,
         "TvHeroParkTest" to 1,
+        "TvLeadingFocusTest" to 2,
         "TvLocalParentalSettingsTest" to 1,
         "TvPlayerBufferSourceLineTest" to 1,
         "TvPlayerFailureUiTest" to 1,
