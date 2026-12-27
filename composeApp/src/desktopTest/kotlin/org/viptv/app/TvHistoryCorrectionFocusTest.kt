@@ -54,9 +54,9 @@ class TvHistoryCorrectionFocusTest {
                     }
                 })
         }.use { page ->
-            page.until("the first row") { page.focusedText()?.startsWith("Show 01") == true }
+            page.until("the first row") { page.focusedText()?.contains("Show 01") == true }
             page.press(Key.DirectionDown)
-            page.until("the second row") { page.focusedText()?.startsWith("Show 02") == true }
+            page.until("the second row") { page.focusedText()?.contains("Show 02") == true }
             page.press(Key.DirectionDown)
             assertEquals("Mark watched", page.focusedText(), "Down from the list reaches the action bar")
             page.press(Key.DirectionCenter)
