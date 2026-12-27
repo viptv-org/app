@@ -1,6 +1,8 @@
 package org.viptv.app.state
 
+import org.viptv.app.cast.CastTarget
 import org.viptv.app.connection.*
+import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal fun Exception.expiredSourceGrant(): Boolean =
@@ -38,11 +40,38 @@ internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandi
     val remote = connection ?: return null
     val profile = mutable.value.selectedProfile ?: return null
     val card = mutable.value.sourceTitle ?: return null
-    val context = rankingContext(profile, card)
-    val outcome = remote.sources(card, SourceReuseContext(), context.device)
-    val ranked = remote.rankSources(profile, outcome.candidates, context)
+    val channel = livePlaybackChannel?.takeIf { card.isLiveCard() }
+    if (channel != null) {
+        val (sources, found) = liveSourceAgain(remote, local, profile, card, channel, stale)
+        if (mutable.value.viewerMovedOn(profile, card)) return null
+        if (sources.isNotEmpty()) updateState {
+            it.replacingSourceIds(sources).withSourceList(card, rows = sources, groups = SourceGroups.of(sources.map { source -> source.id }, found?.id), complete = true)
+        }
+        return found
+    }
+    val (outcome, ranked) = sourcesAgain(remote, profile, card)
     if (mutable.value.viewerMovedOn(profile, card)) return null
     updateState { it.replacingSourceIds(ranked.rows).withSourceList(card, ranked.rows, ranked.groups, producersLabelled(outcome.producers)) }
     return if (desktopLocalPlayback(stale)) ranked.rows.matchingSourceKey(stale)
     else ranked.equivalentOf(stale)
 }
+
+private suspend fun ApplicationController.liveSourceAgain(remote: RemoteConnection, device: LocalConnection?, profile: String, card: Card,
+    channel: String, stale: SourceCandidate): Pair<List<SourceCandidate>, SourceCandidate?> {
+    val sources = liveSourcesOf(remote, device, profile, channel)
+    return sources to (sources.matchingSource(stale) ?: successorSource(card, sources))
+}
+
+internal suspend fun ApplicationController.sourceAgain(remote: RemoteConnection, profile: String, target: CastTarget, stale: SourceCandidate): SourceCandidate? {
+    val channel = target.channelId ?: return rediscoveredSource(remote, profile, target.card, stale)
+    return liveSourceAgain(remote, local, profile, target.card, channel, stale).second
+}
+
+private suspend fun ApplicationController.sourcesAgain(remote: RemoteConnection, profile: String, card: Card): Pair<SourcesOutcome, RankedSources> {
+    val context = rankingContext(profile, card)
+    val outcome = remote.sources(card, SourceReuseContext(), context.device)
+    return outcome to remote.rankSources(profile, outcome.candidates, context)
+}
+
+internal suspend fun ApplicationController.rediscoveredSource(remote: RemoteConnection, profile: String, card: Card, stale: SourceCandidate): SourceCandidate? =
+    sourcesAgain(remote, profile, card).second.equivalentOf(stale)

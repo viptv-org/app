@@ -2,7 +2,7 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.*
 import org.viptv.app.components.WATCHED_BADGE
-import org.viptv.app.components.caption
+import org.viptv.app.components.episodeCaption
 import org.viptv.app.components.isWatched
 import org.viptv.app.connection.*
 import org.viptv.app.downloads.OfflineProgress
@@ -27,6 +27,7 @@ internal fun ApplicationController.releaseRemotePlayback(keepEpisodeLease: Remot
     sourceChoice = SourceChoice.None
     backgroundPlayback = null
     resumeAfterRenewal = null
+    settingsPause = null
     val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, trackedProgress(), ended = completionSeen && !missedPlace()) else null
     tracking = null
     val acknowledgment = frameAcknowledgment
@@ -65,6 +66,7 @@ internal fun ApplicationController.detachRemotePlaybackForPromotion(): Pair<Remo
     sourceChoice = SourceChoice.None
     backgroundPlayback = null
     resumeAfterRenewal = null
+    settingsPause = null
     val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, trackedProgress(), ended = completionSeen && !missedPlace()) else null
     tracking = null
     val acknowledgment = frameAcknowledgment
@@ -262,7 +264,7 @@ internal fun Card.continuedBy(next: Card): Card = copy(
     identity = next.identity,
     provider_id = next.provider_id,
     parent_identity = next.parent_identity ?: parent_identity,
-    subtitle = next.identity.episode?.caption(),
+    subtitle = next.episodeCaption(title),
     progress = next.resumeProgress(),
     badges = next.badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) },
     metadata_origin = next.metadata_origin ?: metadata_origin,

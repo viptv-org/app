@@ -34,7 +34,7 @@ private fun backupMayFollow(origin: PlaybackFailureOrigin, operation: String?, o
     origin != PlaybackFailureOrigin.DeviceStall || openedAgain && operation !in playerHangOperations
 
 internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null, detail: String? = null, forceGateway: Boolean = false): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null, forceGateway: Boolean = false, requestedMillis: Long? = null): Boolean {
     val state = mutable.value
     val source = state.playingSource ?: return false
     val desktopLocal = desktopLocalPlayback(source)
@@ -55,7 +55,8 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         val record = playbackFailureRecord(origin, input, operation, status)
         reportPlaybackFailure(if (detail != null) record.copy(detail = detail) else record)
         gatewayFallbackCause = GatewayFallbackCause(source.id, origin.failure)
-        openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
+        openSource(source, forceGateway = true, positionMillis = requestedMillis ?: input?.chosenPositionMillis, pausedAfterOpen = state.paused,
+            choice = SourceChoice.None)
         return true
     }
     val backups = !desktopLocal && isLiveChannel && state.sources.size > 1 &&

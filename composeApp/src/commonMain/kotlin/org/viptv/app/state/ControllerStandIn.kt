@@ -19,10 +19,14 @@ import org.viptv.app.player.usualRuntimeMillis
 internal const val STAND_IN_OPERATION = "stand_in_clip"
 
 internal class RefusedStandIn(val input: PlaybackInput, val choice: SourceChoice) {
-    val chosenPositionMillis: Long? get() = input.titlePositionMillis.takeIf { input.startChosen }
+    val chosenPositionMillis: Long? get() = input.chosenStartMillis
 }
 
 internal val PlaybackInput.titlePositionMillis: Long get() = positionMillis + timelineOffsetMillis
+
+internal val PlaybackInput.chosenStartMillis: Long? get() = titlePositionMillis.takeIf { startChosen }
+
+internal val PlaybackInput.chosenPositionMillis: Long? get() = if (live) null else place.chosen ?: chosenStartMillis
 
 internal fun ApplicationController.refusedPlayback(): RefusedStandIn? =
     refusedStandIn?.takeIf { it.input === mutable.value.playback }
@@ -74,5 +78,5 @@ fun ApplicationController.retryStandIn() {
     val current = mutable.value.sources.matchingSource(source) ?: source
     if (!beginPendingSource(current)) return
     clearBestMatchSession()
-    openSource(current, forceGateway = false, positionMillis = refused.chosenPositionMillis, choice = refused.choice)
+    openSource(current, forceGateway = false, positionMillis = refused.chosenPositionMillis, pausedAfterOpen = pausedByViewer(), choice = refused.choice)
 }

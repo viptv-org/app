@@ -1,6 +1,9 @@
 package org.viptv.app.connection
 
 import kotlinx.cinterop.*
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import platform.CoreFoundation.*
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.NSData
@@ -11,25 +14,39 @@ private const val SESSION_SERVICE = "viptv.remote.session"
 private const val SESSION_ACCOUNT = "viptv.session"
 private const val LEGACY_DEFAULTS_KEY = "viptv.remote.session"
 private const val KIDS_LAST_KEY = "viptv.kids-profile-last.v1"
+private val sessionCodec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-// Mirrors the browser's localStorage-backed BrowserRemoteSessionStore shape.
-private object IOSRemoteSessionStore : RemoteSessionStore {
+internal interface SessionVault {
+    fun read(): String?
+    fun write(raw: String)
+    fun clear()
+}
+
+internal object KeychainSessionVault : SessionVault {
+    override fun read(): String? = keychainRead()
+    override fun write(raw: String) = keychainWrite(raw)
+    override fun clear() = keychainDelete()
+}
+
+internal class IOSRemoteSessionStore(internal val vault: SessionVault = KeychainSessionVault) : RemoteSessionStore {
     override suspend fun read(): SavedRemoteSession? {
-        val keychain = keychainRead()
-        if (keychain != null) return keychain.toSession()
+        vault.read()?.let { raw -> decodeSession(raw)?.let { return it } }
         val legacy = NSUserDefaults.standardUserDefaults.stringForKey(LEGACY_DEFAULTS_KEY) ?: return null
-        keychainWrite(legacy)
-        NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_DEFAULTS_KEY)
-        return legacy.toSession()
+        val session = decodeSession(legacy) ?: return null
+        try {
+            vault.write(sessionCodec.encodeToString(session))
+            NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_DEFAULTS_KEY)
+        } catch (_: Exception) { }
+        return session
     }
 
     override suspend fun save(session: SavedRemoteSession) {
-        keychainWrite("${session.origin}\n${session.refreshToken}")
+        vault.write(sessionCodec.encodeToString(session))
         NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_DEFAULTS_KEY)
     }
 
     override suspend fun clear() {
-        keychainDelete()
+        vault.clear()
         NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_DEFAULTS_KEY)
     }
 
@@ -38,8 +55,9 @@ private object IOSRemoteSessionStore : RemoteSessionStore {
     override suspend fun saveKidsProfileLast(kids: Boolean) { NSUserDefaults.standardUserDefaults.setObject(kids.toString(), KIDS_LAST_KEY) }
 }
 
-private fun String.toSession(): SavedRemoteSession? {
-    val parts = split('\n', limit = 2)
+private fun decodeSession(raw: String): SavedRemoteSession? {
+    runCatching { sessionCodec.decodeFromString<SavedRemoteSession>(raw) }.getOrNull()?.let { return it }
+    val parts = raw.split('\n', limit = 2)
     if (parts.size != 2) return null
     return SavedRemoteSession(origin = parts[0], refreshToken = parts[1])
 }
@@ -82,9 +100,10 @@ private fun keychainWrite(raw: String) {
     CFRelease(deleteQuery)
     val addQuery = keychainQuery(data = data)
     CFDictionaryAddValue(addQuery, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
-    SecItemAdd(addQuery, null)
+    val status = SecItemAdd(addQuery, null)
     CFRelease(addQuery)
     CFRelease(data)
+    check(status == errSecSuccess) { "Keychain session save failed: $status" }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -109,4 +128,4 @@ private fun keychainDelete() {
     CFRelease(query)
 }
 
-actual fun remoteSessionStore(): RemoteSessionStore = IOSRemoteSessionStore
+actual fun remoteSessionStore(): RemoteSessionStore = IOSRemoteSessionStore(KeychainSessionVault)

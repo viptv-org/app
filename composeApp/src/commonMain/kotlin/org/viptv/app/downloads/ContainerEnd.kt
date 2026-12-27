@@ -6,12 +6,22 @@ internal sealed interface FileEnd {
     data object Unknown : FileEnd
 }
 
-internal fun declaredFileEnd(read: (Long, Int) -> ByteArray): FileEnd {
-    val head = read(0, 8)
+internal suspend fun declaredFileEnd(ranges: ByteRanges): FileEnd {
+    val head = ranges.read(0, 8)
     return when {
-        head.startsWith(EBML_ID) -> EndMatroska(read)
-        head.looksMp4() -> EndMp4(read)
+        head.startsWith(EBML_ID) -> EndMatroska(ranges)
+        head.looksMp4() -> EndMp4(ranges)
         else -> FileEnd.Unknown
+    }
+}
+
+internal fun notAFilm(read: (Long, Int) -> ByteArray): String? {
+    val head = read(0, 512).decodeToString().trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+    fun begins(vararg marks: String) = marks.any { head.startsWith(it, ignoreCase = true) }
+    return when {
+        begins("#EXTM3U", "<MPD") || begins("<?xml") && "<MPD" in head -> DOWNLOAD_ONLY_STREAMS
+        begins("<!doctype html", "<html") -> SOURCE_STOPPED
+        else -> null
     }
 }
 
@@ -55,23 +65,23 @@ private fun vint(bytes: ByteArray, offset: Int): Vint? {
     return Vint(length, value, allOnes)
 }
 
-private fun EndMatroska(read: (Long, Int) -> ByteArray): FileEnd {
-    val head = read(0, 64)
+private suspend fun EndMatroska(ranges: ByteRanges): FileEnd {
+    val head = ranges.read(0, 64)
     val headerSize = vint(head, 4) ?: return FileEnd.Unknown
     if (headerSize.unknown) return FileEnd.Unknown
     val segmentOffset = 4L + headerSize.length + headerSize.value
-    val segment = read(segmentOffset, 16)
+    val segment = ranges.read(segmentOffset, 16)
     if (!segment.startsWith(SEGMENT_ID)) return FileEnd.Unknown
     val size = vint(segment, 4) ?: return FileEnd.Unknown
     if (size.unknown) return FileEnd.Unknown
     return FileEnd.Declared(segmentOffset + 4 + size.length + size.value)
 }
 
-private fun EndMp4(read: (Long, Int) -> ByteArray): FileEnd {
+private suspend fun EndMp4(ranges: ByteRanges): FileEnd {
     var offset = 0L
     var moov = false
     repeat(MAX_BOXES) {
-        val head = read(offset, 16)
+        val head = ranges.read(offset, 16)
         if (head.size < 8) return if (moov) FileEnd.Declared(offset) else FileEnd.MissingIndex
         var size = head.longAt(0, 4) and 0xFFFFFFFFL
         val header = if (size == 1L) {

@@ -30,6 +30,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -215,16 +217,15 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
             }
         }
     }
-    Box(Modifier.fillMaxWidth()) {
-        if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale),
-            style = headingStyle, maxLines = 1, softWrap = false)
-        Box(modifier.fillMaxWidth()
-            .focusRequester(rowFocus)
-            .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
-            .onFocusLook { focused = it }
-            .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
-            .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }
-            .padding(top = headingSpace)) {
+    Box(modifier.fillMaxWidth()
+        .focusRequester(rowFocus)
+        .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
+        .onFocusLook { focused = it }
+        .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
+        .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }) {
+        if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale)
+            .semantics(mergeDescendants = true) { heading() }, style = headingStyle, maxLines = 1, softWrap = false)
+        Box(Modifier.fillMaxWidth().padding(top = headingSpace)) {
             Row(Modifier.pageRow().fillMaxWidth().heightIn(min = 148.dp * scale)
                 .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
                 .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
@@ -237,8 +238,10 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                     Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
                         color = surface.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
-                        color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    entry.captionLines().forEach { line ->
+                        Text(line, Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+                            color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     entry.importedNote()?.let { note ->
                         Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
                             color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

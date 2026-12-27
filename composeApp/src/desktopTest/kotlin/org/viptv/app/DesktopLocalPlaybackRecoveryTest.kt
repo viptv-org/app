@@ -220,6 +220,34 @@ class DesktopLocalPlaybackRecoveryTest {
         }
     }
 
+    @Test fun aSessionThatEndsBehindTheFailurePageWaitsForTryAgain() {
+        val fixture = LocalSetupFixture()
+        val server = Server(fixture, source, alternate, live = false)
+        val app = server.app
+        val clock = fixture.clock
+        try {
+            clock.act { app.playSource(source) }
+            val input = assertNotNull(app.state.value.playback)
+            clock.act {
+                app.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
+                app.observePlaybackFor(input, PlayerFact.Progress(48_000, 600_000))
+                app.observePlaybackFor(input, PlayerFact.Failed)
+            }
+            server.expired = true
+            clock.pass(60.seconds)
+            assertFalse(server.expired)
+            assertEquals(1, server.admissions.size)
+            assertEquals(PlaybackFailure.Failed, app.state.value.playbackFailure)
+
+            clock.act { app.retrySource(source) }
+            assertEquals(listOf(0.0, 48.0), server.admissions.map { it.getValue("position").jsonPrimitive.double })
+            assertNull(app.state.value.playbackFailure)
+            server.assertOnlyOriginalLocalSource()
+        } finally {
+            fixture.close(app)
+        }
+    }
+
     @Test fun nativeTorrentAcquisitionFailureClosesTheLeaseWithoutOpeningAGateway() {
         val fixture = LocalSetupFixture()
         val torrents = object : LocalTorrents {

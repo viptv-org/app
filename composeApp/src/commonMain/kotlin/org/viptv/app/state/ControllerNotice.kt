@@ -67,9 +67,11 @@ fun ApplicationController.undoRemoval() {
 
 internal fun ApplicationController.undoMyListRemoval(undo: MyListUndo) {
     if (undo.profile != mutable.value.selectedProfile) { dismissNotice(); return }
+    val title = ListedTitle(TitleList.MyList, undo.card, listed = true)
     mutate(undoTarget(MY_LIST_ROW, undo.card), optimistic = { it.withSavedCardRestored(undo) }, revert = { it.withoutSavedCard(undo.card) },
-        message = { notDone("Could not put this title back in My List.", it) }, announced = true) {
+        message = { notDone("Could not put this title back in My List.", it) }, announced = true, title = title) {
         local?.saveFavorite(undo.profile, undo.card) ?: requireNotNull(connection).saveFavorite(undo.profile, undo.card)
+        savedListChange(undoTarget(MY_LIST_ROW, undo.card), title)
         // The title is saved now, whether or not the page can be read again.
         try { loadLibrary(); reloadMyListAfterWrite() }
         catch (error: CancellationException) { throw error }

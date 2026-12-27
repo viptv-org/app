@@ -28,6 +28,7 @@ fun ApplicationController.retryLibrary() {
 internal suspend fun ApplicationController.loadLibraryPage(query: LibraryQuery = mutable.value.libraryQuery, append: Boolean = false, refresh: Boolean = false, removed: Int = 0) {
     val profile = requireNotNull(mutable.value.selectedProfile)
     val rules = mutable.value.listingRules
+    val start = readStart()
     val page = try {
         local?.libraryPage(profile, query) ?: requireNotNull(connection).libraryPage(profile, query)
     } catch (e: CancellationException) { throw e }
@@ -53,7 +54,7 @@ internal suspend fun ApplicationController.loadLibraryPage(query: LibraryQuery =
             statistics = (page.statistics + previous.statistics).distinctBy(::libraryStatisticsKey))
         else -> page
     }
-    updateState { next -> next.copy(libraryQuery = page.query.copy(offset = 0), libraryPage = combined, libraryPageError = null)
+    publishRead(start) { next -> next.copy(libraryQuery = page.query.copy(offset = 0), libraryPage = combined, libraryPageError = null)
         .let { if (append) it.answering(Screen.Library) else it.listed(Screen.Library, rules) } }
     if (retainPages && removed > 0 && movedCursor == null) previous?.let { loadLibraryPage(it.query, append = true) }
 }

@@ -105,7 +105,7 @@ class MyListPendingTest {
             }
         }
         try {
-            f.controller.updateLibrary(listOf(card("one")))
+            f.controller.updateLibrary(f.controller.readStart(), listOf(card("one")))
             assertTrue(f.controller.state.value.isSaved(card("one")))
             f.controller.removeFromMyList(card("one"))
             runCurrent()

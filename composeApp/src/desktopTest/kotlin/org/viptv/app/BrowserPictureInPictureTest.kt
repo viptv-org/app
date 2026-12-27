@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -122,11 +121,12 @@ class BrowserPictureInPictureTest {
 
     @Test fun browserPlayerShowsTheControlOnlyWhenSupportedAndSyncsWithBrowserEvents() {
         for ((width, height) in listOf(320 to 568, 360 to 740, 390 to 844, 1280 to 720, 1440 to 900)) {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val clock = ControllerClock()
+            val scope = clock.scope
             val appController = testController(scope)
             val backend = FakeBackend(supported = true, asyncTransition = true)
             val controller = BrowserPictureInPictureController(backend)
-            val scene = ImageComposeScene(width, height, Density(1f)) {
+            val scene = uiScene(width, height) {
                 App(
                     browser = true,
                     providedController = appController,
@@ -136,7 +136,7 @@ class BrowserPictureInPictureTest {
                 )
             }
             try {
-                frames(scene)
+                frames(scene, clock)
                 val pip = action(scene, "Enter picture in picture").boundsInRoot
                 assertTrue(pip.left >= -1f && pip.right <= width + 1f && pip.top >= -1f && pip.bottom <= height + 1f && pip.width >= 44f,
                     "$width×$height: the PiP control at $pip leaves the usable area")
@@ -145,37 +145,38 @@ class BrowserPictureInPictureTest {
                 assertEquals(1, backend.enters, "$width×$height enters PiP")
                 backend.active = true
                 controller.onPictureInPictureChange()
-                frames(scene)
+                frames(scene, clock)
                 assertEquals(ToggleableState.On, toggleState(scene, "Exit picture in picture"), "$width×$height flips to Exit")
 
                 backend.active = false
                 controller.onPictureInPictureChange()
-                frames(scene)
+                frames(scene, clock)
                 assertEquals(ToggleableState.Off, toggleState(scene, "Enter picture in picture"), "$width×$height follows a browser-side exit")
 
                 backend.active = true
                 controller.onPictureInPictureChange()
-                frames(scene)
+                frames(scene, clock)
                 assertEquals(ToggleableState.On, toggleState(scene, "Exit picture in picture"), "$width×$height follows a browser-side entry")
 
                 click(scene, "Exit picture in picture")
                 assertEquals(1, backend.exits, "$width×$height exits PiP")
                 backend.active = false
                 controller.onPictureInPictureChange()
-                frames(scene)
+                frames(scene, clock)
                 assertEquals(ToggleableState.Off, toggleState(scene, "Enter picture in picture"), "$width×$height restores the entry action")
             } finally {
                 scene.close()
-                scope.cancel()
+                clock.close()
             }
         }
     }
 
     @Test fun browserPlayerHidesTheControlWhenUnsupportedAndOutsideBrowserMode() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val appController = testController(scope)
         val unsupported = BrowserPictureInPictureController(FakeBackend(supported = false))
-        val browserScene = ImageComposeScene(1280, 720, Density(1f)) {
+        val browserScene = uiScene(1280, 720) {
             App(
                 browser = true,
                 providedController = appController,
@@ -184,7 +185,7 @@ class BrowserPictureInPictureTest {
                 toggleBrowserPictureInPicture = unsupported.toggle,
             )
         }
-        val desktopScene = ImageComposeScene(1280, 720, Density(1f)) {
+        val desktopScene = uiScene(1280, 720) {
             App(
                 browser = false,
                 providedController = appController,
@@ -194,21 +195,21 @@ class BrowserPictureInPictureTest {
             )
         }
         try {
-            frames(browserScene)
+            frames(browserScene, clock)
             assertNull(actionOrNull(browserScene, "Enter picture in picture"), "no PiP control when the browser lacks support")
             assertNull(actionOrNull(browserScene, "Exit picture in picture"))
-            frames(desktopScene)
+            frames(desktopScene, clock)
             assertNull(actionOrNull(desktopScene, "Enter picture in picture"), "no PiP control outside the browser")
             assertNull(actionOrNull(desktopScene, "Exit picture in picture"))
         } finally {
             browserScene.close()
             desktopScene.close()
-            scope.cancel()
+            clock.close()
         }
     }
 
     @Test fun playerHidesTheControlWhenThePlatformProvidesNoToggle() {
-        val scene = ImageComposeScene(1280, 720, Density(1f)) {
+        val scene = uiScene(1280, 720) {
             ViptvTheme {
                 org.viptv.app.features.player.PlayerScreen(null, true, {}, {}, {}, title = movie, toggleFullscreen = {})
             }
@@ -222,8 +223,8 @@ class BrowserPictureInPictureTest {
         }
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) =
-        repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, clock: ControllerClock? = null, start: Int = 0) =
+        repeat(16) { clock?.settle(); scene.renderFrame((start + it) * 16_666_667L); clock?.settle() }
 
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
 

@@ -9,7 +9,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -50,9 +49,10 @@ class ChangePasswordTest {
     }
 
     private fun assertPasswordRow() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val passwordAsked = AtomicBoolean(false)
-        val remote = RemoteConnection(origin, store, HttpClient(MockEngine { request ->
+        val remote = RemoteConnection(origin, store, clock.server { request ->
             when (request.url.encodedPath) {
                 "/api/auth/password" -> {
                     passwordAsked.set(true)
@@ -61,18 +61,18 @@ class ChangePasswordTest {
                 "/api/auth/me" -> respond(accountIdentityFixture(manageAccount = true), HttpStatusCode.OK, json)
                 else -> respond("{}", HttpStatusCode.NotFound, json)
             }
-        }) { configureTransport() }, browserMode = true)
+        }, browserMode = true)
         val controller = ApplicationController(scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1",
             profiles = listOf(Profile("1", "Viewer", null)))
-        val scene = ImageComposeScene(1440, 1200, Density(1f)) {
+        val scene = uiScene(1440, 1200) {
             val state by controller.state.collectAsState()
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SettingsRoute(state, controller, browser = false, television = false, desktop = true)
             } }
         }
-        val probe = Probe(scene)
+        val probe = Probe(scene, clock)
         try {
             probe.await("the Account & security row") { probe.has("Account & security") }
             probe.click("Account & security")
@@ -84,7 +84,7 @@ class ChangePasswordTest {
             probe.frames()
             assertFalse(probe.has("Change password"), "Cancel leaves the page without changing anything")
             assertTrue(probe.has("Password"), "Cancel returns to Account & security")
-        } finally { scene.close(); scope.cancel(); remote.close() }
+        } finally { scene.close(); clock.close(); remote.close() }
     }
 
     @Test fun thePasswordRowIsSelfServiceAndIgnoresTheManageAccountCapability() {
@@ -93,9 +93,10 @@ class ChangePasswordTest {
     }
 
     private fun assertPasswordCapability(manageAccount: Boolean) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val meAsked = AtomicBoolean(false)
-        val remote = RemoteConnection(origin, store, HttpClient(MockEngine { request ->
+        val remote = RemoteConnection(origin, store, clock.server { request ->
             when (request.url.encodedPath) {
                 "/api/auth/me" -> {
                     meAsked.set(true)
@@ -103,25 +104,25 @@ class ChangePasswordTest {
                 }
                 else -> respond("{}", HttpStatusCode.NotFound, json)
             }
-        }) { configureTransport() }, browserMode = false)
+        }, browserMode = false)
         val controller = ApplicationController(scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1",
             profiles = listOf(Profile("1", "Viewer", null)))
-        val scene = ImageComposeScene(390, 1600, Density(1f)) {
+        val scene = uiScene(390, 1600) {
             val state by controller.state.collectAsState()
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SettingsRoute(state, controller, browser = false, television = false, compact = true)
             } }
         }
-        val probe = Probe(scene)
+        val probe = Probe(scene, clock)
         try {
             probe.await("the account capability") { meAsked.get() }
             probe.await("the Account & security row") { probe.has("Account & security") }
             probe.click("Account & security")
             probe.await("the Password row") { probe.has("Password") }
             assertTrue(probe.has("Password"), "a session offers the password row regardless of the manage-account capability")
-        } finally { scene.close(); scope.cancel(); remote.close() }
+        } finally { scene.close(); clock.close(); remote.close() }
     }
 
     private fun accountIdentityFixture(manageAccount: Boolean) =
@@ -244,15 +245,15 @@ class ChangePasswordTest {
     }
 
     private fun page(remote: RemoteConnection, onChanged: (String) -> Unit = {}, onBack: () -> Unit = {}) =
-        ImageComposeScene(822, 1720, Density(1f)) {
+        uiScene(822, 1720) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ChangePasswordScreen(remote, onBack, onChanged)
             } }
         }
 
-    private class Probe(val scene: ImageComposeScene) {
+    private class Probe(val scene: ImageComposeScene, val clock: ControllerClock? = null) {
         private var frame = 0L
-        fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 12) = repeat(count) { clock?.settle(); scene.renderFrame(frame++ * 16_666_667L); clock?.settle() }
         private fun nodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::nodes)
         private fun nodes() = scene.semanticsOwners.flatMap { nodes(it.rootSemanticsNode) }
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
@@ -279,7 +280,8 @@ class ChangePasswordTest {
             frames(4)
         }
         fun await(what: String, condition: () -> Boolean) {
-            frame = scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition)
+            frame = if (clock != null) scene.renderUntil(clock, timeout = 10.seconds, from = frame, what = { what }, condition = condition)
+            else scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition)
             frames()
         }
     }

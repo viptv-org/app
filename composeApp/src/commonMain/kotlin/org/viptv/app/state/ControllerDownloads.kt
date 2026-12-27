@@ -1,6 +1,7 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -18,6 +19,7 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.durationOr
 import org.viptv.app.player.missedLanding
+import org.viptv.app.player.onlyStreams
 import org.viptv.app.player.runtimeMillis
 import org.viptv.app.player.signsOnlySubtitle
 import org.viptv.app.player.unlessPassed
@@ -34,8 +36,8 @@ val ApplicationController.downloads: Downloads? get() = downloadEngine
 
 internal fun ApplicationController.startDownloads() {
     val engine = downloadEngine ?: return
-    engine.resolver = RemoteDownloadResolver(this)
-    engine.subtitleFetcher = RemoteDownloadSubtitles(this)
+    engine.resolver = HostDownloadResolver(this)
+    engine.subtitleFetcher = HostDownloadSubtitles(this)
     engine.segmentFetcher = RemoteDownloadSegments(this)
     engine.languages = { profile -> mutable.value.takeIf { it.selectedProfile == profile }?.preferences?.let { DownloadLanguages(it.preferences) } }
     engine.viewer = { mutable.value.currentProfile?.id ?: mutable.value.selectedProfile }
@@ -49,12 +51,12 @@ internal fun ApplicationController.startDownloads() {
             if (state.downloads != items || connectivityChanged(state)) updateConnectivity { it.copy(downloads = items) }
             confirmServer(engine, state)
             val downloaded = downloadedSourcesFor(engine, state)
-            val downloadable = if (state.sourcesForDownload) state.sources.associate { it.id to downloadBlockReason(it) } else emptyMap()
+            val downloadable = downloadableSourcesFor(state)
             if (state.downloadedSources != downloaded || state.downloadableSources != downloadable)
-                updateState { it.copy(downloadedSources = downloadedSourcesFor(engine, it),
-                    downloadableSources = if (it.sourcesForDownload) it.sources.associate { row -> row.id to downloadBlockReason(row) } else emptyMap()) }
+                updateState { it.copy(downloadedSources = downloadedSourcesFor(engine, it), downloadableSources = downloadableSourcesFor(it)) }
         }
     }
+    scope.launch { watchStreamedSources() }
     scope.launch { engine.items.collect { items -> updateState { it.copy(downloads = items) } } }
     scope.launch {
         mutable.map { it.lastProfileRecord }.distinctUntilChanged().filterNotNull().collect { saveLastProfile(it) }
@@ -191,6 +193,29 @@ internal fun ApplicationController.withPickerDownload(rows: List<SourceCandidate
     return if (rows.any { it.id == row.id } || downloadedSourceIds(listOf(record), rows).isNotEmpty()) rows else listOf(row) + rows
 }
 
+private fun ApplicationController.downloadBlock(source: SourceCandidate, state: ApplicationState): String? {
+    val unsupported = state.selectedProfile?.let { downloadHost(it) }?.unsupported ?: DOWNLOAD_NEEDS_CONVERSION
+    return downloadBlockReason(source, unsupported) ?: unsupported.takeIf { source.id in state.streamedSources }
+}
+
+private fun ApplicationController.downloadableSourcesFor(state: ApplicationState): Map<String, String?> =
+    if (state.sourcesForDownload) state.sources.associate { it.id to downloadBlock(it, state) } else emptyMap()
+
+private suspend fun ApplicationController.watchStreamedSources() {
+    val checked = mutableMapOf<String, Boolean>()
+    mutable.map { state -> if (state.sourcesForDownload && state.localMode) state.sources else emptyList() }.distinctUntilChanged().collectLatest { sources ->
+        val device = local ?: return@collectLatest
+        checked.keys.retainAll(sources.mapTo(mutableSetOf()) { it.id })
+        sources.filter { it.id !in checked && it.delivery != "torrent" }.forEach { source ->
+            checked[source.id] = try { device.downloadSource(source.id).onlyStreams() }
+                catch (error: CancellationException) { throw error }
+                catch (_: Exception) { false }
+        }
+        val streamed = checked.filterValues { it }.keys.toSet()
+        updateState { it.copy(streamedSources = streamed) }
+    }
+}
+
 internal fun ApplicationController.pickerDownloadFor(card: Card, current: String?): String? {
     val record = current?.let { downloadEngine?.record(it) } ?: return null
     return current.takeIf { sameTitle(record.card, card) }
@@ -211,7 +236,7 @@ internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
     val state = mutable.value
     val card = state.sourceTitle ?: return
     val profile = state.selectedProfile ?: return
-    downloadBlockReason(source)?.let { reason -> updateState { it.copy(notice = AppNotice(reason)) }; return }
+    downloadBlock(source, state)?.let { reason -> updateState { it.copy(notice = AppNotice(reason)) }; return }
     val saved = state.downloadedSources[source.id]
     if (saved != null && engine.record(saved)?.incomplete != true) return
     val existing = engine.recordOf(profile, card)
@@ -223,10 +248,10 @@ internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
     backSources()
 }
 
-internal fun ApplicationController.playLocalCopy(source: SourceCandidate): Boolean {
+internal fun ApplicationController.playLocalCopy(source: SourceCandidate, pausedAfterOpen: Boolean = false): Boolean {
     val id = mutable.value.downloadedSources[source.id] ?: return false
     if (downloadEngine?.record(id)?.state != DownloadState.Completed) return false
-    playDownload(id, startOver = takeRestart())
+    playDownload(id, if (takeRestart()) 0L else null, pausedAfterOpen)
     return true
 }
 
@@ -236,7 +261,7 @@ fun ApplicationController.playDownload(id: String) = playDownload(id, startOver 
 
 internal fun ApplicationController.playDownload(id: String, startOver: Boolean) = playDownload(id, if (startOver) 0L else null)
 
-internal fun ApplicationController.playDownload(id: String, positionMillis: Long?) {
+internal fun ApplicationController.playDownload(id: String, positionMillis: Long?, pausedAfterOpen: Boolean = false) {
     val record = downloadEngine?.record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
     val source = record.localSource()
     val before = mutable.value
@@ -251,7 +276,7 @@ internal fun ApplicationController.playDownload(id: String, positionMillis: Long
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
         error = null, playbackFailure = null, playerNotice = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin(),
         sourcesStartOver = false) }
-    openSource(source, forceGateway = false, positionMillis = positionMillis, localCopy = id)
+    openSource(source, forceGateway = false, positionMillis = positionMillis, pausedAfterOpen = pausedAfterOpen, localCopy = id)
 }
 
 internal fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCandidate(id, "download", card.title)
@@ -354,19 +379,20 @@ internal suspend fun ApplicationController.downloadSkipTimes(downloadId: String,
     return fetched
 }
 
-internal fun ApplicationController.downloadSubtitleRemote(profile: String?): RemoteConnection? {
+internal fun ApplicationController.downloadSubtitleHost(profile: String?): DownloadHost? {
     val state = mutable.value
     if (profile == null || (state.selectedProfile ?: state.playback?.profileId) != profile) return null
-    if (connection != null) return connection?.takeIf { downloadsOnline() }
-    return offeredPlayback?.takeIf { it.profile == profile && downloadEngine?.online == true }?.remote
+    connection?.let { remote -> return ServerDownloads(remote, profile).takeIf { downloadsOnline() } }
+    local?.let { device -> return DeviceDownloads(device, profile).takeIf { localCatalogOnline() } }
+    return offeredPlayback?.takeIf { it.profile == profile && downloadEngine?.online == true }?.let { ServerDownloads(it.remote, profile) }
 }
 
 internal suspend fun ApplicationController.downloadSubtitleContent(input: PlaybackInput, card: Card, subtitleId: String): ByteArray {
     val id = requireNotNull(input.downloadId())
     downloadEngine?.subtitleBytes(id, subtitleId)?.let { return it }
-    val remote = downloadSubtitleRemote(input.profileId) ?: return ByteArray(0)
-    val content = remote.subtitleContent(subtitleId).encodeToByteArray()
-    if (remote !== downloadSubtitleRemote(input.profileId)) return ByteArray(0)
+    val host = downloadSubtitleHost(input.profileId) ?: return ByteArray(0)
+    val content = host.subtitleFile(subtitleId)
+    if (host != downloadSubtitleHost(input.profileId)) return ByteArray(0)
     storeDownloadSubtitle(input, card, subtitleId, content)
     return content
 }
@@ -413,7 +439,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
         shown?.join() ?: delay(bestMatchNoticeMillis)
         if (mutable.value.fallbackNotice != notice) return@launch
         updateState { it.copy(fallbackNotice = null) }
-        openSource(prepared.source, forceGateway = false, positionMillis = position)
+        openSource(prepared.source, forceGateway = false, positionMillis = position, pausedAfterOpen = pausedByViewer())
     }
     return true
 }
@@ -748,26 +774,26 @@ internal fun ApplicationController.seriesCardFor(card: Card): Card {
     return Card(parent, provider_id = card.provider_id, title = title, badges = emptyList(), metadata_origin = card.metadata_origin)
 }
 
-internal class RemoteDownloadResolver(private val controller: ApplicationController) : DownloadResolver {
+internal class HostDownloadResolver(private val controller: ApplicationController) : DownloadResolver {
     override fun accepts(profileId: String): Boolean =
-        controller.downloadServer() != null && controller.mutable.value.selectedProfile == profileId
+        controller.downloadHost(profileId) != null && controller.mutable.value.selectedProfile == profileId
 
     override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
-        val remote = controller.connection ?: throw IllegalStateException("offline")
         val profile = record.profileId
+        val host = controller.downloadHost(profile) ?: throw IllegalStateException("offline")
         val context = controller.rankingContext(profile, record.card)
-        val outcome = try { remote.sources(record.card, SourceReuseContext(), context.device) }
+        val sources = try { host.discoverSources(record.card, context) }
             catch (error: RemoteFailure) {
                 if (error.refusesTitle) controller.downloadRefused(record)
                 throw error
             }
-        val ranked = remote.rankSources(profile, outcome.candidates, context)
+        val ranked = host.rank(sources, context)
         val pinned = record.source?.takeIf { record.pinned }
         if (pinned != null) {
             val candidate = sameRelease(pinned, ranked.rows) ?: pinned
-            downloadBlockReason(candidate)?.let { throw DownloadUnavailable(it) }
-            val delivery = try { remote.admitDownload(candidate) }
-                catch (_: DownloadSourceUnsupported) { throw DownloadUnavailable(DOWNLOAD_NEEDS_CONVERSION) }
+            downloadBlockReason(candidate, host.unsupported)?.let { throw DownloadUnavailable(it) }
+            val delivery = try { host.admit(candidate) }
+                catch (_: DownloadSourceUnsupported) { throw DownloadUnavailable(host.unsupported) }
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
@@ -777,14 +803,14 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
         var listed: List<DownloadTrack>? = null
         for (candidate in downloadChoices(ranked, record, settings.maxQualityHeight, languages, avoided)) {
             if (failing.isNotEmpty() && record.unfit(candidate)) break
-            val delivery = try { remote.admitDownload(candidate) } catch (_: DownloadSourceUnsupported) { continue }
+            val delivery = try { host.admit(candidate) } catch (_: DownloadSourceUnsupported) { continue }
             val found = DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes, failing.map { it.source })
             val settled = record.unfit(candidate) || record.copy(source = candidate).picked() || record.source?.let { sameRelease(it, listOf(candidate)) } != null
             if (settled || failing.size >= REMOTE_CHECK_LIMIT) return found
             val tracks = controller.downloadEngine?.remoteTracks(found) ?: return found
             if (languages.missing(tracks, subtitlesListed = true, candidate.subtitle_languages) == null) return found
-            val addOn = listed ?: addOnSubtitles(record, candidate, settings).also { listed = it } ?: return found
+            val addOn = listed ?: addOnSubtitles(host, record, candidate, settings).also { listed = it } ?: return found
             if (languages.missing(tracks + addOn, subtitlesListed = true, candidate.subtitle_languages) == null) return found
             controller.forgetStartedSource(profile, record.card, candidate)
             failing += found
@@ -794,9 +820,9 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
         return DownloadResolution(best.source, best.url, best.headers, best.mimeType, best.sizeBytes, failing.drop(1).map { it.source })
     }
 
-    private suspend fun addOnSubtitles(record: DownloadRecord, source: SourceCandidate, settings: DownloadSettings): List<DownloadTrack>? {
+    private suspend fun addOnSubtitles(host: DownloadHost, record: DownloadRecord, source: SourceCandidate, settings: DownloadSettings): List<DownloadTrack>? {
         if (!settings.downloadSubtitles) return emptyList()
-        val found = try { controller.connection?.subtitles(record.card) ?: return null }
+        val found = try { host.subtitles(record.card) }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { return null }
         if (!found.answered && controller.downloadEngine?.waitedForSubtitles(record) != true) return null
@@ -809,24 +835,25 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
     }
 }
 
-internal class RemoteDownloadSubtitles(private val controller: ApplicationController) : DownloadSubtitleFetcher {
+internal class HostDownloadSubtitles(private val controller: ApplicationController) : DownloadSubtitleFetcher {
     override fun accepts(profileId: String): Boolean =
-        controller.downloadServer() != null && controller.mutable.value.let { it.selectedProfile == profileId && it.preferences != null }
+        controller.downloadHost(profileId) != null && controller.mutable.value.let { it.selectedProfile == profileId && it.preferences != null }
 
     override suspend fun fetch(record: DownloadRecord): FetchedSubtitles {
-        val remote = controller.connection ?: throw IllegalStateException("offline")
+        val host = controller.downloadHost(record.profileId) ?: throw IllegalStateException("offline")
         val preferences = controller.mutable.value.preferences?.preferences ?: ProfilePreferences()
-        val found = remote.subtitles(record.card)
+        val found = host.subtitles(record.card)
         var answered = found.answered
         val files = downloadSubtitleChoice(found.candidates, preferences, record.source)
             .filter { chosen -> record.subtitles.none { it.providerId == chosen.provider_id && it.language == chosen.language && it.label == chosen.label } }
             .mapNotNull { chosen ->
-                try { chosen to remote.subtitleContent(chosen.id).encodeToByteArray() }
+                try { chosen to host.subtitleFile(chosen.id) }
                 catch (error: RemoteFailure) {
                     if (error.status == 401) throw error
                     answered = false
                     null
                 }
+                catch (_: LocalFailure) { answered = false; null }
             }
         return FetchedSubtitles(files, complete = answered || files.any { (chosen, _) -> !signsOnlySubtitle(chosen.label, forced = false) })
     }

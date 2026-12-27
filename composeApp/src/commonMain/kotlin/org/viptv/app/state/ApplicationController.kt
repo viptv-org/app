@@ -21,7 +21,7 @@ import kotlin.concurrent.Volatile
 
 class ApplicationController(internal val scope: CoroutineScope, internal val sessionStore: RemoteSessionStore = remoteSessionStore(),
     internal val playbackDiagnostics: ((String) -> Unit)? = null,
-    internal val localFactory: (String) -> LocalConnection = ::localConnection,
+    internal val localFactory: suspend (String) -> LocalConnection = { path -> openLocalConnectionOffMain(path) },
     internal val remoteFactory: (String, RemoteSessionStore) -> RemoteConnection = { origin, store -> RemoteConnection(origin, sessionStore = store) },
     internal val freshness: Freshness = Freshness(),
     internal val backend: BackendHealth = BackendHealth(freshness.time),
@@ -124,6 +124,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var castAllowed = false
     internal var castFrom: org.viptv.app.player.PlaybackInput? = null
     internal var castBypass = false
+    internal var opening: OpeningPlace? = null
     internal var tracking: PlaybackTracking? = null
     internal var playbackRenewal: Job? = null
     internal var seekReopenSettle: Job? = null
@@ -214,7 +215,9 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var creditsSaved: org.viptv.app.player.PlaybackInput? = null
     internal var playerVisitTracks: ServerTracks? = null
     internal val subtitlePicks = SubtitlePicks { mutable.value.preferences?.preferences?.subtitleRule }
+    internal val speedPick = org.viptv.app.player.SpeedPick()
     internal var playerVisitPaused: Boolean? = null
+    internal var settingsPause: org.viptv.app.player.PlaybackInput? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null
     internal val downloadLimits = DownloadLimitRounds(freshness.time)
@@ -229,6 +232,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var discoveryMediaTypesVersion = 0L
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
+    internal val listChanges = mutableMapOf<MutationTarget, ListChange>()
     internal val openTitleMenus = mutableSetOf<MutationTarget>()
     internal var preferenceConfirmed: PreferencesSnapshot? = null
     internal val preferencePending = mutableListOf<PreferenceWrite>()
@@ -282,7 +286,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
                         mutable.value = ApplicationState(error = "Session expired. Sign in again.")
                     } else if (generation == current) {
                         sourceChoice = SourceChoice.None
-                        updateState { it.copy(error = failureMessage(e), errorCode = (e as? RemoteFailure)?.code,
+                        updateState { it.copy(error = failureMessage(e), errorCode = (e as? RemoteFailure)?.code ?: (e as? LocalFailure)?.code,
                             detailRetryable = e !is RemoteFailure || !e.metadataNotFound,
                             devicesRetryable = e !is RemoteFailure || !e.deviceListUnavailable, openingSource = null, pendingAction = null) }
                     }

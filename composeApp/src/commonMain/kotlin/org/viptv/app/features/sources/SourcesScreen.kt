@@ -101,7 +101,8 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
         val id = provider ?: return@LaunchedEffect
         if (offered.none { it.sourceFilterId() == id }) provider = null
     }
-    val rows = remember(visible, groups, failed, downloadedSources, blockedSources) { sourceListRows(visible, groups, failed, downloadedSources, blockedSources) }
+    val marked = remember(sources, groups, blockedSources) { groups.forDownload(sources, blockedSources) }
+    val rows = remember(visible, marked, failed, downloadedSources, blockedSources) { sourceListRows(visible, marked, failed, downloadedSources, blockedSources) }
     val failure = openFailure?.takeIf { shown -> sources.any { it.id == shown.sourceId } }
     val tryAnother = failure?.let { nextSourceAfter(rows, it.sourceId, failed) }?.let { next -> { if (!busy) choose(next) } }
     val heading = if (forDownload) CHOOSE_DOWNLOAD_SOURCE else "Choose a source"

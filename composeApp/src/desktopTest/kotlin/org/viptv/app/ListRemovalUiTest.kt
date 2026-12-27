@@ -8,7 +8,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,10 +40,10 @@ class ListRemovalUiTest {
         assertTrue(requireNotNull(clickable(scene, text)) { "$text is not on screen" }
             .config[SemanticsActions.OnClick].action?.invoke() == true)
     private fun frames(scene: ImageComposeScene, count: Int = 8) = repeat(count) {
-        scene.render(it * 16_666_667L).close()
+        scene.renderFrame(it * 16_666_667L)
     }
     private fun withScene(width: Int, content: @Composable () -> Unit, test: (ImageComposeScene) -> Unit) {
-        val scene = ImageComposeScene(width, 900, Density(1f)) { ViptvTheme { Box(Modifier.fillMaxSize()) { content() } } }
+        val scene = uiScene(width, 900) { ViptvTheme { Box(Modifier.fillMaxSize()) { content() } } }
         try { test(scene) } finally { scene.close() }
     }
     private fun moreActions(scene: ImageComposeScene) = nodes(scene).count { label(it) == "More actions" }
@@ -70,7 +69,7 @@ class ListRemovalUiTest {
 
     @Test fun theCardMenuOffersTheRemovalInsteadOfTheAmbiguousSaveToggle() {
         var requested = 0
-        val scene = ImageComposeScene(400, 500, Density(1f)) { ViptvTheme(pointer = true) {
+        val scene = uiScene(400, 500) { ViptvTheme(pointer = true) {
             Box(Modifier.fillMaxSize()) {
                 CardMenu(libraryCard(1), saved = true,
                     removal = ListRemoval("Remove from My List", replacesSave = true) { requested++ }, actions = null,
@@ -87,7 +86,7 @@ class ListRemovalUiTest {
     }
 
     @Test fun theCardMenuKeepsTheSaveToggleWhereNothingIsBeingRemoved() {
-        val scene = ImageComposeScene(400, 500, Density(1f)) { ViptvTheme(pointer = true) {
+        val scene = uiScene(400, 500) { ViptvTheme(pointer = true) {
             Box(Modifier.fillMaxSize()) {
                 CardMenu(libraryCard(1), saved = true, removal = null, actions = null, onDismiss = {}, onPlay = {},
                     onInfo = {}, onToggleSave = {})
@@ -110,25 +109,25 @@ class ListRemovalUiTest {
         }
     }
 
-    @Test fun localModeOffersNoContinueWatchingRemoval() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Test fun continueWatchingOffersTheRemovalWithAndWithoutAnAccount() {
+        val clock = ControllerClock()
+        val scope = clock.scope
         ListRemovalHost().use { host ->
             val controller = ApplicationController(scope, host.sessionStore)
             try {
-                for ((local, expected) in listOf(true to 0, false to 1)) {
+                for (local in listOf(true, false)) {
                     controller.mutable.value = ApplicationState(screen = Screen.ContinueWatching, selectedProfile = "1",
                         localMode = local, preferences = PreferencesSnapshot(),
                         continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", listOf(continueCard(1)), next = null)))
-                    val scene = ImageComposeScene(1280, 900, Density(1f)) { ViptvTheme {
+                    val scene = uiScene(1280, 900) { ViptvTheme {
                         ContinueWatchingRoute(controller.state.value, controller, television = false)
                     } }
                     try {
-                        frames(scene)
-                        assertEquals(expected, moreActions(scene),
-                            if (local) "local mode has no visibility endpoint, so it offers no removal" else "remote mode does")
+                        clock.settle(); frames(scene); clock.settle()
+                        assertEquals(1, moreActions(scene), if (local) "without an account" else "with an account")
                     } finally { scene.close() }
                 }
-            } finally { scope.cancel() }
+            } finally { clock.close() }
         }
     }
 }

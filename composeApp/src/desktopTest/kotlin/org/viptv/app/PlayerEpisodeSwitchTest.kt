@@ -87,6 +87,48 @@ class PlayerEpisodeSwitchTest {
         } finally { fixture.close(controller) }
     }
 
+    @Test fun aPickedEpisodePlaysWhateverTheOldOneDid() {
+        val before = mapOf<String, ApplicationController.() -> Unit>(
+            "playing" to {},
+            "paused" to { setPlaybackPaused(true) },
+            "ended" to { observePlaybackFor(old, PlayerFact.Status("Ended")) },
+        )
+        for ((what, stop) in before) for (asks in listOf(false, true)) {
+            val fixture = LocalSetupFixture()
+            val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+            try {
+                fixture.clock.act {
+                    controller.updateState { it.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = if (asks) "ask" else "best"))) }
+                    controller.observePlaybackFor(old, PlayerFact.Progress(36_500, 120_000))
+                    controller.stop()
+                }
+                fixture.clock.act { controller.choosePlayerEpisode(second.copy(direct_play = !asks)) }
+                if (asks) {
+                    assertEquals(EpisodeSwitchPhase.Choosing, controller.episodeSwitch.value?.phase, what)
+                    fixture.clock.act { controller.pickEpisodeSource(source) }
+                }
+                assertEquals("episode-2-release", controller.state.value.playback?.id, what)
+                assertFalse(controller.state.value.paused, "$what, asks for the source: $asks")
+            } finally { fixture.close(controller) }
+        }
+    }
+
+    @Test fun aPausedEpisodeIsStillPausedWhenThePickedOneFails() {
+        val fixture = LocalSetupFixture()
+        val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }
+        try {
+            fixture.clock.act {
+                controller.observePlaybackFor(old, PlayerFact.Progress(36_500, 120_000))
+                controller.setPlaybackPaused(true)
+                controller.choosePlayerEpisode(second)
+            }
+            val attempted = assertNotNull(controller.state.value.playback)
+            fixture.clock.act { controller.observePlaybackFor(attempted, PlayerFact.Failed) }
+            assertSame(old, controller.state.value.playback)
+            assertTrue(controller.state.value.paused)
+        } finally { fixture.close(controller) }
+    }
+
     @Test fun aDecoderFailureBeforePresentationReopensThePreviousEpisodeAtItsPlace() {
         val fixture = LocalSetupFixture()
         val controller = setup(fixture) { id -> PlaybackInput(id, "file:///$id.mp4", profileId = "default") }

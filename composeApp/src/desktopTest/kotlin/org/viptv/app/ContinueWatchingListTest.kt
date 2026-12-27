@@ -40,7 +40,7 @@ class ContinueWatchingListTest {
         }
     }
 
-    @Test fun theLocalEngineAndOtherProfilesNeverShowTheEndCard() {
+    @Test fun anotherProfilesListNeverShowsTheEndCard() {
         val list = ContinueWatchingList("1", (1..40).map(::card), next = "24")
         val row = home(12).rows.single()
         val state = ApplicationState(selectedProfile = "1", home = home(12), continueWatchingRead = ContinueWatchingRead(list = list))

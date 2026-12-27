@@ -59,7 +59,7 @@ internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(if (placeholderQr) Lucide.ScanQrCode else Lucide.Smartphone, null, Modifier.size(72.dp * scale), Palette.background)
                     Text(if (placeholderQr) "[QR code]" else "Pairing unavailable", color = Palette.background,
-                        fontSize = tileGlyphSize(24f / 236f, 236.dp * scale), fontWeight = FontWeight.Bold)
+                        fontSize = tileGlyphSize(32f / 236f, 236.dp * scale), fontWeight = FontWeight.Bold)
                 }
             }
             Text(if (placeholderQr) "Easier: scan to add it from your phone" else "Add-on pairing is not available yet.",

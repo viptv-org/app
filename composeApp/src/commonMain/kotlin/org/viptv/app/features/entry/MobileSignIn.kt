@@ -36,7 +36,9 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
-    var step by remember { mutableStateOf(SignInStep.Choice) }
+    val keyboardFocus = LocalSignInKeyboardFocus.current
+    val serverError = serverSignInError(shownError, errorCode)
+    var step by remember { mutableStateOf(if (keyboardFocus) SignInStep.Password else SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
     var username by remember { mutableStateOf("") }
     SideEffect { code?.let { username = it.username } }
@@ -81,18 +83,19 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
             SignInStep.Password -> if (code != null) {
                 Spacer(Modifier.height(16.dp))
                 SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Phone)
-            } else MobilePasswordPanel(server, busy, shownError, connect, serverChanged = { server = it }, initialUsername = username,
-                allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly)
+            } else MobilePasswordPanel(server, busy, serverError, connect, serverChanged = { server = it }, initialUsername = username,
+                allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly,
+                autoFocus = keyboardFocus)
             SignInStep.Account -> {
                 Spacer(Modifier.height(12.dp))
                 Text(CREATE_ACCOUNT_HEADING, color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(16.dp))
-                AccountForm(false, busy, error, register = { u, n, p -> registerNative?.invoke(server, u, n, p) })
+                AccountForm(false, busy, serverSignInError(error, errorCode), register = { u, n, p -> registerNative?.invoke(server, u, n, p) })
                 Spacer(Modifier.height(8.dp))
                 TextButton(back, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
             }
             SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
-                NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, true, step == SignInStep.Browser,
+                NativeDevicePairing(server, pairing, busy, serverError.takeUnless { passkeyOnly }, true, step == SignInStep.Browser,
                     { server = it }, startPairing, cancelPairing, back)
                 else MobileSignInUnavailable(step, { step = SignInStep.Password })
         }

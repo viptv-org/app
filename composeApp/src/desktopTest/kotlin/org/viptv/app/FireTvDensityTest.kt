@@ -20,30 +20,14 @@ class FireTvDensityTest {
     private companion object {
         val DENSITY_ONE = Regex("""Density\(1f""")
         val LEGACY = mapOf(
-        "TvAccountDevicesFocusTest" to 1,
-        "TvAccountRecoveryUiTest" to 4,
-        "TvBackdropGateVisualTest" to 2,
-        "TvCatalogEmptyTest" to 1,
         "TvDetailsArtworkRetryTest" to 1,
         "TvDetailsFocusReturnTest" to 1,
         "TvEpisodeJumpTest" to 1,
-        "TvGatewaySettingsFocusTest" to 1,
         "TvGuideChannelLabelTest" to 2,
         "TvHeroParkTest" to 1,
-        "TvHistoryCorrectionFocusTest" to 1,
         "TvLeadingFocusTest" to 2,
-        "TvListRemovalFocusTest" to 1,
-        "TvLiveFilterFocusTest" to 1,
-        "TvLocalParentalSettingsTest" to 1,
-        "TvParentalDialogsTest" to 1,
         "TvPlayerBufferSourceLineTest" to 1,
         "TvPlayerFailureUiTest" to 1,
-        "TvPreferenceRowsUiTest" to 1,
-        "TvRowEndEdgeTest" to 1,
-        "TvSearchEdgeUiTest" to 1,
-        "TvSettingsGroupsFocusTest" to 1,
-        "TvSettingsVisualTest" to 1,
-        "TvXtreamConnectionsFocusTest" to 1,
         )
     }
 }
