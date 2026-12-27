@@ -137,10 +137,19 @@ class StreamSeekingTest : SeekingTest() {
     @Test fun aStreamsIndexThatReachesPastTheHeadersLengthGivesTheRealEnd() {
         for (film in listOf(film(Index.Listed, filled = true, headerMillis = 3_000), Mp4File.of(120, indexFirst = true, headerSeconds = 3),
             Mp4File.of(120, indexFirst = false, headerSeconds = 3))) streams(film, startMillis = 0) {
-            assertTrue(player.duration >= 115_000, "${player.duration}")
+            assertTrue(player.duration in 115_000L..121_000L, "${player.duration}")
             seeks(100_000)
             scope.launch { session.skip(10_000) }
             lands(110_000)
+        }
+    }
+
+    @Test fun aSoundOnlyMp4KeepsItsLengthAndEndsThere() = listOf(true, false).forEach { indexFirst ->
+        facts.clear()
+        streams(Mp4File.of(120, indexFirst), startMillis = 110_000) {
+            assertEquals(120_000, player.duration)
+            player.play()
+            idleUntil { PlayerFact.Status("Ended") in facts.snapshot() }
         }
     }
 

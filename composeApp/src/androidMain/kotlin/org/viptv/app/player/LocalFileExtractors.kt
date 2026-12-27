@@ -85,8 +85,15 @@ internal fun Extractor.reachingTheLastIndexEntry(): Extractor =
 internal fun SeekMap.reachingTheLastIndexEntry(): SeekMap {
     val listedUs = durationUs
     if (!isSeekable || listedUs == C.TIME_UNSET) return this
-    val lastUs = entriesAt(Long.MAX_VALUE).second.timeUs
+    val lastUs = lastEntryUs()
     return if (lastUs <= listedUs + INDEX_PAST_MILLIS * 1_000) this else WholeIndex(this, lastUs)
+}
+
+// Media3 answers with the asked time itself for an MP4 without a picture track, unless it is asked for one track.
+@UnstableApi
+private fun SeekMap.lastEntryUs(): Long {
+    val lastUs = entriesAt(Long.MAX_VALUE).second.timeUs
+    return if (lastUs == Long.MAX_VALUE && this is TrackAwareSeekMap) getSeekPoints(lastUs, 0).second.timeUs else lastUs
 }
 
 @UnstableApi
