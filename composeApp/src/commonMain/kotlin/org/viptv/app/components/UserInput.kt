@@ -30,6 +30,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -147,9 +149,11 @@ internal fun InputAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Comp
 @Composable
 private fun DialogText(title: @Composable (() -> Unit)?, body: @Composable () -> Unit) = BoxWithConstraints {
     val room = minOf(constraints.maxHeight, DialogTextMaxHeight)
+    val density = LocalDensity.current
+    val titleDensity = if (maxHeight < LowDialogText && density.fontScale > LowDialogTitleScale) Density(density.density, LowDialogTitleScale) else density
     Layout(content = {
         Box {
-            CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor,
+            CompositionLocalProvider(LocalDensity provides titleDensity, LocalContentColor provides AlertDialogDefaults.titleContentColor,
                 LocalTextStyle provides LocalTextStyle.current.merge(MaterialTheme.typography.headlineSmall)) { title?.invoke() }
         }
         Box(Modifier.verticalScroll(rememberScrollState()).boundedHeight()) { body() }
@@ -166,6 +170,8 @@ private fun DialogText(title: @Composable (() -> Unit)?, body: @Composable () ->
 }
 
 private val DialogTitleGap = 16.dp
+private val LowDialogText = 240.dp
+private const val LowDialogTitleScale = 1.3f
 private const val DialogTextMaxHeight = 30_000
 
 // A body that scrolls itself crashes when it is measured without a height limit.

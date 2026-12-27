@@ -88,11 +88,13 @@ internal class AlertDialogFitTest {
         fun button(label: String): Rect = nodes { it.rootSemanticsNode }.first { node ->
             node.config.getOrNull(SemanticsActions.OnClick) != null && node.config.getOrNull(SemanticsProperties.Text)?.first()?.text == label
         }.boundsInRoot
+        fun body() = texts().filter { node -> node.config[SemanticsProperties.Text].first().text !in setOf("Cancel", "Remove") }
         fun toTheEnd() {
+            val x = body().last().let { it.positionInRoot.x + it.size.width / 2f }
             do {
                 val before = texts().map { it.positionInRoot }
                 repeat(4) {
-                    scene.sendPointerEvent(PointerEventType.Scroll, Offset(surface.width / 2f, button("Cancel").top - surface.px(48)),
+                    scene.sendPointerEvent(PointerEventType.Scroll, Offset(x, button("Cancel").top - surface.px(48)),
                         scrollDelta = Offset(0f, 10f), timeMillis = frame * 16L)
                     frames()
                 }
@@ -124,10 +126,17 @@ internal class AlertDialogFitTest {
             }
             assertTrue(text(longTitle).topShows(), "the title starts in view")
             toTheEnd()
-            val last = texts().filter { node -> buttons.keys.none { it == node.config[SemanticsProperties.Text].first().text } }.last()
+            val last = body().last()
             assertTrue(last.bottomShows(), "the end of ${last.config[SemanticsProperties.Text]} is at ${last.positionInRoot}, ${last.size}, shown ${last.boundsInRoot}")
             assertTrue(last.boundsInRoot.bottom <= buttons.values.minOf { it.top }, "the end is above the buttons")
             assertEquals(buttons, listOf("Cancel", "Remove").associateWith { button(it) }, "the buttons")
+        }
+
+    @Test fun aLowDialogShowsWhereTheTextBelowItsTitleStarts() =
+        shown(Surfaces.phoneLandscapeSmallLargeFont, { Ours(Dialog("sign out", "Sign out of VIPTV on this phone?", longText)) }) {
+            val (title, start) = body()
+            assertTrue(title.topShows() && title.bottomShows(), "the whole title shows, ${title.boundsInRoot}")
+            assertTrue(start.topShows() && start.boundsInRoot.height >= surface.px(40), "a line of the text shows, ${start.boundsInRoot}")
         }
 
     @Test @Each("scrolling") fun aTitleWithRoomBelowItStaysWhileTheRestScrolls(dialog: Dialog) =
@@ -135,7 +144,7 @@ internal class AlertDialogFitTest {
             val title = text("Remove?").boundsInRoot
             toTheEnd()
             assertEquals(title, text("Remove?").boundsInRoot, "the title")
-            val last = texts().filter { node -> node.config[SemanticsProperties.Text].first().text !in setOf("Cancel", "Remove") }.last()
+            val last = body().last()
             assertTrue(last.bottomShows(), "the end of the text is at ${last.positionInRoot}, ${last.size}, shown ${last.boundsInRoot}")
         }
 
