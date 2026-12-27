@@ -86,6 +86,7 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     val paused = mutable.value.paused && resumeAfterRenewal !== input
     val desktopLocal = desktopLocalPlayback(source)
     resumeAfterRenewal = null
+    opensPaused = paused
     if (!completionSeen) saveProgress(false)
     val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
     presentedPlayback = null
@@ -94,12 +95,12 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     run {
         val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = opensPaused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing)
         } ?: return@run
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()
         if (desktopLocal) {
-            failOpen(mutable.value.playingSource ?: source, failure, position, paused)
+            failOpen(mutable.value.playingSource ?: source, failure, position, opensPaused)
             return@run
         }
         val gone = failure is RemoteFailure && failure.status in listOf(404, 410)

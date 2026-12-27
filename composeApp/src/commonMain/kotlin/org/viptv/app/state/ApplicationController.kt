@@ -125,6 +125,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var castFrom: org.viptv.app.player.PlaybackInput? = null
     internal var castBypass = false
     internal var opening: OpeningPlace? = null
+    internal var opensPaused = false
     internal var tracking: PlaybackTracking? = null
     internal var playbackRenewal: Job? = null
     internal var seekReopenSettle: Job? = null
