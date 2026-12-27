@@ -1,7 +1,7 @@
 package org.viptv.app.player
 
 internal const val MISSED_LANDING_MILLIS = 30_000L
-private const val MOVING_MILLIS = 1_000L
+internal const val MOVING_MILLIS = 1_000L
 
 internal fun missedLanding(targetMillis: Long, positionMillis: Long, durationMillis: Long?): Boolean {
     val reachable = durationMillis?.takeIf { it > 0 }?.coerceAtMost(targetMillis) ?: targetMillis

@@ -15,6 +15,10 @@ import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
 
+internal class OpeningPlace(val positionMillis: Long?, val replaces: PlaybackInput?)
+
+internal fun ApplicationController.asksToOpen(positionMillis: Long?) { opening = OpeningPlace(positionMillis, mutable.value.playback) }
+
 fun ApplicationController.playSource(source: SourceCandidate) = playSource(source, forceGateway = false)
 
 fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean) = playSource(source, forceGateway, SourceChoice.Manual)
@@ -39,6 +43,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
     if (!forceGateway) gatewayFallbackCause = null
+    asksToOpen(positionMillis)
     updateState { next ->
         val screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player
         next.copy(
@@ -87,6 +92,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val parked = if (episodeHandoff) episodeRollback?.previousLease else reused?.lease
     val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null, retainTimingFor = reused?.input)
     this.sourceChoice = choice
+    asksToOpen(positionMillis)
     firstFrameSeen = false
     updateState { next ->
         next.copy(
