@@ -2,15 +2,19 @@
 
 package org.viptv.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,11 +26,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertFails
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
+import org.viptv.app.components.OverlaysContentKey
+import org.viptv.app.components.PopoverMenu
+import org.viptv.app.components.PopoverMenuItem
 import org.viptv.app.components.TruncationReasonKey
 import org.viptv.app.components.allowsTruncation
+import org.viptv.app.components.pointerClickable
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 
@@ -48,11 +57,51 @@ internal class PageMatrixTest {
 
     private val cells = Surfaces.selected().flatMap { surface -> PageCatalog.on(surface).map { Cell(surface, it) } }
 
+    private data class KnownException(val issue: Int, val kinds: Set<Invariant>)
+
+    private val knownExceptions: Map<Pair<String, String>, KnownException> = mapOf(
+        ("home-offline" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.OnScreen)),
+        ("home-failure-line" to "phone-large-font-2") to KnownException(2305, setOf(Invariant.TextFits)),
+        ("home-failure-line" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.Overlap)),
+        ("home-offline-failure" to "phone-large-font-2") to KnownException(2305, setOf(Invariant.TextFits)),
+        ("home-offline-failure" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.OnScreen, Invariant.Overlap)),
+        ("sources" to "tv-large-text-2") to KnownException(2306, setOf(Invariant.TextFits, Invariant.Overlap)),
+        ("sources-loading" to "tv-large-text-2") to KnownException(2306, setOf(Invariant.TextFits, Invariant.Overlap)),
+        ("settings-signout" to "phone-landscape-small-large-font") to KnownException(2309, setOf(Invariant.TextFits)),
+        ("player" to "phone-landscape-small-large-font") to KnownException(2310, setOf(Invariant.Overlap)),
+    )
+
     @Test @Each("cells") fun everyPageDrawsItsTextWhole(cell: Cell) {
         val problems = inspect(cell.surface, captureName = cell.page.name, content = cell.page.content)
-        assertTrue(problems.isEmpty(), problems.entries.joinToString("\n") { (invariant, found) ->
-            found.joinToString("\n", prefix = "$cell: ${found.size} ${invariant.broken}:\n")
-        })
+        verifyProblems(cell, problems)
+    }
+
+    private fun report(cell: Cell, problems: Map<Invariant, List<String>>) = problems.entries.joinToString("\n") { (invariant, found) ->
+        found.joinToString("\n", prefix = "$cell: ${found.size} ${invariant.broken}:\n")
+    }
+
+    private fun verifyProblems(cell: Cell, problems: Map<Invariant, List<String>>,
+        exception: KnownException? = knownExceptions[cell.page.name to cell.surface.name]) {
+        if (exception == null) {
+            assertTrue(problems.isEmpty(), report(cell, problems))
+            return
+        }
+        val unexpected = problems.filterKeys { it !in exception.kinds }
+        assertTrue(unexpected.isEmpty(), "${report(cell, unexpected)}\n$cell has problem kinds not listed under #${exception.issue}")
+        val clean = exception.kinds - problems.keys
+        assertTrue(clean.isEmpty(), "$cell is listed under #${exception.issue} for ${clean.joinToString { it.broken }} but is clean; remove it from the exception table")
+    }
+
+    @Test fun aListedCellThatBecomesCleanFailsTheCheck() {
+        val cell = Cell(Surfaces.phone, PageCatalog.pages.first { it.name == "pin" })
+        val failure = assertFails { verifyProblems(cell, emptyMap(), KnownException(2307, setOf(Invariant.TextFits))) }
+        assertTrue(failure.message?.contains("#2307") == true, failure.message)
+    }
+
+    @Test fun aListedCellWithAnUnlistedKindFailsTheCheck() {
+        val cell = Cell(Surfaces.phone, PageCatalog.pages.first { it.name == "pin" })
+        val failure = assertFails { verifyProblems(cell, mapOf(Invariant.Overlap to listOf("a b")), KnownException(2307, setOf(Invariant.TextFits))) }
+        assertTrue(failure.message?.contains("not listed under #2307") == true, failure.message)
     }
 
     @Test fun ellipsizedTextWithoutAllowanceFailsTheCheck() {
@@ -91,6 +140,47 @@ internal class PageMatrixTest {
             }
         }
         assertTrue(allowed[Invariant.NoEllipsis].orEmpty().isEmpty(), "expected allowsTruncation text to pass, got ${allowed[Invariant.NoEllipsis]}")
+    }
+
+    @Test fun anOverlappingTextPairFailsTheCheck() {
+        val problems = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Text("First line", Modifier.offset(y = 20.dp), fontSize = 16.sp)
+                    Text("Second line", Modifier.offset(y = 24.dp), fontSize = 16.sp)
+                }
+            }
+        }
+        assertTrue(problems[Invariant.Overlap].orEmpty().isNotEmpty(), "expected two overlapping texts to fail the overlap check")
+    }
+
+    @Test fun aBadgeOnAPosterPassesTheCheck() {
+        val problems = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.size(120.dp).pointerClickable(onClick = {})) {
+                        Box(Modifier.fillMaxSize().background(Color(0xFF444444)))
+                        Text("4K", Modifier.offset(x = 8.dp, y = 8.dp), fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+        assertTrue(problems[Invariant.Overlap].orEmpty().isEmpty(), "a badge inside its poster control must pass, got ${problems[Invariant.Overlap]}")
+    }
+
+    @Test fun anOpenMenuOverThePagePassesTheCheck() {
+        val problems = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Text("Page text behind the menu", Modifier.offset(x = 16.dp, y = 16.dp), fontSize = 16.sp)
+                    PopoverMenu(expanded = true, onDismissRequest = {}, paneTitle = "Actions") {
+                        PopoverMenuItem("Play this source", onClick = {})
+                        PopoverMenuItem("Source details", onClick = {})
+                    }
+                }
+            }
+        }
+        assertTrue(problems[Invariant.Overlap].orEmpty().isEmpty(), "an open menu over page text must pass, got ${problems[Invariant.Overlap]}")
     }
 
     @Test fun tvPageIgnoringCanvasScaleFailsTheCheck() {
@@ -137,7 +227,8 @@ internal class PageMatrixTest {
 
     private enum class Invariant(val broken: String) {
         TextFits("cut or clipped texts"), OnScreen("texts past the screen edge"), NoEllipsis("unallowed truncated texts"),
-        TvScale("TV scale violations"), FontFamily("texts without a font family")
+        TvScale("TV scale violations"), FontFamily("texts without a font family"),
+        Overlap("texts drawn over each other or over a control they do not belong to")
     }
 
     private fun inspect(surface: TestSurface, captureName: String? = null, content: @Composable (TestSurface) -> Unit): Map<Invariant, List<String>> {
@@ -152,8 +243,89 @@ internal class PageMatrixTest {
             val problems = textNodes(scene).flatMap { (text, ancestors) ->
                 problemsFor(surface, screen, text, ancestors, referenceFonts)
             }.distinct()
-            return problems.groupBy({ it.first }, { it.second })
+            return (problems + overlapProblems(scene, surface).map { Invariant.Overlap to it })
+                .groupBy({ it.first }, { it.second })
         } finally { scene.close() }
+    }
+
+    private data class Placed(val node: SemanticsNode, val ancestors: List<SemanticsNode>, val layer: String)
+
+    private fun placedNodes(scene: ImageComposeScene): List<Placed> {
+        fun visit(node: SemanticsNode, ancestors: List<SemanticsNode>, layer: String): List<Placed> {
+            val pane = node.config.getOrNull(SemanticsProperties.PaneTitle)?.takeIf { it.isNotBlank() }
+            val overlay = node.config.contains(OverlaysContentKey)
+            val next = if (pane == null && !overlay) layer else "$layer/layer:${node.id}"
+            return listOf(Placed(node, ancestors, next)) + node.children.flatMap { visit(it, ancestors + node, next) }
+        }
+        return scene.semanticsOwners.flatMapIndexed { index, owner -> visit(owner.unmergedRootSemanticsNode, emptyList(), "layer$index") }
+    }
+
+    private fun SemanticsNode.drawnRect() = Rect(positionInRoot.x, positionInRoot.y, positionInRoot.x + size.width, positionInRoot.y + size.height)
+
+    private fun Rect.overlapArea(other: Rect): Float {
+        val width = minOf(right, other.right) - maxOf(left, other.left)
+        val height = minOf(bottom, other.bottom) - maxOf(top, other.top)
+        return if (width > 1f && height > 1f) width * height else 0f
+    }
+
+    private fun Rect.overlapRect(other: Rect) = Rect(
+        maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom))
+
+    private fun firstText(node: SemanticsNode): String? {
+        node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.takeIf { it.isNotBlank() }?.let { return it }
+        for (child in node.children) firstText(child)?.let { return it }
+        return null
+    }
+
+    private fun controlName(node: SemanticsNode): String =
+        firstText(node)?.let { "control \"${it.replace('\n', ' ').take(48)}\"" }
+            ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ") { it }?.takeIf { it.isNotBlank() }
+                ?.let { "control \"${it.replace('\n', ' ').take(48)}\"" }
+            ?: node.config.getOrNull(SemanticsProperties.TestTag)?.let { "control #$it" }
+            ?: "a control"
+
+    private fun overlapProblems(scene: ImageComposeScene, surface: TestSurface): List<String> {
+        val screen = Rect(0f, 0f, surface.width.toFloat(), surface.height.toFloat())
+        val placed = placedNodes(scene)
+        fun shown(entry: Placed, rect: Rect): Boolean {
+            val node = entry.node
+            if (!node.layoutInfo.isPlaced || node.size.width <= 0 || node.size.height <= 0 || !screen.overlaps(rect)) return false
+            return entry.ancestors.none { it.scrolls() && !it.boundsInRoot.containsRect(rect) }
+        }
+        val texts = placed.filter { entry ->
+            entry.node.config.contains(SemanticsProperties.Text) && entry.node.config.contains(SemanticsActions.GetTextLayoutResult) &&
+                entry.node.label().isNotBlank() && shown(entry, entry.node.drawnRect())
+        }
+        val screenArea = surface.width.toFloat() * surface.height
+        val controls = placed.filter { entry ->
+            val bounds = entry.node.boundsInRoot
+            entry.node.config.contains(SemanticsActions.OnClick) && bounds.width > 0f && bounds.height > 0f &&
+                screen.overlaps(bounds) && bounds.width * bounds.height < screenArea * 0.8f
+        }
+        val found = mutableListOf<String>()
+        for (first in texts.indices) for (second in first + 1 until texts.size) {
+            val a = texts[first]
+            val b = texts[second]
+            if (a.layer != b.layer) continue
+            val rect = a.node.drawnRect().overlapRect(b.node.drawnRect())
+            if (a.node.drawnRect().overlapArea(b.node.drawnRect()) > 0f) {
+                found += "\"${a.node.label().replace('\n', ' ').take(48)}\" overlaps \"${b.node.label().replace('\n', ' ').take(48)}\" at $rect"
+            }
+        }
+        for (text in texts) {
+            val rect = text.node.drawnRect()
+            val own = text.ancestors.mapTo(hashSetOf()) { it.id }
+            own += text.node.id
+            for (control in controls) {
+                if (control.layer != text.layer || control.node.id in own) continue
+                if (text.node.children.any { it.id == control.node.id }) continue
+                val overlap = rect.overlapRect(control.node.boundsInRoot)
+                if (rect.overlapArea(control.node.boundsInRoot) > 0f) {
+                    found += "\"${text.node.label().replace('\n', ' ').take(48)}\" overlaps ${controlName(control.node)} at $overlap"
+                }
+            }
+        }
+        return found.distinct()
     }
 
     private fun tvReferenceFonts(surface: TestSurface, content: @Composable (TestSurface) -> Unit): Map<String, Set<Float>> {

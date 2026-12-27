@@ -6,9 +6,12 @@ import org.viptv.app.features.entry.ProfileEditScreen
 import org.viptv.app.features.entry.RecoveryCodesScreen
 import org.viptv.app.features.library.LibraryScreen
 import org.viptv.app.features.library.MyListSegment
+import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.preview.UiPreview
 import org.viptv.app.state.Screen
+import org.viptv.engine.wire.Capability
+import org.viptv.engine.wire.IntegrationConnection
 
 internal class CatalogPage(
     val name: String,
@@ -30,11 +33,19 @@ internal object PageCatalog {
         put(Screen.ContinueWatching to FormFactor.Television, "TV has no Continue Watching page")
     }
 
-    private fun preview(name: String, screen: Screen, variant: String, on: Set<FormFactor> = everywhere) =
+    private fun preview(name: String, screen: Screen, variant: String, on: Set<FormFactor> = everywhere,
+        offline: Boolean = false, saveFailed: Boolean = false) =
         CatalogPage(name, screen, on) { surface ->
             UiPreview(television = surface.television, browser = surface.browser, desktop = surface.desktop,
-                handheld = surface.formFactor == FormFactor.Touch && surface.compact, screen = screen, tvDetailVariant = variant)
+                handheld = surface.formFactor == FormFactor.Touch && surface.compact, screen = screen, tvDetailVariant = variant,
+                offline = offline, saveFailed = saveFailed)
         }
+
+    private val installedAddons = listOf(
+        IntegrationConnection("addon:1", "stremio", "7", null, "Quiet Orbit", true, 1, listOf(Capability.SOURCES, Capability.METADATA)),
+        IntegrationConnection("addon:2", "stremio", "7", null, "The Glass Harbour Archive: Remastered Collection", true, 2, listOf(Capability.SOURCES)),
+        IntegrationConnection("addon:3", "stremio", "7", null, "Paper Lantern Live", true, 3, listOf(Capability.LIVETV, Capability.SUBTITLES)),
+    )
 
     val pages: List<CatalogPage> = listOf(
         preview("signin", Screen.Connect, "Welcome"),
@@ -61,6 +72,9 @@ internal object PageCatalog {
             }
         },
         preview("home", Screen.Home, "Home"),
+        preview("home-offline", Screen.Home, "Home", offline = true),
+        preview("home-failure-line", Screen.Home, "Home", saveFailed = true),
+        preview("home-offline-failure", Screen.Home, "Home", offline = true, saveFailed = true),
         preview("home-loading", Screen.Home, "Loading", tvOnly),
         preview("discover", Screen.Discover, "Movies"),
         preview("browse-movies", Screen.Movies, "Movies"),
@@ -79,7 +93,7 @@ internal object PageCatalog {
         preview("player-tracks", Screen.Player, "Tracks", tvOnly),
         preview("player-skip", Screen.Player, "Skip", tvOnly),
         preview("player-scrub", Screen.Player, "Scrub", tvOnly),
-        preview("player-error", Screen.Player, "Error", tvOnly),
+        preview("player-error", Screen.Player, "Error"),
         preview("live", Screen.Live, "Live"),
         preview("library", Screen.Library, "Library"),
         preview("library-empty", Screen.Library, "Empty", tvOnly),
@@ -95,6 +109,12 @@ internal object PageCatalog {
         preview("settings-subs", Screen.Settings, "Subs", tvOnly),
         preview("settings-display", Screen.Settings, "Display"),
         preview("settings-addons", Screen.Settings, "Addons"),
+        CatalogPage("settings-addons-installed", Screen.Settings, tvOnly) { surface ->
+            surface.Themed {
+                TvSettingsFixture(false, installedAddons, setOf("addon:1", "addon:3"), false, null, null, {}, { _, _ -> }, {}, {}, null,
+                    initialSection = TvSettingsSection.Addons)
+            }
+        },
         preview("settings-sources", Screen.Settings, "Sources", tvOnly),
         preview("settings-parental", Screen.Settings, "Parental", tvOnly),
         preview("settings-account", Screen.Settings, "Account", tvOnly),

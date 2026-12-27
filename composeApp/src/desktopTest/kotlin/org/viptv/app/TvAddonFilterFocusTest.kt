@@ -62,7 +62,7 @@ class TvAddonFilterFocusTest {
         IntegrationConnection("addon:$it", "stremio", "7", null, name(it), true, 1,
             if (it % 2 == 0) listOf(Capability.SOURCES) else listOf(Capability.SUBTITLES))
     }
-    private fun scene() = uiScene(1920, 1080) {
+    private fun scene(addons: List<IntegrationConnection> = this.addons) = uiScene(1920, 1080) {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             TvSettingsFixture(false, addons, setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, null,
@@ -79,6 +79,28 @@ class TvAddonFilterFocusTest {
             assertFalse(focusedText(scene).contains("Add-on"), "Up from the first add-on reaches the filter row, focused ${focusedText(scene)}")
             press(scene, Key.DirectionDown)
             assertTrue(focusedText(scene).contains(name(1)), "Down returns to the first add-on, focused ${focusedText(scene)}")
+        } finally { scene.close() }
+    }
+
+    @Test fun upFromTheFirstAddonReachesTheChipAboveItsNameHoweverFarTheChipsScrolled() = onEdt {
+        val scene = scene(addons.map { it.copy(capabilities = Capability.entries) })
+        try {
+            settle(scene)
+            press(scene, Key.DirectionUp)
+            assertEquals("Search", focusedText(scene), "nothing scrolled: the first chip stands above the name")
+            val labels = AddonProvides.entries.map { "${it.label} (25)" }
+            repeat(labels.size + 1) { press(scene, Key.DirectionRight) }
+            assertEquals(labels.last(), focusedText(scene), "Right walks to the last chip")
+            press(scene, Key.DirectionDown)
+            assertTrue(focusedText(scene).contains(name(1)), "Down enters the list, focused ${focusedText(scene)}")
+            val row = requireNotNull(focused(scene)).boundsInRoot
+            assertFalse(nodes(scene).any { text(it) == "Search" && it.boundsInRoot.left >= row.left }, "the fixture must scroll the chips")
+            val title = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
+                .first { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == name(1) } == true }.boundsInRoot
+            press(scene, Key.DirectionUp)
+            val chip = requireNotNull(focused(scene))
+            assertTrue(chip.boundsInRoot.left < title.right && chip.boundsInRoot.right > row.left,
+                "Up reaches the chip above the name, focused ${text(chip)} at ${chip.boundsInRoot}, name at $title")
         } finally { scene.close() }
     }
 
@@ -112,6 +134,12 @@ class TvAddonFilterFocusTest {
             field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("zzz"))
             settle(scene, "the filtered list") { nodes(scene).any { text(it).contains("No add-ons match") } }
             assertTrue(nodes(scene).any { text(it).contains("No add-ons match") }, "the typed term filters the list")
+            nodes(scene).first { text(it) == "Done" }.config[SemanticsActions.OnClick].action!!.invoke()
+            settle(scene, "focus back on the search chip") { focused(scene)?.let(::text) == "Search" }
+            press(scene, Key.DirectionDown)
+            assertTrue(focusedText(scene).contains("Add an add-on"), "Down reaches the only row left, focused ${focusedText(scene)}")
+            press(scene, Key.DirectionUp)
+            assertEquals("Search", focusedText(scene), "Up from the only row left reaches the chip above it")
         } finally { scene.close() }
     }
 }

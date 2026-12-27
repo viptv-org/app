@@ -29,7 +29,7 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
     listState: LazyListState, accountNote: String?, display: (() -> Unit)?,
     changeServer: (() -> Unit)?) {
     val available = availableRows(parental != null, stremioImport != null, preferences != null, account != null,
-        devices != null, addDevice != null, information = information != null,
+        devices != null, addDevice != null, information = information != null, localMode = local,
         householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
         deleteAccount = deleteAccount != null,
         gateways = gateways != null, vodMatches = vodMatches != null,
