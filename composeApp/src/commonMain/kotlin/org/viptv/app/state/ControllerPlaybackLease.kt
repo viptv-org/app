@@ -44,6 +44,7 @@ internal fun ApplicationController.keepPlaybackLease(lease: RemotePlaybackLease,
             if (remotePlayback !== lease) return@launch
             val failure = retryTransient(RENEW_RETRY_MILLIS) { lease.renew() }
             if (failure != null) {
+                if (awaitsViewer(input) && failure.transientFailure()) continue
                 reacquirePlayback(lease, source, forceGateway, input, failure)
                 return@launch
             }
@@ -59,6 +60,8 @@ private suspend fun ApplicationController.awaitLeaseNeeded() {
     combine(inFront, mutable) { front, state -> front || !state.paused }.first { it }
 }
 
+private fun ApplicationController.awaitsViewer(input: PlaybackInput): Boolean = !input.live && declaredFailure?.input === input
+
 private suspend fun retryTransient(budgetMillis: Long, block: suspend () -> Unit): Exception? {
     var wait = FIRST_RETRY_MILLIS
     var spent = 0L
@@ -72,9 +75,13 @@ private suspend fun retryTransient(budgetMillis: Long, block: suspend () -> Unit
 }
 
 private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybackLease, source: SourceCandidate, forceGateway: Boolean, input: PlaybackInput, lost: Exception) {
-    awaitLeaseNeeded()
-    job?.join()
-    if (remotePlayback !== lease || mutable.value.playback !== input) return
+    while (true) {
+        awaitLeaseNeeded()
+        job?.join()
+        if (remotePlayback !== lease || mutable.value.playback !== input) return
+        if (!awaitsViewer(input)) break
+        mutable.first { !awaitsViewer(input) }
+    }
     val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
     val paused = mutable.value.paused && resumeAfterRenewal !== input
     val desktopLocal = desktopLocalPlayback(source)

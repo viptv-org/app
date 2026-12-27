@@ -27,18 +27,24 @@ internal interface LibassEvents {
 }
 
 @UnstableApi
-internal fun libassExtractors(base: ExtractorsFactory, parsers: SubtitleParser.Factory, handler: AssHandler, events: LibassEvents, matroskaFlags: Int = 0) =
-    ExtractorsFactory { base.createExtractors().map { if (it is MatroskaExtractor) LibassMatroskaExtractor(parsers, handler, events, matroskaFlags) else it }.toTypedArray() }
+internal fun libassExtractors(base: ExtractorsFactory, parsers: SubtitleParser.Factory, handler: AssHandler, events: LibassEvents, matroskaFlags: Int = 0,
+    picture: () -> Unit = {}) =
+    ExtractorsFactory { base.createExtractors().map { if (it is MatroskaExtractor) LibassMatroskaExtractor(parsers, handler, events, matroskaFlags, picture) else it }.toTypedArray() }
 
 @UnstableApi
-internal class LibassMatroskaExtractor(parsers: SubtitleParser.Factory, private val handler: AssHandler, private val events: LibassEvents, flags: Int = 0) :
-    AssMatroskaExtractor(parsers, handler, flags) {
+internal class LibassMatroskaExtractor(parsers: SubtitleParser.Factory, private val handler: AssHandler, private val events: LibassEvents, flags: Int = 0,
+    private val picture: () -> Unit = {}) : AssMatroskaExtractor(parsers, handler, flags) {
 
     override fun startMasterElement(id: Int, contentPosition: Long, contentSize: Long) {
         val before = OutputField.get(this) as ExtractorOutput?
         super.startMasterElement(id, contentPosition, contentSize)
         if (before != null && OutputField.get(this) !== before)
             OutputField.set(this, before as? LibassExtractorOutput ?: LibassExtractorOutput(before, events) { SampleField.get(this) as ParsableByteArray })
+    }
+
+    override fun integerElement(id: Int, value: Long) {
+        super.integerElement(id, value)
+        if (listsAPicture(id, value)) picture()
     }
 
     override fun binaryElement(id: Int, contentSize: Int, input: ExtractorInput) {

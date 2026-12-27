@@ -22,12 +22,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlin.concurrent.Volatile
+import org.viptv.app.connection.SavedPlace
 import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.player.standInClip
-import org.viptv.app.player.unlessPassed
 import org.viptv.app.state.PlaybackProgressState
 import org.viptv.app.state.playbackProgressState
 import org.viptv.app.state.reachedRewatchThreshold
@@ -540,27 +540,26 @@ internal class DownloadEngine(
 
     fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean, atMillis: Long = clock()) {
         change(id) { record ->
-            val duration = durationMillis ?: record.durationMillis.unlessPassed(positionMillis)
-            val finished = playbackProgressState(positionMillis, duration, ended = watched) is PlaybackProgressState.Finished
-            val staysFinished = !finished && record.watchedAtMillis != null && !reachedRewatchThreshold(positionMillis, duration)
+            val finished = playbackProgressState(positionMillis, durationMillis, ended = watched) is PlaybackProgressState.Finished
+            val staysFinished = !finished && record.watchedAtMillis != null && !reachedRewatchThreshold(positionMillis, durationMillis)
             record.copy(
                 positionMillis = when {
                     staysFinished -> record.positionMillis
-                    finished && duration != null -> duration
+                    finished && durationMillis != null -> durationMillis
                     else -> positionMillis
                 },
                 positionAtMillis = atMillis,
-                durationMillis = duration,
+                durationMillis = durationMillis,
                 lastPlayedAtMillis = clock(),
                 watchedAtMillis = if (finished || staysFinished) record.watchedAtMillis ?: clock() else null,
             )
         }
     }
 
-    fun adoptPlace(id: String, positionMillis: Long, askedAtMillis: Long) = change(id) { record ->
-        if (record.positionAtMillis > askedAtMillis) record
-        else record.copy(positionMillis = positionMillis, positionAtMillis = askedAtMillis,
-            watchedAtMillis = record.watchedAtMillis.takeIf { positionMillis == 0L })
+    fun adoptPlace(id: String, place: SavedPlace, askedAtMillis: Long) = change(id) { record ->
+        if (record.positionAtMillis > askedAtMillis || record.outlasts(place)) record
+        else record.copy(positionMillis = place.positionMillis, positionAtMillis = minOf(place.savedAtMillis ?: askedAtMillis, askedAtMillis),
+            watchedAtMillis = record.watchedAtMillis.takeIf { place.positionMillis == 0L })
     }
 
     fun queueProgress(progress: OfflineProgress) = mutate { current ->

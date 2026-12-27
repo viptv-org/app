@@ -98,7 +98,7 @@ private suspend fun playFixture(media: String): FixturePlayback {
         session.rendererReady.complete(Unit)
         session.open(input)
         if (caption != null && Files.isRegularFile(caption)) session.command("sub-add", caption.toString(), "select")
-        withTimeout(20_000) { session.state.first { it.width > 0 || it.error != null } }
+        withTimeout(20_000) { session.state.first { it.width > 0 || it.error != null }; session.toneMapHdrSource() }
         check(session.state.value.error == null) { "fixture has no video: ${session.state.value.error}" }
         playback.width = session.state.value.width
         playback.height = session.state.value.height

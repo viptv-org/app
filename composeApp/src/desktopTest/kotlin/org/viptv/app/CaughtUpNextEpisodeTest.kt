@@ -110,8 +110,7 @@ class CaughtUpNextEpisodeTest {
             controller.connection = remote
             controller.accept(boot)
             val density = if (captureDir != null) 2f else 1f
-            scene = ImageComposeScene(if (television) 1920 else (390 * density).toInt(),
-                if (television) 1080 else (844 * density).toInt(), Density(if (television) 1f else density)) {
+            scene = uiScene(if (television) 1920 else (390 * density).toInt(), if (television) 1080 else (844 * density).toInt(), Density(if (television) 1f else density)) {
                 val context = LocalPlatformContext.current
                 remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
                 App(television = television, providedController = controller, manageControllerLifecycle = false)
@@ -119,21 +118,14 @@ class CaughtUpNextEpisodeTest {
             }
         }
 
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun labels(): List<String> = nodes().mapNotNull { node ->
             (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
         }.filter { it.isNotBlank() }
         fun until(what: String, condition: () -> Boolean) {
-            var waited = Duration.ZERO
-            while (true) {
-                frames(2)
-                if (condition()) return
-                check(waited < WAIT_TIMEOUT) { "timed out waiting for $what" }
-                clock.pass(16.milliseconds)
-                waited += 16.milliseconds
-            }
+            frame = scene.renderUntil(clock, from = frame, what = { what }, condition = condition)
         }
         fun save(name: String) {
             val dir = captureDir ?: return

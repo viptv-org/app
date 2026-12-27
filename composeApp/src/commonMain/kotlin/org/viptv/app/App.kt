@@ -129,11 +129,16 @@ fun App(
     val contentScreen = if (castSources) state.sourceReturnScreen else state.screen
     val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && contentScreen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
-    val cardActions = remember(controller, localMode) {
-        CardActions(play = controller::continueTitle, toggleSave = controller::toggleFavorite,
+    val cardActions = remember(controller, localMode, television) {
+        CardActions(play = controller::continueTitle, toggleSave = { card -> controller.toggleFavorite(card, announced = television) },
             isSaved = { controller.state.value.isSaved(it) },
             chooseSource = controller::chooseSource, playFromStart = controller::playTitleFromStart,
-            markWatched = if (localMode) null else controller::toggleWatched)
+            markWatched = if (localMode) null else { { card -> controller.toggleWatched(card, announced = television) } })
+    }
+    val titleMenuPresence = remember(controller) {
+        org.viptv.app.components.TitleMenuPresence(
+            opened = { controller.openTitleMenu(it) },
+            closed = { controller.closeTitleMenu(it) })
     }
     val engineDownloads = controller.downloads.takeIf { !television && !browser }
     val downloadActions = remember(controller, engineDownloads) {
@@ -211,7 +216,8 @@ fun App(
     val detailKey = state.detail?.item?.let { org.viptv.app.connection.cardLookupKey(it) }
     LaunchedEffect(detailKey) { controller.loadEpisodeFiller() }
     val episodeFiller = remember(state.detail, state.episodeFiller) { EpisodeFillerLabels.of(state.detail, state.episodeFiller) }
-    CompositionLocalProvider(LocalCardActions provides cardActions, LocalWatchOnTv provides watchOnTvState,
+    CompositionLocalProvider(LocalCardActions provides cardActions, org.viptv.app.components.LocalTitleMenuPresence provides titleMenuPresence,
+        LocalWatchOnTv provides watchOnTvState,
         org.viptv.app.cast.LocalCast provides castUi,
         LocalPendingAction provides state.pendingAction,
         org.viptv.app.components.LocalPendingMutation provides pendingMutation,
@@ -410,7 +416,7 @@ fun App(
                                     controller.navigate(list.screen, browse = list.browse)
                                 },
                                 moreRow = controller::homeRowPage, rowBusy = state.homeRowBusy, rowErrors = state.homeRowErrors,
-                                removeContinueWatching = if (state.localMode) null else controller::removeFromContinueWatching) }
+                                removeContinueWatching = if (state.localMode) null else { { card -> controller.removeFromContinueWatching(card, announced = television) } }) }
                                 // Kept per profile on every layout, so Back finds the row and focus it left.
                                 routes.SaveableStateProvider("${state.selectedProfile}:home", homeContent)
                             }

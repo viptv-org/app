@@ -33,12 +33,13 @@ internal class StreamSeeking(private val base: DataSource.Factory, private val s
         override fun createExtractors(): Array<Extractor> = plain.createExtractors()
         override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
             plain.createExtractors(uri, responseHeaders).map {
-                if (it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { found, length -> seekMap(found, uri, length) } else it
+                if (it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { found, length -> seekMap(found, uri, length) } else it.reachingTheLastIndexEntry()
             }.toTypedArray()
     }
 
     private fun seekMap(found: SeekMap, uri: Uri, length: Long): SeekMap {
-        if (found.isSeekable || length == C.LENGTH_UNSET.toLong()) return found
+        if (found.isSeekable) return found.reachingTheLastIndexEntry()
+        if (length == C.LENGTH_UNSET.toLong()) return found
         places?.let { return it }
         val blocks = StreamBlocks(base.createDataSource(), uri, length)
         val seeking = try { blocks.look("check", report) { matroskaSeeking(it, length) } } catch (_: IOException) { null }

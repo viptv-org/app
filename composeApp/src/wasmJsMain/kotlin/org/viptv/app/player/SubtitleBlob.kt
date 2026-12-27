@@ -7,22 +7,24 @@ internal external fun subtitleBlob(text: String): String
 @JsFun("(url) => URL.revokeObjectURL(url)")
 internal external fun revokeSubtitleBlob(url: String)
 
+// A resume can show the frame at 0:00 before the player reaches its place.
 @JsFun("""(video, callback) => {
-  if (video.requestVideoFrameCallback) { video.requestVideoFrameCallback(() => callback()); return; }
-  // Chromium before 83 and Firefox before 132 lack requestVideoFrameCallback; a
-  // decoded first frame still means the browser compositor is presenting, so watch
-  // the media elements that fire once dimensions are known.
-  let reported = false;
-  const report = () => {
-    if (reported || !(video.videoWidth > 0)) return;
-    reported = true;
-    video.removeEventListener('loadeddata', report);
-    video.removeEventListener('playing', report);
-    callback();
+  const shown = () => { if (video.seeking) video.addEventListener('seeked', shown, { once: true }); else callback(); };
+  const watch = () => {
+    if (video.requestVideoFrameCallback) { video.requestVideoFrameCallback(shown); return; }
+    // Chromium before 83 and Firefox before 132 lack requestVideoFrameCallback; a
+    // decoded first frame still means the browser compositor is presenting, so watch
+    // the media elements that fire once dimensions are known.
+    const decoded = () => {
+      if (!(video.videoWidth > 0)) return;
+      video.removeEventListener('loadeddata', decoded);
+      video.removeEventListener('playing', decoded);
+      shown();
+    };
+    video.addEventListener('loadeddata', decoded);
+    video.addEventListener('playing', decoded);
   };
-  if (video.videoWidth > 0) { report(); return; }
-  video.addEventListener('loadeddata', report);
-  video.addEventListener('playing', report);
+  if (video.readyState > 0) watch(); else video.addEventListener('loadedmetadata', watch, { once: true });
 }""")
 internal external fun observeBrowserFrame(video: org.w3c.dom.HTMLVideoElement, callback: () -> Unit)
 

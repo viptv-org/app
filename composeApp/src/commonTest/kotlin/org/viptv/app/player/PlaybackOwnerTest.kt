@@ -24,7 +24,7 @@ class PlaybackOwnerTest {
     }
 
     private class Screen(player: FakePlayer = FakePlayer(), live: Boolean = false, reopensToSeek: Boolean = false,
-        var keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
+        speed: Double = 1.0, var keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
         val player = player
         val facts = mutableListOf<PlayerFact>()
         val sought = mutableListOf<Long>()
@@ -36,7 +36,7 @@ class PlaybackOwnerTest {
         var reactivated = 0
         var shown: MediaSessionState? = null
         val owner = PlaybackOwner(publish = { shown = it }, reactivateAudio = { reactivated++ }, keepsVideoInBackground = { keepsVideo }, silence = { silences++ })
-        val playback = OwnedPlayback(player, live, reopensToSeek) { fact ->
+        val playback = OwnedPlayback(player, live, reopensToSeek, speed) { fact ->
             facts += fact
             if (fact is PlayerFact.Status) paused = fact.name != "Playing"
         }
@@ -141,6 +141,52 @@ class PlaybackOwnerTest {
         assertEquals(2.0, on.owner.speed)
         on.press(MediaRemoteCommand.Play)
         assertEquals(2.0, on.player.rate)
+    }
+
+    @Test fun aPlaybackOpensAtItsChosenSpeed() {
+        val on = Screen(speed = 1.5)
+        assertEquals(1.5, on.owner.speed)
+        assertEquals(1.5, on.player.rate)
+        assertEquals(1.5, on.shown?.position?.playbackRate)
+    }
+
+    @Test fun aNewPlaybackAfterReleaseOpensAtItsChosenSpeed() {
+        val on = Screen()
+        on.owner.changeSpeed(1.5)
+        on.owner.release()
+        assertEquals(1.0, on.owner.speed)
+        val player = FakePlayer()
+        val next = OwnedPlayback(player, speed = 1.5) { on.facts += it }
+        on.owner.describe(on.described)
+        on.owner.open(next)
+        on.owner.compose(next, paused = false)
+        assertEquals(1.5, on.owner.speed)
+        assertEquals(1.5, player.rate)
+        assertEquals(1.5, on.shown?.position?.playbackRate)
+    }
+
+    @Test fun theNextEpisodeOpensAtTheChosenSpeed() {
+        val on = Screen()
+        val player = FakePlayer()
+        val next = OwnedPlayback(player, speed = 1.5) { on.facts += it }
+        on.owner.close(on.playback)
+        on.owner.open(next)
+        on.owner.compose(next, paused = false)
+        assertEquals(1.5, on.owner.speed)
+        assertEquals(1.5, player.rate)
+        assertEquals(1.5, on.shown?.position?.playbackRate)
+    }
+
+    @Test fun aLivePlaybackAfterAFilmOpensAtNormalSpeed() {
+        val on = Screen(speed = 1.5)
+        val player = FakePlayer()
+        val live = OwnedPlayback(player, live = true, speed = 1.5) { on.facts += it }
+        on.owner.close(on.playback)
+        on.owner.open(live)
+        on.owner.compose(live, paused = false)
+        assertEquals(1.0, on.owner.speed)
+        assertEquals(1.0, player.rate)
+        assertTrue(assertNotNull(on.shown).playing)
     }
 
     @Test fun aStalledPlayerShowsAStoppedClockButStaysPlaying() {

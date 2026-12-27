@@ -21,7 +21,7 @@ internal fun SwipeBackApp(providedController: ApplicationController? = null, man
     // An enabled handler takes touches at the left edge from the page, so it is off where a swipe has nowhere to go.
     TakesSystemBack(OpenPage, back.canSwipeBack(state, cast.expanded), back::back)
     DisplaySettings {
-        App(browser = true, providedController = controller, manageControllerLifecycle = manageControllerLifecycle,
+        App(browser = false, providedController = controller, manageControllerLifecycle = manageControllerLifecycle,
             entryBackChanged = back.routeBackChanged)
     }
 }

@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Image
@@ -37,7 +36,7 @@ class TimelineSegmentsUiTest {
     private val credits = TvSkipRange(1_290_000, 1_380_000, TvSkipKind.Credits)
 
     @Test fun mobileTimelineMarksEachSegmentWithItsKindAndTimes() {
-        val scene = ImageComposeScene(844, 64, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(844, 64) { ViptvTheme(false) {
             Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 PlaybackTimeline(40_000, 1_800_000, {}, skips = listOf(intro, credits))
             }
@@ -53,7 +52,7 @@ class TimelineSegmentsUiTest {
     }
 
     @Test fun noSegmentsDrawNoMarkersOnMobile() {
-        val scene = ImageComposeScene(844, 64, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(844, 64) { ViptvTheme(false) {
             Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 PlaybackTimeline(40_000, 1_800_000, {}, skips = emptyList())
             }
@@ -100,7 +99,7 @@ class TimelineSegmentsUiTest {
     private inner class TvPlayer(val skips: List<TvSkipRange>) {
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
         private var time = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(television = true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvPlayerScreen(null, true, {}, {}, {}, episode(24),
                     TvPlaybackExtras(skips = skips, episodes = listOf(episode(24))),

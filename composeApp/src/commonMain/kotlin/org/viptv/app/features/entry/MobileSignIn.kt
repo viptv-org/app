@@ -36,7 +36,8 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
-    var step by remember { mutableStateOf(SignInStep.Choice) }
+    val keyboardFocus = LocalSignInKeyboardFocus.current
+    var step by remember { mutableStateOf(if (keyboardFocus) SignInStep.Password else SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
     var username by remember { mutableStateOf("") }
     SideEffect { code?.let { username = it.username } }
@@ -82,7 +83,8 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 Spacer(Modifier.height(16.dp))
                 SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Phone)
             } else MobilePasswordPanel(server, busy, shownError, connect, serverChanged = { server = it }, initialUsername = username,
-                allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly)
+                allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly,
+                autoFocus = keyboardFocus)
             SignInStep.Account -> {
                 Spacer(Modifier.height(12.dp))
                 Text(CREATE_ACCOUNT_HEADING, color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
