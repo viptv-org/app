@@ -35,6 +35,7 @@ import kotlin.test.*
 
 class IosAccountPagesTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private var frame = 0L
 
@@ -49,7 +50,8 @@ class IosAccountPagesTest {
 
     private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
-    private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
+    private fun hasText(node: SemanticsNode, value: String) =
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
     private fun fields(scene: ImageComposeScene) = nodes(scene).filter { it.config.contains(SemanticsActions.SetText) }
 
     private fun type(scene: ImageComposeScene, node: SemanticsNode, value: String) {
@@ -60,7 +62,7 @@ class IosAccountPagesTest {
     private fun click(scene: ImageComposeScene, label: String) {
         val used = scene.clickWhenReady("a clickable '$label'", from = frame) {
             nodes(scene).firstOrNull {
-                it.config.contains(SemanticsActions.OnClick) && text(it) == label
+                it.config.contains(SemanticsActions.OnClick) && hasText(it, label)
             }
         }
         frame = used

@@ -94,7 +94,7 @@ class IosTouchSignInUiTest {
         fun shows(fragment: String) = nodes().any { label(it).contains(fragment, ignoreCase = true) }
 
         fun click(label: String) {
-            val used = scene.clickWhenReady("clickable '$label'", from = frame * FRAME_NANOS) {
+            val used = scene.clickWhenReady("clickable '$label'", from = frame) {
                 nodes().firstOrNull {
                     it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label }
                 }
