@@ -25,12 +25,13 @@ fun ApplicationController.toggleLiveFavorite(channel: String) {
     val before = mutable.value
     if (before.screen != Screen.Live || !before.liveFavoritesAvailable || before.liveChannel(channel) == null) return
     val context = liveContext()
+    val session = sessionOwner()
     val saved = !before.isLiveFavorite(channel)
     mutate(liveFavoriteTarget(channel),
         optimistic = { it.withLiveFavorite(channel, saved) },
         revert = { it.withLiveFavorite(channel, !saved) }) {
         val result = context.device?.setLiveFavorite(context.profile, channel, saved) ?: requireNotNull(context.remote).setLiveFavorite(context.profile, channel, saved)
-        if (ownsLive(context, false)) {
+        if (owns(session)) {
             liveFavoriteVersion++
             updateState { next -> next.copy(
                 liveFavorites = next.liveFavorites.withLiveFavorite(channel, channel in result),
@@ -50,11 +51,3 @@ internal fun ApplicationState.withLiveFavorite(channel: String, favorite: Boolea
     copy(liveFavorites = liveFavorites.withLiveFavorite(channel, favorite))
 
 private fun Set<String>.withLiveFavorite(channel: String, favorite: Boolean): Set<String> = if (favorite) this + channel else this - channel
-
-// A profile or source change drops the writes it can no longer show.
-internal fun ApplicationController.cancelLiveFavoriteMutations() {
-    val targets = mutationJobs.keys.filter { it.kind == MutationKind.LiveFavorite }
-    if (targets.isEmpty()) return
-    targets.forEach { mutationJobs.remove(it)?.cancel() }
-    updateState { state -> state.copy(mutations = PendingMutations(state.mutations.entries - targets.toSet())) }
-}

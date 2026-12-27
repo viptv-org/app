@@ -34,7 +34,7 @@ class LiveControllerTest {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "1", livePage = LivePage(channels = listOf(channel("one"), channel("two")), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), liveFavoritesAvailable = true)
         }
-        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.liveSurfGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
+        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.liveSurfGuideJob?.cancel(); controller.writes.jobs { true }.forEach { it.cancel() }; remote.close() }
     }
 
     @Test fun surfingOntoAChannelWithNoStreamStaysInThePlayerOnTheStreamStillPlaying() = runTest {

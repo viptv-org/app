@@ -29,9 +29,9 @@ internal fun ApplicationController.showPlayerNotice(text: String, target: Mutati
     updateState { it.copy(playerNotice = AppNotice(text, serial = ++noticeSerial, target = target)) }
 }
 
-internal fun ApplicationController.showPlayerFailure(target: MutationTarget) {
-    if (mutable.value.screen != Screen.Player) showFailureNotice(target)
-    else mutable.value.mutations.failed(target)?.let { showPlayerNotice(it.reason, target) }
+internal fun ApplicationController.showPlayerFailure(target: MutationTarget, text: String? = null) {
+    if (mutable.value.screen != Screen.Player) showFailureNotice(target, text)
+    else mutable.value.mutations.failed(target)?.let { showPlayerNotice(text ?: it.reason, target) }
 }
 
 internal fun missedStartNotice(positionMillis: Long) = "Couldn't continue from ${playbackTime(positionMillis)}. Playing from the beginning."
@@ -73,7 +73,9 @@ internal fun ApplicationController.undoMyListRemoval(undo: MyListUndo) {
     val title = ListedTitle(TitleList.MyList, undo.card, listed = true)
     mutate(target, optimistic = { it.withSavedCardRestored(undo) }, revert = { it.keeping(listOf(title.copy(listed = false)), before) },
         message = { notDone("Could not put this title back in My List.", it) }, announced = true, title = title) {
-        local?.saveFavorite(undo.profile, undo.card) ?: requireNotNull(connection).saveFavorite(undo.profile, undo.card)
+        val session = sessionOwner()
+        session.local?.saveFavorite(undo.profile, undo.card) ?: requireNotNull(session.remote).saveFavorite(undo.profile, undo.card)
+        if (!owns(session)) return@mutate
         savedListChange(target, title)
         // The title is saved now, whether or not the page can be read again.
         try { loadLibrary(); reloadMyListAfterWrite() }

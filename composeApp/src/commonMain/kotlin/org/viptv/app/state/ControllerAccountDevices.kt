@@ -9,24 +9,23 @@ fun ApplicationController.refreshAccountDevices() = runOnce("Devices") { loadAcc
 
 private suspend fun ApplicationController.loadAccountDevices() {
     val remote = requireNotNull(connection)
-    val owner = generation
-    val snapshot = accountDeviceRequest { it.accountDevices() }
-    if (connection === remote && generation == owner)
+    val snapshot = readBesideWrites(MutationKind.Account) { accountDeviceRequest { it.accountDevices() } }
+    if (connection === remote)
         updateState { next -> next.copy(accountDevices = snapshot.withoutSignedOut(signedOutDevices)) }
 }
 
 fun ApplicationController.renameDevice(id: String, name: String) =
     mutate(MutationTarget(MutationKind.Account, renameDeviceTarget(id)), message = ::renameFailureMessage) {
-        val remote = requireNotNull(connection)
+        val session = sessionOwner()
         val renamed = try { accountDeviceWrite { it.renameDevice(id, name) } }
         catch (failure: RemoteFailure) {
-            if (failure.status == 404 && connection === remote) {
+            if (failure.status == 404 && owns(session)) {
                 updateState { next -> next.copy(accountDevices = next.accountDevices?.without { it.id == id }) }
                 reloadDevicesQuietly()
             }
             throw failure
         }
-        if (connection === remote) updateState { next -> next.copy(accountDevices = next.accountDevices?.let { devices ->
+        updateSession(session) { next -> next.copy(accountDevices = next.accountDevices?.let { devices ->
             devices.copy(devices = devices.devices.map { if (it.id == id) renamed.copy(current = it.current) else it }) }) }
     }
 
@@ -34,41 +33,37 @@ fun ApplicationController.signOutDevice(id: String) {
     val device = mutable.value.accountDevices?.devices?.singleOrNull { it.id == id }
     val label = device?.displayName() ?: "this device"
     mutate(MutationTarget(MutationKind.Account, signOutDeviceTarget(id)),
-        message = { failure -> deviceWriteMessage(failure) ?: couldNot("Could not sign out $label.", failure) },
-        ownsControllerJob = true) {
+        message = { failure -> deviceWriteMessage(failure) ?: couldNot("Could not sign out $label.", failure) }) {
         if (device == null) throw LocalFailure("Refresh the device list and try again.")
         if (device.current || !device.can_sign_out) throw LocalFailure("Use Sign out to leave this browser.")
-        val remote = requireNotNull(connection)
+        val session = sessionOwner()
         try { accountDeviceWrite { it.signOutDevice(id) } }
         catch (failure: RemoteFailure) { if (failure.status != 404) throw failure }
-        if (connection !== remote) return@mutate
+        updateSession(session) { next -> next.copy(accountDevices = next.accountDevices?.without { it.id == id }) }
+        if (!owns(session)) return@mutate
         signedOutDevices += id
-        updateState { next -> next.copy(accountDevices = next.accountDevices?.without { it.id == id }) }
         reloadDevicesQuietly()
     }
 }
 
 fun ApplicationController.signOutOtherDevices() = mutate(MutationTarget(MutationKind.Account, SIGN_OUT_OTHERS_TARGET),
-    message = { failure -> deviceWriteMessage(failure) ?: couldNot("Could not sign out the other devices.", failure) },
-    ownsControllerJob = true) {
+    message = { failure -> deviceWriteMessage(failure) ?: couldNot("Could not sign out the other devices.", failure) }) {
     val devices = mutable.value.accountDevices
     if (devices?.can_sign_out_others != true) throw LocalFailure("Refresh the device list and try again.")
-    val remote = requireNotNull(connection)
+    val session = sessionOwner()
     accountDeviceWrite { it.signOutOtherDevices() }
-    if (connection !== remote) return@mutate
+    updateSession(session) { next -> next.copy(accountDevices = next.accountDevices?.without { !it.current }) }
+    if (!owns(session)) return@mutate
     signedOutDevices += devices.devices.filterNot { it.current }.map { it.id }
-    updateState { next -> next.copy(accountDevices = next.accountDevices?.without { !it.current }) }
     reloadDevicesQuietly()
 }
 
 fun ApplicationController.signOutAllDevices() = mutate(MutationTarget(MutationKind.Account, SIGN_OUT_ALL_TARGET),
-    message = { notDone("Could not sign out of all devices.", it) },
-    ownsControllerJob = true) {
+    message = { notDone("Could not sign out of all devices.", it) }) {
     if (mutable.value.accountDevices?.can_sign_out_all != true) throw LocalFailure("Refresh the device list and try again.")
     val remote = requireNotNull(connection)
-    val owner = generation
     accountDeviceWrite { it.signOutAllDevices() }
-    if (connection === remote && generation == owner) {
+    if (connection === remote) {
         forgetAllDeviceMemory()
         disconnect()
     }
@@ -99,7 +94,7 @@ private fun renameFailureMessage(failure: Exception): String = deviceWriteMessag
 
 private suspend fun ApplicationController.reloadDevicesQuietly() {
     val remote = connection ?: return
-    val fresh = try { remote.accountDevices() }
+    val fresh = try { readBesideWrites(MutationKind.Account) { remote.accountDevices() } }
     catch (error: CancellationException) { throw error }
     catch (_: Exception) { return }
     if (connection === remote) updateState { next -> next.copy(accountDevices = fresh.withoutSignedOut(signedOutDevices)) }

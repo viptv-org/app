@@ -68,7 +68,7 @@ class NativeDiscoverySelectionsTest {
             assertNull(requests.last().second["genre"], "The prior catalog's genres must not enter a search-only catalog")
             val controller = ApplicationController(this)
             controller.local = local
-            controller.mutable.value = ApplicationState(screen = Screen.Discover, selectedProfile = "default", localMode = true,
+            controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "default", localMode = true,
                 browseQuery = query, browseControls = controls, browseCards = page.cards, browseNext = page.next_cursor)
             controller.loadAddons()
             assertNull(controller.state.value.browseControls); assertNull(controller.state.value.browseNext)
