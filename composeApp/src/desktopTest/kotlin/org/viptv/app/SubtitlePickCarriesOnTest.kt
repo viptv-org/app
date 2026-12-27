@@ -1,7 +1,11 @@
 package org.viptv.app
 
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
 import org.viptv.app.connection.*
+import org.viptv.app.downloads.*
 import org.viptv.app.player.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -26,7 +30,11 @@ class SubtitlePickCarriesOnTest {
     private fun select(input: PlaybackInput, candidate: SubtitleCandidate) =
         PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, input.providerTrackId(candidate.id))
 
-    private inner class Watching(private val fixture: LocalSetupFixture, preferences: ProfilePreferences) {
+    private fun download(card: Card, subtitles: List<SubtitleCandidate>) = DownloadRecord(downloadId("one", card), "one", card, state = DownloadState.Completed,
+        bytesDone = 10, bytesTotal = 10, url = "https://media.example/${card.identity.id}.mkv", addedAtMillis = 1,
+        subtitles = subtitles.map { DownloadSubtitle(it.id, it.provider_id, it.language, it.label, "${it.id}.srt") })
+
+    private inner class Watching(private val fixture: LocalSetupFixture, preferences: ProfilePreferences, downloads: List<DownloadRecord>) {
         var addons = emptyList<SubtitleCandidate>()
         var search: CompletableDeferred<Unit>? = null
         var refuses = false
@@ -49,7 +57,14 @@ class SubtitlePickCarriesOnTest {
                 return PreferencesSnapshot(revision + 1, preferences)
             }
         }
-        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }).also {
+        private val files = MemoryDownloadFiles().apply {
+            downloads.forEach { write(it.fileName, ByteArray(10)) }
+            writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(downloads)))
+        }
+        private val engine = downloads.takeIf { it.isNotEmpty() }?.let {
+            DownloadEngine(files, fixture.clock.server { respond("{}") }, MutableStateFlow(DownloadNetwork.Unmetered), fixture.scope, clock = { FakeDownloads.NOW })
+        }
+        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = engine).also {
             it.local = device
             it.capability = { DeviceCapability() }
             it.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "one", localMode = true,
@@ -76,6 +91,9 @@ class SubtitlePickCarriesOnTest {
             fixture.clock.act { controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted)) }
         }
 
+        fun openDownload(card: Card) { act { playDownload(downloadId("one", card)) }; plays(card); assertPlaysDownload(card) }
+        fun assertPlaysDownload(card: Card) = assertEquals(downloadId("one", card), input.downloadId())
+
         fun next(card: Card) { act { playEpisode(card) }; plays(card) }
         fun choose(card: Card) { act { choosePlayerEpisode(card) }; plays(card) }
 
@@ -95,9 +113,9 @@ class SubtitlePickCarriesOnTest {
         }
     }
 
-    private fun watch(preferences: ProfilePreferences = always, story: Watching.() -> Unit) {
+    private fun watch(preferences: ProfilePreferences = always, downloads: List<DownloadRecord> = emptyList(), story: Watching.() -> Unit) {
         val fixture = LocalSetupFixture()
-        val watching = Watching(fixture, preferences)
+        val watching = Watching(fixture, preferences, downloads)
         try { watching.story() } finally { fixture.close(watching.controller) }
     }
 
@@ -113,6 +131,32 @@ class SubtitlePickCarriesOnTest {
         assertEquals(listOf(off), asks(file), "two episodes after the pick")
         assertEquals(emptyList(), saved, "the pick was written to the profile")
         assertEquals(always, controller.state.value.preferences?.preferences)
+    }
+
+    @Test fun aPickCarriesIntoADownloadAndOutOfItAgain() {
+        val stored = harbor.copy(id = "harbor-2")
+        for (choice in listOf("off", "file", "add-on")) watch(downloads = listOf(download(episode(2), listOf(stored)), download(episode(3), listOf(stored)))) {
+            fun expected(candidate: SubtitleCandidate) = listOf(when (choice) { "off" -> off; "file" -> select(spanish); else -> select(input, candidate) })
+            addons = listOf(harbor)
+            open(episode(1))
+            pick(file, when (choice) { "off" -> null; "file" -> spanish.id; else -> input.providerTrackId(harbor.id) })
+            next(episode(2))
+            assertPlaysDownload(episode(2))
+            assertEquals(expected(stored), asks(file), "$choice in a download that plays next")
+            choose(episode(3))
+            assertPlaysDownload(episode(3))
+            assertEquals(expected(stored), asks(file), "$choice in a download chosen in the player")
+            next(episode(4))
+            assertNull(input.downloadId())
+            assertEquals(expected(harbor), asks(file), "$choice in the streamed episode after it")
+        }
+    }
+
+    @Test fun aPickMadeInADownloadCarriesOn() = watch(downloads = listOf(download(episode(1), emptyList()))) {
+        openDownload(episode(1))
+        pick(file, null)
+        next(episode(2))
+        assertEquals(listOf(off), asks(file))
     }
 
     @Test fun aLanguageIsFoundAgainByWhatItIsAndNotByItsPlaceInTheFile() = watch {
