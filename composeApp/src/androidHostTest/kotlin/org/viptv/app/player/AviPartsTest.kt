@@ -48,7 +48,7 @@ class AviPartsTest : SeekingTest() {
             seeks(second * 1_000L)
             playsTo(second * 1_000L + 3_000)
             player.pause()
-            assertEquals((second..second + 3).toList(), heard.all().dropWhile { it != second }.take(4), "$second")
+            assertEquals((second..second + 3).toList(), heard.all().run { drop(lastIndexOf(second)) }.take(4), "$second")
         }
     }
 
