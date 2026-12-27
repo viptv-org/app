@@ -94,7 +94,7 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     run {
         val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing)
         } ?: return@run
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()

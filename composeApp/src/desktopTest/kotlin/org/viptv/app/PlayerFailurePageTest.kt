@@ -228,6 +228,12 @@ class PlayerFailurePageTest {
         }
     }
 
+    @Test fun aFilmTheServerCouldNotOpenAgainOffersTryAgainFirstOnEveryPlatform() {
+        val description = "Playback capacity is currently full. Try again, or choose another source to continue from 14:02."
+        for ((name, labels) in failurePages(PlaybackFailure.NotReopened, 842_000, tryAgain = {}, description = description))
+            assertEquals(listOf("Back", "Choose another source", description, "This source stopped working", "Try again").sorted(), labels, name)
+    }
+
     @Test fun aCutDownloadOffersAnotherSourceAndBackOnEveryPlatform() {
         for ((offline, description) in listOf(
                 true to "The file on this device ends at 1:48:00. Download it again when you’re connected.",

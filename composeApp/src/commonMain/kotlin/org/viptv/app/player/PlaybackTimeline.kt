@@ -2,10 +2,12 @@ package org.viptv.app.player
 
 // Gateway media begins at an already-applied seek; history and controls use the original timeline.
 internal fun PlaybackInput.mediaProgress(positionMillis: Long, observedDurationMillis: Long?, windowOffsetMillis: Long = 0): PlayerFact.Progress {
-    // A rolling HLS playlist reports a position in its current window, whose origin advances as segments expire.
-    val offset = timelineOffsetMillis.coerceAtLeast(0) + windowOffsetMillis.coerceAtLeast(0)
-    val position = positionMillis.coerceAtLeast(0) + offset
-    val own = observedDurationMillis?.let { it + offset }
+    // A rolling HLS playlist reports a position in its current window, whose origin advances as segments expire:
+    // the position is negative while the picture is from a part that has expired.
+    val start = timelineOffsetMillis.coerceAtLeast(0)
+    val window = windowOffsetMillis.coerceAtLeast(0)
+    val position = start + (positionMillis + window).coerceAtLeast(0)
+    val own = observedDurationMillis?.let { it + start + window }
     val duration = if (durationMillis == null || own != null && own > durationMillis + INDEX_PAST_MILLIS && !isHlsPlaylist()) own else durationMillis
     return PlayerFact.Progress(position, duration.unlessPassed(position, length))
 }
