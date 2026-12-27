@@ -148,7 +148,7 @@ class TvCrashCardReachTest {
 
     data class Section(val label: String, val textSize: Float)
 
-    private val railSections = tvSettingsGroups().flatMap { (_, sections) -> sections }
+    private val railSections = tvSettingsGroups(localMode = false).flatMap { (_, sections) -> sections }
     private val sections = railSections.filterNot { it.leavesSettings }.flatMap { section -> textSizes.map { Section(section.label, it) } }
 
     private fun TvCornerScene.openTheRail(): List<String> {

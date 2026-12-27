@@ -30,7 +30,7 @@ internal enum class TvSettingsSection(val label: String, val group: SettingsGrou
     fun label(local: Boolean): String = if (this == SignOut) signOutLabel(local) else label
 }
 
-internal fun tvSettingsGroups(changeServer: Boolean = false, localMode: Boolean = false): List<Pair<SettingsGroup, List<TvSettingsSection>>> =
+internal fun tvSettingsGroups(changeServer: Boolean = false, localMode: Boolean): List<Pair<SettingsGroup, List<TvSettingsSection>>> =
     SettingsGroup.entries.mapNotNull { group ->
         TvSettingsSection.entries.filter { it.group == group && (changeServer || it != TvSettingsSection.ChangeServer) && it.scope.listed(localMode) }
             .takeIf { it.isNotEmpty() }?.let { group to it }
