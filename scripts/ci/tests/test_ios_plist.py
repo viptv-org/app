@@ -140,6 +140,7 @@ class WorkflowTest(unittest.TestCase):
     def test_the_simulator_job_captures_the_keyboard_open_sign_in(self):
         screenshot = (ROOT / 'scripts/ci/ios-simulator-screenshot.sh').read_text()
         self.assertIn('ConnectHardwareKeyboard -bool NO', screenshot)
+        self.assertIn('DidShowContinuousPathIntroduction -bool true', screenshot)
         self.assertIn('VIPTV_IOS_SCREENSHOT=keyboard', screenshot)
         self.assertIn('$base-keyboard.png', screenshot)
 

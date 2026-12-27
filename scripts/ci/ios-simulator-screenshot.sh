@@ -30,6 +30,7 @@ defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO 2>/dev
 xcrun simctl boot "$udid" 2>/dev/null || true
 trap 'xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true; xcrun simctl shutdown "$udid" 2>/dev/null || true; kill "$launch" 2>/dev/null || true; wait "$launch" 2>/dev/null || true' EXIT
 xcrun simctl bootstatus "$udid" -b
+xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true 2>/dev/null || true
 xcrun simctl install "$udid" "$app"
 mkdir -p "$(dirname "$out")"
 sleep 3
