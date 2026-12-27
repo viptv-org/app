@@ -330,7 +330,7 @@ class StreamSeekingTest : SeekingTest() {
             sendResponseHeaders(if (range != null) 206 else 200, to - from + 1L)
             val broken = from == brokenOnce
             if (broken) brokenOnce = null
-            responseBody.write(content, from, if (broken) BROKEN_AFTER else to - from + 1)
+            responseBody.writePieces(content, from, if (broken) BROKEN_AFTER else to - from + 1)
         } catch (_: IOException) { } finally { close() }
     }
 }
