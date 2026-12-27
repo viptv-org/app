@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -138,9 +139,9 @@ internal fun AddonSettingsRow(
                         val switchEnabled = !busy && !pending && addon.enabled && addon.capabilities.isNotEmpty()
                         Box(
                             Modifier.minimumTapTarget()
-                                .pointerToggleable(enabled, switchEnabled, role = Role.Switch) { toggle(it) }
                                 .then(if (focusRequester == null) Modifier else focusRequester.requestFocusWhenPlaced())
-                                .semantics { contentDescription = "Enable ${addon.name} for this profile" },
+                                .pointerToggleable(enabled, switchEnabled, role = Role.Switch) { toggle(it) }
+                                .semantics(mergeDescendants = true) { contentDescription = "Enable ${addon.name} for this profile" },
                             contentAlignment = Alignment.Center,
                         ) {
                             Switch(
@@ -148,6 +149,7 @@ internal fun AddonSettingsRow(
                                 null,
                                 colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background),
                                 enabled = switchEnabled,
+                                modifier = Modifier.clearAndSetSemantics {},
                             )
                         }
                     }
