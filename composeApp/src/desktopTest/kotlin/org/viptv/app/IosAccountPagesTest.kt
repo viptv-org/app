@@ -36,13 +36,18 @@ import kotlin.test.*
 class IosAccountPagesTest {
     @get:Rule val uiThread = UiThreadRule()
 
-    private fun scene(width: Int, content: @Composable () -> Unit) = uiScene(width, 844, Density(1f)) {
-        ViptvTheme(pointer = false) {
-            Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
+    private var frame = 0L
+
+    private fun scene(width: Int, content: @Composable () -> Unit): ImageComposeScene {
+        frame = 0L
+        return uiScene(width, 844, Density(1f)) {
+            ViptvTheme(pointer = false) {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
+            }
         }
     }
 
-    private fun frames(scene: ImageComposeScene, from: Int = 0) = repeat(12) { scene.renderFrame((from + it) * FRAME_NANOS) }
+    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
     private fun fields(scene: ImageComposeScene) = nodes(scene).filter { it.config.contains(SemanticsActions.SetText) }
@@ -53,11 +58,12 @@ class IosAccountPagesTest {
     }
 
     private fun click(scene: ImageComposeScene, label: String) {
-        scene.clickWhenReady("a clickable '$label'") {
+        val used = scene.clickWhenReady("a clickable '$label'", from = frame) {
             nodes(scene).firstOrNull {
                 it.config.contains(SemanticsActions.OnClick) && text(it) == label
             }
         }
+        frame = used
         frames(scene)
     }
 
