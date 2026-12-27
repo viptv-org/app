@@ -65,10 +65,21 @@ internal const val TransportBufferingTag = "transport-buffering"
 internal const val PlayerChromeTag = "player-chrome"
 
 @Composable
-internal fun CentredClearOfChrome(chromeHeight: Dp, insets: WindowInsets, modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+internal fun CentredClearOfChrome(chromeHeight: Dp, insets: WindowInsets, modifier: Modifier = Modifier,
+    headerBottom: Float = 0f, content: @Composable () -> Unit) =
     Layout(content, modifier) { measurables, constraints ->
         val placeable = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val y = transportTop(constraints.maxHeight, placeable.height, chromeHeight.roundToPx(), TransportChromeGap.roundToPx())
+        val gap = TransportChromeGap.roundToPx()
+        val chrome = chromeHeight.roundToPx()
+        val header = if (headerBottom.isFinite()) headerBottom.roundToInt().coerceAtLeast(0) else 0
+        val available = constraints.maxHeight
+        val height = placeable.height
+        val room = available - chrome - header
+        val y = when {
+            room <= height -> header
+            room >= height + 2 * gap -> transportTop(available, height, chrome, gap).coerceIn(header + gap, available - chrome - gap - height)
+            else -> header + (room - height) / 2
+        }
         val left = insets.getLeft(this, layoutDirection)
         val right = constraints.maxWidth - insets.getRight(this, layoutDirection) - placeable.width
         val x = ((constraints.maxWidth - placeable.width) / 2).coerceAtMost(right).coerceAtLeast(left)

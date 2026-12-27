@@ -884,7 +884,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     }
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(18.dp))
-                    if (phone && !reconnecting) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
+                    if (phone && !reconnecting) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize(), headerBottomPx) {
                         PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = chrome.showsSeek,
                             buffering = waiting && startup == null, previousChannel = previousChannel, nextChannel = nextChannel)
                     }
@@ -990,7 +990,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         if (!controlsShown && !locked) BackControl(close, Modifier.align(Alignment.TopStart)
                             .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(24.dp),
                             desktop = !phone)
-                        if (phone && controlsShown) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
+                        if (phone && controlsShown) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize(), headerBottomPx) {
                             LiveReconnectingNotice(reconnectLabel)
                         } else {
                             LiveReconnectingNotice(reconnectLabel, Modifier.align(Alignment.Center)
