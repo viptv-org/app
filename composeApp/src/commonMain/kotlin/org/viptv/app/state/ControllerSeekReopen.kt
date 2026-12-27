@@ -32,9 +32,11 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             seekReopenSettle = null
             val current = mutable.value
             if (current.playingSource?.id != source.id || current.selectedProfile != profile) return@launch
-            val listed = current.playback?.durationMillis
-            val length = lastProgress.let { if (it == null) listed else it.durationOr(listed) }?.takeIf { it > 0 }
-            val position = length?.let { target.coerceIn(0, (it - reopenBeforeEndMillis).coerceAtLeast(0)) } ?: target
+            val length = lastProgress?.durationOr(null, current.playback)
+            val last = (current.playback?.durationMillis?.takeIf { it > 0 } ?: length)?.let { (it - reopenBeforeEndMillis).coerceAtLeast(0) }
+            // The gateway refuses every place past the length it lists, so from there playback just goes on.
+            if (last != null && target > last && (lastProgress?.positionMillis ?: 0) >= last) return@launch
+            val position = target.coerceIn(0, last ?: Long.MAX_VALUE)
             val choices = current.playback?.let { it.subtitleChoicesForSeek() } ?: restore.takeIf { current.playback == null }
             val activeOrigin = if (current.playback == null) origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
             saveProgress(false)

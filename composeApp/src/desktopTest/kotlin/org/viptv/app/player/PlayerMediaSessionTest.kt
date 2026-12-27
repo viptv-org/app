@@ -95,7 +95,7 @@ class PlayerMediaSessionTest {
             positionMillis = 2_400, durationMillis = 2_000, playbackRate = 1.5, seekable = true, next = true, previous = true,
         )))
         assertEquals(false, state.playing)
-        assertEquals(MediaSessionPosition(2_000, 2_000, 1.5), state.position)
+        assertEquals(MediaSessionPosition(2_400, 2_400, 1.5), state.position)
         assertEquals(setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo,
             MediaSessionAction.NextTrack, MediaSessionAction.PreviousTrack), state.actions)
     }

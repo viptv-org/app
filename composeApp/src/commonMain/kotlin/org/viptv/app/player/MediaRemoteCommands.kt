@@ -54,11 +54,7 @@ internal fun mediaCommandIntent(
     seekPhase: MediaSeekPhase? = null,
 ): MediaRemoteIntent? {
     if (command !in enabledMediaCommands(actions)) return null
-    fun seekTarget(millis: Long): MediaRemoteIntent.SeekTo {
-        val forward = millis.coerceAtLeast(0L)
-        val bounded = if (durationMillis != null && durationMillis > 0L) forward.coerceAtMost(durationMillis) else forward
-        return MediaRemoteIntent.SeekTo(bounded)
-    }
+    fun seekTarget(millis: Long) = MediaRemoteIntent.SeekTo(seekLanding(millis, positionMillis, durationMillis))
     fun heldSeek(stepMillis: Long): MediaRemoteIntent? = when (seekPhase) {
         MediaSeekPhase.Begin -> seekTarget(positionMillis + stepMillis)
         MediaSeekPhase.End -> MediaRemoteIntent.Ignore

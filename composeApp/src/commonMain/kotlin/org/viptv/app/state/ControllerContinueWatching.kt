@@ -187,7 +187,7 @@ internal fun ApplicationState.withContinueCardRestored(undo: ContinueUndo, clear
         notice = if (clearOffer) null else notice)
 }
 
-fun ApplicationController.removeFromContinueWatching(card: Card) {
+fun ApplicationController.removeFromContinueWatching(card: Card, announced: Boolean = false) {
     val remote = connection ?: return
     val undo = mutable.value.continueRemoval(card) ?: return
     val restoring = mutationJobs[undoTarget(CONTINUE_ROW, card)]
@@ -195,7 +195,9 @@ fun ApplicationController.removeFromContinueWatching(card: Card) {
         optimistic = { it.withoutContinueCard(undo).withRemovalNotice(REMOVED_FROM_CONTINUE, ++noticeSerial, continueWatching = undo) },
         // The card comes back even when a later removal owns the offer by now.
         revert = { it.withContinueCardRestored(undo, clearOffer = it.continueUndo === undo) },
-        message = { notDone("Could not remove this title from Continue Watching.", it) }) {
+        message = { notDone("Could not remove this title from Continue Watching.", it) },
+        announced = announced,
+        announcement = if (announced) ({ error -> titledFailure("remove %s from Continue Watching", card.title, error) }) else null) {
         restoring?.join()
         forgetPendingNext(undo)
         try {

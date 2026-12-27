@@ -15,10 +15,14 @@ internal fun ApplicationController.showNotice(text: String, action: NoticeAction
     updateState { it.copy(notice = AppNotice(text, action, ++noticeSerial)) }
 }
 
-internal fun ApplicationController.showFailureNotice(target: MutationTarget) {
+internal fun ApplicationController.showFailureNotice(target: MutationTarget, text: String? = null) {
+    if (target in openTitleMenus) return
     val failure = mutable.value.mutations.failed(target) ?: return
-    updateState { it.copy(notice = AppNotice(failure.reason, NoticeAction.Retry.takeIf { failure.canRetry }, ++noticeSerial, target)) }
+    updateState { it.copy(notice = AppNotice(text ?: failure.reason, NoticeAction.Retry.takeIf { failure.canRetry }, ++noticeSerial, target)) }
 }
+
+internal fun ApplicationController.openTitleMenu(targets: List<MutationTarget>) { openTitleMenus += targets }
+internal fun ApplicationController.closeTitleMenu(targets: List<MutationTarget>) { openTitleMenus -= targets }
 
 internal fun ApplicationController.showPlayerNotice(text: String, target: MutationTarget? = null) {
     updateState { it.copy(playerNotice = AppNotice(text, serial = ++noticeSerial, target = target)) }

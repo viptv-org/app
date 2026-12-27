@@ -242,10 +242,10 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         answers = membership, onTv = Retries.TheControl, after = "My List",
         open = { controller.open(server.card("movie", 0)); until("the title") { !state.busy && control("Add to My List") != null } }) { tap("Add to My List") },
     RefusedWrite("My List from a title's menu", "toggleFavorite", "PUT /api/profiles/1/library", FIRST_CARD, saveTarget(RetryServer().card("movie", 0)),
-        answers = membership, onTv = Retries.InItsMenu, menu = { openTitleMenu(FIRST_CARD) }, menuSpot = "Add to My List",
+        answers = membership, onTv = Retries.OnItsOwn, menu = { openTitleMenu(FIRST_CARD) }, menuSpot = "Add to My List",
         open = { list(Screen.Home) }) { openTitleMenu(FIRST_CARD); tap("Add to My List") },
     RefusedWrite("Remove on the My List page", "removeFromMyList", "DELETE /api/profiles/1/library", FIRST_CARD, saveTarget(RetryServer().card("movie", 0)),
-        answers = membership, onTv = Retries.ByHand, leaves = true,
+        answers = membership, onTv = Retries.OnItsOwn, leaves = true,
         open = { list(Screen.Library) }) { openTitleMenu(FIRST_CARD); tap(REMOVE_LIBRARY_LABEL); until("the question") { control("Remove") != null }; tap("Remove") },
     RefusedWrite("Allow new accounts", "setAllowNewAccounts", "PATCH /api/auth/admin/settings", "Allow new accounts", ALLOW_NEW_ACCOUNTS_TARGET,
         on = pointerAndTouch, answers = mapOf("PATCH /api/auth/admin/settings" to """{"registration_enabled":false}"""),
@@ -331,7 +331,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
         answers = membership, leaves = true, asTheServerHasIt = { control(FIRST_CARD) == null },
         open = { list(Screen.Library); removeFirstCard(REMOVE_LIBRARY_LABEL) }) { tap(NOTICE_UNDO_LABEL) },
     RefusedWrite("Watched from a title's menu", "toggleWatched", CORRECTION, FIRST_CARD, watchedTarget(firstCard),
-        answers = mapOf(CORRECTION to """{"watched":true}"""), onTv = Retries.InItsMenu, menu = { openTitleMenu(FIRST_CARD) }, menuSpot = MARK_WATCHED_LABEL,
+        answers = mapOf(CORRECTION to """{"watched":true}"""), onTv = Retries.OnItsOwn, menu = { openTitleMenu(FIRST_CARD) }, menuSpot = MARK_WATCHED_LABEL,
         asTheServerHasIt = { state.home!!.rows.none { row -> row.cards.any { it.isFinished() } } },
         open = { list(Screen.Home) }) { openTitleMenu(FIRST_CARD); tap(MARK_WATCHED_LABEL) },
     playerWrite("An audio language in the player", "rememberAudioLanguage", "Spanish", preferenceTarget(AUDIO_LANGUAGE_TARGET)) { tap("Spanish") },
@@ -340,7 +340,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
 )
 
 private fun leavingContinueWatching(name: String, open: RetryApp.() -> Unit) = RefusedWrite(name, "removeFromContinueWatching", VISIBILITY, FIRST_CARD, continueTarget(firstCard),
-    answers = mapOf(VISIBILITY to hiddenFromContinue), onTv = Retries.InItsMenu, menu = { openTitleMenu(FIRST_CARD) }, leaves = true,
+    answers = mapOf(VISIBILITY to hiddenFromContinue), onTv = Retries.OnItsOwn, menu = { openTitleMenu(FIRST_CARD) }, leaves = true,
     asTheServerHasIt = { control(FIRST_CARD) != null }, open = open) { leaveList(REMOVE_CONTINUE_LABEL) }
 
 private fun playerWrite(name: String, by: String, spot: String, target: MutationTarget, onTv: Retries = Retries.ByHand, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
