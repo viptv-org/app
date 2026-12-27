@@ -480,8 +480,10 @@ private suspend fun ApplicationController.openLocalConnection(path: String): Boo
         opened.bootstrap()
     }
     catch (error: CancellationException) { throw error }
-    catch (error: LocalFailure) { throw error }
-    catch (_: Exception) { throw LocalFailure(LOCAL_NOT_OPENED) }
+    catch (error: Exception) {
+        if (generation == owner) { local?.close(); local = null }
+        throw LocalFailure((error as? LocalFailure)?.message ?: LOCAL_NOT_OPENED, LOCAL_START_FAILED)
+    }
     finally { created?.close() }
     currentCoroutineContext().ensureActive()
     if (generation != owner) throw CancellationException("Local startup replaced")

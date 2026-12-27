@@ -56,7 +56,7 @@ import kotlin.time.Duration.Companion.seconds
 internal const val ENTRY_SERVER = "https://watch.example"
 internal const val BUILT_IN_FEED = "https://releases.example/latest/update.json"
 
-internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null, val build: BuildFeeds = BuildFeeds(builtIn = BUILT_IN_FEED)) : AutoCloseable {
+internal class EntryApp(val saved: Boolean = false, network: DownloadNetwork? = null, val build: BuildFeeds = BuildFeeds(builtIn = BUILT_IN_FEED)) : AutoCloseable {
     val clock = ControllerClock()
     private val fixture = LocalSetupFixture()
     val database get() = fixture.path

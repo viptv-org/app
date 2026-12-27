@@ -16,6 +16,7 @@ internal fun TvSignIn(origin: String, busy: Boolean, error: String?, local: (() 
     errorCode: String? = null, code: SignInCodeChallenge? = null, kept: ServerReturn? = null, canCreateAccount: Boolean = true) {
     val shownError = signInErrorFor(error, errorCode, television = true, passkeys = false)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = true)
+    val serverError = serverSignInError(shownError, errorCode)
     var step by remember { mutableStateOf(if (kept != null) TvSignInStep.Choice else initialStep) }
     var server by remember(origin) { mutableStateOf(origin) }
     var username by remember { mutableStateOf("") }
@@ -39,17 +40,17 @@ internal fun TvSignIn(origin: String, busy: Boolean, error: String?, local: (() 
             TvSignInStep.Welcome -> TvWelcome(scale, { step = TvSignInStep.Choice }, local, shownError, retry)
             TvSignInStep.Choice -> TvSignInChoice(scale, local, canCreateAccount = registrationEnabled && canCreateAccount, kept = kept, error = shownError) { step = it }
             TvSignInStep.Password -> if (code != null) TvSignInCodePanel(code, scale)
-                else TvPasswordPanel(server, busy, shownError, scale, connect, serverChanged = { server = it }, initialUsername = username,
+                else TvPasswordPanel(server, busy, serverError, scale, connect, serverChanged = { server = it }, initialUsername = username,
                     usePhone = { step = TvSignInStep.Phone }.takeIf { passkeyOnly })
             TvSignInStep.Phone, TvSignInStep.Browser -> if (startPairing == null) TvPairingSignIn(scale, pairing)
-                else TvRemotePairing(server, remotePairing, busy, shownError.takeUnless { passkeyOnly }, scale, { server = it }, startPairing, cancelPairing, back)
+                else TvRemotePairing(server, remotePairing, busy, serverError.takeUnless { passkeyOnly }, scale, { server = it }, startPairing, cancelPairing, back)
             TvSignInStep.CreateChoice -> TvCreateAccountChoice(scale,
                 usePhone = { step = TvSignInStep.CreatePhone },
                 useRemote = { step = TvSignInStep.CreateRemote })
-            TvSignInStep.CreatePhone -> TvCreateAccountPhone(server, remotePairing, busy, error, scale,
+            TvSignInStep.CreatePhone -> TvCreateAccountPhone(server, remotePairing, busy, serverSignInError(error, errorCode), scale,
                 serverChanged = { server = it }, start = startPairing, cancel = cancelPairing, back = back,
                 useRemote = { step = TvSignInStep.CreateRemote }, previewSession = pairing)
-            TvSignInStep.CreateRemote -> TvCreateAccountRemote(server, busy, error, scale,
+            TvSignInStep.CreateRemote -> TvCreateAccountRemote(server, busy, serverSignInError(error, errorCode), scale,
                 register = { s, u, n, p -> registerNative?.invoke(s, u, n, p) },
                 serverChanged = { server = it },
                 usePhone = { step = TvSignInStep.CreatePhone })

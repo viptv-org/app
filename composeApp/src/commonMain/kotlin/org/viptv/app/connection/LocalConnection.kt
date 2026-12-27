@@ -65,7 +65,9 @@ interface LocalConnection : AutoCloseable {
 }
 expect fun localConnection(databasePath: String): LocalConnection
 
-class LocalFailure(message: String) : Exception(message)
+class LocalFailure(message: String, val code: String? = null) : Exception(message)
+
+internal const val LOCAL_START_FAILED = "local_start_failed"
 
 internal const val SECURE_STORAGE_UNAVAILABLE =
     "Secure storage for add-on addresses is unavailable on this device. Unlock it or turn it on, then try again."

@@ -37,11 +37,29 @@ class LocalStartFailureUiTest {
         scene.opensThisDevice(failure)
     }
 
+    @Test fun aServerSignInAndTheUpdateCheckStillWorkFromThere() = everyLayout { scene, failure ->
+        val what = "${scene.layout}, ${failure.name}"
+        scene.failsHere(failure, "local-start-${failure.name}")
+        scene.checksForUpdates(Key.DirectionDown, failure)
+        if (scene.layout.television) scene.press("Sign in")
+        scene.press("Use a password")
+        scene.frames(20)
+        assertFalse(scene.shows(failure.reason), "$what, on the password form: ${scene.texts()}")
+        scene.app.signIn()
+        scene.until("the server's own error") { scene.shows("Could not reach your server.") }
+        assertFalse(scene.shows(failure.reason), what)
+        scene.app.serverIsBack()
+        scene.app.signIn()
+        scene.until("the server") { scene.app.state.selectedProfile == "1" }
+        assertFalse(scene.app.state.localMode || scene.shows(failure.reason), what)
+    }
+
     @Test fun afterChangeServerTheOldServerAndTheWayBackStay() = everyLayout(saved = true) { scene, failure ->
         scene.press("Change server")
         val wayBack = scene.texts().first { it.startsWith("Back to ") && scene.offers(it) }
         scene.failsHere(failure, "local-start-${failure.name}-change-server")
         assertTrue(scene.inside(scene.text("You stay signed in to")), "${scene.layout}: ${scene.texts()}")
+        scene.checksForUpdates(Key.DirectionRight, failure)
         assertTrue(scene.offers(wayBack), "${scene.layout}, $wayBack")
         scene.press(wayBack)
         assertTrue(scene.offers("Change server"), "${scene.layout}: ${scene.texts()}")
@@ -57,6 +75,20 @@ class LocalStartFailureUiTest {
         assertTrue(inside(assertNotNull(control(localChoice()))), what)
         if (layout.television) assertEquals(localChoice(), focused(), "$what: the remote stays where it was")
         capture(picture)
+    }
+
+    private fun EntryScene.checksForUpdates(towards: Key, failure: Failure) {
+        val check = "Check for updates"
+        if (layout.television) {
+            key(towards)
+            assertEquals(check, focused(), "$layout: ${texts()}")
+            frames(20)
+            assertTrue(inside(assertNotNull(control(check))), "$layout: the remote is on a button that is cut off")
+            key(Key.Enter)
+        } else press(check)
+        until("the answer") { shows("Up to date") }
+        assertTrue(shows(failure.reason), "$layout: a check leaves the reason")
+        capture("local-start-${failure.name}-checked${if (app.saved) "-change-server" else ""}")
     }
 
     private fun EntryScene.opensThisDevice(failure: Failure) {
