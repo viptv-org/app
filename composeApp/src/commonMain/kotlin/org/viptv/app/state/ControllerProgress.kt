@@ -359,17 +359,21 @@ private fun ApplicationController.latestPosition(write: ProgressWrite): Progress
     return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationOr(write.durationMillis, write.input), atMillis = progressEventAtMillis())
 }
 
-internal suspend fun ApplicationController.correctProgress(remote: RemoteConnection, profile: String, display: HistoryDisplay,
-    correction: HistoryCorrection): ProgressCorrection = progressGate.withLock {
-    val corrected = remote.correctProgress(profile, display, correction)
-    if (!corrected.watched) {
-        val card = display.entry.card
-        progressWritten = null
-        finishReport?.takeIf { it.covers(profile, card) }?.forget()
-        pendingProgress?.takeIf { it.input.profileId == profile && sameTitle(it.card, card) }?.let { clearPendingProgress(it.sequence) }
-        downloadEngine?.markUnfinished(profile, card, (corrected.position * 1_000).toLong())
+internal suspend fun ApplicationController.correctProgress(profile: String, display: HistoryDisplay,
+    correction: HistoryCorrection): ProgressCorrection {
+    val device = local
+    val remote = connection
+    return progressGate.withLock {
+        val corrected = device?.correctProgress(profile, display, correction) ?: requireNotNull(remote).correctProgress(profile, display, correction)
+        if (!corrected.watched) {
+            val card = display.entry.card
+            progressWritten = null
+            finishReport?.takeIf { it.covers(profile, card) }?.forget()
+            pendingProgress?.takeIf { it.input.profileId == profile && sameTitle(it.card, card) }?.let { clearPendingProgress(it.sequence) }
+            downloadEngine?.markUnfinished(profile, card, (corrected.position * 1_000).toLong())
+        }
+        corrected
     }
-    corrected
 }
 
 private fun ApplicationController.clearPendingProgress(through: Long) {

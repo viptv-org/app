@@ -119,45 +119,81 @@ fun ApplicationController.clearHistory() = run {
     adoptContinuation(updated.continuation)
 }
 
-fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = run {
-    val profile = requireNotNull(mutable.value.selectedProfile)
-    val remote = connection ?: return@run
-    val corrected = correctProgress(remote, profile, display, correction)
-    updateState { state ->
-        val key = cardLookupKey(display.entry.card)
-        state.copy(history = state.history.map { existing ->
-            if (cardLookupKey(existing.entry.card) != key) existing
-            else display.copy(position = corrected.position, duration = corrected.duration, watched = corrected.watched,
-                resumeActive = corrected.resumeActive, completionOnly = corrected.completionOnly, watchDateKnown = corrected.watchDateKnown)
-        })
+fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection, announced: Boolean = false) =
+    correctPlace(display, correction, announced, QuietWork.RefreshExceptList)
+
+fun ApplicationController.toggleWatched(card: Card, announced: Boolean = false) =
+    correctPlace(HistoryDisplay(HistoryEntry(card, 0L), ""), if (card.isFinished()) HistoryCorrection.Unwatched else HistoryCorrection.Watched,
+        announced, QuietWork.Refresh)
+
+private fun ApplicationController.correctPlace(display: HistoryDisplay, correction: HistoryCorrection, announced: Boolean, follow: QuietWork) {
+    val card = display.entry.card
+    val key = cardLookupKey(card)
+    val place = correction.place(display.duration)
+    val cards = mutableMapOf<Card, Card>()
+    val rows = mutableMapOf<HistoryDisplay, HistoryDisplay>()
+    mutate(watchedTarget(card),
+        optimistic = { state ->
+            state.mapCards(key) { before -> before.placed(place).also { after -> cards[after] = before } }
+                .mapHistory(key) { before -> before.placed(place).also { after -> rows[after] = before } }
+        },
+        revert = { state -> state.mapCards(key) { after -> cards[after] ?: after }.mapHistory(key) { after -> rows[after] ?: after } },
+        message = { notDone(correction.notSaved, it) },
+        announced = announced,
+        announcement = if (announced) ({ error -> titledFailure(correction.asked, card.title, error) }) else null) {
+        val profile = requireNotNull(mutable.value.selectedProfile)
+        val corrected = correctProgress(profile, display, correction)
+        if (mutable.value.selectedProfile != profile) return@mutate
+        updateState { state -> state.mapHistory(key) { row ->
+            row.copy(position = corrected.position, duration = corrected.duration, watched = corrected.watched, resumeActive = corrected.resumeActive,
+                completionOnly = corrected.completionOnly, watchDateKnown = corrected.watchDateKnown)
+        } }
+        requestQuiet(follow, detail = true)
     }
 }
 
-// A title marked from its own menu has no history row to correct, so the page re-reads instead.
-fun ApplicationController.toggleWatched(card: Card, announced: Boolean = false) {
-    val watched = !card.isFinished()
-    val shown = mutableMapOf<Card, Card>()
-    mutate(watchedTarget(card),
-        optimistic = { it.mapCards(cardLookupKey(card)) { before -> before.marked(watched).also { after -> shown[after] = before } } },
-        revert = { it.mapCards(cardLookupKey(card)) { after -> shown[after] ?: after } },
-        message = { notDone(if (watched) "Could not mark this title watched." else "Could not mark this title unwatched.", it) },
-        announced = announced,
-        announcement = if (announced) ({ error -> titledFailure(if (watched) "mark %s watched" else "mark %s unwatched", card.title, error) }) else null) {
-        val profile = requireNotNull(mutable.value.selectedProfile)
-        val remote = connection ?: throw LocalFailure("Connect to your account to mark this title watched.")
-        correctProgress(remote, profile, HistoryDisplay(HistoryEntry(card, 0L), ""), if (watched) HistoryCorrection.Watched else HistoryCorrection.Unwatched)
-        requestQuiet(QuietWork.Refresh, detail = true)
-    }
+private val HistoryCorrection.asked: String get() = when (this) {
+    HistoryCorrection.Watched -> "mark %s watched"
+    HistoryCorrection.Unwatched -> "mark %s unwatched"
+    is HistoryCorrection.Position -> "set where %s resumes"
+}
+
+private val HistoryCorrection.notSaved: String get() = "Could not ${asked.replace("%s", "this title")}."
+
+private fun HistoryCorrection.place(duration: Double): PlaybackProgressState = when (this) {
+    HistoryCorrection.Watched -> PlaybackProgressState.Finished
+    HistoryCorrection.Unwatched -> PlaybackProgressState.Unstarted
+    is HistoryCorrection.Position -> playbackProgressState(seconds * 1_000, (duration * 1_000).toLong())
 }
 
 internal fun watchedTarget(card: Card) = MutationTarget(MutationKind.Watched, cardLookupKey(card))
 
-private fun Card.marked(watched: Boolean): Card {
-    val others = badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) }
-    return if (watched) copy(badges = others + WATCHED_BADGE) else copy(badges = others, progress = progress.takeUnless { isFinished() })
+private fun Card.withoutWatchedBadge() = copy(badges = badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) })
+
+private fun Card.placed(place: PlaybackProgressState): Card = withoutWatchedBadge().run {
+    when (place) {
+        PlaybackProgressState.Finished -> copy(badges = badges + WATCHED_BADGE)
+        PlaybackProgressState.Unstarted -> copy(progress = null)
+        is PlaybackProgressState.Resume -> copy(progress = place.progress)
+    }
 }
 
-internal fun ApplicationState.withoutWatched(card: Card): ApplicationState = mapCards(cardLookupKey(card)) { it.marked(watched = false) }
+private fun HistoryDisplay.placed(place: PlaybackProgressState): HistoryDisplay {
+    val shown = copy(entry = entry.copy(card = entry.card.placed(place)), watched = place == PlaybackProgressState.Finished,
+        resumeActive = place is PlaybackProgressState.Resume, completionOnly = false)
+    return when (place) {
+        PlaybackProgressState.Finished -> shown.copy(position = duration)
+        PlaybackProgressState.Unstarted -> shown.copy(position = 0.0)
+        is PlaybackProgressState.Resume -> shown.copy(position = place.positionMillis / 1_000.0)
+    }
+}
+
+internal fun ApplicationState.withoutWatched(card: Card): ApplicationState = mapCards(cardLookupKey(card)) { shown ->
+    shown.withoutWatchedBadge().copy(progress = shown.progress.takeUnless { shown.isFinished() })
+}
+
+private fun ApplicationState.mapHistory(key: String, change: (HistoryDisplay) -> HistoryDisplay): ApplicationState =
+    copy(history = history.map { if (cardLookupKey(it.entry.card) == key) change(it) else it })
 
 private fun ApplicationState.mapCards(key: String, change: (Card) -> Card): ApplicationState {
     fun Card.changed() = if (cardLookupKey(this) == key) change(this) else this

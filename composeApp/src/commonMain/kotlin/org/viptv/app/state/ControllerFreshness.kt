@@ -11,7 +11,7 @@ import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
 
-enum class QuietWork { Check, Refresh }
+enum class QuietWork { Check, RefreshExceptList, Refresh }
 
 internal data class QuietOwner(val remote: RemoteConnection?, val local: LocalConnection?, val profile: String)
 
@@ -95,7 +95,7 @@ internal fun ApplicationController.requestQuiet(work: QuietWork, detail: Boolean
         var next: QuietWork? = work
         var withDetail = detail
         while (next != null && current(owner)) {
-            quietly(owner) { if (next == QuietWork.Check) checkRevisions(owner) else refreshQuietly(owner, null, withDetail) }
+            quietly(owner) { if (next == QuietWork.Check) checkRevisions(owner) else refreshQuietly(owner, null, withDetail, list = next == QuietWork.Refresh) }
             if (current(owner)) followDownloadLimits()
             if (current(owner)) quietly(owner) { queueDueNextEpisodes(owner) }
             next = quietPending; withDetail = quietDetail
@@ -147,7 +147,7 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
 private fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState = copy(
     profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement, preferences = changed ?: preferences)
 
-private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, delta: V4SyncResult.LibraryDelta) {
+private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, delta: V4SyncResult.LibraryDelta, list: Boolean = true) {
     updateState { state ->
         val home = state.home?.let { snapshot ->
             val updatedRows = snapshot.rows.map { row ->
@@ -177,11 +177,11 @@ private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner,
         ),
     )
     freshness.homeBuilt(delta.revisions)
-    reloadVisibleLibrary(owner)
+    if (list) reloadVisibleLibrary(owner)
     if (mutable.value.screen in DETAIL_SCREENS) reloadDetailQuietly(owner)
 }
 
-private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, delta: V4SyncResult.FullDelta, detail: Boolean) {
+private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, delta: V4SyncResult.FullDelta, detail: Boolean, list: Boolean = true) {
     val libraryMoved = freshness.libraryChanged(delta.revisions)
     val addonsMoved = freshness.addonsChanged(delta.revisions)
     val configurationMoved = freshness.configurationChanged(delta.revisions)
@@ -207,16 +207,16 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, de
         )
     }
     freshness.homeBuilt(delta.revisions)
-    reloadOnDisplay(owner, libraryMoved, stay, detail)
+    reloadOnDisplay(owner, libraryMoved, stay, detail, list)
     if (addonsMoved || configurationMoved) reloadAddonsQuietly(owner)
 }
 
-private suspend fun ApplicationController.reloadOnDisplay(owner: QuietOwner, libraryMoved: Boolean, stay: Boolean, detail: Boolean) {
-    if (!stay) reloadListOnDisplay(owner) else if (libraryMoved) reloadVisibleLibrary(owner)
+private suspend fun ApplicationController.reloadOnDisplay(owner: QuietOwner, libraryMoved: Boolean, stay: Boolean, detail: Boolean, list: Boolean) {
+    if (!stay) reloadListOnDisplay(owner) else if (libraryMoved && list) reloadVisibleLibrary(owner)
     if (detail || ((libraryMoved || !stay) && mutable.value.screen in DETAIL_SCREENS)) reloadDetailQuietly(owner, stay)
 }
 
-private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, observed: Revisions?, detail: Boolean) {
+private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, observed: Revisions?, detail: Boolean, list: Boolean = true) {
     progressJob?.join()
     val libraryMoved = observed?.let(freshness::libraryChanged) ?: true
     val addonsMoved = observed?.let(freshness::addonsChanged) ?: false
@@ -225,6 +225,10 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
     val device = owner.local
     var stay = true
     if (device != null) {
+        val continuing = continuationShown(device, owner.profile)
+        if (!current(owner)) return
+        adoptContinuation(continuing)
+        updateState { state -> withUnsentFinishes(state.copy(home = state.home?.withContinueRow(continuing))) }
         val home = device.refreshHome(owner.profile)
         val continuation = continuationShown(device, owner.profile)
         val membership = device.libraryMembership(owner.profile)
@@ -243,12 +247,12 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
                     return
                 }
                 is V4SyncResult.LibraryDelta -> {
-                    applyV4LibraryDelta(owner, syncResult)
+                    applyV4LibraryDelta(owner, syncResult, list)
                     if (detail && mutable.value.screen !in DETAIL_SCREENS) reloadDetailQuietly(owner)
                     return
                 }
                 is V4SyncResult.FullDelta -> {
-                    applyV4FullDelta(owner, syncResult, detail = detail)
+                    applyV4FullDelta(owner, syncResult, detail = detail, list = list)
                     return
                 }
             }
@@ -265,7 +269,7 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
         result.library?.let { updateLibrary(it, membership = result.libraryMembership) }
         freshness.homeBuilt(result.revisions ?: observed)
     }
-    reloadOnDisplay(owner, libraryMoved, stay, detail)
+    reloadOnDisplay(owner, libraryMoved, stay, detail, list)
     if (addonsMoved || configurationMoved) reloadAddonsQuietly(owner)
 }
 

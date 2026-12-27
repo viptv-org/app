@@ -43,6 +43,9 @@ import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.viptv.app.components.ListPageState
+import org.viptv.app.components.LocalMenuMetrics
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MenuFailure
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PopoverMenu
 import org.viptv.app.components.PopoverMenuDivider
@@ -62,6 +65,7 @@ import org.viptv.app.components.tvHold
 import org.viptv.app.components.tvListItem
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
+import org.viptv.app.state.watchedTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.pointerClickable
@@ -77,7 +81,7 @@ private fun List<HistoryDisplay>.tvHistoryEntries(): List<TvHistoryEntry> =
 @Composable
 internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, open: (Card) -> Unit,
     clear: () -> Unit, back: () -> Unit = {}, correct: (HistoryDisplay, HistoryCorrection) -> Unit = { _, _ -> },
-    localMode: Boolean = false, retry: () -> Unit = {}) {
+    retry: () -> Unit = {}) {
     var confirm by remember { mutableStateOf(false) }
     var resuming by remember { mutableStateOf<HistoryDisplay?>(null) }
     val restore = rememberPageRestore("history")
@@ -120,7 +124,6 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
             else if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
             if (pageState == ListPageState.Failed) TvLoadFailure(error.orEmpty(), retry, scale, standIn.watch().padding(top = 96.dp * scale),
                 title = "Couldn’t load history", requester = first)
-            if (localMode) Text("Progress corrections need a server.", color = Palette.secondary, fontSize = (24 * scale).sp)
             if (pageState == ListPageState.Empty) {
                 Column(Modifier.padding(top = 96.dp * scale), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                     Text("Nothing watched yet", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
@@ -138,7 +141,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                 itemsIndexed(entries, key = { _, entry -> cardLookupKey(entry.display.entry.card) }) { index, entry ->
                     val key = cardLookupKey(entry.display.entry.card)
-                    TvHistoryRow(entry.display, scale, localMode = localMode, heading = entry.dayLabel,
+                    TvHistoryRow(entry.display, scale, heading = entry.dayLabel,
                         modifier = Modifier.tvListItem(index).pageAnchor(restore, key, index, target = landing == index),
                         open = { restore.mark(key, index); open(it) },
                         correct = { correct(entry.display, it) },
@@ -152,21 +155,22 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                     ListEndFooter(ended = true, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)
                 }
             }
-            if (!localMode && history.isNotEmpty()) {
+            if (history.isNotEmpty()) {
                 val target = landing?.let { entries.getOrNull(it)?.display }
+                val saving = target != null && LocalPendingMutation.current.isPending(watchedTarget(target.entry.card))
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp * scale, bottom = 96.dp * scale),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                     Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f).readsInFull(true), color = Palette.secondary,
                         fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 360.dp * scale), scale, requester = actionsFocus,
-                        enabled = target != null, activate = {
+                        enabled = target != null && !saving, keepFocus = saving, activate = {
                             target?.let { correct(it, if (it.watched) HistoryCorrection.Unwatched else HistoryCorrection.Watched) }
                         }, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
-                        Text(if (target?.watched == true) "Mark unwatched" else "Mark watched", color = it,
+                        Text(if (saving) "Saving…" else if (target?.watched == true) "Mark unwatched" else "Mark watched", color = it,
                             fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                     }
                     if ((target?.duration ?: 0.0) > 0.0) TvAction(Modifier.heightIn(min = 64.dp * scale).widthIn(min = 280.dp * scale), scale,
-                        activate = { target?.let { resuming = it } }, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
+                        enabled = !saving, keepFocus = saving, activate = { target?.let { resuming = it } }, contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Text("Resume at…", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -183,7 +187,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
 }
 
 @Composable
-private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean, heading: String? = null,
+private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, heading: String? = null,
     modifier: Modifier = Modifier, open: (Card) -> Unit, correct: (HistoryCorrection) -> Unit,
     resumeAt: (HistoryDisplay) -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -254,7 +258,6 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
             TvHistoryRowMenu(
                 entry = entry,
                 expanded = menuOpen,
-                localMode = localMode,
                 scale = scale,
                 onDismiss = { menuOpen = false },
                 onOpen = { openingDialog = true; open(card) },
@@ -269,7 +272,6 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
 private fun TvHistoryRowMenu(
     entry: HistoryDisplay,
     expanded: Boolean,
-    localMode: Boolean,
     scale: Float,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
@@ -277,19 +279,19 @@ private fun TvHistoryRowMenu(
     onResumeAt: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
+    val mark = remember { FocusRequester() }
+    val target = watchedTarget(entry.entry.card)
+    val pending = LocalPendingMutation.current.isPending(target)
     PopoverMenu(expanded, onDismiss, paneTitle = "History actions", scale = scale, television = true) {
         PopoverMenuItem("View details", Lucide.Info, requester = first, onClick = { onDismiss(); onOpen() })
-        if (!localMode) {
-            PopoverMenuDivider()
-            PopoverMenuItem(
-                if (entry.watched) "Mark unwatched" else "Mark watched",
+        PopoverMenuDivider()
+        Box(Modifier.focusRequester(mark)) {
+            PopoverMenuItem(if (pending) "Saving…" else if (entry.watched) "Mark unwatched" else "Mark watched",
                 if (entry.watched) Lucide.Circle else Lucide.CircleCheck,
-                onClick = { onDismiss(); onToggleWatched() },
-            )
-            if (entry.duration > 0.0) {
-                PopoverMenuItem("Resume at…", Lucide.History, onClick = { onDismiss(); onResumeAt() })
-            }
+                onClick = { onDismiss(); if (!pending) onToggleWatched() })
         }
+        MenuFailure(target, mark, Modifier.padding(horizontal = LocalMenuMetrics.current.outerPadding))
+        if (entry.duration > 0.0) PopoverMenuItem("Resume at…", Lucide.History, enabled = !pending, onClick = { onDismiss(); onResumeAt() })
         PopoverMenuDivider()
         PopoverMenuItem("Cancel", Lucide.X, onClick = onDismiss)
     }

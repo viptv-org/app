@@ -14,6 +14,7 @@ import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.RowState
 
 internal const val FINISHED_PROGRESS_PERCENT = 90L
 internal const val FINISHED_PROGRESS_FRACTION = 0.90
@@ -98,6 +99,13 @@ internal fun ContinuationEntry.shownCard(): Card = if (status == ContinuationSta
 internal fun HomeSnapshot.withPlacesOfUnknownLength(page: ContinuationPage): HomeSnapshot {
     val shown = page.entries.associate { cardLookupKey(it.card) to it.shownCard() }
     return copy(rows = rows.map { row -> if (row.id == CONTINUE_ROW) row.copy(cards = row.cards.map { shown[cardLookupKey(it)] ?: it }) else row })
+}
+
+internal fun HomeSnapshot.withContinueRow(page: ContinuationPage?): HomeSnapshot {
+    if (page == null) return this
+    val cards = page.entries.take(HOME_CONTINUE_ROW_CAP).map { it.shownCard() }
+    return copy(rows = rows.map { row ->
+        if (row.id != CONTINUE_ROW) row else row.copy(cards = cards, state = if (cards.isEmpty()) RowState.EMPTY else RowState.READY) })
 }
 
 private val REGULAR_EPISODE_ORDER = compareBy<Card>(
