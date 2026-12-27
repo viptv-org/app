@@ -1,6 +1,10 @@
 package org.viptv.app
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.junit.runner.RunWith
 import org.viptv.app.connection.ApprovedTitle
@@ -11,6 +15,7 @@ import org.viptv.app.state.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(CaseRunner::class)
 internal class PagesAfterAHouseholdRuleTest {
@@ -50,10 +55,15 @@ internal class PagesAfterAHouseholdRuleTest {
     private fun WriteViewer.go(page: Page) {
         controller.navigate(page.screen)
         if (page.screen == Screen.Search) controller.search("harbor")
-        clock.settle()
+        clock.pass(1.seconds)
     }
 
+    // The calendar's answer is read off the clock.
+    private fun WriteViewer.loads() =
+        clock.act { clock.away { withContext(Dispatchers.Default) { withTimeoutOrNull(WAIT_TIMEOUT / 2) { controller.state.first { !it.busy } } } } }
+
     private fun WriteViewer.shows(page: Page) {
+        loads()
         assertEquals(page.screen, state.screen)
         assertEquals(null, state.error)
         assertTrue(!state.busy, "the page is still loading")
