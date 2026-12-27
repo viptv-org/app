@@ -7,7 +7,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.calendar.*
 import org.viptv.app.theme.*
 import org.viptv.app.preview.PreviewTvCalendar
@@ -25,20 +24,20 @@ class CalendarControlsUiTest {
     private val entry=CalendarEntry("release","one","4 PM",card,subtitle="S2 E4 · Actual episode",aired=true,description="An actual scheduled release.",season=2,episode=4)
     @Test fun tvControlsAndWatchActionRemainWithinTheExistingRailsAndKeepEmptyDateSelectable(){
         var category="series";var shifted=0;var watched=0;var opened=0
-        val scene=ImageComposeScene(1920,1080,Density(1f)){ViptvTheme(true){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),true,{opened++},{},controls=true,categoryChanged={category=it},weekChanged={shifted=it},watch={watched++})}}}
+        val scene=uiScene(1920, 1080){ViptvTheme(true){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),true,{opened++},{},controls=true,categoryChanged={category=it},weekChanged={shifted=it},watch={watched++})}}}
         try{frames(scene);open(scene,"Type: All");pick(scene,"Anime");assertEquals("anime",category);click(scene,"Next week");assertEquals(1,shifted);val action=clickable(scene,"Find S2 E4");assertTrue(action.boundsInRoot.left>=1240);action.config[SemanticsActions.OnClick].action!!.invoke();assertEquals(1,watched);assertEquals(0,opened);click(scene,"Tomorrow");await(scene,20,"Tomorrow's empty day"){nodes(scene).any{text(it)=="No releases for this day."}};click(scene,"Today");await(scene,40,"Today's release"){nodes(scene).any{text(it)=="Find S2 E4"}};capture(scene,"tv-calendar-controls")}finally{scene.close()}
     }
     @Test fun phoneAndDesktopPreserveEmptyDatesAndOfferExplicitEpisodeAction(){
         for(width in listOf(390,1200)){
             var watched=0
-            val scene=ImageComposeScene(width,900,Density(1f)){ViptvTheme(false){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),false,{},{},controls=true,watch={watched++})}}}
+            val scene=uiScene(width, 900){ViptvTheme(false){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),false,{},{},controls=true,watch={watched++})}}}
             try{frames(scene);assertTrue(nodes(scene).any{text(it).contains("Tomorrow")||text(it).contains("Fri")});click(scene,"Find S2 E4");assertEquals(1,watched);capture(scene,if(width==390)"phone-calendar-controls" else "desktop-calendar-controls");
                 if(width==390){val emptyDate=nodes(scene).single{text(it).contains("Fri")&&it.config.contains(SemanticsActions.OnClick)};emptyDate.config[SemanticsActions.OnClick].action!!.invoke()}else click(scene,"Tomorrow");await(scene,150,"Tomorrow's empty day"){nodes(scene).any{text(it)=="No releases for this day."}};capture(scene,if(width==390)"phone-calendar-empty-day" else "desktop-calendar-empty-day")}finally{scene.close()}
         }
     }
     @Test fun tvFocusReturnsToSelectedReleaseWhileLaterPagesArrive(){
         val entries=mutableStateOf(listOf(entry));var selected=""
-        val scene=ImageComposeScene(1920,1080,Density(1f)){ViptvTheme(true){Surface(Modifier.fillMaxSize(),color=Palette.background){TvCalendarScreen(days,entries.value,{}, {},controls=true,categoryChanged={selected=it},watchRelease={})}}}
+        val scene=uiScene(1920, 1080){ViptvTheme(true){Surface(Modifier.fillMaxSize(),color=Palette.background){TvCalendarScreen(days,entries.value,{}, {},controls=true,categoryChanged={selected=it},watchRelease={})}}}
         try{frames(scene);clickable(scene,"Today").config[SemanticsActions.RequestFocus].action!!.invoke();frames(scene,20);val row=nodes(scene).single{ text(it).contains("Scheduled series")&&it.config.contains(SemanticsActions.RequestFocus)&&it.config.contains(SemanticsActions.OnClick)};assertTrue(row.config[SemanticsActions.RequestFocus].action!!.invoke());frames(scene,40);entries.value=listOf(entry,entry.copy(id="second",card=card.copy(title="Later row")));frames(scene,60);assertTrue(nodes(scene).any{text(it).contains("Scheduled series")&&it.config.getOrNull(SemanticsProperties.Focused)==true});assertEquals("",selected)}finally{scene.close()}
     }
     @Test fun calendarDefaultsToEveryTypeAndYourShowsAndTheChipsSwitchBothWaysAndClear(){
@@ -48,7 +47,7 @@ class CalendarControlsUiTest {
             var category=""
             val type=mutableStateOf(CALENDAR_DEFAULT_TYPE)
             val filter=mutableStateOf(CALENDAR_DEFAULT_FILTER)
-            val scene=ImageComposeScene(if(tv)1920 else 1200,900,Density(1f)){ViptvTheme(tv){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry,library),tv,{},{},controls=true,type=type.value,categoryChanged={category=it;type.value=it},filter=filter.value,filterChanged={filter.value=it})}}}
+            val scene=uiScene(if(tv)1920 else 1200, 900){ViptvTheme(tv){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry,library),tv,{},{},controls=true,type=type.value,categoryChanged={category=it;type.value=it},filter=filter.value,filterChanged={filter.value=it})}}}
             try{
                 frames(scene)
                 assertTrue(nodes(scene).any{it.config.getOrNull(SemanticsProperties.Role)==Role.DropdownList&&text(it)=="Type: All"},"$layout: every type is the default")
@@ -74,7 +73,7 @@ class CalendarControlsUiTest {
         for(tv in listOf(false,true)){
             val layout=if(tv)"TV" else "desktop"
             val filter=mutableStateOf(CALENDAR_DEFAULT_FILTER)
-            val scene=ImageComposeScene(if(tv)1920 else 1200,900,Density(1f)){ViptvTheme(tv){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),tv,{},{},controls=true,sources=setOf(CalendarSource.Library,CalendarSource.Public),filter=filter.value,filterChanged={filter.value=it})}}}
+            val scene=uiScene(if(tv)1920 else 1200, 900){ViptvTheme(tv){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),tv,{},{},controls=true,sources=setOf(CalendarSource.Library,CalendarSource.Public),filter=filter.value,filterChanged={filter.value=it})}}}
             try{
                 frames(scene)
                 assertTrue(nodes(scene).any{text(it)==CALENDAR_FALLBACK},"$layout: the fallback says why; texts="+nodes(scene).map(::text).filter(String::isNotBlank))
@@ -86,7 +85,7 @@ class CalendarControlsUiTest {
         }
     }
     @Test fun theRemoteReachesTheAllTypeAndOpensOnIt(){
-        val scene=ImageComposeScene(1920,1080,Density(1f)){ViptvTheme(true){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),true,{},{},controls=true)}}}
+        val scene=uiScene(1920, 1080){ViptvTheme(true){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(days,listOf(entry),true,{},{},controls=true)}}}
         try{
             frames(scene)
             val chip=nodes(scene).single{it.config.getOrNull(SemanticsProperties.Role)==Role.DropdownList&&text(it)=="Type: All"}
@@ -100,7 +99,7 @@ class CalendarControlsUiTest {
     @Test fun phoneKeepsTheWeekAndTheFiltersOnSeparateRowsThatScrollOnTheirOwn(){
         val library=entry.copy(id="library",card=card.copy(identity=MediaIdentity("simkl:tv:21","series",emptyList()),title="Library series"),source=CalendarSource.Library)
         val weekDays=listOf(CalendarDay("one","Thu","15","Today","Thursday, October 15"),CalendarDay("two","Fri","16","Tomorrow","Friday, October 16"))
-        val scene=ImageComposeScene(390,900,Density(1f)){ViptvTheme(false){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(weekDays,listOf(entry,library),false,{},{},controls=true)}}}
+        val scene=uiScene(390, 900){ViptvTheme(false){Surface(Modifier.fillMaxSize(),color=Palette.background){CalendarScreen(weekDays,listOf(entry,library),false,{},{},controls=true)}}}
         try{
             frames(scene)
             val week=weekRow(scene);val filters=filterRow(scene)
@@ -141,12 +140,9 @@ class CalendarControlsUiTest {
         .single{it.boundsInRoot.top<=band.first&&it.boundsInRoot.bottom>=band.second}
     private fun reach(node:SemanticsNode)=node.config[SemanticsProperties.HorizontalScrollAxisRange].let{range->range.value() to range.maxValue()}
     private fun near(expected:Float,actual:Float,what:String)=assertTrue(kotlin.math.abs(expected-actual)<=1f,"$what: expected $expected, was $actual")
-    private fun frames(s:ImageComposeScene,offset:Int=0)=repeat(20){s.render((offset+it)*16_666_667L).close()}
+    private fun frames(s:ImageComposeScene,offset:Int=0)=repeat(20){s.renderFrame((offset+it)*16_666_667L)}
     private fun await(s:ImageComposeScene,offset:Int,what:String,condition:()->Boolean){
-        val deadline=System.nanoTime()+2_000_000_000L
-        var frame=offset
-        do{s.render(frame++*16_666_667L).close();if(condition())return}while(System.nanoTime()<deadline)
-        fail("$what did not appear; texts="+nodes(s).map(::text).filter{it.isNotBlank()})
+        s.renderUntil(from=offset.toLong(),what=what,condition=condition)
     }
     private fun nodes(s:ImageComposeScene)=s.semanticsOwners.flatMap{flatten(it.rootSemanticsNode)}
     private fun flatten(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::flatten)
