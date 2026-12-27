@@ -109,6 +109,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     surface: PlaybackSurface = DevicePlaybackSurface,
     localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
+    val ownAirPlay = remember { PlayerAirPlay() }
+    DisposableEffect(ownAirPlay) { onDispose { ownAirPlay.close() } }
+    val airPlay = LocalPlayerAirPlay.current ?: ownAirPlay
+    val pictureScreen = externalScreen ?: airPlay.screen
+    LaunchedEffect(airPlay.noticeSerial) {
+        if (airPlay.notice == null) return@LaunchedEffect
+        frameDelay(playerNoticeMillis)
+        airPlay.dismissNotice()
+    }
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
         frameDelay(playerNoticeMillis)
@@ -695,11 +704,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         with(LocalDensity.current) { (playerSizePx.height - timelineTopPx + 12.dp.toPx()).toDp() } else 76.dp
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - chromeTopPx).toDp() } else 0.dp
-    val elsewhere = pictureElsewhere(externalScreen, picture?.place == PicturePlace.Window, tracks.hasProviderSubtitle)
+    val elsewhere = pictureElsewhere(pictureScreen, picture?.place == PicturePlace.Window, tracks.hasProviderSubtitle)
     val elsewhereInHeader = elsewhere != null && with(LocalDensity.current) {
         pictureElsewhereLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
     val shownBox = rememberShownSubtitleBox(preferences)
-    CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() }),
+    CompositionLocalProvider(LocalPlayerAirPlay provides airPlay,
+        LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() }),
         LocalCaptionLook provides preferences?.let(::captionLook)) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -952,7 +962,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = ::retrySubtitle,
                     pendingAudio = pendingAudio, audioError = audioError, retryAudio = ::retryAudio, subtitleSync = rendering?.subtitleSync,
                     offsets = rendering?.offsets, openSync = { kind -> showTracks = false; visible = false; sync = kind },
-                    onExternalScreen = externalScreen != null,
+                    onExternalScreen = pictureScreen != null,
                     discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
                     retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = restoreSync, restoreSettings = restoreTrackSettings,
                     presses = presses)
@@ -1014,7 +1024,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
-                (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(showTracks)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
+                (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(showTracks)?.text ?: airPlay.notice ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
                     val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
                     PlayerNoticePill(notice, television = false, phone = phone, topInset = topInset)
                 }
