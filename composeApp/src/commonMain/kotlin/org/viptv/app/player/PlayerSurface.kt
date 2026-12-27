@@ -367,7 +367,7 @@ internal enum class ProviderSubtitleDiscovery { Finding, Ready, Failed }
 
 sealed interface PlayerFact {
     // Exactness refers to this stated renderer proof, never physical scanout.
-    data class Presentation(val proof: PresentationProof, val atNanos: Long? = null, val exact: Boolean = false) : PlayerFact
+    data class Presentation(val proof: PresentationProof, val atNanos: Long? = null, val exact: Boolean = false, val statesEnd: Boolean = false) : PlayerFact
     data class Progress(val positionMillis: Long, val durationMillis: Long?) : PlayerFact
     // What the renderer actually holds, in title coordinates. A renderer that cannot tell sends nothing.
     data class Buffered(val ranges: List<BufferedRange>) : PlayerFact
@@ -390,6 +390,10 @@ sealed interface PlayerFact {
 }
 
 internal data class PlaybackErrorDetail(val code: String, val status: Int? = null, val detail: String? = null)
+
+internal val PlayerFact.ended: Boolean get() = this is PlayerFact.Status && name == "Ended"
+
+internal fun PlayerFact.endsTitle(input: PlaybackInput?): Boolean = ended && input?.live != true
 
 internal fun PlayerFact.stopsRenderer(input: PlaybackInput?): Boolean =
     (this == PlayerFact.Failed || this == PlayerFact.Undecodable || this is PlayerFact.CutShort) && input?.live != true

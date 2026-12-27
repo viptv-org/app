@@ -122,7 +122,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         if (seconds.isFinite()) report(input.mediaProgress((seconds * 1000).toLong(), duration))
         if (owned.waiting || picture.place == PicturePlace.Player && !owned.showsVideo && !item.soundOnly) return
         presented = true
-        report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
+        report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, statesEnd = duration != null))
     }
 
     private fun renderSubtitles(seconds: Double) {

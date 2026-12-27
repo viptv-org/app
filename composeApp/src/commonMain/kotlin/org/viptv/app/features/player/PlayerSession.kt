@@ -236,7 +236,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         if (playback !== from || controller.state.value.currentPlayback().input !== from.input) return
         val fact = from.input.observed(reported)
         when (fact) {
-            is PlayerFact.Status -> rule?.upNext?.status(fact.name == "Ended")
+            is PlayerFact.Status -> rule?.upNext?.status(fact.endsTitle(from.input))
             is PlayerFact.Progress -> { duration = fact.durationOr(duration, from.input); position = owner.seekTarget ?: fact.positionMillis }
             else -> if (fact.stopsRenderer(from.input)) failed = from.input
         }

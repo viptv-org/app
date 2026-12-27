@@ -491,6 +491,17 @@ class PlaybackOwnerTest {
         assertTrue(on.paused)
     }
 
+    @Test fun aChannelThatEndsKeepsItsEntryAndPlaysOnWhenItIsBack() {
+        val on = Screen(live = true, actions = setOf(MediaSessionAction.Play, MediaSessionAction.Pause))
+        on.leave()
+        on.player.rate = 0.0
+        on.owner.observe(on.playback, PlayerFact.Status("Ended"))
+        assertEquals(listOf<PlayerFact>(PlayerFact.Status("Ended")), on.facts)
+        assertEquals("Pilot", on.shown?.metadata?.title)
+        on.paused = false; on.recompose()
+        assertEquals(1.0, on.player.rate)
+    }
+
     @Test fun progressMovesTheElapsedTimeWithoutAScreen() {
         val on = Screen()
         on.leave()

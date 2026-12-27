@@ -59,7 +59,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         fun present(positionMillis: Long, atNanos: Long) {
             if (presented.compareAndSet(false, true)) scope.launch {
                 latestObserve(input.mediaProgress(positionMillis, session.state.value.durationMs))
-                latestObserve(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, atNanos, exact = false))
+                latestObserve(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, atNanos, exact = false, statesEnd = session.state.value.statesEnd))
             }
         }
         fun undecodable(source: MpvState) = (source.picture == MpvPicture.Undecodable).also { if (it) latestObserve(PlayerFact.Undecodable) }

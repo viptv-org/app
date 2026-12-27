@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.*
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.SourceCandidate
 
@@ -60,7 +61,8 @@ private suspend fun ApplicationController.awaitLeaseNeeded() {
     combine(inFront, mutable) { front, state -> front || !state.paused }.first { it }
 }
 
-private fun ApplicationController.awaitsViewer(input: PlaybackInput): Boolean = !input.live && declaredFailure?.input === input
+private fun ApplicationController.awaitsViewer(input: PlaybackInput): Boolean =
+    (!input.live || mutable.value.playbackFailure == PlaybackFailure.RecordingEnded) && declaredFailure?.input === input
 
 private suspend fun retryTransient(budgetMillis: Long, block: suspend () -> Unit): Exception? {
     var wait = FIRST_RETRY_MILLIS

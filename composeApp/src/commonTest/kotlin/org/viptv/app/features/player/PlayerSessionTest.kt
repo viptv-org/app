@@ -520,6 +520,24 @@ class PlayerSessionTest {
         assertEquals("Channel 3", host.shown?.metadata?.title)
     }
 
+    @Test fun aChannelThatEndsWithoutAScreenReconnects() = playing(channel(1).card, PlaybackInput("live", "https://media.example/live.m3u8", profileId = "owner", live = true)) {
+        controller.mutable.value = state.copy(playingSource = SourceCandidate("live-c1", "addon:live", "Live"))
+        host.player.rate = 0.0
+        host.player.report(PlayerFact.Status("Ended"))
+        test.runCurrent()
+        assertFalse(state.playbackEnded)
+        assertFalse(state.paused)
+        assertEquals("Channel 1", host.shown?.metadata?.title)
+        pass(3_100)
+        assertEquals(listOf("live-c1"), device.opened)
+        assertTrue(host.player.started)
+        assertEquals(1.0, host.player.rate)
+        host.player.present()
+        test.runCurrent()
+        assertFalse(state.liveReconnecting)
+        assertEquals(1, host.players.count { !it.closed })
+    }
+
     @Test fun theProgrammeOfALiveChannelFollowsTheClock() = playing(channel(1).card, PlaybackInput("live", "https://media.example/live.m3u8", profileId = "owner", live = true)) {
         pass(16_000)
         assertEquals("Morning news", host.shown?.metadata?.artist)

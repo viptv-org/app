@@ -122,6 +122,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         var removeHlsErrors: (() -> Unit)? = null
         var removeHlsAudioListeners: (() -> Unit)? = null
         var reportedBuffered: List<BufferedRange>? = null
+        var playlistOver = false
         fun reportFailure() {
             gatewayTiming?.select(null)
             retainedAudio = false
@@ -137,7 +138,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             if (disposed) return
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
             reportBuffered()
-            latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
+            latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented,
+                statesEnd = if (hlsController != null) playlistOver else video.duration.isFinite()))
         }
         observeBrowserFrame(video) { present() }
         val listeners = DomListeners()
@@ -154,7 +156,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         }
         listeners.on(video, "progress") { reportBuffered() }
         listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
-        listeners.on(video, "pause") { latestObserve(PlayerFact.Status("Paused")) }
+        listeners.on(video, "pause") { if (!input.live || !video.ended) latestObserve(PlayerFact.Status("Paused")) }
         listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
         listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
         listeners.on(video, "timeupdate") {
@@ -198,6 +200,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                         if (!it) gatewayTiming.select(null)
                     }
                 }
+                val endListener = listenForHlsEnd(controller, levelLoaded) { playlistOver = it }
                 val buffersCreated = Hls.Events.BUFFER_CREATED
                 val soundOnlyListener = listenForSoundOnlyStart(controller, buffersCreated, video) { present() }
                 removeHlsAudioListeners = {
@@ -205,6 +208,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                     removeHlsListener(controller, audioUpdated, audioUpdatedListener)
                     removeHlsListener(controller, audioSwitched, audioSwitchedListener)
                     removeHlsListener(controller, audioSwitchingEvent, switchingListener)
+                    removeHlsListener(controller, levelLoaded, endListener)
                     levelListener?.let { removeHlsListener(controller, levelLoaded, it) }
                 }
                 refreshAudio(controller)

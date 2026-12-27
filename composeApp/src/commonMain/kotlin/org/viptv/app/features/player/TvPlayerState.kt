@@ -68,7 +68,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     private var advancingTicks = 0
     init {
         upNext.opened = { showTracks = false; showEpisodes = false; scrub = null }
-        initial.forEach(::observe)
+        initial.forEach { observe(it) }
     }
 
     fun checkFirstFrame(): Boolean {
@@ -82,7 +82,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         return true
     }
 
-    fun observe(fact: PlayerFact) {
+    fun observe(fact: PlayerFact, paused: Boolean = false) {
         when (fact) {
             is PlayerFact.Progress -> {
                 progressed = true
@@ -102,10 +102,10 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             is PlayerFact.Properties, is PlayerFact.Startup, is PlayerFact.Working, PlayerFact.Stuck -> Unit
             is PlayerFact.Status -> {
                 buffering = fact.name in PlaybackWaitingStatuses
-                upNext.status(fact.name == "Ended")
+                upNext.status(fact.endsTitle(rendering))
             }
             is PlayerFact.Presentation -> { hasPresented = true; buffering = false; undecodable = false }
-            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (live) buffering = true else if (fact != PlayerFact.Undecodable) {
+            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (live) buffering = !paused else if (fact != PlayerFact.Undecodable) {
                 buffering = false; failed = true
             } else { buffering = false; undecodable = true }
             is PlayerFact.ControlFailed -> when {
