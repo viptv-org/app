@@ -77,6 +77,10 @@ internal fun detailItem(detail: DetailSnapshot, continuing: List<Card>): Card {
 internal fun heroPlayLabel(card: Card?): String =
     (if (resuming(card)) "Resume" else "Play") + card?.identity?.episode?.let { " ${it.caption()}" }.orEmpty()
 
+private val spacedEpisode = Regex("(S\\d+) (E\\d+)")
+
+internal fun keepEpisodeOnOneLine(label: String): String = label.replace(spacedEpisode, "$1\u00A0$2")
+
 @Stable
 internal class SeasonChoice(settled: Boolean = false, number: Long? = null, landed: Boolean = false) {
     private class Kept(val number: Long?)

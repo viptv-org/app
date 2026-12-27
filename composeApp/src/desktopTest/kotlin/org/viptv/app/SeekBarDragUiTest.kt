@@ -72,7 +72,9 @@ class SeekBarDragUiTest {
         Layout("desktop-1440", 1440, 900, mouse = true),
     )
     private val touchBars = touchPlayers + castPages
-    private val bars = touchBars + mousePlayers + Layout("phone-right-to-left", 844, 390, phone = true, rightToLeft = true)
+    private val rightToLeftPlayer = Layout("phone-right-to-left", 844, 390, phone = true, rightToLeft = true)
+    private val bars = touchBars + mousePlayers + rightToLeftPlayer
+    private val players = touchPlayers + mousePlayers + rightToLeftPlayer
 
     @Test @Each("touchPlayers") fun aHeldDragKeepsTheControlsAndTheTimerStartsAtRelease(layout: Layout) = Page(layout).use { page ->
         page.drag(from = .25f, to = .5f)
@@ -211,6 +213,22 @@ class SeekBarDragUiTest {
         page.assertSoughtOnce(.4f)
     }
 
+    @Test @Each("players") fun aDragSeeksTheFilmThatStartedBeforeTheControlsHadFaded(layout: Layout) = Page(layout).use { page ->
+        page.startAnotherFilmBeforeTheControlsHaveFaded()
+        page.drag(from = .25f, to = .6f)
+        page.release(.6f)
+        page.advance(32)
+        page.assertSoughtOnce(.6f)
+        assertEquals(playbackTime(page.seeks.single()), page.positionLabel(), "$layout: the label stays behind the seek")
+    }
+
+    @Test @Each("players") fun aScreenReaderSeeksTheFilmThatStartedBeforeTheControlsHadFaded(layout: Layout) = Page(layout).use { page ->
+        page.startAnotherFilmBeforeTheControlsHaveFaded()
+        assertTrue(page.barNode().config[SemanticsActions.SetProgress].action!!.invoke(.4f))
+        page.advance(32)
+        page.assertSoughtOnce(.4f)
+    }
+
     @Test fun aVerticalDragFromTheCastBarScrollsThePage() = Page(Layout("cast-small-phone-landscape", 800, 360, cast = true)).use { page ->
         val before = page.barNode().boundsInRoot.top
         page.press(.5f)
@@ -239,7 +257,7 @@ class SeekBarDragUiTest {
             private set
         private var finger = Offset.Zero
         private val facts = flowOf(PlayerFact.Progress(START, LENGTH), PlayerFact.Status("Playing"))
-        private val film = film()
+        private var film by mutableStateOf(film("film"))
         private val clock = ControllerClock()
         private val cast = CastController(clock.scope, Host)
         private val composeScene = ImageComposeScene::class.java.getDeclaredField("scene").apply { isAccessible = true }
@@ -298,6 +316,14 @@ class SeekBarDragUiTest {
             for (step in 1..8) { move(from + (to - from) * step / 8); advance(16) }
         }
         fun cancel() = (composeScene.get(scene) as ComposeScene).cancelPointerInput()
+        fun startAnotherFilmBeforeTheControlsHaveFaded() {
+            opening.value = startupProgress(null, StartupSignals(opening = true))
+            advance(96)
+            assertTrue(controlsShown(), "$layout: the controls still fade out")
+            film = film("another film")
+            opening.value = null
+            advance(320)
+        }
         fun touchPicture() { send(PointerEventType.Press, picture); send(PointerEventType.Release, picture) }
         fun secondFinger(pressed: Boolean) = scene.sendPointerEvent(if (pressed) PointerEventType.Press else PointerEventType.Release,
             listOf(ComposeScenePointer(PointerId(0), finger, true, PointerType.Touch), ComposeScenePointer(PointerId(1), picture, pressed, PointerType.Touch)),
@@ -353,7 +379,7 @@ class SeekBarDragUiTest {
         override val server: ServerIdentity? = null
         override val senderName = "Phone"
         override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean) =
-            CastLease(film(), JsonObject(emptyMap())) {}
+            CastLease(film("film"), JsonObject(emptyMap())) {}
         override suspend fun channelSource(target: CastTarget): SourceCandidate? = null
         override fun chooseSource(target: CastTarget) = Unit
         override fun playHere(target: CastTarget, positionMillis: Long?) = Unit
@@ -364,7 +390,7 @@ class SeekBarDragUiTest {
     private companion object {
         const val START = 842_000L
         const val LENGTH = 3_132_000L
-        fun film() = PlaybackInput("film", "https://example.invalid/film.m3u8", positionMillis = START, durationMillis = LENGTH)
+        fun film(id: String) = PlaybackInput(id, "https://example.invalid/film.m3u8", positionMillis = START, durationMillis = LENGTH)
         // Material widens a slider's semantics bounds by 10 dp at each end; the thumb adds its 6 dp radius.
         const val BAR_INSET = 16f
         val TIME = Regex("""(?:\d+:)?\d{1,2}:\d{2}""")

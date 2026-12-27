@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -218,7 +220,8 @@ internal fun DetailHeroPlayButton(
                         Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(iconSize))
                     }
                     Text(
-                        actions.playLabel,
+                        keepEpisodeOnOneLine(actions.playLabel),
+                        Modifier.semantics { text = AnnotatedString(actions.playLabel) },
                         fontSize = labelSize,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
