@@ -111,13 +111,13 @@ fun ApplicationController.tryPlaybackAgain() {
     val input = state.playback ?: return
     val download = input.downloadId()
     when {
-        download == null -> if (!rejectOfflinePlayerAction()) continueAfterFailure(input)
+        download == null -> if (!rejectOfflinePlayerAction()) continueAfterFailure(input, gatewayFilmReopen(input))
         state.playbackFailure == PlaybackFailure.DownloadFailed -> playDownload(download, placeToReopen() ?: input.titlePositionMillis, pausedByViewer())
         else -> continueAfterFailure(input)
     }
 }
 
-private fun ApplicationController.continueAfterFailure(input: PlaybackInput) {
+private fun ApplicationController.continueAfterFailure(input: PlaybackInput, reopen: (() -> Unit)? = null) {
     val paused = pausedByViewer()
     declaredFailure = null
     input.reopenAt(placeToReopen(), input.preferences)
@@ -126,9 +126,9 @@ private fun ApplicationController.continueAfterFailure(input: PlaybackInput) {
         val cleared = state.failedOpens.filter { id ->
             id == playing?.id || state.sources.firstOrNull { it.id == id }?.let { row -> playing?.let { row.playsSameRelease(it) } } == true
         }.toSet()
-        state.copy(playbackFailure = null, paused = paused, failedOpens = state.failedOpens - cleared)
+        state.copy(playback = state.playback.takeIf { reopen == null }, playbackFailure = null, paused = paused, failedOpens = state.failedOpens - cleared)
     }
-    leaseWake.value++
+    if (reopen != null) reopen() else leaseWake.value++
 }
 
 internal fun ApplicationController.reportPlaybackFailure(record: PlaybackFailureRecord) {
