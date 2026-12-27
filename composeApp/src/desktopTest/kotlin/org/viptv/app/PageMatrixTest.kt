@@ -65,10 +65,6 @@ internal class PageMatrixTest {
         ("home-offline-failure" to "tv-large-text-2") to 2305,
         ("sources" to "tv-large-text-2") to 2306,
         ("sources-loading" to "tv-large-text-2") to 2306,
-        ("pin" to "phone-large-font-2") to 2307,
-        ("title-series" to "phone-large-font-2") to 2308,
-        ("title-seasons" to "phone-large-font-2") to 2308,
-        ("live" to "phone-large-font-2") to 2308,
         ("settings-signout" to "phone-landscape-small-large-font") to 2309,
         ("player" to "phone-landscape-small-large-font") to 2310,
     )
