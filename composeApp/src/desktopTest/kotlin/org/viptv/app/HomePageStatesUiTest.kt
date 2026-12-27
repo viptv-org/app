@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -16,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.viptv.app.features.home.HOME_FAILED_TITLE
@@ -106,8 +104,8 @@ class HomePageStatesUiTest {
 
     private class Frame(val width: Int, val height: Int, content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) { content() }
-        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.render(frame++ * 16_666_667L).close(); yield() } }
+        val scene = uiScene(width, height) { content() }
+        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) } }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun texts(): List<String> = nodes().mapNotNull { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
