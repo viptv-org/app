@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.player.PlaybackTimeline
 import org.viptv.app.features.player.playbackTime
@@ -28,7 +27,7 @@ class TimelineSeekPreviewUiTest {
     private var frame = 0L
 
     private fun scene(width: Int, height: Int, remaining: Boolean, seek: (Long) -> Unit = {}) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+        uiScene(width, height) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 Box(Modifier.align(Alignment.BottomCenter).padding(16.dp)) { PlaybackTimeline(position, duration, seek, remaining = remaining) }
             }
@@ -99,7 +98,7 @@ class TimelineSeekPreviewUiTest {
         } finally { scene.close() }
     }
 
-    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun press(scene: ImageComposeScene, x: Float) = withScene(scene) { bar ->
         scene.sendPointerEvent(PointerEventType.Press, Offset(x, bar.center.y)); frames(scene, 4)
     }

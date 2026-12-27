@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.viptv.app.components.FocusLazyVerticalGrid
@@ -122,7 +121,7 @@ class PhoneBarScrollStabilityTest {
         }
     }
 
-    private fun page(scroll: PhoneScroll, content: @Composable () -> Unit) = ImageComposeScene(390, 844, Density(1f)) {
+    private fun page(scroll: PhoneScroll, content: @Composable () -> Unit) = uiScene(390, 844) {
         ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             CompositionLocalProvider(LocalPhoneScroll provides scroll, LocalBarsFadeContent provides true,
                 LocalBottomBarFades provides true, LocalBottomClearance provides bottomBarClearance()) {
@@ -142,7 +141,7 @@ class PhoneBarScrollStabilityTest {
         .maxByOrNull { it.boundsInRoot.height } ?: fail("no scrolling page")
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 }

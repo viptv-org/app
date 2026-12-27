@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.player.*
 import org.viptv.app.player.PlayerFact
@@ -81,7 +80,7 @@ class PlayerCutoutInsetsUiTest {
         } finally { scene.close() }
     }
 
-    private fun scene(insets: WindowInsets, content: @Composable () -> Unit) = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+    private fun scene(insets: WindowInsets, content: @Composable () -> Unit) = uiScene(width, height) { ViptvTheme {
         Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
     } }
 
@@ -111,7 +110,7 @@ class PlayerCutoutInsetsUiTest {
         assertBlack(scene, width - 5, height / 2)
     }
     private fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

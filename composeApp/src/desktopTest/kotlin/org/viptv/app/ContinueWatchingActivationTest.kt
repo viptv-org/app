@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
@@ -76,13 +75,13 @@ class ContinueWatchingActivationTest {
     @Test fun phoneDesktopAndWebContinueWatchingCardsPlayInsteadOfOpeningDetails() = onEdt {
         for ((width, height) in listOf(390 to 900, 1280 to 900)) {
             val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
-            val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+            val scene = uiScene(width, height) { ViptvTheme {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     HomeScreen(home, television = false, retry = {}, open = { opened += it }, play = { played += it }, busy = false)
                 }
             } }
             try {
-                repeat(6) { scene.render(it * 16_666_667L).close() }
+                repeat(6) { scene.renderFrame(it * 16_666_667L) }
                 tap(scene, "S1 E3"); tap(scene, "A Movie"); tap(scene, "Saved Show")
                 assertEquals(listOf(resume, movie), played, "${width}dp: CW cards go to sources, with their exact identity")
                 assertEquals(listOf(saved), opened, "${width}dp: other rows still open Details")
@@ -93,7 +92,7 @@ class ContinueWatchingActivationTest {
     @Test fun tvContinueWatchingOkPlaysTheEpisodeAndOtherShelvesOpenDetails() = onEdt {
         val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
         val first = FocusRequester(); val savedFirst = FocusRequester()
-        val scene = ImageComposeScene(1920, 900, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 900) { ViptvTheme(true) {
             Column(Modifier.fillMaxSize().background(Palette.background)) {
                 TvHomeShelf(home.rows[0], 1f, first, up = null, focus = {}, open = { opened += it },
                     play = { played += it })
@@ -102,7 +101,7 @@ class ContinueWatchingActivationTest {
             }
         } }
         var frame = 0L
-        fun render() = repeat(6) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(6) { scene.renderFrame(frame++ * 16_666_667L) }
         fun ok() { scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp)) }
         try {
             render(); frame = scene.awaitRender(from = frame, what = "both shelves composed") { !scene.hasInvalidations() && nodes(scene).count { it.config.contains(SemanticsActions.OnClick) } >= 3 }

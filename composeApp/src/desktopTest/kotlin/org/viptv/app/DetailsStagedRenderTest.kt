@@ -10,7 +10,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.components.heroMetadataParts
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.features.details.DetailsScreen
@@ -71,14 +70,14 @@ class DetailsStagedRenderTest {
         private var frame = 0L
         val width = if (television) 1920 else 390
         val height = if (television) 1080 else 880
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(width, height) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy, error = null, back = {}, sources = {}, television = television, sourcePreview = sourcePreview)
             }
         } }
         fun renderUntil(maxFrames: Int = 60, condition: () -> Boolean) {
             repeat(maxFrames) {
-                scene.render(frame++ * 16_666_667L).close()
+                scene.renderFrame(frame++ * 16_666_667L)
                 if (condition()) return
             }
             fail("the scene did not reach the expected content within $maxFrames frames")

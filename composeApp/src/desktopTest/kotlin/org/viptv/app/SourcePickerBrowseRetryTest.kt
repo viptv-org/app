@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
@@ -37,13 +36,13 @@ class SourcePickerBrowseRetryTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private fun page(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit): ImageComposeScene =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television, pointer = true) {
+        uiScene(width, height) { ViptvTheme(television, pointer = true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
 
     private var frame = 0L
     private fun frames(scene: ImageComposeScene, count: Int = 30) =
-        repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
