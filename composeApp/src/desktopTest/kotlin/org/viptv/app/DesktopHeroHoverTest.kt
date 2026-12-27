@@ -7,7 +7,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -54,10 +53,11 @@ class DesktopHeroHoverTest {
         put("revisions", JsonObject(revisions.mapValues { (_, value) -> JsonPrimitive(value) }))
     }.toString()
 
-    private class Shell(val scene: ImageComposeScene) {
+    private class Shell(val scene: ImageComposeScene, val clock: ControllerClock? = null) {
         private var frame = 0L
         fun pixels(): Bitmap {
-            repeat(40) { scene.renderSettlingFrame(frame++ * FRAME_NANOS, it, 40) }
+            repeat(40) { clock?.settle(); scene.renderSettlingFrame(frame++ * FRAME_NANOS, it, 40); clock?.settle() }
+            clock?.settle()
             return scene.render(frame++ * FRAME_NANOS).use { Bitmap.makeFromImage(it) }
         }
         fun nodes(merged: Boolean = true) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(merged) }
@@ -72,27 +72,28 @@ class DesktopHeroHoverTest {
 
     private fun shell(test: suspend (Shell, ApplicationController) -> Unit) = runBlocking {
         val moved = revisions + ("library" to "5")
-        val client = HttpClient(MockEngine { request ->
+        val clock = ControllerClock()
+        val client = clock.server { request ->
             val body = when (request.url.encodedPath) {
                 "/api/profiles/12/revisions" -> JsonObject(moved.mapValues { (_, v) -> JsonPrimitive(v) }).toString()
                 "/api/bootstrap" -> bootstrap(rebuilt(), moved)
                 else -> "{}"
             }
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        }
+        val scope = clock.scope
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Home, profiles = listOf(profile),
             selectedProfile = profile.id, home = shown)
         controller.freshness.homeBuilt(revisions)
-        val scene = ImageComposeScene(1440, 900, Density(1f)) {
+        val scene = uiScene(1440, 900) {
             DesktopShell(controller, GlobalBack(controller), mac = false,
                 DesktopWindowControls(minimize = {}, maximize = {}, close = {}), manageControllerLifecycle = false)
         }
-        try { Shell(scene).apply { pixels() }.let { shell -> test(shell, controller) } }
-        finally { scene.close(); controller.disconnect(); scope.cancel(); remote.close() }
+        try { Shell(scene, clock).apply { pixels() }.let { shell -> test(shell, controller) } }
+        finally { scene.close(); controller.disconnect(); clock.close(); remote.close() }
     }
 
     private suspend fun settle(controller: ApplicationController) {
@@ -110,7 +111,7 @@ class DesktopHeroHoverTest {
 
     @Test fun aBlankArtworkUrlPaintsTheBrandedBillboard() = runBlocking {
         fun capture(card: Card): Shell {
-            val scene = ImageComposeScene(1200, 700, Density(1f)) {
+            val scene = uiScene(1200, 700) {
                 ViptvTheme(pointer = true) { DesktopHero(card, {}, {}) }
             }
             return Shell(scene)
@@ -152,7 +153,7 @@ class DesktopHeroHoverTest {
         val play = shell.button("Play").boundsInRoot
         val before = shell.pixels()
 
-        controller.freshen(); settle(controller)
+        controller.freshen(); shell.clock!!.settle()
         assertEquals(8L, controller.state.value.home?.revision, "the rebuild landed")
         assertEquals(artwork, shell.tagged(HERO_ARTWORK_TAG).single().boundsInRoot, "the rebuild keeps the billboard artwork in place")
         assertEquals(logo, shell.labelled(billboard.title).first().boundsInRoot, "the rebuild keeps the billboard logo in place")

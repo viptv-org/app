@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -15,7 +14,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.navigationevent.DirectNavigationEventInput
@@ -33,7 +31,8 @@ class DesktopBackInputsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private class Window(start: ApplicationState) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
@@ -45,7 +44,7 @@ class DesktopBackInputsTest {
         var dialogOpen by mutableStateOf(false)
         var panelOpen by mutableStateOf(false)
         val field = FocusRequester()
-        val scene = ImageComposeScene(480, 320, Density(1f)) {
+        val scene = uiScene(480, 320) {
             val dispatcher = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
             DisposableEffect(dispatcher) { dispatcher.addInput(input); onDispose { dispatcher.removeInput(input) } }
             val state by controller.state.collectAsState()
@@ -58,7 +57,7 @@ class DesktopBackInputsTest {
             }
         }
         private var frame = 0L
-        fun render() = repeat(6) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(6) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun escape() {
             val consumed = scene.sendKeyEvent(KeyEvent(Key.Escape, KeyEventType.KeyDown))
             if (!consumed) input.backCompleted()
@@ -69,7 +68,7 @@ class DesktopBackInputsTest {
             scene.sendPointerEvent(PointerEventType.Release, Offset(300f, 200f), button = button); render()
         }
         val screen get() = controller.state.value.screen
-        override fun close() { scene.close(); scope.cancel() }
+        override fun close() { scene.close(); clock.close() }
     }
 
     private fun page(screen: Screen, navBack: List<BackEntry>) = ApplicationState(screen = screen, navBack = navBack, selectedProfile = "1", localMode = true)

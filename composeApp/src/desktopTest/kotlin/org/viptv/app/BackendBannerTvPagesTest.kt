@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,7 +56,8 @@ class BackendBannerTvPagesTest {
         continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList(PreviewData.profile.id, PreviewData.home.rows.first().cards, null)))
 
     private inner class TvApp(screen: Screen) : AutoCloseable {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val clock = ControllerClock()
+        private val scope = clock.scope
         val controller = ApplicationController(scope, store)
         private var focusManager: FocusManager? = null
         private var frame = 0L
@@ -65,7 +65,7 @@ class BackendBannerTvPagesTest {
 
         init {
             controller.mutable.value = stateFor(screen)
-            scene = ImageComposeScene(1920, 1080, Density(1f)) {
+            scene = uiScene(1920, 1080) {
                 App(television = true, providedController = controller, manageControllerLifecycle = false)
                 focusManager = LocalFocusManager.current
             }
@@ -73,7 +73,7 @@ class BackendBannerTvPagesTest {
 
         val state get() = controller.state.value
 
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun label(node: SemanticsNode): String =
             (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
@@ -82,7 +82,7 @@ class BackendBannerTvPagesTest {
             .joinToString(" | ") { label(it) }
         fun shows(text: String) = nodes().any { label(it).contains(text) }
         fun until(what: String, condition: () -> Boolean) {
-            try { frame = scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition) }
+            try { frame = scene.renderUntil(clock, timeout = 10.seconds, from = frame, what = { what }, condition = condition) }
             catch (timedOut: AssertionError) { throw AssertionError("${timedOut.message} (focus: ${focused()})", timedOut) }
         }
         fun focus(text: String) {
@@ -105,7 +105,7 @@ class BackendBannerTvPagesTest {
             frames(8)
             until("the banner") { shows("Can't reach your server.") }
         }
-        override fun close() { scene.close(); controller.job?.cancel(); scope.cancel() }
+        override fun close() { scene.close(); controller.job?.cancel(); clock.close() }
     }
 
     @Test fun upFromTheTopOfEveryHeaderlessPageReachesRetryAndThePageKeepsItsFocus() {

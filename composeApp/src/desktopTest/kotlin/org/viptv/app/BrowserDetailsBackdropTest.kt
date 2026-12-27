@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -25,6 +24,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.MediaIdentity
 import org.junit.Rule
 import kotlin.test.*
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class, DelicateCoilApi::class)
 class BrowserDetailsBackdropTest {
@@ -55,19 +55,20 @@ class BrowserDetailsBackdropTest {
         localMode = true)
 
     private inner class Harness(initial: ApplicationState, width: Int = 1280, height: Int = 900) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, store).also { it.mutable.value = initial }
         private var frame = 0L
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
-        val scene: ImageComposeScene = ImageComposeScene(width, height, Density(1f)) {
+        val scene: ImageComposeScene = uiScene(width, height) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             App(browser = true, providedController = controller, manageControllerLifecycle = false)
             appLoader = SingletonImageLoader.get(context)
         }
 
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun text(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
@@ -84,8 +85,7 @@ class BrowserDetailsBackdropTest {
             return grid.config[SemanticsProperties.VerticalScrollAxisRange].value() to placed
         }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 30_000_000_000L
-            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what" }; frames(2) }
+            frame = scene.renderUntil(clock, timeout = 30.seconds, from = frame, what = { what }, condition = condition)
         }
         fun scrollDown(by: Float) {
             val node = nodes().filter {
@@ -95,7 +95,7 @@ class BrowserDetailsBackdropTest {
             frames(); frames()
         }
         override fun close() {
-            scene.close(); scope.cancel()
+            scene.close(); clock.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }

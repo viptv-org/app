@@ -3,7 +3,6 @@ package org.viptv.app
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
@@ -15,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,14 +44,15 @@ class TvLocalParentalSettingsTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Tv(width: Int = 1920, height: Int = 1080) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, NoLocalSession).also {
             it.mutable.value = ApplicationState(screen = Screen.Settings, navBack = listOf(BackEntry(Screen.Home)),
                 selectedProfile = "1", localMode = true, settingsEntrySection = "Parental controls")
         }
         var focusManager: FocusManager? = null
         var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             val state by controller.state.collectAsState()
             ViptvTheme(true) {
                 focusManager = LocalFocusManager.current
@@ -76,15 +75,15 @@ class TvLocalParentalSettingsTest {
             scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyUp))
             frames()
         }
-        fun frames(count: Int = 16) = repeat(count) { scene.render(++frame * 16_666_667L).close() }
-        suspend fun settle() = repeat(24) { scene.render(++frame * 16_666_667L).close(); delay(2) }
+        fun frames(count: Int = 16) = repeat(count) { clock.settle(); scene.renderFrame(++frame * 16_666_667L); clock.settle() }
+        suspend fun settle() = repeat(24) { clock.settle(); scene.renderFrame(++frame * 16_666_667L); clock.settle() }
         fun capture(name: String) {
             System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let { path ->
                 java.io.File(path).mkdirs()
                 scene.render(1_000_000_000L).use { image -> image.encodeToData()!!.use { java.io.File(path, "$name.png").writeBytes(it.bytes) } }
             }
         }
-        override fun close() { scene.close(); scope.cancel() }
+        override fun close() { scene.close(); clock.close() }
     }
 
     @Test fun localModeOffersTheLocalPinPageInsteadOfControlsThatOpenTheProfileSwitcher() = runBlocking {

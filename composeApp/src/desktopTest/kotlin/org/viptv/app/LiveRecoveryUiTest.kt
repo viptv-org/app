@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,7 +63,7 @@ class LiveRecoveryUiTest {
         )
         for ((name, size, flags) in layouts) {
             val (phone, tv) = flags
-            val scene = ImageComposeScene(size.first, size.second, Density(1f)) {
+            val scene = uiScene(size.first, size.second) {
                 ViptvTheme(television = tv) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         if (tv) {
@@ -95,7 +94,7 @@ class LiveRecoveryUiTest {
 
     @Test fun firstOpenRecoveryReplacesStartupOpeningCopyWithReconnecting() {
         for (tv in listOf(false, true)) {
-            val scene = ImageComposeScene(if (tv) 1920 else 1280, if (tv) 1080 else 720, Density(1f)) {
+            val scene = uiScene(if (tv) 1920 else 1280, if (tv) 1080 else 720) {
                 ViptvTheme(television = tv) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         if (tv) {
@@ -127,7 +126,7 @@ class LiveRecoveryUiTest {
 
     @Test fun blankChannelTitleFallsBackToGenericReconnecting() {
         val unnamed = bbc.channel.card.copy(title = "   ")
-        val scene = ImageComposeScene(1280, 720, Density(1f)) {
+        val scene = uiScene(1280, 720) {
             ViptvTheme(television = false) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     PlayerScreen(
@@ -144,7 +143,8 @@ class LiveRecoveryUiTest {
     }
 
     @Test fun tvBackDuringReconnectingClosesPlayerInsteadOfOpeningGuide() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, store)
         val page = LivePage(channels = listOf(bbc.channel), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE)
         controller.mutable.value = ApplicationState(
@@ -160,7 +160,7 @@ class LiveRecoveryUiTest {
         ).answering(Screen.Live)
         controller.startLiveSurf(bbc.id)
         var backHandler: (() -> Unit)? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 val state by controller.state.collectAsState()
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -169,21 +169,21 @@ class LiveRecoveryUiTest {
             }
         }
         try {
-            scene.renderUntil(what = "reconnecting label") { "Reconnecting to BBC News…" in texts(scene) }
+            scene.renderUntil(clock, what = { "reconnecting label" }) { "Reconnecting to BBC News…" in texts(scene) }
             assertNotNull(backHandler).invoke()
-            scene.renderUntil(what = "player closed") { controller.state.value.screen == Screen.Live }
+            scene.renderUntil(clock, what = { "player closed" }) { controller.state.value.screen == Screen.Live }
             assertFalse(controller.state.value.liveReconnecting)
             assertNull(controller.liveRecovery)
         } finally {
             controller.closePlayer()
             scene.close()
-            scope.cancel()
+            clock.close()
         }
     }
 
     @Test fun backControlCancelsPhoneFirstOpenReconnecting() {
         var closed = 0
-        val scene = ImageComposeScene(844, 390, Density(1f)) {
+        val scene = uiScene(844, 390) {
             ViptvTheme(television = false) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     PlayerScreen(
@@ -207,7 +207,7 @@ class LiveRecoveryUiTest {
     }
 
     private fun frames(scene: ImageComposeScene, count: Int = 16) {
-        repeat(count) { scene.render(it * 16_666_667L).close() }
+        repeat(count) { scene.renderFrame(it * 16_666_667L) }
     }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
