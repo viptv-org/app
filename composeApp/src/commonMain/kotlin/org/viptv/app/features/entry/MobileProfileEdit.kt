@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,10 +54,12 @@ internal fun MobileProfileEdit(
     val writeRunning = profileWriteRunning()
     val blocked = busy || writeRunning
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
-        Box(Modifier.fillMaxWidth().height(56.dp)) {
-            BackControl(back, Modifier.align(Alignment.CenterStart))
-            Text("Edit profile", Modifier.align(Alignment.Center), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = back, Modifier.align(Alignment.CenterEnd)) { Text("Done", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { BackControl(back) }
+            Text("Edit profile", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                TextButton(onClick = back) { Text("Done", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            }
         }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().pointerClickable(enabled = !blocked) { pickingAvatar = true },

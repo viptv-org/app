@@ -129,7 +129,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                     .padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
                     color = states.artLabelInk,
                     fontSize = (18 * scale).sp, lineHeight = (22 * scale).sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (states.watched) WatchedBadge(34.dp * scale, Modifier.align(Alignment.TopEnd), description = null)
             card.resumableFraction()?.let {
