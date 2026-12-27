@@ -46,6 +46,14 @@ class Media3StuckTest {
             assertEquals(PlayerFact.Stuck, fact(null, PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED, moved), "$moved")
     }
 
+    @Test fun aSoundOutputThatWorkedIsTheDevice() {
+        for (code in listOf(PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED)) {
+            assertEquals(PlayerFact.Failed, fact(null, code, moved = false), "$code")
+            assertEquals(PlayerFact.Stuck, fact(null, code), "$code")
+        }
+    }
+
     @Test fun aThreadThatHangsIsSilentUntilItAnswers() {
         val thread = HandlerThread("playback").apply { start() }
         val handler = Handler(thread.looper)

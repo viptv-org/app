@@ -14,22 +14,24 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 @UnstableApi
-class DecoderFailureTest : SeekingTest() {
+class DeviceFailureTest : SeekingTest() {
     @get:Rule val folder = TemporaryFolder()
     private lateinit var decoder: FailingDecoder
 
-    @Before fun failingDecoder() { decoder = FailingDecoder() }
+    private lateinit var output: FailingSoundOutput
+
+    @Before fun failingDevice() { decoder = FailingDecoder(); output = FailingSoundOutput() }
 
     @Test fun aDecoderThatFailsOncePlaysOnAtTheSamePlace() {
         for (index in listOf(Index.Listed, Index.None)) opens(long(index)) {
             playsTo(62_000)
             decoder.fails()
-            playsUntil { decoderRestarts().isNotEmpty() }
-            val place = decoderRestarts().single()
+            playsUntil { restarts().isNotEmpty() }
+            val place = restarts().single()
             assertTrue(place >= 62_000, "$place")
             playsTo(place + 5_000)
             assertTrue(positions().zipWithNext().all { (before, after) -> after > before - 1_000 }, "$index: ${positions()}")
-            assertEquals(1, decoderRestarts().size, "$index")
+            assertEquals(1, restarts().size, "$index")
             assertTrue(failures().isEmpty(), "$index: ${failures()}")
             lines.clear(); facts.clear()
         }
@@ -41,7 +43,7 @@ class DecoderFailureTest : SeekingTest() {
         playsUntil { failures().isNotEmpty() }
         repeat(20) { settles() }
         assertEquals(listOf<PlayerFact>(PlayerFact.Stuck), failures())
-        assertEquals(1, decoderRestarts().size, "${decoderRestarts()}")
+        assertEquals(1, restarts().size, "${restarts()}")
         assertEquals("ERROR_CODE_DECODING_FAILED", input.failureDetail?.code)
         assertTrue(positions().last() >= 62_000, "${positions().takeLast(5)}")
     }
@@ -50,8 +52,8 @@ class DecoderFailureTest : SeekingTest() {
         playsTo(62_000)
         repeat(2) { earlier ->
             decoder.fails()
-            playsUntil { decoderRestarts().size == earlier + 1 }
-            playsTo(decoderRestarts().last() + 12_000)
+            playsUntil { restarts().size == earlier + 1 }
+            playsTo(restarts().last() + 12_000)
         }
         assertTrue(failures().isEmpty(), "${failures()}")
     }
@@ -62,7 +64,7 @@ class DecoderFailureTest : SeekingTest() {
             playsUntil { failures().isNotEmpty() }
             repeat(20) { settles() }
             assertEquals(listOf<PlayerFact>(PlayerFact.Undecodable), failures())
-            assertTrue(decoderRestarts().isEmpty(), "${decoderRestarts()}")
+            assertTrue(restarts().isEmpty(), "${restarts()}")
         }
     }
 
@@ -70,7 +72,7 @@ class DecoderFailureTest : SeekingTest() {
         decoder.fails(code = MediaCodec.CodecException.ERROR_RECLAIMED)
         opens(film(Index.Listed), ready = false) {
             playsTo(63_000)
-            assertEquals(listOf(60_000L), decoderRestarts())
+            assertEquals(listOf(60_000L), restarts())
             assertTrue(failures().isEmpty(), "${failures()}")
         }
     }
@@ -79,9 +81,9 @@ class DecoderFailureTest : SeekingTest() {
         playsTo(62_000)
         repeat(3) { earlier ->
             losesTheDecoderWhilePaused()
-            assertEquals(earlier, decoderRestarts().size)
+            assertEquals(earlier, restarts().size)
             playsTo(31_000)
-            assertEquals(List(earlier + 1) { 30_000L }, decoderRestarts())
+            assertEquals(List(earlier + 1) { 30_000L }, restarts())
         }
         assertTrue(failures().isEmpty(), "${failures()}")
     }
@@ -110,18 +112,18 @@ class DecoderFailureTest : SeekingTest() {
     }
 
     @Test fun aDownloadThatIsDamagedThereIsNotTheDevice() = opens(damaged(60..62), startMillis = 57_000, fails = true) {
-        playsTo(57_500)
+        playsTo(58_500)
         failsAfterASkipTo(55)
         playsUntil { failures().isNotEmpty() }
         assertEquals(listOf<PlayerFact>(PlayerFact.Undecodable), failures())
-        assertTrue(decoderRestarts().isEmpty(), "${decoderRestarts()}")
+        assertTrue(restarts().isEmpty(), "${restarts()}")
     }
 
     @Test fun aDownloadThatIsDamagedFarAwayStartsAgain() = opens(damaged(100..102), startMillis = 57_000) {
-        playsTo(57_500)
+        playsTo(58_500)
         failsAfterASkipTo(55)
-        playsUntil { decoderRestarts().isNotEmpty() }
-        assertEquals(listOf(55_000L), decoderRestarts())
+        playsUntil { restarts().isNotEmpty() }
+        assertEquals(listOf(55_000L), restarts())
         playsTo(60_000)
         assertTrue(failures().isEmpty(), "${failures()}")
     }
@@ -131,7 +133,39 @@ class DecoderFailureTest : SeekingTest() {
         decoder.fails()
         playsUntil { failures().isNotEmpty() }
         assertEquals(listOf<PlayerFact>(PlayerFact.Stuck), failures())
-        assertTrue(decoderRestarts().isEmpty(), "${decoderRestarts()}")
+        assertTrue(restarts().isEmpty(), "${restarts()}")
+    }
+
+    @Test fun aSoundOutputThatFailsOncePlaysOnAtTheSamePlace() = opens(long()) {
+        playsTo(62_000)
+        output.fails()
+        playsUntil { restarts().isNotEmpty() }
+        val place = restarts().single()
+        assertTrue(place >= 62_000, "$place")
+        playsTo(place + 5_000)
+        assertTrue(positions().zipWithNext().all { (before, after) -> after > before - 1_000 }, "${positions()}")
+        assertTrue(failures().isEmpty(), "${failures()}")
+    }
+
+    @Test fun aSoundOutputThatFailsAgainThereIsTheDevice() = opens(long(), fails = true) {
+        playsTo(62_000)
+        output.fails(times = 100)
+        playsUntil { failures().isNotEmpty() }
+        repeat(20) { settles() }
+        assertEquals(listOf<PlayerFact>(PlayerFact.Stuck), failures())
+        assertEquals(1, restarts().size, "${restarts()}")
+        assertEquals("ERROR_CODE_AUDIO_TRACK_WRITE_FAILED", input.failureDetail?.code)
+    }
+
+    @Test fun aSoundOutputThatNeverWorkedStaysWithTheSource() {
+        output.fails(times = 100)
+        opens(film(Index.Listed), fails = true, ready = false) {
+            repeat(20) { settles() }
+            playsUntil { failures().isNotEmpty() }
+            repeat(20) { settles() }
+            assertEquals(listOf<PlayerFact>(PlayerFact.Failed), failures())
+            assertTrue(restarts().isEmpty(), "${restarts()}")
+        }
     }
 
     private fun Playing.failsAfterASkipTo(second: Int, code: Int = 0) {

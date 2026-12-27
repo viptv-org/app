@@ -57,8 +57,8 @@ class StreamSeekingTest : SeekingTest() {
             playsTo(62_000)
             decoder.fails(second = 50)
             asks(PlayerCommand.Seek(50_000))
-            playsUntil { decoderRestarts().isNotEmpty() }
-            assertEquals(listOf(50_000L), decoderRestarts())
+            playsUntil { restarts().isNotEmpty() }
+            assertEquals(listOf(50_000L), restarts())
             playsTo(55_000)
             assertTrue(failures().isEmpty(), "${failures()}")
         }

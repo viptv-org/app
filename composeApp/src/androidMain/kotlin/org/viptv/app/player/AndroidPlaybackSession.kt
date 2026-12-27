@@ -116,7 +116,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var started = false
     private var seeking = false
     private var jump: Jump? = null
-    private var clock: Long? = null
+    private var playedFrom: Long? = null
     private var moved = false
     private val restartedAt = mutableListOf<Long>()
     private var restartWaits = false
@@ -150,7 +150,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         }
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) seeking = true
-            clock = null
+            playedFrom = null
             input.subtitleSync.discontinuity()
             input.diagnostics?.invoke("discontinuity_reason=$reason discontinuity_old_ms=${oldPosition.positionMs} discontinuity_new_ms=${newPosition.positionMs}")
         }
@@ -169,7 +169,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
                 return
             }
             val fact = media3FailureFact(error, moved && file?.end?.damagedAt(player.currentPosition) != true)
-            if (fact == PlayerFact.Stuck && media3DecodeFailure(error) && restarts()) return
+            if (fact == PlayerFact.Stuck && (media3DecodeFailure(error) || media3SoundOutputFailure(error)) && restarts()) return
             input.failureDetail = detail
             emit(fact)
         }
@@ -289,10 +289,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     private fun noteMovement() {
         val position = player.currentPosition
-        val before = clock
-        clock = position.takeIf { player.isPlaying }
-        if (before != null && position > before &&
-            (presented || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO))) moved = true
+        val from = playedFrom ?: position.takeIf { player.isPlaying }?.also { playedFrom = it } ?: return
+        // Media3 estimates the position between updates, so it runs a little ahead before anything has played.
+        if (position - from >= MOVED_MS && (presented || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO))) moved = true
     }
     private fun restarts(): Boolean {
         if (input.live) return false
@@ -301,14 +300,14 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         val place = player.currentPosition
         if (restartedAt.any { abs(it - place) < SAME_PLACE_MS }) return false
         restartedAt += place
-        note("decoder_restart_ms=$place")
+        note("device_restart_ms=$place")
         player.prepare()
         return true
     }
     private fun restartNow() {
         if (!restartWaits || closed) return
         restartWaits = false
-        note("decoder_restart_ms=${player.currentPosition}")
+        note("device_restart_ms=${player.currentPosition}")
         player.prepare()
     }
     // Media3's clock runs on to the listed length after the last picture, so the file's own end has to stop it.
@@ -558,9 +557,19 @@ private val media3DecodeFailureCodes = setOf(
 
 internal fun media3DecodeFailure(error: PlaybackException): Boolean = error.errorCode in media3DecodeFailureCodes
 
+private val media3SoundOutputFailureCodes = setOf(
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
+    PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED,
+)
+
+internal fun media3SoundOutputFailure(error: PlaybackException): Boolean = error.errorCode in media3SoundOutputFailureCodes
+
 internal fun media3FailureFact(error: PlaybackException, moved: Boolean): PlayerFact = when {
     error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED -> PlayerFact.Stuck
     media3DecodeFailure(error) -> if (moved) PlayerFact.Stuck else PlayerFact.Undecodable
+    moved && media3SoundOutputFailure(error) -> PlayerFact.Stuck
     error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT && !stuckOnTheSource(error) -> PlayerFact.Stuck
     else -> PlayerFact.Failed
 }
@@ -594,5 +603,6 @@ private const val LIVE_TARGET_OFFSET_MS = 20_000L
 private const val MEDIA3_START_BUFFER_MS = 2_500f
 private const val LAST_PICTURE_MS = 1_000L
 private const val SAME_PLACE_MS = 10_000L
+private const val MOVED_MS = 1_000L
 private const val LONGEST_PAST_THE_LENGTH_MS = 12 * 60 * 60 * 1_000
 private const val MEDIA3_FED_MS = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS

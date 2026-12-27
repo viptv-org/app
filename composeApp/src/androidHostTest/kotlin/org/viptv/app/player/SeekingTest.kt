@@ -72,7 +72,7 @@ abstract class SeekingTest {
         } finally { session.close(); scope.cancel() }
     }
 
-    protected fun decoderRestarts() = lines.snapshot().mapNotNull { it.substringAfter("decoder_restart_ms=", "").toLongOrNull() }
+    protected fun restarts() = lines.snapshot().mapNotNull { it.substringAfter("device_restart_ms=", "").toLongOrNull() }
     internal fun failures() = facts.snapshot().filter { it == PlayerFact.Failed || it == PlayerFact.Stuck || it == PlayerFact.Undecodable }
 
     protected enum class Index { None, Unlisted, Listed }
