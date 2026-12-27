@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import org.viptv.app.cast.*
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.deviceDisplayName
@@ -22,11 +23,15 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
 
     override val senderName: String get() = deviceDisplayName()
 
-    override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease {
+    override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease? {
         val remote = app.connection ?: throw RemoteFailure(409, "Casting needs a VIPTV server.")
         val profile = requireNotNull(profileId)
-        val lease = remote.openPlayback(source, profile, clientFacts = client, forceGateway = true,
+        suspend fun open(candidate: SourceCandidate) = remote.openPlayback(candidate, profile, clientFacts = client, forceGateway = true,
             positionMillis = positionMillis, torrents = null)
+        val lease = try { open(source) } catch (stale: RemoteFailure) {
+            if (!stale.expiredSourceGrant()) throw stale
+            open(sourceAgain(remote, profile, target, source) ?: return null)
+        }
         val input = lease.input
         val token = lease.castToken
         if (token == null && !defaultReceiver) {
@@ -45,6 +50,11 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
                 remote.recordProgress(input, target.card, positionMillis, durationMillis, ended = ended, eventAtMillis = app.clockMillis())
         }
         return CastLease(input, data, renewSeconds = lease.renewSeconds, art = castArtworkUrl(lease.castArtwork, remote.origin, target.live), keepAlive = keepAlive) { lease.close() }
+    }
+
+    private suspend fun sourceAgain(remote: RemoteConnection, profile: String, target: CastTarget, stale: SourceCandidate): SourceCandidate? {
+        val channel = target.channelId ?: return app.rediscoveredSource(remote, profile, target.card, stale)
+        return app.liveSourcesOf(remote, app.local, profile, channel).matchingSource(stale) ?: channelSource(target)
     }
 
     override suspend fun channelSource(target: CastTarget): SourceCandidate? {
@@ -112,17 +122,41 @@ internal fun ApplicationController.refreshCastSender() {
     cast.attach(appId?.let(::platformCastSender) ?: NoCastSender, defaultReceiver = appId == DEFAULT_MEDIA_RECEIVER)
 }
 
+private val switchingEpisode = setOf(EpisodeSwitchPhase.Finding, EpisodeSwitchPhase.Choosing, EpisodeSwitchPhase.Opening)
+
 internal fun ApplicationController.castFromPlayer() {
     castBypass = false
     val state = mutable.value
-    val input = state.playback ?: return
-    if (state.screen != Screen.Player || input.localTorrent) return
+    if (state.screen != Screen.Player) return
+    val next = episodeSwitch.value?.takeIf { it.phase in switchingEpisode }
+    if (next != null) {
+        if (next.source != null) castInsteadOfOpening(next.episode, next.source, null)
+        else { closePlayer(); playTitle(next.episode) }
+        return
+    }
     val card = state.sourceTitle ?: return
     val source = state.playingSource ?: return
+    val input = state.playback?.takeIf { it !== opening?.replaces }
+    if (input == null) { castInsteadOfOpening(card, source, opening?.positionMillis); return }
+    if (input.localTorrent) return
     if (!state.paused) pausePlayback()
     castFrom = input
     cancelSeekReopen()
     cast.cast(castTarget(card, source), (placeToReopen() ?: input.titlePositionMillis).takeUnless { input.live }, liveCastChannels())
+}
+
+private fun ApplicationController.castInsteadOfOpening(card: Card, source: SourceCandidate, positionMillis: Long?) {
+    val target = castTarget(card, source)
+    val channels = if (target.live) liveCastChannels() else emptyList()
+    closePlayer()
+    startCast(target, source, positionMillis.takeUnless { target.live }, channels)
+}
+
+private fun ApplicationController.startCast(target: CastTarget, source: SourceCandidate, positionMillis: Long?, channels: List<CastTarget>): Boolean {
+    if (!cast.cast(target, positionMillis, channels)) return false
+    clearBestMatchSession()
+    updateState { it.copy(screen = it.screen.castReturn(it), playingSource = source, openingSource = null, findingSources = false, pendingAction = null, sourcesForCast = false) }
+    return true
 }
 
 internal fun ApplicationController.castInstead(source: SourceCandidate, positionMillis: Long?): Boolean {
@@ -139,15 +173,12 @@ internal fun ApplicationController.castInstead(source: SourceCandidate, position
     val card = state.sourceTitle ?: return false
     val target = castTarget(card, source)
     val previous = cast.state.value.session
-    val resumeAt = positionMillis ?: previous?.takeIf { !target.live && it.target.sameMedia(target) }?.positionMillis
+    val resumeAt = positionMillis ?: cast.placeToReopen.takeIf { !target.live && previous?.target?.sameMedia(target) == true }
     val channels = if (target.live) liveCastChannels() else emptyList()
     val staleLocal = state.playback != null
     castFrom = null
     if (staleLocal) closePlayer()
-    if (!cast.cast(target, resumeAt, channels)) return false
-    clearBestMatchSession()
-    updateState { it.copy(screen = it.screen.castReturn(it), playingSource = source, openingSource = null, findingSources = false, pendingAction = null, sourcesForCast = false) }
-    return true
+    return startCast(target, source, resumeAt, channels)
 }
 
 internal fun ApplicationController.castFollowsPlayback(): Boolean =
@@ -160,7 +191,7 @@ private fun ApplicationController.castTarget(card: Card, source: SourceCandidate
     } ?: mutable.value.livePage?.channels?.firstOrNull { it.card.identity.id == card.identity.id && it.card.provider_id == card.provider_id }?.id
         ?: existing?.channelId
     return if (channel != null) liveCastTarget(channel, card, source, number = existing?.number, fallbackProgramme = existing?.programme)
-    else CastTarget(card, source)
+    else CastTarget(card, source.takeUnless { downloadEngine?.record(it.id) != null })
 }
 
 private fun ApplicationController.liveCastTarget(

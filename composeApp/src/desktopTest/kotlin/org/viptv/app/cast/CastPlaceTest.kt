@@ -10,8 +10,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import org.viptv.app.*
 import org.viptv.app.connection.*
@@ -31,17 +33,34 @@ class CastPlaceTest {
         val saved = mapOf("show:1:1" to SAVED, "show:1:2" to SAVED_NEXT)
         val writes = EngineRequests<Pair<String, Long>>()
         val admissions = EngineRequests<String>()
+        var searching: CompletableDeferred<Unit>? = null
+        private val issued = MutableStateFlow(1)
         private val starts = MutableStateFlow(emptyMap<String, Long>())
+
+        fun forgetsItsSources() { issued.value += 1 }
+        private fun idOf(source: SourceCandidate) = if (issued.value == 1) source.id else "${source.id}#${issued.value}"
+        private fun found(sources: List<SourceCandidate>) = sources.joinToString(",") { """{"id":"${idOf(it)}","source_addon_id":"${it.provider_id}","name":"${it.label}"}""" }
 
         fun startOf(playback: String) = starts.value.getValue(playback)
         fun lastSaved() = writes.lastOrNull()?.let { (title, place) -> title to place.clock() }
         fun savedFor(source: String) = saved.getValue(if (source.startsWith("two")) "show:1:2" else "show:1:1")
 
-        fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData = with(scope) {
+        suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData = with(scope) {
             val sent = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             val path = request.url.encodedPath
             val body = when {
                 path == "/api/playback" && request.method == HttpMethod.Post -> admit(Json.parseToJsonElement(sent).jsonObject)
+                    ?: return respond("""{"error":"Refresh the sources.","error_code":"source_not_found"}""", HttpStatusCode.NotFound,
+                        headersOf(HttpHeaders.ContentType, "application/json"))
+                path == "/api/streams" -> {
+                    searching?.await()
+                    """{"done":true,"streams":[${found(if ("show:1:2" in sent) listOf(two) else listOf(another, one))}]}"""
+                }
+                path == "/api/profiles/12/source-ranking" -> {
+                    val ids = Json.parseToJsonElement(sent).jsonObject.getValue("ids").jsonArray.map { it.jsonPrimitive.content }
+                    """{"streams":[${ids.joinToString(",") { """{"id":"$it"}""" }}],"best_match_id":"${ids.last()}","best_match_ids":["${ids.last()}"],"best_match_fully_matches":true,
+                        "source_reuse_supported":true,"source_reuse_ids":["${ids.last()}"]}"""
+                }
                 path == "/api/profiles/12/progress" && request.method == HttpMethod.Put -> {
                     val record = Json.parseToJsonElement(sent).jsonObject.getValue("record").jsonObject
                     writes += record.getValue("identity").jsonObject.getValue("id").jsonPrimitive.content to record.getValue("position_millis").jsonPrimitive.long
@@ -53,8 +72,9 @@ class CastPlaceTest {
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
 
-        private fun admit(request: JsonObject): String {
+        private fun admit(request: JsonObject): String? {
             val source = request.getValue("stream_id").jsonPrimitive.content
+            if (listOf(one, another, two).none { idOf(it) == source }) return null
             val place = if (request.getValue("resume").jsonPrimitive.boolean) savedFor(source)
                 else (request.getValue("position").jsonPrimitive.double * 1000).toLong()
             admissions += source
@@ -74,6 +94,9 @@ class CastPlaceTest {
         override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 64)
         val loaded = MutableStateFlow<CastLoad?>(null)
         var accepting: CompletableDeferred<Unit>? = null
+        var answering: CompletableDeferred<Unit>? = null
+        var ignoresTheStart = false
+        private var picture = false
         private val media = MutableStateFlow(0L)
         private val start get() = loaded.value?.let { server.startOf(it.playbackId) } ?: 0L
         val place get() = start + media.value
@@ -87,6 +110,7 @@ class CastPlaceTest {
         }
 
         fun plays(millis: Long) {
+            picture = true
             loaded.value?.let { events.tryEmit(CastEvent.FirstFrame(it.playbackId)) }
             report()
             media.value += millis
@@ -96,10 +120,12 @@ class CastPlaceTest {
         override suspend fun load(load: CastLoad) {
             accepting?.await()
             loaded.value = load
-            media.value = (load.positionMillis ?: 0L).coerceIn(0, LENGTH - start)
+            picture = false
+            media.value = if (ignoresTheStart) 0L else (load.positionMillis ?: 0L).coerceIn(0, LENGTH - start)
+            answering?.await()
         }
 
-        override fun seek(positionMillis: Long) { media.value = positionMillis.coerceIn(0, LENGTH - start) }
+        override fun seek(positionMillis: Long) { if (picture) media.value = positionMillis.coerceIn(0, LENGTH - start) }
         override fun choose() {}
         override fun send(message: JsonObject) {}
         override fun play() {}
@@ -113,15 +139,16 @@ class CastPlaceTest {
         override fun reconnect() {}
     }
 
-    private class Room(val clock: ControllerClock, output: Output, defaultReceiver: Boolean, length: Long?, downloaded: Boolean) {
+    private class Room(val clock: ControllerClock, output: Output, defaultReceiver: Boolean, length: Long?, downloaded: Boolean, record: DownloadRecord = download) {
         val server = Server(output, length)
         val tv = Television(server)
         val opened = EngineRequests<Pair<String, Long?>>()
+        var opening: CompletableDeferred<Unit>? = null
         var phoneGateway = false
         private val files = MemoryDownloadFiles().apply {
             if (!downloaded) return@apply
-            write(download.fileName, ByteArray(10))
-            writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(download))))
+            write(record.fileName, ByteArray(10))
+            writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
         }
         private val client = clock.server { request -> server.answer(this, request) }
         private val phone = ApplicationController(clock.scope, object : RemoteSessionStore {
@@ -139,6 +166,7 @@ class CastPlaceTest {
             }, client, browserMode = false)
             phone.leaseOpener = PlaybackLeaseOpener { remote, source, profile, _, position, _ ->
                 opened += source.id to position
+                opening?.await()
                 val place = position ?: server.savedFor(source.id)
                 RemotePlaybackLease(PlaybackInput("phone-${opened.size}", "https://cdn.test/stream", positionMillis = if (phoneGateway) 0 else place,
                     timelineOffsetMillis = if (phoneGateway) place else 0, profileId = profile, durationMillis = length), 3_600, remote, gateway = phoneGateway)
@@ -182,6 +210,8 @@ class CastPlaceTest {
             clock.pass(1.seconds)
         }
 
+        fun prefersBestMatch() = does { updateState { it.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best"))) } }
+
         fun loses() = clock.act { tv.link.value = CastLink.Available }
 
         fun tvPlays(millis: Long) {
@@ -197,7 +227,8 @@ class CastPlaceTest {
         }
     }
 
-    private class Start(val name: String, val place: Long, val title: Card = first, val length: Long? = LENGTH, val downloaded: Boolean = false, val run: Room.() -> Unit)
+    private class Start(val name: String, val place: Long, val title: Card = first, val length: Long? = LENGTH, val downloaded: Boolean = false,
+        val record: DownloadRecord = download, val run: Room.() -> Unit)
 
     private val starts = listOf(
         Start("the player, playing", AT) { streams(); reaches(AT); connects() },
@@ -208,6 +239,77 @@ class CastPlaceTest {
             connects()
         },
         Start("the player, before its first picture", SAVED) { streams(); connects() },
+        Start("the player, while the stream opens", SAVED) {
+            opening = CompletableDeferred()
+            lists(first, one)
+            does { playSource(one) }
+            connects()
+        },
+        Start("the player, while it opens from the beginning", 0) {
+            opening = CompletableDeferred()
+            lists(first, one)
+            does { updateState { it.copy(sourcesStartOver = true) }; playSource(one) }
+            connects()
+        },
+        Start("the player, after the stream didn't open", 0) {
+            opening = CompletableDeferred<Unit>().apply { completeExceptionally(RemoteFailure(502, "Unavailable")) }
+            lists(first, one)
+            does { updateState { it.copy(sourcesStartOver = true) }; playSource(one) }
+            connects()
+        },
+        Start("the player, while it looks for a source", SAVED) {
+            server.searching = CompletableDeferred()
+            prefersBestMatch()
+            does { playTitle(first) }
+            connects()
+            assertEquals(Screen.Player, state.screen)
+            server.searching!!.complete(Unit)
+            clock.pass(1.seconds)
+        },
+        Start("the player on server output, while a skip opens", SOUGHT) {
+            phoneGateway = true; streams(); reaches(AT)
+            opening = CompletableDeferred()
+            does { state.value.playback!!.run { place.sought(SOUGHT, chosen = true); remoteSeek!!.invoke(SOUGHT) } }
+            clock.until("the reopened stream") { opened.size == 2 }
+            connects()
+        },
+        Start("the player, while the next episode opens", SAVED_NEXT, second) {
+            streams(); reaches(AT)
+            opening = CompletableDeferred()
+            does { updateState { it.copy(sourceTitle = second, sources = listOf(two)) }; playSource(two) }
+            connects()
+        },
+        Start("the player, while the last place is saved before the next episode", SAVED_NEXT, second) {
+            streams(); reaches(AT)
+            does {
+                progressJob = clock.scope.launch { awaitCancellation() }
+                updateState { it.copy(sourceTitle = second, sources = listOf(two)) }; playSource(two)
+            }
+            assertNotNull(state.playback)
+            connects()
+            does { progressJob?.cancel() }
+        },
+        Start("the player's episode list, while the episode opens", SAVED_NEXT, second) {
+            prefersBestMatch(); streams(); reaches(AT)
+            opening = CompletableDeferred()
+            does { choosePlayerEpisode(second) }
+            clock.until("the episode's stream") { opened.size == 2 }
+            connects()
+        },
+        Start("the player's episode list, while it looks for a source", SAVED_NEXT, second) {
+            prefersBestMatch(); streams(); reaches(AT)
+            server.searching = CompletableDeferred()
+            does { choosePlayerEpisode(second) }
+            connects()
+            server.searching!!.complete(Unit)
+            clock.pass(1.seconds)
+        },
+        Start("the player's episode list, before the episode's first picture", SAVED_NEXT, second) {
+            prefersBestMatch(); streams(); reaches(AT)
+            does { choosePlayerEpisode(second) }
+            clock.until("the episode") { state.sourceTitle?.identity?.id == "show:1:2" && state.playback != null }
+            connects()
+        },
         Start("the player on server output", AT) { phoneGateway = true; streams(); reaches(AT); connects() },
         Start("the player on server output, right after a skip", SOUGHT) {
             phoneGateway = true; streams(); reaches(AT)
@@ -215,6 +317,32 @@ class CastPlaceTest {
             connects()
         },
         Start("a finished download", AT, downloaded = true) { opens { playDownload(download.id) }; reaches(AT); connects() },
+        Start("a finished download whose source the server forgot", AT, downloaded = true) {
+            opens { playDownload(download.id) }; reaches(AT)
+            server.forgetsItsSources()
+            connects()
+        },
+        Start("a finished download without a source", AT, downloaded = true, record = download.copy(source = null)) {
+            opens { playDownload(download.id) }; reaches(AT); connects()
+            clock.until("the list of sources for the TV") { state.sourcesForCast && state.screen == Screen.Sources && state.sources.isNotEmpty() }
+            does { playSource(state.value.sources.first()) }
+            clock.pass(1.seconds)
+        },
+        Start("a jump before the TV's first picture", SOUGHT) {
+            streams(); reaches(AT); connects()
+            does { cast.seekTo(SOUGHT) }
+            clock.pass(1.seconds)
+            tvPlays(0)
+        },
+        Start("a jump on a TV that answered after its first picture", SOUGHT) {
+            streams(); reaches(AT)
+            val answered = CompletableDeferred<Unit>().also { tv.answering = it }
+            connects()
+            tvPlays(0)
+            clock.act { answered.complete(Unit) }
+            does { cast.seekTo(SOUGHT) }
+            clock.pass(1.seconds)
+        },
         Start("the player, no known length", AT, length = null) { streams(); reaches(AT); connects() },
         Start("the player, after the next episode began", NEXT, second) {
             streams(); reaches(AT)
@@ -263,14 +391,15 @@ class CastPlaceTest {
         },
     )
 
-    private fun room(output: Output, defaultReceiver: Boolean = true, length: Long? = LENGTH, downloaded: Boolean = false, test: Room.() -> Unit) =
-        ControllerClock().use { clock -> Room(clock, output, defaultReceiver, length, downloaded).apply { clock.settle() }.test() }
+    private fun room(output: Output, defaultReceiver: Boolean = true, length: Long? = LENGTH, downloaded: Boolean = false,
+        record: DownloadRecord = download, test: Room.() -> Unit) =
+        ControllerClock().use { clock -> Room(clock, output, defaultReceiver, length, downloaded, record).apply { clock.settle() }.test() }
 
     private fun rows(receivers: List<Boolean> = listOf(true, false), check: Room.(Start) -> Unit) {
         val wrong = starts.flatMap { start ->
             Output.entries.flatMap { output ->
                 receivers.mapNotNull { defaultReceiver ->
-                    runCatching { room(output, defaultReceiver, start.length, start.downloaded) { start.run(this); check(start) } }.exceptionOrNull()
+                    runCatching { room(output, defaultReceiver, start.length, start.downloaded, start.record) { start.run(this); check(start) } }.exceptionOrNull()
                         ?.let { "${start.name} · $output · ${if (defaultReceiver) "Google's receiver" else "our receiver"}: ${it.message ?: it.stackTraceToString().take(400)}" }
                 }
             }
@@ -300,6 +429,7 @@ class CastPlaceTest {
         tvPlays(WATCHED)
         val place = tv.place
         val before = opened.size
+        opening = null
         val input = opens { cast.playHere() }
         assertEquals(place.clock(), (input.positionMillis + input.timelineOffsetMillis).clock())
         assertEquals(start.title.identity.id, state.sourceTitle?.identity?.id)
@@ -352,6 +482,53 @@ class CastPlaceTest {
                 assertTrue(server.writes.all { it == "show:1:1" to AT }, "$output saved ${server.writes.toList()}")
             } else assertEquals(AT.clock(), opens { cast.playHere() }.run { positionMillis + timelineOffsetMillis }.clock(), "$output")
         }
+    }
+
+    private fun ignoring(test: Room.(Boolean) -> Unit) = listOf(true, false).forEach { defaultReceiver ->
+        room(Output.Mp4, defaultReceiver) {
+            tv.ignoresTheStart = true
+            streams(); reaches(AT); connects()
+            tvPlays(0)
+            tvPlays(WATCHED)
+            test(defaultReceiver)
+        }
+    }
+
+    @Test fun aTvThatIgnoresTheStartShowsWhereItIsAndSavesNothing() = ignoring {
+        assertPlace(WATCHED, "after it began at the start")
+        val before = server.writes.size
+        clock.pass(60.seconds)
+        does { cast.stop() }
+        clock.pass(1.seconds)
+        assertEquals(before, server.writes.size, "saved ${server.writes.toList()}")
+    }
+
+    @Test fun theWayBackFromATvThatIgnoresTheStartIsTheAskedPlace() {
+        ignoring { assertEquals(AT.clock(), opens { cast.playHere() }.run { positionMillis + timelineOffsetMillis }.clock(), "Play here") }
+        ignoring {
+            tv.ignoresTheStart = false
+            loses(); does { cast.reconnect() }; connects()
+            assertPlace(AT, "after Reconnect")
+        }
+        ignoring {
+            tv.ignoresTheStart = false
+            clock.act { tv.events.tryEmit(CastEvent.LoadFailed(null)) }
+            does { cast.retry() }
+            clock.pass(1.seconds)
+            assertPlace(AT, "after Try again")
+        }
+    }
+
+    @Test fun aJumpOnATvThatIgnoresTheStartCountsFromWhereItIs() = ignoring { defaultReceiver ->
+        does { cast.seekBy(10_000) }
+        clock.pass(1.seconds)
+        assertPlace(WATCHED + 10_000, "+10 s")
+        does { cast.seekTo(AT) }
+        clock.pass(1.seconds)
+        tvPlays(WATCHED)
+        assertPlace(AT + WATCHED, "the bar")
+        clock.pass(15.seconds)
+        if (defaultReceiver) assertEquals("show:1:1" to (AT + WATCHED).clock(), server.lastSaved())
     }
 
     @Test fun startingOverSavesNothingBeforeTheFirstPicture() = Output.entries.forEach { output ->
