@@ -607,12 +607,14 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
         discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
         profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
-    mutable.value = withUnsentFinishes(if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
+    val read = withUnsentFinishes(if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
         titleVisit = keep.titleVisit, pickedDetailSeason = keep.pickedDetailSeason,
         detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted)
+    val start = readStart()
+    mutable.value = withNewerChanges(start, mutable.value, read)
     if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
-    adoptSnapshot(value)
+    adoptSnapshot(start, value)
     loadRowsBelow(value)
     refreshCastSender()
 }
@@ -626,9 +628,10 @@ private fun ApplicationController.loadRowsBelow(value: Bootstrap) {
         var offset: Int? = first
         try {
             while (offset != null) {
+                val start = readStart()
                 val below = remote.homeRowsV4(profile, offset)
                 if (!current()) break
-                updateState { state -> state.copy(home = state.home?.withRows(below)) }
+                publishRead(start) { state -> state.copy(home = state.home?.withRows(below)) }
                 offset = below.nextOffset
             }
         } catch (error: CancellationException) { throw error }
@@ -639,20 +642,19 @@ private fun ApplicationController.loadRowsBelow(value: Bootstrap) {
 
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
-internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
+internal fun ApplicationController.refreshSnapshot(start: ReadStart, value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
     openServer(value)
     val stay = loadedTitlesStay(value.revisions)
     startSnapshot(value)
-    val home = homeReadAgain(value.home, value.homeWhole, stay)
     val access = connection?.accountAccess
-    updateState { next -> next.copy(busy = busy, profiles = value.profiles,
+    publishHomeRead(start, value.home, value.homeWhole, stay) { next, home -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
         selectedProfile = value.selected ?: next.selectedProfile, home = home,
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
         manageIntegrations = if (access != null) access.manageIntegrations else next.manageIntegrations,
         manageOwnAccount = if (access != null) access.manageOwnAccount else next.manageOwnAccount,
         accountAccess = access ?: next.accountAccess) }
-    adoptSnapshot(value)
+    adoptSnapshot(start, value)
     val profile = mutable.value.selectedProfile
     if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)
     refreshCastSender()
@@ -678,12 +680,12 @@ private fun ApplicationController.startSnapshot(value: Bootstrap) {
     if (value.home != null) freshness.homeBuilt(value.revisions)
 }
 
-private fun ApplicationController.adoptSnapshot(value: Bootstrap) {
+private fun ApplicationController.adoptSnapshot(start: ReadStart, value: Bootstrap) {
     followDownloadLimits()
     value.selected?.let { loadRecentSearches(it) }
-    adoptContinuation(value.continuation)
+    adoptContinuation(start, value.continuation)
     discardReplacedStremioImport()
-    value.library?.let { updateLibrary(it, membership = value.libraryMembership) }
+    value.library?.let { updateLibrary(start, it, membership = value.libraryMembership) }
     startLibraryImportRefresh(value.libraryImport)
     if (downloadEngine == null) mutable.value.lastProfileRecord?.let { profile -> scope.launch { saveLastProfile(profile) } }
     if (value.library == null) readLibrary()
@@ -694,11 +696,12 @@ internal fun ApplicationController.readLibrary() {
     val remote = connection
     val device = local
     libraryHydration = scope.launch {
+        val start = readStart()
         try {
             val cards = device?.library(profile) ?: remote?.library(profile) ?: return@launch
             val membership = device?.libraryMembership(profile) ?: remote?.libraryMembership(profile)
             if (mutable.value.selectedProfile == profile && connection === remote && local === device)
-                updateLibrary(cards, membership = membership)
+                updateLibrary(start, cards, membership = membership)
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
             if (error is RemoteFailure && error.sessionExpired) expireSession(remote, device)

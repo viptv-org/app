@@ -616,7 +616,7 @@ class QuietRefreshTest {
         ))
         try {
             assertFalse(controller.state.value.animeAvailable)
-            controller.refreshSnapshot(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()), refreshDiscovery = true)
+            controller.refreshSnapshot(controller.readStart(), Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()), refreshDiscovery = true)
             withTimeout(WAIT_TIMEOUT) { controller.discoveryMediaTypesJob?.join() }
             assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
             assertTrue(controller.state.value.animeAvailable)
@@ -646,7 +646,7 @@ class QuietRefreshTest {
             discoveryMediaTypes = null,
         ))
         try {
-            controller.refreshSnapshot(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()), refreshDiscovery = true)
+            controller.refreshSnapshot(controller.readStart(), Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()), refreshDiscovery = true)
             val pending = requireNotNull(controller.discoveryMediaTypesJob)
             withTimeout(WAIT_TIMEOUT) { entered.await() }
             controller.mutable.value = controller.mutable.value.copy(selectedProfile = "13", discoveryMediaTypes = listOf("movie"))

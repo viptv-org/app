@@ -11,7 +11,8 @@ fun ApplicationController.toggleFavorite(card: Card, announced: Boolean = false)
     val index = if (saved) mutable.value.savedIndex(card) else -1
     mutate(saveTarget(card), optimistic = { it.withSavedOverride(card, !saved) }, revert = { it.withSavedOverride(card, null) },
         ownsControllerJob = true, announced = announced,
-        announcement = if (announced) ({ error -> titledFailure(if (saved) "remove %s from My List" else "add %s to My List", card.title, error) }) else null) {
+        announcement = if (announced) ({ error -> titledFailure(if (saved) "remove %s from My List" else "add %s to My List", card.title, error) }) else null,
+        title = ListedTitle(TitleList.MyList, card, listed = !saved)) {
         val profile = requireNotNull(mutable.value.selectedProfile)
         libraryHydration?.cancel()
         libraryHydration?.join()
@@ -24,6 +25,7 @@ fun ApplicationController.toggleFavorite(card: Card, announced: Boolean = false)
                 (local?.detail(profile, card) ?: requireNotNull(connection).detail(card)).item else card
         if (wasSaved) local?.removeFavorite(profile, favorite) ?: requireNotNull(connection).removeFavorite(profile, favorite)
         else local?.saveFavorite(profile, favorite) ?: requireNotNull(connection).saveFavorite(profile, favorite)
+        savedListChange(saveTarget(card), ListedTitle(TitleList.MyList, favorite, listed = !wasSaved))
         loadLibrary()
         if (!wasSaved) adoptFavoriteAssertions(favorite)
         reloadMyListAfterWrite(unsaved = if (wasSaved) card else null)
@@ -60,12 +62,12 @@ internal fun ApplicationState.isSavedByHost(card: Card): Boolean {
 fun ApplicationController.removeFromMyList(card: Card, announced: Boolean = false) {
     val before = mutable.value
     val index = before.savedIndex(card)
+    val title = ListedTitle(TitleList.MyList, card, listed = false)
     mutate(saveTarget(card),
         optimistic = { it.withoutSavedCard(card).withSavedOverride(card, false) },
-        revert = { it.copy(library = before.library, libraryPage = before.libraryPage, home = before.home,
-            favoriteKeys = before.favoriteKeys, savedOverrides = it.savedOverrides - cardLookupKey(card)) },
+        revert = { it.keeping(listOf(title), before).withSavedOverride(card, null) },
         ownsControllerJob = true, announced = announced,
-        announcement = if (announced) ({ error -> titledFailure("remove %s from My List", card.title, error) }) else null) {
+        announcement = if (announced) ({ error -> titledFailure("remove %s from My List", card.title, error) }) else null, title = title) {
         val profile = requireNotNull(mutable.value.selectedProfile)
         libraryHydration?.cancel()
         libraryHydration?.join()
@@ -73,6 +75,7 @@ fun ApplicationController.removeFromMyList(card: Card, announced: Boolean = fals
         // A catalog alias that became known must not leave the removal pointing at a title nobody saved.
         val favorite = card.parent_identity?.let { card.copy(identity = it, parent_identity = null) } ?: card
         local?.removeFavorite(profile, favorite) ?: requireNotNull(connection).removeFavorite(profile, favorite)
+        savedListChange(saveTarget(card), title.copy(card = favorite))
         loadLibrary()
         reloadMyListAfterWrite(unsaved = card)
         updateState { it.withSavedOverride(card, null) }
@@ -97,15 +100,16 @@ internal fun ApplicationState.withoutSavedCard(card: Card): ApplicationState {
 
 internal suspend fun ApplicationController.loadLibrary() {
     val profile = requireNotNull(mutable.value.selectedProfile)
+    val start = readStart()
     val device = local
     if (device != null) {
         val membership = device.libraryMembership(profile)
-        updateLibrary(device.library(profile), membership = membership)
+        updateLibrary(start, device.library(profile), membership = membership)
     }
     else {
         val remote = requireNotNull(connection)
         val membership = remote.libraryMembership(profile)
-        updateLibrary(remote.library(profile), membership = membership)
+        updateLibrary(start, remote.library(profile), membership = membership)
     }
 }
 
@@ -113,10 +117,10 @@ fun ApplicationController.clearHistory() = run {
     val profile=requireNotNull(mutable.value.selectedProfile)
     if (local != null) requireNotNull(local).clearHistory(profile) else requireNotNull(connection).clearHistory(profile)
     updateState { next -> next.copy(history=emptyList()) }
+    val start = readStart()
     val updated=local?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
-    val home = homeReadAgain(updated.home, updated.homeWhole, stay = true)
-    updateState { next -> next.copy(home = home) }
-    adoptContinuation(updated.continuation)
+    publishHomeRead(start, updated.home, updated.homeWhole, stay = true)
+    adoptContinuation(start, updated.continuation)
 }
 
 fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = run {
@@ -170,10 +174,10 @@ private fun ApplicationState.mapCards(key: String, change: (Card) -> Card): Appl
         continueWatchingRead = continueWatchingRead?.let { it.copy(list = it.list?.let { list -> list.copy(cards = list.cards.changed()) }) })
 }
 
-internal fun ApplicationController.updateLibrary(cards: List<Card>, identities: List<MediaIdentity> = cards.map { it.identity },
+internal fun ApplicationController.updateLibrary(start: ReadStart, cards: List<Card>, identities: List<MediaIdentity> = cards.map { it.identity },
     membership: LibraryMembershipSnapshot? = null) {
     val ordered = cards.sortedWith(compareByDescending<Card> { it.added_at_millis ?: Long.MIN_VALUE }.thenBy { it.title.lowercase() })
-    updateState { next ->
+    publishRead(start) { next ->
         val home = next.home?.let { snapshot ->
             val existing = snapshot.rows.find { it.id == MY_LIST_ROW && it.provider_id == "library" }
             val row = existing?.copy(cards = ordered.take(12), state = if (ordered.isEmpty()) RowState.EMPTY else RowState.READY, next_cursor = null)

@@ -36,10 +36,10 @@ class ContinueUndo(val profile: String, val card: Card, val index: Int) {
 
 data class ContinueCheck(val profile: String, val home: Scope, val revision: Long)
 
-internal fun ApplicationController.adoptContinuation(page: ContinuationPage?) {
+internal fun ApplicationController.adoptContinuation(start: ReadStart, page: ContinuationPage?) {
     if (page == null) return
     val profile = mutable.value.selectedProfile
-    if (local != null && profile != null) publishContinueWatching(profile, page, page.entries.size, null, mutable.value.listingRules)
+    if (local != null && profile != null) publishContinueWatching(start, profile, page, page.entries.size, null, mutable.value.listingRules)
     else updateState { next -> next.copy(continueNext = next.continueNext.announced(page.entries)) }
 }
 
@@ -53,9 +53,9 @@ private suspend fun ApplicationController.continuePage(profile: String, offset: 
     local?.continuation(profile, offset, limit) ?: connection?.continueWatching(profile, offset, limit)
         ?: throw LocalFailure("Continue Watching is unavailable on this device.")
 
-private fun ApplicationController.publishContinueWatching(profile: String, page: ContinuationPage, limit: Int, check: ContinueCheck?, rules: Long) {
+private fun ApplicationController.publishContinueWatching(start: ReadStart, profile: String, page: ContinuationPage, limit: Int, check: ContinueCheck?, rules: Long) {
     val current = mutable.value.continueWatching?.takeIf { it.profile == profile && !mutable.value.outdated(Screen.ContinueWatching) }
-    updateState { next -> withUnsentFinishes(next.copy(continueWatchingRead = ContinueWatchingRead(check ?: next.continueChecked, current.refreshedBy(profile, page, limit)),
+    publishRead(start) { next -> withUnsentFinishes(next.copy(continueWatchingRead = ContinueWatchingRead(check ?: next.continueChecked, current.refreshedBy(profile, page, limit)),
         continueWatchingError = null, continueWatchingPageError = null,
         continueNext = next.continueNext.announced(page.entries)).listed(Screen.ContinueWatching, rules)) }
 }
@@ -94,9 +94,10 @@ internal suspend fun ApplicationController.reloadVisibleContinueWatching(owner: 
 private suspend fun ApplicationController.reloadContinueWatching(remote: RemoteConnection, profile: String, check: ContinueCheck?) {
     val rules = mutable.value.listingRules
     val limit = continueLimit(profile)
+    val start = readStart()
     val page = remote.continueWatching(profile, 0, limit)
     if (connection !== remote || mutable.value.selectedProfile != profile) return
-    publishContinueWatching(profile, page, limit, check, rules)
+    publishContinueWatching(start, profile, page, limit, check, rules)
 }
 
 internal fun ContinueWatchingList?.refreshedBy(profile: String, page: ContinuationPage, limit: Int): ContinueWatchingList {
@@ -123,9 +124,10 @@ internal suspend fun ApplicationController.readContinueWatching(navigation: Long
     val profile = mutable.value.selectedProfile ?: return
     val rules = mutable.value.listingRules
     val check = mutable.value.home?.let { ContinueCheck(profile, it.scope.owner(), it.revision) }
+    val start = readStart()
     try {
         val page = readCurrentPage(navigation) { continuePage(profile, 0, CONTINUE_PAGE) } ?: return
-        updateState { next -> withUnsentFinishes(next.copy(continueWatchingRead = ContinueWatchingRead(
+        publishRead(start) { next -> withUnsentFinishes(next.copy(continueWatchingRead = ContinueWatchingRead(
             check,
             null.refreshedBy(profile, page, CONTINUE_PAGE)),
             continueWatchingError = null, continueWatchingPageError = null,
@@ -144,12 +146,13 @@ fun ApplicationController.continueWatchingMore() {
     val offset = cursor.toIntOrNull() ?: return
     val navigation = navigationGeneration
     askOnce("Continue Watching page") { runPage {
+        val start = readStart()
         try {
             val page = readCurrentPage(navigation) { continuePage(profile, offset, CONTINUE_PAGE) } ?: return@runPage
             val shown = mutable.value.continueWatching?.takeIf { it.profile == profile && it.next == cursor } ?: return@runPage
             val merged = (shown.cards + page.entries.map { it.shownCard() }).distinctBy(::cardLookupKey)
             val next = page.next_cursor?.takeIf { merged.size > shown.cards.size && it != cursor }
-            updateState { current -> withUnsentFinishes(current.copy(continueWatchingRead = ContinueWatchingRead(
+            publishRead(start) { current -> withUnsentFinishes(current.copy(continueWatchingRead = ContinueWatchingRead(
                 current.continueChecked, shown.copy(cards = merged, next = next)),
                 continueWatchingPageError = null,
                 continueNext = current.continueNext.announced(page.entries))) }
@@ -212,7 +215,8 @@ fun ApplicationController.removeFromContinueWatching(card: Card, announced: Bool
         revert = { it.withContinueCardRestored(undo, clearOffer = it.continueUndo === undo) },
         message = { notDone("Could not remove this title from Continue Watching.", it) },
         announced = announced,
-        announcement = if (announced) ({ error -> titledFailure("remove %s from Continue Watching", card.title, error) }) else null) {
+        announcement = if (announced) ({ error -> titledFailure("remove %s from Continue Watching", card.title, error) }) else null,
+        title = ListedTitle(TitleList.ContinueWatching, card, listed = false)) {
         restoring?.join()
         forgetPendingNext(undo)
         try {
@@ -251,7 +255,8 @@ fun ApplicationController.undoRemoveFromContinueWatching() {
     mutate(undoTarget(CONTINUE_ROW, undo.card),
         optimistic = { it.withContinueCardRestored(undo) },
         revert = { it.withoutContinueCard(undo) },
-        message = { notDone("Could not put this title back in Continue Watching.", it) }, announced = true) {
+        message = { notDone("Could not put this title back in Continue Watching.", it) }, announced = true,
+        title = ListedTitle(TitleList.ContinueWatching, undo.card, listed = true)) {
         hiding?.join()
         restorePendingNext(undo)
         try {
