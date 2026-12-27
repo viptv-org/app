@@ -10,6 +10,7 @@ import org.robolectric.shadows.ShadowMediaCodec
 import org.robolectric.shadows.ShadowMediaCodecList
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import org.viptv.app.RecordedList
 
 internal fun decodeAac() = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(DECODER)
     .setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
@@ -40,6 +41,20 @@ internal class FailingDecoder {
     private fun error(): MediaCodec.CodecException = ReflectionHelpers.callConstructor(MediaCodec.CodecException::class.java,
         ClassParameter.from(Int::class.javaPrimitiveType, code), ClassParameter.from(Int::class.javaPrimitiveType, 0),
         ClassParameter.from(String::class.java, "failed"))
+}
+
+internal class HeardSeconds {
+    private val seconds = RecordedList<Int>()
+
+    init {
+        ShadowMediaCodec.addDecoder(DECODER, ShadowMediaCodec.CodecConfig(BUFFER_BYTES, BUFFER_BYTES) { encoded, decoded ->
+            if (encoded.remaining() > 1) seconds += (encoded.get(encoded.position()).toInt() and 0xFF shl 8) + (encoded.get(encoded.position() + 1).toInt() and 0xFF)
+            decoded.put(encoded)
+        })
+    }
+
+    fun all() = seconds.snapshot()
+    fun forget() = seconds.clear()
 }
 
 private const val DECODER = "test.aac.decoder"
