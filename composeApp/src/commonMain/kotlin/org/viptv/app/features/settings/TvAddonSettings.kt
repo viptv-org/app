@@ -42,9 +42,11 @@ import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvChipRowFocus
 import org.viptv.app.components.TvFocusAfterAnswer
 import org.viptv.app.components.claim
 import org.viptv.app.components.readsInFull
+import org.viptv.app.components.rememberTvChipRowFocus
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
 import org.viptv.app.components.TvTextField
@@ -92,11 +94,8 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     val loading = !loaded && error == null && addons.isEmpty()
     val failedEmpty = error != null && addons.isEmpty()
     var onAdd by remember { mutableStateOf(false) }
-    val chips = rememberPageListState()
-    val chipRequesters = remember { mutableMapOf<Any, FocusRequester>() }
-    val chip = { key: Any -> chipRequesters.getOrPut(key) { FocusRequester() } }
-    val chipAbove = { chips.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.let { chip(it.key) } ?: FocusRequester.Default }
-    val searchChip = chip("search")
+    val chips = rememberTvChipRowFocus()
+    val searchChip = chips.chip("search")
     val unreadFocus = remember { FocusRequester() }
     val land: suspend () -> Unit = {
         val target = when {
@@ -169,7 +168,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         }
         TvUnreadPart(LocalUnreadAccess.current.addons, scale, across,
             requester = if (addons.isEmpty() && !manage && !loading && !failedEmpty) initial else unreadFocus, left = sidebar, land = land)
-        if (addons.isNotEmpty()) TvAddonFilterChips(across, chips, addons.size, query, provides, counts, chip, sidebar,
+        if (addons.isNotEmpty()) TvAddonFilterChips(across, chips, addons.size, query, provides, counts, sidebar,
             searching, scale, startSearch = { searching = true }, select = { provides = it }, clear = clear)
         if (loading) ChipSkeleton(listOf(138.dp, 104.dp, 172.dp, 158.dp).map { it * scale }, 56.dp * scale, 28.dp * scale,
             across, gap = 12.dp * scale)
@@ -191,7 +190,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                             verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale)
                             .tvHold(enabled = canHold) { managingId = addon.id }
-                            .focusProperties { left = sidebar; if (index == 0) up = chipAbove() }
+                            .focusProperties { left = sidebar; if (index == 0) up = chips.aboveName() }
                             .focusRequester(rowRequester)
                             .then(if (target) targetFocus.requestFocusWhenPlaced().targetRing(scale)
                                 else if (index == 0) Modifier.focusRequester(initial) else Modifier)
@@ -238,7 +237,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                         .focusProperties {
                             left = sidebar
                             down = FocusRequester.Cancel
-                            if (addons.isEmpty()) { if (!failedEmpty) up = FocusRequester.Cancel } else if (shown.isEmpty()) up = chipAbove()
+                            if (addons.isEmpty()) { if (!failedEmpty) up = FocusRequester.Cancel } else if (shown.isEmpty()) up = chips.aboveName()
                         }
                         .then(if (shown.isEmpty() && !loading && !failedEmpty) Modifier.focusRequester(initial) else Modifier), scale, ring = false,
                         enabled = !busy, keepFocus = true, onFocusedChanged = { onAdd = it && addons.isEmpty() }, activate = { install() }, arrangement = Arrangement.Start,
@@ -308,22 +307,22 @@ private fun Modifier.targetRing(scale: Float): Modifier {
 }
 
 @Composable
-private fun TvAddonFilterChips(modifier: Modifier, state: LazyListState, total: Int, query: String, provides: AddonProvides?, counts: Map<AddonProvides, Int>,
-    chip: (Any) -> FocusRequester, sidebar: FocusRequester, searching: Boolean, scale: Float, startSearch: () -> Unit, select: (AddonProvides?) -> Unit, clear: () -> Unit) {
-    LazyRow(modifier, state, horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
+private fun TvAddonFilterChips(modifier: Modifier, chips: TvChipRowFocus, total: Int, query: String, provides: AddonProvides?, counts: Map<AddonProvides, Int>,
+    sidebar: FocusRequester, searching: Boolean, scale: Float, startSearch: () -> Unit, select: (AddonProvides?) -> Unit, clear: () -> Unit) {
+    LazyRow(modifier, chips.state, horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
         item(key = "search") {
-            TvAddonFilterChip("Search", Lucide.Search, searching || query.isNotBlank(), scale, chip("search"), left = sidebar, activate = startSearch)
+            TvAddonFilterChip("Search", Lucide.Search, searching || query.isNotBlank(), scale, chips.chip("search"), left = sidebar, activate = startSearch)
         }
-        item(key = "all") { TvAddonFilterChip("All ($total)", null, provides == null, scale, chip("all")) { select(null) } }
+        item(key = "all") { TvAddonFilterChip("All ($total)", null, provides == null, scale, chips.chip("all")) { select(null) } }
         AddonProvides.entries.forEach { entry ->
             val count = counts[entry] ?: return@forEach
             item(key = entry.name) {
-                TvAddonFilterChip("${entry.label} ($count)", null, provides == entry, scale, chip(entry.name)) {
+                TvAddonFilterChip("${entry.label} ($count)", null, provides == entry, scale, chips.chip(entry.name)) {
                     select(if (provides == entry) null else entry)
                 }
             }
         }
-        if (query.isNotBlank() || provides != null) item(key = "clear") { TvAddonFilterChip("Clear", Lucide.X, false, scale, chip("clear"), activate = clear) }
+        if (query.isNotBlank() || provides != null) item(key = "clear") { TvAddonFilterChip("Clear", Lucide.X, false, scale, chips.chip("clear"), activate = clear) }
     }
 }
 
