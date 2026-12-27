@@ -21,7 +21,6 @@ import org.viptv.app.components.PageRestoreState
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.Profile
-import org.viptv.app.connection.ProfileConfiguration
 import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.RankingContext
 import org.viptv.app.connection.SourceIntegrationSchema
@@ -42,6 +41,7 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.BackEntry
 import org.viptv.app.state.Screen
 import org.viptv.app.state.SettingsPage
+import org.viptv.app.state.navigateBack
 import org.viptv.app.state.openGatewaysSettings
 import org.viptv.app.state.openSettingsSection
 import org.viptv.app.state.showSettingsPage
@@ -52,6 +52,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.engine.wire.LivePage
+import org.viptv.engine.wire.ProfileConfiguration
 import org.viptv.engine.wire.Scope
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.Test
@@ -119,7 +120,7 @@ class SettingsWithoutAccountTest {
         fun mentions(value: String) = labels().any { it.contains(value) }
         fun frames(count: Int = 24) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun until(what: String, condition: () -> Boolean) {
-            frame = scene.awaitRender(from = frame, what = what, condition = condition)
+            frame = scene.renderUntil(from = frame, what = what, condition = condition)
             frames(2)
         }
         fun clickable(value: String): SemanticsNode? = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
