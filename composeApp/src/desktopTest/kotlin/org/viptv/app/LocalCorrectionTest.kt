@@ -13,6 +13,7 @@ import org.viptv.app.state.FailureKind
 import org.viptv.app.state.QuietWork
 import org.viptv.app.state.Screen
 import org.viptv.app.state.accept
+import org.viptv.app.state.continueWatching
 import org.viptv.app.state.correctHistory
 import org.viptv.app.state.disconnect
 import org.viptv.app.state.isFinished
