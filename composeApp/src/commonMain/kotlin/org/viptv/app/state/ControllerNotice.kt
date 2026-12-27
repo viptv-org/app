@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.saveFavorite
+import org.viptv.app.connection.withCard
 import org.viptv.app.features.home.MY_LIST_ROW
 import org.viptv.app.features.player.playbackTime
 import org.viptv.app.player.PlayerFact
@@ -66,12 +67,14 @@ fun ApplicationController.undoRemoval() {
 }
 
 internal fun ApplicationController.undoMyListRemoval(undo: MyListUndo) {
-    if (undo.profile != mutable.value.selectedProfile) { dismissNotice(); return }
+    val before = mutable.value
+    val target = saveTarget(undo.card)
+    if (undo.profile != before.selectedProfile || before.mutations.isPending(target)) { dismissNotice(); return }
     val title = ListedTitle(TitleList.MyList, undo.card, listed = true)
-    mutate(undoTarget(MY_LIST_ROW, undo.card), optimistic = { it.withSavedCardRestored(undo) }, revert = { it.withoutSavedCard(undo.card) },
+    mutate(target, optimistic = { it.withSavedCardRestored(undo) }, revert = { it.keeping(listOf(title.copy(listed = false)), before) },
         message = { notDone("Could not put this title back in My List.", it) }, announced = true, title = title) {
         local?.saveFavorite(undo.profile, undo.card) ?: requireNotNull(connection).saveFavorite(undo.profile, undo.card)
-        savedListChange(undoTarget(MY_LIST_ROW, undo.card), title)
+        savedListChange(target, title)
         // The title is saved now, whether or not the page can be read again.
         try { loadLibrary(); reloadMyListAfterWrite() }
         catch (error: CancellationException) { throw error }
@@ -93,5 +96,6 @@ internal fun ApplicationState.withSavedCardRestored(undo: MyListUndo): Applicati
             if (row.id != MY_LIST_ROW || row.provider_id != "library") row
             else row.copy(cards = row.cards.restored(), state = RowState.READY) }) },
         favoriteKeys = favoriteKeys?.let { keys -> keys + (undo.card.identity.kind to undo.card.identity.id) },
+        libraryMembership = libraryMembership?.withCard(undo.card),
         notice = null, myListUndo = null, continueUndo = null)
 }
