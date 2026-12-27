@@ -41,7 +41,8 @@ class PlaybackSpeedUiTest {
         try {
             val frame = scene.renderUntil(what = "the speed button at the chosen speed") { scene.hasText("1.5×") }
             assertTrue(facts.tryEmit(PlayerFact.Properties(0.42f, 1.0, 1f)))
-            scene.renderUntil(from = frame, what = "the player's first report applied") { !scene.hasInvalidations() }
+            repeat(10) { scene.renderFrame((frame + it + 1) * FRAME_NANOS) }
+            assertEquals(0.42f, input.initialVolume, "the player's report reached the screen")
             assertTrue(scene.hasText("1.5×"), "the player's first report of 1x does not overwrite the chosen speed")
         } finally { scene.close() }
     }
