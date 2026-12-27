@@ -34,12 +34,22 @@ internal class TvRowFocus(
     val resumeIndex: Int,
     val inRow: Boolean,
     val modifier: Modifier,
+    private val resume: FocusRequester,
     private val placeResume: (Int) -> Modifier,
     private val record: (String, Int) -> Unit,
 ) {
     fun item(index: Int): Modifier = placeResume(index)
 
     fun focused(key: String, index: Int) = record(key, index)
+
+    suspend fun land(key: String, index: Int) {
+        record(key, index)
+        withFrameNanos { }
+        repeat(30) {
+            withFrameNanos { }
+            if (resume.requestPlacedFocus()) return
+        }
+    }
 }
 
 @Composable
@@ -63,6 +73,7 @@ internal fun rememberTvRowFocus(saveKey: Any?, items: List<String>, empty: Boole
         inRow = liveKey != null,
         modifier = Modifier.focusRestorer(if (saved.key != null) resume else FocusRequester.Default).focusGroup()
             .onFocusChanged { if (!it.hasFocus && liveKey?.let { key -> key in current.value } == true) liveKey = null },
+        resume = resume,
         placeResume = { index -> if (index == resumeIndex) Modifier.focusRequester(resume) else Modifier },
         record = { key, index -> saved.key = key; saved.index = index; liveKey = key },
     )

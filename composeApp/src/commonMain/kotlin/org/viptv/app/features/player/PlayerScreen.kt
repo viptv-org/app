@@ -196,6 +196,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var playerHasFocus by remember { mutableStateOf(false) }
     var controlsFocused by remember { mutableStateOf(false) }
     var hadControlsFocus by remember { mutableStateOf(false) }
+    val presses = remember(playbackKey) { TrackPanelPresses() }
     var pendingSubtitle by remember(playbackKey) { mutableStateOf<SubtitleSelection?>(null) }
     var subtitleError by remember(playbackKey) { mutableStateOf<SubtitleSelection?>(null) }
     var pendingAudio by remember(playbackKey) { mutableStateOf<Int?>(null) }
@@ -950,7 +951,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     offsets = rendering?.offsets, openSync = { kind -> showTracks = false; visible = false; sync = kind },
                     onExternalScreen = externalScreen != null,
                     discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
-                    retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = restoreSync, restoreSettings = restoreTrackSettings)
+                    retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = restoreSync, restoreSettings = restoreTrackSettings,
+                    presses = presses)
                 val syncing = sync
                 if (syncing != null && rendering != null && !stopped)
                     PlaybackSyncOverlay(syncing, rendering.offsets, ::dismissTiming,
@@ -1009,7 +1011,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
-                (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
+                (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(showTracks)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
                     val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
                     PlayerNoticePill(notice, television = false, phone = phone, topInset = topInset)
                 }

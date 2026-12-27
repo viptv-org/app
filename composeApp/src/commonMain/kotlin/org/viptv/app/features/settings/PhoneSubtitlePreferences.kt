@@ -66,7 +66,7 @@ internal fun PhoneSubtitlePreferences(value: ProfilePreferences, busy: Boolean, 
 }
 
 @Composable
-internal fun SubtitleSettingFailure(target: org.viptv.app.state.MutationTarget) = MutationFailure(target)
+internal fun SubtitleSettingFailure(target: org.viptv.app.state.MutationTarget, modifier: Modifier = Modifier) = MutationFailure(target, modifier)
 
 @Composable
 internal fun SubtitleColourSwatches(selected: String?, enabled: Boolean, modifier: Modifier = Modifier, size: Dp = 48.dp, choose: (String) -> Unit) {

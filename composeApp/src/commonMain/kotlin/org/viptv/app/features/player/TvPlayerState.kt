@@ -61,6 +61,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     var subtitleError by mutableStateOf<SubtitleSelection?>(null)
     var pendingAudio by mutableStateOf<Int?>(null)
     var audioError by mutableStateOf<Int?>(null)
+    val presses = TrackPanelPresses()
     var undecodable by mutableStateOf(false)
     val autoSkip = SegmentAutoSkip()
     private var lastPosition = position

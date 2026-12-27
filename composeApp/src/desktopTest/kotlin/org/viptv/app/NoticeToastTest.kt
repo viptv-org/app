@@ -70,7 +70,7 @@ class NoticeToastTest {
         var undone = 0
         val shown = scene(390, 844) {
             NoticeToast(notice(NoticeAction.Undo), television = false, aboveNav = true,
-                undo = { undone++ }, dismiss = {})
+                act = { undone++ }, dismiss = {})
         }
         try {
             frames(shown)
@@ -83,7 +83,7 @@ class NoticeToastTest {
 
     @Test fun aConfirmationCarriesNoAction() {
         val shown = scene(1280, 900) {
-            NoticeToast(notice(), television = false, aboveNav = false, undo = {}, dismiss = {})
+            NoticeToast(notice(), television = false, aboveNav = false, act = {}, dismiss = {})
         }
         try {
             frames(shown)
@@ -116,7 +116,7 @@ class NoticeToastTest {
         var dismissed = 0
         val shown = scene(1280, 900) {
             NoticeToast(notice(NoticeAction.Undo), television = false, aboveNav = false,
-                undo = {}, dismiss = { dismissed++ }, durationMillis = 400)
+                act = {}, dismiss = { dismissed++ }, durationMillis = 400)
         }
         try {
             val frame = frames(shown, 20)
@@ -172,7 +172,7 @@ class NoticeToastTest {
             val (tv, aboveNav) = flags
             val shown = scene(w, h, television = tv) {
                 NoticeToast(notice(NoticeAction.Undo), television = tv, aboveNav = aboveNav,
-                    undo = {}, dismiss = {})
+                    act = {}, dismiss = {})
             }
             try {
                 frames(shown)

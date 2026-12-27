@@ -4,9 +4,9 @@ import org.viptv.app.connection.cardLookupKey
 import org.viptv.engine.wire.Card
 
 // components.md §9: one notice at a time, a removal carries Undo for 8 s, a plain notice lasts 5 s.
-enum class NoticeAction { Undo }
+enum class NoticeAction { Undo, Retry }
 
-data class AppNotice(val text: String, val action: NoticeAction? = null, val serial: Long = 0L)
+data class AppNotice(val text: String, val action: NoticeAction? = null, val serial: Long = 0L, val target: MutationTarget? = null)
 
 internal const val ADDED_TO_MY_LIST = "Added to My List"
 internal const val REMOVED_FROM_MY_LIST = "Removed from My List"
