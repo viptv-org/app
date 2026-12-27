@@ -219,7 +219,7 @@ class PlayerFailurePageTest {
     @Test fun aSlowDeviceAndABrokenDownloadOfferTryAgainFirstOnEveryPlatform() {
         for ((cause, headline, description) in listOf(
                 Triple(PlaybackFailure.DeviceStalled, "This device couldn’t show the video",
-                    "The picture took too long on this device. Try again, or choose a source in lower quality"),
+                    "This device had trouble playing the video. Try again, or choose a source in lower quality"),
                 Triple(PlaybackFailure.DownloadFailed, "This download stopped working",
                     "The file on this device didn’t play. Try again, or choose another source"))) {
             for ((position, end) in listOf(0L to ".", 842_000L to " to continue from 14:02."))
