@@ -118,7 +118,7 @@ class LocalConnectionRestoreTest {
             val dir = Files.createTempDirectory("viptv-local-vault-"); val path = dir.resolve("local.sqlite").toString()
             val addresses = Vault(); val saved = Vault(); val store = NativeRemoteSessionStore { saved }
             if (remembered) store.rememberLocalConnection()
-            val controller = ApplicationController(this, store, localFactory = { device(it, addresses) })
+            val controller = ApplicationController(this, store, localFactory = { file -> openLocalConnectionOffMain(file) { device(it, addresses) } })
             suspend fun start() { if (remembered) controller.restore(path) else controller.useLocal(path); requireNotNull(controller.job).join() }
             try {
                 addresses.refuses = refusal
@@ -155,7 +155,7 @@ class LocalConnectionRestoreTest {
             for ((what, open) in starts) for (remembered in listOf(false, true)) {
                 val saved = Vault(); val store = NativeRemoteSessionStore { saved }
                 if (remembered) store.rememberLocalConnection()
-                val controller = ApplicationController(this, store, localFactory = open)
+                val controller = ApplicationController(this, store, localFactory = { openLocalConnectionOffMain(it, open) })
                 if (remembered) controller.restore(path) else controller.useLocal(path)
                 requireNotNull(controller.job).join()
                 assertEquals(LOCAL_NOT_OPENED, controller.state.value.error, what)
@@ -163,6 +163,38 @@ class LocalConnectionRestoreTest {
                 controller.disconnect()
             }
         } finally { native.close(); dir.toFile().deleteRecursively() }
+    }
+
+    @Test fun aCancelledLocalOpenClosesTheEngineItOpened() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("viptv-local-open-cancel-"); val path = dir.resolve("local.sqlite").toString()
+        val vault = Vault()
+        val native = device(path, vault)
+        var closed = 0
+        val opened = object : LocalConnection by native {
+            override fun close() { closed++; native.close() }
+        }
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val opening = launch {
+            openLocalConnectionOffMain(path) {
+                entered.complete(Unit)
+                runBlocking { release.await() }
+                opened
+            }
+        }
+        try {
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
+            opening.cancel()
+            release.complete(Unit)
+            opening.join()
+            assertTrue(opening.isCancelled)
+            assertEquals(1, closed, "the engine opened for a caller that left must be closed once")
+        } finally {
+            release.complete(Unit)
+            opening.cancelAndJoin()
+            native.close()
+            dir.toFile().deleteRecursively()
+        }
     }
 
     @Test fun canceledLocalBootstrapCannotRevealLateProfiles() = runBlocking<Unit> {
