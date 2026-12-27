@@ -75,10 +75,10 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
         }
     }
     DisposableEffect(motion.dismiss, expanded, styling) {
-        dismissChanged(::dismissBack)
+        dismissChanged { dismissBack() }
         onDispose { dismissChanged(null) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().repeatPlayerRows().closesOnBack(dismissOnKeyUp = true, close = ::dismissBack)
+    BoxWithConstraints(Modifier.fillMaxSize().repeatPlayerRows().closesOnBack(dismissOnKeyUp = true, close = { dismissBack() })
         .focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
         .semantics { paneTitle = "Audio and subtitles" }) {
         Box(Modifier.fillMaxSize().dismissScrim(motion.dismiss))
