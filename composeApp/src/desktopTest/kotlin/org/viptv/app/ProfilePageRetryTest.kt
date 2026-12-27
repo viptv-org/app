@@ -5,14 +5,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
@@ -51,11 +49,12 @@ class ProfilePageRetryTest {
         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
 
     private inner class Harness : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, NoProfileSession)
         var profileReads = 0
         var offline = true
-        private val remote = RemoteConnection("https://watch.example", NoProfileSession, client { request ->
+        private val remote = RemoteConnection("https://watch.example", NoProfileSession, clock.server { request ->
             val path = request.url.encodedPath
             when {
                 path == "/api/profiles" && offline -> respond("{}", HttpStatusCode.InternalServerError, jsonHeaders)
@@ -69,7 +68,7 @@ class ProfilePageRetryTest {
                 else -> respond(Json.encodeToString(parentKids(true, 10)), headers = jsonHeaders)
             }
         }, browserMode = false)
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             val state by controller.state.collectAsState()
             ViptvTheme { SettingsRoute(state, controller, browser = false, television = false, compact = true) }
         }
@@ -83,9 +82,9 @@ class ProfilePageRetryTest {
         }
 
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
-        fun render() = repeat(12) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(12) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun await(what: String, condition: () -> Boolean) {
-            frame = scene.renderUntil(from = frame, what = what, condition = condition)
+            frame = scene.renderUntil(clock, from = frame, what = { what }, condition = condition)
         }
         fun texts() = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString("|") { text -> text.text } }
         fun shows(value: String) = nodes().any { labelled(it, value) }
@@ -95,7 +94,7 @@ class ProfilePageRetryTest {
             }
             render()
         }
-        override fun close() { scene.close(); scope.cancel(); remote.close() }
+        override fun close() { scene.close(); clock.close(); remote.close() }
     }
 
     @Test fun aFailedProfileLoadOffersARetryThatReadsThePageAgain() = Harness().use { ui ->
@@ -116,14 +115,14 @@ class ProfilePageRetryTest {
         var retries = 0
         val state = ApplicationState(screen = Screen.Settings, selectedProfile = "2", profiles = parentFixture().cards(),
             profileManagement = parentFixture())
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvProfileSettingsPage(profilePageValues(state), false, failure, 0L, retry = { retries++ },
                     ProfilePageActions(), 1f, FocusRequester(), FocusRequester()) { }
             } }
         }
         try {
-            repeat(12) { scene.render(it * 16_666_667L).close() }
+            repeat(12) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             assertTrue(nodes.any { labelled(it, failure) }, "the page states the failure")
             val retry = nodes.firstOrNull { labelled(it, "Retry") && it.config.contains(SemanticsActions.OnClick) }

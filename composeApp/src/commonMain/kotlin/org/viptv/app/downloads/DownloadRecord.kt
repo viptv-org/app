@@ -56,6 +56,7 @@ internal data class DownloadRecord(
     val replacementBytes: Long = 0,
     val unfit: List<SourceCandidate> = emptyList(),
     val rejected: List<SourceCandidate> = emptyList(),
+    val rejectedFor: String? = null,
     val verdict: DownloadVerdict? = null,
     val serverTotal: Long? = null,
     val endsAtMillis: Long? = null,

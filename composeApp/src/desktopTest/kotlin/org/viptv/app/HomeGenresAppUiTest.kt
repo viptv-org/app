@@ -2,7 +2,6 @@ package org.viptv.app
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
@@ -28,23 +27,24 @@ class HomeGenresAppUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     @Test fun genresChipOpensFilteredBrowseInThePhoneApp() = runBlocking {
         val discover = EngineRequests<Url>()
-        val client = HttpClient(MockEngine { request ->
+        val clock = ControllerClock()
+        val client = clock.server { request ->
             val body = when (request.url.encodedPath) {
                 "/api/discovery-controls" -> CONTROLS
                 "/api/discover" -> {
                     discover += request.url
                     Json.encodeToString(CatalogPage.serializer(), CatalogPage(PreviewData.posters.take(6), complete = true))
                 }
-                else -> return@MockEngine respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+                else -> return@server respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
             }
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
+        }
         val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = clock.scope
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
         controller.connection = remote
@@ -54,7 +54,7 @@ class HomeGenresAppUiTest {
         val density = if (capture != null) 2f else 1f
         var previousLoader: ImageLoader? = null
         var appLoader: ImageLoader? = null
-        val scene = ImageComposeScene((390 * density).toInt(), (844 * density).toInt(), Density(density)) {
+        val scene = uiScene((390 * density).toInt(), (844 * density).toInt(), Density(density)) {
             // Coil's default loader may already exist in this JVM, where setSafe refuses a later factory.
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
@@ -62,11 +62,10 @@ class HomeGenresAppUiTest {
             appLoader = SingletonImageLoader.get(context)
         }
         var frame = 0L
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what" }; frames(2) }
+            frame = scene.renderUntil(clock, from = frame, what = { what }, condition = condition)
         }
         fun click(label: String) {
             frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
@@ -97,7 +96,7 @@ class HomeGenresAppUiTest {
             frames()
             assertEquals(Screen.Home, controller.state.value.screen)
         } finally {
-            scene.close(); scope.cancel(); remote.close()
+            scene.close(); clock.close(); remote.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }

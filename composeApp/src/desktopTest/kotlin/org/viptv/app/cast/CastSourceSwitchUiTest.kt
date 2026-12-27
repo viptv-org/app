@@ -1,5 +1,11 @@
 package org.viptv.app.cast
 
+import org.viptv.app.ControllerClock
+
+import org.viptv.app.uiScene
+import org.viptv.app.renderFrame
+import org.viptv.app.renderUntil
+
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -11,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -86,7 +91,8 @@ class CastSourceSwitchUiTest {
         state: ApplicationState,
         initialLink: CastLink = CastLink.Connected(CastDevice("Living Room TV")),
     ) : AutoCloseable {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val clock = ControllerClock()
+        private val scope = clock.scope
         val playbacks = EngineRequests<JsonObject>()
         val deletes = EngineRequests<String>()
         private var castCount = 0
@@ -99,7 +105,7 @@ class CastSourceSwitchUiTest {
             """{"streams":[{"id":"live-1","provider_id":"m3u:1","source_name":"IPTV Primary","label":"News 1080p","name":"News 1080p","quality":"1080p"},""" +
                 """{"id":"live-2","provider_id":"m3u:1","source_name":"IPTV Backup","label":"News 720p","name":"News 720p","quality":"720p"}]}"""
 
-        private val client = HttpClient(MockEngine { request ->
+        private val client = clock.server { request ->
             val path = request.url.encodedPath
             fun json(text: String) = respond(text, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             when {
@@ -128,7 +134,7 @@ class CastSourceSwitchUiTest {
                 }
                 else -> json("{}")
             }
-        }) { configureTransport() }
+        }
 
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store, playbackPlatform = ClientPlatform.Web)
@@ -150,7 +156,7 @@ class CastSourceSwitchUiTest {
                 )
             }
             controller.mutable.value = state
-            scene = ImageComposeScene(width, height, Density(1f)) {
+            scene = uiScene(width, height) {
                 App(television = false, browser = browser, providedController = controller, manageControllerLifecycle = false)
             }
             frames(4)
@@ -163,7 +169,7 @@ class CastSourceSwitchUiTest {
         }
 
         val state get() = controller.state.value
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
@@ -180,22 +186,16 @@ class CastSourceSwitchUiTest {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)); frames(6)
         }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) {
-                    "timed out waiting for $what: screen=${state.screen} forCast=${state.sourcesForCast} " +
-                        "expanded=${controller.cast.state.value.expanded} phase=${controller.cast.state.value.session?.phase} " +
-                        "sources=${state.sources.size} texts=${nodes().map(::text).filter { it.isNotBlank() }.take(30)}"
-                }
-                frames(2)
-            }
+            frame = scene.renderUntil(clock, from = frame, what = { "$what: screen=${state.screen} forCast=${state.sourcesForCast} " +
+                "expanded=${controller.cast.state.value.expanded} phase=${controller.cast.state.value.session?.phase} " +
+                "sources=${state.sources.size} texts=${nodes().map(::text).filter { it.isNotBlank() }.take(30)}" }, condition = condition)
         }
 
         override fun close() {
             scene.close()
             controller.job?.cancel()
             controller.releaseRemotePlayback()
-            scope.cancel()
+            clock.close()
             remote.close()
         }
     }

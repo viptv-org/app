@@ -12,6 +12,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -160,11 +161,20 @@ internal suspend fun NativeLocalConnection.fetchLocalSubtitleContent(id: String,
         return content
     }
 
-internal suspend fun NativeLocalConnection.fetchLocalOpenSource(id: String): PlaybackInput = withContext(Dispatchers.IO) {
+internal suspend fun NativeLocalConnection.fetchLocalSubtitleFile(profile: String, id: String): ByteArray {
+        val selected = withContext(Dispatchers.IO) { json.parseToJsonElement(engine.openSubtitle(id)).jsonObject }
+        if (selected.getValue("profile_id").jsonPrimitive.content != profile) throw LocalFailure("This subtitle choice has expired.")
+        val content = try { withTimeoutOrNull(10_000) { addonBytes(client, selected.getValue("url").jsonPrimitive.content) } }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { null }
+        return content ?: throw LocalFailure("Could not load the subtitles.")
+    }
+
+internal suspend fun NativeLocalConnection.fetchLocalOpenSource(id: String, playing: Boolean = true): PlaybackInput = withContext(Dispatchers.IO) {
         val source = json.parseToJsonElement(engine.openSource(id)).jsonObject
         val context = NativePlaybackOrigin(source.getValue("profile_id").jsonPrimitive.content, source.getValue("revision").jsonPrimitive.long,
             source["metadata_origin"]?.let { json.decodeFromJsonElement<org.viptv.engine.wire.MetadataOrigin?>(it) }, source.getValue("media_context").jsonObject)
-        playbackOrigins[id] = context
+        if (playing) playbackOrigins[id] = context
         if (playbackOrigins.size > 64) playbackOrigins.entries.minByOrNull { it.value.openedAt }?.let { playbackOrigins.remove(it.key, it.value) }
         val headers = source.getValue("headers").jsonArray.associate { pair ->
             val values=pair.jsonArray;values[0].jsonPrimitive.content to values[1].jsonPrimitive.content

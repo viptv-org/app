@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.junit.runner.RunWith
 import org.viptv.app.theme.Palette
 import kotlinx.coroutines.*
@@ -37,10 +36,11 @@ class DesktopShellHoverTest {
         override suspend fun clear() = Unit
     }
 
-    private class Shell(val scene: ImageComposeScene) {
+    private class Shell(val scene: ImageComposeScene, val clock: ControllerClock) {
         private var frame = 0L
         fun pixels(): Bitmap {
-            repeat(13) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 13) }
+            repeat(13) { clock.settle(); scene.renderSettlingFrame(frame++ * 16_666_667L, it, 13); clock.settle() }
+            clock.settle()
             return scene.render(frame++ * 16_666_667L).use { Bitmap.makeFromImage(it) }
         }
         fun nodes(merged: Boolean = true) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(merged) }
@@ -54,16 +54,17 @@ class DesktopShellHoverTest {
     }
 
     private fun shell(test: suspend Shell.() -> Unit) = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, store)
         controller.mutable.value = ApplicationState(screen = Screen.Home, profiles = listOf(PreviewData.profile),
             selectedProfile = PreviewData.profile.id, home = PreviewData.home)
-        val scene = ImageComposeScene(1440, 1100, Density(1f)) {
+        val scene = uiScene(1440, 1100) {
             DesktopShell(controller, GlobalBack(controller), mac = false,
                 DesktopWindowControls(minimize = {}, maximize = {}, close = {}), manageControllerLifecycle = false)
         }
-        try { Shell(scene).apply { pixels() }.test() }
-        finally { scene.close(); controller.disconnect(); scope.cancel() }
+        try { Shell(scene, clock).apply { pixels() }.test() }
+        finally { scene.close(); controller.disconnect(); clock.close() }
     }
 
     private val rest = Offset(36f, 700f)

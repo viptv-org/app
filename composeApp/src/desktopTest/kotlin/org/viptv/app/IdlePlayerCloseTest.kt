@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -56,7 +55,7 @@ class IdlePlayerCloseTest {
         var closed = 0
         private var time = 0L
         private val focus = FocusRequester()
-        private val scene = ImageComposeScene(390, 844, Density(1f)) {
+        private val scene = uiScene(390, 844) {
             UserInputRoot(idle::input) {
                 Box(Modifier.fillMaxSize().background(Palette.background).focusRequester(focus).focusable())
                 IdlePlayerClose(idle, paused, presented = true, failed = false) { closed++ }
@@ -64,7 +63,7 @@ class IdlePlayerCloseTest {
             LaunchedEffect(Unit) { focus.requestFocus() }
         }
         init { frame() }
-        fun frame() { scene.render(time).close() }
+        fun frame() { scene.renderFrame(time) }
         fun seconds(count: Int) = repeat(count) { time += second; frame() }
         fun minutes(count: Int) = seconds(count * 60)
         fun closesAt30Minutes() {
@@ -220,24 +219,25 @@ class IdlePlayerCloseTest {
             Triple("desktop-1440", 1440 to 900, false), Triple("tv-1920", 1920 to 1080, true)).forEach { (name, size, tv) ->
             listOf("before", "after", "after-inactive").forEach { state ->
                 val closing = state != "before"
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val clock = ControllerClock()
+                val scope = clock.scope
                 val controller = ApplicationController(scope)
                 controller.mutable.value = ApplicationState(screen = if (closing) Screen.Player else Screen.Home,
                     selectedProfile = "1", profiles = listOf(Profile("1", "QA", null)), home = PreviewData.home, paused = true, presentation = shown.takeIf { state != "after-inactive" },
                     playback = if (closing) PlaybackInput("attempt", "https://media.example/movie.mp4") else null)
                 if (closing) controller.closeIdlePlayer()
-                val scene = ImageComposeScene(size.first, size.second, Density(if (tv) 2f else 1f)) {
+                val scene = uiScene(size.first, size.second, Density(if (tv) 2f else 1f)) {
                     App(television = tv, desktopChrome = name.startsWith("desktop"), providedController = controller, manageControllerLifecycle = false)
                 }
                 try {
                     var frame = 0L
-                    repeat(90) { scene.render(frame++ * 16_666_667L).close() }
+                    repeat(90) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
                     if (closing) assertTrue(scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { node ->
                         node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == if (state == "after") IdlePlayerClosedNotice else IdlePlayerInactiveNotice } })
                     val image = scene.render(frame * 16_666_667L)
                     File(dir).mkdirs()
                     File(dir, "$state-$name.png").writeBytes(requireNotNull(image.encodeToData()).bytes)
-                } finally { scene.close(); scope.cancel() }
+                } finally { scene.close(); clock.close() }
             }
         }
     }

@@ -3,12 +3,10 @@ package org.viptv.app
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -137,16 +135,17 @@ class MemberHouseholdPinTest {
     private inner class Host(role: String, configured: Boolean = true, width: Int = 390, height: Int = 1600,
         manageOwnAccount: Boolean? = null, lockedKids: Boolean = false) : AutoCloseable {
         private val json = headersOf(HttpHeaders.ContentType, "application/json")
-        private val client = HttpClient(MockEngine { request ->
+        private val clock = ControllerClock()
+        private val client = clock.server { request ->
             val body = when (request.url.encodedPath) {
                 "/api/profiles" -> Json.encodeToString(if (lockedKids) parentFixture(kids = true, unlocked = false, restricted = true, configured = configured)
                     else parentFixture(configured = configured))
                 else -> "{}"
             }
             respond(body, HttpStatusCode.OK, json)
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", NoSavedSession, client, browserMode = false)
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        private val scope = clock.scope
         val controller = ApplicationController(scope, NoSavedSession).also {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = if (lockedKids) "2" else "1", accountRole = role,
@@ -154,14 +153,14 @@ class MemberHouseholdPinTest {
                 manageOwnAccount = manageOwnAccount)
         }
         private var frame = 0L
-        private val scene = ImageComposeScene(width, height, Density(1f)) {
+        private val scene = uiScene(width, height) {
             val state by controller.state.collectAsState()
             ViptvTheme { SettingsRoute(state, controller, browser = false, television = false, compact = width < 640) }
         }
 
-        fun render(times: Int = 16) = repeat(times) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(times: Int = 16) = repeat(times) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun waitFor(what: String, condition: () -> Boolean) {
-            frame = scene.renderUntil(from = frame, what = "$what: ${texts()}", condition = condition)
+            frame = scene.renderUntil(clock, from = frame, what = { "$what: ${texts()}" }, condition = condition)
         }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
@@ -179,6 +178,6 @@ class MemberHouseholdPinTest {
         }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
-        override fun close() { scene.close(); scope.cancel(); remote.close() }
+        override fun close() { scene.close(); clock.close(); remote.close() }
     }
 }

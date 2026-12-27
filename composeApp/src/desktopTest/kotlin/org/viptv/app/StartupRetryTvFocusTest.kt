@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -14,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -56,10 +54,11 @@ class StartupRetryTvFocusTest {
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, store, startupRetryDelays = emptyList(), reconnectDelays = listOf(60_000L),
             remoteFactory = { origin, storage ->
-                RemoteConnection(origin, storage, HttpClient(MockEngine { request ->
+                RemoteConnection(origin, storage, clock.server { request ->
                     when (val path = request.url.encodedPath) {
                         "/api/auth/device/refresh" -> {
                             if (attempts.incrementAndGet() == 1) throw IOException("no route to host")
@@ -70,11 +69,11 @@ class StartupRetryTvFocusTest {
                             HttpStatusCode.OK, json)
                         else -> error("Unexpected $path")
                     }
-                }) { configureTransport() }, browserMode = false)
+                }, browserMode = false)
             })
         var focusManager: FocusManager? = null
         var frame = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             App(television = true, providedController = controller, manageControllerLifecycle = false)
             focusManager = LocalFocusManager.current
         }
@@ -82,15 +81,11 @@ class StartupRetryTvFocusTest {
         fun label(node: SemanticsNode): String =
             (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun shows(text: String) = nodes().any { label(it).contains(text) }
         fun focused() = nodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.joinToString(" | ") { label(it) }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what (focus: ${focused()})" }
-                frames(2)
-            }
+            frame = scene.renderUntil(clock, from = frame, what = { "$what (focus: ${focused()})" }, condition = condition)
         }
         fun focus(text: String) {
             val node = nodes().first { label(it) == text && it.config.contains(SemanticsActions.RequestFocus) }
@@ -137,7 +132,7 @@ class StartupRetryTvFocusTest {
             gate.complete(Unit)
             scene.close()
             controller.disconnect()
-            scope.cancel()
+            clock.close()
         }
     }
 }

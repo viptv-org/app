@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,9 +61,9 @@ class DesktopVizioWiringUiTest {
         override fun close() = Unit
     }
 
-    private class Probe(val scene: ImageComposeScene) {
+    private class Probe(val scene: ImageComposeScene, val clock: ControllerClock? = null) {
         private var frame = 0L
-        fun frames(count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 16) { repeat(count) { clock?.settle(); scene.renderFrame(frame++ * 16_666_667L); clock?.settle() } }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun texts(): List<String> = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
         fun descriptions(): List<String> = nodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
@@ -96,12 +95,14 @@ class DesktopVizioWiringUiTest {
         }
 
         fun await(what: String, condition: () -> Boolean) {
-            frame = scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition)
+            frame = if (clock != null) scene.renderUntil(clock, timeout = 10.seconds, from = frame, what = { what }, condition = condition)
+            else scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition)
         }
     }
 
     @Test fun desktopSettingsShowsWatchOnTvAndOpensVizioSetupFlow() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, NoSession).also {
             it.mutable.value = ApplicationState(
                 screen = Screen.Settings,
@@ -112,7 +113,7 @@ class DesktopVizioWiringUiTest {
         }
         val unpaired = mutableListOf<VizioTv>()
         val watchState = WatchOnTvState(MemoryWatchStore()) { unpaired += it }
-        val scene = ImageComposeScene(1440, 1200, Density(1f)) {
+        val scene = uiScene(1440, 1200) {
             val state by controller.state.collectAsState()
             CompositionLocalProvider(LocalWatchOnTv provides watchState) {
                 ViptvTheme(pointer = true) {
@@ -120,7 +121,7 @@ class DesktopVizioWiringUiTest {
                 }
             }
         }
-        val probe = Probe(scene)
+        val probe = Probe(scene, clock)
         try {
             probe.await("Watch on TV row in desktop settings rail") { probe.hasText("Watch on TV") }
             assertTrue(probe.hasText("THIS DEVICE"), probe.texts().toString())
@@ -139,12 +140,13 @@ class DesktopVizioWiringUiTest {
         } finally {
             scene.close()
             controller.disconnect()
-            scope.cancel()
+            clock.close()
         }
     }
 
     @Test fun desktopTitleBarRemoteButtonShowsWhenPairedAndOpensWorkingRemoteOverlay() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, NoSession).also {
             it.mutable.value = ApplicationState(
                 screen = Screen.Home,
@@ -156,7 +158,7 @@ class DesktopVizioWiringUiTest {
         val watchState = WatchOnTvState(MemoryWatchStore())
         val fakeEngine = FakeRemoteEngine()
         val requestedOrigins = mutableListOf<String>()
-        val scene = ImageComposeScene(1440, 960, Density(1f)) {
+        val scene = uiScene(1440, 960) {
             CompositionLocalProvider(LocalWatchOnTv provides watchState) {
                 DesktopShell(
                     controller = controller,
@@ -168,7 +170,7 @@ class DesktopVizioWiringUiTest {
                 )
             }
         }
-        val probe = Probe(scene)
+        val probe = Probe(scene, clock)
         try {
             probe.frames()
             assertFalse(probe.hasDescription("TV remote"), "Title bar hides TV remote before a TV is paired")
@@ -200,7 +202,7 @@ class DesktopVizioWiringUiTest {
         } finally {
             scene.close()
             controller.disconnect()
-            scope.cancel()
+            clock.close()
         }
     }
 }

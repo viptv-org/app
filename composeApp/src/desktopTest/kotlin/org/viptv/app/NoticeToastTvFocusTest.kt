@@ -10,7 +10,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,7 +40,8 @@ class NoticeToastTvFocusTest {
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
 
     private inner class TvApp : AutoCloseable {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val clock = ControllerClock()
+        private val scope = clock.scope
         val controller = ApplicationController(scope, store)
         private var focusManager: FocusManager? = null
         private var frame = 0L
@@ -51,20 +51,19 @@ class NoticeToastTvFocusTest {
             controller.connection = host.remote
             controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "1",
                 profiles = listOf(Profile("1", "QA", null)), home = home())
-            scene = ImageComposeScene(1920, 1080, Density(1f)) {
+            scene = uiScene(1920, 1080) {
                 App(television = true, providedController = controller, manageControllerLifecycle = false)
                 focusManager = LocalFocusManager.current
             }
         }
 
         val state get() = controller.state.value
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun focused(): String = nodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.joinToString(" | ") { label(it) }
         fun shows(text: String) = nodes().any { label(it).contains(text) }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what (focus: ${focused()})" }; frames(2) }
+            frame = scene.renderUntil(clock, from = frame, what = { "$what (focus: ${focused()})" }, condition = condition)
         }
         fun focus(text: String) {
             val node = nodes().first { label(it) == text && it.config.contains(SemanticsActions.RequestFocus) }
@@ -81,7 +80,7 @@ class NoticeToastTvFocusTest {
             if (!consumed && direction != null) requireNotNull(focusManager).moveFocus(direction)
             frames(4)
         }
-        override fun close() { scene.close(); controller.job?.cancel(); scope.cancel(); host.close() }
+        override fun close() { scene.close(); controller.job?.cancel(); clock.close(); host.close() }
     }
 
     private fun TvApp.showRemovalNotice() {

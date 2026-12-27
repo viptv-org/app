@@ -44,8 +44,10 @@ interface LocalConnection : AutoCloseable {
     suspend fun liveSources(profile: String, channel: String): List<SourceCandidate> = throw LocalFailure("This live channel is unavailable.")
     suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources = RankedSources(sources)
     suspend fun openSource(id: String): PlaybackInput
+    suspend fun downloadSource(id: String): PlaybackInput = openSource(id)
     suspend fun subtitles(profile: String, card: Card): org.viptv.engine.wire.SubtitleSnapshot
     suspend fun subtitleContent(id: String, input: PlaybackInput): ByteArray
+    suspend fun subtitleFile(profile: String, id: String): ByteArray = throw LocalFailure("Subtitles are unavailable on this device.")
     suspend fun enabledAddons(profile: String): Set<String>
     suspend fun setAddonEnabled(profile: String, id: String, enabled: Boolean)
     suspend fun removeAddon(id: String)
