@@ -94,10 +94,12 @@ class IosTouchSignInUiTest {
         fun shows(fragment: String) = nodes().any { label(it).contains(fragment, ignoreCase = true) }
 
         fun click(label: String) {
-            val node = nodes().firstOrNull {
-                it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label }
-            } ?: fail("no clickable '$label' among ${nodes().map(::text).filter { it.isNotBlank() }.distinct()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            val used = scene.clickWhenReady("clickable '$label'", from = frame * FRAME_NANOS) {
+                nodes().firstOrNull {
+                    it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label }
+                }
+            }
+            frame = used
             frames()
         }
 
