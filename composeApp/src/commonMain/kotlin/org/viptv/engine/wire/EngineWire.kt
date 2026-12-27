@@ -175,6 +175,8 @@ data class HistoryEntry(
     val card: Card,
     val updated_at_millis: Long,
     val completed_at_millis: Long? = null,
+    val resume_active: Boolean = false,
+    val episode_title: String? = null,
 )
 
 @Serializable

@@ -32,6 +32,7 @@ import org.viptv.app.components.InputPopup
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.caption
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.onFocusLook
@@ -178,8 +179,7 @@ private fun PlayerEpisodeRow(episode: Card, playing: Boolean, upcoming: Boolean,
         Spacer(Modifier.width(gap))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp * scale)) {
             episode.identity.episode?.let { number ->
-                val coordinates = number.season?.let { "S$it E${number.episode}" } ?: "E${number.episode}"
-                Text(coordinates, fontSize = meta, lineHeight = meta * 1.25f, color = secondary)
+                Text(number.caption(), fontSize = meta, lineHeight = meta * 1.25f, color = secondary)
             }
             Text(episode.title, fontWeight = FontWeight.SemiBold, fontSize = title, lineHeight = title * 1.25f,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, color = ink)

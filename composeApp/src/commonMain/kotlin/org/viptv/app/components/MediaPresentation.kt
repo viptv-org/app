@@ -1,7 +1,6 @@
 package org.viptv.app.components
 
 import org.viptv.app.connection.airDateLabel
-import org.viptv.app.connection.seasonNumber
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.isResuming
 import org.viptv.engine.wire.Card
@@ -44,8 +43,11 @@ internal fun Card.isCaughtUp(): Boolean =
     identity.kind == "series" && identity.episode != null &&
         !isResuming() && subtitle == null && isFinished()
 
-internal fun EpisodeCoordinates.caption(): String =
-    "S${seasonNumber()} E$episode"
+internal fun EpisodeCoordinates.caption(): String = season?.let { "S$it E$episode" } ?: "E$episode"
+
+internal fun Card.episodeCaption(series: String): String? = identity.episode?.let { episode ->
+    listOfNotNull(episode.caption(), title.takeUnless { it.isBlank() || it == identity.id || it == series }).joinToString(" · ")
+}
 
 internal fun Card.caughtUpCaption(): String? =
     identity.episode?.takeIf { isCaughtUp() }?.let { "${it.caption()} · $WATCHED_BADGE" }
