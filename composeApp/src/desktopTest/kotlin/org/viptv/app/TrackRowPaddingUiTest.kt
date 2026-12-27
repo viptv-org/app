@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +24,7 @@ import kotlin.test.*
 @RunWith(CaseRunner::class)
 class TrackRowPaddingUiTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     class Kind(val name: String, val width: Int, val oneLine: Float, val twoLines: Float, val row: @Composable (String, String?, String?) -> Unit) {
         override fun toString() = name
@@ -42,9 +42,9 @@ class TrackRowPaddingUiTest {
     private fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }
 
     private fun measure(kind: Kind, textScale: Float, detail: String?, reason: String?): Row {
-        val scene = ImageComposeScene(kind.width, 600, Density(1f, textScale)) { ViptvTheme { Column(Modifier.width(kind.width.dp)) { kind.row("Spanish", detail, reason) } } }
+        val scene = uiScene(kind.width, 600, Density(1f, textScale)) { ViptvTheme { Column(Modifier.width(kind.width.dp)) { kind.row("Spanish", detail, reason) } } }
         try {
-            repeat(4) { scene.render(it * 16_666_667L).close() }
+            repeat(4) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.all() }
             val row = nodes.first { it.config.contains(SemanticsActions.OnClick) }.boundsInRoot
             val lines = listOfNotNull("Spanish", detail, reason).map { text ->

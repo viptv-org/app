@@ -4,8 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.subtitleMode
@@ -18,6 +16,7 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class)
 class CarriedSubtitleSearchTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val rule = ProfilePreferences(preferred_subtitle_language = "en", subtitle_mode = "always")
     private val english = PlaybackTrack(0, "English", false, "en")
     private val harbor = SubtitleCandidate("harbor", "addon:harbor", "es", "Spanish · Harbor")
@@ -30,12 +29,12 @@ class CarriedSubtitleSearchTest {
         }
         var tracks by mutableStateOf(PlaybackTracks(subtitles = listOf(english)))
         var ready by mutableStateOf(false)
-        val asked = mutableListOf<PlayerCommand.SelectTrack>()
-        private val scene = ImageComposeScene(8, 8, Density(1f)) { RestoreTrackChoices(input, tracks, ready) { asked += it } }
+        val asked = RecordedList<PlayerCommand.SelectTrack>()
+        private val scene = uiScene(8, 8) { RestoreTrackChoices(input, tracks, ready) { asked += it } }
         private var now = 0L
         val mode get() = input.automaticSubtitles.value.subtitleMode
 
-        fun run(millis: Long) { repeat((millis / 100).toInt() + 2) { scene.render(now).close(); now += 100_000_000L } }
+        fun run(millis: Long) { repeat((millis / 100).toInt() + 2) { scene.renderFrame(now); now += 100_000_000L } }
         fun close() = scene.close()
     }
 

@@ -30,7 +30,7 @@ class SubtitlePickCarriesOnTest {
         var addons = emptyList<SubtitleCandidate>()
         var search: CompletableDeferred<Unit>? = null
         var refuses = false
-        val saved = mutableListOf<ProfilePreferences>()
+        val saved = RecordedList<ProfilePreferences>()
         private var opened = 0
         private val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit) = SourcesOutcome(listOf(release(card))).also(publish)
