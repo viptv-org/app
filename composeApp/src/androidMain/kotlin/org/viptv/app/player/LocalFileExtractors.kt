@@ -11,6 +11,7 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
+import androidx.media3.extractor.TrackAwareSeekMap
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.Mp4Extractor
 import java.io.File
@@ -84,9 +85,17 @@ internal fun Extractor.reachingTheLastIndexEntry(): Extractor =
 internal fun SeekMap.reachingTheLastIndexEntry(): SeekMap {
     val listedUs = durationUs
     if (!isSeekable || listedUs == C.TIME_UNSET) return this
-    val lastUs = getSeekPoints(Long.MAX_VALUE).second.timeUs
-    return if (lastUs <= listedUs + INDEX_PAST_MILLIS * 1_000) this else object : SeekMap by this { override fun getDurationUs() = lastUs }
+    val lastUs = entriesAt(Long.MAX_VALUE).second.timeUs
+    return if (lastUs <= listedUs + INDEX_PAST_MILLIS * 1_000) this else object : SeekMap by this {
+        override fun getDurationUs() = lastUs
+        override fun getSeekPoints(timeUs: Long) = entriesAt(timeUs)
+    }
 }
+
+// Media3 leaves Matroska entries past the header's length out of the plain lookup, but not out of the one by track.
+@UnstableApi
+private fun SeekMap.entriesAt(timeUs: Long): SeekMap.SeekPoints =
+    if (this is TrackAwareSeekMap) getSeekPoints(timeUs, C.INDEX_UNSET) else getSeekPoints(timeUs)
 
 @UnstableApi
 internal class LocalFilePlaces(private val file: File, private val clusters: ClusterSeeker) : SeekMap {

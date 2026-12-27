@@ -51,7 +51,7 @@ class LocalFileSeekingTest : SeekingTest() {
     }
 
     @Test fun aSkipPastAWrongLengthThatNothingCorrectsPlaysOn() =
-        plays("film.mkv", film(Index.None, headerMillis = 3_000) + ByteArray(3 shl 20), startMillis = 0) {
+        plays("film.mkv", film(Index.None, filled = true, headerMillis = 3_000) + ByteArray(25 shl 20), startMillis = 0) {
             assertEquals(3_000, player.duration)
             input.length.buffered(player.bufferedPosition)
             asks(PlayerCommand.Seek(115_000))
