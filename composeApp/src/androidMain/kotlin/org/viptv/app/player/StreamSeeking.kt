@@ -23,7 +23,7 @@ import org.viptv.app.downloads.ReadLimit
 import org.viptv.app.downloads.matroskaSeeking
 
 @UnstableApi
-internal class StreamSeeking(private val base: DataSource.Factory, private val startUs: Long, private val report: (String) -> Unit) {
+internal class StreamSeeking(private val base: DataSource.Factory, private val startUs: Long, private val readsTheEnd: Boolean, private val report: (String) -> Unit) {
     @Volatile private var places: StreamPlaces? = null
 
     val looksUpPlaces get() = places != null
@@ -43,7 +43,9 @@ internal class StreamSeeking(private val base: DataSource.Factory, private val s
         val blocks = StreamBlocks(base.createDataSource(), uri, length)
         val seeking = try { blocks.look("check", report) { matroskaSeeking(it, length) } } catch (_: IOException) { null }
         report("stream_seeking=${seeking?.reason ?: "Unreadable"}")
-        val clusters = seeking?.clusters ?: return found
+        val listed = seeking?.clusters ?: return found
+        val clusters = if (!readsTheEnd) listed
+            else try { blocks.look("end", report) { listed.reachingTheLastBlock(it, LAST_BLOCK_BYTES) } } catch (_: IOException) { listed }
         val candidates = StreamPlaces(clusters, found.durationUs, report) { StreamBlocks(base.createDataSource(), uri, length) }
         try { candidates.find(startUs / PLACE_STEP_US, blocks) } catch (_: IOException) { return found }
         return candidates.also { places = it }
@@ -198,5 +200,6 @@ private const val BLOCK_BYTES = 256L * 1024
 private const val MOST_TOGETHER = 4
 private const val KEPT_BLOCKS = 32
 private const val LOOKUP_BLOCKS = 128
+private const val LAST_BLOCK_BYTES = 2L shl 20
 private const val PLACE_SHIFT = 40
 private const val PLACE_STEP_US = 100_000L

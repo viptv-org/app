@@ -172,23 +172,19 @@ fun App(
     var appHasFocus by remember { mutableStateOf(false) }
     val corner = LocalTvCorner.current
     val focusLost = { !appHasFocus && corner?.focused == null }
-    val aboveHeader = {
-        when {
-            tvBanner -> bannerFocus.requester.requestPlacedFocus()
-            notice?.action != null -> noticeFocus.requester.requestPlacedFocus()
-            else -> false
+    val enterNotice = { notice?.action != null && !noticeFocus.focused.value && noticeFocus.requester.requestPlacedFocus() }
+    val aboveHeader = { enterNotice() || tvBanner && bannerFocus.requester.requestPlacedFocus() }
+    val backToPage = {
+        if (!tvTabFocus.enterPage()) {
+            tvTabFocus.tab.requestPlacedFocus()
+            focusManager.moveFocus(FocusDirection.Down)
         }
     }
     if (corner != null) SideEffect {
         corner.page = TvCornerPage(
             above = { tvTabFocus.tab.requestPlacedFocus() || aboveHeader() },
             below = { tvTabFocus.enterPage() || focusManager.moveFocus(FocusDirection.Down) },
-            resume = {
-                if (!appHasFocus && !tvTabFocus.enterPage()) {
-                    tvTabFocus.tab.requestPlacedFocus()
-                    focusManager.moveFocus(FocusDirection.Down)
-                }
-            })
+            resume = { if (!appHasFocus) backToPage() })
     }
     var bannerHadFocus by remember { mutableStateOf(false) }
     var noticeHadFocus by remember { mutableStateOf(false) }
@@ -201,18 +197,16 @@ fun App(
         bannerHadFocus = false
         // The banner's Retry leaves composition while it holds focus, so Compose clears focus with it: put the D-pad back on the page.
         repeat(2) { withFrameNanos { } }
-        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
+        if (focusLost()) backToPage()
     }
-    // The notice's Undo leaves the same way when it is pressed or expires while the D-pad is on it.
+    // The notice's action leaves the same way when it is pressed or expires while the D-pad is on it, also when another notice follows at once.
     LaunchedEffect(notice?.serial) {
-        if (notice != null) {
-            snapshotFlow { noticeFocus.focused.value }.collect { if (it) noticeHadFocus = true }
-            return@LaunchedEffect
+        if (noticeHadFocus) {
+            repeat(2) { withFrameNanos { } }
+            noticeHadFocus = false
+            if (focusLost()) backToPage()
         }
-        if (!noticeHadFocus) return@LaunchedEffect
-        noticeHadFocus = false
-        repeat(2) { withFrameNanos { } }
-        if (focusLost()) focusManager.moveFocus(FocusDirection.Down)
+        if (notice != null) snapshotFlow { noticeFocus.focused.value }.collect { if (it) noticeHadFocus = true }
     }
     val detailKey = state.detail?.item?.let { org.viptv.app.connection.cardLookupKey(it) }
     LaunchedEffect(detailKey) { controller.loadEpisodeFiller() }
@@ -240,7 +234,7 @@ fun App(
             .onKeyEvent { event ->
                 if (!television || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) false
                 else if (corner?.besidePage == null && !tvBanner && notice?.action == null) false
-                else focusManager.moveFocus(FocusDirection.Up) ||
+                else noticeFocus.focused.value && tvBanner && aboveHeader() || focusManager.moveFocus(FocusDirection.Up) ||
                     !bannerFocus.focused.value && (!tvTabFocus.headerFocused && corner?.enter() == true || aboveHeader())
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
@@ -360,7 +354,7 @@ fun App(
                     pictureInPicture = browser && browserPictureInPicture,
                     togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else null)
                 else -> org.viptv.app.components.BelowTvBanner(tvBanner, offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top),
-                    enter = { !tvTabFocus.headerFocused && corner?.enter() == true },
+                    enter = { !tvTabFocus.headerFocused && corner?.enter() == true || enterNotice() },
                     leave = { tvTabFocus.tab.requestPlacedFocus() || corner?.enter() == true || tvTabFocus.enterPage() }) {
                   val prefs = watchOnTvState.value
                   val remoteTvName = watchOnTvState.selected?.name
@@ -519,7 +513,7 @@ fun App(
                       PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
                   }
                   notice?.let { shown ->
-                      NoticeToast(shown, television, bottomBar, undo = controller::undoRemoval,
+                      NoticeToast(shown, television, bottomBar, act = controller::runNoticeAction,
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
                   }
                 }

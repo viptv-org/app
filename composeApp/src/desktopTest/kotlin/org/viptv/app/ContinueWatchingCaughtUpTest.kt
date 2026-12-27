@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.viptv.app.components.caughtUpCaption
 import org.viptv.app.components.isCaughtUp
@@ -81,14 +80,14 @@ class ContinueWatchingCaughtUpTest {
     @Test fun phoneDesktopAndWebCatchUpCardsAreLabelledAndAskToContinue() = onEdt {
         for ((width, height) in listOf(390 to 900, 1280 to 900)) {
             val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
-            val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+            val scene = uiScene(width, height) { ViptvTheme {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     HomeScreen(rowOf(finale), television = false, retry = {}, open = { opened += it },
                         play = { played += it }, busy = false)
                 }
             } }
             try {
-                repeat(6) { scene.render(it * 16_666_667L).close() }
+                repeat(6) { scene.renderFrame(it * 16_666_667L) }
                 assertTrue(nodes(scene).any { label(it).contains("S1 E12 · Watched") },
                     "${width}dp: the caught-up card is labelled with the episode it finished")
                 tap(scene, finale)
@@ -96,14 +95,14 @@ class ContinueWatchingCaughtUpTest {
                 assertTrue(opened.isEmpty(), "${width}dp: the row decides nothing itself: $opened")
             } finally { scene.close() }
             val resumed = mutableListOf<Card>(); val resumedOpen = mutableListOf<Card>()
-            val resumeScene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+            val resumeScene = uiScene(width, height) { ViptvTheme {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     HomeScreen(rowOf(resume), television = false, retry = {}, open = { resumedOpen += it },
                         play = { resumed += it }, busy = false)
                 }
             } }
             try {
-                repeat(6) { resumeScene.render(it * 16_666_667L).close() }
+                repeat(6) { resumeScene.renderFrame(it * 16_666_667L) }
                 tap(resumeScene, resume)
                 assertEquals(listOf(resume), resumed, "${width}dp: a resume card still starts its episode")
                 assertTrue(resumedOpen.isEmpty(), "${width}dp: $resumedOpen")
@@ -115,14 +114,14 @@ class ContinueWatchingCaughtUpTest {
         for (card in listOf(finale, resume)) {
             val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
             val first = FocusRequester()
-            val scene = ImageComposeScene(1920, 900, Density(1f)) { ViptvTheme(true) {
+            val scene = uiScene(1920, 900) { ViptvTheme(true) {
                 Column(Modifier.fillMaxSize().background(Palette.background)) {
                     TvHomeShelf(rowOf(card).rows.single(), 1f, first, up = null, focus = {}, open = { opened += it },
                         play = { played += it })
                 }
             } }
             var frame = 0L
-            fun render() = repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+            fun render() = repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
             fun ok() {
                 scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
                 scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
@@ -138,11 +137,11 @@ class ContinueWatchingCaughtUpTest {
 
     @Test fun tvContinueWatchingPageAsksToContinueACaughtUpCard() = onEdt {
         val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             ContinueWatchingSegment(ContinueWatchingPage(listOf(finale, resume), loaded = true), television = true,
                 play = { played += it }, open = { opened += it }, more = null, retry = {}, home = {})
         } }
-        fun render() = repeat(10) { scene.render(it * 16_666_667L).close() }
+        fun render() = repeat(10) { scene.renderFrame(it * 16_666_667L) }
         try {
             render(); scene.awaitRender(from = 10, what = "focus on a card") { !scene.hasInvalidations() && nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.contains(SemanticsActions.OnClick) } }; render()
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
@@ -154,11 +153,11 @@ class ContinueWatchingCaughtUpTest {
     }
 
     @Test fun theCardDrawsTheCaughtUpLabelUnderItsTitle() = onEdt {
-        val scene = ImageComposeScene(300, 260, Density(1f)) { ViptvTheme {
+        val scene = uiScene(300, 260) { ViptvTheme {
             MediaCard(finale, 240, open = {}, select = {})
         } }
         try {
-            repeat(6) { scene.render(it * 16_666_667L).close() }
+            repeat(6) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(nodes(scene).any { label(it).contains("S1 E12 · Watched") },
                 "the label is drawn: ${nodes(scene).map(::label)}")
         } finally { scene.close() }

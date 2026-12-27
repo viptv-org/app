@@ -46,7 +46,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val answers = LooperAnswers()
     // A torrent read can wait for peers well past Media3's 8 s default.
     private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded),
-        startUs = audioClockStart(input.positionMillis) * 1_000, ::note)
+        startUs = audioClockStart(input.positionMillis) * 1_000, readsTheEnd = !input.localTorrent, ::note)
     private val local = input.uri.startsWith("file:")
     private val extractors = if (local) localFileExtractors(::note, { file = it }, ::mediaExtractors)
         else streamSeeking.extractors(mediaExtractors(matroskaFlags = 0))
@@ -55,11 +55,17 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
     @Volatile private var speed = 1f
-    val player: ExoPlayer = ExoPlayer.Builder(context, media3RendererFactory(context, input.offsets, { speed }, subtitleCapture::set))
+    val player: ExoPlayer = ExoPlayer.Builder(context, media3RendererFactory(context, input.offsets, { speed },
+        audioApplied = { request -> scope.launch { if (!closed) input.offsets.audioRendered(request) } },
+        embeddedApplied = { request -> scope.launch {
+            if (!closed && libass?.embeddedActive != true && !input.subtitleSync.ui.value.providerSelected)
+                input.subtitleSync.rendered(request, titlePositionMillis() * 1000)
+        } }, ready = subtitleCapture::set))
         .setTrackSelector(media3TrackSelector(context))
         .setMediaSourceFactory(sourceFactory)
+        .setStuckPlayingNotEndingTimeoutMs(LONGEST_PAST_THE_LENGTH_MS)
         .build()
-    private val subtitleAnalysis = AndroidSubtitleSyncWorker(scope, input.subtitleSync, subtitleCapture::get, subtitleDelivery, input.diagnostics)
+    private val subtitleAnalysis = AndroidSubtitleSyncWorker(scope, input.subtitleSync, subtitleCapture::get, subtitleDelivery, input.diagnostics, audioDelayUs = { input.offsets.audioUi.value.appliedUs })
     private val mediaSession = AndroidMediaSession(application, player, titleClock = { position, duration ->
         input.mediaProgress(position, duration, windowOffsetMillis())
     }, seek = { position ->
@@ -127,7 +133,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             input.subtitleSync.discontinuity()
             input.diagnostics?.invoke("discontinuity_reason=$reason discontinuity_old_ms=${oldPosition.positionMs} discontinuity_new_ms=${newPosition.positionMs}")
         }
-        override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); tracks.holdAudio(); subtitles.autoSelect(input.providerSubtitles.value); noteSeeking() }
+        override fun onTracksChanged(value: Tracks) { tracks.changed(); tracks.holdAudio(); subtitles.autoSelect(input.providerSubtitles.value); noteSeeking() }
         override fun onPlayerError(error: PlaybackException) {
             val refused = jump
             jump = null
@@ -151,6 +157,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         player.volume = input.initialVolume.coerceIn(0f, 1f)
         libass?.attach(player)
         input.offsets.supports(audio = true, subtitles = true)
+        input.subtitleSync.configureRoute(if (television) SubtitleSyncRoute.AndroidTelevisionPcm else SubtitleSyncRoute.AndroidPhonePcm)
+        input.monitorTimingRequests(scope)
         if (systemControls) AndroidMediaSessions.publish(application, mediaSession.session)
         val selection = player.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage(input.preferences.preferred_audio_language)
@@ -363,7 +371,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             is PlayerCommand.Volume -> player.volume = command.value.coerceIn(0f, 1f)
             is PlayerCommand.Speed -> player.setPlaybackSpeed(command.value.toFloat().coerceIn(.25f, 2f))
             is PlayerCommand.SelectTrack -> {
-                if (command.kind == PlaybackTrackKind.Subtitle) subtitles.select(command.id)
+                if (command.kind == PlaybackTrackKind.Subtitle) subtitles.select(command.id, command.providerRestore)
                 else tracks.select(command.kind, command.id)
             }
         } } catch (error: kotlinx.coroutines.CancellationException) { throw error }
@@ -534,4 +542,5 @@ private const val LIVE_EDGE_RECOVERY_LIMIT = 3
 private const val LIVE_TARGET_OFFSET_MS = 20_000L
 private const val MEDIA3_START_BUFFER_MS = 2_500f
 private const val LAST_PICTURE_MS = 1_000L
+private const val LONGEST_PAST_THE_LENGTH_MS = 12 * 60 * 60 * 1_000
 private const val MEDIA3_FED_MS = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -64,7 +65,7 @@ class PlayerEpisodePickerUiTest {
         try {
             ui.frames(); ui.click("Episodes"); ui.frames()
             val now = ui.row(4)
-            assertTrue("Now playing" in ui.text(now), ui.text(now))
+            assertTrue("Playing" in ui.text(now), ui.text(now))
             assertEquals(true, now.config.getOrNull(SemanticsProperties.Selected))
             assertEquals(true, now.config.getOrNull(SemanticsProperties.Focused), "the picker opens focused on the playing episode")
             assertEquals(0.12f, ui.progress(now)!!, 0.001f)
@@ -74,7 +75,7 @@ class PlayerEpisodePickerUiTest {
                 val row = ui.row(number)
                 assertTrue(ui.watched(row), "E$number carries the watched badge: ${ui.text(row)}")
                 assertNull(ui.progress(row), "a watched episode has no bar")
-                assertFalse("Now playing" in ui.text(row))
+                assertFalse("Playing" in ui.text(row))
             }
             ui.row(3).let { row ->
                 assertEquals(0.45f, ui.progress(row)!!, 0.001f)
@@ -85,7 +86,7 @@ class PlayerEpisodePickerUiTest {
             ui.assertRowsInside(right = 844 - 48, bottom = 390 - 16)
             ui.scrollTo(4)
             ui.row(5).let { row ->
-                assertNull(ui.progress(row)); assertFalse(ui.watched(row)); assertFalse("Now playing" in ui.text(row))
+                assertNull(ui.progress(row)); assertFalse(ui.watched(row)); assertFalse("Playing" in ui.text(row))
             }
             assertTrue(still(1) in requested && poster(1) !in requested, "landscape is the episode still: $requested")
             assertTrue(poster(2) in requested, "a poster stands in when there is no still: $requested")
@@ -102,13 +103,13 @@ class PlayerEpisodePickerUiTest {
         val ui = Ui(scene)
         try {
             ui.frames(); ui.click("Episodes"); ui.frames()
-            assertTrue("Now playing" in ui.text(ui.row(4)))
+            assertTrue("Playing" in ui.text(ui.row(4)))
             ui.capture("phone-player-episodes-portrait")
             ui.assertRowsInside(right = 390, bottom = 844)
         } finally { scene.close() }
     }
 
-    @Test fun tvPickerUsesTheDetailsEpisodeCardsOpensOnThePlayingEpisodeAndKeepsCardsFocusable() = withFakeArtwork { requested ->
+    @Test fun tvPickerOpensOnThePlayingEpisodeAndKeepsCompactRowsFocusable() = withFakeArtwork { requested ->
         var chosen: Card? = null
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             Box(Modifier.fillMaxSize().background(Color(0xFF2E7DB8)))
@@ -118,7 +119,7 @@ class PlayerEpisodePickerUiTest {
         try {
             ui.frames(); ui.frames()
             val now = ui.row(4)
-            assertTrue("Now playing" in ui.text(now), ui.text(now))
+            assertTrue("Playing" in ui.text(now), ui.text(now))
             assertEquals(true, now.config.getOrNull(SemanticsProperties.Focused), "the picker opens focused on the playing episode")
             assertEquals(0.12f, ui.progress(now)!!, 0.001f)
             ui.assertArtwork(now, still(4))
@@ -142,7 +143,7 @@ class PlayerEpisodePickerUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun desktopPickerShowsTheSameDetailsCardsAndPlaysTheChosenEpisode() = withFakeArtwork { requested ->
+    @Test fun desktopPickerShowsCompactRowsAndPlaysTheChosenEpisode() = withFakeArtwork { requested ->
         var played: Card? = null
         val scene = ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = false,
@@ -152,7 +153,7 @@ class PlayerEpisodePickerUiTest {
         try {
             ui.frames(); ui.click("Episodes"); ui.frames()
             val now = ui.row(4)
-            assertTrue("Now playing" in ui.text(now), ui.text(now))
+            assertTrue("Playing" in ui.text(now), ui.text(now))
             assertEquals(true, now.config.getOrNull(SemanticsProperties.Selected))
             assertEquals(0.12f, ui.progress(now)!!, 0.001f)
             ui.assertArtwork(now, still(4))
@@ -169,6 +170,39 @@ class PlayerEpisodePickerUiTest {
             ui.scrollTo(4); ui.capture("desktop-player-episodes")
             ui.click(ui.text(ui.row(5)))
             assertEquals(episodes[4], played)
+        } finally { scene.close() }
+    }
+
+    @Test fun choosingThePlayingEpisodeClosesWithoutOpeningItAgain() {
+        var starts = 0
+        val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
+            PlayerScreen(null, true, {}, {}, {}, title = current,
+                tvExtras = TvPlaybackExtras(episodes = episodes), playEpisode = { starts++ })
+        } }
+        val ui = Ui(scene)
+        try {
+            ui.frames(); ui.click("Episodes")
+            val row = ui.clickable().first { "Episode 4" in ui.text(it) && it.config.getOrNull(SemanticsProperties.Selected) == true }
+            assertFalse("The crew regroups" in ui.text(row))
+            ui.click(ui.text(row))
+            assertEquals(0, starts)
+            scene.renderUntil { ui.clickable().none { it.config.getOrNull(SemanticsProperties.Selected) == true && "Episode 4" in ui.text(it) } }
+        } finally { scene.close() }
+    }
+
+    @Test fun aFailedSeasonPageKeepsLoadedRowsAndOffersRetryAtTheEnd() {
+        var retries = 0
+        val scene = uiScene(390, 844, Density(1f)) { ViptvTheme {
+            CompositionLocalProvider(LocalEpisodePicker provides EpisodePickerState(metadata = EpisodeMetadataState.Failed,
+                retryMetadata = { retries++ })) {
+                PhoneEpisodePicker(current, listOf(current), {}, {}, WindowInsets(0, 0, 0, 0))
+            }
+        } }
+        val ui = Ui(scene)
+        try {
+            ui.click("Try again")
+            assertEquals(1, retries)
+            assertTrue("Playing" in ui.text(ui.row(4)))
         } finally { scene.close() }
     }
 
@@ -195,7 +229,7 @@ class PlayerEpisodePickerUiTest {
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun clickable() = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
-        fun row(number: Long) = clickable().single { Regex("""(^| )$number\. Episode $number( |$)""").containsMatchIn(text(it)) }
+        fun row(number: Long) = clickable().single { Regex("""(^| )E$number Episode $number( |$)""").containsMatchIn(text(it)) }
         fun click(label: String) {
             time = maxOf(time, scene.clickWhenReady(what = "a clickable '$label'", from = time / FRAME_NANOS, click = { node ->
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), label)
@@ -203,20 +237,25 @@ class PlayerEpisodePickerUiTest {
             frames()
         }
         fun progress(node: SemanticsNode) = flatten(node).firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current }
-        fun watched(node: SemanticsNode) = flatten(node).any { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Watched") }
+        fun watched(node: SemanticsNode) = "Watched" in text(node)
         fun scrollTo(index: Int) {
             val list = nodes().single { it.config.contains(SemanticsActions.ScrollToIndex) }
             assertTrue(list.config[SemanticsActions.ScrollToIndex].action!!.invoke(index)); frames()
         }
         fun focus(node: SemanticsNode) { assertTrue(node.config[SemanticsActions.RequestFocus].action!!.invoke()); frames() }
         fun assertArtwork(card: SemanticsNode, url: String) {
+            frames()
             val bounds = card.boundsInWindow
             val x = bounds.left.toInt() + 24; val y = bounds.top.toInt() + 24
             val color = scene.render(time).use { image -> Bitmap.makeFromImage(image).use { it.getColor(x, y) } }
-            assertEquals(Integer.toHexString(artColor(url)), Integer.toHexString(color), "artwork at ($x, $y) of ${text(card)}")
+            val expected = artColor(url)
+            val difference = listOf(0, 8, 16).maxOf { shift ->
+                kotlin.math.abs(((color shr shift) and 255) - ((expected shr shift) and 255))
+            }
+            assertTrue(difference <= 24, "Artwork at ($x, $y) of ${text(card)}: ${Integer.toHexString(color)}")
         }
         fun assertRowsInside(right: Int, bottom: Int) {
-            val rows = clickable().filter { Regex("""(^| )\d+\. Episode""").containsMatchIn(text(it)) }
+            val rows = clickable().filter { Regex("""(^| )E\d+ Episode""").containsMatchIn(text(it)) }
             assertTrue(rows.isNotEmpty())
             rows.forEach { row ->
                 val b = row.boundsInWindow

@@ -12,16 +12,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
+import org.viptv.app.components.FormFailure
 import org.viptv.app.components.FormSaveLabel
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.connection.AddonInstallPreview
 import org.viptv.app.state.ADDON_INSTALL_TARGET
-import org.viptv.app.state.MutationKind
-import org.viptv.app.state.MutationTarget
+import org.viptv.app.state.addonTarget
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun installingAddon() = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET))
+internal fun installingAddon() = LocalPendingMutation.current.isPending(addonTarget(ADDON_INSTALL_TARGET))
 
 @Composable
 internal fun AddonInstallForm(
@@ -36,7 +36,7 @@ internal fun AddonInstallForm(
     overlapOptIn: Boolean = false,
     onOverlapOptInChange: (Boolean) -> Unit = {},
     previewing: Boolean = false,
-    previewError: String? = null,
+    failure: String? = null,
 ) {
     val activeBusy = busy || previewing
     val progress = if (previewing) "Checking\u2026" else if (installingAddon()) "Installing\u2026" else null
@@ -79,9 +79,7 @@ internal fun AddonInstallForm(
                 action(Modifier)
             }
         }
-        previewError?.let {
-            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = Palette.danger, fontSize = 13.sp)
-        }
+        FormFailure(failure, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, fontSize = 13.sp)
         Text("Only install add-ons you trust. You can remove one at any time.", color = Palette.secondary, fontSize = 13.sp)
     }
 }

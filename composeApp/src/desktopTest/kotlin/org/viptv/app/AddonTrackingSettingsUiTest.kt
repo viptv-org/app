@@ -302,7 +302,7 @@ class AddonTrackingSettingsUiTest {
             pending = pending.unanswered(addonTrackingTarget("addon:1"), ADDON_TRACKING_FAILURE)
             frames(scene)
             assertTrue(hasText(scene, ADDON_TRACKING_FAILURE))
-            click(scene, "Try again")
+            click(scene, "Retry")
             frames(scene)
             assertEquals(1, retried)
             click(scene, "Close")

@@ -7,7 +7,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
-import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.player.languageTag
 
 internal class PreferenceWrite(
@@ -55,6 +54,8 @@ internal fun ApplicationController.ownsProfile(profile: String, remote: RemoteCo
 fun ApplicationController.refreshPreferences() = runOnce("Preferences") { loadPreferences() }
 
 internal const val SETTING_NOT_SAVED = "Could not save this setting."
+private const val SUBTITLE_SETTING_NOT_SAVED = "Couldn't save this setting."
+private val subtitleSettingsRows = setOf("Preferred audio", "Subtitle language", "Show subtitles", "Size", "Background", "Text colour", "Edge style", "Position")
 internal const val SETTINGS_CHANGED = "Settings were changed on another device. Retry to save your choice."
 
 // The row that was changed names the write, so only it draws the pending state and only it drops a repeat press.
@@ -62,7 +63,8 @@ internal const val SETTINGS_CHANGED = "Settings were changed on another device. 
 fun ApplicationController.updatePreferences(preferences: ProfilePreferences, target: String) {
     val current = mutable.value.preferences ?: return
     val base = (preferenceConfirmed ?: current).preferences.styledAs(current.preferences)
-    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), SETTING_NOT_SAVED, ownsControllerJob = true,
+    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base),
+        if (target in subtitleSettingsRows) SUBTITLE_SETTING_NOT_SAVED else SETTING_NOT_SAVED, ownsControllerJob = true,
         follows = preferences.styledAs(current.preferences) != preferences)
 }
 
@@ -224,6 +226,7 @@ private suspend fun ApplicationController.runPreferenceWorker() {
                             }
                             next
                         }
+                        sayWhyInPlayer(retries)
                     }
                 }
             } finally {
@@ -255,7 +258,11 @@ private fun ApplicationController.showPreferencesChangedElsewhere(batch: List<Pr
                 else next.mutations.failed(target, WriteFailure(SETTINGS_CHANGED, FailureKind.ChangedElsewhere)))
         }
     }
+    sayWhyInPlayer(open)
 }
+
+private fun ApplicationController.sayWhyInPlayer(retries: Map<MutationTarget, PreferenceRetry>) =
+    retries.filterValues { !it.ownsControllerJob }.keys.forEach(::showPlayerFailure)
 
 internal fun preferenceTarget(target: String) = MutationTarget(MutationKind.Preference, target)
 
@@ -264,34 +271,24 @@ internal fun ApplicationState.withPreferences(snapshot: PreferencesSnapshot): Ap
     copy(preferences = snapshot.copy(preferences = snapshot.preferences.copy()))
 
 // Not `run {}`: it cancels the controller job and sets `busy`, which must not happen while a player is open.
-fun ApplicationController.rememberTrackChoice(kind: PlaybackTrackKind, language: String?) {
-    val snapshot = mutable.value.preferences ?: return
-    val current = snapshot.preferences
-    val tag = language?.takeIf(String::isNotBlank)?.let { languageTag(it) ?: return }
-    val updated = when (kind) {
-        PlaybackTrackKind.Audio -> current.copy(preferred_audio_language = tag)
-        PlaybackTrackKind.Subtitle -> when {
-            current.subtitleMode == "foreign" -> if (tag == null) current else current.copy(preferred_subtitle_language = tag)
-            tag == null -> if (current.subtitle_mode == null) current.copy(subtitles_enabled = false) else current.withSubtitleMode("never")
-            else -> current.copy(preferred_subtitle_language = tag).let {
-                if (it.subtitle_mode == null) it.copy(subtitles_enabled = true) else it.withSubtitleMode("always") }
-        }
-    }
+fun ApplicationController.rememberAudioLanguage(language: String?) {
+    val current = mutable.value.preferences?.preferences ?: return
+    val target = preferenceTarget(AUDIO_LANGUAGE_TARGET)
+    dismissMutationFailure(target)
+    val updated = current.copy(preferred_audio_language = language?.takeIf(String::isNotBlank)?.let { languageTag(it) ?: return })
     if (updated == current) return
-    val failed = "Could not save this track choice to the profile."
-    enqueuePreferenceWrite(preferenceTarget(if (kind == PlaybackTrackKind.Audio) AUDIO_LANGUAGE_TARGET else SUBTITLE_LANGUAGE_TARGET),
-        preferenceChanges(updated, current), failed, ownsControllerJob = false)
+    enqueuePreferenceWrite(target, preferenceChanges(updated, current), "Could not save this track choice to the profile.", ownsControllerJob = false)
 }
 
 internal const val AUDIO_LANGUAGE_TARGET = "Audio language"
-internal const val SUBTITLE_LANGUAGE_TARGET = "Subtitle language"
 internal const val PLAYER_SETTINGS_TARGET = "Player settings"
 
 // Inline player settings save to the profile without closing or reopening the player, like a track choice.
 fun ApplicationController.savePlaybackPreferences(preferences: ProfilePreferences) {
     val snapshot = mutable.value.preferences ?: return
+    val target = preferenceTarget(PLAYER_SETTINGS_TARGET)
+    dismissMutationFailure(target)
     if (preferences == snapshot.preferences) return
-    val failed = "Could not save this subtitle setting to the profile."
-    enqueuePreferenceWrite(preferenceTarget(PLAYER_SETTINGS_TARGET),
-        preferenceChanges(preferences, snapshot.preferences), failed, ownsControllerJob = false, follows = true)
+    enqueuePreferenceWrite(target, preferenceChanges(preferences, snapshot.preferences), SUBTITLE_SETTING_NOT_SAVED,
+        ownsControllerJob = false, follows = true)
 }

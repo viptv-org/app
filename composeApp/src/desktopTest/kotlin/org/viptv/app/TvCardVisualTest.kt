@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.home.TvCatalogCard
 import org.viptv.app.theme.Palette
@@ -18,7 +16,6 @@ import org.viptv.engine.wire.*
 import java.io.File
 import org.jetbrains.skia.Bitmap
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import kotlin.test.*
@@ -45,7 +42,7 @@ class TvCardVisualTest {
                 }
             } }
             try {
-                repeat(8) { scene.render(it * FRAME_NANOS).close() }
+                repeat(8) { scene.renderFrame(it * FRAME_NANOS) }
                 return scene.render(8 * FRAME_NANOS).use { Bitmap.makeFromImage(it) }
             } finally { scene.close() }
         }
@@ -61,7 +58,7 @@ class TvCardVisualTest {
     @Test fun captureFocusedCards() = onEdt {
         for ((name, portrait) in listOf("tv-card-focus-portrait" to true, "tv-card-focus-wide" to false)) {
             val model = card(null, 0.42)
-            val scene = ImageComposeScene(720, 560, Density(1f)) { ViptvTheme(true) {
+            val scene = uiScene(720, 560) { ViptvTheme(true) {
                 val requester = remember { FocusRequester() }
                 LaunchedEffect(Unit) { requester.requestFocus() }
                 Row(Modifier.fillMaxSize().background(Palette.background).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -70,7 +67,7 @@ class TvCardVisualTest {
                 }
             } }
             try {
-                repeat(12) { scene.render(it * 16_666_667L).close(); delay(4) }
+                repeat(12) { scene.renderFrame(it * 16_666_667L) }
                 System.getenv("VIPTV_CARD_CAPTURE_DIR")?.let { path ->
                     File(path).mkdirs()
                     scene.render(4_000_000_000L).use { image ->
@@ -96,7 +93,7 @@ class TvCardVisualTest {
             "live" to card(null).copy(badges = listOf("LIVE"), identity = MediaIdentity("ch1", "channel", emptyList())),
             "progress" to card(null, 0.42),
         )
-        val scene = ImageComposeScene(1100, 1000, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1100, 1000) { ViptvTheme(true) {
             Column(Modifier.fillMaxSize().background(Palette.background).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 states.chunked(4).forEach { row ->
@@ -109,7 +106,7 @@ class TvCardVisualTest {
             }
         } }
         try {
-            repeat(10) { scene.render(it * 16_666_667L).close(); delay(4) }
+            repeat(10) { scene.renderFrame(it * 16_666_667L) }
             System.getenv("VIPTV_CARD_CAPTURE_DIR")?.let { path ->
                 File(path).mkdirs()
                 scene.render(4_000_000_000L).use { image ->
@@ -122,7 +119,7 @@ class TvCardVisualTest {
     @Test fun captureContinueWatchingNewEpisodes() = onEdt {
         val model = card(null).copy(title = "Fixture Show", badges = listOf("+2"), subtitle = "S1 E2 · Chapter 2",
             identity = MediaIdentity("tt100:1:2", "series", emptyList(), episode = EpisodeCoordinates("aired", 1, 2)))
-        val scene = ImageComposeScene(900, 360, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(900, 360) { ViptvTheme(true) {
             val requester = remember { FocusRequester() }
             LaunchedEffect(Unit) { requester.requestFocus() }
             Row(Modifier.fillMaxSize().background(Palette.background).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -131,7 +128,7 @@ class TvCardVisualTest {
             }
         } }
         try {
-            repeat(12) { scene.render(it * 16_666_667L).close(); delay(4) }
+            repeat(12) { scene.renderFrame(it * 16_666_667L) }
             System.getenv("VIPTV_CARD_CAPTURE_DIR")?.let { path ->
                 File(path).mkdirs()
                 scene.render(4_000_000_000L).use { image ->
@@ -146,14 +143,14 @@ class TvCardVisualTest {
             "tv-card-no-art" to card(null),
             "tv-card-progress" to card(null, 0.42),
         )) {
-            val scene = ImageComposeScene(560, 480, Density(1f)) { ViptvTheme(true) {
+            val scene = uiScene(560, 480) { ViptvTheme(true) {
                 Row(Modifier.fillMaxSize().background(Palette.background).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     TvCatalogCard(model, 1f, true, focused = {}, open = {})
                     TvCatalogCard(model, 1f, true, focused = {}, open = {})
                 }
             } }
             try {
-                repeat(8) { scene.render(it * 16_666_667L).close(); delay(4) }
+                repeat(8) { scene.renderFrame(it * 16_666_667L) }
                 System.getenv("VIPTV_CARD_CAPTURE_DIR")?.let { path ->
                     File(path).mkdirs()
                     scene.render(4_000_000_000L).use { image ->

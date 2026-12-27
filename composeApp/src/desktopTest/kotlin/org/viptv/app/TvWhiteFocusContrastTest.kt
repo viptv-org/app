@@ -68,6 +68,7 @@ import org.viptv.app.features.live.LiveGuideType
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.LocalLiveGuideType
 import org.viptv.app.features.player.SubtitleSelection
+import org.viptv.app.features.player.subtitleTrackErrorCopy
 import org.viptv.app.features.player.TvPlaybackTrackPicker
 import org.viptv.app.features.settings.AccentChoices
 import org.viptv.app.features.settings.TvDialogAction
@@ -361,9 +362,16 @@ class TvWhiteFocusContrastTest {
                 "dialog-action-danger" -> "Remove"
                 "xtream-remove" -> "Remove connection"
                 "integration-remove" -> "Remove"
-                else -> "Couldn't load subtitles."
+                else -> subtitleTrackErrorCopy
             }
             assertEquals(Palette.danger.toArgb(), labels.getValue(dangerLabel).ink, "${choice.name}: unfocused $name keeps the danger colour")
+            if (name == "playback-error") {
+                val timingLabels = listOf("Subtitle sync", "Subtitle timing unavailable for this track", "Audio sync", "Audio timing unavailable here")
+                timingLabels.forEach { label ->
+                    val contrast = labels.getValue(label).contrast
+                    assertTrue(contrast >= 4.5, "${choice.name}: unfocused $label has ${"%.2f".format(contrast)}:1 contrast")
+                }
+            }
         }
 
         shot("xtream-scope").use { shot ->

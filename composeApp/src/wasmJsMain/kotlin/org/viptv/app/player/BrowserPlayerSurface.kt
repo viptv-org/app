@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Box
 import kotlinx.browser.document
 import org.w3c.dom.HTMLVideoElement
 import org.w3c.dom.HTMLElement
-import org.w3c.dom.HTMLTrackElement
 import org.w3c.dom.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private var nextCaptionStyle = 0
 private class BrowserVideoLifetime { var active = false; var playRequest = 0L }
@@ -32,12 +34,21 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val captionStyle = remember(video) { document.createElement("style") as HTMLStyleElement }
     val look by rememberUpdatedState(LocalCaptionLook.current ?: captionLook(input.preferences))
     val cover = rememberCaptionCover()
-    val tracks = remember(video) { mutableMapOf<Int, HTMLTrackElement>() }
-    val trackListeners = remember(video) { DomListeners() }
-    val blobs = remember(video) { mutableListOf<String>() }
+    val tracks = remember(video) { mutableMapOf<Int, BrowserProviderSubtitle>() }
+    val gateway = input.gatewaySubtitleLease
+    val scope = rememberCoroutineScope()
+    val gatewayTiming = remember(input, video) {
+        gateway?.let { GatewaySubtitleTiming(scope, input.subtitleSync, it.transport, it.worker) }
+    }
+    var retainedAudio by remember(video) { mutableStateOf(false) }
+    var audioSwitching by remember(video) { mutableStateOf(false) }
+    var captionIntervals by remember(video) { mutableStateOf(emptyList<SubtitleCueInterval>()) }
     var selected by remember(video) { mutableStateOf<String?>(null) }
     var subtitleTouched by remember { mutableStateOf(false) }
     var requestedSubtitle by remember { mutableStateOf<org.viptv.engine.wire.SubtitleCandidate?>(null) }
+    var requestedRestore by remember(video) { mutableStateOf<Long?>(null) }
+    var requestedEmbedded by remember(video) { mutableStateOf<Int?>(null) }
+    var embeddedTracks by remember(video) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
     var subtitleRequest by remember { mutableStateOf(0L) }
     var audioTracks by remember(video) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
     var audioLanguage by remember(video) { mutableStateOf<String?>(null) }
@@ -54,10 +65,49 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         audioLanguage = current.firstOrNull { it.selected }?.language
         audioTracks = current
     }
+    fun activeProvider() = selected?.let { tracks[input.providerTrackId(it)] }
     fun publishTracks() {
-        latestObserve(PlayerFact.Tracks(PlaybackTracks(audio = audioTracks, subtitles = input.providerTracks(selected))))
+        val options = PlaybackTracks(audioTracks, embeddedTracks + input.providerTracks(selected))
+        val inspected = gateway?.audio?.takeIf { it.matches(audioTracks) }
+        val audio = inspected?.takeIf { retainedAudio && !audioSwitching }
+        val activeAudio = audioTracks.singleOrNull { it.selected }
+        val audioScope = when {
+            activeAudio != null -> "session:browser-hls:${activeAudio.id}:${languageCode(activeAudio.language).orEmpty()}"
+            inspected != null -> "session:browser-hls:${inspected.ordinal}:${languageCode(inspected.language).orEmpty()}"
+            else -> null
+        }
+        input.reportTimingTracks(options, audioScope, allowGatewayAudio = !audioSwitching)
+        if (gatewayTiming != null) {
+            val provider = activeProvider()
+            val candidate = candidates.firstOrNull { it.id == selected }
+            val proof = provider?.proof?.takeIf {
+                candidate != null && gatewayCaptionEligible(candidate.label, forced = false, cueText = it.sample,
+                    audioLanguage = activeAudio?.language ?: inspected?.language)
+            }
+            val intervals = proof?.intervals.orEmpty()
+            if (intervals !== captionIntervals) {
+                captionIntervals = intervals
+                selected?.let { input.providerCueTiming(it, intervals) }
+            }
+            val selection = if (audio != null && candidate != null && proof != null && provider.canonicalVtt != null)
+                GatewayCaptionSelection(candidate.id, provider.canonicalVtt, "${audio.ordinal}:${audio.language.orEmpty()}")
+            else null
+            gatewayTiming.select(selection, audioAvailable = audio != null)
+        }
+        input.offsets.supports(audio = false, subtitles = options.subtitles.any { it.selected })
+        latestObserve(PlayerFact.Tracks(options))
     }
-    LaunchedEffect(video, candidates, audioTracks) { publishTracks() }
+    fun retime() {
+        renderBrowserSubtitleTiming(input.subtitleSync, video, activeProvider()?.element, input.timelineOffsetMillis)
+        liftCues(video, browserCueLine(look, cover.covered))
+    }
+    LaunchedEffect(video, candidates, audioTracks, embeddedTracks, retainedAudio, audioSwitching) { publishTracks() }
+    LaunchedEffect(input, video) { input.monitorTimingRequests(this); input.subtitleSync.requests.collectLatest { retime() } }
+    LaunchedEffect(gatewayTiming) {
+        if (gatewayTiming != null) input.subtitleSync.ui.map { it.availability }.distinctUntilChanged().collectLatest {
+            if (it == SubtitleSyncAvailability.Accepted) retime()
+        }
+    }
     Box(modifier.then(cover.modifier))
     DisposableEffect(video) {
         val container = requireNotNull(document.getElementById("viptv-video-layer") as? HTMLElement)
@@ -70,6 +120,11 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         var removeHlsErrors: (() -> Unit)? = null
         var removeHlsAudioListeners: (() -> Unit)? = null
         var reportedBuffered: List<BufferedRange>? = null
+        fun reportFailure() {
+            gatewayTiming?.select(null)
+            retainedAudio = false
+            latestObserve(PlayerFact.Failed)
+        }
         fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, (video.currentTime * 1000).toLong()))
         fun reportBuffered() {
             if (disposed) return
@@ -82,18 +137,28 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
         } }
         val listeners = DomListeners()
+        fun refreshTextTracks() { embeddedTracks = readBrowserEmbeddedTracks(video); retime() }
+        listeners.on(video.textTracks, "addtrack") { refreshTextTracks() }
+        listeners.on(video.textTracks, "removetrack") { refreshTextTracks() }
+        listeners.on(video.textTracks, "change") { refreshTextTracks() }
+        listeners.on(video, "seeking") { input.subtitleSync.discontinuity() }
         listeners.on(video, "loadedmetadata") {
             if (!input.live) video.currentTime = input.positionMillis / 1000.0
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
             reportBuffered()
+            refreshTextTracks()
         }
         listeners.on(video, "progress") { reportBuffered() }
         listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
         listeners.on(video, "pause") { latestObserve(PlayerFact.Status("Paused")) }
         listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
         listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
-        listeners.on(video, "timeupdate") { latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() })) }
-        listeners.on(video, "error") { latestObserve(PlayerFact.Failed) }
+        listeners.on(video, "timeupdate") {
+            latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
+            val timing = input.subtitleSync.ui.value
+            if (!video.paused && (timing.automatic || timing.manual || timing.applying)) retime()
+        }
+        listeners.on(video, "error") { reportFailure() }
         listeners.on(video, "ended") { latestObserve(PlayerFact.Status("Ended")) }
         val playlist = input.isHlsPlaylist()
         // Chrome reports native HLS as "maybe", but that path fails on gateway playlists and jumps to a live edge: use MSE first.
@@ -105,17 +170,35 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                 val controller = it
                 val event = Hls.Events.ERROR
                 val listener = listenForFatalHlsError(controller, event) {
-                    if (!disposed) latestObserve(PlayerFact.Failed)
+                    if (!disposed) reportFailure()
                 }
                 removeHlsErrors = { removeHlsErrorListener(controller, event, listener) }
                 it.subtitleDisplay = subtitleModeEnabled(input.preferences.subtitleMode, input.preferences.preferred_audio_language, null)
                 val audioUpdated = Hls.Events.AUDIO_TRACKS_UPDATED
                 val audioSwitched = Hls.Events.AUDIO_TRACK_SWITCHED
                 val audioUpdatedListener = listenForHlsEvent(controller, audioUpdated) { if (!disposed) refreshAudio(controller) }
-                val audioSwitchedListener = listenForHlsEvent(controller, audioSwitched) { if (!disposed) refreshAudio(controller) }
+                val audioSwitchedListener = listenForHlsEvent(controller, audioSwitched) {
+                    if (!disposed) { refreshAudio(controller); audioSwitching = false }
+                }
+                val audioSwitchingEvent = Hls.Events.AUDIO_TRACK_SWITCHING
+                val switchingListener = listenForHlsEvent(controller, audioSwitchingEvent) {
+                    if (!disposed) {
+                        audioSwitching = true
+                        gatewayTiming?.select(null)
+                    }
+                }
+                val levelLoaded = Hls.Events.LEVEL_LOADED
+                val levelListener = if (gatewayTiming == null) null else listenForRetainedHlsAudio(controller, levelLoaded) {
+                    if (!disposed) {
+                        retainedAudio = it
+                        if (!it) gatewayTiming.select(null)
+                    }
+                }
                 removeHlsAudioListeners = {
                     removeHlsListener(controller, audioUpdated, audioUpdatedListener)
                     removeHlsListener(controller, audioSwitched, audioSwitchedListener)
+                    removeHlsListener(controller, audioSwitchingEvent, switchingListener)
+                    levelListener?.let { removeHlsListener(controller, levelLoaded, it) }
                 }
                 refreshAudio(controller)
                 it.loadSource(input.uri); it.attachMedia(video)
@@ -123,10 +206,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         } else { video.src = input.uri }
         latestObserve(PlayerFact.Tracks(PlaybackTracks(audio = audioTracks, subtitles = input.providerTracks(null))))
         fun releaseVideo() {
-            trackListeners.clear()
-            tracks.values.forEach { it.track.mode = TextTrackMode.DISABLED }
-            blobs.forEach(::revokeSubtitleBlob)
-            blobs.clear(); tracks.clear()
+            tracks.values.forEach { it.element.remove() }
+            tracks.clear()
             removeHlsErrors?.invoke(); removeHlsErrors = null
             removeHlsAudioListeners?.invoke(); removeHlsAudioListeners = null
             hlsController?.destroy(); hlsController = null
@@ -138,30 +219,38 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             disposed = true
             lifetime.active = false; lifetime.playRequest++
             listeners.clear()
+            gatewayTiming?.select(null)
             BrowserPictureInPictureVideo.detach(video, ::releaseVideo)
         }
     }
     LaunchedEffect(hlsController, input, audioLanguage) {
         val hls = hlsController ?: return@LaunchedEffect
-        if (input.preferences.subtitleMode == "foreign")
+        if (!subtitleTouched && input.preferences.subtitleMode == "foreign")
             hls.subtitleDisplay = audioIsForeign(audioLanguage, input.preferences.preferred_audio_language)
     }
-    // One effect owns subtitle selection, including cancellation while captions load; the explicit choice survives a seek.
-    LaunchedEffect(video, input, candidates, audioLanguage, subtitleTouched, requestedSubtitle, subtitleRequest) {
+    LaunchedEffect(video, input, candidates, audioLanguage, subtitleTouched, requestedSubtitle, requestedEmbedded, subtitleRequest) {
         val subtitlesOn = subtitleModeEnabled(input.preferences.subtitleMode, input.preferences.preferred_audio_language, audioLanguage)
         val candidate = if (subtitleTouched) requestedSubtitle?.let { matchingProviderSubtitle(it, candidates) }
-            else if (subtitlesOn) preferredProviderSubtitle(input, candidates) else null
-        val apply = candidate != null || (subtitleTouched && requestedSubtitle == null) || (!subtitleTouched && !subtitlesOn && selected != null)
-        if (!apply) return@LaunchedEffect
-        val id = candidate?.let { input.providerTrackId(it.id) }
-        val chosen = subtitleTouched
+            else if (subtitlesOn && embeddedTracks.none { it.selected }) preferredProviderSubtitle(input, candidates) else null
+        if (!subtitleTouched && candidate == null && (subtitlesOn || selected == null)) return@LaunchedEffect
+        val restoration = requestedRestore
+        if (!input.permitsProviderRestore(restoration, candidate?.id)) return@LaunchedEffect
         try {
-            selected = selectBrowserSubtitle(input, video, id, tracks, trackListeners, blobs, { browserCueLine(look, cover.covered) }, suppressEmbedded = { hlsController?.subtitleDisplay = false }) { cause ->
-                input.controlFailed(PlaybackControl.Track, cause, if (chosen) latestObserve else null)
+            val id = candidate?.let { input.providerTrackId(it.id) }
+            val chosen = id?.let { tracks[it] ?: loadBrowserSubtitle(input, video, it, restoration).also { provider -> tracks[it] = provider } }
+            if (subtitleTouched && requestedSubtitle != null) requireNotNull(chosen)
+            if (!input.permitsProviderRestore(restoration, candidate?.id)) return@LaunchedEffect
+            check(selectBrowserSubtitle(video, chosen?.element, requestedEmbedded ?: -1, hlsController))
+            selected = candidate?.id
+            if (tracks.size > 4) {
+                val stale = tracks.keys.first { it != id }
+                tracks.remove(stale)?.element?.remove()
             }
+            embeddedTracks = readBrowserEmbeddedTracks(video)
             publishTracks()
+            retime()
         } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) latestObserve else null) }
+        catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (subtitleTouched) latestObserve else null) }
     }
     LaunchedEffect(video, commands) {
         commands.collect { command ->
@@ -172,8 +261,9 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                     is PlayerCommand.Volume -> video.volume = command.value.coerceIn(0f, 1f).toDouble()
                     is PlayerCommand.SelectTrack -> when (command.kind) {
                         PlaybackTrackKind.Subtitle -> {
-                            val candidate = command.id?.let { requireNotNull(input.providerSubtitle(it)) }
-                            requestedSubtitle = candidate
+                            requestedSubtitle = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
+                            requestedEmbedded = command.id?.takeIf { it >= 0 }
+                            requestedRestore = command.providerRestore
                             subtitleTouched = true
                             subtitleRequest++
                         }

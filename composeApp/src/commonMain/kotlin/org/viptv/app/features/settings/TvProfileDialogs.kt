@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.rememberFormSave
 import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.RatingLabel
 import org.viptv.app.features.entry.AvatarPicker
@@ -141,38 +141,35 @@ internal fun TvHouseholdPinDialog(title: String, busy: Boolean, failure: String?
 }
 
 @Composable
-internal fun TvProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePageValues, busy: Boolean, error: String?,
+internal fun TvProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePageValues, busy: Boolean,
     actions: ProfilePageActions, scale: Float) {
-    val mutations = LocalPendingMutation.current
-    if (dialogs.name) TvProfileNameDialog(values.profile.name, values.pinRequired, busy, error,
-        dismiss = { if (!busy) dialogs.name = false },
-        save = { name, pin ->
-            if (values.householdGated) {
-                dialogs.name = false
-                dialogs.requireHouseholdPin("Change this profile’s name") { actions.rename(name, pin, it) }
-            } else actions.rename(name, pin, "")
-        },
-        pending = mutations.isPending(profileMutationTarget(PROFILE_RENAME)), scale = scale)
+    if (dialogs.name) {
+        val form = rememberFormSave(profileMutationTarget(PROFILE_RENAME))
+        TvProfileNameDialog(values.profile.name, values.pinRequired, busy, form.failure,
+            dismiss = { if (!busy) dialogs.name = false },
+            save = { name, pin -> dialogs.saveName(name, pin, values, actions, form) }, pending = form.pending, scale = scale)
+    }
     if (dialogs.avatar) AvatarPicker(values.profile, busy, AvatarPickerLayout.Television, { if (!busy) dialogs.avatar = false },
         choose = { pick, pin -> dialogs.chooseAvatar(pick, pin, values, actions) })
-    if (dialogs.lock) TvProfileLockDialog(values.profile, busy, error, scale, { if (!busy) dialogs.lock = false },
-        setPin = { old, next -> actions.lock(old, next) }, pending = mutations.isPending(profileMutationTarget(PROFILE_PIN)))
-    if (dialogs.maturity) values.policy?.let { policy ->
-        TvMaturityLimitDialog(policy, busy, error, dismiss = { if (!busy) dialogs.maturity = false },
-            save = { movie, series, unrated -> dialogs.chooseMaturity(MaturitySelection(movie, series, unrated), values, actions) },
-            pending = mutations.isPending(profileMutationTarget(PROFILE_LIMITS)), scale = scale)
+    if (dialogs.lock) {
+        val form = rememberFormSave(profileMutationTarget(PROFILE_PIN))
+        TvProfileLockDialog(values.profile, busy, form.failure, scale, { if (!busy) dialogs.lock = false },
+            setPin = { old, next -> form.sent(); actions.lock(old, next) }, pending = form.pending)
     }
-    if (dialogs.delete) TvDeleteProfileDialog(values.profile.name, values.pinRequired, busy, error,
-        dismiss = { if (!busy) dialogs.delete = false },
-        delete = { pin ->
-            if (values.householdGated) {
-                dialogs.delete = false
-                dialogs.requireHouseholdPin("Delete this profile") { actions.delete(pin, it) }
-            } else actions.delete(pin, "")
-        },
-        pending = mutations.isPending(profileMutationTarget(PROFILE_DELETE)), scale = scale)
+    if (dialogs.maturity) values.policy?.let { policy ->
+        val form = rememberFormSave(profileMutationTarget(PROFILE_LIMITS))
+        TvMaturityLimitDialog(policy, busy, form.failure, dismiss = { if (!busy) dialogs.maturity = false },
+            save = { movie, series, unrated -> dialogs.chooseMaturity(MaturitySelection(movie, series, unrated), values, actions, form) },
+            pending = form.pending, scale = scale)
+    }
+    if (dialogs.delete) {
+        val form = rememberFormSave(profileMutationTarget(PROFILE_DELETE))
+        TvDeleteProfileDialog(values.profile.name, values.pinRequired, busy, form.failure,
+            dismiss = { if (!busy) dialogs.delete = false },
+            delete = { pin -> dialogs.deleteProfile(pin, values, actions, form) }, pending = form.pending, scale = scale)
+    }
     dialogs.householdPinTitle?.let { title ->
-        val save = rememberHouseholdPinSave(dialogs, busy, error)
+        val save = rememberHouseholdPinSave(dialogs, busy)
         TvHouseholdPinDialog(title, save.pending, save.failure, dismiss = { if (!save.pending) dialogs.clearHouseholdPin() },
             submit = save.submit, scale = scale)
     }

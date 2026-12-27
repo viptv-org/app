@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import org.viptv.app.state.MutationTarget
 import org.viptv.app.theme.Palette
 
 internal const val PopoverMenuItemIconTag = "PopoverMenuItem.icon"
@@ -165,6 +166,11 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
         if (!metrics.television) FocusOutline(focused, metrics.rowRadius, 2.dp, Modifier.matchParentSize())
     }
 }
+
+@Composable
+internal fun MenuFailure(target: MutationTarget, control: FocusRequester, modifier: Modifier = Modifier, metrics: MenuMetrics = LocalMenuMetrics.current) =
+    MutationFailure(target, modifier.padding(start = metrics.rowPaddingH, end = metrics.rowPaddingH, top = metrics.failureTop, bottom = metrics.failureBottom),
+        scale = if (metrics.television) metrics.scale * 1.7f else metrics.scale, control = control)
 
 @Composable
 internal fun PopoverMenuDivider() {

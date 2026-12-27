@@ -46,7 +46,7 @@ internal fun parseSubtitlePcmResult(value: String): SubtitlePcmResult {
         }
         val correction = result["correction"]?.takeUnless { it == JsonNull }?.jsonObject?.let { item ->
             SubtitleCorrection(requireNotNull(item["anchorUs"]?.jsonPrimitive?.longOrNull),
-                requireNotNull(item["offsetUs"]?.jsonPrimitive?.longOrNull), requireNotNull(item["scale"]?.jsonPrimitive?.doubleOrNull))
+                requireNotNull(item["offsetUs"]?.jsonPrimitive?.longOrNull).also { require(it in -15_000_000..15_000_000) }, requireNotNull(item["scale"]?.jsonPrimitive?.doubleOrNull))
         }
         val resultEpoch = requireNotNull(result["epoch"]?.jsonPrimitive?.longOrNull)
         require(resultEpoch == epoch)

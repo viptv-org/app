@@ -34,7 +34,6 @@ class PlayerSettingsLinkUiTest {
         audio = listOf(PlaybackTrack(1, "English · 5.1", true, "en"), PlaybackTrack(2, "Japanese · Stereo", false, "ja")),
         subtitles = listOf(PlaybackTrack(3, "English", true, "en"), PlaybackTrack(4, "English (SDH)", false, "en"), PlaybackTrack(5, "Spanish", false, "es")))
 
-    private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
     private var frame = 0L
     private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
     private suspend fun settle(scene: ImageComposeScene, what: String, condition: () -> Boolean) {
@@ -102,9 +101,9 @@ class PlayerSettingsLinkUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun theTvDrawerEndsWithTheSettingsLinkReachedByDown() = onEdt {
+    @Test fun theTvDrawerEndsWithTheSettingsLinkReachedByDown() = runBlocking {
         var opened = 0
-        val lastStyle = "Text colour  White"
+        val lastStyle = "Text colour White"
         var focusManager: FocusManager? = null
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             focusManager = LocalFocusManager.current
@@ -127,6 +126,33 @@ class PlayerSettingsLinkUiTest {
             capture(scene, "tv-audio-subtitles-drawer")
             click(scene, PLAYER_SETTINGS_LINK)
             assertEquals(1, opened)
+        } finally { scene.close() }
+    }
+
+    @Test fun theReattachedRendererReceivesThePriorTrackChoicesAndTheFooterRetakesFocus() {
+        val input = PlaybackInput("same", "file:///same.mkv").apply {
+            val chosen = PlaybackTracks(listOf(PlaybackTrack(2, "Japanese", true, "ja")),
+                listOf(PlaybackTrack(4, "Signs & Songs", true, "en")))
+            reportTimingTracks(chosen)
+            restoreCurrentTrackChoices()
+            returnToTrackSettings = true
+        }
+        val requested = mutableListOf<PlayerCommand>()
+        val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
+            PlayerScreen(input, false, {}, {}, {}, preview = PlayerFact.Progress(50_000, 120_000), openSettings = {},
+                surface = { _, _, _, _, observe, commands ->
+                    LaunchedEffect(commands) {
+                        observe(PlayerFact.Progress(50_000, 120_000))
+                        observe(PlayerFact.Tracks(PlaybackTracks(listOf(
+                            PlaybackTrack(1, "English", true, "en"), PlaybackTrack(2, "Japanese", false, "ja")),
+                            listOf(PlaybackTrack(3, "English", true, "en"), PlaybackTrack(4, "Signs & Songs", false, "en")))))
+                        commands.collect { requested += it }
+                    }
+                })
+        } }
+        try {
+            scene.renderUntil { requested.size >= 2 && clickable(scene, PLAYER_SETTINGS_LINK)?.config?.getOrNull(SemanticsProperties.Focused) == true }
+            assertEquals(listOf<PlayerCommand>(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, 2), PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, 4)), requested)
         } finally { scene.close() }
     }
 
@@ -183,7 +209,7 @@ class PlayerSettingsLinkUiTest {
         }
     }
 
-    @Test fun desktopBackChevronAndEscapeReturnToThePlayer() = onEdt {
+    @Test fun desktopBackChevronAndEscapeReturnToThePlayer() = runBlocking {
         Visit(1280, 800, desktop = true).use { ui ->
             for (route in listOf("Back chevron", "Escape", "Back to player")) {
                 ui.open(); settle(ui.scene, "the way back to the player") { shows(ui.scene, "Back to player") }
@@ -203,7 +229,7 @@ class PlayerSettingsLinkUiTest {
         }
     }
 
-    @Test fun tvRemoteBackFromTheVisitReturnsToThePlayer() = onEdt {
+    @Test fun tvRemoteBackFromTheVisitReturnsToThePlayer() = runBlocking {
         Visit(1920, 1080, television = true).use { ui ->
             ui.open(); settle(ui.scene, "the subtitles section") { shows(ui.scene, "Subtitles & audio") }
             assertTrue(shows(ui.scene, "Subtitles & audio"))

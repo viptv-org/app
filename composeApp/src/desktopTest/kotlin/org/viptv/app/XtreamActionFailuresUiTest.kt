@@ -23,17 +23,17 @@ class XtreamActionFailuresUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private enum class Action(val phone: String, val tv: String, val running: String?, val request: String, val path: String) {
-        Sync("Sync", "Sync now", "Syncing…", "POST /api/iptv/connections/2/refresh", "/api/iptv/connections/2/refresh"),
-        Check("Check info", "Check info", "Checking…", "POST /api/iptv/connections/2/check", "/api/iptv/connections/2/check"),
-        Default("Set default", "Use as default live playlist", "Setting default…", "PUT /api/iptv/live-default", "/api/iptv/live-default"),
-        Remove("Remove", "Remove connection", null, "DELETE /api/iptv/connections/2", "/api/iptv/connections/2"),
+    private enum class Action(val phone: String, val tv: String, val running: String?, val request: String, val path: String,
+        val failed: String) {
+        Sync("Sync", "Sync now", "Syncing…", "POST /api/iptv/connections/2/refresh", "/api/iptv/connections/2/refresh", "Could not sync this connection."),
+        Check("Check info", "Check info", "Checking…", "POST /api/iptv/connections/2/check", "/api/iptv/connections/2/check", "Could not check this connection."),
+        Default("Set default", "Use as default live playlist", "Setting default…", "PUT /api/iptv/live-default", "/api/iptv/live-default", "Could not save this change."),
+        Remove("Remove", "Remove connection", null, "DELETE /api/iptv/connections/2", "/api/iptv/connections/2", "Could not remove this connection."),
     }
 
     private val target = MutationTarget(MutationKind.Xtream, xtreamTarget(2))
     private val phoneTarget = MutationTarget(MutationKind.Xtream, xtreamTarget(1))
-    private val refused = ServerMessages.REQUEST_REFUSED
-    private val unreachable = UNREACHABLE
+    private fun Action.reason(outOfReach: Boolean) = "$failed ${if (outOfReach) "Try again." else ServerMessages.REQUEST_REFUSED}"
 
     @Test fun phoneActionsSayTheyAreRunningThenShowRefusalsBesideTheirAccountWithoutRetry() = phoneCheck(false)
     @Test fun phoneActionsShowAnUnreachableServerBesideTheirAccountAndRetry() = phoneCheck(true)
@@ -41,7 +41,6 @@ class XtreamActionFailuresUiTest {
     @Test fun tvActionsShowAnUnreachableServerAndKeepTheRemoteOnTheAccountRow() = tvCheck(true)
 
     private fun phoneCheck(outOfReach: Boolean) {
-        val reason = if (outOfReach) unreachable else refused
         val phoneRequest = mapOf(
             Action.Sync to "POST /api/iptv/connections/1/refresh",
             Action.Check to "POST /api/iptv/connections/1/check",
@@ -49,6 +48,7 @@ class XtreamActionFailuresUiTest {
             Action.Remove to "DELETE /api/iptv/connections/1",
         )
         for (action in Action.entries) {
+            val reason = action.reason(outOfReach)
             val server = SettingsReadsServer().apply {
                 defaultCatalog = 2L
                 if (outOfReach) unreachableActions = true else refuseActions = true
@@ -99,8 +99,8 @@ class XtreamActionFailuresUiTest {
     }
 
     private fun tvCheck(outOfReach: Boolean) {
-        val reason = if (outOfReach) unreachable else refused
         for (action in Action.entries) {
+            val reason = action.reason(outOfReach)
             val server = SettingsReadsServer().apply { if (outOfReach) unreachableActions = true else refuseActions = true }
             SettingsReadsPage(Surfaces.tv, deterministicImages, "Source integrations", server).use { page -> with(page) {
                 until("the accounts") { shows("Harbor TV") && shows("Meadow TV") && !loading() }

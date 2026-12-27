@@ -1,7 +1,7 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.saveFavorite
 import org.viptv.app.features.home.MY_LIST_ROW
@@ -15,8 +15,18 @@ internal fun ApplicationController.showNotice(text: String, action: NoticeAction
     updateState { it.copy(notice = AppNotice(text, action, ++noticeSerial)) }
 }
 
-internal fun ApplicationController.showPlayerNotice(text: String) {
-    updateState { it.copy(playerNotice = AppNotice(text, serial = ++noticeSerial)) }
+internal fun ApplicationController.showFailureNotice(target: MutationTarget) {
+    val failure = mutable.value.mutations.failed(target) ?: return
+    updateState { it.copy(notice = AppNotice(failure.reason, NoticeAction.Retry.takeIf { failure.canRetry }, ++noticeSerial, target)) }
+}
+
+internal fun ApplicationController.showPlayerNotice(text: String, target: MutationTarget? = null) {
+    updateState { it.copy(playerNotice = AppNotice(text, serial = ++noticeSerial, target = target)) }
+}
+
+internal fun ApplicationController.showPlayerFailure(target: MutationTarget) {
+    if (mutable.value.screen != Screen.Player) showFailureNotice(target)
+    else mutable.value.mutations.failed(target)?.let { showPlayerNotice(it.reason, target) }
 }
 
 internal fun missedStartNotice(positionMillis: Long) = "Couldn't continue from ${playbackTime(positionMillis)}. Playing from the beginning."
@@ -35,7 +45,15 @@ fun ApplicationController.dismissNotice() {
     updateState { it.withNoticeDismissed() }
 }
 
-// The notice's own action: the last removal comes back, whichever list it left.
+fun ApplicationController.runNoticeAction() {
+    val notice = mutable.value.notice ?: return
+    when (notice.action) {
+        NoticeAction.Undo -> undoRemoval()
+        NoticeAction.Retry -> { dismissNotice(); notice.target?.let(::retryMutation) }
+        null -> Unit
+    }
+}
+
 fun ApplicationController.undoRemoval() {
     val myList = mutable.value.myListUndo
     if (myList != null) { undoMyListRemoval(myList); return }
@@ -44,17 +62,18 @@ fun ApplicationController.undoRemoval() {
 }
 
 internal fun ApplicationController.undoMyListRemoval(undo: MyListUndo) {
-    updateState { it.withSavedCardRestored(undo) }
-    val profile = mutable.value.selectedProfile ?: return
-    scope.launch {
-        try {
-            local?.saveFavorite(profile, undo.card) ?: requireNotNull(connection).saveFavorite(profile, undo.card)
-            loadLibrary()
-            reloadMyListAfterWrite()
-        } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { updateState { it.copy(error = failureMessage(error)) } }
+    if (undo.profile != mutable.value.selectedProfile) { dismissNotice(); return }
+    mutate(undoTarget(MY_LIST_ROW, undo.card), optimistic = { it.withSavedCardRestored(undo) }, revert = { it.withoutSavedCard(undo.card) },
+        message = { notDone("Could not put this title back in My List.", it) }, announced = true) {
+        local?.saveFavorite(undo.profile, undo.card) ?: requireNotNull(connection).saveFavorite(undo.profile, undo.card)
+        // The title is saved now, whether or not the page can be read again.
+        try { loadLibrary(); reloadMyListAfterWrite() }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) { if (error is RemoteFailure && error.sessionExpired) throw error }
     }
 }
+
+internal fun undoTarget(row: String, card: Card) = MutationTarget(MutationKind.Undo, "$row:${cardLookupKey(card)}")
 
 internal fun ApplicationState.withSavedCardRestored(undo: MyListUndo): ApplicationState {
     if (undo.profile != selectedProfile) return withNoticeDismissed()

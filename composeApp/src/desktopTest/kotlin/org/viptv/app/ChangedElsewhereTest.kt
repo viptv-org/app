@@ -11,6 +11,7 @@ import org.viptv.app.state.FailureKind
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
 import org.viptv.app.state.SETTINGS_CHANGED
+import org.viptv.app.state.addonTarget
 import org.viptv.app.state.addonTrackingTarget
 import org.viptv.app.state.changeKidsPolicy
 import org.viptv.app.state.kidsPolicyTarget
@@ -21,6 +22,7 @@ import org.viptv.app.state.removeSourceIntegration
 import org.viptv.app.state.retryMutation
 import org.viptv.app.state.setAddonTrackingConsent
 import org.viptv.app.state.setSelectedProfileAvatar
+import org.viptv.app.state.toggleAddon
 import org.viptv.app.state.updatePreferences
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,7 +38,8 @@ internal class ChangedElsewhereTest {
     @get:Rule val images = DeterministicImageLoaderRule()
 
     class Shared(val name: String, val target: MutationTarget, val section: String, val writes: String, val reads: String,
-        val before: Map<String, String>, val others: String, val chosen: String, val shows: RetryApp.() -> Boolean, val choose: RetryApp.() -> Unit) {
+        val before: Map<String, String>, val others: String, val chosen: String, val shows: RetryApp.() -> Boolean,
+        val unread: String = reads, val choose: RetryApp.() -> Unit) {
         override fun toString() = name
     }
 
@@ -58,6 +61,11 @@ internal class ChangedElsewhereTest {
             mapOf("GET $SOURCES" to sources("source0"), "DELETE $SOURCES/source0" to "{}"),
             others = sources("source0", "source1"), chosen = sources("source1"),
             shows = { state.sourceIntegrations.schemas.size == 2 }) { controller.removeSourceIntegration("source0") },
+        Shared("an add-on to turn off", addonTarget("addon:1"), "Add-ons", "PUT $INTEGRATIONS", "GET $INTEGRATIONS",
+            sharingAnswers + ("PUT $INTEGRATIONS" to "{}"),
+            others = assigned("Discovery", "Search"), chosen = assigned(),
+            shows = { state.addons.single().capabilities.size == 2 && "addon:1" in state.enabledAddonIds },
+            unread = "GET $ADDONS") { controller.toggleAddon("addon:1", false) },
         Shared("sharing watch activity", addonTrackingTarget("addon:1"), "Add-ons", "PUT /api/profiles/1/addons/1/tracking-consent", "GET $ADDONS",
             sharingAnswers + ("PUT /api/profiles/1/addons/1/tracking-consent" to sharingConsent(true)),
             others = sharedAddon(on = false, scope = "fp-v2"), chosen = sharedAddon(on = true, scope = "fp-v2"),
@@ -117,7 +125,7 @@ internal class ChangedElsewhereTest {
 
     @Test @Each("shared") fun aValueThatCannotBeReadIsNoAnswer(write: Shared) {
         for (refused in listOf(false, true)) open(write) {
-            if (refused) server.refusing = { it.startsWith(write.reads) } else server.unreachable = { it.startsWith(write.reads) }
+            if (refused) server.refusing = { it.startsWith(write.unread) } else server.unreachable = { it.startsWith(write.unread) }
             chooseWhile(write, write.others)
             val failure = assertNotNull(state.mutations.failed(write.target))
             assertEquals(FailureKind.NoAnswer, failure.kind, failure.reason)
@@ -181,6 +189,15 @@ internal class ChangedElsewhereTest {
     }
 
     private companion object {
+        const val INTEGRATIONS = "/api/profiles/1/integrations"
+
+        fun assigned(vararg capabilities: String): String {
+            val listed = capabilities.joinToString(",") { "\"$it\"" }
+            val assignment = if (capabilities.isEmpty()) "" else """{"connection_id":"addon:1","enabled":[$listed]}"""
+            return """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Viewer","browsing_plugin":"stremio","assignments":[$assignment]},""" +
+                """"connections":[{"id":"addon:1","plugin_id":"stremio","account_id":"1","name":"Quiet Orbit","enabled":true,"revision":1,"capabilities":[${listed.ifEmpty { "\"Discovery\"" }}]}]}"""
+        }
+
         fun tracking(on: Boolean, scope: String) = """{"tracking":true,"capability":"Tracking","events":["player"],"scope_fingerprint":"$scope","state":"${if (on) "active" else "not_sharing"}",""" +
             """"dispatch":$on,"profile_id":"1","kids":false,"profile_enabled":true,"consented":$on,"native_overlap_opt_in":false,""" +
             """"consent":{"granted":$on,"stored":$on,"needs_reconsent":false,"covers_current_scope":$on,"scope_fingerprint":null,"native_overlap_opt_in":false},""" +
@@ -192,7 +209,7 @@ internal class ChangedElsewhereTest {
             """{"items":[{"id":1,"name":"Quiet Orbit","enabled":true,"priority":1,"tracking":${tracking(on, scope)}}],"next_cursor":null}"""
 
         val sharingAnswers = mapOf(
-            "GET /api/profiles/1/integrations" to """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Viewer","browsing_plugin":"stremio","assignments":[{"connection_id":"addon:1","enabled":["Discovery"]}]},"connections":[{"id":"addon:1","plugin_id":"stremio","account_id":"1","name":"Quiet Orbit","enabled":true,"revision":1,"capabilities":["Discovery"]}]}""",
+            "GET $INTEGRATIONS" to assigned("Discovery"),
             "GET $ADDONS" to sharedAddon(on = false, scope = "fp-v1"))
     }
 }

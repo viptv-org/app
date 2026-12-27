@@ -69,6 +69,8 @@ internal class UpNext(private val stillWatching: StillWatching? = null) {
 
     fun dismiss() { endDismissed = ended; creditsDismissed = true; hide() }
 
+    fun stop() { if (episode != null) dismiss() }
+
     fun close() { endDismissed = true; creditsDismissed = true; hide() }
 
     fun take(): Card? {

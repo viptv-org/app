@@ -8,11 +8,13 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.skia.Rect
 import org.viptv.app.connection.subtitleMode
 import org.viptv.app.player.mpv.*
 import org.viptv.engine.wire.SubtitleCandidate
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -36,7 +38,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         var opened by remember { mutableStateOf(false) }
         var subtitleTouched by remember { mutableStateOf(false) }
         var subtitleJob by remember { mutableStateOf<Job?>(null) }
-        val providerIds = remember { mutableMapOf<String, Int>() }
+        val providerIds = remember { mutableStateMapOf<String, Int>() }
         val subtitleDirectory = subtitleCacheDirectory()
         val subtitleFiles = remember { mutableListOf<File>() }
         val requiredAudio = remember { RequiredAudioSelection(input.requiredAudioIndex) }
@@ -112,12 +114,26 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         LaunchedEffect(session) { input.offsets.supports(audio = true, subtitles = true) }
         LaunchedEffect(opened, session) {
             if (!opened) return@LaunchedEffect
-            input.offsets.state.collect { offsets ->
+            input.offsets.audioRequests.collect { request ->
                 try {
-                    session.property("audio-delay", (offsets.audioUs / 1_000_000.0).toString())
-                    session.property("sub-delay", (offsets.subtitleUs / 1_000_000.0).toString())
+                    session.property("audio-delay", (request.timing / 1_000_000.0).toString())
+                    input.offsets.audioRendered(request)
                 } catch (error: CancellationException) { throw error }
-                catch (error: Exception) { input.controlFailed(PlaybackControl.Sync, error.controlCause(), latestObserve) }
+                catch (_: Exception) { input.offsets.audioRefused(request) }
+            }
+        }
+        LaunchedEffect(opened, session) {
+            if (!opened) return@LaunchedEffect
+            var first = true
+            input.subtitleSync.requests.collectLatest { request ->
+                try {
+                    val offset = request.timing.manualUs ?: 0L
+                    val repaint = !first || offset != 0L
+                    first = false
+                    if (repaint) renderer.subtitleDelay(offset) else session.subtitleDelay(offset)
+                    input.subtitleSync.rendered(request, input.mediaProgress(session.state.value.positionMs, null).positionMillis * 1000)
+                } catch (error: CancellationException) { throw error }
+                catch (_: Exception) { input.subtitleSync.refused(request) }
             }
         }
         LaunchedEffect(opened, session) {
@@ -141,9 +157,10 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             // The panscan at open is the default, not a viewer command: only a later change is theirs to see.
             catch (error: Exception) { input.controlFailed(PlaybackControl.Fill, error.controlCause(), if (fillSettled) latestObserve else null) }
         }
-        suspend fun attach(candidate: SubtitleCandidate): Int {
+        suspend fun attach(candidate: SubtitleCandidate, restore: Long? = null): Int {
             providerIds[candidate.id]?.let { return it }
-            val content = shiftSubtitleBytes(requireNotNull(input.subtitleContent)(candidate.id), input.timelineOffsetMillis)
+            val original = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(candidate.id, restore) } ?: error("Subtitle load timed out")
+            val content = shiftSubtitleBytes(original, input.timelineOffsetMillis)
             var temporary: File? = null
             val file = try {
                 withContext(Dispatchers.IO) {
@@ -158,27 +175,33 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             // mpv may read asynchronously after sub-add: retain until this session closes.
             subtitleFiles.add(file)
             currentCoroutineContext().ensureActive()
+            val digest = withContext(Dispatchers.Default) { MessageDigest.getInstance("SHA-256").digest(original).toHexString() }
             val before = session.state.value.subtitles.map { it.id }.toSet()
             session.command("sub-add", file.absolutePath, "cached", candidate.label, candidate.language ?: "")
-            val id = withTimeout(5_000) {
+            val id = withTimeoutOrNull(5_000) {
                 while (true) {
-                    session.state.value.subtitles.firstOrNull { it.id !in before }?.let { return@withTimeout it.id }
+                    session.state.value.subtitles.firstOrNull { it.id !in before }?.let { return@withTimeoutOrNull it.id }
                     delay(25)
                 }
                 @Suppress("UNREACHABLE_CODE") 0
-            }
+            } ?: error("Subtitle renderer could not open the track")
+            input.identifyProviderTiming(candidate.id, digest)
             providerIds[candidate.id] = id
             return id
         }
-        fun selectSubtitle(candidate: SubtitleCandidate?, id: Int?, chosen: Boolean = false) {
+        fun selectSubtitle(candidate: SubtitleCandidate?, id: Int?, chosen: Boolean = false, restore: Long? = null) {
             val previous = subtitleJob
             previous?.cancel()
             subtitleJob = scope.launch {
                 try {
                     previous?.join(); ensureActive()
-                    val target = candidate?.let { attach(it) } ?: id
+                    if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
+                    val target = candidate?.let { attach(it, restore) } ?: id
                     ensureActive()
-                    session.property("sid", target?.toString() ?: "no")
+                    if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
+                    if (chosen && candidate == null && target != null && !input.live && latestPaused) {
+                        renderer.selectPausedSubtitle(target)
+                    } else session.property("sid", target?.toString() ?: "no")
                 } catch (error: CancellationException) { throw error }
                 catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) latestObserve else null) }
             }
@@ -191,6 +214,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                     when (command) {
                         is PlayerCommand.Seek -> {
                             slateDetector.reset()
+                            input.subtitleSync.discontinuity()
                             input.diagnostics?.invoke("seek_requested target_ms=${command.positionMillis} opened=$opened")
                             session.command("seek", (command.positionMillis.coerceAtLeast(0) / 1000.0).toString(), "absolute+exact")
                         }
@@ -201,7 +225,8 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                             session.property("aid", command.id?.toString() ?: "no")
                         } else {
                             subtitleTouched = true
-                            selectSubtitle(input.providerSubtitle(command.id), command.id?.takeIf { it >= 0 }, chosen = true)
+                            val provider = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
+                            selectSubtitle(provider, command.id?.takeIf { it >= 0 }, chosen = true, restore = command.providerRestore)
                         }
                     }
                 } catch (error: CancellationException) { throw error }
@@ -227,7 +252,8 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 is DesktopAutoSubtitle.Provider -> selectSubtitle(decision.candidate, null)
             }
         }
-        LaunchedEffect(state, candidates) {
+        val selectedProvider = providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key
+        LaunchedEffect(state, candidates, embeddedSubtitles, selectedProvider) {
             if (opened) latestObserve(input.mediaProgress(state.positionMs, state.durationMs))
             if (state.error != null) latestObserve(PlayerFact.Failed)
             else if (opened && transport.accept(state.status)) latestObserve(PlayerFact.Status(state.status))
@@ -235,9 +261,9 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             if (opened) state.startupFill?.let { latestObserve(PlayerFact.Startup(it)) }
             if (opened) state.reportStats(input.stats, presented.get(), lastDropped)
             latestObserve(PlayerFact.Properties(state.volume, state.speed, state.subtitleScale))
-            latestObserve(PlayerFact.Tracks(PlaybackTracks(state.audio,
-                state.subtitles.filterNot { it.id in providerIds.values } + input.providerTracks(
-                    providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key))))
+            val tracks = PlaybackTracks(state.audio, embeddedSubtitles + input.providerTracks(selectedProvider))
+            if (opened) input.reportTimingTracks(tracks)
+            latestObserve(PlayerFact.Tracks(tracks))
         }
         LaunchedEffect(session) {
             while (true) {

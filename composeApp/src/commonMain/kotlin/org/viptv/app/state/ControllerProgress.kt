@@ -9,12 +9,16 @@ import org.viptv.app.downloads.OfflineProgress
 import org.viptv.app.features.player.endCreditsStart
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.durationOr
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.RowState
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
 
-internal fun ApplicationController.releaseRemotePlayback(): Job? {
+internal fun ApplicationController.releaseRemotePlayback(keepEpisodeLease: RemotePlaybackLease? = null, carryEpisodeSwitch: Boolean = false,
+    retainTimingFor: PlaybackInput? = null): Job? {
+    val closingParked = if (carryEpisodeSwitch) null else abandonEpisodeSwitch(keepEpisodeLease)
+    if (!carryEpisodeSwitch) mutable.value.playback?.takeUnless { it === retainTimingFor }?.revokeTiming()
     endDownloadPlayback(mutable.value.playback)
     cancelNextEpisode()
     cancelPlaybackSeason()
@@ -28,9 +32,16 @@ internal fun ApplicationController.releaseRemotePlayback(): Job? {
     acknowledgment?.cancel(); frameAcknowledgment = null
     subtitleDiscovery?.cancel(); subtitleDiscovery = null
     playbackRenewal?.cancel(); playbackRenewal = null
-    val lease = remotePlayback ?: return null
+    val lease = remotePlayback
     remotePlayback = null
-    return scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { withTimeoutOrNull(5_000) { try { trackingStop?.join(); acknowledgment?.join(); lease.close() } catch (_: Exception) { } } } }
+    val closingCurrent = lease?.takeUnless { it === keepEpisodeLease }
+    if (closingCurrent == null && trackingStop == null) return closingParked
+    return scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        withContext(NonCancellable) {
+            withTimeoutOrNull(5_000) { try { trackingStop?.join(); acknowledgment?.join(); closingCurrent?.close() } catch (_: Exception) { } }
+            closingParked?.join()
+        }
+    }
 }
 
 internal fun ApplicationController.releasePlaybackSession(): Job? {
@@ -132,7 +143,7 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     if (input.live || input.playsAnotherTitle(mutable.value.sourceTitle)) return null
     val observed = savableProgress() ?: return null
     val finished = completed || leavingInEndCredits()
-    val duration = observed.durationMillis?.takeIf { it > 0 } ?: input.durationMillis?.takeIf { it > 0 }
+    val duration = observed.durationOr(input.durationMillis)?.takeIf { it > 0 }
     val unchanged = sentProgress(input, mutable.value.sourceTitle, if (finished && duration != null) duration else observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null
     if (input.downloadId() != null && !downloadsOnline()) {
@@ -184,7 +195,7 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite, ne
             if (!needed()) return@withLock
             write.input.finishReport.send(write.completed) {
                 val store = write.store
-                if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
+                if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis ?: write.positionMillis.takeIf { write.completed })
                 else {
                     val remote = requireNotNull(write.remote)
                     if (!write.completed) sendProgressQueuedBefore(write, remote)
@@ -201,7 +212,7 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite, ne
     catch (error: Exception) { error }
 }
 
-private fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
+internal fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
     val state = playbackProgressState(positionMillis, durationMillis, ended = completed)
     val finished = state is PlaybackProgressState.Finished
     val progress = (state as? PlaybackProgressState.Resume)?.progress
@@ -323,7 +334,7 @@ private fun ApplicationController.latestPosition(write: ProgressWrite): Progress
     if (mutable.value.playback !== write.input) return write
     val snapshot = savableProgress() ?: return write
     val position = if (write.completed && snapshot.durationMillis != null) snapshot.durationMillis else snapshot.positionMillis
-    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationMillis ?: write.durationMillis, atMillis = progressEventAtMillis())
+    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationOr(write.durationMillis), atMillis = progressEventAtMillis())
 }
 
 internal suspend fun ApplicationController.correctProgress(remote: RemoteConnection, profile: String, display: HistoryDisplay,

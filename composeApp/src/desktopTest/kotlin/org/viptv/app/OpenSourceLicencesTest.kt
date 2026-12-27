@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -17,12 +16,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
@@ -67,21 +64,21 @@ class OpenSourceLicencesTest {
     @After fun close() = scope.cancel()
 
     private class Scene(width: Int, height: Int, content: @Composable () -> Unit) : AutoCloseable {
-        val scene = ImageComposeScene(width, height, Density(1f), content = content)
+        val scene = uiScene(width, height) { content() }
         private var frame = 0L
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-        fun render() = repeat(16) { scene.render(frame++ * FRAME_NANOS).close() }
-        suspend fun settle(count: Int = 16) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close(); delay(4) }
-        fun renderOnce() = scene.render(frame++ * FRAME_NANOS).close()
+        fun render() = repeat(16) { scene.renderFrame(frame++ * FRAME_NANOS) }
+        fun settle(count: Int = 16) = repeat(count) { scene.renderFrame(frame++ * FRAME_NANOS) }
+        fun renderOnce() = scene.renderFrame(frame++ * FRAME_NANOS)
         fun shows(value: String) = nodes().any { value in text(it) }
         fun showsSoon(value: String) = runCatching { frame = scene.renderUntil(from = frame, what = value) { shows(value) } }.isSuccess
         fun focused(): SemanticsNode? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
         fun clickable(value: String) = nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && value in text(it) }
         suspend fun click(value: String) {
             frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) { clickable(value) }
-            repeat(16) { scene.render(frame++ * FRAME_NANOS).close(); delay(4) }
+            repeat(16) { scene.renderFrame(frame++ * FRAME_NANOS) }
         }
         fun capture(name: String) {
             val dir = licenceCaptureDir ?: return
@@ -292,8 +289,7 @@ class OpenSourceLicencesTest {
 
             scene.scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyDown))
             scene.scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyUp))
-            scene.renderOnce()
-            assertTrue(scene.shows("GNU GENERAL PUBLIC LICENSE"), "OK opens the text in the panel")
+            assertTrue(scene.showsSoon("GNU GENERAL PUBLIC LICENSE"), "OK opens the text in the panel")
             scene.capture("tv-1920-text-top")
             var waited = 0
             while (scene.nodes().none { it.config.getOrNull(SemanticsProperties.Focused) == true } && waited++ < 20) scene.renderOnce()

@@ -42,7 +42,9 @@ internal fun localFileExtractors(report: (String) -> Unit, opened: (LocalFile) -
             val started = SystemClock.elapsedRealtime()
             val seeking = try { file.ranges { matroskaSeeking(it, file.length()) } } catch (_: IOException) { null }
             report("local_file_seeking=${seeking?.reason ?: "NotMatroska"} local_file_check_ms=${SystemClock.elapsedRealtime() - started}")
-            val places = seeking?.clusters?.let { LocalFilePlaces(file, it) }
+            val places = seeking?.clusters?.let { clusters ->
+                LocalFilePlaces(file, try { file.ranges { clusters.reachingTheLastBlock(it, LAST_BLOCK_BYTES) } } catch (_: IOException) { clusters })
+            }
             val end = LocalFileEnd(file, seeking)
             opened(LocalFile(places, end))
             return (if (places != null) withoutCues else plain).createExtractors(uri, responseHeaders)
@@ -56,6 +58,7 @@ internal fun <T> File.ranges(read: suspend (ByteRanges) -> T): T = RandomAccessF
     runBlocking { read { offset, count -> file.range(offset, count) } }
 }
 
+private const val LAST_BLOCK_BYTES = 24L shl 20
 internal const val FARTHEST_BEFORE_US = 120_000_000L
 
 @UnstableApi

@@ -43,7 +43,7 @@ internal fun TvDevicePickerPanel(
     onClose: () -> Unit,
     setupEngine: VizioSetupEngine? = null,
 ) {
-    val engine = setupEngine ?: rememberVizioSetupEngine()
+    val engine = rememberVizioSetupEngine(setupEngine)
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf<Set<String>>(emptySet()) }

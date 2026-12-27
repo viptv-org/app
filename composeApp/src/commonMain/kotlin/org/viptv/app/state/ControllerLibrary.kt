@@ -1,6 +1,6 @@
 package org.viptv.app.state
 
-import org.viptv.app.components.isWatched
+import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.connection.*
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MY_LIST_ROW
@@ -131,12 +131,36 @@ fun ApplicationController.correctHistory(display: HistoryDisplay, correction: Hi
 }
 
 // A title marked from its own menu has no history row to correct, so the page re-reads instead.
-fun ApplicationController.toggleWatched(card: Card) = run {
-    val profile = requireNotNull(mutable.value.selectedProfile)
-    val remote = connection ?: throw LocalFailure("Connect to your account to mark this title watched.")
-    val display = HistoryDisplay(HistoryEntry(card, 0L), "")
-    correctProgress(remote, profile, display, if (card.isWatched()) HistoryCorrection.Unwatched else HistoryCorrection.Watched)
-    requestQuiet(QuietWork.Refresh, detail = true)
+fun ApplicationController.toggleWatched(card: Card) {
+    val watched = !card.isFinished()
+    val shown = mutableMapOf<Card, Card>()
+    mutate(watchedTarget(card),
+        optimistic = { it.mapCards(cardLookupKey(card)) { before -> before.marked(watched).also { after -> shown[after] = before } } },
+        revert = { it.mapCards(cardLookupKey(card)) { after -> shown[after] ?: after } },
+        message = { notDone(if (watched) "Could not mark this title watched." else "Could not mark this title unwatched.", it) }) {
+        val profile = requireNotNull(mutable.value.selectedProfile)
+        val remote = connection ?: throw LocalFailure("Connect to your account to mark this title watched.")
+        correctProgress(remote, profile, HistoryDisplay(HistoryEntry(card, 0L), ""), if (watched) HistoryCorrection.Watched else HistoryCorrection.Unwatched)
+        requestQuiet(QuietWork.Refresh, detail = true)
+    }
+}
+
+internal fun watchedTarget(card: Card) = MutationTarget(MutationKind.Watched, cardLookupKey(card))
+
+private fun Card.marked(watched: Boolean): Card {
+    val others = badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) }
+    return if (watched) copy(badges = others + WATCHED_BADGE) else copy(badges = others, progress = progress.takeUnless { isFinished() })
+}
+
+private fun ApplicationState.mapCards(key: String, change: (Card) -> Card): ApplicationState {
+    fun Card.changed() = if (cardLookupKey(this) == key) change(this) else this
+    fun List<Card>.changed() = map { it.changed() }
+    return copy(library = library.changed(), libraryPage = libraryPage?.let { it.copy(cards = it.cards.changed()) },
+        results = results.changed(), searchRows = searchRows.map { it.copy(cards = it.cards.changed()) }, browseCards = browseCards.changed(),
+        detail = detail?.let { it.copy(item = it.item.changed(), episodes = it.episodes.changed(), recommendations = it.recommendations.changed()) },
+        home = home?.let { shown -> shown.copy(hero = shown.hero?.changed(), featured = shown.featured.changed(),
+            rows = shown.rows.map { row -> row.copy(cards = row.cards.changed()) }) },
+        continueWatchingRead = continueWatchingRead?.let { it.copy(list = it.list?.let { list -> list.copy(cards = list.cards.changed()) }) })
 }
 
 internal fun ApplicationController.updateLibrary(cards: List<Card>, identities: List<MediaIdentity> = cards.map { it.identity },

@@ -14,7 +14,9 @@ internal class MutationRetry(
     val optimistic: (ApplicationState) -> ApplicationState,
     val revert: (ApplicationState) -> ApplicationState,
     val message: (Exception) -> String?,
+    val ownsControllerJob: Boolean,
     val changed: ChangedElsewhere?,
+    val announced: Boolean,
     val operation: suspend () -> Unit,
 )
 
@@ -22,16 +24,17 @@ internal class MutationRetry(
  * Runs one write for one target: [optimistic] draws the predicted result in the frame of the press,
  * a press on a target already running is dropped, and a failure puts [revert] back and keeps its reason
  * beside the control. [retryMutation] runs the same write again where that can help; a [changed] value is shown
- * first and never written over without that press.
+ * first and never written over without that press. A write with no control left on screen has its failure [announced].
  */
 internal fun ApplicationController.mutate(
     target: MutationTarget,
     optimistic: (ApplicationState) -> ApplicationState = { it },
     revert: (ApplicationState) -> ApplicationState = { it },
-    message: (Exception) -> String? = ::failureMessage,
+    message: (Exception) -> String? = { notDone(COULD_NOT_SAVE, it) },
     prepare: (ApplicationState) -> Unit = {},
     ownsControllerJob: Boolean = false,
     changed: ChangedElsewhere? = null,
+    announced: Boolean = false,
     operation: suspend () -> Unit,
 ) {
     if (mutable.value.mutations.isPending(target)) return
@@ -42,7 +45,7 @@ internal fun ApplicationController.mutate(
             WriteFailure(message(error) ?: "$COULD_NOT_SAVE ${ServerMessages.REQUEST_REFUSED}", FailureKind.Refused))) }
         return
     }
-    val retry = MutationRetry(optimistic, revert, message, changed, operation)
+    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, announced, operation)
     mutationRetries[target] = retry
     val profile = mutable.value.selectedProfile
     val remote = connection
@@ -65,7 +68,10 @@ internal fun ApplicationController.mutate(
         } catch (error: Exception) {
             if (ownsMutation(profile, remote, device)) {
                 if (error is RemoteFailure && error.sessionExpired && device == null) expireSession(remote, null)
-                else updateState { revert(it).copy(mutations = it.mutations.failed(target, writeFailure(error, message))) }
+                else {
+                    updateState { revert(it).copy(mutations = it.mutations.failed(target, writeFailure(error, message))) }
+                    if (announced) showFailureNotice(target)
+                }
             }
         } finally {
             if (mutationJobs[target] === currentCoroutineContext()[Job]) mutationJobs.remove(target)
@@ -81,11 +87,17 @@ fun ApplicationController.retryMutation(target: MutationTarget) {
     if (retryPreferenceMutation(target)) return
     val retry = mutationRetries[target] ?: return
     mutate(target, optimistic = retry.optimistic, revert = retry.revert, message = retry.message,
-        changed = retry.changed, operation = retry.operation)
+        ownsControllerJob = retry.ownsControllerJob, changed = retry.changed, announced = retry.announced, operation = retry.operation)
 }
 
 fun ApplicationController.dismissMutationFailure(target: MutationTarget) = updateState {
     if (it.mutations.failure(target) == null) it else it.copy(mutations = it.mutations.settled(target))
+}
+
+/** Puts the item a write [removed] back where [before] had it, unless it is there again already. */
+internal fun <T> List<T>.withBack(before: List<T>, removed: (T) -> Boolean): List<T> {
+    val place = before.indexOfFirst(removed)
+    return if (place < 0 || any(removed)) this else toMutableList().apply { add(minOf(place, size), before[place]) }
 }
 
 private fun writeFailure(error: Exception, message: (Exception) -> String?) =

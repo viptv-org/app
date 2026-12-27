@@ -10,55 +10,126 @@ data class OffsetSupport(val audio: Boolean = false, val subtitles: Boolean = fa
 
 internal const val OFFSET_STEP_US = 100_000L
 internal const val OFFSET_LIMIT_US = 10_000_000L
+internal const val PROVIDER_SUBTITLE_LIMIT_US = 120_000_000L
 
-internal fun clampOffset(us: Long): Long =
-    ((us.toDouble() / OFFSET_STEP_US).roundToLong() * OFFSET_STEP_US).coerceIn(-OFFSET_LIMIT_US, OFFSET_LIMIT_US)
+internal fun clampOffset(us: Long): Long = us.coerceIn(-OFFSET_LIMIT_US, OFFSET_LIMIT_US)
+
+internal fun clampProviderSubtitleOffset(us: Long): Long = us.coerceIn(-PROVIDER_SUBTITLE_LIMIT_US, PROVIDER_SUBTITLE_LIMIT_US)
 
 internal fun offsetLabel(us: Long): String {
-    val tenths = clampOffset(us) / OFFSET_STEP_US
-    val sign = when { tenths > 0 -> "+"; tenths < 0 -> "−"; else -> "" }
-    val magnitude = kotlin.math.abs(tenths)
+    val magnitude = (kotlin.math.abs(us).toDouble() / OFFSET_STEP_US).roundToLong()
+    val sign = when { magnitude == 0L -> ""; us > 0 -> "+"; else -> "−" }
     return "$sign${magnitude / 10}.${magnitude % 10} s"
 }
 
-class PlaybackOffsets internal constructor(initial: TimingOffsets, private val subtitleSync: SubtitleSyncSession) {
-    private val mutable = MutableStateFlow(TimingOffsets(clampOffset(initial.audioUs), clampOffset(initial.subtitleUs)))
-    val state = mutable.asStateFlow()
-    val remembered: TimingOffsets = mutable.value
-    internal var changed: ((TimingOffsets) -> Unit)? = null
+internal data class AudioTimingUiState(val appliedUs: Long = 0, val applying: Boolean = false, val failed: Boolean = false,
+    val canUndo: Boolean = false, val scopeRevision: Long = 0)
+
+class PlaybackOffsets internal constructor(initial: TimingOffsets, internal val subtitles: SubtitleSyncSession) {
+    private val initialAudio = clampOffset(initial.audioUs)
+    private var audioRevision = 0L
+    private val mutableAudioRequest = MutableStateFlow(RendererTimingRequest(0L, initialAudio))
+    internal val audioRequests = mutableAudioRequest.asStateFlow()
+    private val mutableAudioUi = MutableStateFlow(AudioTimingUiState())
+    internal val audioUi = mutableAudioUi.asStateFlow()
+    private var appliedAudio = 0L
+    private var audioUndo: Long? = null
+    private var previousAudioUndo: Long? = null
+    private var failedAudio: Long? = null
+    private var audioIdentity: String? = null
+    private var audioScopeRevision = 0L
+    private val rememberedAudio = LinkedHashMap<String, Long>()
+    internal var readAudio: (String) -> Long? = { null }
+    internal var writeAudio: (String, Long?) -> Unit = { _, _ -> }
+    private var audioAcknowledged = false
     private val support = MutableStateFlow(OffsetSupport())
     val supported = support.asStateFlow()
 
-    init { if (remembered.subtitleUs != 0L) subtitleSync.manualDelay(remembered.subtitleUs) }
+    init { if (initial.subtitleUs != 0L) subtitles.manualDelay(initial.subtitleUs) }
 
-    val audioUs: Long get() = mutable.value.audioUs
-    val subtitleUs: Long get() = mutable.value.subtitleUs
+    val audioUs: Long get() = audioRequests.value.timing
+    val subtitleUs: Long get() = subtitles.requests.value.timing.manualUs ?: 0
 
     fun supports(audio: Boolean, subtitles: Boolean) { support.value = OffsetSupport(audio, subtitles) }
 
-    private fun update(next: TimingOffsets) {
-        if (next == mutable.value) return
-        mutable.value = next
-        changed?.invoke(next)
+    internal fun scopeAudio(identity: String?) {
+        if (audioIdentity == identity) return
+        audioIdentity = identity
+        audioScopeRevision++
+        val saved = identity?.let { rememberedAudio[it] ?: readAudio(it) } ?: 0
+        audioUndo = null
+        previousAudioUndo = null
+        failedAudio = null
+        appliedAudio = 0
+        requestAudio(saved, force = true)
     }
 
-    fun shiftAudio(deltaUs: Long) = update(mutable.value.copy(audioUs = clampOffset(mutable.value.audioUs + deltaUs)))
+    fun shiftAudio(deltaUs: Long) { adjustAudio(deltaUs) }
 
-    fun resetAudio() = update(mutable.value.copy(audioUs = 0))
-
-    fun shiftSubtitle(deltaUs: Long) {
-        val next = clampOffset(mutable.value.subtitleUs + deltaUs)
-        update(mutable.value.copy(subtitleUs = next))
-        subtitleSync.manualDelay(next)
+    internal fun adjustAudio(deltaUs: Long, newGesture: Boolean = true) {
+        if (newGesture) beginAudioGesture()
+        requestAudio(clampOffset(audioUs + deltaUs))
     }
 
-    fun resetSubtitle() {
-        update(mutable.value.copy(subtitleUs = 0))
-        subtitleSync.resetTiming()
+    fun resetAudio() {
+        beginAudioGesture()
+        requestAudio(0)
     }
 
-    internal fun automaticSubtitleTiming(enabled: Boolean) {
-        if (enabled) update(mutable.value.copy(subtitleUs = 0))
-        subtitleSync.setAutomatic(enabled)
+    internal fun undoAudio() {
+        val previous = audioUndo ?: return
+        audioUndo = null
+        failedAudio = null
+        requestAudio(previous, force = true)
     }
+
+    internal fun retryAudio() {
+        val retry = failedAudio ?: return
+        beginAudioGesture()
+        requestAudio(retry, force = true)
+    }
+
+    private fun beginAudioGesture() {
+        previousAudioUndo = audioUndo
+        audioUndo = audioUs
+        failedAudio = null
+    }
+
+    internal fun audioRendered(request: RendererTimingRequest<Long>) {
+        if (request != audioRequests.value || audioAcknowledged) return
+        audioAcknowledged = true
+        if (appliedAudio != request.timing) subtitles.audioTimingChanged()
+        appliedAudio = request.timing
+        audioIdentity?.let { identity ->
+            rememberedAudio.remove(identity)
+            if (appliedAudio != 0L) {
+                rememberedAudio[identity] = appliedAudio
+                if (rememberedAudio.size > 64) rememberedAudio.remove(rememberedAudio.keys.first())
+            }
+            writeAudio(identity, appliedAudio.takeUnless { it == 0L })
+        }
+        publishAudio()
+    }
+
+    internal fun audioRefused(request: RendererTimingRequest<Long>) {
+        if (request != audioRequests.value || audioAcknowledged || appliedAudio == audioUs) return
+        failedAudio = request.timing
+        audioUndo = previousAudioUndo
+        requestAudio(appliedAudio, force = true)
+    }
+
+    private fun requestAudio(value: Long, force: Boolean = false) {
+        if (force || value != audioUs) {
+            audioAcknowledged = false
+            mutableAudioRequest.value = RendererTimingRequest(++audioRevision, value)
+        }
+        publishAudio()
+    }
+
+    private fun publishAudio() {
+        mutableAudioUi.value = AudioTimingUiState(appliedAudio, appliedAudio != audioUs, failedAudio != null, audioUndo != null, audioScopeRevision)
+    }
+
+    fun shiftSubtitle(deltaUs: Long) { subtitles.adjustManual(deltaUs) }
+    fun resetSubtitle() { subtitles.resetTiming() }
 }

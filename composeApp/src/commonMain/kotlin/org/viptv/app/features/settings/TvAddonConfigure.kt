@@ -29,6 +29,7 @@ import org.viptv.app.connection.AddonTrackingStatus
 import org.viptv.app.state.ADDON_CONFIGURE_FAILURE
 import org.viptv.app.state.ADDON_ORDER_TARGET
 import org.viptv.app.state.AddonConfigureRequest
+import org.viptv.app.state.addonTarget
 import org.viptv.app.state.addonTrackingTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
@@ -134,7 +135,7 @@ internal fun TvAddonManageDialog(
             }
         }
         if (retryStop != null) {
-            TvDialogAction(scale, "Try again", retryStop, enabled = !busy && !trackingPending) {
+            TvDialogAction(scale, "Retry", retryStop, enabled = !busy && !trackingPending) {
                 (trackingStop ?: first).focus()
                 retryTrackingConsent?.invoke() ?: mutations.retry(trackingTarget)
             }
@@ -218,7 +219,9 @@ internal fun TvAddonManageDialog(
                 )
             }
         }
-        MutationFailure(ADDON_ORDER_TARGET, Modifier.padding(top = (16 * scale).dp), scale = scale * 1.7f, retry = false)
+        listOf(addonTarget(addon.id), ADDON_ORDER_TARGET).forEach { target ->
+            MutationFailure(target, Modifier.padding(top = (16 * scale).dp), scale = scale * 1.7f, retry = false)
+        }
     }
 }
 

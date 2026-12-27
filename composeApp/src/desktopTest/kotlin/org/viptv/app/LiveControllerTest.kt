@@ -230,7 +230,7 @@ class LiveControllerTest {
         try {
             f.controller.toggleLiveFavorite("one"); advanceUntilIdle()
             assertFalse(f.controller.state.value.isLiveFavorite("one"))
-            assertEquals(ServerMessages.REQUEST_REFUSED, f.controller.state.value.mutations.failure(liveFavoriteTarget("one")))
+            assertEquals("$COULD_NOT_SAVE ${ServerMessages.REQUEST_REFUSED}", f.controller.state.value.mutations.failure(liveFavoriteTarget("one")))
             assertFalse(f.controller.state.value.mutations.canRetry(liveFavoriteTarget("one")))
         } finally { f.close() }
     }

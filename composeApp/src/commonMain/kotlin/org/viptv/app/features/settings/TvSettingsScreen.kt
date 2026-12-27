@@ -143,7 +143,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                 first = landing, section = sidebar, replaced = onReplaced, opensPage = !covered)
         }
         if (installing) {
-            TvAddonEntryPage(address, { address = it }, installBusy, error, scale, placeholderQr,
+            TvAddonEntryPage(address, { address = it }, installBusy, scale, placeholderQr,
                 back = { if (!installBusy) { installGeneration++; confirming = false; installing = false } },
                 install = { if (!busy && !installPending && address.isNotBlank()) confirming = true })
             if (confirming) TvAddonInstallConfirm(address.trim(), profile?.name, local, installBusy, scale,
@@ -268,7 +268,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     TvSettingsSection.VodMatches -> { }
                     TvSettingsSection.SwitchProfile, TvSettingsSection.ChangeServer, TvSettingsSection.SignOut -> { }
                 }
-                if (preferenceSection && preferencesError != null && !failedPreferences) {
+                if (preferenceSection && section != TvSettingsSection.Subtitles && preferencesError != null && !failedPreferences) {
                     Text(preferencesError, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp)
                     TvPreferencesRetry(busy, scale, null, sidebar, retryPreferences)
                 }

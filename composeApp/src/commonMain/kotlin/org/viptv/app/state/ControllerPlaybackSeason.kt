@@ -30,6 +30,7 @@ fun ApplicationController.loadPlaybackSeason() {
     if (playbackSeasonKey == key) return
     cancelPlaybackSeason()
     playbackSeasonKey = key
+    episodeMetadata.value = org.viptv.app.features.player.EpisodeMetadataState.Loading
     val operation = playbackSeasonGeneration
     val item = detail.item
     fun current() = playbackSeasonGeneration == operation && mutable.value.screen == Screen.Player &&
@@ -41,8 +42,14 @@ fun ApplicationController.loadPlaybackSeason() {
                 device?.detailPage(profile, item, page.offset, page.limit) ?: requireNotNull(remote).detail(item, page.offset, page.limit)
             }
         } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { null } ?: return@launch
-        if (!current() || !sameTitle(read.item, item)) return@launch
+        catch (_: Exception) { null }
+        if (!current()) return@launch
+        if (read == null || !sameTitle(read.item, item)) {
+            episodeMetadata.value = org.viptv.app.features.player.EpisodeMetadataState.Failed
+            playbackSeasonKey = null
+            return@launch
+        }
+        episodeMetadata.value = org.viptv.app.features.player.EpisodeMetadataState.Ready
         val season = card.identity.episode?.season
         updateState { next -> next.copy(playbackSeason = read.episodes.filter {
             it.identity.episode?.season == season && sameEpisodeScope(card, it)
@@ -79,4 +86,9 @@ private fun sameEpisodeScope(card: Card, other: Card): Boolean {
     return other.identity.kind == "series" && other.identity.episode != null &&
         other.provider_id == card.provider_id && other.metadata_origin == card.metadata_origin &&
         other.parent_identity?.let { sameLookupIdentity(it, parent) } == true
+}
+
+internal fun ApplicationController.retryEpisodeMetadata() {
+    mutable.value.sourceTitle?.let(::loadPlayingDetail)
+    loadPlaybackSeason()
 }

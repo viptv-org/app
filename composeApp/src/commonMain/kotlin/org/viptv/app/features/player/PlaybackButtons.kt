@@ -50,7 +50,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     toggleMute: (() -> Unit)? = null,
     live: Boolean = false,
     previousChannel: (() -> Unit)? = null,
-    nextChannel: (() -> Unit)? = null) {
+    nextChannel: (() -> Unit)? = null, tracksFocus: FocusRequester? = null, episodesFocus: FocusRequester? = null) {
     var speeds by remember { mutableStateOf(false) }
     DisposableEffect(speeds) {
         menuOpenChanged(speeds)
@@ -83,12 +83,12 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         }
     }
     val episodesAction: @Composable () -> Unit = {
-        episodes?.let { action -> TextButton(action, enabled = episodesEnabled, pressedScale = Motion.control) {
+        episodes?.let { action -> TextButton(action, modifier = episodesFocus?.let { Modifier.focusRequester(it) } ?: Modifier, enabled = episodesEnabled, pressedScale = Motion.control) {
             Icon(Lucide.List, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Episodes")
         } }
     }
     val episodesIcon: @Composable () -> Unit = {
-        episodes?.let { action -> IconButton(onClick = action, enabled = episodesEnabled, pressedScale = Motion.control) { Icon(Lucide.List, "Episodes", Modifier.size(22.dp)) } }
+        episodes?.let { action -> IconButton(onClick = action, modifier = episodesFocus?.let { Modifier.focusRequester(it) } ?: Modifier, enabled = episodesEnabled, pressedScale = Motion.control) { Icon(Lucide.List, "Episodes", Modifier.size(22.dp)) } }
     }
     val streamsAction: @Composable (Modifier) -> Unit = { modifier ->
         streams?.let { action ->
@@ -102,7 +102,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         }
     }
     val tracksAction: @Composable () -> Unit = {
-        IconButton(onClick = tracks, pressedScale = Motion.control) { Icon(Lucide.Captions, "Audio and subtitles", Modifier.size(22.dp)) }
+        IconButton(onClick = tracks, modifier = tracksFocus?.let { Modifier.focusRequester(it) } ?: Modifier, pressedScale = Motion.control) { Icon(Lucide.Captions, "Audio and subtitles", Modifier.size(22.dp)) }
     }
     val speedAction: @Composable () -> Unit = {
         if (!live) Box {
