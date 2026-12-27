@@ -51,8 +51,8 @@ internal fun SourceTextWindow(text: String?, active: Boolean, style: TextStyle, 
     val scrolling = active && maxScroll > 0f && !reduced
     Box(modifier.fillMaxWidth().height(lineHeight * TEXT_WINDOW_LINES).clipToBounds().onSizeChanged { width = it.width }) {
         if (text.isNullOrEmpty()) return@Box
-        if (scrolling) Text(text, Modifier.fillMaxWidth().allowsTruncation("source release text scrolls on focus").wrapContentHeight(Alignment.Top, unbounded = true)
-            .offset { IntOffset(0, -sourceTextScroll(elapsed.value, maxScroll, linePx).toInt()) }, style = style, maxLines = Int.MAX_VALUE)
+        if (scrolling) Text(text, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+            .offset { IntOffset(0, -sourceTextScroll(elapsed.value, maxScroll, linePx).toInt()) }.allowsTruncation("source release text scrolls on focus"), style = style, maxLines = Int.MAX_VALUE)
         else Text(text, Modifier.fillMaxWidth().allowsTruncation("source release text scrolls on focus"), style = style, maxLines = TEXT_WINDOW_LINES, overflow = TextOverflow.Ellipsis)
     }
 }
