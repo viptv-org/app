@@ -48,10 +48,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal var providerChoicesComplete = true
     val offsets = PlaybackOffsets(offsets, subtitleSync)
     internal var stableFileTracks = false
-    internal var returnToTrackSettings = false
-    internal var returnToEpisodePicker = false
     internal var episodeSwitchConfirmed = false
-    internal var returnToSync: org.viptv.app.features.player.SyncKind? = null
     internal var lastTimingTracks = PlaybackTracks()
         private set
     private var restoreAudio: PlaybackTrack? = null
@@ -66,9 +63,10 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         restoreSubtitleOff = restoreSubtitle == null
     }
 
-    internal fun matchesManagedSeek(embedded: EmbeddedReopenIntent): Boolean =
-        timingRelease == embedded.release && embedded.release.stableIdentity != null &&
-            gatewayAudioIdentity == embedded.inspectedAudio && gatewayEmbeddedSubtitleIdentity == embedded.inspectedSubtitle
+    internal val gatewayTracks: GatewayTracks?
+        get() = gatewayAudioIdentity?.takeIf { it.verifiedOutput }?.let { GatewayTracks(it, gatewayEmbeddedSubtitleIdentity) }
+
+    internal fun tracksPlaying(): PlaybackTrackRestore = trackChoicesForReopen().copy(gateway = gatewayTracks, preferences = preferences)
 
     internal fun trackChoicesForReopen(): PlaybackTrackRestore {
         val subtitle = lastTimingTracks.subtitles.firstOrNull { it.selected }
@@ -90,7 +88,8 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
                 subtitleIdentity != null && gatewaySubtitle != null && manual != null)
                 EmbeddedReopenIntent(release, gatewayAudio, gatewaySubtitle, manual, audioIdentity, subtitleIdentity) else null
         }
-        return PlaybackTrackRestore(lastTimingTracks.audio.firstOrNull { it.selected }, subtitle, provider, embedded)
+        return PlaybackTrackRestore(lastTimingTracks.audio.firstOrNull { it.selected }, subtitle, provider, embedded,
+            listed = lastTimingTracks != PlaybackTracks())
     }
 
     internal fun restoreTrackChoices(choices: PlaybackTrackRestore, keepManagedSubtitle: Boolean = false) {
@@ -99,7 +98,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         // A managed subtitle index is not a renderer index. Wait for a confirmed output instead of issuing a track command.
         restoreEmbedded = choices.embedded?.takeIf { it.release == timingRelease }
         restoreSubtitle = choices.subtitle?.takeUnless { it.fromProvider || choices.embedded != null }
-        restoreSubtitleOff = restoreSubtitle == null && choices.embedded == null
+        restoreSubtitleOff = choices.listed && restoreSubtitle == null && choices.embedded == null
         restoreProvider = choices.provider?.takeIf { it.release == timingRelease }
         suppressAutomaticProvider = keepManagedSubtitle || choices.subtitle?.fromProvider == true || choices.provider != null
     }

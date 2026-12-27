@@ -51,7 +51,8 @@ internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailur
 internal fun ApplicationController.pausedByViewer(): Boolean {
     val state = mutable.value
     val input = state.playback
-    val held = input != null && (input === backgroundPlayback || input === resumeAfterRenewal || input === settingsPause)
+    val held = if (input == null) settingsPause != null
+        else input === backgroundPlayback || input === resumeAfterRenewal || input.viewing === settingsPause
     return state.openFailure?.paused ?: (state.paused && !state.playbackEnded && !held && declaredFailure?.paused != false)
 }
 

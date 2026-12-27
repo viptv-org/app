@@ -116,6 +116,14 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         }
     }
     fun restart() { failed = false; undecodable = false }
+    fun comeBack(viewing: Viewing) {
+        if (viewing.returnToTrackSettings) {
+            restoreTrackSettings = true
+            sync = viewing.returnToSync
+            showTracks = viewing.returnToSync == null
+        }
+        if (viewing.returnToEpisodePicker) showEpisodes = true
+    }
     fun closePanels() {
         showTracks = false
         showEpisodes = false

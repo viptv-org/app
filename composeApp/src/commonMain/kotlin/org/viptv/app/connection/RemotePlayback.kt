@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.GatewayAudioIdentity
 import org.viptv.app.player.GatewayEmbeddedSubtitleIdentity
-import org.viptv.app.player.EmbeddedReopenIntent
+import org.viptv.app.player.GatewayTracks
 import org.viptv.app.player.languageCode
 import org.viptv.app.player.timingReleaseToken
 import org.viptv.engine.wire.SourceCandidate
@@ -158,15 +158,14 @@ internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: L
         }
     }
     suspend fun reopenManagedSeek(connection: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long,
-        tracks: EmbeddedReopenIntent,
+        tracks: GatewayTracks,
         stage: (String) -> Unit): RemotePlaybackLease? {
         val original = admission ?: return null
         val facts = original.request["client"] as? JsonObject ?: return null
         if (remote !== connection || !gateway || !reopensForSeek || input.live || input.localTorrent || local != null ||
-            original.desktopLocal || facts.castReceiver || input.profileId != profile || tracks.release.profile != profile ||
+            original.desktopLocal || facts.castReceiver || input.profileId != profile ||
             original.request.stringField("stream_id") != source.id ||
-            !tracks.inspectedAudio.verifiedOutput || input.gatewayAudioIdentity != tracks.inspectedAudio ||
-            input.gatewayEmbeddedSubtitleIdentity != tracks.inspectedSubtitle) return null
+            input.gatewayTracks != tracks) return null
         return remote.openPlayback(source, profile, clientFacts = JsonObject(facts - "native_torrent"), forceGateway = true, positionMillis = positionMillis,
             torrents = null, stage = stage, managedSeekTracks = tracks)
     }
@@ -237,7 +236,7 @@ private val JsonObject.desktopLocalPlayback: Boolean
 
 private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject?, forceGateway: Boolean, positionMillis: Long?,
     torrents: LocalTorrents?, capability: suspend () -> DeviceCapability = ::deviceCapability,
-    managedSeekTracks: EmbeddedReopenIntent? = null): PlaybackAdmission {
+    managedSeekTracks: GatewayTracks? = null): PlaybackAdmission {
     val requestId = kotlin.uuid.Uuid.random().toString()
     val resolvedFacts = clientFacts ?: enrichPlaybackClientFacts(playbackClientFacts(), capability())
     val negotiatedFacts = if (requiredAudioIndexSupported) resolvedFacts
@@ -257,8 +256,8 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
         if (managedSeekTracks != null && gateway && !resolvedFacts.castReceiver && native == null && positionMillis != null) {
-            put("audio_track", managedSeekTracks.inspectedAudio.inputIndex)
-            put("subtitle_track", managedSeekTracks.inspectedSubtitle.inputIndex)
+            put("audio_track", managedSeekTracks.audio.inputIndex)
+            managedSeekTracks.subtitle?.let { put("subtitle_track", it.inputIndex) }
         } else if (preferredSourceDiscoverySupported && native == null && (gateway || tvNetworkInspection)) {
             reuseAudioLanguages[source.id]?.let { put("audio_language", it) }
         }
@@ -271,7 +270,7 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
 
 internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject? = null, forceGateway: Boolean = false, positionMillis: Long? = null,
     torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability,
-    managedSeekTracks: EmbeddedReopenIntent? = null, stage: (String) -> Unit = {}): RemotePlaybackLease {
+    managedSeekTracks: GatewayTracks? = null, stage: (String) -> Unit = {}): RemotePlaybackLease {
     val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability, managedSeekTracks)
     val requestId = admission.request.getValue("request_id").jsonPrimitive.content
     var playbackId: String? = null
@@ -353,7 +352,7 @@ private suspend fun RemoteConnection.awaitReadyPlayback(id: String, first: JsonO
                 val code = response.stringField("error_code")
                 throw when {
                     admission.desktopLocal -> RemoteFailure(502, DESKTOP_PLAYBACK_UNAVAILABLE, code)
-                    admission.request["subtitle_track"] != null && code == "delivery_unsupported" ->
+                    admission.request["audio_track"] != null && code == "delivery_unsupported" ->
                         RemoteFailure(406, "This source could not use the selected tracks.", code)
                     else -> RemoteFailure(502, "This source could not play through the server gateway.")
                 }

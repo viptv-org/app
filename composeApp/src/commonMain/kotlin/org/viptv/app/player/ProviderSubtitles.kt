@@ -56,6 +56,11 @@ internal data class GatewayEmbeddedSubtitleIdentity(val inputIndex: Int, val lan
     }
 }
 
+internal data class GatewayTracks(val audio: GatewayAudioIdentity, val subtitle: GatewayEmbeddedSubtitleIdentity?) {
+    fun playsIn(input: PlaybackInput): Boolean = input.gatewayAudioIdentity == audio &&
+        (subtitle == null || input.gatewayEmbeddedSubtitleIdentity == subtitle)
+}
+
 internal data class EmbeddedReopenIntent(
     val release: PlaybackTimingRelease,
     val audio: String,
@@ -63,7 +68,9 @@ internal data class EmbeddedReopenIntent(
     val manual: ConfirmedSubtitleDelay,
     val inspectedAudio: GatewayAudioIdentity,
     val inspectedSubtitle: GatewayEmbeddedSubtitleIdentity,
-)
+) {
+    val tracks get() = GatewayTracks(inspectedAudio, inspectedSubtitle)
+}
 
 internal class ProviderReopenIntent(
     val release: PlaybackTimingRelease,
@@ -78,4 +85,7 @@ internal data class PlaybackTrackRestore(
     val subtitle: PlaybackTrack?,
     val provider: ProviderReopenIntent?,
     val embedded: EmbeddedReopenIntent? = null,
+    val gateway: GatewayTracks? = null,
+    val preferences: org.viptv.app.connection.ProfilePreferences? = null,
+    val listed: Boolean = true,
 )

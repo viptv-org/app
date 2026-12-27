@@ -156,17 +156,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val chrome = playerChromePolicy(input, title, duration, renderingLive = rendering?.live == true,
         liveReconnecting = liveReconnecting, liveChannel = liveChannel != null, liveSurfPlaying = liveSurf?.playing != null)
     val isLive = chrome.live
-    val returnedToSettings = remember(playbackKey) { rendering?.returnToTrackSettings == true }
-    val returnedToSync = remember(playbackKey) { rendering?.returnToSync }
-    SideEffect { rendering?.returnToTrackSettings = false; rendering?.returnToSync = null }
-    var showTracks by remember(playbackKey) { mutableStateOf(returnedToSettings && returnedToSync == null) }
-    var restoreTrackSettings by remember(playbackKey) { mutableStateOf(returnedToSettings) }
+    val returning = rendering?.viewing?.takeIf { startup == null }
+    var showTracks by remember(playbackKey) { mutableStateOf(returning?.returnToTrackSettings == true && returning.returnToSync == null) }
+    var restoreTrackSettings by remember(playbackKey) { mutableStateOf(returning?.returnToTrackSettings == true) }
     var restoreSync by remember(playbackKey) { mutableStateOf<SyncKind?>(null) }
     var restoringTracksControl by remember(playbackKey) { mutableStateOf(false) }
     val tracksFocus = remember { FocusRequester() }
     val syncFocus = remember(playbackKey) { SyncFocusMemory() }
     var locked by remember(playbackKey) { mutableStateOf(false) }
-    var sync by remember(playbackKey) { mutableStateOf(returnedToSync) }
+    var sync by remember(playbackKey) { mutableStateOf(returning?.returnToSync) }
     val pointerHover = LocalPointerHover.current && !phone
     val pictureInPictureWindow by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
@@ -212,8 +210,16 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val upNext = session?.upNext(playbackKey) ?: ownUpNext
     val ended = upNext.ended
     val episodePicker = LocalEpisodePicker.current
-    var episodesOpen by remember(playbackKey) { mutableStateOf(rendering?.returnToEpisodePicker == true || episodePicker.awaitingPresentation) }
-    SideEffect { rendering?.returnToEpisodePicker = false }
+    var episodesOpen by remember(playbackKey) { mutableStateOf(returning?.returnToEpisodePicker == true || episodePicker.awaitingPresentation) }
+    SideEffect {
+        if (returning?.returnToTrackSettings == true) {
+            restoreTrackSettings = true
+            sync = returning.returnToSync
+            showTracks = returning.returnToSync == null
+        }
+        if (returning?.returnToEpisodePicker == true) episodesOpen = true
+        returning?.returned()
+    }
     LaunchedEffect(episodePicker.awaitingPresentation, rendering) {
         if (!episodePicker.awaitingPresentation && rendering?.episodeSwitchConfirmed == true) {
             rendering.episodeSwitchConfirmed = false

@@ -144,7 +144,7 @@ class PlayerEpisodeSwitchTest {
             assertSame(old, restored)
             assertEquals(36_500L, restored.positionMillis)
             assertEquals(EpisodeSwitchPhase.Failed, controller.episodeSwitch.value?.phase)
-            assertTrue(restored.returnToEpisodePicker)
+            assertTrue(restored.viewing.returnToEpisodePicker)
         } finally { fixture.close(controller) }
     }
 

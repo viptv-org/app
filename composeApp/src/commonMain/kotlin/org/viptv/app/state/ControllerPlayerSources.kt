@@ -49,7 +49,8 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
     val failedPosition = state.openFailure?.positionMillis.takeIf { state.playbackFailure == PlaybackFailure.NotReopened || desktopLocalPlayback(playing) }
-    val position = if (live) null else failedPosition ?: placeToReopen() ?: refusedPlayback()?.chosenPositionMillis
+    val openingPosition = opening?.positionMillis.takeIf { state.playback == null && state.playbackFailure == null }
+    val position = if (live) null else failedPosition ?: openingPosition ?: placeToReopen() ?: refusedPlayback()?.chosenPositionMillis
     if (!live && !completionSeen && lastProgress != null) saveProgress(false)
     cancelSeekReopen()
     cancelLiveRecovery()

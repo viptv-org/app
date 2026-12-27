@@ -19,15 +19,9 @@ internal val Exception.capacityFull: Boolean get() = this is RemoteFailure && co
 internal class ManagedSeekReopen(var origin: RemotePlaybackLease?)
 
 internal fun ApplicationController.seekByReopening(source: SourceCandidate, profile: String, viewing: Viewing): (Long) -> Unit {
-    var restore: PlaybackTrackRestore? = null
-    var origin: RemotePlaybackLease? = null
     return seek@{ target ->
         val state = mutable.value
         if (state.playingSource?.id != source.id || state.selectedProfile != profile) return@seek
-        state.playback?.let { input ->
-            restore = input.subtitleChoicesForSeek()
-            origin = remotePlayback?.takeIf { it.input.id == input.id }
-        }
         cancelSeekReopen()
         seekReopenSettle = scope.launch {
             delay(seekReopenSettleMillis)
@@ -38,24 +32,26 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             // The gateway refuses every place past the length it lists, so from there playback just goes on.
             if (last != null && target > last && (lastProgress?.positionMillis ?: 0) >= last) return@launch
             val position = target.coerceIn(0, last ?: Long.MAX_VALUE)
-            val choices = current.playback?.let { it.subtitleChoicesForSeek() } ?: restore.takeIf { current.playback == null }
-            val activeOrigin = if (current.playback == null) origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
+            val choices = if (current.playback == null) opening?.tracks else current.playback.subtitleChoicesForSeek()
+            val origin = if (current.playback == null) opening?.origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
             saveProgress(false)
             openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = current.paused,
-                retryFullCapacity = true, trackRestore = choices, seekOrigin = activeOrigin, viewing = current.playback?.viewing ?: viewing)
+                retryFullCapacity = true, trackRestore = choices, seekOrigin = origin, viewing = current.playback?.viewing ?: viewing)
             seekReopenOpen = job
         }
     }
 }
 
-private fun ApplicationController.lastReopenMillis(input: PlaybackInput?): Long? =
+internal fun ApplicationController.lastReopenMillis(input: PlaybackInput?): Long? =
     (input?.durationMillis?.takeIf { it > 0 } ?: lastProgress?.durationOr(null, input))?.let { (it - reopenBeforeEndMillis).coerceAtLeast(0) }
 
+internal val PlaybackInput.gatewayFilm: Boolean get() = remoteSeek != null && !live
+
 // The gateway drops the parts it has served, so its playlist no longer starts where the film was opened.
-internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput, paused: Boolean? = null): (() -> Unit)? {
-    val source = mutable.value.playingSource?.takeIf { input.remoteSeek != null && !input.live } ?: return null
+internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput, paused: Boolean? = null,
+    choices: PlaybackTrackRestore? = input.subtitleChoicesForSeek()): (() -> Unit)? {
+    val source = mutable.value.playingSource?.takeIf { input.gatewayFilm } ?: return null
     val place = (placeToReopen() ?: input.titlePositionMillis).coerceIn(0, lastReopenMillis(input) ?: Long.MAX_VALUE)
-    val choices = input.subtitleChoicesForSeek()
     val origin = remotePlayback?.takeIf { it.input.id == input.id }
     return {
         input.revokeTiming()
