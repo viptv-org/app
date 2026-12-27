@@ -144,6 +144,7 @@ class AccountCapabilityTest {
         Host("""{"manage_account":false,"manage_integrations":false}""", accountRole = "member", initialSection = "Add-ons", browser = true).use { ui ->
             ui.waitFor { ui.controller.state.value.accountIdentity != null && ui.shows("Owned add-on") && !ui.controller.state.value.busy }
             assertTrue(ui.shows("Owned add-on"))
+            assertTrue(ui.shows("Add-on management is not available on this connection."))
             assertFalse(ui.shows("No add-ons installed."))
             assertFalse(ui.shows("Add an add-on"))
             assertFalse(ui.shows("Remove"))

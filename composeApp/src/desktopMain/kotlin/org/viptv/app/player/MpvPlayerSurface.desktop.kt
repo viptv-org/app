@@ -62,6 +62,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 latestObserve(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, atNanos, exact = false))
             }
         }
+        fun undecodable(source: MpvState) = (source.picture == MpvPicture.Undecodable).also { if (it) latestObserve(PlayerFact.Undecodable) }
         val cover = rememberCaptionCover()
         val look by rememberUpdatedState(LocalCaptionLook.current ?: captionLook(input.preferences))
         Canvas(modifier.then(cover.modifier).onSizeChanged { renderer.desiredWidth = it.width; renderer.desiredHeight = it.height; host.redraw() }) {
@@ -92,6 +93,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         LaunchedEffect(session) {
             try {
                 session.open(input)
+                if (undecodable(session.state.value)) return@LaunchedEffect
                 when (val choice = requiredAudio.choose(session.state.value.audio.map { AudioCandidate(it.id) }, tracksKnown = true)) {
                     is RequiredAudioChoice.Select -> {
                         session.property("aid", choice.id.toString())
@@ -106,8 +108,9 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 session.property("pause", if (latestPaused) "yes" else "no")
                 // mpv names a width as soon as it has the header and draws black until it has decoded up to the place.
                 val start = session.state.first { it.atPlace }
+                if (undecodable(start)) return@LaunchedEffect
                 renderer.authorizePresentation()
-                if (!start.hasVideo) present(start.positionMs, System.nanoTime())
+                if (start.picture == MpvPicture.None) present(start.positionMs, System.nanoTime())
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { reportNativePlaybackFailure(playbackFailureSummary(input, "mpv_open_failed", error.message ?: "Media could not be opened")); latestObserve(PlayerFact.Failed) }
         }

@@ -155,9 +155,9 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     }
     fun step(direction: Int) {
         if (live) return
-        val length = duration?.takeIf { it > 0 } ?: return
-        val increment = if (length < 60000) 1000L else 10000L
-        scrub = seekLanding((scrub ?: position) + direction * increment, position, length)
+        val length = duration?.takeIf { it > 0 }
+        val increment = if (length != null && length < 60000) 1000L else MediaSkipMillis
+        scrub = seekLanding((scrub ?: position) + direction * increment, position, rendering.seekLimit(length))
         scrubSteps++
         reveal()
     }

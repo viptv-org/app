@@ -2,6 +2,8 @@ package org.viptv.app.features.history
 
 import org.viptv.app.components.DangerConfirmButton
 import org.viptv.app.components.InputAlertDialog
+import org.viptv.app.components.episodeCaption
+import org.viptv.app.components.kindLabel
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.TextLineSkeleton
@@ -29,7 +31,6 @@ import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.connection.HistoryDisplay
-import org.viptv.app.connection.seasonNumber
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.Button
@@ -71,11 +72,11 @@ internal fun HistoryDisplay.watchState(): String = when {
     else -> "Unwatched"
 }
 
-internal fun HistoryDisplay.descriptor(): String = entry.card.identity.episode?.let { episode ->
-    "S${episode.seasonNumber()} · E${episode.episode}"
-} ?: entry.card.identity.kind.replaceFirstChar { it.uppercase() }
+internal fun HistoryDisplay.descriptor(): String =
+    with(entry) { card.copy(title = episode_title ?: card.title).episodeCaption(card.title) } ?: entry.card.kindLabel()
 
-internal fun HistoryDisplay.watchStateLine(): String = "${descriptor()} · ${watchState()}"
+internal fun HistoryDisplay.captionLines(): List<String> =
+    if (entry.episode_title == null) listOf("${descriptor()} · ${watchState()}") else listOf(descriptor(), watchState())
 
 internal fun HistoryDisplay.importedNote(): String? =
     if (completionOnly && !watchDateKnown) "Imported — date unknown" else null

@@ -49,8 +49,7 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary) }
     if (state.scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().subtitleObstacle().padding(start = 96.dp * scale, end = 96.dp * scale, bottom = 178.dp * scale),
         horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-        val dur = state.duration
-        val belowTimeline = if (live || dur == null || dur <= 0) audio else timeline
+        val belowTimeline = if (live) audio else timeline
         val showEpisodes = !live && title?.identity?.episode != null && playEpisode != null
         val showNext = !live && extras.nextEpisode != null && playEpisode != null
         val play = remember { FocusRequester() }; val episodes = state.episodesFocus; val next = remember { FocusRequester() }

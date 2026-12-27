@@ -1,5 +1,6 @@
 package org.viptv.app.features.downloads
 
+import org.viptv.app.components.caption
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.downloads.DownloadItem
@@ -185,11 +186,11 @@ internal fun deletableWatched(items: List<DownloadItem>): List<DownloadItem> =
 
 internal fun episodeLabel(card: Card): String {
     val episode = card.identity.episode ?: return card.title
-    return "S${episode.seasonNumber()} E${episode.episode} · ${card.title}"
+    return "${episode.caption()} · ${card.title}"
 }
 
 internal fun controlName(card: Card, item: DownloadItem?, requested: Boolean): String = when (item.controlState(requested)) {
-    DownloadControlState.None, DownloadControlState.Failed -> "Download ${card.identity.episode?.let { "S${it.seasonNumber()} E${it.episode}" } ?: card.title}"
+    DownloadControlState.None, DownloadControlState.Failed -> "Download ${card.identity.episode?.caption() ?: card.title}"
     DownloadControlState.Completed -> "Downloaded"
     DownloadControlState.Incomplete -> "Download incomplete"
     else -> "Downloading ${item?.percent() ?: 0}%"
