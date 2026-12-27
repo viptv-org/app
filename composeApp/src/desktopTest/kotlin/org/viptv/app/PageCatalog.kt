@@ -6,9 +6,12 @@ import org.viptv.app.features.entry.ProfileEditScreen
 import org.viptv.app.features.entry.RecoveryCodesScreen
 import org.viptv.app.features.library.LibraryScreen
 import org.viptv.app.features.library.MyListSegment
+import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.preview.UiPreview
 import org.viptv.app.state.Screen
+import org.viptv.engine.wire.Capability
+import org.viptv.engine.wire.IntegrationConnection
 
 internal class CatalogPage(
     val name: String,
@@ -37,6 +40,12 @@ internal object PageCatalog {
                 handheld = surface.formFactor == FormFactor.Touch && surface.compact, screen = screen, tvDetailVariant = variant,
                 offline = offline, saveFailed = saveFailed)
         }
+
+    private val installedAddons = listOf(
+        IntegrationConnection("addon:1", "stremio", "7", null, "Quiet Orbit", true, 1, listOf(Capability.SOURCES, Capability.METADATA)),
+        IntegrationConnection("addon:2", "stremio", "7", null, "The Glass Harbour Archive: Remastered Collection", true, 2, listOf(Capability.SOURCES)),
+        IntegrationConnection("addon:3", "stremio", "7", null, "Paper Lantern Live", true, 3, listOf(Capability.LIVETV, Capability.SUBTITLES)),
+    )
 
     val pages: List<CatalogPage> = listOf(
         preview("signin", Screen.Connect, "Welcome"),
@@ -100,6 +109,12 @@ internal object PageCatalog {
         preview("settings-subs", Screen.Settings, "Subs", tvOnly),
         preview("settings-display", Screen.Settings, "Display"),
         preview("settings-addons", Screen.Settings, "Addons"),
+        CatalogPage("settings-addons-installed", Screen.Settings, tvOnly) { surface ->
+            surface.Themed {
+                TvSettingsFixture(false, installedAddons, setOf("addon:1", "addon:3"), false, null, null, {}, { _, _ -> }, {}, {}, null,
+                    initialSection = TvSettingsSection.Addons)
+            }
+        },
         preview("settings-sources", Screen.Settings, "Sources", tvOnly),
         preview("settings-parental", Screen.Settings, "Parental", tvOnly),
         preview("settings-account", Screen.Settings, "Account", tvOnly),
