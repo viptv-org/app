@@ -156,7 +156,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             close = closeSources, retry = if (episodeSources != null) controller::cancelEpisodeSwitch else controller::retryPlayerSources,
             manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) },
         mediaCard = state.sourceTitle, surface = surface,
-        localFailure = localFailure, failurePositionMillis = state.openFailure?.positionMillis.takeIf { localFailure })
+        localFailure = localFailure, neverPlayed = state.presentation == null, failurePositionMillis = state.openFailure?.positionMillis.takeIf { localFailure })
     }
 }
 
