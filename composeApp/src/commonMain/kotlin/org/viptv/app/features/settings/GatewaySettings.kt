@@ -197,7 +197,7 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
     var revoking by remember { mutableStateOf<Long?>(null) }
     val mutations = LocalPendingMutation.current
     LaunchedEffect(gateway.id) { load() }
-    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, containerColor = Palette.surface,
+    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, containerColor = Palette.surface, textScrolls = true,
         title = { Text("Access to ${gateway.name}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
             Text("Grant access to another account ID. Revoked accounts lose this gateway at their next playback.", color = Palette.secondary)
@@ -276,7 +276,7 @@ private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, canShare: 
             finally { submitting = false }
         }
     }
-    InputAlertDialog(onDismissRequest = { if (!submitting) dismiss() }, containerColor = Palette.surface,
+    InputAlertDialog(onDismissRequest = { if (!submitting) dismiss() }, containerColor = Palette.surface, textScrolls = true,
         title = { Text(if (existing == null) "Register gateway" else "Replace ${existing.name}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
             AppTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !submitting, label = "Name", onEscape = { if (!submitting) dismiss() })
