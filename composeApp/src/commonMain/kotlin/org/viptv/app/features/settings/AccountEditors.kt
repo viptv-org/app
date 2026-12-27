@@ -51,7 +51,7 @@ internal fun DisplayNameEditor(current: String, phone: Boolean, confirmations: A
             finally { saving = false }
         }
     }
-    AccountFieldEditor("Display name", phone, saving, ready, failure, ::submit, cancel) {
+    AccountFieldEditor("Display name", phone, saving, ready, failure, { submit() }, cancel) {
         AppTextField(value, { value = it; failure = null }, Modifier.fillMaxWidth(), enabled = !saving, label = "Display name",
             autocomplete = "name", isError = problem != null,
             supportingText = { Text(problem?.message ?: displayNameHint, color = if (problem != null) Palette.danger else Palette.secondary) },
@@ -89,7 +89,7 @@ internal fun UsernameEditor(current: String, phone: Boolean, confirmations: Acco
         }
     }
     fun submit() { if (!saving && usernameProblem(value) == null && normalizedUsername(value) != current) confirming = true }
-    AccountFieldEditor("Username", phone, saving, ready, failure, ::submit, cancel) {
+    AccountFieldEditor("Username", phone, saving, ready, failure, { submit() }, cancel) {
         val shown = fieldError ?: problem?.message
         AppTextField(value, { value = it.trim().lowercase(); fieldError = null; failure = null }, Modifier.fillMaxWidth(), enabled = !saving,
             label = "Username", autocomplete = "username", isError = shown != null,
@@ -99,7 +99,7 @@ internal fun UsernameEditor(current: String, phone: Boolean, confirmations: Acco
     if (confirming) InputAlertDialog(onDismissRequest = { confirming = false }, containerColor = Palette.surface,
         modifier = Modifier.widthIn(max = 460.dp),
         title = { Text(changeUsernameTitle) }, text = { Text(changeUsernameBody(normalizedUsername(value))) },
-        confirmButton = { TextButton(::change) { Text("Change username") } },
+        confirmButton = { TextButton({ change() }) { Text("Change username") } },
         dismissButton = { TextButton({ confirming = false }) { Text("Cancel") } })
 }
 

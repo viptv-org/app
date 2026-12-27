@@ -80,7 +80,7 @@ internal fun SubtitleSynchronizationSettings(scale: Float = 1f, sidebar: FocusRe
         val selected = if (checked) "On" else "Off"
         val options = if (subtitle.qualified) listOf("On", "Off") else listOf("Off")
         fun choose(value: String) { settings.changeAutomatic(value == "On"); choice = false }
-        if (tv) TvSettingsChoiceDialog(TvSettingsChoice("Automatic subtitle timing", options, selected, ::choose), scale) { choice = false }
-        else PhoneChoiceDialog("Automatic subtitle timing", options.map { it to it }, selected, ::choose) { choice = false }
+        if (tv) TvSettingsChoiceDialog(TvSettingsChoice("Automatic subtitle timing", options, selected, { choose(it) }), scale) { choice = false }
+        else PhoneChoiceDialog("Automatic subtitle timing", options.map { it to it }, selected, { choose(it) }) { choice = false }
     }
 }

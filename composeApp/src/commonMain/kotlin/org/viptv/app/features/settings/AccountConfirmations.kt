@@ -160,11 +160,11 @@ internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (
             }, Modifier.fillMaxWidth(), enabled = !checking, error = codeError, onEscape = cancel,
                 fill = { code = it; codeError = null; failure = null })
             FormFailure(failure)
-            if (!passkeyOnly && passkey != null) TextButton(::confirmWithPasskey, enabled = !checking) { passkeyLabel("Use a passkey instead") }
+            if (!passkeyOnly && passkey != null) TextButton({ confirmWithPasskey() }, enabled = !checking) { passkeyLabel("Use a passkey instead") }
         } },
         confirmButton = {
-            if (passkeyOnly) TextButton(::confirmWithPasskey, enabled = !checking && passkey != null) { passkeyLabel("Use a passkey") }
-            else TextButton(::submit, enabled = !checking && ready()) {
+            if (passkeyOnly) TextButton({ confirmWithPasskey() }, enabled = !checking && passkey != null) { passkeyLabel("Use a passkey") }
+            else TextButton({ submit() }, enabled = !checking && ready()) {
                 if (checking && !waitingForPasskey) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Checking…") } else Text("Continue")
             }
         },

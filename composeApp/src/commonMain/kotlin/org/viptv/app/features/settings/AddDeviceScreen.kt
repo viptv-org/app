@@ -85,9 +85,9 @@ internal fun AddDeviceScreen(remote: RemoteConnection?, compact: Boolean, linked
                     else "Open VIPTV on the other device, choose Sign in, then enter the code it shows.", compact)
                 if (scanAvailable) DeviceScanButton(!busy) { error = null; scanning = true }
                 // A phone that can scan opens on the scan button instead of a keyboard over it.
-                DeviceCodeInput(code, { code = it; error = null }, ::lookup, error != null, !busy, compact, autofocus = !scanAvailable)
+                DeviceCodeInput(code, { code = it; error = null }, { lookup() }, error != null, !busy, compact, autofocus = !scanAvailable)
                 error?.let { DeviceError(it) }
-                DevicePrimaryButton("Continue", code.length == 8 && !busy, busy, ::lookup)
+                DevicePrimaryButton("Continue", code.length == 8 && !busy, busy) { lookup() }
             }
             AddDeviceStep.Confirm -> {
                 device?.let { info ->
@@ -103,16 +103,16 @@ internal fun AddDeviceScreen(remote: RemoteConnection?, compact: Boolean, linked
                 DeviceCheckTile()
                 DeviceTitle("Device signed in", compact)
                 DeviceSubtitle("It can now pick its profile.", compact)
-                DevicePrimaryButton("Add another device", true, false, ::startOver)
+                DevicePrimaryButton("Add another device", true, false) { startOver() }
             }
             AddDeviceStep.Denied -> {
                 DeviceTitle("Denied", compact)
                 DeviceSubtitle("That device will not be signed in.", compact)
-                DevicePrimaryButton("Add another device", true, false, ::startOver)
+                DevicePrimaryButton("Add another device", true, false) { startOver() }
             }
         }
     } }
-    if (scanning) PairingScanner(onPayload = ::scanned, dismiss = { scanning = false })
+    if (scanning) PairingScanner(onPayload = { scanned(it) }, dismiss = { scanning = false })
     if (parentAction != null) ParentPinDialog("unlock", configured = true, busy = busy, failure = parentError,
         dismiss = { if (!busy) { parentAction = null; parentError = null } }, submit = { pin, _ ->
             busy = true; parentError = null

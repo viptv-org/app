@@ -217,7 +217,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             TvEpisodeShelf(detail.item, detail.episodes, scale, openEpisode,
                                 focused = { episodeMode = true; focusRow(TvDetailRow.Episodes) }, expanded = episodeMode,
                                 resume = resume, modifier = Modifier.onSizeChanged { episodesHeight = it.height },
-                                returnToHero = ::returnHero, seasonIndex = detail.seasons, nextCursor = detail.next_cursor,
+                                returnToHero = { returnHero() }, seasonIndex = detail.seasons, nextCursor = detail.next_cursor,
                                 busy = busy, loadPage = loadPage, focus = shelfFocus, paging = shown, detailFocus = focus,
                                 pageError = pageError, retryPage = retryPage)
                         }

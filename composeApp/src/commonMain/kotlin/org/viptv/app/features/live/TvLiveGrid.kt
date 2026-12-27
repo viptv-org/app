@@ -217,7 +217,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                 okPressed = false
                 rows.getOrNull(state.row(rows))?.let { menuChannel = it }
             }
-            .onPreviewKeyEvent(::handle).getsFocusBack().focusable()
+            .onPreviewKeyEvent { handle(it) }.getsFocusBack().focusable()
             .semantics { onClick { if (rows.isEmpty()) false else { activate(rows[row], if (state.focus.channel) null else state.focus.cell(liveGridBlocks(rows[row].programs, 0, limit))?.block); true } }
                 contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.name,
                 (target.block as? LiveGridProgramme)?.program?.title ?: if (target.block != null) "Live" else null).joinToString(", ") } ?: "Guide" }) {
