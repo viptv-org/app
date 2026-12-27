@@ -138,6 +138,19 @@ class TvReachFocusUiTest {
         }
     }
 
+    @Test fun aStrayOkKeyUpOnAFocusedHistoryRowOpensNothing() {
+        val opened = mutableListOf<String>()
+        Page {
+            TvHistoryScreen(listOf(historyRow("h1", "First Show")), busy = false, error = null,
+                open = { opened += it.identity.id }, clear = {})
+        }.use { page ->
+            page.until("the first history row") { page.focusedText().contains("First Show") }
+            page.release(Key.DirectionCenter)
+            page.frames(10)
+            assertEquals(emptyList(), opened, "a KeyUp without a KeyDown on the row must not open the title")
+        }
+    }
+
     @Test fun tvHistoryHoldOkActsOnANonLastRowWithoutJumpingToTheBottomBar(): Unit = runBlocking {
         var entries by mutableStateOf(listOf(
             historyRow("h1", "First Show"),
@@ -161,7 +174,7 @@ class TvReachFocusUiTest {
                     }
                 })
         }.use { page ->
-            page.until("first history row") { page.focusedText().startsWith("First Show") }
+            page.until("first history row") { page.focusedText().contains("First Show") }
             page.hold()
             page.until("history row menu") { page.hasText("Mark watched") && page.hasText("Resume at…") }
             assertEquals(emptyList(), opened, "holding OK opens the row menu instead of opening details")
@@ -171,20 +184,20 @@ class TvReachFocusUiTest {
             page.until("first row updated") { entries.first().watched }
             assertEquals(listOf<Pair<String, HistoryCorrection>>("h1" to HistoryCorrection.Watched), corrections, "action targeted the non-last focused row")
             page.until("menu dismissed and focus returned to first row") {
-                !page.hasText("View details") && page.focusedText().startsWith("First Show")
+                !page.hasText("View details") && page.focusedText().contains("First Show")
             }
 
             page.hold()
             page.until("menu reflects watched state") { page.hasText("Mark unwatched") }
             page.press(Key.Back)
             page.until("menu dismissed on Back") { !page.hasText("View details") }
-            assertTrue(page.focusedText().startsWith("First Show"), "Back returns focus to the same history row, got '${page.focusedText()}'")
+            assertTrue(page.focusedText().contains("First Show"), "Back returns focus to the same history row, got '${page.focusedText()}'")
         }
 
         Page {
             TvHistoryScreen(entries, busy = false, error = null, open = {}, clear = {}, localMode = true)
         }.use { page ->
-            page.until("first history row in local mode") { page.focusedText().startsWith("First Show") }
+            page.until("first history row in local mode") { page.focusedText().contains("First Show") }
             page.hold()
             page.until("local mode history menu") { page.hasText("View details") && page.hasText("Cancel") }
             assertFalse(page.hasText("Mark watched") || page.hasText("Mark unwatched"), "local mode offers no watch correction")
@@ -367,6 +380,11 @@ class TvReachFocusUiTest {
                 focusManager!!.moveFocus(direction)
                 frames()
             }
+        }
+
+        fun release(key: Key) {
+            scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+            frames()
         }
 
         suspend fun hold() {

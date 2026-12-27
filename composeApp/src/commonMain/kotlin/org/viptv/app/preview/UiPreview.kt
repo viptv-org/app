@@ -21,6 +21,7 @@ import org.viptv.app.features.history.HistoryScreen
 import org.viptv.app.features.home.HomeScreen
 import org.viptv.app.features.home.TvHomeScreen
 import org.viptv.app.features.browse.TvBrowseScreen
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.PlayerFact
@@ -36,14 +37,21 @@ import org.viptv.app.features.search.TvSearchScreen
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.features.sources.TvSourcesScreen
+import org.viptv.app.state.FailureKind
+import org.viptv.app.state.MutationPhase
+import org.viptv.app.state.OfflineCause
+import org.viptv.app.state.PendingMutation
+import org.viptv.app.state.PendingMutations
 import org.viptv.app.state.Screen
+import org.viptv.app.state.WriteFailure
+import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.*
 
 @Composable
 fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, browser: Boolean = false,
     desktop: Boolean = false, screen: Screen? = null, navigate: ((Screen) -> Unit)? = null, searchTerm: String? = null,
     search: ((String) -> Unit)? = null, handheld: Boolean = false, tvDetailVariant: String = "Movie", entryBackChanged: ((() -> Unit)?) -> Unit = {},
-    previewMediaUri: String? = null) {
+    previewMediaUri: String? = null, offline: Boolean = false, saveFailed: Boolean = false) {
     var selected by remember { mutableStateOf(initialScreen) }
     var liveTitle by remember { mutableStateOf<org.viptv.engine.wire.Card?>(null) }
     var term by remember { mutableStateOf("the w") }
@@ -68,12 +76,24 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
         "Chips" -> PreviewData.chipSources
         else -> PreviewData.sources
     }
-    ViptvTheme(television, pointer = desktop || browser) { CompositionLocalProvider(LocalHomeGenres provides genres, LocalTvTabFocus provides tabFocus.takeIf { television }) {
+    val offlineStatus = remember { OfflineStatus(OfflineCause.ServerUnreachable, retry = {}) }
+    val failedMutations = remember(television, saveFailed) {
+        if (!saveFailed) PendingMutations() else {
+            val home = if (television) PreviewTvHome.home else PreviewData.home
+            val cards = listOfNotNull(home.hero, home.rows.firstOrNull()?.cards?.firstOrNull())
+            PendingMutations(cards.associate { card ->
+                saveTarget(card) to PendingMutation(MutationPhase.Failed,
+                    WriteFailure("Could not reach your server. Check the connection and try again.", FailureKind.NoAnswer))
+            })
+        }
+    }
+    ViptvTheme(television, pointer = desktop || browser) { CompositionLocalProvider(LocalHomeGenres provides genres, LocalTvTabFocus provides tabFocus.takeIf { television }, LocalPendingMutation provides PendingMutationUi(failedMutations)) {
         ScreenRoot(television, touch = !television && !desktop && !browser, fullBleed = org.viptv.app.playerDrawsEdgeToEdge(current, television),
             modifier = Modifier.fillMaxSize().background(Palette.background)) {
             val phone = maxWidth < 640.dp && !television && !desktop && !browser
             val tablet = !phone && !television && !desktop && !browser
             Column(Modifier.fillMaxSize()) {
+                if (offline && television) TvOfflineBanner(offlineStatus, null)
                 if (current !in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit, Screen.Player) && ((browser && !(current == Screen.Details && tvDetailVariant == "SharedTitle")) || (television && current !in listOf(Screen.Home, Screen.Details, Screen.Sources, Screen.Settings)))) TopNavigation(current, television, go, PreviewData.profile)
                 else if (phone && current !in listOf(Screen.Connect, Screen.Search, Screen.Details, Screen.Sources, Screen.Settings, Screen.History, Screen.Profiles, Screen.ProfilePin, Screen.Player))
                     PhoneHeader(current, PreviewData.profile, go)
@@ -81,7 +101,11 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                     if (current !in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit, Screen.Player)) {
                         if (tablet && current !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(current, PreviewData.profile, go) else if (desktop) SideNavigation(current, profile = PreviewData.profile, navigate = go)
                     }
-                    Box(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f)) {
+                        if (offline && !television) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.TopCenter) {
+                            OfflineBanner(offlineStatus, null)
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (current) {
                             Screen.Connect -> if (television && tvDetailVariant == "Splash") TvSplash()
                                 else if (television) TvSignIn("https://your-server.example", false, null, { go(Screen.Profiles) },
@@ -103,7 +127,10 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                                     val nativeInput = remember(native, previewMediaUri) { if (native) PlaybackInput("player-native-qa", previewMediaUri ?: PreviewNativeClip) else null }
                                     PlayerScreen(nativeInput, !native, {}, {}, { go(if (liveTitle == null) Screen.Home else Screen.Live) }, liveTitle ?: PreviewData.playerTitle, if (native) null else if (liveTitle == null) PlayerFact.Progress(842000, 3132000) else PlayerFact.Progress(0, null), phone = handheld, previewFrame = liveTitle?.landscape ?: if (native) null else PreviewData.playerFrame, television = television, backChanged = entryBackChanged,
                                         tvExtras = if (liveTitle == null) TvPlaybackExtras(episodes = PreviewData.playerEpisodes, nextEpisode = PreviewData.playerNextEpisode, sourceLabel = "Streams") else TvPlaybackExtras(),
-                                        playEpisode = {}, chooseSources = {})
+                                        playEpisode = {}, chooseSources = {},
+                                        failure = if (tvDetailVariant == "Error") PlaybackFailure.Failed else null,
+                                        failedSource = if (tvDetailVariant == "Error") "Preview source" else null,
+                                        tryAgain = if (tvDetailVariant == "Error") ({}) else null)
                                 }
                             Screen.Details -> if (television && tvDetailVariant in listOf("SeriesSeasons", "SeriesDelayed")) PreviewTvSeasons(tvDetailVariant, go)
                                 else if (television) TvDetailsScreen(
@@ -161,6 +188,7 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                             else -> if (television) TvHomeScreen(if (tvDetailVariant == "Loading" || !homeArrived) null else PreviewTvHome.home, { go(Screen.Details) }, { go(Screen.Sources) }, {}, go,
                                 PreviewData.profile, PreviewTvHome.summaries, listOf(PreviewData.hero) + PreviewData.posters.take(4))
                                 else HomeScreen(PreviewData.home, television, { go(Screen.Details) }, {}, desktop, { go(Screen.Sources) }, tablet, go, browser)
+                        }
                         }
                     }
                 }
