@@ -32,13 +32,14 @@ class PlaybackTimelineTest {
     }
     @Test fun aLengthThePositionHasLeftBehindIsUnknown() {
         val input = PlaybackInput("direct", "https://media.example/film.mkv")
-        assertEquals(PlayerFact.Progress(2_460_000, 2_400_000), input.mediaProgress(2_460_000, 2_400_000))
-        assertEquals(PlayerFact.Progress(2_460_001, null), input.mediaProgress(2_460_001, 2_400_000))
+        assertEquals(PlayerFact.Progress(2_430_000, 2_400_000), input.mediaProgress(2_430_000, 2_400_000))
+        assertEquals(PlayerFact.Progress(2_430_001, null), input.mediaProgress(2_430_001, 2_400_000))
     }
-    @Test fun aFileThatIsMoreThanAMinuteLongerThanListedCountsWithItsOwnLength() {
+    @Test fun aFileThatIsLongerThanListedCountsWithItsOwnLength() {
         val input = PlaybackInput("download", "file:///film.mkv", durationMillis = 2_400_000)
         assertEquals(PlayerFact.Progress(60_000, 6_000_000), input.mediaProgress(60_000, 6_000_000))
-        assertEquals(PlayerFact.Progress(60_000, 2_400_000), input.mediaProgress(60_000, 2_460_000))
+        assertEquals(PlayerFact.Progress(60_000, 2_400_000), input.mediaProgress(60_000, 2_405_000))
+        assertEquals(PlayerFact.Progress(60_000, 2_405_001), input.mediaProgress(60_000, 2_405_001))
         assertEquals(PlayerFact.Progress(60_000, 2_400_000), input.mediaProgress(60_000, 1_800_000))
         assertEquals(PlayerFact.Progress(3_000_000, null), input.mediaProgress(3_000_000, 2_400_000))
     }
@@ -48,8 +49,22 @@ class PlaybackTimelineTest {
         assertEquals(PlayerFact.Progress(3_000_000, null), input.mediaProgress(2_400_000, 2_500_000))
     }
     @Test fun aKnownLengthFillsInUntilThePositionHasLeftItBehind() {
-        assertEquals(2_400_000L, PlayerFact.Progress(2_460_000, null).durationOr(2_400_000))
-        assertNull(PlayerFact.Progress(2_460_001, null).durationOr(2_400_000))
-        assertEquals(6_000_000L, PlayerFact.Progress(3_000_000, 6_000_000).durationOr(2_400_000))
+        assertEquals(2_400_000L, PlayerFact.Progress(2_430_000, null).durationOr(2_400_000, null))
+        assertNull(PlayerFact.Progress(2_430_001, null).durationOr(2_400_000, null))
+        assertEquals(6_000_000L, PlayerFact.Progress(3_000_000, 6_000_000).durationOr(2_400_000, null))
+    }
+    @Test fun aSkipForwardNeverLandsBeforeThePosition() {
+        assertEquals(70_000, seekLanding(70_000, positionMillis = 60_000, lengthMillis = 300_000))
+        assertEquals(300_000, seekLanding(305_000, positionMillis = 295_000, lengthMillis = 300_000))
+        assertEquals(310_000, seekLanding(320_000, positionMillis = 310_000, lengthMillis = 300_000))
+        assertEquals(300_000, seekLanding(300_000, positionMillis = 310_000, lengthMillis = 300_000))
+        assertEquals(0, seekLanding(-5_000, positionMillis = 5_000, lengthMillis = 300_000))
+        for (unknown in listOf(null, 0L)) assertEquals(320_000, seekLanding(320_000, positionMillis = 310_000, lengthMillis = unknown))
+    }
+    @Test fun theEndOfTheBarIsNeverBeforeThePosition() {
+        assertEquals(300_000, placeOnTheBar(1f, positionMillis = 60_000, lengthMillis = 300_000))
+        assertEquals(310_000, placeOnTheBar(1f, positionMillis = 310_000, lengthMillis = 300_000))
+        assertEquals(150_000, placeOnTheBar(.5f, positionMillis = 310_000, lengthMillis = 300_000))
+        assertEquals(0, placeOnTheBar(-1f, positionMillis = 310_000, lengthMillis = 300_000))
     }
 }

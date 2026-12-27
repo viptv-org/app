@@ -143,7 +143,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var chromeTopPx by remember { mutableStateOf(Float.NaN) }
     var headerBottomPx by remember { mutableStateOf(Float.NaN) }
     var position by remember(playbackKey) { mutableStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: preview?.positionMillis ?: 0) }
-    var duration by remember(playbackKey) { mutableStateOf(input?.durationMillis ?: preview?.durationMillis) }
+    var duration by remember(playbackKey) { mutableStateOf(input?.believedMillis ?: preview?.durationMillis) }
     var buffered by remember(playbackKey) { mutableStateOf(emptyList<BufferedRange>()) }
     var tracks by remember(playbackKey) { mutableStateOf(PlaybackTracks()) }
     var seekTarget by remember(playbackKey) { mutableStateOf<Long?>(null) }
@@ -404,7 +404,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
     fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false, chosen: Boolean = !automatic) { if (chrome.showsSeek) {
-        val target = value.coerceIn(0, duration ?: Long.MAX_VALUE)
+        val target = seekLanding(value, position, rendering.seekLimit(duration))
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
         rendering?.place?.sought(target, chosen)
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }
@@ -441,7 +441,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Buffered -> buffered = fact.ranges
             is PlayerFact.Progress -> {
                 progressed = true
-                duration = fact.durationOr(duration)
+                duration = fact.durationOr(duration, rendering)
                 if (seekTarget == null || kotlin.math.abs(fact.positionMillis - seekTarget!!) <= 1500 || seekMark.elapsedNow().inWholeSeconds >= SeekAbandonSeconds) {
                     position = fact.positionMillis; seekTarget = null
                 }

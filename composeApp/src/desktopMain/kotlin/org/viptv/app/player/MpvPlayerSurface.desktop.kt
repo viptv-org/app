@@ -260,6 +260,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             if (state.error == MPV_SOURCE_CUT) reportNativePlaybackFailure(playbackFailureSummary(input, SOURCE_CUT, "The source stopped before its end"))
         }
         LaunchedEffect(state, candidates, embeddedSubtitles, selectedProvider) {
+            if (opened) state.readToMs?.let(input::mediaRead)
             if (opened) latestObserve(input.mediaProgress(state.positionMs, state.durationMs))
             if (state.error == MPV_SOURCE_CUT) input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
             if (state.error != null) latestObserve(PlayerFact.Failed)

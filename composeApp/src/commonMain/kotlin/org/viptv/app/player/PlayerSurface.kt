@@ -30,6 +30,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     init { require(requiredAudioIndex == null || requiredAudioIndex >= 0) }
     internal var selectedAudioLanguage: String? = null
     internal var finishReport = org.viptv.app.state.FinishReport()
+    internal var length = MediaLength()
     internal var initialVolume: Float = 1f
     internal var speedPick: SpeedPick? = null
     internal val chosenSpeed: Double get() = if (live) 1.0 else speedPick?.current ?: 1.0

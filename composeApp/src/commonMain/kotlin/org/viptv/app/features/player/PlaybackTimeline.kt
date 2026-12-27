@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.player.BufferedRange
+import org.viptv.app.player.placeOnTheBar
 import org.viptv.app.theme.Palette
 
 private val SeekPreviewInset = 6.dp
@@ -36,10 +37,11 @@ internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> U
     var hover by remember { mutableStateOf<Float?>(null) }
     var bar by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val length by rememberUpdatedState(duration?.takeIf { it > 0 })
+    val latestPosition by rememberUpdatedState(position)
     val latestSeek by rememberUpdatedState(seek)
     val latestHeld by rememberUpdatedState(held)
     val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
-    fun at(fraction: Float?) = fraction?.let { value -> length?.let { (value.toDouble() * it).toLong() } }
+    fun at(fraction: Float?) = fraction?.let { value -> length?.let { placeOnTheBar(value, latestPosition, it) } }
     val target = at(scrub)
     val preview = at(scrub ?: hover)
     val shown = target ?: position
