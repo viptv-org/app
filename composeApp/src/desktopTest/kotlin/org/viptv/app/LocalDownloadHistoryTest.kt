@@ -136,17 +136,17 @@ class LocalDownloadHistoryTest {
 
         private fun now() = clockStart + clock.now.inWholeMilliseconds
 
-        fun saveAt(positionMillis: Long, completed: Boolean = false): Long {
+        fun saveAt(positionMillis: Long, completed: Boolean = false, length: Long? = duration): Long {
             val input = requireNotNull(controller.state.value.playback)
-            clock.act { controller.observePlaybackFor(input, PlayerFact.Progress(positionMillis, duration)) }
+            clock.act { controller.observePlaybackFor(input, PlayerFact.Progress(positionMillis, length)) }
             clock.act { controller.saveProgress(completed)?.join() }
             return positionMillis
         }
 
-        fun watchTo(positionMillis: Long, completed: Boolean = false): Long {
+        fun watchTo(positionMillis: Long, completed: Boolean = false, length: Long? = duration): Long {
             clock.act { controller.playDownload(id) }
             clock.until("the download player") { controller.state.value.playback != null }
-            return saveAt(positionMillis, completed)
+            return saveAt(positionMillis, completed, length)
         }
 
         fun history(card: Card = movie) = clock.act { local.history("default") }.filter { sameLookupIdentity(it.entry.card.identity, card.identity) }
@@ -226,6 +226,24 @@ class LocalDownloadHistoryTest {
             assertTrue(reloaded?.rows.orEmpty().filter { it.id == CONTINUE_ROW }.flatMap { it.cards }.none { sameLookupIdentity(it.identity, movie.identity) })
             assertEquals(0, device.reopenPosition())
             assertTrue(device.engine.pendingProgress().isEmpty())
+        }
+    }
+
+    @Test fun withoutAnAccountAFilmWhoseLengthIsUnknownIsWatchedWhenItEnds() {
+        Device(given = listOf(record().copy(durationMillis = null))).use { device ->
+            device.watchTo(600_000, length = null)
+            assertNull(device.history().single().entry.completed_at_millis, "still watching")
+            device.saveAt(duration, completed = true, length = null)
+            assertNotNull(device.history().single().entry.completed_at_millis)
+            assertEquals(0, device.reopenPosition())
+        }
+    }
+
+    @Test fun aWaitingEndWhoseLengthIsUnknownIsWatchedInLocalHistory() {
+        Device(pending = listOf(OfflineProgress("default", movie, duration, null, ended = true, atMillis = 1))).use { device ->
+            device.clock.act { device.controller.syncOfflineProgress() }
+            assertTrue(device.engine.pendingProgress().isEmpty())
+            assertNotNull(device.history().single().entry.completed_at_millis)
         }
     }
 

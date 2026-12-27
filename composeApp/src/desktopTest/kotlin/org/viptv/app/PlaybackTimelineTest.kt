@@ -30,4 +30,26 @@ class PlaybackTimelineTest {
         assertEquals(720_000L, input.mediaSeekPosition(2_400_000, windowOffsetMillis = 1_080_000))
         assertEquals(0L, input.mediaSeekPosition(1_000, windowOffsetMillis = 1_080_000))
     }
+    @Test fun aLengthThePositionHasLeftBehindIsUnknown() {
+        val input = PlaybackInput("direct", "https://media.example/film.mkv")
+        assertEquals(PlayerFact.Progress(2_460_000, 2_400_000), input.mediaProgress(2_460_000, 2_400_000))
+        assertEquals(PlayerFact.Progress(2_460_001, null), input.mediaProgress(2_460_001, 2_400_000))
+    }
+    @Test fun aFileThatIsMoreThanAMinuteLongerThanListedCountsWithItsOwnLength() {
+        val input = PlaybackInput("download", "file:///film.mkv", durationMillis = 2_400_000)
+        assertEquals(PlayerFact.Progress(60_000, 6_000_000), input.mediaProgress(60_000, 6_000_000))
+        assertEquals(PlayerFact.Progress(60_000, 2_400_000), input.mediaProgress(60_000, 2_460_000))
+        assertEquals(PlayerFact.Progress(60_000, 2_400_000), input.mediaProgress(60_000, 1_800_000))
+        assertEquals(PlayerFact.Progress(3_000_000, null), input.mediaProgress(3_000_000, 2_400_000))
+    }
+    @Test fun aPlaylistOnlyKnowsWhatIsReady() {
+        val input = PlaybackInput("lease", "https://media.example/index.m3u8", timelineOffsetMillis = 600_000, durationMillis = 2_400_000)
+        assertEquals(PlayerFact.Progress(2_430_000, 2_400_000), input.mediaProgress(1_830_000, 1_920_000))
+        assertEquals(PlayerFact.Progress(3_000_000, null), input.mediaProgress(2_400_000, 2_500_000))
+    }
+    @Test fun aKnownLengthFillsInUntilThePositionHasLeftItBehind() {
+        assertEquals(2_400_000L, PlayerFact.Progress(2_460_000, null).durationOr(2_400_000))
+        assertNull(PlayerFact.Progress(2_460_001, null).durationOr(2_400_000))
+        assertEquals(6_000_000L, PlayerFact.Progress(3_000_000, 6_000_000).durationOr(2_400_000))
+    }
 }

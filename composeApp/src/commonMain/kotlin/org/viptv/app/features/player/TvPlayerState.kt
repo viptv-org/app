@@ -85,7 +85,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         when (fact) {
             is PlayerFact.Progress -> {
                 progressed = true
-                duration = fact.durationMillis ?: duration
+                duration = fact.durationOr(duration)
                 val target = seekTarget
                 if (target == null || kotlin.math.abs(fact.positionMillis - target) <= 1500 || seekStarted.elapsedNow() >= 10.seconds) {
                     position = fact.positionMillis; seekTarget = null
@@ -113,6 +113,18 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
                 else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
         }
+    }
+    fun restart() { failed = false; undecodable = false }
+    fun closePanels() {
+        showTracks = false
+        showEpisodes = false
+        sync = null
+        restoreTiming = null
+        restoreTrackSettings = false
+        restoreEpisodesFocus = false
+        scrub = null
+        upNext.stop()
+        autoSkip.notice = null
     }
     fun keepWatching() { upNext.dismiss(); visible = false }
     fun reveal(audio: Boolean = false) { focusAudio = audio; visible = true; interaction++ }

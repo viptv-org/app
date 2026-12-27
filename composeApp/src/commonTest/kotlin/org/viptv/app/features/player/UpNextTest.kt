@@ -202,6 +202,42 @@ class UpNextTest {
         assertNull(upNext.episode)
     }
 
+    @Test fun stoppingWithoutACardStillOffersItAtTheCredits() {
+        val credits = terms.copy(creditsStart = 90_000, creditsReached = false)
+        val upNext = UpNext()
+        upNext.offer(credits)
+        assertNull(upNext.episode)
+        upNext.stop()
+        upNext.offer(credits.copy(creditsReached = true))
+        assertEquals(episode(2), upNext.episode, "A stop with no card puts nothing away")
+    }
+
+    @Test fun stoppingWithAnOpenCreditsCardPutsItAwayUntilTheEnd() {
+        val credits = terms.copy(creditsStart = 90_000, creditsReached = true)
+        val upNext = UpNext()
+        upNext.offer(credits)
+        assertEquals(episode(2), upNext.episode)
+        upNext.stop()
+        assertNull(upNext.episode)
+        upNext.offer(credits)
+        assertNull(upNext.episode, "The credits card stays away after a stop")
+        upNext.end(credits)
+        assertEquals(episode(2), upNext.episode, "The end offers it again")
+    }
+
+    @Test fun stoppingWithTheEndedEpisodesCardWaitsForTheNextEnd() {
+        val upNext = UpNext()
+        upNext.end(terms)
+        assertEquals(episode(2), upNext.episode)
+        upNext.stop()
+        assertNull(upNext.episode)
+        upNext.offer(terms)
+        assertNull(upNext.episode, "The ended card stays away while the episode is still ended")
+        upNext.status(false)
+        upNext.end(terms)
+        assertEquals(episode(2), upNext.episode, "Playing on and ending again offers it again")
+    }
+
     @Test fun theCreditsOpenThePanelUnlessTheySkipThemselvesBeforeMoreScenes() {
         val credits = listOf(TvSkipRange(90_000, 95_000, TvSkipKind.Credits))
         fun terms(position: Long?, skip: Boolean, duration: Long) =

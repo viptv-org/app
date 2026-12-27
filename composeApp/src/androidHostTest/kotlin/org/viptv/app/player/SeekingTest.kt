@@ -45,11 +45,11 @@ abstract class SeekingTest {
             idleUntil { asked.isCompleted }
         }
         fun seeks(positionMillis: Long) { asks(PlayerCommand.Seek(positionMillis)); lands(positionMillis) }
-        fun idleUntil(condition: () -> Boolean) {
-            val deadline = System.currentTimeMillis() + 20_000
+        fun idleUntil(seconds: Int = 20, stepMillis: Long = 50, condition: () -> Boolean) {
+            val deadline = System.currentTimeMillis() + seconds * 1_000
             while (!condition()) {
                 check(System.currentTimeMillis() < deadline) { "state=${player.playbackState} at ${player.currentPosition}: ${player.playerError?.cause}" }
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(10)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(stepMillis)); Thread.sleep(10)
             }
         }
     }
@@ -70,14 +70,14 @@ abstract class SeekingTest {
     protected enum class Index { None, Unlisted, Listed }
 
     protected fun film(index: Index, missingAtSecond: Int? = null, filled: Boolean = missingAtSecond != null,
-        headerMillis: Int? = 120_000, sized: Boolean = false, cutAtSecond: Int? = null, zeroedSeconds: IntRange? = null): ByteArray {
+        headerMillis: Int? = 120_000, sized: Boolean = false, cutAtSecond: Int? = null, zeroedSeconds: IntRange? = null, seconds: Int = 120): ByteArray {
         fun list(cuesAt: Int) = if (index != Index.Listed) ByteArray(0) else
             element("114D9B74", element("4DBB", element("53AB", hex("1C53BB6B")) + element("53AC", number(cuesAt, 4))))
-        val clusters = (0 until 120).map { cluster(it, filled) }
+        val clusters = (0 until seconds).map { cluster(it, filled) }
         val header = header(headerMillis)
         val opening = list(cuesAt = list(0).size + header.size + clusters.sumOf { it.size }) + header
         val starts = clusters.runningFold(opening.size) { at, cluster -> at + cluster.size }
-        val cues = element("1C53BB6B", (0 until 120 step 5).fold(ByteArray(0)) { points, second ->
+        val cues = element("1C53BB6B", (0 until seconds step 5).fold(ByteArray(0)) { points, second ->
             points + element("BB", element("B3", number(second * 1_000, 4)) + element("B7", element("F7", number(1, 1)) + element("F1", number(starts[second], 4))))
         })
         val media = clusters.foldIndexed(opening) { second, media, cluster ->

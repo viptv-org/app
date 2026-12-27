@@ -5,6 +5,7 @@ import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.RemotePlaybackLease
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
+import org.viptv.app.player.durationOr
 import org.viptv.engine.wire.SourceCandidate
 
 private const val reopenBeforeEndMillis = 1_000L
@@ -31,7 +32,8 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             seekReopenSettle = null
             val current = mutable.value
             if (current.playingSource?.id != source.id || current.selectedProfile != profile) return@launch
-            val length = (lastProgress?.durationMillis ?: current.playback?.durationMillis)?.takeIf { it > 0 }
+            val listed = current.playback?.durationMillis
+            val length = lastProgress.let { if (it == null) listed else it.durationOr(listed) }?.takeIf { it > 0 }
             val position = length?.let { target.coerceIn(0, (it - reopenBeforeEndMillis).coerceAtLeast(0)) } ?: target
             val choices = current.playback?.let { it.subtitleChoicesForSeek() } ?: restore.takeIf { current.playback == null }
             val activeOrigin = if (current.playback == null) origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
