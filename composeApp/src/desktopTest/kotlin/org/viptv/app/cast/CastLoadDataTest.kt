@@ -15,7 +15,7 @@ class CastLoadDataTest {
 
     private fun facts(target: CastTarget, live: Boolean, server: ServerIdentity = ServerIdentity("viptv.test", "home"),
         preferences: ProfilePreferences = ProfilePreferences(subtitle_font_scale = 1.25, subtitle_text_color = "#FFFF00", subtitle_background_color = "#000000CC"),
-    ) = CastLoadFacts("play-1", "tok", live, target, profile, origin, "Pixel 9", artwork, preferences, 20, "p1", server)
+        timelineOffsetMillis: Long = 0) = CastLoadFacts("play-1", "tok", live, target, profile, origin, "Pixel 9", artwork, preferences, 20, "p1", server, timelineOffsetMillis)
 
     @Test
     fun liveLoadCarriesTheChannelAndNoProgress() {
@@ -53,6 +53,13 @@ class CastLoadDataTest {
         assertEquals("p1", progress["profile_id"]?.jsonPrimitive?.content)
         assertEquals("ep", progress["record"]?.jsonObject?.get("identity")?.jsonObject?.get("id")?.jsonPrimitive?.content)
         assertEquals("show", progress["parent_identity"]?.jsonObject?.get("id")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun theLoadTellsTheReceiverWhereItsMediaBegins() {
+        val film = CastTarget(Card(MediaIdentity("film", "movie", emptyList()), provider_id = "meta", title = "Harbour Lights", badges = emptyList()))
+        assertEquals(2_400.5, castCustomData(facts(film, live = false, timelineOffsetMillis = 2_400_500))["timeline_offset_seconds"]?.jsonPrimitive?.double)
+        assertNull(castCustomData(facts(film, live = false))["timeline_offset_seconds"])
     }
 
     @Test

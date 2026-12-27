@@ -15,6 +15,7 @@ internal data class EpisodeSwitch(
     val profile: String,
     val phase: EpisodeSwitchPhase,
     val ranked: RankedSources? = null,
+    val source: SourceCandidate? = null,
 ) {
     val key: String get() = cardLookupKey(episode)
 }
@@ -75,7 +76,7 @@ internal fun ApplicationController.pickEpisodeSource(source: SourceCandidate) {
     val pending = episodeSwitch.value?.takeIf { it.phase == EpisodeSwitchPhase.Choosing && it.isCurrent(this) } ?: return
     val ranked = pending.ranked ?: return
     val picked = ranked.rows.firstOrNull { it.id == source.id } ?: return
-    runEpisodeSwitch(pending.copy(phase = EpisodeSwitchPhase.Opening)) {
+    runEpisodeSwitch(pending.copy(phase = EpisodeSwitchPhase.Opening, source = picked)) {
         openPlayerEpisode(pending, picked, ranked, null, manual = true)
     }
 }
@@ -146,7 +147,7 @@ private fun ApplicationController.runEpisodeSwitch(operation: EpisodeSwitch, act
 private suspend fun ApplicationController.openPlayerEpisode(operation: EpisodeSwitch, source: SourceCandidate, ranked: RankedSources?,
     download: String?, manual: Boolean) {
     if (!operation.isCurrent(this)) return
-    episodeSwitch.value = operation.copy(phase = EpisodeSwitchPhase.Opening, ranked = ranked)
+    episodeSwitch.value = operation.copy(phase = EpisodeSwitchPhase.Opening, ranked = ranked, source = source)
     var staged: RemotePlaybackLease? = null
     try {
         val opened = when {
@@ -214,6 +215,7 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
     updateState { now -> now.copy(sourceTitle = title, detail = previous.detail, playback = null, presentation = null,
         playbackFailure = null, openFailure = null, playerSources = false, bestMatch = null, playingSource = source)
         .withSourceList(title, rows = previous.sources, groups = previous.sourceGroups, complete = previous.sourceListComplete()) }
+    asksToOpen(rollback.position)
     run {
         val ownerGeneration = generation
         fun ownsRestore() = generation == ownerGeneration && episodeSwitch.value === restoring &&
