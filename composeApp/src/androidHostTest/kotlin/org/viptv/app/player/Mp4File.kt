@@ -21,19 +21,19 @@ internal object Mp4File {
                     box("stsz", number(0, 4) + number(SAMPLE, 4) + number(seconds, 4)),
                     box("stco", (0 until seconds).fold(number(0, 4) + number(seconds, 4)) { places, second -> places + number(mediaAt + second * SPACING, 4) }))))))
 
-    private fun sound(): ByteArray {
+    fun sound(): ByteArray {
         val config = hex("0502") + hex("1588")
         val decoder = hex("04") + number(13 + config.size, 1) + hex("4015") + ByteArray(11) + config
         val stream = hex("03") + number(3 + decoder.size, 1) + ByteArray(3) + decoder
         return box("mp4a", number(1, 8) + ByteArray(8) + number(1, 2) + number(16, 2) + ByteArray(4) + number(RATE, 2) + ByteArray(2) + box("esds", number(0, 4) + stream))
     }
 
-    private fun box(type: String, vararg content: ByteArray): ByteArray {
+    fun box(type: String, vararg content: ByteArray): ByteArray {
         val body = content.fold(ByteArray(0)) { all, part -> all + part }
         return number(body.size + 8, 4) + type.encodeToByteArray() + body
     }
 
-    private const val RATE = 8_000
-    private const val SAMPLE = 400
+    const val RATE = 8_000
+    const val SAMPLE = 400
     private const val SPACING = 40_400
 }
