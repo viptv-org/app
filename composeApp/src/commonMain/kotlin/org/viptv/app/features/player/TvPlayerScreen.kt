@@ -66,6 +66,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {},
     surface: PlaybackSurface = DevicePlaybackSurface) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
+    var stateInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
     val episodePicker = LocalEpisodePicker.current
@@ -77,7 +78,10 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             state.showEpisodes = rendering?.returnToEpisodePicker == true || episodePicker.awaitingPresentation
         }
     }
-    SideEffect { state.rendering = rendering; rendering?.returnToTrackSettings = false; rendering?.returnToSync = null; rendering?.returnToEpisodePicker = false }
+    SideEffect {
+        state.rendering = rendering; rendering?.returnToTrackSettings = false; rendering?.returnToSync = null; rendering?.returnToEpisodePicker = false
+        if (input != null && input !== stateInput) { state.restart(); stateInput = input }
+    }
     LaunchedEffect(rendering, state.tracks, state.hasPresented) {
         if (state.hasPresented) {
             rendering?.restoredTrackCommands(state.tracks)?.forEach { state.send(it, previewCommand) }
@@ -86,6 +90,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null
+    LaunchedEffect(stopped) { if (stopped) state.closePanels() }
     val reconnecting = liveReconnecting && !stopped
     val isLive = state.live || rendering?.live == true || liveReconnecting || liveSurf?.playing != null ||
         (title?.isLiveCard() == true && state.duration == null)
@@ -266,7 +271,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             if (input != null && previewFrame != null && episodePicker.awaitingPresentation)
                 AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        if (state.showNext) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .35f),
+        if (state.showNext && !stopped) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .35f),
             .45f to Color.Black.copy(alpha = .55f), 1f to Color.Black.copy(alpha = .82f))))
         when {
             stopped ->
@@ -310,9 +315,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                 else if (!state.visible && skip != null) TvSkipPrompt(skip, state.position, scale) { state.skip(skip, previewCommand) }
             }
         }
-        if (!reconnecting && state.hasPresented && (state.buffering || input == null && rendering != null))
+        if (!stopped && !reconnecting && state.hasPresented && (state.buffering || input == null && rendering != null))
             androidx.compose.material3.CircularProgressIndicator(Modifier.align(androidx.compose.ui.Alignment.Center).size(48.dp * scale), color = Palette.text)
-        if (state.showTracks) TvPlaybackTrackPicker(state.tracks, preferences ?: rendering?.preferences ?: ProfilePreferences(), updatePreferences, scale,
+        if (state.showTracks && !stopped) TvPlaybackTrackPicker(state.tracks, preferences ?: rendering?.preferences ?: ProfilePreferences(), updatePreferences, scale,
             { choice ->
                 if (choice is PlayerCommand.SelectTrack) when (choice.kind) {
                     PlaybackTrackKind.Subtitle -> state.chooseSubtitle(choice.id, previewCommand)
@@ -328,11 +333,12 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             pendingAudio = state.pendingAudio, audioError = state.audioError,
             offsets = rendering?.offsets, openSync = { kind -> state.showTracks = false; state.visible = false; state.sync = kind },
             discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
-            retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = state.restoreTiming, restoreSettings = state.restoreTrackSettings)
+            retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = state.restoreTiming, restoreSettings = state.restoreTrackSettings,
+            presses = state.presses)
         val syncing = state.sync
         if (syncing != null && rendering != null && !stopped)
             PlaybackSyncOverlay(syncing, rendering.offsets, state::dismissTiming, scale = scale, tv = true, focusMemory = state.syncFocus)
-        if (state.showEpisodes && !sourcesOpen) TvPlayerEpisodePicker(episodePicker.previousEpisodes ?: extras.episodes, scale,
+        if (state.showEpisodes && !stopped && !sourcesOpen) TvPlayerEpisodePicker(episodePicker.previousEpisodes ?: extras.episodes, scale,
             episodePicker.previousTitle ?: title, { episode ->
             val choose = episodePicker.choose
             if (choose != null) choose(episode) else { state.dismissEpisodes(); playEpisode?.invoke(episode) }
@@ -340,13 +346,13 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         if (slateNotice && !stopped && !showEnded && !state.showTracks && !state.showNext && !state.showEpisodes)
             TvSlateNotice(slateProvider, scale, configureSource, chooseSources, slateConfigure, slateChoose) { slateFocused = it }
         else if (!showEnded) audioPrompt?.let { TvAudioNotice(it, scale, nextSource, audioRequester) }
-        if (guide != null) Box(Modifier.fillMaxSize().onGloballyPositioned { overlay = it }.drawBehind {
+        if (guide != null && !stopped) Box(Modifier.fillMaxSize().onGloballyPositioned { overlay = it }.drawBehind {
             val bounds = overlay?.let { from -> window?.takeIf { it.isAttached && from.isAttached }?.let { from.localBoundingBoxOf(it, false) } }
             if (bounds == null) drawRect(Palette.background)
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
         if (sourcesOpen) sourcePicker()
-        (state.controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { PlayerNoticePill(it, television = true, phone = false, topInset = 0.dp, scale = scale) }
+        (state.controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(state.showTracks)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { PlayerNoticePill(it, television = true, phone = false, topInset = 0.dp, scale = scale) }
     }
     }
 }

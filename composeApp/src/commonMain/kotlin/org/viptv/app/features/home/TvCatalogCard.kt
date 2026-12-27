@@ -43,7 +43,6 @@ import org.viptv.app.components.tvHold
 import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.LocalNextEpisodes
-import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.TvMediaBadge
 import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.caughtUpNextCaption
@@ -58,7 +57,6 @@ import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.resumableFraction
-import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
 import androidx.compose.ui.graphics.graphicsLayer
@@ -149,7 +147,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             }
         }
         CardCaptions(card, states, look, scale)
-        MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
+        TitleFailures(card, removal, Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
             InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {
                 CardMenu(card, saved, removal, actions,

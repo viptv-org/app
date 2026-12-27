@@ -42,7 +42,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
     openSettings: (() -> Unit)? = null, pendingSubtitle: SubtitleSelection? = null,
     subtitleError: SubtitleSelection? = null, pendingAudio: Int? = null, audioError: Int? = null, subtitleSync: SubtitleSyncSession? = null,
     offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, discovery: ProviderSubtitleDiscovery = ProviderSubtitleDiscovery.Ready,
-    retryDiscovery: () -> Unit = {}, restoreSync: SyncKind? = null, restoreSettings: Boolean = false) {
+    retryDiscovery: () -> Unit = {}, restoreSync: SyncKind? = null, restoreSettings: Boolean = false, presses: TrackPanelPresses = remember { TrackPanelPresses() }) {
     val timing = subtitleSync?.ui?.collectAsState()?.value
     val support = offsets?.supported?.collectAsState()?.value
     val audioTiming = offsets?.audioUi?.collectAsState()?.value
@@ -97,8 +97,10 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                 TvTrackColumn("Audio", Modifier.weight(1f), scale) {
                     if (tracks.audio.size <= 1) item { TvTrackHeading("Default audio", scale) }
                     else items(tracks.audio, key = { it.id }) { track ->
-                        TvTrackRow(track.name ?: track.label, track.selected, scale, null, secondary = track.detail,
-                            pending = pendingAudio == track.id, error = audioTrackErrorCopy.takeIf { audioError == track.id }) {
+                        val unsaved = presses.unsavedAudio(track.id)
+                        TvTrackRow(track.name ?: track.label, track.selected, scale, null, secondary = track.detail, modifier = unsaved.reveal,
+                            pending = pendingAudio == track.id, error = if (audioError == track.id) audioTrackErrorCopy else unsaved.reason) {
+                            presses.audio = track.id
                             send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id))
                         }
                     }
@@ -156,7 +158,7 @@ internal fun TvPlaybackTrackPicker(tracks: PlaybackTracks, preferences: ProfileP
                         }
                     }
                 }
-                TvSubtitleStyleColumn(preferences, updatePreferences, styling, { styling = it }, Modifier.weight(1f), scale)
+                TvSubtitleStyleColumn(preferences, updatePreferences, presses, styling, { styling = it }, Modifier.weight(1f), scale)
             }
             HorizontalDivider(color = Palette.raised)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
@@ -216,10 +218,11 @@ private fun TvTrackHeading(label: String, scale: Float) {
 
 @Composable
 internal fun TvTrackColumn(label: String, modifier: Modifier, scale: Float, list: LazyListState = rememberPageListState(),
-    content: LazyListScope.() -> Unit) {
+    above: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
         Text(label, Modifier.padding(start = 16.dp * scale).semantics { heading() }, color = Palette.text,
             fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold)
+        above()
         LazyColumn(state = list, tvScale = scale, contentPadding = PaddingValues(vertical = 4.dp * scale),
             verticalArrangement = Arrangement.spacedBy(4.dp * scale), content = content)
     }
@@ -238,9 +241,9 @@ private fun TvSubtitleChoice(id: Int?, title: String, secondary: String?, select
 @Composable
 internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requester: FocusRequester?,
     pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true,
-    secondary: String? = null, expanded: Boolean? = null, compact: Boolean = false, choose: () -> Unit) {
+    secondary: String? = null, expanded: Boolean? = null, compact: Boolean = false, modifier: Modifier = Modifier, choose: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(Modifier.fillMaxWidth().heightIn(min = (if (compact) 64 else 80).dp * scale).semantics {
+    TvAction(modifier.fillMaxWidth().heightIn(min = (if (compact) 64 else 80).dp * scale).semantics {
         selectionState?.let { this.selected = it }
         expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" }
     },
@@ -255,13 +258,14 @@ internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requeste
             }
         }
         Spacer(Modifier.width(16.dp * scale))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(vertical = if (error == null) 0.dp else 10.dp * scale)) {
             Text(label, Modifier.readsInFull(focused), color = if (selected) surface.ink else surface.body,
                 fontSize = ((if (compact) 22 else 24) * scale).sp, lineHeight = ((if (compact) 26 else 30) * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
             if (secondary != null) Text(secondary, Modifier.readsInFull(focused), color = surface.body, fontSize = (18 * scale).sp,
                 lineHeight = ((if (compact) 20 else 24) * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (error != null) Text(error, color = surface.danger, fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp)
+            if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = surface.danger,
+                fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp)
         }
         if (expanded != null) Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
     }

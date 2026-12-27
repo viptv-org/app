@@ -33,11 +33,16 @@ import org.viptv.app.state.NoticeAction
 import org.viptv.app.theme.Palette
 
 internal const val NOTICE_MILLIS = 5_000L
-internal const val NOTICE_WITH_UNDO_MILLIS = 8_000L
+internal const val NOTICE_WITH_ACTION_MILLIS = 8_000L
 internal const val NOTICE_UNDO_LABEL = "Undo"
 
 internal fun noticeMillis(notice: AppNotice): Long =
-    if (notice.action != null) NOTICE_WITH_UNDO_MILLIS else NOTICE_MILLIS
+    if (notice.action != null) NOTICE_WITH_ACTION_MILLIS else NOTICE_MILLIS
+
+private fun noticeLabel(action: NoticeAction) = when (action) {
+    NoticeAction.Undo -> NOTICE_UNDO_LABEL
+    NoticeAction.Retry -> "Retry"
+}
 
 internal class TvNoticeFocus {
     val requester = FocusRequester()
@@ -47,17 +52,17 @@ internal class TvNoticeFocus {
 // components.md §9: P above the nav, D bottom-centre 24 from the edge, T top-centre; surface-3, radius 20.
 @Composable
 internal fun NoticeToast(notice: AppNotice, television: Boolean, aboveNav: Boolean,
-    undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus? = null,
+    act: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus? = null,
     durationMillis: Long = noticeMillis(notice)) {
     LaunchedEffect(notice.serial) {
         frameDelay(durationMillis)
         dismiss()
     }
-    if (television) TvNotice(notice, undo, dismiss, focus) else NoticeCard(notice, aboveNav, undo)
+    if (television) TvNotice(notice, act, focus) else NoticeCard(notice, aboveNav, act)
 }
 
 @Composable
-private fun NoticeCard(notice: AppNotice, aboveNav: Boolean, undo: () -> Unit) {
+private fun NoticeCard(notice: AppNotice, aboveNav: Boolean, act: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(horizontal = NoticeGutter)) {
         Surface(Modifier.noticePlace(rememberNoticeSpace(), NoticeLayer.Toast, DockEdge.Bottom, margin = if (aboveNav) 116.dp else 24.dp,
             inset = LocalBottomInset.current, shrinks = true).fillMaxWidth().testTag("notice-toast"),
@@ -66,7 +71,7 @@ private fun NoticeCard(notice: AppNotice, aboveNav: Boolean, undo: () -> Unit) {
                 .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NoticeText(notice.text, Modifier.weight(1f))
-                if (notice.action == NoticeAction.Undo) NoticeUndo(undo)
+                notice.action?.let { NoticeButton(noticeLabel(it), act) }
             }
         }
     }
@@ -78,15 +83,15 @@ internal fun NoticeText(text: String, modifier: Modifier = Modifier, color: Colo
 }
 
 @Composable
-private fun NoticeUndo(undo: () -> Unit) {
-    TextButton(onClick = undo, colors = ButtonDefaults.textButtonColors(contentColor = Palette.accent),
+private fun NoticeButton(label: String, act: () -> Unit) {
+    TextButton(onClick = act, colors = ButtonDefaults.textButtonColors(contentColor = Palette.accent),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-        Text(NOTICE_UNDO_LABEL, color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun TvNotice(notice: AppNotice, undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus?) {
+private fun TvNotice(notice: AppNotice, act: () -> Unit, focus: TvNoticeFocus?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         // The TV top navigation owns the band above 96.
@@ -99,11 +104,11 @@ private fun TvNotice(notice: AppNotice, undo: () -> Unit, dismiss: () -> Unit, f
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             Text(notice.text, Modifier.weight(1f), fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp,
                 color = Palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (notice.action == NoticeAction.Undo) TvAction(Modifier.heightIn(min = 64.dp * scale)
+            if (notice.action != null) TvAction(Modifier.heightIn(min = 64.dp * scale)
                 .onFocusChanged { focus?.focused?.value = it.isFocused },
                 scale, requester = focus?.requester,
-                contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = { undo(); dismiss() }) {
-                Text(NOTICE_UNDO_LABEL, color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
+                contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = act) {
+                Text(noticeLabel(notice.action), color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

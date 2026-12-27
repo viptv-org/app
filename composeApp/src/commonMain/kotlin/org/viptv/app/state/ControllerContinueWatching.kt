@@ -29,6 +29,7 @@ internal val ApplicationState.continueChecked: ContinueCheck? get() = continueWa
 // Held until the viewer undoes the removal or removes another title.
 class ContinueUndo(val profile: String, val card: Card, val index: Int) {
     @Volatile var identity: MediaIdentity = card.identity
+    @Volatile internal var hidden = false
     internal var pending: PendingNext? = null
     internal var pendingRestored = false
 }
@@ -147,22 +148,27 @@ fun ApplicationController.continueWatchingMore() {
     }; job }
 }
 
-internal fun ApplicationState.withContinueCardRemoved(card: Card): ApplicationState {
+internal fun continueTarget(card: Card) = MutationTarget(MutationKind.ContinueWatching, cardLookupKey(card))
+
+private fun ApplicationState.continueRemoval(card: Card): ContinueUndo? {
     val key = cardLookupKey(card)
-    val list = continueWatching?.takeIf { it.profile == selectedProfile }
-    val pageIndex = list?.cards?.indexOfFirst { cardLookupKey(it) == key } ?: -1
-    val rowIndex = home?.rows?.firstOrNull { it.id == CONTINUE_ROW }?.cards?.indexOfFirst { cardLookupKey(it) == key } ?: -1
-    val profile = list?.profile ?: selectedProfile ?: return this
-    if (pageIndex < 0 && rowIndex < 0) return this
+    val profile = selectedProfile ?: return null
+    val lists = listOf(continueWatching?.takeIf { it.profile == profile }?.cards, home?.rows?.firstOrNull { it.id == CONTINUE_ROW }?.cards)
+    val place = lists.firstNotNullOfOrNull { cards -> cards?.indexOfFirst { cardLookupKey(it) == key }?.takeIf { it >= 0 } } ?: return null
+    return ContinueUndo(profile, card, place)
+}
+
+private fun ApplicationState.withoutContinueCard(undo: ContinueUndo): ApplicationState {
+    val key = cardLookupKey(undo.card)
+    fun List<Card>.without() = filterNot { cardLookupKey(it) == key }
     return copy(
-        continueWatchingRead = if (pageIndex < 0) continueWatchingRead
-            else continueWatchingRead?.copy(list = list?.let { shown -> shown.copy(cards = shown.cards.filterIndexed { at, _ -> at != pageIndex }) }),
+        continueWatchingRead = continueWatchingRead?.let { watch ->
+            val list = watch.list?.takeIf { it.profile == undo.profile } ?: return@let watch
+            watch.copy(list = list.copy(cards = list.cards.without()))
+        },
         home = home?.let { snapshot -> snapshot.copy(rows = snapshot.rows.map { row ->
             if (row.id != CONTINUE_ROW) row
-            else row.copy(cards = row.cards.filterNot { cardLookupKey(it) == key }).let {
-                if (it.cards.isEmpty()) it.copy(state = RowState.EMPTY) else it
-            } }) },
-        continueUndo = ContinueUndo(profile, card, if (pageIndex >= 0) pageIndex else rowIndex))
+            else row.copy(cards = row.cards.without()).let { if (it.cards.isEmpty()) it.copy(state = RowState.EMPTY) else it } }) })
 }
 
 internal fun ApplicationState.withContinueCardRestored(undo: ContinueUndo, clearOffer: Boolean = true): ApplicationState {
@@ -182,30 +188,32 @@ internal fun ApplicationState.withContinueCardRestored(undo: ContinueUndo, clear
 }
 
 fun ApplicationController.removeFromContinueWatching(card: Card) {
-    val profile = mutable.value.selectedProfile ?: return
     val remote = connection ?: return
-    updateState { state ->
-        val removed = state.withContinueCardRemoved(card)
-        val offer = removed.continueUndo?.takeIf { cardLookupKey(it.card) == cardLookupKey(card) }
-            ?: return@updateState state
-        removed.withRemovalNotice(REMOVED_FROM_CONTINUE, ++noticeSerial, continueWatching = offer)
-    }
-    val undo = mutable.value.continueUndo?.takeIf { it.profile == profile && cardLookupKey(it.card) == cardLookupKey(card) } ?: return
-    undo.pending = downloadEngine?.forgetPendingNext(profile, card)
-    continueVisibilityJob = scope.launch {
+    val undo = mutable.value.continueRemoval(card) ?: return
+    val restoring = mutationJobs[undoTarget(CONTINUE_ROW, card)]
+    mutate(continueTarget(card),
+        optimistic = { it.withoutContinueCard(undo).withRemovalNotice(REMOVED_FROM_CONTINUE, ++noticeSerial, continueWatching = undo) },
+        // The card comes back even when a later removal owns the offer by now.
+        revert = { it.withContinueCardRestored(undo, clearOffer = it.continueUndo === undo) },
+        message = { notDone("Could not remove this title from Continue Watching.", it) }) {
+        restoring?.join()
+        forgetPendingNext(undo)
         try {
-            undo.identity = remote.hideFromContinueWatching(profile, card)
-        }
-        catch (error: CancellationException) { throw error }
+            undo.identity = remote.hideFromContinueWatching(undo.profile, card)
+            undo.hidden = true
+        } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
-            // A removal refused by the host has to put its card back even if a later removal now owns the offer.
+            // An Undo that waits for this already put the card back, which is what a failed removal does.
+            if (mutable.value.mutations.isPending(undoTarget(CONTINUE_ROW, card))) return@mutate
             restorePendingNext(undo)
-            updateState { state ->
-                state.withContinueCardRestored(undo, clearOffer = state.continueUndo === undo)
-                    .copy(error = failureMessage(error))
-            }
+            throw error
         }
     }
+}
+
+private fun ApplicationController.forgetPendingNext(undo: ContinueUndo) {
+    downloadEngine?.forgetPendingNext(undo.profile, undo.card)?.let { undo.pending = it }
+    undo.pendingRestored = false
 }
 
 private fun ApplicationController.restorePendingNext(undo: ContinueUndo) {
@@ -218,14 +226,21 @@ private fun ApplicationController.restorePendingNext(undo: ContinueUndo) {
 
 fun ApplicationController.undoRemoveFromContinueWatching() {
     val undo = mutable.value.continueUndo ?: return
-    val remote = connection
-    val pending = continueVisibilityJob
-    updateState { it.withContinueCardRestored(undo) }
-    restorePendingNext(undo)
-    continueVisibilityJob = if (remote == null) null else scope.launch {
-        pending?.join()
+    val remote = connection ?: return dismissNotice()
+    val hiding = mutationJobs[continueTarget(undo.card)]
+    mutate(undoTarget(CONTINUE_ROW, undo.card),
+        optimistic = { it.withContinueCardRestored(undo) },
+        revert = { it.withoutContinueCard(undo) },
+        message = { notDone("Could not put this title back in Continue Watching.", it) }, announced = true) {
+        hiding?.join()
+        restorePendingNext(undo)
         try { remote.showInContinueWatching(undo.profile, undo.identity) }
         catch (error: CancellationException) { throw error }
-        catch (error: Exception) { updateState { it.copy(error = failureMessage(error)) } }
+        catch (error: Exception) {
+            // The title never left the list on the server, so its card is right where it is.
+            if (!undo.hidden) return@mutate
+            forgetPendingNext(undo)
+            throw error
+        }
     }
 }

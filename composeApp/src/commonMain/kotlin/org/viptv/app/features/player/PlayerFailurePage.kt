@@ -10,11 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -29,7 +27,6 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.ButtonLabel
 import org.viptv.app.components.PageMessage
-import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
 import org.viptv.app.connection.DESKTOP_PLAYBACK_UNAVAILABLE
@@ -203,6 +200,16 @@ private enum class FailureActionKind { Primary, Choose, Back }
 @Composable
 private fun FailureActions(style: PlayerFailureStyle, primary: PlayerFailureAction?, choose: PlayerFailureAction?,
     back: (() -> Unit)?, initial: FocusRequester) {
+    if (style.layout == PlayerFailureLayout.Tv) {
+        TvActionRow(buildList {
+            primary?.let { add(PlayerActionSpec("primary", it.label, it.icon, true, initial, style.actionWidth, it.activate)) }
+            choose?.let { add(PlayerActionSpec("choose", it.label, it.icon, false,
+                if (primary == null) initial else null, style.actionWidth, it.activate)) }
+            if (style.backInRow && back != null) add(PlayerActionSpec("back", "Back", null, false,
+                if (primary == null && choose == null) initial else null, style.backWidth, back))
+        }, style.actionRowStyle())
+        return
+    }
     val actions: @Composable () -> Unit = {
         primary?.let { FailureAction(style, FailureActionKind.Primary, it, requester = initial) }
         choose?.let { FailureAction(style, FailureActionKind.Choose, it, requester = if (primary == null) initial else null) }
@@ -220,31 +227,19 @@ private fun FailureAction(style: PlayerFailureStyle, kind: FailureActionKind, ac
     val size = Modifier.heightIn(min = style.actionHeight).then(width?.let { Modifier.widthIn(min = it) } ?: Modifier)
     val ink: @Composable (Color) -> Unit = { color ->
         action.icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
-        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine,
-            maxLines = if (style.layout == PlayerFailureLayout.Tv) 1 else Int.MAX_VALUE)
+        ButtonLabel(action.label, color, style.actionText, lineHeight = style.actionLine)
     }
-    if (style.layout == PlayerFailureLayout.Tv) {
-        val modifier = size.then(style.actionShadow?.let { radius ->
-            Modifier.dropShadow(RoundedCornerShape(style.corner), Shadow(radius = radius,
-                color = Color.Black.copy(alpha = .45f), offset = DpOffset(0.dp, style.actionLift))) } ?: Modifier)
-        val padding = PaddingValues(horizontal = style.actionPadding)
-        if (kind == FailureActionKind.Primary) TvAction(modifier, style.scale, primary = true, requester = requester,
-            contentPadding = padding, activate = action.activate) { color -> ink(color) }
-        else TvGlassAction(modifier, style.scale, requester = requester, contentPadding = padding, activate = action.activate,
-            background = Color.White.copy(alpha = .16f)) { color -> ink(color) }
-    } else {
-        val shape = RoundedCornerShape(style.corner)
-        val modifier = size.then(requester?.let { Modifier.focusRequester(it) } ?: Modifier)
-        val padding = PaddingValues(horizontal = style.actionPadding)
-        val content: @Composable () -> Unit = { ink(LocalContentColor.current) }
-        when {
-            kind == FailureActionKind.Primary -> Button(action.activate, modifier, shape = shape, contentPadding = padding,
-                colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) { content() }
-            kind == FailureActionKind.Back -> OutlinedButton(action.activate, modifier, shape = shape, contentPadding = padding,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = .14f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.text)) { content() }
-            else -> Button(action.activate, modifier, shape = shape, contentPadding = padding,
-                colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) { content() }
-        }
+    val shape = RoundedCornerShape(style.corner)
+    val modifier = size.then(requester?.let { Modifier.focusRequester(it) } ?: Modifier)
+    val padding = PaddingValues(horizontal = style.actionPadding)
+    val content: @Composable () -> Unit = { ink(LocalContentColor.current) }
+    when {
+        kind == FailureActionKind.Primary -> Button(action.activate, modifier, shape = shape, contentPadding = padding,
+            colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) { content() }
+        kind == FailureActionKind.Back -> OutlinedButton(action.activate, modifier, shape = shape, contentPadding = padding,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = .14f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.text)) { content() }
+        else -> Button(action.activate, modifier, shape = shape, contentPadding = padding,
+            colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) { content() }
     }
 }

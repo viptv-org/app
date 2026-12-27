@@ -61,6 +61,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     var subtitleError by mutableStateOf<SubtitleSelection?>(null)
     var pendingAudio by mutableStateOf<Int?>(null)
     var audioError by mutableStateOf<Int?>(null)
+    val presses = TrackPanelPresses()
     var undecodable by mutableStateOf(false)
     val autoSkip = SegmentAutoSkip()
     private var lastPosition = position
@@ -113,6 +114,18 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
                 else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
         }
+    }
+    fun restart() { failed = false; undecodable = false }
+    fun closePanels() {
+        showTracks = false
+        showEpisodes = false
+        sync = null
+        restoreTiming = null
+        restoreTrackSettings = false
+        restoreEpisodesFocus = false
+        scrub = null
+        upNext.stop()
+        autoSkip.notice = null
     }
     fun keepWatching() { upNext.dismiss(); visible = false }
     fun reveal(audio: Boolean = false) { focusAudio = audio; visible = true; interaction++ }
