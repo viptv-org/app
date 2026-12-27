@@ -132,8 +132,9 @@ class SettingsWithoutAccountTest {
         fun clickable(value: String): SemanticsNode? = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
             .firstOrNull { label(it) == value || label(it).startsWith("$value ") }
         fun click(value: String) {
-            until("a clickable '$value' on ${surface.name}") { clickable(value) != null }
-            clickable(value)!!.config[SemanticsActions.OnClick].action!!.invoke()
+            val what = "a clickable '$value' on ${surface.name}"
+            until(what) { clickable(value) != null }
+            frame = scene.clickWhenReady(what = what, from = frame) { clickable(value) }
             frames()
         }
         fun focusedLabel(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let { label(it) }
