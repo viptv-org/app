@@ -13,6 +13,7 @@ import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.images.signedOutArtwork
 import org.viptv.app.state.isFinished
+import org.viptv.app.state.isResuming
 import org.viptv.app.state.resumableFraction
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.ContinuationEntry
@@ -37,10 +38,11 @@ internal fun watchNextTitles(entries: List<ContinuationEntry>): List<WatchNextTi
 internal fun localWatchNextTitles(cards: List<Card>, history: List<HistoryDisplay>): List<WatchNextTitle> {
     val watched = history.associate { cardLookupKey(it.entry.card) to it.entry.updated_at_millis }
     return cards.mapNotNull { card ->
-        val fraction = card.resumableFraction() ?: return@mapNotNull null
-        val duration = (card.metadata?.runtime_minutes ?: 0) * 60_000
+        if (!card.isResuming()) return@mapNotNull null
+        val fraction = card.resumableFraction()
+        val duration = if (fraction == null) 0L else (card.metadata?.runtime_minutes ?: 0L) * 60_000
         WatchNextTitle(card, watched[cardLookupKey(card)] ?: return@mapNotNull null,
-            WatchNextTitle.Progress((duration * fraction).toLong(), duration))
+            WatchNextTitle.Progress((duration * (fraction ?: 0.0)).toLong(), duration))
     }.distinctBy { it.key }
 }
 
