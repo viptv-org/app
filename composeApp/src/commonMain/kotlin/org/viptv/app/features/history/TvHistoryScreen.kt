@@ -218,13 +218,12 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
     Box(Modifier.fillMaxWidth()) {
         if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale),
             style = headingStyle, maxLines = 1, softWrap = false)
-        Box(modifier.fillMaxWidth()
+        Box(modifier.fillMaxWidth().padding(top = headingSpace)
             .focusRequester(rowFocus)
             .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
             .onFocusLook { focused = it }
             .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
-            .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }
-            .padding(top = headingSpace)) {
+            .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }) {
             Row(Modifier.pageRow().fillMaxWidth().heightIn(min = 148.dp * scale)
                 .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
                 .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
