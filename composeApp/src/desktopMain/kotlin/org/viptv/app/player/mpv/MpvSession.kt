@@ -21,7 +21,7 @@ internal data class MpvState(
     val bitrate: Long? = null, val startupFill: Float? = null,
     val cacheAheadMs: Long? = null, val cacheBytesPerSecond: Long? = null, val audioCodec: String? = null,
     val videoCodec: String? = null, val audioOutputChannels: String? = null, val readToMs: Long? = null,
-    val atPlace: Boolean = false, val hasVideo: Boolean = false, val decodedToMs: Long? = null, val fed: Boolean = false,
+    val atPlace: Boolean = false, val picture: MpvPicture = MpvPicture.None, val decodedToMs: Long? = null, val fed: Boolean = false,
 ) {
     fun work(): PlayerFact.Working? = if (status == "Buffering") PlayerFact.Working(readToMs ?: 0, decodedToMs, fed) else null
 }
@@ -183,7 +183,7 @@ internal class MpvSession(input: PlaybackInput) {
             number("cache-buffering-state")?.takeIf { buffering || atPlace }?.let { (it / 100).toFloat().coerceIn(0f, 1f) },
             ahead, number("cache-speed")?.toLong(), text("audio-codec-name"),
             text("video-codec"), text("audio-out-params/channels"), length.reading?.takeIf { loaded }?.let { (it * 1000).toLong() },
-            atPlace, tracks.any { it["type"]?.jsonPrimitive?.content == "video" },
+            atPlace, mpvPicture(tracks, videoOff = text("options/vid") == "no"),
             reading?.get("reader-pts")?.jsonPrimitive?.doubleOrNull?.let { (it * 1000).toLong() },
             readWhole || (ahead ?: 0) >= PLAYBACK_FED_MILLIS)
     }

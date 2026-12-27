@@ -3,8 +3,10 @@ package org.viptv.app
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.*
+import kotlinx.serialization.SerializationException
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
+import uniffi.viptv_core.CoreException
 import uniffi.viptv_core.SecretStore
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
@@ -13,8 +15,9 @@ import kotlin.test.*
 class LocalConnectionRestoreTest {
     private class Vault : SecretStore {
         val values = ConcurrentHashMap<String, String>()
+        @Volatile var refuses: Exception? = null
         override fun get(key: String) = values[key]
-        override fun put(key: String, value: String) { values[key] = value }
+        override fun put(key: String, value: String) { refuses?.let { throw it }; values[key] = value }
         override fun remove(key: String) { values.remove(key) }
     }
     private fun device(path: String, vault: Vault) = NativeLocalConnection(path, vault,
@@ -107,6 +110,59 @@ class LocalConnectionRestoreTest {
             assertEquals(NEW_SERVER, (store.savedConnection() as SavedConnection.Remote).session.origin)
             assertTrue(Files.exists(dir.resolve("local.sqlite")), "Changing the server does not delete this device's data")
         } finally { controller.job?.cancelAndJoin(); controller.disconnect(); dir.toFile().deleteRecursively() }
+    }
+
+    @Test fun aStartWithoutSecureStorageSaysSoAndTheNextOneInstallsTheDefaultAddon() = runBlocking<Unit> {
+        for (refusal in listOf(CoreException.Bridge(), IllegalStateException("no key store"))) for (remembered in listOf(false, true)) {
+            val what = "${refusal::class.simpleName}, ${if (remembered) "remembered" else "chosen"}"
+            val dir = Files.createTempDirectory("viptv-local-vault-"); val path = dir.resolve("local.sqlite").toString()
+            val addresses = Vault(); val saved = Vault(); val store = NativeRemoteSessionStore { saved }
+            if (remembered) store.rememberLocalConnection()
+            val controller = ApplicationController(this, store, localFactory = { file -> openLocalConnectionOffMain(file) { device(it, addresses) } })
+            suspend fun start() { if (remembered) controller.restore(path) else controller.useLocal(path); requireNotNull(controller.job).join() }
+            try {
+                addresses.refuses = refusal
+                repeat(2) {
+                    start()
+                    assertEquals(SECURE_STORAGE_UNAVAILABLE, controller.state.value.error, what)
+                    assertEquals(Screen.Connect, controller.state.value.screen, what)
+                    assertFalse(controller.state.value.busy || controller.state.value.localMode, what)
+                    assertEquals(if (remembered) SavedConnection.Local else SavedConnection.None, store.savedConnection(), what)
+                }
+                addresses.refuses = null
+                start()
+                assertNull(controller.state.value.error, what)
+                assertTrue(controller.state.value.localMode, what)
+                assertEquals(listOf("Cinemeta"), requireNotNull(controller.local).addons().map { it.name }, what)
+                assertEquals(SavedConnection.Local, store.savedConnection(), what)
+            } finally { controller.job?.cancelAndJoin(); controller.disconnect(); dir.toFile().deleteRecursively() }
+        }
+    }
+
+    @Test fun aLocalStartThatFailsNamesThisDeviceAndNeverAServer() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("viptv-local-unopened-"); val path = dir.resolve("local.sqlite").toString()
+        val vault = Vault(); val native = device(path, vault)
+        fun answering(failure: Exception) = object : LocalConnection by native {
+            override suspend fun bootstrap(profile: String?): Bootstrap = throw failure
+            override fun close() = Unit
+        }
+        val starts = mapOf<String, (String) -> LocalConnection>(
+            "a folder where the data should be" to { device(dir.toString(), vault) },
+            "an engine that does not load" to { error("no engine") },
+            "an address nobody can parse" to { answering(IllegalArgumentException("address")) },
+            "data nobody can read" to { answering(SerializationException("profiles")) })
+        try {
+            for ((what, open) in starts) for (remembered in listOf(false, true)) {
+                val saved = Vault(); val store = NativeRemoteSessionStore { saved }
+                if (remembered) store.rememberLocalConnection()
+                val controller = ApplicationController(this, store, localFactory = { openLocalConnectionOffMain(it, open) })
+                if (remembered) controller.restore(path) else controller.useLocal(path)
+                requireNotNull(controller.job).join()
+                assertEquals(LOCAL_NOT_OPENED, controller.state.value.error, what)
+                assertEquals(Screen.Connect, controller.state.value.screen, what)
+                controller.disconnect()
+            }
+        } finally { native.close(); dir.toFile().deleteRecursively() }
     }
 
     @Test fun aCancelledLocalOpenClosesTheEngineItOpened() = runBlocking<Unit> {

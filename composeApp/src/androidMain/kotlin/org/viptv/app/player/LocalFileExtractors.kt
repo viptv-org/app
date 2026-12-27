@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import org.viptv.app.downloads.ByteRanges
 import org.viptv.app.downloads.ClusterSeeker
 import org.viptv.app.downloads.SeekPlace
+import org.viptv.app.downloads.aviIndex
 import org.viptv.app.downloads.matroskaSeeking
 import org.viptv.app.downloads.range
 
@@ -32,7 +33,7 @@ import org.viptv.app.downloads.range
 internal class LocalFile(val places: LocalFilePlaces?, val end: LocalFileEnd)
 
 @UnstableApi
-internal fun localFileExtractors(report: (String) -> Unit, opened: (LocalFile) -> Unit,
+internal fun localFileExtractors(report: (String) -> Unit, opened: (LocalFile) -> Unit, avi: AviPlaces,
     extractors: (matroskaFlags: Int) -> ExtractorsFactory): ExtractorsFactory {
     val plain = extractors(0)
     val withoutCues = extractors(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
@@ -51,6 +52,7 @@ internal fun localFileExtractors(report: (String) -> Unit, opened: (LocalFile) -
             opened(LocalFile(places, end))
             return (if (places != null) withoutCues else plain).createExtractors(uri, responseHeaders)
                 .map { if (places != null && it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> places } else it.reachingTheLastIndexEntry() }
+                .map { avi.over(it) { length, tracks -> file.ranges { ranges -> aviIndex(ranges, length, tracks) } } }
                 .map { PartialFileExtractor(it, end) }.toTypedArray()
         }
     }
