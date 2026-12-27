@@ -56,7 +56,8 @@ internal fun DesktopSignIn(
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
-    var step by remember { mutableStateOf(SignInStep.Choice) }
+    val keyboardFocus = LocalSignInKeyboardFocus.current
+    var step by remember { mutableStateOf(if (keyboardFocus) SignInStep.Password else SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
     var username by remember { mutableStateOf("") }
     SideEffect { code?.let { username = it.username } }
@@ -105,7 +106,8 @@ internal fun DesktopSignIn(
                         SignInStep.Password -> if (code != null) SignInPanel(440.dp, verticalPadding = 24.dp) {
                             SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Desktop)
                         } else DesktopPasswordPanel(server, busy, shownError, back,
-                            connect, serverChanged = { server = it }, initialUsername = username, allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly)
+                            connect, serverChanged = { server = it }, initialUsername = username, allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly,
+                            autoFocus = keyboardFocus)
                         SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
                             NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, false, step == SignInStep.Browser,
                                 { server = it }, startPairing, cancelPairing, back)

@@ -12,8 +12,7 @@ import platform.UIKit.UIScreen
 @OptIn(ExperimentalForeignApi::class)
 internal actual fun playbackClientFacts(): JsonObject = buildJsonObject {
     put("platform", "ios")
-    // Force-gateway, browser-parity: AVPlayer consumes gateway HLS renditions
-    // (h264/aac) exactly like the browser's hls.js path.
+    // Force-gateway: AVPlayer consumes gateway HLS renditions (h264/aac).
     put("can_play_direct", false)
     put("max_width", UIScreen.mainScreen.nativeBounds.useContents { size.width.toInt() })
     put("max_height", UIScreen.mainScreen.nativeBounds.useContents { size.height.toInt() })
