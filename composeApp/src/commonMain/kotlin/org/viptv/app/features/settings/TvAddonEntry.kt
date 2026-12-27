@@ -52,19 +52,19 @@ internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, 
                 Text("Cancel", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
-        Column(Modifier.at(250, x = 1260).width(564.dp * scale)
+        if (placeholderQr) Column(Modifier.at(250, x = 1260).width(564.dp * scale)
             .background(Color.White.copy(alpha = .06f), RoundedCornerShape(18.dp * scale)).padding(32.dp * scale),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
             Box(Modifier.size(236.dp * scale).background(Palette.text, RoundedCornerShape(14.dp * scale)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(if (placeholderQr) Lucide.ScanQrCode else Lucide.Smartphone, null, Modifier.size(72.dp * scale), Palette.background)
-                    Text(if (placeholderQr) "[QR code]" else "Pairing unavailable", color = Palette.background,
+                    Icon(Lucide.ScanQrCode, null, Modifier.size(72.dp * scale), Palette.background)
+                    Text("[QR code]", color = Palette.background,
                         fontSize = tileGlyphSize(24f / 236f, 236.dp * scale), fontWeight = FontWeight.Bold)
                 }
             }
-            Text(if (placeholderQr) "Easier: scan to add it from your phone" else "Add-on pairing is not available yet.",
+            Text("Easier: scan to add it from your phone",
                 fontSize = (26 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(if (placeholderQr) "or go to https://your-server.example/addons" else "Type its address on this screen instead.",
+            Text("or go to https://your-server.example/addons",
                 fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp, color = Palette.secondary, textAlign = TextAlign.Center)
         }
     }

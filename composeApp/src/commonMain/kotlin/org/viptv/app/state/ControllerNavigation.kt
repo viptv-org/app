@@ -277,6 +277,7 @@ fun ApplicationController.showSettingsPage(page: SettingsPage) {
 fun ApplicationController.openAddonsSettings() = openSettingsSection("Add-ons")
 
 fun ApplicationController.openSettingsSection(section: String, addonTarget: String? = null) {
+    if (!mutable.value.settingsSectionListed(section)) return
     updateState { it.copy(settingsEntrySection = section, settingsAddonTarget = addonTarget, settingsPage = null) }
     navigate(Screen.Settings)
 }

@@ -171,7 +171,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {
-                LazyColumn(Modifier.width(760.dp * scale).fillMaxHeight(), state = listState, tvScale = scale,
+                LazyColumn(Modifier.then(if (placeholderQr) Modifier.width(760.dp * scale) else Modifier.weight(1f)).fillMaxHeight(), state = listState, tvScale = scale,
                     contentPadding = PaddingValues(bottom = TvAddonListBottom * scale),
                     verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     itemsIndexed(shown, key = { _, addon -> addon.id }) { index, addon ->
@@ -242,20 +242,20 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                 }
             }
             if (searching) TvAddonSearchPanel(query, { query = it.take(AddonSearchLimit) }, scale, finish = { searching = false })
-            else Column(Modifier.width(364.dp * scale).background(Color(0xFF191919), RoundedCornerShape(18.dp * scale)).padding(horizontal = 28.dp * scale, vertical = 28.dp * scale),
+            else if (placeholderQr) Column(Modifier.width(364.dp * scale).background(Color(0xFF191919), RoundedCornerShape(18.dp * scale)).padding(horizontal = 28.dp * scale, vertical = 28.dp * scale),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
                 BoxWithConstraints(Modifier.weight(1f, fill = false)) {
                     val side = minOf(maxHeight, 236.dp * scale)
                     if (side >= 200.dp * scale) Box(Modifier.size(side).background(Palette.text, RoundedCornerShape(14.dp * scale)), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(if (placeholderQr) Lucide.ScanQrCode else Lucide.Smartphone, null, Modifier.size(72.dp * scale), Palette.background)
-                            Text(if (placeholderQr) "[QR code]" else "Pairing unavailable", color = Palette.background, fontSize = tileGlyphSize(24f / 236f, side), fontWeight = FontWeight.Bold)
+                            Icon(Lucide.ScanQrCode, null, Modifier.size(72.dp * scale), Palette.background)
+                            Text("[QR code]", color = Palette.background, fontSize = tileGlyphSize(24f / 236f, side), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                Text(if (placeholderQr) "Scan to add one from your phone" else "Add-on pairing is not available yet.",
+                Text("Scan to add one from your phone",
                     fontSize = (24 * scale).sp, lineHeight = (35 * scale).sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                if (placeholderQr || manage) Text(if (placeholderQr) "or go to\nhttps://your-server.example/addons" else "Use Add an add-on to enter its address on this TV.",
+                Text("or go to\nhttps://your-server.example/addons",
                     fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp, color = Palette.secondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }

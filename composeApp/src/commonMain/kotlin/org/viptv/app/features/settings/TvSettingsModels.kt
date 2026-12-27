@@ -5,21 +5,21 @@ import com.composables.icons.lucide.*
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.state.CHANGE_SERVER
 
-internal enum class TvSettingsSection(val label: String, val group: SettingsGroup, val icon: ImageVector) {
-    Profile("Profile", SettingsGroup.Profile, Lucide.UserRound),
-    SwitchProfile("Switch profile", SettingsGroup.Profile, Lucide.Users),
-    Parental("Parental controls", SettingsGroup.Profile, Lucide.LockKeyhole),
-    Playback("Playback", SettingsGroup.Playback, Lucide.CirclePlay),
-    Subtitles("Subtitles & audio", SettingsGroup.Playback, Lucide.Captions),
-    Account("Account", SettingsGroup.Account, Lucide.UserRound),
-    Addons("Add-ons", SettingsGroup.Account, Lucide.Puzzle),
-    Sources("Source integrations", SettingsGroup.Account, Lucide.Server),
-    VodMatches("VOD matches", SettingsGroup.Account, Lucide.Merge),
-    Gateways("Playback gateways", SettingsGroup.Account, Lucide.Network),
-    ChangeServer(CHANGE_SERVER, SettingsGroup.Account, Lucide.ArrowLeftRight),
-    SignOut("Sign out", SettingsGroup.Account, Lucide.LogOut),
-    Display("Display", SettingsGroup.ThisDevice, Lucide.Monitor),
-    About("About", SettingsGroup.AboutHelp, Lucide.Info);
+internal enum class TvSettingsSection(val label: String, val group: SettingsGroup, val icon: ImageVector, val scope: SettingsScope) {
+    Profile("Profile", SettingsGroup.Profile, Lucide.UserRound, SettingsScope.Device),
+    SwitchProfile("Switch profile", SettingsGroup.Profile, Lucide.Users, SettingsScope.Device),
+    Parental("Parental controls", SettingsGroup.Profile, Lucide.LockKeyhole, SettingsScope.Device),
+    Playback("Playback", SettingsGroup.Playback, Lucide.CirclePlay, SettingsScope.Device),
+    Subtitles("Subtitles & audio", SettingsGroup.Playback, Lucide.Captions, SettingsScope.Device),
+    Account("Account", SettingsGroup.Account, Lucide.UserRound, SettingsScope.Device),
+    Addons("Add-ons", SettingsGroup.Account, Lucide.Puzzle, SettingsScope.Device),
+    Sources("Source integrations", SettingsGroup.Account, Lucide.Server, SettingsScope.Device),
+    VodMatches("VOD matches", SettingsGroup.Account, Lucide.Merge, SettingsScope.Server),
+    Gateways("Playback gateways", SettingsGroup.Account, Lucide.Network, SettingsScope.Server),
+    ChangeServer(CHANGE_SERVER, SettingsGroup.Account, Lucide.ArrowLeftRight, SettingsScope.Server),
+    SignOut("Sign out", SettingsGroup.Account, Lucide.LogOut, SettingsScope.Device),
+    Display("Display", SettingsGroup.ThisDevice, Lucide.Monitor, SettingsScope.Device),
+    About("About", SettingsGroup.AboutHelp, Lucide.Info, SettingsScope.Device);
 
     val leavesSettings: Boolean get() = this == SwitchProfile || this == ChangeServer || this == SignOut
     val dangerous: Boolean get() = this == SignOut
@@ -30,10 +30,16 @@ internal enum class TvSettingsSection(val label: String, val group: SettingsGrou
     fun label(local: Boolean): String = if (this == SignOut) signOutLabel(local) else label
 }
 
-internal fun tvSettingsGroups(changeServer: Boolean = false): List<Pair<SettingsGroup, List<TvSettingsSection>>> =
+internal fun tvSettingsGroups(changeServer: Boolean = false, localMode: Boolean = false): List<Pair<SettingsGroup, List<TvSettingsSection>>> =
     SettingsGroup.entries.mapNotNull { group ->
-        TvSettingsSection.entries.filter { it.group == group && (changeServer || it != TvSettingsSection.ChangeServer) }.takeIf { it.isNotEmpty() }?.let { group to it }
+        TvSettingsSection.entries.filter { it.group == group && (changeServer || it != TvSettingsSection.ChangeServer) && it.scope.listed(localMode) }
+            .takeIf { it.isNotEmpty() }?.let { group to it }
     }
+
+internal fun listedTvSection(label: String?, localMode: Boolean): TvSettingsSection {
+    val listed = tvSettingsGroups(changeServer = true, localMode = localMode).flatMap { it.second }
+    return listed.firstOrNull { it.label == label && !it.leavesSettings } ?: listed.firstOrNull { it == TvSettingsSection.Playback } ?: listed.first()
+}
 
 internal data class TvSettingsPreferences(
     val nextEpisode: Boolean = true,
