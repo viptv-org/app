@@ -102,6 +102,56 @@ class PlayerBufferSeekTest {
         assertEquals(310_000, state.scrub)
     }
 
+    @Test fun unknownLengthStepsAheadAndBackTenSecondsEachWayAndStopsAtZero() {
+        val state = TvPlayerState(PlaybackInput("lease", "https://media.example/movie.mp4",
+            positionMillis = 5_000), emptyList(), TvPlayerScene.Controls)
+        assertNull(state.duration)
+        state.step(1)
+        assertEquals(15_000, state.scrub)
+        state.step(-1); state.step(-1)
+        assertEquals(0, state.scrub)
+        state.step(-1)
+        assertEquals(0, state.scrub)
+    }
+
+    @Test fun unknownLengthHeldStepsKeepAccumulatingWithoutAnEndStop() {
+        val state = TvPlayerState(PlaybackInput("lease", "https://media.example/movie.mp4",
+            positionMillis = 60_000), emptyList(), TvPlayerScene.Controls)
+        assertNull(state.duration)
+        repeat(7) { state.step(1) }
+        assertEquals(130_000, state.scrub)
+        var command: PlayerCommand? = null
+        state.commit { command = it }
+        assertEquals(PlayerCommand.Seek(130_000), command)
+        assertNull(state.scrub)
+    }
+
+    @Test fun unknownLengthStepKeepsAnExplicitPreviewUntilBackCancelsIt() {
+        val state = state()
+        state.duration = null
+        state.step(1)
+        assertEquals(70_000, state.scrub)
+        var closed = 0
+        assertTrue(state.back(close = { closed++ }))
+        assertNull(state.scrub)
+        assertEquals(0, closed)
+    }
+
+    @Test fun unknownLengthStepStaysInsideAGatewayListedLength() {
+        val input = PlaybackInput("lease", "https://media.example/index.m3u8", positionMillis = 295_000, durationMillis = 300_000,
+            remoteSeek = { _: Long -> })
+        val state = TvPlayerState(input, emptyList(), TvPlayerScene.Controls)
+        input.length.buffered(360_000)
+        state.observe(input.observed(PlayerFact.Progress(295_500, 300_000)))
+        assertNull(state.duration)
+        state.step(1)
+        assertEquals(300_000, state.scrub)
+        state.observe(input.observed(PlayerFact.Progress(310_000, 300_000)))
+        state.scrub = null
+        state.step(1)
+        assertEquals(310_000, state.scrub)
+    }
+
     @Test fun mediaKeysClampToTheMediaLength() {
         val state = TvPlayerState(PlaybackInput("lease", "https://media.example/movie.mp4",
             positionMillis = 295_000, durationMillis = 300_000), emptyList(), TvPlayerScene.Controls)

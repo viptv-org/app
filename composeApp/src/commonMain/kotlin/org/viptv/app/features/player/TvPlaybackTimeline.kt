@@ -41,7 +41,7 @@ internal fun BoxScope.TvPlaybackTimeline(state: TvPlayerState, extras: TvPlaybac
                 .focusRequester(requester).onFocusChanged { state.timelineFocused = it.isFocused }.focusProperties { this.up = up }
                 .semantics { contentDescription = positionDescription; if (length != null) setProgress { target ->
                     state.send(PlayerCommand.Seek(placeOnTheBar(target, state.position, length)), previewCommand); true } },
-            enabled = length != null, onValueChangeFinished = { state.commit(previewCommand) },
+            enabled = true, onValueChangeFinished = { state.commit(previewCommand) },
             thumb = { Box(Modifier.size(44.dp * scale).background(ColorWhite.copy(alpha = .25f), CircleShape), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(28.dp * scale).background(ColorWhite, CircleShape))
             } },

@@ -1,8 +1,8 @@
 package org.viptv.app.features.player
 
 import org.viptv.app.components.GoneArtwork
+import org.viptv.app.components.caption
 import org.viptv.app.connection.sameLookupIdentity
-import org.viptv.app.connection.seasonNumber
 import org.viptv.app.features.live.LiveSurf
 import org.viptv.app.features.live.LiveSurfChannel
 import org.viptv.app.player.PlaybackInput
@@ -32,7 +32,7 @@ private fun ApplicationState.playingCard(): Card? {
     val poster = card.poster ?: detailItem?.poster ?: summary?.poster
     return if (episode != null && detail != null) card.copy(
         title = detail.item.title,
-        subtitle = "S${episode.seasonNumber()} E${episode.episode} · ${card.title}",
+        subtitle = "${episode.caption()} · ${card.title}",
         logo = logo,
         landscape = landscape,
         poster = poster,

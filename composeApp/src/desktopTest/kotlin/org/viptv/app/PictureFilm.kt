@@ -11,10 +11,12 @@ import javax.imageio.ImageIO
 
 internal const val KEYFRAME_SECONDS = 10
 
-internal class PictureFilm(private val placeSeconds: Int, seconds: Int = 120, private val picture: Boolean = true, private val sound: Boolean = true, private val hdr: Boolean = false) {
+internal class PictureFilm(private val placeSeconds: Int, seconds: Int = 120, private val picture: Boolean = true, private val sound: Boolean = true, private val hdr: Boolean = false,
+    private val codec: String = "V_MJPEG", private val cover: Boolean = false) {
     private val clusters = (0 until seconds).map(::cluster)
     private val head = element("1549A966", element("2AD7B1", number(1_000_000, 3)) + element("4489", number((seconds * 1_000f).toRawBits(), 4))) +
-        MatroskaFile.tracks((if (picture) pictureTrack() else ByteArray(0)) + if (sound) soundTrack() else ByteArray(0))
+        MatroskaFile.tracks((if (picture) pictureTrack() else ByteArray(0)) + if (sound) soundTrack() else ByteArray(0)) +
+        if (cover) coverFile() else ByteArray(0)
     private val opening = MatroskaFile.EBML + MatroskaFile.segment(head + places(head.size + places(0).size))
     val bytes = clusters.fold(opening) { film, cluster -> film + cluster }
     val headerBytes get() = opening.size
@@ -38,12 +40,15 @@ internal class PictureFilm(private val placeSeconds: Int, seconds: Int = 120, pr
         })
     }
 
-    private fun pictureTrack() = MatroskaFile.entry(1, extra = ids(1) + element("86", "V_MJPEG".encodeToByteArray()) +
+    private fun pictureTrack() = MatroskaFile.entry(1, extra = ids(1) + element("86", codec.encodeToByteArray()) +
         element("23E383", number(1_000_000_000 / FRAMES_PER_SECOND, 4)) + element("E0", element("B0", number(WIDTH, 2)) + element("BA", number(HEIGHT, 2)) +
             if (hdr) element("55B0", element("55B1", number(9, 1)) + element("55BA", number(16, 1)) + element("55BB", number(9, 1))) else ByteArray(0)))
 
     private fun soundTrack() = MatroskaFile.entry(2, extra = ids(2) + element("86", "A_PCM/INT/LIT".encodeToByteArray()) +
         element("E1", element("B5", number(8_000f.toRawBits(), 4)) + element("9F", number(1, 1)) + element("6264", number(16, 1))))
+
+    private fun coverFile() = element("1941A469", element("61A7", element("466E", "cover.jpg".encodeToByteArray()) +
+        element("4660", "image/jpeg".encodeToByteArray()) + element("46AE", number(1, 1)) + element("465C", after)))
 
     private fun ids(track: Int) = element("D7", number(track, 1)) + element("73C5", number(track, 1))
 

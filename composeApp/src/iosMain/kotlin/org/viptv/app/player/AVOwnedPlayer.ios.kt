@@ -15,6 +15,9 @@ internal class AVOwnedPlayer(private val player: AVPlayer, private val input: Pl
     override val durationMillis: Long? get() =
         input.mediaProgress(0L, player.currentItem?.let { millis(CMTimeGetSeconds(it.duration)) }?.takeIf { it > 0 }).durationMillis
 
+    val waiting: Boolean get() = player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
+    val showsVideo: Boolean get() = video.player == player && video.readyForDisplay
+
     override fun play(speed: Double) {
         player.defaultRate = speed.toFloat()
         player.rate = speed.toFloat()

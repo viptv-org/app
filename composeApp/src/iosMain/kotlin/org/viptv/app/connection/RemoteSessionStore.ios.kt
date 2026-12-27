@@ -33,8 +33,10 @@ internal class IOSRemoteSessionStore(internal val vault: SessionVault = Keychain
         vault.read()?.let { raw -> decodeSession(raw)?.let { return it } }
         val legacy = NSUserDefaults.standardUserDefaults.stringForKey(LEGACY_DEFAULTS_KEY) ?: return null
         val session = decodeSession(legacy) ?: return null
-        vault.write(sessionCodec.encodeToString(session))
-        NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_DEFAULTS_KEY)
+        try {
+            vault.write(sessionCodec.encodeToString(session))
+            NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_DEFAULTS_KEY)
+        } catch (_: Exception) { }
         return session
     }
 
