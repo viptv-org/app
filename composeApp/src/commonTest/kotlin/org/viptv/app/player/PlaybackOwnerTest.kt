@@ -157,6 +157,7 @@ class PlaybackOwnerTest {
         assertEquals(1.0, on.owner.speed)
         val player = FakePlayer()
         val next = OwnedPlayback(player, speed = 1.5) { on.facts += it }
+        on.owner.describe(on.described)
         on.owner.open(next)
         on.owner.compose(next, paused = false)
         assertEquals(1.5, on.owner.speed)
@@ -185,7 +186,7 @@ class PlaybackOwnerTest {
         on.owner.compose(live, paused = false)
         assertEquals(1.0, on.owner.speed)
         assertEquals(1.0, player.rate)
-        assertEquals(1.0, on.shown?.position?.playbackRate)
+        assertTrue(assertNotNull(on.shown).playing)
     }
 
     @Test fun aStalledPlayerShowsAStoppedClockButStaysPlaying() {
