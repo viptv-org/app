@@ -6,13 +6,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -59,20 +64,7 @@ internal class PageMatrixTest {
 
     private data class KnownException(val issue: Int, val kinds: Set<Invariant>)
 
-    private val knownExceptions: Map<Pair<String, String>, KnownException> = mapOf(
-        ("home-offline" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.OnScreen)),
-        ("home-failure-line" to "phone-large-font-2") to KnownException(2305, setOf(Invariant.TextFits)),
-        ("home-failure-line" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.Overlap)),
-        ("home-offline-failure" to "phone-large-font-2") to KnownException(2305, setOf(Invariant.TextFits)),
-        ("home-offline-failure" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.OnScreen, Invariant.Overlap)),
-        ("sources" to "tv-large-text-2") to KnownException(2306, setOf(Invariant.TextFits, Invariant.Overlap)),
-        ("sources-loading" to "tv-large-text-2") to KnownException(2306, setOf(Invariant.TextFits, Invariant.Overlap)),
-        ("pin" to "phone-large-font-2") to KnownException(2307, setOf(Invariant.TextFits)),
-        ("title-series" to "phone-large-font-2") to KnownException(2308, setOf(Invariant.NoEllipsis)),
-        ("title-seasons" to "phone-large-font-2") to KnownException(2308, setOf(Invariant.NoEllipsis)),
-        ("live" to "phone-large-font-2") to KnownException(2308, setOf(Invariant.NoEllipsis)),
-        ("settings-signout" to "phone-landscape-small-large-font") to KnownException(2309, setOf(Invariant.TextFits)),
-    )
+    private val knownExceptions: Map<Pair<String, String>, KnownException> = mapOf()
 
     @Test @Each("cells") fun everyPageDrawsItsTextWhole(cell: Cell) {
         val problems = inspect(cell.surface, captureName = cell.page.name, content = cell.page.content)
@@ -184,6 +176,38 @@ internal class PageMatrixTest {
             }
         }
         assertTrue(problems[Invariant.Overlap].orEmpty().isEmpty(), "an open menu over page text must pass, got ${problems[Invariant.Overlap]}")
+    }
+
+    @Test fun textClippedByItsWindowDoesNotOverlapWhatIsOutsideIt() {
+        val problems = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(120.dp).height(40.dp).clipToBounds()) {
+                        Text("A provider release title that wraps past its window", Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                            .allowsTruncation("source release text scrolls on focus"), fontSize = 16.sp, lineHeight = 20.sp, maxLines = Int.MAX_VALUE)
+                    }
+                    Text("Badge below", Modifier.offset(y = 50.dp), fontSize = 14.sp)
+                }
+            }
+        }
+        assertTrue(problems[Invariant.Overlap].orEmpty().isEmpty(), "text clipped by its window must not overlap outside it, got ${problems[Invariant.Overlap]}")
+    }
+
+    @Test fun clippedProviderTextNeedsItsScrollAllowance() {
+        fun clipped(allow: Boolean) = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(120.dp).height(40.dp).clipToBounds()) {
+                        Text("A provider release title that wraps past its window",
+                            Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                                .then(if (allow) Modifier.allowsTruncation("source release text scrolls on focus") else Modifier),
+                            fontSize = 16.sp, lineHeight = 20.sp, maxLines = Int.MAX_VALUE)
+                    }
+                }
+            }
+        }
+        assertTrue(clipped(false)[Invariant.TextFits].orEmpty().isNotEmpty(), "clipped text without an allowance fails")
+        assertTrue(clipped(true)[Invariant.TextFits].orEmpty().isEmpty(), "a scrolling provider text may be clipped by its window, got ${clipped(true)[Invariant.TextFits]}")
     }
 
     @Test fun tvPageIgnoringCanvasScaleFailsTheCheck() {
@@ -310,13 +334,13 @@ internal class PageMatrixTest {
             val a = texts[first]
             val b = texts[second]
             if (a.layer != b.layer) continue
-            val rect = a.node.drawnRect().overlapRect(b.node.drawnRect())
-            if (a.node.drawnRect().overlapArea(b.node.drawnRect()) > 0f) {
+            val rect = a.node.boundsInRoot.overlapRect(b.node.boundsInRoot)
+            if (a.node.boundsInRoot.overlapArea(b.node.boundsInRoot) > 0f) {
                 found += "\"${a.node.label().replace('\n', ' ').take(48)}\" overlaps \"${b.node.label().replace('\n', ' ').take(48)}\" at $rect"
             }
         }
         for (text in texts) {
-            val rect = text.node.drawnRect()
+            val rect = text.node.boundsInRoot
             val own = text.ancestors.mapTo(hashSetOf()) { it.id }
             own += text.node.id
             for (control in controls) {
@@ -384,13 +408,14 @@ internal class PageMatrixTest {
         val layout = text.layout() ?: return emptyList()
         val name = "\"${label.replace('\n', ' ').take(48)}\""
         val found = mutableListOf<Pair<Invariant, String>>()
+        val truncationAllowed = !text.config.getOrNull(TruncationReasonKey).isNullOrBlank()
         if (!screen.containsRect(drawn)) {
             found += Invariant.OnScreen to "$name runs past the screen edge ($drawn)"
         }
         when {
             layout.size.height < layout.multiParagraph.height - 1f ->
                 found += Invariant.TextFits to "$name is cut vertically (${layout.size.height} of ${layout.multiParagraph.height} px)"
-            text.boundsInRoot.height < text.size.height - 1f ->
+            !truncationAllowed && text.boundsInRoot.height < text.size.height - 1f ->
                 found += Invariant.TextFits to "$name is clipped by its container (${text.boundsInRoot.height} of ${text.size.height} px shown)"
             layout.overflowsWidth() ->
                 found += Invariant.TextFits to "$name overflows its width (${layout.size.width} px)"
@@ -398,7 +423,7 @@ internal class PageMatrixTest {
                 found += Invariant.TextFits to "$name sits in a line ${"%.1f".format(layout.lineSpacing())}x its font size"
         }
         val truncated = (0 until layout.lineCount).any { layout.isLineEllipsized(it) } || layout.multiParagraph.didExceedMaxLines
-        if (truncated && text.config.getOrNull(TruncationReasonKey).isNullOrBlank()) {
+        if (truncated && !truncationAllowed) {
             found += Invariant.NoEllipsis to "$name is truncated without allowsTruncation (${layout.lineCount}/${layout.layoutInput.maxLines} lines, ${layout.layoutInput.overflow})"
         }
         val family = layout.layoutInput.style.fontFamily
