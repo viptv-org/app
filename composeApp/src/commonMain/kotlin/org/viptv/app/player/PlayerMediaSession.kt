@@ -62,8 +62,8 @@ internal fun mediaSessionState(snapshot: MediaSessionSnapshot): MediaSessionStat
     val duration = snapshot.durationMillis?.takeIf { it > 0 && !snapshot.live }
     val position = duration?.let { total ->
         MediaSessionPosition(
-            positionMillis = snapshot.positionMillis.coerceIn(0, total),
-            durationMillis = total,
+            positionMillis = snapshot.positionMillis.coerceAtLeast(0),
+            durationMillis = maxOf(total, snapshot.positionMillis),
             playbackRate = snapshot.playbackRate.takeIf { it.isFinite() && it > 0 } ?: 1.0,
         )
     }

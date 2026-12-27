@@ -20,7 +20,7 @@ internal data class MpvState(
     val sourceFps: Double = 0.0, val buffering: Boolean = false, val error: Int? = null, val transfer: String? = null,
     val bitrate: Long? = null, val startupFill: Float? = null,
     val cacheAheadMs: Long? = null, val cacheBytesPerSecond: Long? = null, val audioCodec: String? = null,
-    val videoCodec: String? = null, val audioOutputChannels: String? = null,
+    val videoCodec: String? = null, val audioOutputChannels: String? = null, val readToMs: Long? = null,
 )
 
 internal fun mpvSubtitlesOn(audio: List<PlaybackTrack>, preferences: ProfilePreferences): Boolean =
@@ -147,7 +147,7 @@ internal class MpvSession(input: PlaybackInput) {
             text("video-params/gamma"), number("video-bitrate")?.toLong(),
             number("cache-buffering-state")?.let { (it / 100).toFloat().coerceIn(0f, 1f) },
             number("demuxer-cache-duration")?.let { (it * 1000).toLong() }, number("cache-speed")?.toLong(), text("audio-codec-name"),
-            text("video-codec"), text("audio-out-params/channels"))
+            text("video-codec"), text("audio-out-params/channels"), length.reading?.takeIf { loaded }?.let { (it * 1000).toLong() })
     }
     suspend fun command(vararg args: String) = withContext(dispatcher) {
         check(!closing.get()); require(args.none { '\u0000' in it })

@@ -17,6 +17,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
@@ -130,6 +131,16 @@ class StreamSeekingTest : SeekingTest() {
             assertEquals(0, refusals)
             val from = asked.snapshot().last { it.endsWith("-") }.substringAfter('=').removeSuffix("-").toInt()
             assertTrue(from < film.size / 2, "read on from $from of ${film.size}")
+        }
+    }
+
+    @Test fun aStreamsIndexThatReachesPastTheHeadersLengthGivesTheRealEnd() {
+        for (film in listOf(film(Index.Listed, filled = true, headerMillis = 3_000), Mp4File.of(120, indexFirst = true, headerSeconds = 3),
+            Mp4File.of(120, indexFirst = false, headerSeconds = 3))) streams(film, startMillis = 0) {
+            assertTrue(player.duration >= 115_000, "${player.duration}")
+            seeks(100_000)
+            scope.launch { session.skip(10_000) }
+            lands(110_000)
         }
     }
 

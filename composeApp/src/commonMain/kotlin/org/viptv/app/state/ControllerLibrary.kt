@@ -152,6 +152,8 @@ private fun Card.marked(watched: Boolean): Card {
     return if (watched) copy(badges = others + WATCHED_BADGE) else copy(badges = others, progress = progress.takeUnless { isFinished() })
 }
 
+internal fun ApplicationState.withoutWatched(card: Card): ApplicationState = mapCards(cardLookupKey(card)) { it.marked(watched = false) }
+
 private fun ApplicationState.mapCards(key: String, change: (Card) -> Card): ApplicationState {
     fun Card.changed() = if (cardLookupKey(this) == key) change(this) else this
     fun List<Card>.changed() = map { it.changed() }

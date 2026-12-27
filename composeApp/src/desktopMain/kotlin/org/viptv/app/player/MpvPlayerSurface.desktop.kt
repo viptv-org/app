@@ -255,6 +255,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         }
         val selectedProvider = providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key
         LaunchedEffect(state, candidates, embeddedSubtitles, selectedProvider) {
+            if (opened) state.readToMs?.let(input::mediaRead)
             if (opened) latestObserve(input.mediaProgress(state.positionMs, state.durationMs))
             if (state.error != null) latestObserve(PlayerFact.Failed)
             else if (opened && transport.accept(state.status)) latestObserve(PlayerFact.Status(state.status))
