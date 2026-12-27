@@ -107,6 +107,7 @@ internal class LocalCorrectionUiTest {
         pressAgain()
         saved()
         assertTrue(state.history.first().watched)
+        if (surface.television) assertTrue(focused().singleOrNull().orEmpty().contains(FIRST_CARD), "after Retry the remote is on ${focused()}")
     }
 
     private fun reopen(surface: TestSurface, store: CorrectionStore, check: RetryApp.() -> Unit) {

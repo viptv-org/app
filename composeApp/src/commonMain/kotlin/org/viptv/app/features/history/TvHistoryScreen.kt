@@ -55,10 +55,12 @@ import org.viptv.app.components.listPageState
 import org.viptv.app.features.settings.TvConfirmDialog
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvLoadFailure
+import org.viptv.app.components.TvPageEntry
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvStandIn
+import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.claim
 import org.viptv.app.components.TvSurfaceInk
 import org.viptv.app.components.tvFocusOutline
@@ -96,6 +98,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
     val clearFocus = remember { FocusRequester() }
     val actionsFocus = remember { FocusRequester() }
     val standIn = rememberTvStandIn(pageState, placeholder = first) { if (history.isEmpty()) first.claim() else restore.focus.claim() }
+    TvPageEntry { restore.focus.requestPlacedFocus() }
     LaunchedEffect(pageState) {
         if (!standIn.movedAway && (pageState == ListPageState.Failed || pageState == ListPageState.Empty)) first.claim()
     }
