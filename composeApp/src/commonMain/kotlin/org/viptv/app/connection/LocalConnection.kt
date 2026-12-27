@@ -67,6 +67,9 @@ expect fun localConnection(databasePath: String): LocalConnection
 
 class LocalFailure(message: String) : Exception(message)
 
+internal const val SECURE_STORAGE_UNAVAILABLE =
+    "Secure storage for add-on addresses is unavailable on this device. Unlock it or turn it on, then try again."
+
 data class SourcesOutcome(val candidates: List<SourceCandidate> = emptyList(), val torrentOnlyProviders: Int = 0,
     val producers: List<SourceProducerOutcome> = emptyList(), val discoveryPhase: String? = null)
 

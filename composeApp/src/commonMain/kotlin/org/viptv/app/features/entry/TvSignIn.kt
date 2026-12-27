@@ -37,7 +37,7 @@ internal fun TvSignIn(origin: String, busy: Boolean, error: String?, local: (() 
         val scale = maxWidth / 1920.dp
         when (step) {
             TvSignInStep.Welcome -> TvWelcome(scale, { step = TvSignInStep.Choice }, local, shownError, retry)
-            TvSignInStep.Choice -> TvSignInChoice(scale, local, canCreateAccount = registrationEnabled && canCreateAccount, kept = kept) { step = it }
+            TvSignInStep.Choice -> TvSignInChoice(scale, local, canCreateAccount = registrationEnabled && canCreateAccount, kept = kept, error = shownError) { step = it }
             TvSignInStep.Password -> if (code != null) TvSignInCodePanel(code, scale)
                 else TvPasswordPanel(server, busy, shownError, scale, connect, serverChanged = { server = it }, initialUsername = username,
                     usePhone = { step = TvSignInStep.Phone }.takeIf { passkeyOnly })

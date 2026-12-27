@@ -62,6 +62,7 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
     val database get() = fixture.path
     var answer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { throw IOException("no route to host") }
     var storeAnswers: suspend () -> Unit = {}
+    @Volatile var localFailure: Exception? = null
     private val movie = Card(MediaIdentity("tt1", "movie", emptyList()), provider_id = "catalog", title = "Movie", badges = emptyList())
     private val downloads = network?.let {
         val record = DownloadRecord(downloadId("1", movie), "1", movie, "Movie", DownloadState.Completed, bytesDone = 10, bytesTotal = 10,
@@ -70,7 +71,7 @@ internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null
             clock.server { request -> answer(request) }, MutableStateFlow(it), clock.scope)
     }
     val controller = ApplicationController(clock.scope, EntryStore(if (saved) SavedRemoteSession(ENTRY_SERVER, "r1") else null) { storeAnswers() },
-        localFactory = { clock.waitingFor(fixture.local) }, startupRetryDelays = emptyList(),
+        localFactory = { localFailure?.let { throw it }; clock.waitingFor(fixture.local) }, startupRetryDelays = emptyList(),
         remoteFactory = { origin, storage ->
             RemoteConnection(origin, storage, clock.server { request -> answer(request) }, browserMode = false)
         }, downloads = downloads).also { it.capability = { clock.away { deviceCapability() } } }
@@ -174,6 +175,7 @@ internal class EntryScene(val app: EntryApp, val layout: EntryLayout, images: De
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).distinct().joinToString(" ")
     fun texts() = nodes().map(::label).filter { it.isNotBlank() }.distinct()
     fun count(text: String) = nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text } }
+    fun text(text: String) = nodes().last { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text } }
     fun shows(text: String) = nodes().any { text in label(it) }
     fun control(name: String) = nodes().lastOrNull { it.config.contains(SemanticsActions.OnClick) && label(it) == name }
     fun offers(name: String) = control(name)?.config?.contains(SemanticsProperties.Disabled) == false

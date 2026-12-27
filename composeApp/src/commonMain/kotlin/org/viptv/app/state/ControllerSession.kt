@@ -473,11 +473,16 @@ private fun ApplicationController.replaceWithLocal(path: String) {
 private suspend fun ApplicationController.openLocalConnection(path: String): Bootstrap {
     val owner = generation
     var created: LocalConnection? = null
-    try {
-        local = withContext(Dispatchers.Default) { localFactory(path).also { created = it } }
+    val result = try {
+        val opened = withContext(Dispatchers.Default) { localFactory(path).also { created = it } }
+        local = opened
         created = null
-    } finally { created?.close() }
-    val result = requireNotNull(local).bootstrap()
+        opened.bootstrap()
+    }
+    catch (error: CancellationException) { throw error }
+    catch (error: LocalFailure) { throw error }
+    catch (_: Exception) { throw LocalFailure(LOCAL_NOT_OPENED) }
+    finally { created?.close() }
     currentCoroutineContext().ensureActive()
     if (generation != owner) throw CancellationException("Local startup replaced")
     return result
