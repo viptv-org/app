@@ -237,8 +237,7 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
             onClick { open(card); true }
         }
         .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
-        .getsFocusBack()
-        .focusable()
+        .getsFocusBack().focusable()
         .onKeyEvent { event ->
             if (event.type == KeyEventType.KeyUp && event.key in HistoryActivationKeys) { open(card); true } else false
         }) {

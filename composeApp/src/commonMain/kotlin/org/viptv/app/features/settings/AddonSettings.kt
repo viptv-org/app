@@ -287,6 +287,12 @@ internal fun AddonSettings(
                         back?.let { BackControl(it, desktop = true) }
                         SettingsPaneTitle("Add-ons")
                     }
+                    configureFailure?.let { (_, message) ->
+                        Row(Modifier.bringIntoViewRequester(configureFailureRow), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(message, color = Palette.danger, modifier = Modifier.weight(1f, fill = false))
+                            TextButton(retryConfigure) { Text("Try again") }
+                        }
+                    }
                     Text(
                         if (local) "Add-ons find the movies, series and channels you watch. Installed add-ons are shared by profiles on this device; switches apply to the current profile."
                         else "Add-ons find the movies, series and channels you watch. Installed add-ons belong to this account; switches apply to the current profile.",
@@ -327,12 +333,6 @@ internal fun AddonSettings(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(text, Modifier.weight(1f, fill = false), color = if (failure) Palette.danger else Palette.secondary)
                             if (failure) TextButton(retryInventory, enabled = !busy) { Text("Retry") }
-                        }
-                    }
-                    configureFailure?.let { (_, message) ->
-                        Row(Modifier.bringIntoViewRequester(configureFailureRow), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(message, color = Palette.danger, modifier = Modifier.weight(1f, fill = false))
-                            TextButton(retryConfigure) { Text("Try again") }
                         }
                     }
                     if (waiting) AddonFilterSkeleton()
