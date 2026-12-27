@@ -468,11 +468,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val browserFullscreenHost = LocalBrowserPlayerFullscreenHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val reconnecting = liveReconnecting && !stopped
-    LaunchedEffect(rendering, tracks, progressed, playbackActive) {
-        if (progressed && (tracks.audio.isNotEmpty() || tracks.subtitles.isNotEmpty() || playbackActive)) {
-            rendering?.restoredTrackCommands(tracks)?.forEach { commands.emit(it) }
-            rendering?.restoreProviderCommand()?.let { commands.emit(it) }
-        }
+    RestoreTrackChoices(rendering, tracks, ready = progressed && (tracks.audio.isNotEmpty() || tracks.subtitles.isNotEmpty() || playbackActive)) {
+        commands.emit(it)
     }
     val controlsShown = (visible || seekHeld) && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = sourcesOpen || menuOpen || showTracks || phonePanel != null || showEnded || sync != null || stopped || startup != null

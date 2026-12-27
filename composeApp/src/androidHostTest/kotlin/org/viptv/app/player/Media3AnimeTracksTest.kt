@@ -20,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowMediaCodecList
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.subtitleMode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -39,24 +40,35 @@ class Media3AnimeTracksTest {
 
     @After fun forgetCodecs() { ShadowMediaCodecList.reset(); androidx.media3.exoplayer.mediacodec.MediaCodecUtil.clearDecoderInfoCache() }
 
-    private fun play(preferences: ProfilePreferences, audio: String? = null, check: (List<PlaybackTrack>, String?) -> Unit) {
+    private fun play(preferences: ProfilePreferences, audio: String? = null, carried: SubtitlePick? = null, check: (List<PlaybackTrack>, String?) -> Unit) {
         val file = folder.newFile("anime.mkv").apply {
             writeBytes(requireNotNull(Media3AnimeTracksTest::class.java.getResourceAsStream("/subtitles/anime-signs-full.mkv")).readBytes())
         }
         val player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
         val scope = CoroutineScope(Dispatchers.Main)
         val input = PlaybackInput("anime", Uri.fromFile(file).toString(), preferences = preferences)
+        if (carried != null) {
+            input.subtitlePicks = SubtitlePicks { null }.also { it.play("series"); it.choose(carried) }
+            input.carrySubtitlePick()
+        }
         var reported = emptyList<PlaybackTrack>()
         val tracks = Media3Tracks(player, input) { fact -> if (fact is PlayerFact.Tracks) reported = fact.options.subtitles }
         val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, Media3CaptionStyle(captionLook(preferences)), { 0L }) { _, _ -> }
         try {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguage(audio)
-                .setPreferredTextLanguage(preferences.preferred_subtitle_language).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, preferences.subtitle_mode != "always").build()
+                .setPreferredTextLanguage(preferences.preferred_subtitle_language).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.automaticSubtitles.value.subtitleMode != "always").build()
             player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             player.prepare()
             idleUntil { !player.currentTracks.isEmpty && (audio == null || player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) }
             subtitles.autoSelect(emptyList())
+            if (carried != null) {
+                shadowOf(Looper.getMainLooper()).idle()
+                tracks.changed()
+                assertEquals(emptyList(), reported.filter { it.selected }, "The profile's subtitles showed before the carried pick was looked for")
+                input.followProfileSubtitles()
+                subtitles.sourcesChanged(emptyList())
+            }
             val overrides = player.trackSelectionParameters.overrides.keys
             val chosen = player.currentTracks.groups.firstOrNull { it.mediaTrackGroup in overrides }?.getTrackFormat(0)?.label
             if (audio == null) idleUntil { overrides.isEmpty() || player.currentTracks.groups.any { it.mediaTrackGroup in overrides && it.isSelected } }
@@ -89,5 +101,15 @@ class Media3AnimeTracksTest {
 
     @Test fun aDubWithoutASignsTrackKeepsSubtitlesOff() { decodeAac(); play(dubbing.copy(preferred_subtitle_language = "es"), audio = "en") { _, chosen ->
         assertEquals(null, chosen)
+    } }
+
+    private val spanish = SubtitlePick.Track("es", signsOnly = false, provider = null, title = "Spanish")
+
+    @Test fun aCarriedPickWithNoMatchGivesWayToAlways() = play(ProfilePreferences(preferred_subtitle_language = "en", subtitle_mode = "always"), carried = spanish) { tracks, _ ->
+        assertEquals("Full Subtitles", tracks.single { it.selected }.name)
+    }
+
+    @Test fun aCarriedPickWithNoMatchGivesWayToForeignAudio() { decodeAac(); play(dubbing, audio = "ja", carried = spanish) { _, chosen ->
+        assertEquals("Full Subtitles", chosen)
     } }
 }
