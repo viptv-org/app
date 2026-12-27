@@ -157,7 +157,7 @@ fun ApplicationController.playNextSource() {
     val next = session.nextTarget() ?: return
     if (!completionSeen) saveProgress(false)
     updateState { it.copy(bestMatch = null, audioNotice = null) }
-    openSource(mutable.value.sources.firstOrNull { it.id == next.id } ?: next, forceGateway = false, positionMillis = null)
+    openSource(mutable.value.sources.firstOrNull { it.id == next.id } ?: next, forceGateway = false, positionMillis = null, pausedAfterOpen = pausedByViewer())
 }
 
 internal fun ApplicationController.noticeMissingAudio(tracks: PlaybackTracks) {
@@ -196,7 +196,7 @@ private fun ApplicationController.openFallback(next: SourceCandidate) {
     val source = mutable.value.sources.firstOrNull { it.id == next.id } ?: next
     val startOver = mutable.value.bestMatch?.startOver == true
     updateState { it.copy(fallbackNotice = null, audioNotice = null) }
-    openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null)
+    openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, pausedAfterOpen = pausedByViewer())
 }
 
 private fun ApplicationController.exhaustFallback(session: BestMatchSession) {
