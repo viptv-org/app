@@ -208,11 +208,13 @@ internal class PageMatrixTest {
     @Test fun clippedProviderTextNeedsItsScrollAllowance() {
         fun clipped(allow: Boolean) = inspect(Surfaces.phone) { surface ->
             surface.Themed {
-                Box(Modifier.width(120.dp).height(40.dp).clipToBounds()) {
-                    Text("A provider release title that wraps past its window",
-                        Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
-                            .then(if (allow) Modifier.allowsTruncation("source release text scrolls on focus") else Modifier),
-                        fontSize = 16.sp, lineHeight = 20.sp, maxLines = Int.MAX_VALUE)
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(120.dp).height(40.dp).clipToBounds()) {
+                        Text("A provider release title that wraps past its window",
+                            Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                                .then(if (allow) Modifier.allowsTruncation("source release text scrolls on focus") else Modifier),
+                            fontSize = 16.sp, lineHeight = 20.sp, maxLines = Int.MAX_VALUE)
+                    }
                 }
             }
         }
@@ -297,6 +299,8 @@ internal class PageMatrixTest {
         return scene.semanticsOwners.flatMapIndexed { index, owner -> visit(owner.unmergedRootSemanticsNode, emptyList(), "layer$index") }
     }
 
+    private fun SemanticsNode.drawnRect() = Rect(positionInRoot.x, positionInRoot.y, positionInRoot.x + size.width, positionInRoot.y + size.height)
+
     private fun Rect.overlapArea(other: Rect): Float {
         val width = minOf(right, other.right) - maxOf(left, other.left)
         val height = minOf(bottom, other.bottom) - maxOf(top, other.top)
@@ -322,14 +326,14 @@ internal class PageMatrixTest {
     private fun overlapProblems(scene: ImageComposeScene, surface: TestSurface): List<String> {
         val screen = Rect(0f, 0f, surface.width.toFloat(), surface.height.toFloat())
         val placed = placedNodes(scene)
-        fun shown(entry: Placed): Boolean {
-            val rect = entry.node.boundsInRoot
-            if (!entry.node.layoutInfo.isPlaced || rect.width <= 0f || rect.height <= 0f || !screen.overlaps(rect)) return false
+        fun shown(entry: Placed, rect: Rect): Boolean {
+            val node = entry.node
+            if (!node.layoutInfo.isPlaced || node.size.width <= 0 || node.size.height <= 0 || !screen.overlaps(rect)) return false
             return entry.ancestors.none { it.scrolls() && !it.boundsInRoot.containsRect(rect) }
         }
         val texts = placed.filter { entry ->
             entry.node.config.contains(SemanticsProperties.Text) && entry.node.config.contains(SemanticsActions.GetTextLayoutResult) &&
-                entry.node.label().isNotBlank() && shown(entry)
+                entry.node.label().isNotBlank() && shown(entry, entry.node.drawnRect())
         }
         val screenArea = surface.width.toFloat() * surface.height
         val controls = placed.filter { entry ->
