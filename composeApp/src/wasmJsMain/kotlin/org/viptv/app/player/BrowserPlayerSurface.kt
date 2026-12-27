@@ -122,20 +122,24 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         var removeHlsErrors: (() -> Unit)? = null
         var removeHlsAudioListeners: (() -> Unit)? = null
         var reportedBuffered: List<BufferedRange>? = null
+        val sourceEnd = BrowserSourceEnd(input)
+        fun positionMillis() = (video.currentTime * 1000).toLong()
+        fun lengthMillis() = video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
         fun reportFailure() {
             gatewayTiming?.select(null)
             retainedAudio = false
             latestObserve(PlayerFact.Failed)
         }
-        fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, (video.currentTime * 1000).toLong()))
+        fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, positionMillis()))
         fun reportBuffered() {
             if (disposed) return
             val ranges = browserBufferedRanges(video)
             if (ranges != reportedBuffered) { reportedBuffered = ranges; latestObserve(input.mediaBuffered(ranges)); reportWork(ranges) }
         }
+        fun reportProgress() { sourceEnd.progress(positionMillis(), lengthMillis(), video.ended)?.let(latestObserve) }
         fun present() {
             if (disposed) return
-            latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
+            reportProgress()
             reportBuffered()
             latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
         }
@@ -145,25 +149,29 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         listeners.on(video.textTracks, "addtrack") { refreshTextTracks() }
         listeners.on(video.textTracks, "removetrack") { refreshTextTracks() }
         listeners.on(video.textTracks, "change") { refreshTextTracks() }
-        listeners.on(video, "seeking") { input.subtitleSync.discontinuity() }
+        listeners.on(video, "seeking") { sourceEnd.sought(positionMillis()); input.subtitleSync.discontinuity() }
         listeners.on(video, "loadedmetadata") {
+            sourceEnd.loaded(lengthMillis())
             if (!input.live) video.currentTime = input.positionMillis / 1000.0
-            latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
+            reportProgress()
             reportBuffered()
             refreshTextTracks()
         }
         listeners.on(video, "progress") { reportBuffered() }
         listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
-        listeners.on(video, "pause") { latestObserve(PlayerFact.Status("Paused")) }
+        listeners.on(video, "pause") { sourceEnd.paused(video.ended)?.let(latestObserve) }
         listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
         listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
         listeners.on(video, "timeupdate") {
-            latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
+            reportProgress()
             val timing = input.subtitleSync.ui.value
             if (!video.paused && (timing.automatic || timing.manual || timing.applying)) retime()
         }
         listeners.on(video, "error") { reportFailure() }
-        listeners.on(video, "ended") { latestObserve(PlayerFact.Status("Ended")) }
+        listeners.on(video, "ended") {
+            val fact = sourceEnd.ended()
+            if (fact == PlayerFact.Failed) reportFailure() else latestObserve(fact)
+        }
         val playlist = input.isHlsPlaylist()
         // Chrome reports native HLS as "maybe", but that path fails on gateway playlists and jumps to a live edge: use MSE first.
         if (playlist && Hls.isSupported()) {
