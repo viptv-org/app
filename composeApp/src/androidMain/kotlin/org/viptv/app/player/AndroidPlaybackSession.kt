@@ -299,7 +299,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (position - from >= MOVED_MS && (presented || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO))) moved = true
     }
     private fun restarts(): Boolean {
-        if (input.live) return false
+        // The gateway drops the parts it has served: prepared again, its playlist counts from the first one left.
+        if (input.live || input.remoteSeek != null) return false
         // Another app may hold the decoder while this one is paused or behind it.
         if (!player.playWhenReady) { restartWaits = true; return true }
         val place = player.currentPosition

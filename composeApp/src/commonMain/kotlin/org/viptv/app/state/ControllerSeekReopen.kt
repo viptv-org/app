@@ -32,8 +32,7 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             seekReopenSettle = null
             val current = mutable.value
             if (current.playingSource?.id != source.id || current.selectedProfile != profile) return@launch
-            val length = lastProgress?.durationOr(null, current.playback)
-            val last = (current.playback?.durationMillis?.takeIf { it > 0 } ?: length)?.let { (it - reopenBeforeEndMillis).coerceAtLeast(0) }
+            val last = lastReopenMillis(current.playback)
             // The gateway refuses every place past the length it lists, so from there playback just goes on.
             if (last != null && target > last && (lastProgress?.positionMillis ?: 0) >= last) return@launch
             val position = target.coerceIn(0, last ?: Long.MAX_VALUE)
@@ -44,6 +43,23 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
                 retryFullCapacity = true, trackRestore = choices, seekOrigin = activeOrigin)
             seekReopenOpen = job
         }
+    }
+}
+
+private fun ApplicationController.lastReopenMillis(input: PlaybackInput?): Long? =
+    (input?.durationMillis?.takeIf { it > 0 } ?: lastProgress?.durationOr(null, input))?.let { (it - reopenBeforeEndMillis).coerceAtLeast(0) }
+
+// The gateway drops the parts it has served, so its playlist no longer starts where the film was opened.
+internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput): (() -> Unit)? {
+    val source = mutable.value.playingSource?.takeIf { input.remoteSeek != null && !input.live } ?: return null
+    val place = (placeToReopen() ?: input.titlePositionMillis).coerceIn(0, lastReopenMillis(input) ?: Long.MAX_VALUE)
+    val choices = input.subtitleChoicesForSeek()
+    val origin = remotePlayback?.takeIf { it.input.id == input.id }
+    return {
+        input.revokeTiming()
+        castBypass = true
+        openSource(source, forceGateway = true, positionMillis = place, pausedAfterOpen = mutable.value.paused,
+            retryFullCapacity = true, trackRestore = choices, seekOrigin = origin)
     }
 }
 
