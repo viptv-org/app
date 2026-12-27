@@ -109,6 +109,14 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     surface: PlaybackSurface = DevicePlaybackSurface,
     localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
+    val suppliedAirPlay = LocalPlayerAirPlay.current
+    val ownAirPlay = remember { PlayerAirPlay() }
+    val airPlay = suppliedAirPlay ?: ownAirPlay
+    LaunchedEffect(airPlay.noticeSerial) {
+        val shown = airPlay.notice ?: return@LaunchedEffect
+        frameDelay(playerNoticeMillis)
+        if (airPlay.notice == shown) airPlay.dismissNotice()
+    }
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
         frameDelay(playerNoticeMillis)
@@ -699,7 +707,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val elsewhereInHeader = elsewhere != null && with(LocalDensity.current) {
         pictureElsewhereLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
     val shownBox = rememberShownSubtitleBox(preferences)
-    CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() }),
+    CompositionLocalProvider(LocalPlayerAirPlay provides airPlay,
+        LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() }),
         LocalCaptionLook provides preferences?.let(::captionLook)) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1014,7 +1023,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
-                (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(showTracks)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
+                (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(showTracks)?.text ?: airPlay.notice ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
                     val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
                     PlayerNoticePill(notice, television = false, phone = phone, topInset = topInset)
                 }

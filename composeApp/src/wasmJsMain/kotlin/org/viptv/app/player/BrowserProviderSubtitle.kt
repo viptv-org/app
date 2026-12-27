@@ -26,6 +26,7 @@ internal suspend fun loadBrowserSubtitle(input: PlaybackInput, video: HTMLVideoE
         element.srclang = candidate.language
         element.src = uri
         markBrowserProviderTrack(element)
+        markBrowserProviderTrackId(element, candidate.id)
         video.appendChild(element)
         element.track.mode = TextTrackMode.HIDDEN
         val loaded = withTimeoutOrNull(4_000) {
