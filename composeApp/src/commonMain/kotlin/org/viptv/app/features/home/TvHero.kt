@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -19,6 +20,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.TvMediaMetadata
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvNavigationHeight
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
@@ -40,7 +42,7 @@ import org.viptv.engine.wire.Card
 internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, first: FocusRequester? = null,
     down: FocusRequester? = null, indicators: Int = 1, selected: Int = 0, progress: HeroProgress? = null, focusEpoch: Int = 0, requestFocus: Boolean = false,
     save: (Card) -> Unit = {}, saved: Boolean = false, isSaved: (Card) -> Boolean = { saved }, chooseSource: ((Card) -> Unit)? = null,
-    restore: PageRestoreState = remember { PageRestoreState() }) {
+    restore: PageRestoreState = remember { PageRestoreState() }, room: Dp = Dp.Infinity) {
     val info = remember { FocusRequester() }
     var infoOpened by rememberSaveable { mutableStateOf(false) }
     val returnToInfo = remember { infoOpened }
@@ -52,10 +54,12 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
     fun Modifier.anchor(key: String, index: Int) = pageAnchor(restore, key, index, target = (restore.lastKey ?: "play") == key)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = maxWidth / 1920.dp
+        val height = minOf(800.dp * scale, room)
         // Bottom-anchored: a larger font must grow the copy up into the artwork, not down into the shelves below the billboard.
-        Box(Modifier.fillMaxWidth().heightIn(min = 800.dp * scale)) {
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 96.dp * scale, bottom = 16.dp * scale)) {
-        org.viptv.app.components.FadeThrough(card, Modifier.width(1100.dp * scale), contentKey = { it.identity }) {
+        Box(Modifier.fillMaxWidth().heightIn(min = height)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 96.dp * scale, bottom = 16.dp * scale)
+            .heightIn(max = (height - (TvNavigationHeight + 16.dp) * scale).coerceAtLeast(0.dp))) {
+        org.viptv.app.components.FadeThrough(card, Modifier.width(1100.dp * scale).weight(1f, fill = false), contentKey = { it.identity }) {
             SideEffect { presented = it }
             TvHeroSummary(it, scale)
         }

@@ -146,8 +146,9 @@ internal suspend fun ApplicationController.readHistory(navigation: Long = naviga
     progressJob?.join()
     val profile = requireNotNull(mutable.value.selectedProfile)
     val rules = mutable.value.listingRules
+    val start = readStart()
     val history = readCurrentPage(navigation) { local?.history(profile) ?: requireNotNull(connection).history(profile) } ?: return
-    updateState { it.copy(history = history).listed(Screen.History, rules) }
+    publishRead(start) { it.copy(history = history).listed(Screen.History, rules) }
 }
 
 fun ApplicationController.retryHistory() {

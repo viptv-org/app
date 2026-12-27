@@ -5,14 +5,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,20 +46,27 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 
+private val HeroPadding = 16.dp
+private val ScrimAboveCopy = 104.dp
+
 @Composable
 internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean, carousel: HeroCarousel? = null) {
-    Box(Modifier.fillMaxWidth().height(470.dp).clip(RoundedCornerShape(16.dp)).background(Palette.surface)) {
+    val density = LocalDensity.current
+    var copyTop by remember { mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxWidth().heightIn(min = 470.dp).clip(RoundedCornerShape(16.dp)).background(Palette.surface)) {
         // The artwork and scrim are static while the list scrolls: composite them once and translate the cached layer.
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize()) {
             val art = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
             if (art == null) HeroArtworkFallback(Modifier.fillMaxSize())
             else BufferedArtwork(art, Modifier.fillMaxSize(), onReady = { carousel?.artworkReady(it) },
                 onError = { url, _ -> carousel?.artworkReady(url) })
-            Box(Modifier.fillMaxSize().background(Scrim.phoneHero))
+            Box(Modifier.fillMaxSize().then(if (density.fontScale <= 1f) Modifier.background(Scrim.phoneHero)
+                else Modifier.drawBehind { drawRect(Scrim.phoneHeroText(copyTop, ScrimAboveCopy.toPx(), size.height)) }))
         }
-        Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HeroCopyFade(card, Modifier.fillMaxWidth().weight(1f), Alignment.BottomCenter) { shown ->
+        Column(Modifier.fillMaxWidth().heightIn(min = 470.dp).padding(HeroPadding), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
+            HeroCopyFade(card, Modifier.fillMaxWidth().onPlaced { copyTop = it.positionInParent().y + with(density) { HeroPadding.toPx() } },
+                Alignment.BottomCenter) { shown ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val logoUrl = shown.logo?.takeIf { it.isNotBlank() }

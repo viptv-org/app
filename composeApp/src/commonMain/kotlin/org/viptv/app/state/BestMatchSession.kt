@@ -60,7 +60,7 @@ internal const val FALLBACK_STEP_NEXT = "Trying the next best source…"
 internal const val FALLBACK_STEP_STREAM = "Continuing from a stream…"
 
 internal val PlaybackFailure.reason: String get() = when (this) {
-    PlaybackFailure.Failed -> FALLBACK_REASON_FAILED
+    PlaybackFailure.Failed, PlaybackFailure.NotReopened -> FALLBACK_REASON_FAILED
     PlaybackFailure.Undecodable -> FALLBACK_REASON_UNDECODABLE
     PlaybackFailure.Timeout -> FALLBACK_REASON_TIMEOUT
     PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY

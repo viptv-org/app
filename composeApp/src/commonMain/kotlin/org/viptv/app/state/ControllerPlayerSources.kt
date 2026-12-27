@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -47,7 +48,7 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if (rejectOfflinePlayerAction()) return
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
-    val failedPosition = state.openFailure?.positionMillis.takeIf { desktopLocalPlayback(playing) }
+    val failedPosition = state.openFailure?.positionMillis.takeIf { state.playbackFailure == PlaybackFailure.NotReopened || desktopLocalPlayback(playing) }
     val position = if (live) null else failedPosition ?: placeToReopen() ?: refusedPlayback()?.chosenPositionMillis
     if (!live && !completionSeen && lastProgress != null) saveProgress(false)
     cancelSeekReopen()

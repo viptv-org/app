@@ -107,7 +107,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         if (!target.claim()) sidebar.claim()
     }
     val standIn = rememberTvStandIn(retryState(error != null, loading), failure = initial, land = land)
-    TvFocusAfterAnswer(listOf(loading, error != null), waiting = loading, first = initial, section = sidebar,
+    TvFocusAfterAnswer(listOf(loading, error != null, addons.isEmpty()), waiting = loading, first = initial, section = sidebar,
         replaced = onAdd && targetRow < 0, opensPage = targetRow < 0) { listState.scrollToItem(0) }
     val movedRow = shown.indexOfFirst { it.id == moved }
     LaunchedEffect(movedRow) {
