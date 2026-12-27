@@ -118,7 +118,7 @@ internal fun PhoneSubtitleStyleDialog(setting: SubtitleStyleSetting, value: Prof
     val mutations = org.viptv.app.components.LocalPendingMutation.current
     val pending = mutations.isPending(target)
     val chosen = setting.selected(value)
-    InputAlertDialog(onDismissRequest = close, title = { Text(setting.row) }, text = {
+    InputAlertDialog(onDismissRequest = close, textScrolls = false, title = { Text(setting.row) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SubtitleStylePreview(value, Modifier.widthIn(max = if (short) 213.dp else 320.dp).fillMaxWidth(),
                 compactHeight = 120.dp.takeIf { short })
