@@ -32,6 +32,7 @@ import kotlin.time.TimeSource
 @TestTimeout(120)
 class FirstPictureRealPlayerTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Host(private val film: PictureFilm, private val silentFrom: Int? = null) : AutoCloseable {
         private val server = ServerSocket(0, 16, InetAddress.getLoopbackAddress())

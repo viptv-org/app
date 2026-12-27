@@ -26,12 +26,14 @@ class SubtitlePickCarriesOnTest {
     private fun show(id: String) = Card(MediaIdentity(id, "series", emptyList()), provider_id = "test", title = "Quiet Orbit", badges = emptyList())
     private fun episode(number: Long, of: Card = series) = of.copy(identity = MediaIdentity("${of.identity.id}-$number", "series", emptyList(),
         EpisodeCoordinates("aired", 1, number)), parent_identity = of.identity, title = "Episode $number")
+    private fun details(show: Card) = DetailSnapshot(show, episodes = (1L..5L).map { episode(it, show) })
+    private fun release(card: Card) = SourceCandidate("${card.identity.id}-release", "addon:release", "Harbor release", quality_height = 1080)
     private fun select(track: PlaybackTrack) = PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, track.id)
     private fun select(input: PlaybackInput, candidate: SubtitleCandidate) =
         PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, input.providerTrackId(candidate.id))
 
     private fun download(card: Card, subtitles: List<SubtitleCandidate>) = DownloadRecord(downloadId("one", card), "one", card, state = DownloadState.Completed,
-        bytesDone = 10, bytesTotal = 10, url = "https://media.example/${card.identity.id}.mkv", addedAtMillis = 1,
+        source = release(card), bytesDone = 10, bytesTotal = 10, url = "https://media.example/${card.identity.id}.mkv", addedAtMillis = 1,
         subtitles = subtitles.map { DownloadSubtitle(it.id, it.provider_id, it.language, it.label, "${it.id}.srt") })
 
     private inner class Watching(private val fixture: LocalSetupFixture, preferences: ProfilePreferences, downloads: List<DownloadRecord>) {
@@ -42,6 +44,8 @@ class SubtitlePickCarriesOnTest {
         private var opened = 0
         private val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit) = SourcesOutcome(listOf(release(card))).also(publish)
+            override suspend fun detail(profile: String, card: Card, offset: Int) = details(series)
+            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = details(series)
             override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext) =
                 RankedSources(sources, interimSourceGroups(sources), bestMatchFullyMatches = true)
             override suspend fun openSource(id: String) = PlaybackInput("$id-${++opened}", "file:///$id.mkv")
@@ -72,15 +76,12 @@ class SubtitlePickCarriesOnTest {
         }
         val input get() = assertNotNull(controller.state.value.playback, "nothing plays: ${controller.state.value.run { "$screen, $error, $playbackFailure" }}")
 
-        private fun release(card: Card) = SourceCandidate("${card.identity.id}-release", "addon:release", "Harbor release", quality_height = 1080)
-
         fun act(action: ApplicationController.() -> Unit) = fixture.clock.act { controller.action() }
 
         fun open(card: Card) {
             act {
                 mutable.value = mutable.value.copy(screen = Screen.Sources, sources = listOf(release(card)), sourceTitle = card, sourceReturnScreen = Screen.Details,
-                    detail = DetailSnapshot(card.copy(identity = requireNotNull(card.parent_identity), parent_identity = null),
-                        episodes = (1L..5L).map { episode(it, card.copy(identity = requireNotNull(card.parent_identity), parent_identity = null)) }))
+                    detail = details(card.copy(identity = requireNotNull(card.parent_identity), parent_identity = null)))
                 playSource(release(card))
             }
             plays(card)
