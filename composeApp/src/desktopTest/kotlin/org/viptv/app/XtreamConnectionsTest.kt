@@ -241,7 +241,7 @@ class XtreamConnectionsTest {
             refused = false
             for ((_, save) in forms) {
                 val before = log.size
-                clock.act { save(); controller.job!!.join() }
+                clock.act { save(); controller.finishWork() }
                 assertEquals(before + 1, sentWhenClosed.last(), "the form closes on its own answer, not on the reloads after it")
                 clock.settle()
             }

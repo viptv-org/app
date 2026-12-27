@@ -47,7 +47,7 @@ internal fun TvParentControlsSettings(snapshot: ProfileManagement?, controls: Ma
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             TvSettingsHeading("Parental controls", scale,
                 "The household PIN is required to leave a restricted profile or manage settings from it.")
-            if (busy && snapshot != null && !standIn.waiting) Text(if (saving) "Saving…" else "Loading parental controls…",
+            if ((busy || saving) && snapshot != null && !standIn.waiting) Text(if (saving) "Saving…" else "Loading parental controls…",
                 color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
             error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }
             notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp) }

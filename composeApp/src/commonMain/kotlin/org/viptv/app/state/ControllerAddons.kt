@@ -233,9 +233,7 @@ fun ApplicationController.installAddon(url: String, consent: AddonInstallConsent
     val session = sessionOwner()
     var reported = false
     fun report(success: Boolean) { if (!reported) { reported = true; completion(success) } else Unit }
-    mutate(target,
-        revert = { report(false); it },
-        message = { error -> report(false); addonInstallFailureMessage(error) }) {
+    mutate(target, message = { error -> report(false); addonInstallFailureMessage(error) }) {
         val owner = addonOperationOwner(session)
         val profile = session.profile ?: throw LocalFailure("Choose a profile first.")
         if (session.local != null) session.local.commitAddonInstallation(profile, url)

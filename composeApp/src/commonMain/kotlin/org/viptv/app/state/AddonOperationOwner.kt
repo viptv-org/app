@@ -27,7 +27,8 @@ internal suspend fun ApplicationController.addonOperationOwner(session: SessionO
     AddonOperationOwner(session, shownPage(), currentCoroutineContext()[Job])
 
 /** A session left while its write was on the way reads what the host has now once the viewer is back. */
-internal fun ApplicationController.savedAfterLeaving(owner: AddonOperationOwner): Boolean {
+internal suspend fun ApplicationController.savedAfterLeaving(owner: AddonOperationOwner): Boolean {
+    currentCoroutineContext().ensureActive()
     if (owns(owner.session)) return false
     updateSession(owner.session) { it.copy(addonsLoaded = false, sourceIntegrationsLoaded = false) }
     return true
