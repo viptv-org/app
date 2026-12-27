@@ -34,9 +34,10 @@ internal fun TvHeroSummary(card: Card, scale: Float) {
         TvMediaMetadata(card, scale)
         Spacer(Modifier.height(20.dp * scale))
         // The copy keeps its two-line slot so the actions below it never move when a title has no description.
-        Box(Modifier.heightIn(min = 76.dp * scale).width(780.dp * scale)) {
-            card.description?.ifBlank { null }?.let { Text(it, Modifier.allowsTruncation("TV hero synopsis clamped to two lines"), fontSize = (26 * scale).sp,
-                lineHeight = (38 * scale).sp, color = Palette.body, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        BoxWithConstraints(Modifier.heightIn(min = 76.dp * scale).width(780.dp * scale)) {
+            val lines = (maxHeight / with(LocalDensity.current) { (38 * scale).sp.toDp() }).toInt().coerceAtMost(2)
+            card.description?.ifBlank { null }?.takeIf { lines > 0 }?.let { Text(it, Modifier.allowsTruncation("TV hero synopsis clamped to two lines"), fontSize = (26 * scale).sp,
+                lineHeight = (38 * scale).sp, color = Palette.body, maxLines = lines, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
