@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -43,8 +42,7 @@ class TvRowRightEdgeTest {
         var last = snapshot(scene)
         var stable = 0
         repeat(64) {
-            scene.render(frame++ * 16_666_667L).close()
-            yield()
+            scene.renderFrame(frame++ * 16_666_667L)
             val now = snapshot(scene)
             stable = if (now == last) stable + 1 else 0
             last = now
@@ -65,7 +63,7 @@ class TvRowRightEdgeTest {
     }
 
     @Test fun rightAtTheEndOfAHomeRowStaysInTheContent() = onEdt {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             focusManager = LocalFocusManager.current
             ViptvTheme(true) { UiPreview(television = true, screen = Screen.Home) }
         }

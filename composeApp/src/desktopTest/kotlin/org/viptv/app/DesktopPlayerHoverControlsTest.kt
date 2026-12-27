@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -12,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Rule
 import org.viptv.app.features.player.PlayerChromeTag
@@ -46,7 +44,7 @@ class DesktopPlayerHoverControlsTest {
         private val facts = MutableSharedFlow<PlayerFact>(replay = 2, extraBufferCapacity = 8)
         private var timeNanos = 0L
 
-        val scene = ImageComposeScene(if (phone) 390 else 1280, if (phone) 844 else 720, Density(1f)) {
+        val scene = uiScene(if (phone) 390 else 1280, if (phone) 844 else 720) {
             ViptvTheme(television = false, pointer = pointer) {
                 PlayerScreen(
                     input = null,
@@ -71,7 +69,7 @@ class DesktopPlayerHoverControlsTest {
         fun stepFrames(count: Int = 4, stepMillis: Long = 16) {
             repeat(count) {
                 timeNanos += stepMillis * 1_000_000L
-                scene.render(timeNanos).close()
+                scene.renderFrame(timeNanos)
             }
         }
 
@@ -80,7 +78,7 @@ class DesktopPlayerHoverControlsTest {
             while (remaining > 0) {
                 val step = minOf(stepMillis, remaining)
                 timeNanos += step * 1_000_000L
-                scene.render(timeNanos).close()
+                scene.renderFrame(timeNanos)
                 remaining -= step
             }
         }
