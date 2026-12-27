@@ -18,23 +18,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// The detector against real decoded frames: lavfi renders the clips, so no fixture is checked in and no network is used.
 @RealPlayerTest
 class ErrorSlateClipTest {
     private val api = MpvNative.api
     private val width = 640
     private val height = 360
     private val stride = (width * 4 + 63) and -64
+    private val bars = listOf(0xC0C0C0, 0xC0C000, 0x00C0C0, 0x00C000, 0xC000C0, 0xC00000, 0x0000C0)
 
     @Test fun aSlateVideoIsReportedAndAMovingOrSlowSceneNeverIs() = runBlocking {
         MpvLocale.requireNumericCLocale()
-        assertEquals(true, detect("av://lavfi:color=c=0x101418:s=640x360:r=25:d=40"), "a still image for its whole length")
-        assertEquals(false, detect("av://lavfi:testsrc2=s=640x360:r=25:d=40"), "a moving test pattern")
-        assertEquals(false, detect("av://lavfi:smptebars=s=800x450:r=25:d=40,crop=640:360:0.5*t:0"), "a slow pan over a still shot")
+        assertEquals(true, detect { _, _, _ -> 0x101418 }, "a still image for its whole length")
+        assertEquals(false, detect { frame, x, y -> (x + y + 5 * frame and 0xFF) * 0x010101 }, "a moving test pattern")
+        assertEquals(false, detect { frame, x, _ -> bars[(x + frame / 4) * bars.size / 800] }, "a slow pan over a still shot")
     }
 
-    private suspend fun detect(url: String): Boolean {
-        val session = MpvSession(PlaybackInput("slate-clip", url))
+    private suspend fun detect(colour: (frame: Int, x: Int, y: Int) -> Int): Boolean {
+        val clip = rawClip(width, height, framesPerSecond = 2, seconds = 40, colour)
+        val session = MpvSession(PlaybackInput("slate-clip", clip.path))
         val context = MpvParams().use { p ->
             p.add(1, p.text("sw"))
             PointerByReference().also { check(api.mpv_render_context_create(it, session.handle, p.pointer()) >= 0) }.value
@@ -45,7 +46,7 @@ class ErrorSlateClipTest {
         try {
             session.property("hwdec", "no")
             session.property("aid", "no")
-            session.command("loadfile", url, "replace")
+            session.command("loadfile", clip.path, "replace")
             session.property("pause", "no")
             // 20 s of the clip in 2.5 s of wall clock: the sample points are the clip's own clock.
             session.property("speed", "8")
@@ -59,13 +60,14 @@ class ErrorSlateClipTest {
                 sampled = true
                 if (detector.take(position, duration, gray, lowBitrate = false)) reported = true
             }
-            assertTrue(detector.done, "all three samples of $url")
+            assertTrue(detector.done, "the clip gave all three samples")
         } finally {
             api.mpv_render_context_free(context)
             session.closeAfterRenderer()
             withTimeout(WAIT_TIMEOUT) { session.closed.await() }
+            clip.delete()
         }
-        assertTrue(sampled, "the clip produced samples: $url")
+        assertTrue(sampled, "the clip produced samples")
         return reported
     }
 

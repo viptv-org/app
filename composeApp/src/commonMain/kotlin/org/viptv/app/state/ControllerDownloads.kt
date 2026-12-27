@@ -60,19 +60,24 @@ internal fun ApplicationController.startDownloads() {
         mutable.map { it.lastProfileRecord }.distinctUntilChanged().filterNotNull().collect { saveLastProfile(it) }
     }
     scope.launch {
+        var applied: Pair<DownloadNetwork, Boolean>? = null
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect {
-            if (engine.network.value == DownloadNetwork.None) {
-                if (!engine.validated.value) engine.serverReachable(false)
+            while (true) {
+                val network = engine.network.value
+                val validated = engine.validated.value
+                if (applied == network to validated) break
+                applied = network to validated
+                val answered = engine.answerGivenIn(network, validated)
+                if (!answered) engine.serverReachable(false)
                 updateConnectivity()
-                engine.network.first { it != DownloadNetwork.None }
-            }
-            val validated = engine.validated.value
-            if (!validated) engine.serverReachable(false)
-            updateConnectivity()
-            if (engine.network.value != DownloadNetwork.None) {
-                if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
+                if (network == DownloadNetwork.None) {
+                    engine.network.first { it != DownloadNetwork.None }
+                    continue
+                }
+                if (!answered && (!validated || mutable.value.backendUnreachableSince != null)) checkServer()
                 if (offlineStart || startupRetryJob?.isActive == true) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
+                break
             }
         }
     }
