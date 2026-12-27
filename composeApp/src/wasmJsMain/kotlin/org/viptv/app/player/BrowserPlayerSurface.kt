@@ -11,37 +11,22 @@ import org.w3c.dom.HTMLVideoElement
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private var nextCaptionStyle = 0
-
-private class BrowserVideoLifetime { var active = false; var playRequest = 0L }
-
-private class BrowserHlsHandles {
-    var removeErrors: (() -> Unit)? = null
-    var removeAudio: (() -> Unit)? = null
-    fun clear() {
-        removeErrors?.invoke(); removeErrors = null
-        removeAudio?.invoke(); removeAudio = null
-    }
-}
-
-private class BrowserProgressMark(var titleMillis: Long)
+private class BrowserVideoLifetime(val element: BrowserVideoElement) { var active = false; var playRequest = 0L }
 
 @OptIn(ExperimentalComposeUiApi::class, kotlin.js.ExperimentalWasmJsInterop::class)
 @Composable
 actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, modifier: Modifier, observe: (PlayerFact) -> Unit, commands: kotlinx.coroutines.flow.Flow<PlayerCommand>) {
-    val latestInput by rememberUpdatedState(input)
-    val latestPaused by rememberUpdatedState(paused)
-    val latestObserve by rememberUpdatedState(observe)
-    val airPlayUi = LocalPlayerAirPlay.current
-    val elementLifetime = remember { BrowserElementLifetime() }
-    val videoKey = elementLifetime.keyFor(input.id)
-    val latestVideoKey by rememberUpdatedState(videoKey)
-    SideEffect { elementLifetime.forInput(input.id) }
-    val video = remember(videoKey) { (document.createElement("video") as HTMLVideoElement).apply {
+    val offersAirPlay = remember { browserOffersAirPlay() }
+    val airPlay = LocalPlayerAirPlay.current?.takeIf { offersAirPlay }
+    val lifetime = remember(input.id) { BrowserVideoLifetime(airPlay?.keptElement() as? BrowserVideoElement
+        ?: BrowserVideoElement(document.createElement("video") as HTMLVideoElement)) }
+    val video = remember(lifetime) { lifetime.element.video.apply {
         controls = false
         preload = "auto"
         volume = input.initialVolume.coerceIn(0f, 1f).toDouble()
@@ -49,98 +34,59 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         style.width = "100%"; style.height = "100%"; style.objectFit = if (fill) "cover" else "contain"
         setAttribute("playsinline", "")
     } }
-    val airPlay = remember(video) { BrowserAirPlay() }
-    val hlsHandles = remember(video) { BrowserHlsHandles() }
-    val playLifetime = remember(video) { BrowserVideoLifetime() }
-    var hlsController by remember(video) { mutableStateOf<Hls?>(null) }
-    val captionId = remember(video) { "viptv-caption-${++nextCaptionStyle}" }
-    val captionStyle = remember(video) { document.createElement("style") as HTMLStyleElement }
+    var hlsController by remember(lifetime) { mutableStateOf<Hls?>(null) }
+    val captionId = remember(lifetime) { "viptv-caption-${++nextCaptionStyle}" }
+    val captionStyle = remember(lifetime) { document.createElement("style") as HTMLStyleElement }
     val look by rememberUpdatedState(LocalCaptionLook.current ?: captionLook(input.preferences))
     val cover = rememberCaptionCover()
-    val tracks = remember(video) { mutableMapOf<Int, BrowserProviderSubtitle>() }
+    val tracks = remember(lifetime) { mutableMapOf<Int, BrowserProviderSubtitle>() }
     val gateway = input.gatewaySubtitleLease
-    val latestGateway by rememberUpdatedState(gateway)
     val scope = rememberCoroutineScope()
-    val gatewayTiming = remember(input, video) {
+    val gatewayTiming = remember(input, lifetime) {
         gateway?.let { GatewaySubtitleTiming(scope, input.subtitleSync, it.transport, it.worker) }
     }
-    val latestGatewayTiming by rememberUpdatedState(gatewayTiming)
-    var retainedAudio by remember(video) { mutableStateOf(false) }
-    var audioSwitching by remember(video) { mutableStateOf(false) }
-    var captionIntervals by remember(video) { mutableStateOf(emptyList<SubtitleCueInterval>()) }
-    var selected by remember(video) { mutableStateOf<String?>(null) }
-    var subtitleTouched by remember(video) { mutableStateOf(false) }
-    var requestedSubtitle by remember(video) { mutableStateOf<org.viptv.engine.wire.SubtitleCandidate?>(null) }
-    var requestedRestore by remember(video) { mutableStateOf<Long?>(null) }
-    var requestedEmbedded by remember(video) { mutableStateOf<Int?>(null) }
-    var embeddedTracks by remember(video) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
-    var subtitleRequest by remember(video) { mutableStateOf(0L) }
-    var audioTracks by remember(video) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
-    var audioLanguage by remember(video) { mutableStateOf<String?>(null) }
-    var reportedBuffered by remember(video) { mutableStateOf<List<BufferedRange>?>(null) }
-    val progressMark = remember(video) { BrowserProgressMark(input.positionMillis + input.timelineOffsetMillis) }
-    var pendingNativeStart by remember(video) { mutableStateOf<Long?>(null) }
-    var nativeCarry by remember(video) { mutableStateOf<AirPlayCarry?>(null) }
-    var nativeStartPending by remember(video) { mutableStateOf(false) }
-    var nativeApplied by remember(video) { mutableStateOf(false) }
-    var reopenedInputId by remember(video) { mutableStateOf<String?>(null) }
-    var pendingHlsSubtitle by remember(video) { mutableStateOf<AirPlaySubtitle?>(null) }
-    var nativeSubtitlePending by remember(video) { mutableStateOf<AirPlaySubtitle?>(null) }
-    var targetDisabledForReturn by remember(video) { mutableStateOf(false) }
+    var retainedAudio by remember(lifetime) { mutableStateOf(false) }
+    var audioSwitching by remember(lifetime) { mutableStateOf(false) }
+    var captionIntervals by remember(lifetime) { mutableStateOf(emptyList<SubtitleCueInterval>()) }
+    var selected by remember(lifetime) { mutableStateOf<String?>(null) }
+    var subtitleTouched by remember(lifetime) { mutableStateOf(false) }
+    var requestedSubtitle by remember(lifetime) { mutableStateOf<org.viptv.engine.wire.SubtitleCandidate?>(null) }
+    var requestedRestore by remember(lifetime) { mutableStateOf<Long?>(null) }
+    var requestedEmbedded by remember(lifetime) { mutableStateOf<Int?>(null) }
+    var embeddedTracks by remember(lifetime) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
+    var subtitleRequest by remember(lifetime) { mutableStateOf(0L) }
+    var audioTracks by remember(lifetime) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
+    var audioLanguage by remember(lifetime) { mutableStateOf<String?>(null) }
+    var carriesTracks by remember(lifetime) { mutableStateOf(false) }
+    var carriedSubtitle by remember(lifetime) { mutableStateOf<PlaybackTrack?>(null) }
+    var carriedAudio by remember(lifetime) { mutableStateOf<PlaybackTrack?>(null) }
+    val latestObserve by rememberUpdatedState(observe)
+    val latestPaused by rememberUpdatedState(paused)
+    LaunchedEffect(lifetime, fill) { video.style.objectFit = if (fill) "cover" else "contain" }
+    LaunchedEffect(captionStyle, look) {
+        captionStyle.textContent = "#$captionId::cue {${browserCaptionDeclarations(look)}}"
+        latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, look.scale))
+    }
+    LaunchedEffect(lifetime) { snapshotFlow { browserCueLine(look, cover.covered) }.collect { liftCues(video, it) } }
     val candidates by input.providerSubtitles.collectAsState()
-    val latestCandidates by rememberUpdatedState(candidates)
     val automatic by input.automaticSubtitles.collectAsState()
-    val latestAutomatic by rememberUpdatedState(automatic)
-
-    fun destroyHls() {
-        hlsHandles.clear()
-        val controller = hlsController
-        hlsController = null
-        controller?.destroy()
+    fun selectAudio(id: Int) {
+        val hls = hlsController
+        if (hls != null) selectHlsAudioTrack(hls, id) else if (carriesTracks) selectNativeAudioTrack(video, id)
     }
-
-    fun currentAudio(): AirPlayAudio {
-        val active = audioTracks.firstOrNull { it.selected }
-        if (active != null) return AirPlayAudio(active.language, active.name ?: active.label)
-        return AirPlayAudio(latestInput.selectedAudioLanguage, null)
-    }
-
-    fun currentSubtitle(): AirPlaySubtitle {
-        val providerId = selected
-        if (providerId != null) {
-            val candidate = latestCandidates.firstOrNull { it.id == providerId }
-            return AirPlaySubtitle(AirPlaySubtitleMode.Provider, candidate?.language, candidate?.label, providerId)
-        }
-        val embedded = embeddedTracks.firstOrNull { it.selected }
-        if (embedded != null) return AirPlaySubtitle(AirPlaySubtitleMode.Playlist, embedded.language, embedded.name ?: embedded.label)
-        return AirPlaySubtitle(AirPlaySubtitleMode.Off)
-    }
-
-    fun currentCarry(): AirPlayCarry = AirPlayCarry(
-        placeMillis = if (latestInput.live) null else progressMark.titleMillis,
-        paused = video.paused,
-        speed = video.playbackRate.takeIf { it > 0.0 } ?: latestInput.chosenSpeed,
-        volume = video.volume.toFloat(),
-        muted = video.muted,
-        audio = currentAudio(),
-        subtitle = currentSubtitle(),
-    )
-
     fun refreshAudio(hls: Hls?) {
-        val current = hls?.let { readHlsAudioTracks(it) } ?: readNativeAudioTracks(video)
-        audioLanguage = current.firstOrNull { it.selected }?.language ?: if (hls == null) latestInput.selectedAudioLanguage else null
+        val current = hls?.let { readHlsAudioTracks(it) } ?: if (carriesTracks) readNativeAudioTracks(video) else emptyList()
+        audioLanguage = current.firstOrNull { it.selected }?.language
         audioTracks = current
     }
-
-    fun activeProvider() = selected?.let { id ->
-        runCatching { latestInput.providerTrackId(id) }.getOrNull()?.let { tracks[it] }
+    fun placeAudio(hls: Hls?) {
+        refreshAudio(hls)
+        if (carriesTracks) audioTracks.like(carriedAudio)?.takeIf { !it.selected }?.let { selectAudio(it.id) }
     }
-
+    fun activeProvider() = selected?.let { tracks[input.providerTrackId(it)] }
     fun publishTracks() {
-        val inputNow = latestInput
-        val options = PlaybackTracks(audioTracks, embeddedTracks + inputNow.providerTracks(selected))
-        val gatewayNow = latestGatewayTiming
-        val inspected = latestGateway?.audio?.takeIf { it.matches(audioTracks) }
+        val options = PlaybackTracks(audioTracks, embeddedTracks + input.providerTracks(selected))
+        val inspected = gateway?.audio?.takeIf { it.matches(audioTracks) }
         val audio = inspected?.takeIf { retainedAudio && !audioSwitching }
         val activeAudio = audioTracks.singleOrNull { it.selected }
         val audioScope = when {
@@ -148,10 +94,10 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             inspected != null -> "session:browser-hls:${inspected.ordinal}:${languageCode(inspected.language).orEmpty()}"
             else -> null
         }
-        inputNow.reportTimingTracks(options, audioScope, allowGatewayAudio = !audioSwitching)
-        if (gatewayNow != null) {
+        input.reportTimingTracks(options, audioScope, allowGatewayAudio = !audioSwitching)
+        if (gatewayTiming != null) {
             val provider = activeProvider()
-            val candidate = latestCandidates.firstOrNull { it.id == selected }
+            val candidate = candidates.firstOrNull { it.id == selected }
             val proof = provider?.proof?.takeIf {
                 candidate != null && gatewayCaptionEligible(candidate.label, forced = false, cueText = it.sample,
                     audioLanguage = activeAudio?.language ?: inspected?.language)
@@ -159,523 +105,240 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             val intervals = proof?.intervals.orEmpty()
             if (intervals !== captionIntervals) {
                 captionIntervals = intervals
-                selected?.let { inputNow.providerCueTiming(it, intervals) }
+                selected?.let { input.providerCueTiming(it, intervals) }
             }
             val selection = if (audio != null && candidate != null && proof != null && provider.canonicalVtt != null)
                 GatewayCaptionSelection(candidate.id, provider.canonicalVtt, "${audio.ordinal}:${audio.language.orEmpty()}")
             else null
-            gatewayNow.select(selection, audioAvailable = audio != null)
+            gatewayTiming.select(selection, audioAvailable = audio != null)
         }
-        inputNow.offsets.supports(audio = false, subtitles = options.subtitles.any { it.selected })
+        input.offsets.supports(audio = false, subtitles = options.subtitles.any { it.selected })
         latestObserve(PlayerFact.Tracks(options))
     }
-
     fun retime() {
-        val inputNow = latestInput
-        renderBrowserSubtitleTiming(inputNow.subtitleSync, video, activeProvider()?.element, inputNow.timelineOffsetMillis)
+        renderBrowserSubtitleTiming(input.subtitleSync, video, activeProvider()?.element, input.timelineOffsetMillis)
         liftCues(video, browserCueLine(look, cover.covered))
     }
-
-    fun providerElement(id: String): HTMLTrackElement? =
-        runCatching { latestInput.providerTrackId(id) }.getOrNull()?.let { tracks[it]?.element }
-
-    fun matchesSubtitle(track: PlaybackTrack, subtitle: AirPlaySubtitle): Boolean {
-        val language = subtitle.language?.lowercase()
-        val name = subtitle.name?.trim()
-        return (language != null && track.language?.lowercase() == language) ||
-            (name != null && listOfNotNull(track.name, track.label).any { it.trim() == name })
-    }
-
-    fun applySubtitleChoice(subtitle: AirPlaySubtitle): Boolean {
-        val hls = hlsController
-        if (hls != null) return when (subtitle.mode) {
-            AirPlaySubtitleMode.Provider -> {
-                val id = subtitle.providerId ?: selected
-                val element = id?.let(::providerElement)
-                if (element == null) false else {
-                    if (!selectBrowserSubtitle(video, element, -1, hls)) return false
-                    selected = id
-                    embeddedTracks = readBrowserEmbeddedTracks(video)
-                    true
-                }
-            }
-            AirPlaySubtitleMode.Playlist -> {
-                val match = embeddedTracks.firstOrNull { matchesSubtitle(it, subtitle) } ?: embeddedTracks.firstOrNull()
-                if (match == null) false else {
-                    if (!selectBrowserSubtitle(video, null, match.id, hls)) return false
-                    selected = null
-                    embeddedTracks = readBrowserEmbeddedTracks(video)
-                    true
-                }
-            }
-            AirPlaySubtitleMode.Off -> {
-                if (!selectBrowserSubtitle(video, null, -1, hls)) return false
-                selected = null
-                embeddedTracks = readBrowserEmbeddedTracks(video)
-                true
-            }
-        }
-        selectAirPlaySubtitle(video, subtitle.mode.name, subtitle.language.orEmpty(), subtitle.name.orEmpty(), subtitle.providerId.orEmpty())
-        embeddedTracks = readBrowserEmbeddedTracks(video)
-        return true
-    }
-
-    fun applyNativeSubtitle(subtitle: AirPlaySubtitle): Boolean {
-        selectAirPlaySubtitle(video, subtitle.mode.name, subtitle.language.orEmpty(), subtitle.name.orEmpty(), subtitle.providerId.orEmpty())
-        embeddedTracks = readBrowserEmbeddedTracks(video)
-        return when (subtitle.mode) {
-            AirPlaySubtitleMode.Playlist -> embeddedTracks.any { it.selected }
-            else -> true
-        }
-    }
-
-    fun applyNativeAudio(audio: AirPlayAudio) {
-        val current = readNativeAudioTracks(video)
-        if (current.isNotEmpty()) {
-            val index = chooseNativeAudioTrack(current.map { NativeAudioTrack(it.id, it.language, it.name ?: it.label, it.selected) }, audio)
-            if (index != null) selectNativeAudioTrack(video, index)
-        }
-        refreshAudio(null)
-    }
-
-    fun refreshTextTracks() {
-        embeddedTracks = readBrowserEmbeddedTracks(video)
-        val pending = pendingHlsSubtitle
-        if (pending != null && hlsController != null && applySubtitleChoice(pending)) pendingHlsSubtitle = null
-        if (hlsController == null) {
-            val native = nativeSubtitlePending
-            if (native != null) {
-                nativeSubtitlePending = null
-                if (!applyNativeSubtitle(native)) nativeSubtitlePending = native
-            }
-        }
-        retime()
-    }
-
-    fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, (video.currentTime * 1000).toLong()))
-
-    fun reportBuffered() {
-        if (!playLifetime.active) return
-        val ranges = browserBufferedRanges(video)
-        if (ranges != reportedBuffered) {
-            reportedBuffered = ranges
-            latestObserve(latestInput.mediaBuffered(ranges))
-            reportWork(ranges)
-        }
-    }
-
-    fun reportProgress() {
-        val inputNow = latestInput
-        val position = (video.currentTime * 1000).toLong()
-        val duration = video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
-        val fact = airPlay.progress(inputNow, position, duration, video.readyState.toInt(), video.seeking, video.paused) ?: return
-        progressMark.titleMillis = fact.positionMillis
-        latestObserve(fact)
-    }
-
-    fun present() {
-        if (!playLifetime.active) return
-        reportProgress()
-        reportBuffered()
-        latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
-    }
-
-    fun reportFailure() {
-        latestGatewayTiming?.select(null)
-        retainedAudio = false
-        latestObserve(PlayerFact.Failed)
-    }
-
-    fun applyPlaybackPaused(shouldPause: Boolean) {
-        if (nativeStartPending) {
-            if (shouldPause) video.pause()
-            return
-        }
-        val request = ++playLifetime.playRequest
-        if (shouldPause) video.pause()
-        else requestBrowserPlay(video,
-            { if (playLifetime.active && playLifetime.playRequest == request) latestObserve(PlayerFact.Status("Paused")) },
-            { if (playLifetime.active && playLifetime.playRequest == request) latestObserve(PlayerFact.Failed) })
-    }
-
-    fun destroySource() {
-        destroyHls()
-        tracks.values.forEach { it.element.remove() }
-        tracks.clear()
-    }
-
-    var onHlsFatal: () -> Unit = {}
-
-    fun loadHls(target: PlaybackInput, carry: AirPlayCarry, startTitleMillis: Long?, restore: Boolean) {
-        destroyHls()
-        if (video.getAttribute("src") != null) {
-            video.pause()
-            video.removeAttribute("src")
-            video.load()
-        }
-        video.volume = carry.volume.coerceIn(0f, 1f).toDouble()
-        video.muted = carry.muted
-        video.playAtSpeed(carry.speed)
-        nativeStartPending = false
-        nativeApplied = false
-        pendingNativeStart = null
-        nativeSubtitlePending = null
-        if (!restore) pendingHlsSubtitle = null
-        val startSeconds = when {
-            target.live -> -1.0
-            startTitleMillis != null -> target.mediaSeekPosition(startTitleMillis).coerceAtLeast(0) / 1000.0
-            else -> target.positionMillis.coerceAtLeast(0) / 1000.0
-        }
-        val audioPreference = if (restore) carry.audio.language.orEmpty() else target.preferences.preferred_audio_language.orEmpty()
-        val subtitlePreference = when {
-            restore -> if (carry.subtitle.mode == AirPlaySubtitleMode.Playlist) carry.subtitle.language.orEmpty() else ""
-            target.preferences.subtitleMode != "never" -> target.preferences.preferred_subtitle_language.orEmpty()
-            else -> ""
-        }
-        val controller = Hls(hlsPreferences(audioPreference, subtitlePreference, startSeconds))
-        var restoreAudio = restore
-        val event = Hls.Events.ERROR
-        val listener = listenForFatalHlsError(controller, event) {
-            if (hlsController === controller) onHlsFatal()
-        }
-        hlsHandles.removeErrors = { removeHlsErrorListener(controller, event, listener) }
-        controller.subtitleDisplay = if (restore) carry.subtitle.mode == AirPlaySubtitleMode.Playlist
-            else subtitleModeEnabled(latestAutomatic.subtitleMode, target.preferences.preferred_audio_language, null)
-        val audioUpdated = Hls.Events.AUDIO_TRACKS_UPDATED
-        val audioSwitched = Hls.Events.AUDIO_TRACK_SWITCHED
-        val audioUpdatedListener = listenForHlsEvent(controller, audioUpdated) {
-            if (!playLifetime.active || hlsController !== controller) return@listenForHlsEvent
-            refreshAudio(controller)
-            if (restoreAudio) {
-                val wanted = carry.audio
-                val current = readHlsAudioTracks(controller)
-                val index = chooseNativeAudioTrack(current.map { NativeAudioTrack(it.id, it.language, it.name ?: it.label, it.selected) }, wanted)
-                if (index != null && current.firstOrNull { it.selected }?.id != index) {
-                    selectHlsAudioTrack(controller, index)
-                    refreshAudio(controller)
-                }
-                restoreAudio = false
-            }
-            val pending = pendingHlsSubtitle
-            if (pending != null && applySubtitleChoice(pending)) pendingHlsSubtitle = null
-        }
-        val audioSwitchedListener = listenForHlsEvent(controller, audioSwitched) {
-            if (!playLifetime.active || hlsController !== controller) return@listenForHlsEvent
-            refreshAudio(controller)
-            audioSwitching = false
-        }
-        val audioSwitchingEvent = Hls.Events.AUDIO_TRACK_SWITCHING
-        val switchingListener = listenForHlsEvent(controller, audioSwitchingEvent) {
-            if (!playLifetime.active || hlsController !== controller) return@listenForHlsEvent
-            audioSwitching = true
-            latestGatewayTiming?.select(null)
-        }
-        val levelLoaded = Hls.Events.LEVEL_LOADED
-        val levelListener = if (gateway != null) listenForRetainedHlsAudio(controller, levelLoaded) {
-            if (playLifetime.active && hlsController === controller) {
-                retainedAudio = it
-                if (!it) latestGatewayTiming?.select(null)
-            }
-        } else null
-        val buffersCreated = Hls.Events.BUFFER_CREATED
-        val soundOnlyListener = listenForSoundOnlyStart(controller, buffersCreated, video) {
-            if (playLifetime.active && hlsController === controller) present()
-        }
-        hlsHandles.removeAudio = {
-            removeHlsListener(controller, buffersCreated, soundOnlyListener)
-            removeHlsListener(controller, audioUpdated, audioUpdatedListener)
-            removeHlsListener(controller, audioSwitched, audioSwitchedListener)
-            removeHlsListener(controller, audioSwitchingEvent, switchingListener)
-            levelListener?.let { removeHlsListener(controller, levelLoaded, it) }
-        }
-        hlsController = controller
-        refreshAudio(controller)
-        controller.loadSource(target.uri)
-        controller.attachMedia(video)
-        applyPlaybackPaused(carry.paused)
-    }
-
-    fun loadNative(target: PlaybackInput, carry: AirPlayCarry, startTitleMillis: Long? = carry.placeMillis) {
-        destroyHls()
-        video.pause()
-        video.volume = carry.volume.coerceIn(0f, 1f).toDouble()
-        video.muted = carry.muted
-        video.playAtSpeed(carry.speed)
-        nativeCarry = carry
-        nativeStartPending = true
-        nativeApplied = false
-        pendingNativeStart = startTitleMillis ?: (target.positionMillis + target.timelineOffsetMillis)
-        pendingHlsSubtitle = null
-        nativeSubtitlePending = carry.subtitle
-        video.src = target.uri
-    }
-
-    fun applyAirPlayAction(action: AirPlayAction) {
-        when (action) {
-            is AirPlayAction.SwapToNative -> {
-                nativeCarry = action.carry
-                loadNative(action.input, action.carry)
-            }
-            is AirPlayAction.LoadNativeInput -> {
-                nativeCarry = action.carry
-                loadNative(action.input, action.carry)
-            }
-            is AirPlayAction.ReturnToHls -> {
-                nativeCarry = action.carry
-                pendingHlsSubtitle = action.carry.subtitle
-                loadHls(action.input, action.carry, action.carry.placeMillis, restore = true)
-                if (action.notice && airPlayUi?.owner === video) airPlayUi.showNotice(AIRPLAY_NOTICE_TEXT)
-            }
-        }
-    }
-
-    fun handleVideoError() {
-        val inputNow = latestInput
-        if (airPlay.phase == BrowserAirPlayPhase.ReturningHls) return
-        if (airPlay.active && airPlay.engine == BrowserPlaybackEngine.Native) {
-            val place = airPlay.placeToReopen()
-            if (airPlay.phase == BrowserAirPlayPhase.NativeAirPlay && inputNow.remoteSeek != null &&
-                reopenedInputId != inputNow.id && place != null) {
-                reopenedInputId = inputNow.id
-                airPlay.reopeningNative(inputNow, currentCarry())
-                latestObserve(PlayerFact.Status("Buffering"))
-                inputNow.remoteSeek.invoke(place)
-                return
-            }
-            val action = airPlay.nativeError(inputNow, currentCarry())
-            if (action != null) {
-                elementLifetime.deactivate(inputNow.id)
-                if (airPlayUi?.owner === video) airPlayUi.active = false
-                if (browserAirPlayIsWireless(video)) {
-                    targetDisabledForReturn = true
-                    browserAirPlayDisable(video, true)
-                }
-                applyAirPlayAction(action)
-                return
-            }
-        }
-        reportFailure()
-    }
-    onHlsFatal = { handleVideoError() }
-
-    LaunchedEffect(video, fill) { video.style.objectFit = if (fill) "cover" else "contain" }
-    LaunchedEffect(captionStyle, look) {
-        captionStyle.textContent = "#$captionId::cue {${browserCaptionDeclarations(look)}}"
-        latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, look.scale))
-    }
-    LaunchedEffect(video) { snapshotFlow { browserCueLine(look, cover.covered) }.collect { liftCues(video, it) } }
-    LaunchedEffect(video, input, candidates, audioTracks, embeddedTracks, retainedAudio, audioSwitching) { publishTracks() }
-    LaunchedEffect(input, video) { input.monitorTimingRequests(this); input.subtitleSync.requests.collectLatest { retime() } }
+    LaunchedEffect(lifetime, candidates, audioTracks, embeddedTracks, retainedAudio, audioSwitching) { publishTracks() }
+    LaunchedEffect(input, lifetime) { input.monitorTimingRequests(this); input.subtitleSync.requests.collectLatest { retime() } }
     LaunchedEffect(gatewayTiming) {
         if (gatewayTiming != null) input.subtitleSync.ui.map { it.availability }.distinctUntilChanged().collectLatest {
             if (it == SubtitleSyncAvailability.Accepted) retime()
         }
     }
-    DisposableEffect(gatewayTiming) { onDispose { gatewayTiming?.select(null) } }
-
-    DisposableEffect(video) {
+    fun play() {
+        val request = ++lifetime.playRequest
+        requestBrowserPlay(video,
+            { if (lifetime.active && lifetime.playRequest == request) latestObserve(PlayerFact.Status("Paused")) },
+            { if (lifetime.active && lifetime.playRequest == request && airPlay?.failed() != true) latestObserve(PlayerFact.Failed) })
+    }
+    Box(modifier.then(cover.modifier))
+    DisposableEffect(lifetime) {
         val container = requireNotNull(document.getElementById("viptv-video-layer") as? HTMLElement)
         video.id = captionId
-        container.appendChild(video)
+        if (video.parentNode == null) container.appendChild(video)
         container.appendChild(captionStyle)
         BrowserPictureInPictureVideo.attach(video)
-        playLifetime.active = true
-        val listeners = DomListeners()
+        lifetime.active = true
         var disposed = false
-        observeBrowserFrame(video) { present() }
-        listeners.on(video.textTracks, "addtrack") { if (!disposed) refreshTextTracks() }
-        listeners.on(video.textTracks, "removetrack") { if (!disposed) refreshTextTracks() }
-        listeners.on(video.textTracks, "change") { if (!disposed) refreshTextTracks() }
-        listeners.on(video, "seeking") { latestInput.subtitleSync.discontinuity() }
-        listeners.on(video, "seeked") {
-            if (disposed) return@on
-            if (hlsController == null && !nativeStartPending && !nativeApplied) {
-                nativeCarry?.let { carry ->
-                    applyNativeSubtitle(carry.subtitle)
-                    applyNativeAudio(carry.audio)
-                    nativeApplied = true
-                }
-            }
-            reportProgress()
+        var opened = false
+        var tracksPlaced = false
+        var removeHlsErrors: (() -> Unit)? = null
+        var removeHlsAudioListeners: (() -> Unit)? = null
+        var reportedBuffered: List<BufferedRange>? = null
+        fun reportFailure() {
+            gatewayTiming?.select(null)
+            retainedAudio = false
+            latestObserve(PlayerFact.Failed)
         }
-        listeners.on(video, "loadedmetadata") {
-            if (disposed) return@on
-            val inputNow = latestInput
-            airPlay.metadata(inputNow)
-            val startTitle = pendingNativeStart
-            if (!inputNow.live) {
-                val mediaStart = if (startTitle != null) inputNow.mediaSeekPosition(startTitle) else inputNow.positionMillis
-                video.currentTime = mediaStart.coerceAtLeast(0) / 1000.0
-            }
-            pendingNativeStart = null
-            if (hlsController == null) {
-                val carry = nativeCarry
-                if (nativeStartPending) {
-                    nativeStartPending = false
-                    if (carry != null) {
-                        if (applyNativeSubtitle(carry.subtitle)) nativeSubtitlePending = null
-                        refreshAudio(null)
-                        applyNativeAudio(carry.audio)
-                        nativeApplied = true
-                    }
-                    refreshTextTracks()
-                    applyPlaybackPaused(latestPaused)
-                } else if (!nativeApplied) {
-                    applyNativeSubtitle(currentSubtitle())
-                    refreshAudio(null)
-                    applyNativeAudio(currentAudio())
-                    nativeApplied = true
-                    refreshTextTracks()
-                    applyPlaybackPaused(latestPaused)
-                }
-            } else {
-                if (targetDisabledForReturn) {
-                    targetDisabledForReturn = false
-                    browserAirPlayDisable(video, false)
-                }
-                if (!subtitleTouched) hlsController?.subtitleDisplay =
-                    subtitleModeEnabled(latestAutomatic.subtitleMode, inputNow.preferences.preferred_audio_language, audioLanguage)
-                refreshTextTracks()
-                reportProgress()
-            }
+        fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, (video.currentTime * 1000).toLong()))
+        fun reportBuffered() {
+            if (disposed) return
+            val ranges = browserBufferedRanges(video)
+            if (ranges != reportedBuffered) { reportedBuffered = ranges; latestObserve(input.mediaBuffered(ranges)); reportWork(ranges) }
+        }
+        fun reportProgress() {
+            if (airPlay?.reports() == false) return
+            latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
+        }
+        fun present() {
+            if (disposed || airPlay?.reports() == false) return
+            reportProgress()
             reportBuffered()
+            latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
         }
-        listeners.on(video, "progress") { if (!disposed) reportBuffered() }
-        listeners.on(video, "play") { if (!disposed) latestObserve(PlayerFact.Status("Playing")) }
-        listeners.on(video, "pause") { if (!disposed) latestObserve(PlayerFact.Status("Paused")) }
-        listeners.on(video, "playing") {
-            if (disposed) return@on
-            if (hlsController == null && !nativeStartPending && !nativeApplied) {
-                nativeCarry?.let { carry ->
-                    applyNativeSubtitle(carry.subtitle)
-                    applyNativeAudio(carry.audio)
-                    nativeApplied = true
-                }
+        observeBrowserFrame(video) { present() }
+        fun stopHls() {
+            removeHlsErrors?.invoke(); removeHlsErrors = null
+            removeHlsAudioListeners?.invoke(); removeHlsAudioListeners = null
+            hlsController?.destroy(); hlsController = null
+        }
+        fun carryTracks() {
+            if (tracksPlaced || !carriesTracks) {
+                carriedSubtitle = embeddedTracks.firstOrNull { it.selected }
+                carriedAudio = audioTracks.firstOrNull { it.selected }
             }
+            carriesTracks = true
+            requestedEmbedded = null
+            tracksPlaced = false
+            opened = false
         }
-        listeners.on(video, "waiting") {
-            if (disposed) return@on
-            latestObserve(PlayerFact.Status("Buffering"))
-            reportWork(browserBufferedRanges(video))
+        fun placeSubtitle() {
+            if (!carriesTracks) return
+            val embedded = readBrowserEmbeddedTracks(video).like(carriedSubtitle)
+            if (selectBrowserSubtitle(video, activeProvider()?.element, embedded?.id ?: -1, hlsController) && subtitleTouched)
+                requestedEmbedded = embedded?.id
         }
-        listeners.on(video, "canplay") {
-            if (disposed) return@on
-            latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing"))
-            if (hlsController == null && !nativeStartPending && !nativeApplied) {
-                nativeCarry?.let { carry ->
-                    applyNativeSubtitle(carry.subtitle)
-                    applyNativeAudio(carry.audio)
-                    nativeApplied = true
-                }
-            }
-        }
-        listeners.on(video, "timeupdate") {
-            if (disposed) return@on
+        val listeners = DomListeners()
+        fun refreshTextTracks() { embeddedTracks = readBrowserEmbeddedTracks(video); retime() }
+        listeners.on(video.textTracks, "addtrack") { placeSubtitle(); refreshTextTracks() }
+        listeners.on(video.textTracks, "removetrack") { refreshTextTracks() }
+        listeners.on(video.textTracks, "change") { refreshTextTracks() }
+        listeners.on(video, "seeking") { input.subtitleSync.discontinuity() }
+        listeners.on(video, "loadedmetadata") {
+            opened = true
+            if (!input.live) video.currentTime = (airPlay?.landingMillis ?: input.positionMillis) / 1000.0
             reportProgress()
-            val timing = latestInput.subtitleSync.ui.value
+            reportBuffered()
+            if (hlsController == null && carriesTracks) placeAudio(null)
+            placeSubtitle()
+            refreshTextTracks()
+        }
+        listeners.on(video, "progress") { reportBuffered() }
+        listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
+        listeners.on(video, "pause") { if (airPlay?.landingMillis == null) latestObserve(PlayerFact.Status("Paused")) }
+        listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
+        listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
+        listeners.on(video, "timeupdate") {
+            reportProgress()
+            val timing = input.subtitleSync.ui.value
             if (!video.paused && (timing.automatic || timing.manual || timing.applying)) retime()
         }
-        listeners.on(video, "error") { if (!disposed) handleVideoError() }
-        listeners.on(video, "ended") { if (!disposed) latestObserve(PlayerFact.Status("Ended")) }
-
-        val supported = browserAirPlaySupported(video)
-        airPlay.setSupported(supported)
-        if (airPlayUi != null && (airPlayUi.owner == null || airPlayUi.owner === video)) {
-            airPlayUi.owner = video
-            airPlayUi.available = false
-            airPlayUi.active = false
-            airPlayUi.choose = if (supported) ({ browserAirPlayShowPicker(video) }) else null
+        listeners.on(video, "error") { if (airPlay?.failed() != true) reportFailure() }
+        listeners.on(video, "ended") { latestObserve(PlayerFact.Status("Ended")) }
+        fun startHls(startMillis: Long) {
+            // A gateway VOD playlist can initially omit ENDLIST: keep the requested VOD origin instead of a live-sync edge.
+            hlsController = Hls(hlsPreferences(input.preferences.preferred_audio_language.orEmpty(),
+                if ((input.preferences.subtitleMode != "never")) input.preferences.preferred_subtitle_language.orEmpty() else "",
+                if (input.live) -1.0 else startMillis.coerceAtLeast(0) / 1000.0)).also {
+                val controller = it
+                val event = Hls.Events.ERROR
+                val listener = listenForFatalHlsError(controller, event) {
+                    if (!disposed) reportFailure()
+                }
+                removeHlsErrors = { removeHlsErrorListener(controller, event, listener) }
+                it.subtitleDisplay = subtitleModeEnabled(input.automaticSubtitles.value.subtitleMode, input.preferences.preferred_audio_language, null)
+                val audioUpdated = Hls.Events.AUDIO_TRACKS_UPDATED
+                val audioSwitched = Hls.Events.AUDIO_TRACK_SWITCHED
+                val audioUpdatedListener = listenForHlsEvent(controller, audioUpdated) { if (!disposed) placeAudio(controller) }
+                val audioSwitchedListener = listenForHlsEvent(controller, audioSwitched) {
+                    if (!disposed) { refreshAudio(controller); audioSwitching = false }
+                }
+                val audioSwitchingEvent = Hls.Events.AUDIO_TRACK_SWITCHING
+                val switchingListener = listenForHlsEvent(controller, audioSwitchingEvent) {
+                    if (!disposed) {
+                        audioSwitching = true
+                        gatewayTiming?.select(null)
+                    }
+                }
+                val levelLoaded = Hls.Events.LEVEL_LOADED
+                val levelListener = if (gatewayTiming == null) null else listenForRetainedHlsAudio(controller, levelLoaded) {
+                    if (!disposed) {
+                        retainedAudio = it
+                        if (!it) gatewayTiming.select(null)
+                    }
+                }
+                val buffersCreated = Hls.Events.BUFFER_CREATED
+                val soundOnlyListener = listenForSoundOnlyStart(controller, buffersCreated, video) { present() }
+                removeHlsAudioListeners = {
+                    removeHlsListener(controller, buffersCreated, soundOnlyListener)
+                    removeHlsListener(controller, audioUpdated, audioUpdatedListener)
+                    removeHlsListener(controller, audioSwitched, audioSwitchedListener)
+                    removeHlsListener(controller, audioSwitchingEvent, switchingListener)
+                    levelListener?.let { removeHlsListener(controller, levelLoaded, it) }
+                }
+                refreshAudio(controller)
+                it.loadSource(input.uri); it.attachMedia(video)
+            }
         }
-        if (supported) {
-            listeners.on(video, "webkitplaybacktargetavailabilitychanged") { event ->
-                if (disposed) return@on
-                val available = browserAirPlayAvailability(event)
-                airPlay.setAvailable(available)
-                if (airPlayUi?.owner === video) airPlayUi.available = available
+        // Chrome reports native HLS as "maybe", but that path fails on gateway playlists and jumps to a live edge: use MSE first.
+        val viaHls = input.isHlsPlaylist() && Hls.isSupported()
+        val onTv = airPlay != null && airPlay.mount(lifetime.element, object : AirPlayVideo {
+            override val playsHls = viaHls
+            override val live = input.live
+            override val reopens = input.remoteSeek != null
+            override val wireless get() = playsOnAirPlay(video)
+            override val settled get() = opened && !video.seeking && video.readyState >= 2
+            override val placeMillis get() = if (opened) (video.currentTime * 1000).toLong() else input.positionMillis
+            override val lengthMillis get() = video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
+            override fun canSeek(placeMillis: Long) = browserCanSeek(video, placeMillis / 1000.0)
+            override fun choose() = showAirPlayPicker(video)
+            override fun loadNative() {
+                carryTracks()
+                gatewayTiming?.select(null)
+                retainedAudio = false; audioSwitching = false
+                stopHls()
+                video.src = input.uri
+                if (!latestPaused) play()
             }
-            listeners.on(video, "webkitcurrentplaybacktargetiswirelesschanged") {
-                if (disposed) return@on
-                val inputNow = latestInput
-                val wireless = browserAirPlayIsWireless(video)
-                val action = airPlay.wirelessChanged(wireless, inputNow, currentCarry(), video.paused)
-                if (wireless) elementLifetime.activate(latestVideoKey) else elementLifetime.deactivate(inputNow.id)
-                if (airPlayUi?.owner === video) airPlayUi.active = wireless
-                if (action != null) applyAirPlayAction(action)
+            override fun loadHls(placeMillis: Long) {
+                carryTracks()
+                startHls(placeMillis)
+                if (!latestPaused) play()
             }
+            override fun reopen(placeMillis: Long) { input.remoteSeek?.invoke(placeMillis + input.timelineOffsetMillis.coerceAtLeast(0)) }
+            override fun landed() {
+                tracksPlaced = true
+                if (carriesTracks && embeddedTracks.none { it.selected }) carriedSubtitle = null
+                present()
+            }
+            override fun fail() = reportFailure()
+        }, paused)
+        if (airPlay != null) {
+            lifetime.element.follow(airPlay)
+            nativeAudioTrackList(video)?.let { list ->
+                listeners.on(list, "addtrack") { if (hlsController == null && carriesTracks) placeAudio(null) }
+                listeners.on(list, "change") { if (hlsController == null && carriesTracks) refreshAudio(null) }
+            }
+        }
+        if (onTv) {
+            carriesTracks = true
+            carriedSubtitle = lifetime.element.subtitle
+            carriedAudio = lifetime.element.audio
+        }
+        if (viaHls && !onTv) startHls(input.positionMillis) else video.src = input.uri
+        latestObserve(PlayerFact.Tracks(PlaybackTracks(audio = audioTracks, subtitles = input.providerTracks(null))))
+        fun releaseInput() {
+            tracks.values.forEach { it.element.remove() }
+            tracks.clear()
+            stopHls()
+            container.removeChild(captionStyle)
         }
         onDispose {
             disposed = true
+            lifetime.active = false; lifetime.playRequest++
             listeners.clear()
-            playLifetime.active = false
-            playLifetime.playRequest++
-            if (airPlayUi?.owner === video) {
-                airPlayUi.owner = null
-                airPlayUi.available = false
-                airPlayUi.active = false
-                airPlayUi.choose = null
-            }
-            BrowserPictureInPictureVideo.detach(video) {
-                destroySource()
-                if (video.parentNode === container) container.removeChild(video)
-                if (captionStyle.parentNode === container) container.removeChild(captionStyle)
+            gatewayTiming?.select(null)
+            if (airPlay?.unmount(lifetime.element) == true) {
+                carryTracks()
+                lifetime.element.subtitle = carriedSubtitle
+                lifetime.element.audio = carriedAudio
+                releaseInput()
+                video.pause()
+            } else {
+                lifetime.element.leaveRoute()
+                BrowserPictureInPictureVideo.detach(video) { releaseInput(); lifetime.element.release() }
             }
         }
     }
-
-    LaunchedEffect(video, input) {
-        val sourceInput = input
-        val carryBefore = if (airPlay.active) currentCarry() else null
-        val activeAction = airPlay.inputChanged(sourceInput, latestPaused, carryBefore ?: AirPlayCarry(
-            placeMillis = if (sourceInput.live) null else sourceInput.positionMillis + sourceInput.timelineOffsetMillis,
-            paused = latestPaused, speed = sourceInput.chosenSpeed, volume = sourceInput.initialVolume.coerceIn(0f, 1f),
-            muted = video.muted, audio = AirPlayAudio(sourceInput.selectedAudioLanguage), subtitle = AirPlaySubtitle()))
-        tracks.values.forEach { it.element.remove() }
-        tracks.clear()
-        selected = null
-        subtitleTouched = false
-        requestedSubtitle = null
-        requestedRestore = null
-        requestedEmbedded = null
-        embeddedTracks = emptyList()
-        audioTracks = emptyList()
-        audioLanguage = null
-        captionIntervals = emptyList()
-        retainedAudio = false
-        audioSwitching = false
-        subtitleRequest = 0L
-        reportedBuffered = null
-        pendingNativeStart = null
-        nativeCarry = null
-        nativeStartPending = false
-        nativeApplied = false
-        reopenedInputId = null
-        pendingHlsSubtitle = null
-        nativeSubtitlePending = null
-        destroyHls()
-        progressMark.titleMillis = sourceInput.positionMillis + sourceInput.timelineOffsetMillis
-        if (activeAction is AirPlayAction.LoadNativeInput) {
-            loadNative(activeAction.input, activeAction.carry)
-        } else {
-            val playlist = sourceInput.isHlsPlaylist()
-            val useHls = playlist && Hls.isSupported()
-            val start = if (sourceInput.live) null else sourceInput.positionMillis + sourceInput.timelineOffsetMillis
-            airPlay.sourceLoaded(sourceInput, if (useHls) BrowserPlaybackEngine.Hls else BrowserPlaybackEngine.Native, start, latestPaused)
-            val carry = AirPlayCarry(placeMillis = start, paused = latestPaused, speed = sourceInput.chosenSpeed,
-                volume = sourceInput.initialVolume.coerceIn(0f, 1f), muted = video.muted,
-                audio = AirPlayAudio(sourceInput.selectedAudioLanguage), subtitle = AirPlaySubtitle())
-            if (useHls) loadHls(sourceInput, carry, startTitleMillis = null, restore = false)
-            else loadNative(sourceInput, carry, startTitleMillis = start)
-        }
-    }
-
     LaunchedEffect(hlsController, input, audioLanguage, automatic) {
         val hls = hlsController ?: return@LaunchedEffect
         if (!subtitleTouched) hls.subtitleDisplay = subtitleModeEnabled(automatic.subtitleMode, automatic.preferred_audio_language, audioLanguage)
     }
-    LaunchedEffect(video, input, candidates, audioLanguage, automatic, subtitleTouched, requestedSubtitle, requestedEmbedded, subtitleRequest) {
+    LaunchedEffect(lifetime, input, candidates, audioLanguage, automatic, subtitleTouched, requestedSubtitle, requestedEmbedded, subtitleRequest, carriedSubtitle) {
         val subtitlesOn = subtitleModeEnabled(automatic.subtitleMode, automatic.preferred_audio_language, audioLanguage)
         val candidate = if (subtitleTouched) requestedSubtitle?.let { matchingProviderSubtitle(it, candidates) }
-            else if (subtitlesOn && embeddedTracks.none { it.selected }) preferredProviderSubtitle(input, candidates) else null
+            else if (subtitlesOn && embeddedTracks.none { it.selected } && carriedSubtitle == null) preferredProviderSubtitle(input, candidates) else null
         if (!subtitleTouched && candidate == null && (subtitlesOn || selected == null)) return@LaunchedEffect
         val restoration = requestedRestore
         if (!input.permitsProviderRestore(restoration, candidate?.id)) return@LaunchedEffect
@@ -685,7 +348,6 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             if (subtitleTouched && requestedSubtitle != null) requireNotNull(chosen)
             if (!input.permitsProviderRestore(restoration, candidate?.id)) return@LaunchedEffect
             check(selectBrowserSubtitle(video, chosen?.element, requestedEmbedded ?: -1, hlsController))
-            nativeSubtitlePending = null
             selected = candidate?.id
             if (tracks.size > 4) {
                 val stale = tracks.keys.first { it != id }
@@ -697,44 +359,44 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (subtitleTouched) latestObserve else null) }
     }
-    LaunchedEffect(video, commands) {
+    LaunchedEffect(lifetime, commands) {
         commands.collect { command ->
             try {
-                val inputNow = latestInput
                 when (command) {
-                    is PlayerCommand.Seek -> {
-                        val end = browserSeekableEndMillis(video).toLong().takeIf { it >= 0 }
-                        when (airPlay.seekDecision(inputNow, command.positionMillis, end)) {
-                            AirPlaySeek.Native -> video.currentTime = inputNow.mediaSeekPosition(command.positionMillis).coerceAtLeast(0) / 1000.0
-                            AirPlaySeek.Reopen -> inputNow.remoteSeek?.invoke(command.positionMillis)
-                            AirPlaySeek.Ordinary -> if (inputNow.remoteSeek != null) inputNow.remoteSeek.invoke(command.positionMillis)
-                                else video.currentTime = command.positionMillis.coerceAtLeast(0) / 1000.0
-                        }
-                    }
+                    is PlayerCommand.Seek -> if (airPlay?.seeks(command.positionMillis - input.timelineOffsetMillis.coerceAtLeast(0)) == true)
+                            video.currentTime = input.mediaSeekPosition(command.positionMillis) / 1000.0
+                        else if (input.remoteSeek != null) input.remoteSeek.invoke(command.positionMillis)
+                        else video.currentTime = command.positionMillis.coerceAtLeast(0) / 1000.0
                     is PlayerCommand.Volume -> video.volume = command.value.coerceIn(0f, 1f).toDouble()
                     is PlayerCommand.SelectTrack -> when (command.kind) {
                         PlaybackTrackKind.Subtitle -> {
-                            requestedSubtitle = command.id?.takeIf { it < 0 }?.let { requireNotNull(inputNow.providerSubtitle(it)) }
+                            requestedSubtitle = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
                             requestedEmbedded = command.id?.takeIf { it >= 0 }
+                            if (carriesTracks) carriedSubtitle = embeddedTracks.firstOrNull { it.id == requestedEmbedded }
                             requestedRestore = command.providerRestore
                             subtitleTouched = true
                             subtitleRequest++
                         }
                         PlaybackTrackKind.Audio -> if (command.id != null) {
-                            val hls = hlsController
-                            if (hls != null) selectHlsAudioTrack(hls, command.id)
-                            else selectNativeAudioTrack(video, command.id)
-                            refreshAudio(hls)
+                            if (carriesTracks) carriedAudio = audioTracks.firstOrNull { it.id == command.id }
+                            selectAudio(command.id)
                         }
                     }
                     is PlayerCommand.Speed -> video.playAtSpeed(command.value)
                 }
                 latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, look.scale))
             } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { latestInput.controlFailed(command.control, error.controlCause(), command.failureObserver(latestObserve)) }
+            catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(latestObserve)) }
         }
     }
-    LaunchedEffect(paused, video, input.id) {
-        applyPlaybackPaused(paused)
+    LaunchedEffect(paused, lifetime) {
+        val reopening = airPlay?.follow(paused) == true
+        if (paused) { lifetime.playRequest++; video.pause() } else if (!reopening) play()
+    }
+    LaunchedEffect(airPlay?.phase, lifetime) {
+        while (airPlay != null && airPlay.phase != AirPlayPhase.Off) {
+            delay(AIRPLAY_TICK_MILLIS)
+            airPlay.tick(AIRPLAY_TICK_MILLIS)
+        }
     }
 }

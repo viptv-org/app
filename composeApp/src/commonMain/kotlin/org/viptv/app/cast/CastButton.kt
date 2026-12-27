@@ -74,7 +74,7 @@ internal fun CastButton(style: CastButtonStyle, modifier: Modifier = Modifier, t
         }
         airPlay?.available == true -> {
             Box(modifier.then(surface)
-                .pointerClickable(role = Role.Button, shape = CircleShape, hover = null) { airPlay.choose?.invoke() }
+                .pointerClickable(role = Role.Button, shape = CircleShape, hover = null) { airPlay.choose() }
                 .semantics { contentDescription = "AirPlay" },
                 contentAlignment = Alignment.Center) {
                 Icon(AirPlayGlyph, null, Modifier.size(glyph), tint = if (airPlay.active) Palette.accent else tint)

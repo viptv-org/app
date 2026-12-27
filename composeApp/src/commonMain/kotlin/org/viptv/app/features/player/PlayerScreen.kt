@@ -109,13 +109,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     surface: PlaybackSurface = DevicePlaybackSurface,
     localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
-    val suppliedAirPlay = LocalPlayerAirPlay.current
     val ownAirPlay = remember { PlayerAirPlay() }
-    val airPlay = suppliedAirPlay ?: ownAirPlay
+    DisposableEffect(ownAirPlay) { onDispose { ownAirPlay.close() } }
+    val airPlay = LocalPlayerAirPlay.current ?: ownAirPlay
     LaunchedEffect(airPlay.noticeSerial) {
-        val shown = airPlay.notice ?: return@LaunchedEffect
+        if (airPlay.notice == null) return@LaunchedEffect
         frameDelay(playerNoticeMillis)
-        if (airPlay.notice == shown) airPlay.dismissNotice()
+        airPlay.dismissNotice()
     }
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect

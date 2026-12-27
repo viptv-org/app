@@ -4,15 +4,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import org.junit.Rule
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
+import org.viptv.app.player.FakePage
+import org.viptv.app.player.FakeSafari
 import org.viptv.app.player.LocalPlayerAirPlay
+import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlaybackSurface
 import org.viptv.app.player.PlayerAirPlay
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.theme.Palette
@@ -36,12 +41,20 @@ class AirPlayButtonUiTest {
         metadata = CardMetadata(runtime_minutes = 52), provider_id = "addon:7", title = "The Long Road Home", badges = emptyList(),
         parent_identity = parent, metadata_origin = origin)
 
-    private fun scene(width: Int, height: Int, available: Boolean, active: Boolean, notice: String? = null): Pair<ImageComposeScene, PlayerAirPlay> {
-        val airPlay = PlayerAirPlay().apply {
-            this.available = available
-            this.active = active
-            this.notice = notice
+    private fun film(id: String) = PlaybackInput(id, "https://media.example.test/$id.m3u8", positionMillis = 842_000, durationMillis = 3_132_000)
+
+    private fun scene(width: Int, height: Int, available: Boolean, active: Boolean = false, failed: Boolean = false): Pair<ImageComposeScene, PlayerAirPlay> {
+        val safari = FakeSafari()
+        val airPlay = PlayerAirPlay { safari.clock }
+        airPlay.available = available
+        if (active || failed) FakePage(safari, airPlay).apply {
+            safari.nativePlays = !failed
+            show(film("film"))
+            safari.settle()
+            pickTv()
+            safari.settle()
         }
+        assertEquals(active, airPlay.active)
         val scene = uiScene(width, height) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 CompositionLocalProvider(LocalPlayerAirPlay provides airPlay) {
@@ -65,7 +78,7 @@ class AirPlayButtonUiTest {
 
     @Test fun theAirPlayButtonSitsInThePlayerControlsOnWideAndNarrowWindows() {
         for ((width, height) in listOf(1280 to 720, 390 to 844)) {
-            val (scene, airPlay) = scene(width, height, available = true, active = false)
+            val (scene, airPlay) = scene(width, height, available = true)
             try {
                 val node = assertNotNull(airPlayControl(scene), "$width×$height: no AirPlay button in the player controls")
                 val bounds = node.boundsInRoot
@@ -73,24 +86,88 @@ class AirPlayButtonUiTest {
                     "$width×$height: the AirPlay button at $bounds leaves the window")
                 assertTrue(bounds.width >= 40f && bounds.height >= 40f, "$width×$height: the AirPlay target is ${bounds.width}×${bounds.height}")
                 var picked = 0
-                airPlay.choose = { picked++ }
+                val page = FakePage(FakeSafari(), airPlay)
+                page.show(film("picked"))
+                page.element!!.onRoute = { if (it) picked++ }
                 node.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                page.safari.settle()
                 assertEquals(1, picked, "$width×$height: pressing the button opens the picker")
             } finally { scene.close() }
         }
     }
 
     @Test fun theAirPlayButtonIsHiddenUntilATargetIsAvailable() {
-        val (scene, _) = scene(1280, 720, available = false, active = false)
+        val (scene, _) = scene(1280, 720, available = false)
         try { assertNull(airPlayControl(scene), "an unavailable AirPlay target draws no button") } finally { scene.close() }
     }
 
     @Test fun theFailureNoticeUsesTheExistingPlayerNotice() {
-        val (scene, airPlay) = scene(1280, 720, available = true, active = false, notice = "Couldn't play on the TV. Playing here.")
+        val (scene, _) = scene(1280, 720, available = true, failed = true)
         try {
             val texts = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
                 .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
             assertTrue(texts.any { it.contains("Couldn't play on the TV. Playing here.") }, "the failure notice appears in the player pill; saw $texts")
+        } finally { scene.close() }
+    }
+
+    @Test fun onlyTheWindowWithATvShowsAButtonAndThereIsOne() {
+        for ((width, height) in listOf(1280 to 720, 390 to 844)) {
+            val (scene, _) = scene(width, height, available = true)
+            try {
+                assertEquals(1, controls(scene).count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("AirPlay") == true }, "$width×$height")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun theElementOnTheTvOutlivesTitlesAndFailuresAndEndsWithThePlayer() {
+        val safari = FakeSafari()
+        var page: FakePage? = null
+        var input by mutableStateOf<PlaybackInput?>(film("episode-24"))
+        var title by mutableStateOf(episode(24))
+        var failure by mutableStateOf<PlaybackFailure?>(null)
+        var open by mutableStateOf(true)
+        val surface: PlaybackSurface = { shown, _, _, _, _, _ ->
+            val airPlay = LocalPlayerAirPlay.current!!
+            DisposableEffect(shown.id) {
+                val current = page?.also { assertSame(it.airPlay, airPlay) } ?: FakePage(safari, airPlay).also { page = it }
+                current.show(shown, paused = false)
+                onDispose { current.leave() }
+            }
+        }
+        val scene = uiScene(1280, 720) { ViptvTheme {
+            if (open) PlayerScreen(input, false, {}, {}, {}, title = title, phone = false, surface = surface, failure = failure, retry = {})
+        } }
+        var time = 0L
+        fun render() = repeat(5) { scene.renderFrame(time); time += 16_666_667L; safari.settle() }
+        try {
+            render()
+            val element = assertNotNull(page?.element, "the player shows its picture")
+            page!!.pickTv()
+            render()
+            assertTrue(page!!.airPlay.active)
+
+            input = null
+            title = episode(25)
+            render()
+            assertNull(page!!.element, "between two episodes nothing is on the page")
+            assertFalse(element.released)
+            input = film("episode-25")
+            render()
+            assertSame(element, page!!.element)
+
+            failure = PlaybackFailure.Failed
+            render()
+            assertNull(page!!.element, "the failure page covers the player")
+            assertFalse(element.released)
+            failure = null
+            input = film("episode-25-again")
+            render()
+            assertSame(element, page!!.element)
+            assertTrue(page!!.airPlay.active)
+
+            open = false
+            render()
+            assertTrue(element.released, "closing the player ends it")
         } finally { scene.close() }
     }
 
