@@ -72,7 +72,6 @@ internal class PageMatrixTest {
         ("title-seasons" to "phone-large-font-2") to KnownException(2308, setOf(Invariant.NoEllipsis)),
         ("live" to "phone-large-font-2") to KnownException(2308, setOf(Invariant.NoEllipsis)),
         ("settings-signout" to "phone-landscape-small-large-font") to KnownException(2309, setOf(Invariant.TextFits)),
-        ("player" to "phone-landscape-small-large-font") to KnownException(2310, setOf(Invariant.Overlap)),
     )
 
     @Test @Each("cells") fun everyPageDrawsItsTextWhole(cell: Cell) {
