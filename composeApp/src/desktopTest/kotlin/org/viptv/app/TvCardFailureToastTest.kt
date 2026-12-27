@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 
 private const val TOAST_TAG = "notice-toast"
 private const val RETRY_LIBRARY = "PUT /api/profiles/1/library"
-private const val RETRY_CORRECTION = "PUT /api/profiles/1/continue/correct"
+private const val RETRY_CORRECTION = "PUT /api/profiles/1/progress/correct"
 
 @TestTimeout(600)
 @RunWith(CaseRunner::class)
@@ -62,7 +62,10 @@ class TvCardFailureToastTest {
 
     private fun RetryApp.openTitleMenu(title: String) {
         reach(title)
-        holdUntil(CANCEL_LABEL)
+        when {
+            surface.television -> { control("Harbor Lights 2")?.let(::focus); reach(title); holdUntil(CANCEL_LABEL) }
+            else -> { holdUntil(CANCEL_LABEL) }
+        }
         frames(20)
     }
 
@@ -79,7 +82,7 @@ class TvCardFailureToastTest {
         val toast = lines().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == TOAST_TAG } ?: return null
         fun collect(node: SemanticsNode): List<String> =
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.children.flatMap(::collect)
-        return collect(toast).joinToString(" ")
+        return collect(toast).filterNot { it == "Retry" || it == "Undo" }.joinToString(" ")
     }
 
     private fun RetryApp.shelfSnapshot(): List<Pair<String, Rect>> {
@@ -130,8 +133,7 @@ class TvCardFailureToastTest {
         assertEquals(before, shelfSnapshot(), "the shelf does not move")
     }
 
-    @Test fun aFailedContinueRemovalSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f)) {
-        server.continueRow = true
+    @Test fun aFailedContinueRemovalSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f), RetryServer().apply { continueRow = true }) {
         server.unreachable = { it.startsWith(VISIBILITY) }
         list(Screen.Home)
         val before = shelfSnapshot()
@@ -226,6 +228,7 @@ class TvCardFailureToastTest {
             until("the card") { !state.busy && nodes().any { it.config.contains(SemanticsActions.OnClick) && label(it).contains("Harbor Lights 1") } }
             frames(20)
             val card = nodes().first { it.config.contains(SemanticsActions.OnClick) && label(it).contains("Harbor Lights 1") }
+            nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && label(it).contains("Harbor Lights 2") }?.let(::focus)
             focus(card)
             holdUntil(CANCEL_LABEL)
             frames(20)
