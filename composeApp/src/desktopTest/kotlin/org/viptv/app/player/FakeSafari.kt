@@ -39,6 +39,7 @@ internal class FakeVideoElement(private val safari: FakeSafari) : AirPlayElement
     var onMetadata: (() -> Unit)? = null
     var onProgress: (() -> Unit)? = null
     var onError: (() -> Unit)? = null
+    var onPause: (() -> Unit)? = null
     var seekableMillis = 0L..7_200_000L
 
     fun load(engine: FakeEngine, uri: String) {
@@ -70,6 +71,24 @@ internal class FakeVideoElement(private val safari: FakeSafari) : AirPlayElement
     fun play(millis: Long) {
         position += millis
         onProgress?.invoke()
+    }
+
+    fun pause() {
+        paused = true
+        onPause?.invoke()
+    }
+
+    fun reset() {
+        opened = false
+        seeking = false
+        paused = true
+        position = 0
+        safari.post {
+            opened = true
+            onMetadata?.invoke()
+            onProgress?.invoke()
+            onPause?.invoke()
+        }
     }
 
     fun fail() { opened = false; position = 0; onError?.invoke() }
@@ -111,6 +130,7 @@ internal class FakePage(val safari: FakeSafari, val airPlay: PlayerAirPlay, priv
         element.onMetadata = { if (!next.live) element.seek(airPlay.landingMillis ?: next.positionMillis) }
         element.onProgress = { if (airPlay.reports()) reported += element.position + next.timelineOffsetMillis }
         element.onError = { if (!airPlay.failed()) failures++ }
+        element.onPause = { if (airPlay.reportsPause()) follow(true) }
         element.load(if (viaHls && !onTv) FakeEngine.Hls else FakeEngine.Native, next.uri)
         follow(paused)
     }
@@ -122,6 +142,7 @@ internal class FakePage(val safari: FakeSafari, val airPlay: PlayerAirPlay, priv
         element.onMetadata = null
         element.onProgress = null
         element.onError = null
+        element.onPause = null
         if (airPlay.unmount(element)) element.paused = true else element.release()
     }
 
@@ -161,6 +182,7 @@ internal class FakePage(val safari: FakeSafari, val airPlay: PlayerAirPlay, priv
         override fun choose() { pickTv() }
         override fun loadNative() { element.load(FakeEngine.Native, input.uri); if (!paused) element.paused = false }
         override fun loadHls(placeMillis: Long) { element.load(FakeEngine.Hls, input.uri); if (!paused) element.paused = false }
+        override fun resume() { if (!paused) element.paused = false }
         override fun reopen(placeMillis: Long) { input.remoteSeek!!(placeMillis + input.timelineOffsetMillis) }
         override fun landed() { presented++ }
         override fun fail() { failures++ }

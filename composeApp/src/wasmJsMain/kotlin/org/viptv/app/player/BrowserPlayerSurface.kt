@@ -157,6 +157,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             val ranges = browserBufferedRanges(video)
             if (ranges != reportedBuffered) { reportedBuffered = ranges; latestObserve(input.mediaBuffered(ranges)); reportWork(ranges) }
         }
+        fun reportPause() { if (airPlay?.reportsPause() != false) latestObserve(PlayerFact.Status("Paused")) }
         fun reportProgress() {
             if (airPlay?.reports() == false) return
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
@@ -206,9 +207,9 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         }
         listeners.on(video, "progress") { reportBuffered() }
         listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
-        listeners.on(video, "pause") { if (airPlay?.landingMillis == null) latestObserve(PlayerFact.Status("Paused")) }
+        listeners.on(video, "pause") { reportPause() }
         listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
-        listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
+        listeners.on(video, "canplay") { if (video.paused) reportPause() else latestObserve(PlayerFact.Status("Playing")) }
         listeners.on(video, "timeupdate") {
             reportProgress()
             val timing = input.subtitleSync.ui.value
@@ -286,6 +287,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                 startHls(placeMillis)
                 if (!latestPaused) play()
             }
+            override fun resume() { if (!latestPaused) play() }
             override fun reopen(placeMillis: Long) { input.remoteSeek?.invoke(placeMillis + input.timelineOffsetMillis.coerceAtLeast(0)) }
             override fun landed() {
                 tracksPlaced = true

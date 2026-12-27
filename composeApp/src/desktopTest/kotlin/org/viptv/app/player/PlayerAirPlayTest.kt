@@ -112,6 +112,50 @@ class PlayerAirPlayTest {
         assertTrue(page.reported.all { it >= 1_800_000 }, "${page.reported}")
     }
 
+    @Test fun aPlayerThatResetsAsTheTvGoesCostsNeitherThePlaceNorThePlayback() {
+        val element = onTv()
+        element.play(60_000)
+        page.pass(6_000)
+        page.reported.clear()
+        page.leaveTv()
+        element.reset()
+        safari.settle()
+        page.pass(1_000)
+        assertEquals(FakeEngine.Hls, element.engine)
+        assertEquals(1_860_000, element.position)
+        assertFalse(page.paused, "the viewer never paused")
+        assertFalse(element.paused)
+        element.play(1_000)
+        assertTrue(page.reported.isNotEmpty())
+        assertTrue(page.reported.all { it >= 1_860_000 }, "the title's start reached the app: ${page.reported}")
+    }
+
+    @Test fun aPlayerThatResetsBeforeTheTvIsGoneKeepsThePlace() {
+        val element = onTv()
+        element.play(60_000)
+        page.pass(6_000)
+        page.reported.clear()
+        element.reset()
+        safari.settle()
+        page.leaveTv()
+        safari.settle()
+        page.pass(1_000)
+        assertEquals(1_860_000, element.position)
+        assertTrue(page.reported.all { it >= 1_860_000 }, "${page.reported}")
+    }
+
+    @Test fun aPauseFromTheTvPausesThePageAndStaysAfterTheTv() {
+        val element = onTv()
+        page.pass(6_000)
+        element.pause()
+        assertTrue(page.paused, "the TV's own remote paused it")
+        page.leaveTv()
+        safari.settle()
+        page.pass(1_000)
+        assertEquals(FakeEngine.Hls, element.engine)
+        assertTrue(element.paused)
+    }
+
     @Test fun aSeekNextEpisodeAnotherSourceAndTryAgainKeepTheElementOnTheTv() {
         val element = onTv()
         val phases = mutableSetOf<Boolean>()
@@ -208,9 +252,12 @@ class PlayerAirPlayTest {
         page.pass(10_000)
         element.route(false)
         safari.settle()
+        element.pause()
         page.pass(500)
         element.route(true)
         safari.settle()
+        assertFalse(page.paused)
+        assertFalse(element.paused, "it plays on")
         page.pass(5_000)
         assertEquals(AirPlayPhase.OnTv, airPlay.phase)
         assertEquals(FakeEngine.Native, element.engine)
@@ -287,6 +334,26 @@ class PlayerAirPlayTest {
         safari.settle()
         assertSame(element, native.element)
         assertEquals(AirPlayPhase.OnTv, airPlay.phase)
+    }
+
+    @Test fun aFileThePagePlaysItselfGoesOnWhereTheTvWasWhenThePlayerResets() {
+        val native = FakePage(safari, airPlay, viaHls = false)
+        val element = playing(page = native)
+        native.pickTv()
+        safari.settle()
+        element.play(60_000)
+        native.pass(6_000)
+        native.reported.clear()
+        native.leaveTv()
+        element.reset()
+        safari.settle()
+        native.pass(1_000)
+        assertEquals(AirPlayPhase.Off, airPlay.phase)
+        assertEquals(1, element.loads)
+        assertEquals(1_860_000, element.position)
+        assertFalse(element.paused)
+        assertFalse(native.paused)
+        assertTrue(native.reported.all { it >= 1_860_000 }, "${native.reported}")
     }
 
     @Test fun resumingAfterTheLeaseIdledOutReopensAtTheKeptPlaceInTheSameElement() {

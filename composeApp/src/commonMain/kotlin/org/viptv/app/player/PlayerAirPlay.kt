@@ -32,6 +32,7 @@ internal interface AirPlayVideo {
     fun choose()
     fun loadNative()
     fun loadHls(placeMillis: Long)
+    fun resume()
     fun reopen(placeMillis: Long)
     fun landed()
     fun fail()
@@ -49,7 +50,7 @@ internal class PlayerAirPlay(private val now: () -> Long = { monotonicOrigin.ela
     var noticeSerial by mutableStateOf(0L)
         private set
     val active: Boolean get() = phase == AirPlayPhase.Starting || phase == AirPlayPhase.OnTv
-    val landingMillis: Long? get() = placeMillis.takeIf { !landed }
+    val landingMillis: Long? get() = placeMillis.takeIf { active || !landed }
 
     private var element: AirPlayElement? = null
     private var video: AirPlayVideo? = null
@@ -108,8 +109,11 @@ internal class PlayerAirPlay(private val now: () -> Long = { monotonicOrigin.ela
 
     fun wirelessChanged(wireless: Boolean) = if (wireless) arrived() else fell()
 
+    fun reportsPause(): Boolean = paused || landed && fallenMillis == null
+
     fun reports(): Boolean {
         val video = video ?: return true
+        if (fallenMillis != null) return false
         if (!landed) {
             if (!video.settled || !video.live && missedLanding(placeMillis, video.placeMillis, video.lengthMillis)) return false
             landed = true
@@ -179,10 +183,16 @@ internal class PlayerAirPlay(private val now: () -> Long = { monotonicOrigin.ela
     private val playsOnTv: Boolean get() = active && fallenMillis == null
 
     private fun arrived() {
+        val flickered = fallenMillis != null
         fallExpected = false
         fallenMillis = null
         val video = video
-        if (active) { confirmed = true; confirm(); return }
+        if (active) {
+            confirmed = true
+            confirm()
+            if (flickered) video?.resume()
+            return
+        }
         if (video == null || refused && video.playsHls) return
         if (landed) placeMillis = video.placeMillis
         if (video.playsHls) { start(video); video.loadNative() }
@@ -208,10 +218,9 @@ internal class PlayerAirPlay(private val now: () -> Long = { monotonicOrigin.ela
             notice = AIRPLAY_NOTICE_TEXT
             noticeSerial++
         }
-        if (!video.playsHls) { phase = AirPlayPhase.Off; return }
         phase = AirPlayPhase.Returning
         load(video)
-        video.loadHls(placeMillis)
+        if (video.playsHls) video.loadHls(placeMillis) else { video.resume(); reports() }
     }
 
     private fun load(video: AirPlayVideo) {
