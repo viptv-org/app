@@ -179,6 +179,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     init {
         player.volume = input.initialVolume.coerceIn(0f, 1f)
+        player.setPlaybackSpeed(input.chosenSpeed.toFloat())
         libass?.attach(player)
         input.offsets.supports(audio = true, subtitles = true)
         input.subtitleSync.configureRoute(if (television) SubtitleSyncRoute.AndroidTelevisionPcm else SubtitleSyncRoute.AndroidPhonePcm)

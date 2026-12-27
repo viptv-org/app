@@ -25,6 +25,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         controls = false
         preload = "auto"
         volume = input.initialVolume.coerceIn(0f, 1f).toDouble()
+        playAtSpeed(input.chosenSpeed)
         style.width = "100%"; style.height = "100%"; style.objectFit = if (fill) "cover" else "contain"
         setAttribute("playsinline", "")
     } }
@@ -269,7 +270,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                         }
                         PlaybackTrackKind.Audio -> if (command.id != null) hlsController?.let { selectHlsAudioTrack(it, command.id) }
                     }
-                    is PlayerCommand.Speed -> video.playbackRate = command.value.coerceIn(0.25, 2.0)
+                    is PlayerCommand.Speed -> video.playAtSpeed(command.value)
                 }
                 latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, look.scale))
             } catch (error: CancellationException) { throw error }

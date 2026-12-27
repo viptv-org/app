@@ -49,7 +49,7 @@ internal class MpvSession(input: PlaybackInput) {
     private val declaredMillis = input.durationMillis?.let { it - input.timelineOffsetMillis }
     private var retriedOpening: String? = null
     @Volatile private var error: Int? = null
-    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f)))
+    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f), speed = input.chosenSpeed))
     @Volatile var presentationAllowed = false
     val closed = CompletableDeferred<Unit>()
     val rendererReady = CompletableDeferred<Unit>()
@@ -77,6 +77,7 @@ internal class MpvSession(input: PlaybackInput) {
             api.setOptionalOption(handle, "ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
             option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
+            option("speed", input.chosenSpeed.toString())
             option("audio-channels", "auto-safe")
             option("hwdec", "auto-safe"); option("network-timeout", "30")
             if (!live) option("stream-lavf-o", mpvReconnectOptions(input.isHlsPlaylist()))
