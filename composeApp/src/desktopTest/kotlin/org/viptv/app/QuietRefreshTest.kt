@@ -457,7 +457,7 @@ class QuietRefreshTest {
     private suspend fun ApplicationController.removeAddonWhileReturning(removing: CompletableDeferred<Unit>, release: CompletableDeferred<Unit>,
         events: List<String>) {
         removeAddon("addon:2"); removing.await()
-        val operation = requireNotNull(job)
+        val operation = writes.jobs { true }.single()
         appForeground(false); appForeground(true); freshen()
         assertNull(withTimeoutOrNull(500) { settle() }, "The background lane waits for the viewer's add-on operation")
         assertTrue(operation.isActive, "The add-on operation is not interrupted")

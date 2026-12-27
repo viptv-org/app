@@ -53,7 +53,7 @@ class ParentControlsTest {
         try {
             controller.refreshParentControls(); controller.job!!.join()
             controller.unlockParentControls("0123"); controller.job!!.join()
-            controller.changeParentPin("0123", "456789"); controller.job!!.join()
+            controller.changeParentPin("0123", "456789"); controller.finishWork()
             assertEquals(listOf("/api/parent/unlock", "/api/parent/pin"), writes.map { it.first })
             assertEquals("0123", writes[0].second["pin"]?.jsonPrimitive?.content)
             assertEquals("0123", writes[1].second["current_pin"]?.jsonPrimitive?.content)
@@ -70,10 +70,10 @@ class ParentControlsTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1", parentSettings = parentFixture(kids = true))
         try {
-            controller.changeParentPin("1234", ""); controller.job?.join()
+            controller.changeParentPin("1234", ""); controller.finishWork()
             assertContains(controller.state.value.mutations.failure(preferenceTarget(PARENT_PIN_TARGET)).orEmpty(), "every profile")
-            controller.changeParentPin("1234", "12"); controller.job?.join()
-            controller.changeKidsPolicy("foreign", KidsPolicy(true, 6)); controller.job?.join()
+            controller.changeParentPin("1234", "12"); controller.finishWork()
+            controller.changeKidsPolicy("foreign", KidsPolicy(true, 6)); controller.finishWork()
             controller.unlockParentControls("१२३४"); controller.job?.join()
             assertEquals(0, requests)
         } finally { remote.close() }
@@ -100,7 +100,7 @@ class ParentControlsTest {
         val adult = Card(MediaIdentity("adult", "movie", emptyList()), provider_id = "simkl", title = "Adult title", badges = emptyList())
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "2", parentSettings = parentFixture(), results = listOf(adult), library = listOf(adult))
         try {
-            controller.changeKidsPolicy("2", KidsPolicy(true, 10)); controller.job!!.join()
+            controller.changeKidsPolicy("2", KidsPolicy(true, 10)); controller.finishWork()
             assertEquals(listOf("/api/profiles/2/kids", "/api/bootstrap", "/api/profiles/1/kids", "/api/profiles/2/kids"), requests)
             assertTrue(controller.state.value.results.isEmpty()); assertTrue(controller.state.value.library.isEmpty())
             assertTrue(controller.state.value.parentSettings!!.profiles.last().kids)
@@ -121,14 +121,14 @@ class ParentControlsTest {
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1",
             parentSettings = parentFixture(configured = false))
         try {
-            controller.changeParentPin("", "4321"); controller.job!!.join()
+            controller.changeParentPin("", "4321"); controller.finishWork()
             assertEquals("/api/parent/pin" to buildJsonObject { put("pin", "4321") }, writes.last())
             controller.mutable.value = controller.state.value.copy(parentSettings = parentFixture(configured = true))
-            controller.changeParentPin("4321", ""); controller.job!!.join()
+            controller.changeParentPin("4321", ""); controller.finishWork()
             assertEquals("/api/parent/pin" to buildJsonObject { put("pin", ""); put("current_pin", "4321") }, writes.last())
-            controller.changeKidsPolicy("2", KidsPolicy(true, 12)); controller.job!!.join()
+            controller.changeKidsPolicy("2", KidsPolicy(true, 12)); controller.finishWork()
             assertEquals("/api/profiles/2/kids" to kidsBody(true, 12, "", "", false), writes.last())
-            controller.changeKidsPolicy("2", KidsPolicy(false, 12)); controller.job!!.join()
+            controller.changeKidsPolicy("2", KidsPolicy(false, 12)); controller.finishWork()
             assertEquals("/api/profiles/2/kids" to kidsBody(false, 12, "", "", false), writes.last())
             assertNull(controller.state.value.error)
         } finally { remote.close() }
@@ -154,10 +154,10 @@ class ParentControlsTest {
         try {
             controller.refreshParentControls(); controller.job!!.join()
             assertEquals(parentRatings, controller.state.value.parentControls.getValue("2").policy?.ratings)
-            controller.changeKidsPolicy("2", KidsPolicy(true, 10, "PG-14")); controller.job?.join()
+            controller.changeKidsPolicy("2", KidsPolicy(true, 10, "PG-14")); controller.finishWork()
             assertContains(controller.state.value.mutations.failure(preferenceTarget(kidsPolicyTarget("2"))).orEmpty(), "movie rating limits")
             assertEquals(0, writes.size)
-            controller.changeKidsPolicy("2", KidsPolicy(true, 10, "PG-13", "TV-14", true)); controller.job!!.join()
+            controller.changeKidsPolicy("2", KidsPolicy(true, 10, "PG-13", "TV-14", true)); controller.finishWork()
             assertEquals("/api/profiles/2/kids" to kidsBody(true, 10, "PG-13", "TV-14", true), writes.single())
             val saved = controller.state.value.parentControls.getValue("2").policy
             assertEquals("PG-13", saved?.movie_rating); assertEquals("TV-14", saved?.series_rating)
@@ -191,15 +191,15 @@ class ParentControlsTest {
         try {
             controller.refreshParentControls(); controller.job!!.join()
             assertEquals(false, controller.state.value.parentControls.getValue("2").leavePin)
-            controller.changeProfileLeavePin("2", "", "1234"); controller.job!!.join()
+            controller.changeProfileLeavePin("2", "", "1234"); controller.finishWork()
             assertEquals("/api/profiles/2/pin" to buildJsonObject { put("pin", "1234") }, writes.last())
             assertEquals(true, controller.state.value.parentControls.getValue("2").leavePin)
-            controller.changeProfileLeavePin("2", "", "5678"); controller.job?.join()
+            controller.changeProfileLeavePin("2", "", "5678"); controller.finishWork()
             assertContains(controller.state.value.mutations.failure(preferenceTarget(leavePinTarget("2"))).orEmpty(), "current PIN")
             assertEquals(1, writes.size)
-            controller.changeProfileLeavePin("2", "1234", "5678"); controller.job!!.join()
+            controller.changeProfileLeavePin("2", "1234", "5678"); controller.finishWork()
             assertEquals("/api/profiles/2/pin" to buildJsonObject { put("pin", "5678"); put("current_pin", "1234") }, writes.last())
-            controller.changeProfileLeavePin("2", "5678", ""); controller.job!!.join()
+            controller.changeProfileLeavePin("2", "5678", ""); controller.finishWork()
             assertEquals("/api/profiles/2/pin" to buildJsonObject { put("pin", ""); put("current_pin", "5678") }, writes.last())
             assertEquals(false, controller.state.value.parentControls.getValue("2").leavePin)
             assertNull(controller.state.value.error)
@@ -213,7 +213,7 @@ class ParentControlsTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1", parentSettings = parentFixture())
         try {
-            controller.changeProfileLeavePin("2", "", "1234"); controller.job?.join()
+            controller.changeProfileLeavePin("2", "", "1234"); controller.finishWork()
             assertContains(controller.state.value.mutations.failure(preferenceTarget(leavePinTarget("2"))).orEmpty(), "does not support")
             assertEquals(0, calls)
         } finally { remote.close() }
@@ -253,7 +253,7 @@ class ParentControlsTest {
             assertTrue(controller.state.value.results.isEmpty())
             assertTrue(controller.state.value.library.isEmpty())
             assertTrue(controller.state.value.browseCards.isEmpty())
-            release.complete(Unit); controller.job!!.join()
+            release.complete(Unit); controller.finishWork()
             assertTrue(controller.state.value.policyRefreshNeeded)
             assertTrue(controller.state.value.results.isEmpty())
             assertNotNull(controller.state.value.mutations.failure(preferenceTarget(kidsPolicyTarget("2"))))
@@ -314,7 +314,7 @@ class ParentControlsTest {
             profileManagement = parentFixture(kids = true),
             parentControls = mapOf("2" to ParentProfileControls(parentKids(true, 10, "PG-13", "TV-14", false))))
         try {
-            controller.saveProfileKids(KidsPolicy(true, 10, "R", "TV-MA", true, parentRatings), ""); controller.job!!.join()
+            controller.saveProfileKids(KidsPolicy(true, 10, "R", "TV-MA", true, parentRatings), ""); controller.finishWork()
             assertEquals("/api/profiles/2/kids" to kidsBody(true, 10, "R", "TV-MA", true), writes.single())
             val saved = controller.state.value.parentControls.getValue("2").policy
             assertEquals("R", saved?.movie_rating); assertEquals("TV-MA", saved?.series_rating); assertTrue(saved?.allow_unrated == true)

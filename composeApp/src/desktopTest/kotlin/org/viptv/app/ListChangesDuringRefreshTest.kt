@@ -31,6 +31,7 @@ import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.defaultLibraryQuery
+import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.QuietWork
 import org.viptv.app.state.Screen
@@ -39,6 +40,8 @@ import org.viptv.app.state.continueWatching
 import org.viptv.app.state.isSaved
 import org.viptv.app.state.libraryQuery
 import org.viptv.app.state.loadLibraryPage
+import org.viptv.app.state.navigate
+import org.viptv.app.state.navigateBack
 import org.viptv.app.state.readContinueWatching
 import org.viptv.app.state.removeFromContinueWatching
 import org.viptv.app.state.removeFromMyList
@@ -52,6 +55,7 @@ import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.ContinuationEntry
 import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.ContinuationStatus
+import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.HistoryEntry
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
@@ -244,6 +248,10 @@ internal class ListChangesDuringRefreshTest {
         fun removeSaved(card: Card) { controller.removeFromMyList(card); clock.settle() }
         fun filterBySeries() { controller.libraryQuery(defaultLibraryQuery().copy(type = "series")); clock.settle() }
         fun writing(card: Card) = state.mutations.isPending(saveTarget(card))
+        fun openTitle(card: Card) { controller.mutable.value = state.copy(screen = Screen.Details, detail = DetailSnapshot(card, episodes = emptyList())) }
+        fun leave(way: ApplicationController.() -> Unit) { controller.way(); clock.settle() }
+        fun guesses() = state.savedOverrides
+        fun says() = state.notice?.text
         fun offersUndo() = state.myListUndo != null
         fun toggle(card: Card) { controller.toggleFavorite(card); clock.settle() }
         fun elsewhere(number: Int, listed: Boolean) =
@@ -418,6 +426,41 @@ internal class ListChangesDuringRefreshTest {
         release(added)
         assertEquals(4, shelf.writes)
         agreesAfterARefresh(1, 2, 3, 4)
+    }
+
+    private val waysToLeave = listOf<ApplicationController.() -> Unit>({ navigateBack() }, { navigate(Screen.Home) }, { navigate(Screen.Library) },
+        { navigate(Screen.Library); libraryQuery(defaultLibraryQuery().copy(type = "movie")) })
+
+    @Test @Each("hosts") fun aStarPressedJustBeforeLeavingIsSaved(host: Host) = waysToLeave.forEach { way ->
+        viewer(Case(host, Titles.MyList)) {
+            val added = ListRemovalHost.libraryCard(SPARE).copy(metadata_origin = null)
+            openTitle(added)
+            val write = held(Call.Write) { toggle(added) }
+            leave(way)
+            toggle(added)
+            release(write)
+            assertEquals(emptyMap(), guesses(), "a star still shows a guess")
+            leave { navigate(Screen.Library); libraryQuery(defaultLibraryQuery()) }
+            agreesAfterARefresh(1, 2, 3, 4, SPARE)
+            toggle(added)
+            assertEquals(2, shelf.writes)
+            agreesAfterARefresh(1, 2, 3, 4)
+        }
+    }
+
+    @Test @Each("hosts") fun aStarRefusedAfterLeavingGoesBackAndSaysSo(host: Host) = waysToLeave.forEach { way ->
+        viewer(Case(host, Titles.MyList)) {
+            val added = ListRemovalHost.libraryCard(SPARE).copy(metadata_origin = null)
+            shelf.refuses = true
+            openTitle(added)
+            val write = held(Call.Write) { toggle(added) }
+            leave(way)
+            release(write)
+            assertEquals(emptyMap(), guesses(), "a star still shows a guess")
+            assertTrue(says().orEmpty().startsWith("Could not add"), "it says ${says()}")
+            leave { navigate(Screen.Library); libraryQuery(defaultLibraryQuery()) }
+            agreesAfterARefresh(1, 2, 3, 4)
+        }
     }
 
     @Test @Each("hosts") fun aTitleComesBackOnlyToThePageOfItsOwnFilter(host: Host) = viewer(Case(host, Titles.MyList)) {

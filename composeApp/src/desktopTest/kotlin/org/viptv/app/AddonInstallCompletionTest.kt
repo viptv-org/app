@@ -31,10 +31,10 @@ class AddonInstallCompletionTest {
         val controller = ApplicationController(this, fixture.store); controller.local = local
         controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default")
         try {
-            controller.installAddon("https://fixture.invalid/manifest.json", results::add); controller.job!!.join()
+            controller.installAddon("https://fixture.invalid/manifest.json", results::add); controller.finishWork()
             assertEquals(listOf(false), results); assertFalse(controller.state.value.busy)
             assertEquals("Could not install this add-on. Install failed. Try again.", controller.state.value.mutations.failure(installTarget()))
-            controller.installAddon("https://fixture.invalid/manifest.json", results::add); controller.job!!.join()
+            controller.installAddon("https://fixture.invalid/manifest.json", results::add); controller.finishWork()
             assertEquals(2, attempts); assertEquals(listOf(false, true), results)
             assertNull(controller.state.value.mutations.failure(installTarget()))
             assertEquals("Installed, but inventory could not refresh.", controller.state.value.error)
@@ -56,11 +56,11 @@ class AddonInstallCompletionTest {
         controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default")
         try {
             controller.installAddon("https://fixture.invalid/manifest.json", results::add)
-            val accepted = controller.job
+            val accepted = controller.writes.jobs { true }.single()
             controller.installAddon("https://fixture.invalid/manifest.json", duplicateResults::add)
-            assertSame(accepted, controller.job)
+            assertEquals(listOf(accepted), controller.writes.jobs { true })
             entered.await(); assertEquals(1, installs)
-            release.complete(Unit); controller.job!!.join()
+            release.complete(Unit); controller.finishWork()
             assertEquals(listOf(true), results); assertEquals(listOf(false), duplicateResults)
         } finally { release.complete(Unit); fixture.close(controller) }
     }
@@ -83,9 +83,9 @@ class AddonInstallCompletionTest {
             controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default")
             try {
                 controller.installAddon("https://fixture.invalid/manifest.json", results::add)
-                entered.await(); val installing = controller.job!!
-                controller.refreshSourceIntegrations()
-                release.complete(Unit); installing.join(); controller.job!!.join()
+                entered.await(); val installing = controller.writes.jobs { true }.single()
+                installing.cancel()
+                release.complete(Unit); installing.join(); controller.finishWork()
                 assertTrue(installing.isCancelled); assertTrue(results.isEmpty()); assertEquals(0, refreshes)
                 assertNull(controller.state.value.error)
             } finally { release.complete(Unit); fixture.close(controller) }
@@ -109,7 +109,7 @@ class AddonInstallCompletionTest {
                 controller.installAddon("https://fixture.invalid/manifest.json", results::add); entered.await()
                 if (changeProfile) controller.mutable.value = controller.mutable.value.copy(selectedProfile = "other")
                 else controller.local = fixture.local
-                release.complete(Unit); controller.job!!.join()
+                release.complete(Unit); controller.finishWork()
                 assertTrue(results.isEmpty()); assertEquals(0, refreshes); assertNull(controller.state.value.error)
             } finally { release.complete(Unit); fixture.close(controller) }
         }

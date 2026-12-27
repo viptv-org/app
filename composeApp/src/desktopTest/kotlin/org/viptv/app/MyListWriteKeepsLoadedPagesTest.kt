@@ -82,7 +82,7 @@ class MyListWriteKeepsLoadedPagesTest {
             assertEquals(listOf("Movie 01", "Movie 02", "Movie 03", "Movie 04"), titles(controller))
 
             controller.removeFromMyList(cards[0])
-            controller.job?.join()
+            controller.finishWork()
 
             assertEquals(listOf("Movie 02", "Movie 03", "Movie 04"), titles(controller),
                 "the loaded pages stay; only the removed title leaves")
@@ -98,7 +98,7 @@ class MyListWriteKeepsLoadedPagesTest {
             controller.loadTwoPages()
 
             controller.toggleFavorite(cards[1])
-            controller.job?.join()
+            controller.finishWork()
 
             assertEquals(listOf("Movie 01", "Movie 03", "Movie 04"), titles(controller),
                 "the star's removal keeps the loaded pages too")
@@ -127,7 +127,7 @@ class MyListWriteKeepsLoadedPagesTest {
             assertEquals("4", controller.state.value.libraryPage?.next_cursor)
 
             controller.removeFromMyList(cards[0])
-            controller.job?.join()
+            controller.finishWork()
 
             assertEquals("3", controller.state.value.libraryPage?.next_cursor, "the cursor moves back with the removed row")
             controller.libraryMore()
@@ -149,7 +149,7 @@ class MyListWriteKeepsLoadedPagesTest {
                     cards.take(4), next_cursor = "page-4", complete = false, availability = Availability.AVAILABLE))
 
             controller.removeFromMyList(cards[0])
-            controller.job?.join()
+            controller.finishWork()
 
             assertEquals(listOf("0+100", "0+2", "2+2"), host.reads.toList(),
                 "page 1, then the last loaded page for a cursor this code cannot move")

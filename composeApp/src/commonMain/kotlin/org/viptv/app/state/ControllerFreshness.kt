@@ -224,7 +224,7 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
     val libraryMoved = observed?.let(freshness::libraryChanged) ?: true
     val addonsMoved = observed?.let(freshness::addonsChanged) ?: false
     val configurationMoved = observed?.let(freshness::configurationChanged) ?: false
-    if (addonsMoved || configurationMoved) addonOperation?.join()
+    if (addonsMoved || configurationMoved) { addonRead?.join(); joinWrites(MutationKind.Addon) }
     val device = owner.local
     val start = readStart()
     var stay = true
@@ -341,20 +341,29 @@ private suspend fun ApplicationController.reloadVisibleLibrary(owner: QuietOwner
     }
 }
 
+internal fun ApplicationController.reloadShownTitles() {
+    val owner = QuietOwner(connection, local, mutable.value.selectedProfile ?: return)
+    dropListedTitles()
+    scope.launch { quietly(owner) { reloadOnDisplay(owner, libraryMoved = true, stay = false, detail = true) } }
+}
+
 private suspend fun ApplicationController.reloadAddonsQuietly(owner: QuietOwner) {
     val remote = owner.remote ?: return
     while (true) {
-        addonOperation?.join()
-        val followed = addonOperation
+        addonRead?.join()
+        joinWrites(MutationKind.Addon)
+        val followed = addonRead
+        val written = writes.landed(MutationKind.Addon)
+        fun moved() = addonRead !== followed || writes.landed(MutationKind.Addon) != written
         val result = remote.addons(owner.profile)
         if (!current(owner)) return
-        if (addonOperation !== followed) continue
+        if (moved()) continue
         val keepBrowse = mutable.value.screen in BROWSE_LISTS
         publishAddons(result, keepBrowse = keepBrowse, refreshDiscovery = false)
         val version = beginDiscoveryMediaTypesRefresh()
         val controls = fetchDiscoveryControls(owner.local, remote, owner.profile)
         if (!current(owner)) return
-        if (addonOperation !== followed) continue
+        if (moved()) continue
         if (controls != null) publishDiscoveryMediaTypes(version, controls.availableTypes())
         return
     }

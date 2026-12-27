@@ -5,15 +5,16 @@ import org.viptv.app.connection.*
 fun ApplicationController.refreshProfilePage() = runOnce("Profile") {
     val profile = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val remote = connection
-    val owner = generation
+    val session = sessionOwner()
     loadPreferences()
     if (remote != null) {
-        val management = remote.profileManagement()
-        val controls = loadParentControls(remote, management)
+        val (management, controls) = readBesideWrites(MutationKind.Preference) {
+            readBesideWrites(MutationKind.Profile) { remote.profileManagement().let { it to loadParentControls(remote, it) } }
+        }
         val approvals = if (management.profiles.any { it.id == profile && it.kids }) remote.approvalCount(profile) else null
-        if (connection === remote && generation == owner && mutable.value.selectedProfile == profile)
-            updateState { next -> next.copy(profiles = management.cards(), profileManagement = management,
-                parentSettings = management, parentControls = controls.orKnown(next.parentControls), profileApprovals = approvals) }
+        if (owns(session))
+            updateState { next -> withRunning(MutationKind.Preference, null, withRunning(MutationKind.Profile, null, next.copy(profiles = management.cards(),
+                profileManagement = management, parentSettings = management, parentControls = controls.orKnown(next.parentControls), profileApprovals = approvals))) }
     }
 }
 
@@ -21,34 +22,36 @@ fun ApplicationController.saveProfileName(name: String, pin: String, householdPi
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val trimmed = name.trim()
     if (trimmed.isEmpty()) throw LocalFailure("Enter a name for this profile.")
-    val remote = connection
-    unlockHousehold(remote, householdPin)
-    if (local != null) requireNotNull(local).renameProfile(id, trimmed, pin) else requireNotNull(remote).renameProfile(id, trimmed)
-    finishProfilePageSave()
+    val session = sessionOwner()
+    unlockHousehold(session.remote, householdPin)
+    if (session.local != null) session.local.renameProfile(id, trimmed, pin) else requireNotNull(session.remote).renameProfile(id, trimmed)
+    finishProfilePageSave(session)
 }
 
 fun ApplicationController.setSelectedProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = "") {
     val id = mutable.value.selectedProfile ?: return
     val change = avatarChange(id, style, choice)
     profileMutation(avatarAction(id), change.show, change.undo) {
-        val remote = connection
-        unlockHousehold(remote, householdPin)
-        if (local != null) requireNotNull(local).setProfileAvatar(id, style, choice, pin)
-        else requireNotNull(remote).setProfileAvatar(id, style, choice)
-        finishProfilePageSave()
+        val session = sessionOwner()
+        unlockHousehold(session.remote, householdPin)
+        if (session.local != null) session.local.setProfileAvatar(id, style, choice, pin)
+        else requireNotNull(session.remote).setProfileAvatar(id, style, choice)
+        finishProfilePageSave(session)
     }
 }
 
 fun ApplicationController.setSelectedProfilePin(oldPin: String, newPin: String) = profileMutation(PROFILE_PIN) {
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
     val device = local ?: throw LocalFailure("This server uses a household PIN. Open Parental controls to manage it.")
+    val session = sessionOwner()
     device.setProfilePin(id, oldPin, newPin)
-    finishProfilePageSave()
+    finishProfilePageSave(session)
 }
 
 fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String, action: String = PROFILE_LIMITS) = profileMutation(action) {
-    val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
-    val remote = connection ?: throw LocalFailure("Connect to your account to manage kids restrictions.")
+    val session = sessionOwner()
+    val id = session.profile ?: throw LocalFailure("Choose a profile first.")
+    val remote = session.remote ?: throw LocalFailure("Connect to your account to manage kids restrictions.")
     if (policy.max_age !in 0..17) throw LocalFailure("Choose an age between 0 and 17.")
     val parent = (mutable.value.profileManagement ?: remote.profileManagement()).parent
     if (policy.enabled && !parent.pin_configured) throw LocalFailure("Set a household PIN before turning on Kids profile.")
@@ -56,29 +59,27 @@ fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String, actio
         if (!validParentPin(pin)) throw LocalFailure("Enter the household PIN to change this profile’s limits.")
         remote.unlockParent(pin)
     }
-    val owner = generation
-    if (mutable.value.selectedProfile == id) invalidatePolicyContent()
+    if (owns(session)) invalidatePolicyContent()
     val written = remote.saveKidsPolicy(id, policy)
     val approvals = if (policy.enabled) remote.approvalCount(id) else null
-    val start = readStart()
-    val snapshot = remote.bootstrapWholeHome()
-    if (connection === remote && generation == owner) {
-        refreshSnapshot(start, snapshot)
-        updateState { next -> next.copy(profileApprovals = approvals,
-            parentControls = next.parentControls + (id to (next.parentControls[id] ?: ParentProfileControls()).copy(policy = written)),
-            profilePageSaved = next.profilePageSaved + 1) }
-    }
+    if (owns(session)) refreshPolicyContent(session)
+    updateSession(session) { next -> next.copy(profileApprovals = approvals,
+        parentControls = next.parentControls + (id to (next.parentControls[id] ?: ParentProfileControls()).copy(policy = written)),
+        profilePageSaved = next.profilePageSaved + 1) }
 }
 
 fun ApplicationController.deleteSelectedProfile(pin: String, householdPin: String = "") = profileMutation(PROFILE_DELETE) {
     val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
-    val remote = connection
-    unlockHousehold(remote, householdPin)
-    if (local != null) requireNotNull(local).deleteProfile(id, pin) else requireNotNull(remote).deleteProfile(id)
+    val session = sessionOwner()
+    unlockHousehold(session.remote, householdPin)
+    if (session.local != null) session.local.deleteProfile(id, pin) else requireNotNull(session.remote).deleteProfile(id)
     forgetProfileMemory(id)
-    val next = local?.bootstrap() ?: requireNotNull(connection).bootstrap()
+    val next = session.bootstrap()
+    if (!owns(session)) {
+        updateSession(session) { it.withProfilesOf(next).copy(screen = Screen.Profiles, managingProfiles = true) }
+        return@profileMutation
+    }
     progressJob?.cancel(); subtitleDiscovery?.cancel(); liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
-    cancelLiveFavoriteMutations()
     releaseRemotePlayback()?.join()
     accept(next, screen = Screen.Profiles)
     updateState { current -> current.copy(managingProfiles = true) }
@@ -90,13 +91,9 @@ internal suspend fun ApplicationController.unlockHousehold(remote: RemoteConnect
     remote.unlockParent(pin)
 }
 
-private suspend fun ApplicationController.finishProfilePageSave() {
-    val remote = connection
-    val device = local
-    val next = device?.bootstrap() ?: requireNotNull(remote).bootstrap()
-    if (connection === remote && local === device)
-        updateState { current -> current.copy(profiles = next.profiles, profileManagement = next.profileManagement,
-            profilePageSaved = current.profilePageSaved + 1) }
+private suspend fun ApplicationController.finishProfilePageSave(session: SessionOwner) {
+    val next = session.bootstrap()
+    updateSession(session) { it.withProfilesOf(next).copy(profilePageSaved = it.profilePageSaved + 1) }
 }
 
 private suspend fun RemoteConnection.approvalCount(profile: String): Int? =

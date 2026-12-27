@@ -66,23 +66,24 @@ fun ApplicationController.finishProfileSetup(skip: Boolean = false, householdPin
         askHouseholdPin("Add a profile") { finishProfileSetup(skip) }
         return@profileMutation
     }
-    unlockHousehold(connection, householdPin)
-    val device = local
+    val session = sessionOwner()
+    unlockHousehold(session.remote, householdPin)
+    val device = session.local
     val id = if (device != null) {
         setup.profileId?.also {
             device.renameProfile(it, setup.name, "")
             device.setProfileAvatar(it, style, choice, "")
         } ?: device.createProfile(setup.name, style, choice).id
     } else {
-        val remote = requireNotNull(connection)
+        val remote = requireNotNull(session.remote)
         setup.profileId?.also { remote.completeProfile(it, setup.name, style, choice) } ?: remote.createProfile(setup.name, style, choice)
     }
     if (setup.purpose == ProfileSetupPurpose.AddProfile || id == null) {
-        val next = device?.bootstrap() ?: requireNotNull(connection).bootstrap()
-        updateState { it.copy(profiles = next.profiles, profileManagement = next.profileManagement, profileSetup = null,
-            screen = Screen.Profiles, error = null) }
+        val next = session.bootstrap()
+        updateSession(session) { it.withProfilesOf(next).copy(profileSetup = null) }
         return@profileMutation
     }
+    if (!owns(session)) return@profileMutation
     updateState { it.copy(profileSetup = setup.copy(profileId = id, avatarStyle = style, avatarChoice = choice)) }
     openProfile(id)
 }
