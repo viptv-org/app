@@ -1,7 +1,7 @@
 package org.viptv.app.player
 
 internal const val MISSED_LANDING_MILLIS = 30_000L
-private const val MOVING_MILLIS = 1_000L
+internal const val MOVING_MILLIS = 1_000L
 
 internal fun missedLanding(targetMillis: Long, positionMillis: Long, durationMillis: Long?): Boolean {
     val reachable = durationMillis?.takeIf { it > 0 }?.coerceAtMost(targetMillis) ?: targetMillis
@@ -16,17 +16,19 @@ internal class PlaybackPlace(startMillis: Long) {
     private var beforeSeeking: Pair<Long, Boolean>? = null
     private var start: Long? = startMillis
     private var movingFrom: Long? = null
+    var chosen: Long? = null
+        private set
 
     fun sought(positionMillis: Long, chosen: Boolean) {
         beforeSeeking = beforeSeeking ?: (target to settled)
         target = if (chosen || settled) positionMillis else maxOf(target, positionMillis)
         settled = false
         previous = null
-        if (chosen) start = null
+        if (chosen) { start = null; this.chosen = positionMillis }
     }
 
     fun refused() {
-        beforeSeeking?.let { (place, landed) -> target = place; settled = landed }
+        beforeSeeking?.let { (place, landed) -> target = place; settled = landed; chosen = chosen?.let { place } }
         beforeSeeking = null
         previous = null
     }

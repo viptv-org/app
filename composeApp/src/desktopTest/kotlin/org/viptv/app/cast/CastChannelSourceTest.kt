@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import org.viptv.app.EngineRequests
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
@@ -19,6 +20,7 @@ class CastChannelSourceTest {
     private val channel = Card(MediaIdentity("ch2", "channel", emptyList()), provider_id = "iptv", title = "BBC Two", badges = emptyList())
     private val target = CastTarget(channel, channelId = "ch2")
     private val rankings = EngineRequests<String>()
+    private val admissions = EngineRequests<String>()
 
     private fun host(streams: List<String>, selection: String, remembered: String? = null): ApplicationCastHost {
         val client = HttpClient(MockEngine { request ->
@@ -26,11 +28,19 @@ class CastChannelSourceTest {
             fun json(text: String) = respond(text, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             when {
                 path == "/api/profiles/2/live/ch2/sources" ->
-                    json("""{"streams":[${streams.joinToString(",") { """{"id":"$it","provider_id":"iptv","label":"$it"}""" }}]}""")
+                    json("""{"streams":[${streams.joinToString(",") { """{"id":"$it","provider_id":"iptv","label":"${it.substringBefore('#')}"}""" }}]}""")
                 path == "/api/profiles/2/source-ranking" -> {
                     rankings += path
                     json("""{"streams":[${streams.joinToString(",") { """{"id":"$it"}""" }}],"best_match_id":"b","best_match_ids":["b"],
                         "best_match_fully_matches":true,"source_reuse_supported":true,"source_reuse_ids":["a"]}""")
+                }
+                path == "/api/playback" && request.method == HttpMethod.Post -> {
+                    val source = Json.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject.getValue("stream_id").jsonPrimitive.content
+                    admissions += source
+                    if (source in streams) json("""{"id":"cast-1","status":"ready","renew_after_seconds":20,"cast_token":"tok-1","delivery":{"kind":"gateway",
+                        "url":"https://gw.example/media/v/cast-1/index.m3u8","format":"hls","position":0}}""")
+                    else respond("""{"error":"Refresh the sources.","error_code":"source_not_found"}""", HttpStatusCode.NotFound,
+                        headersOf(HttpHeaders.ContentType, "application/json"))
                 }
                 else -> json("{}")
             }
@@ -62,6 +72,20 @@ class CastChannelSourceTest {
         val before = rankings.snapshot().size
         assertEquals("a", host(listOf("a"), "ask").channelSource(target)?.id)
         assertEquals(before, rankings.snapshot().size)
+    }
+
+    private suspend fun ApplicationCastHost.starts(source: String) =
+        admit(target, SourceCandidate(source, "iptv", source), buildJsonObject {}, null, defaultReceiver = false)
+
+    @Test fun aSourceTheServerForgotIsFoundAgain() = runBlocking {
+        assertNotNull(host(listOf("b#2", "a#2"), "ask").starts("a"))
+        assertEquals(listOf("a", "a#2"), admissions.snapshot())
+    }
+
+    @Test fun aSourceThatIsGoneGivesWayToTheOneTheProfilePicks() = runBlocking {
+        assertNotNull(host(listOf("b", "c"), "best").starts("a"))
+        assertEquals(listOf("a", "b"), admissions.snapshot())
+        assertNull(host(listOf("b", "c"), "ask").starts("a"))
     }
 
     @Test fun aChannelWithNoSourceFailsInsteadOfAsking() {

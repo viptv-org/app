@@ -165,4 +165,17 @@ class PlaybackPlaceTest {
         place.refused()
         assertEquals(61_000, place.saves(61_000))
     }
+
+    @Test fun onlyTheViewersOwnSkipIsAChosenPlace() {
+        val place = PlaybackPlace(half)
+        assertNull(place.chosen)
+        place.sought(90_000, chosen = false)
+        assertNull(place.chosen)
+        place.sought(0, chosen = true)
+        assertEquals(0, place.chosen)
+        place.sought(60_000, chosen = true)
+        assertEquals(60_000, place.chosen)
+        place.refused()
+        assertEquals(half, place.chosen)
+    }
 }

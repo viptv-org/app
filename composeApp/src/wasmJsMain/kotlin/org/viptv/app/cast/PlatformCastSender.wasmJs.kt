@@ -140,7 +140,8 @@ private fun CastLoad.forceFmp4(): Boolean {
       .filter(t => t.type === 'AUDIO' || t.type === 'TEXT')
       .map(t => ({ id: t.trackId, label: t.name || t.language || ('Track ' + t.trackId), text: t.type === 'TEXT',
         image: !!(t.customData && t.customData.image), active: active.includes(t.trackId) })) : [];
-    emit('status', JSON.stringify({ position: Math.round((p.currentTime || 0) * 1000), duration: p.duration > 0 ? Math.round(p.duration * 1000) : null,
+    const placed = p.playerState === 'PLAYING' || p.playerState === 'PAUSED' || p.playerState === 'BUFFERING';
+    emit('status', JSON.stringify({ position: placed ? Math.round((p.currentTime || 0) * 1000) : null, duration: p.duration > 0 ? Math.round(p.duration * 1000) : null,
       playing: p.playerState === 'PLAYING' || p.playerState === 'BUFFERING', volume: p.volumeLevel, muted: p.isMuted, tracks,
       idle: media && media.playerState === 'IDLE' ? (media.idleReason || null) : null }));
   };
