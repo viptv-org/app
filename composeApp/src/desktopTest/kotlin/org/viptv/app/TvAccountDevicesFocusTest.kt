@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.AccountDevice
@@ -55,7 +54,7 @@ class TvAccountDevicesFocusTest {
     private var error by mutableStateOf<String?>(null)
     private var asked = 0
 
-    private fun scene() = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+    private fun scene() = uiScene(1920, 1080) { ViptvTheme(true) {
         focusManager = LocalFocusManager.current
         TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
             initialSection = TvSettingsSection.Account, account = TvAccountInfo("Viewer", "viewer", "member"),
@@ -132,7 +131,7 @@ class TvAccountDevicesFocusTest {
     }
 
     private suspend fun frames(scene: ImageComposeScene) = repeat(20) {
-        scene.render((frame + it) * 16_666_667L).close(); delay(4)
+        scene.renderFrame((frame + it) * 16_666_667L)
     }
     private suspend fun settle(scene: ImageComposeScene) { frames(scene); frame += 20 }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }

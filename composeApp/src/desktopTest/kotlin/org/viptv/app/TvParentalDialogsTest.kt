@@ -3,7 +3,6 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -15,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.KidsPolicy
@@ -43,7 +41,7 @@ class TvParentalDialogsTest {
     private inner class Panel(snapshot: ProfileManagement, width: Int = 1920, height: Int = 1080,
         controls: Map<String, ParentProfileControls> = this@TvParentalDialogsTest.controls) : AutoCloseable {
         var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
@@ -86,7 +84,7 @@ class TvParentalDialogsTest {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             frames()
         }
-        suspend fun settle() = repeat(24) { scene.renderSettlingFrame(++frame * 16_666_667L, it, 24); delay(2) }
+        suspend fun settle() = repeat(24) { scene.renderSettlingFrame(++frame * 16_666_667L, it, 24) }
         fun frames() = repeat(16) { scene.renderSettlingFrame(++frame * 16_666_667L, it, 16) }
         fun capture(name: String) {
             System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let { path ->

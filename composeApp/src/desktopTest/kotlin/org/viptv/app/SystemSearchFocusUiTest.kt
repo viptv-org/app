@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -68,7 +66,7 @@ class SystemSearchFocusUiTest {
             override fun show() { opens++ }
             override fun hide() { closes++ }
         }
-        private val scene = ImageComposeScene(if (television) 1920 else 390, if (television) 1080 else 844, Density(1f)) {
+        private val scene = uiScene(if (television) 1920 else 390, if (television) 1080 else 844) {
             ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 focusManager = LocalFocusManager.current
                 CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) { Page() }
@@ -89,7 +87,7 @@ class SystemSearchFocusUiTest {
         fun answerOldestEdit() = answer(edits.removeFirst())
         fun ask(query: String) { systemSearch = ++asked; term = query; results = emptyList() }
 
-        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.render(frame++ * FRAME_NANOS).close(); delay(2) } }
+        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.renderFrame(frame++ * FRAME_NANOS) } }
         private fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { searchFocusWalk(it.rootSemanticsNode) }
         fun field(): SemanticsNode = nodes().single { it.config.contains(SemanticsActions.SetText) }
         val fieldFocused get() = field().config.getOrNull(SemanticsProperties.Focused) == true
