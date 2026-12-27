@@ -37,6 +37,7 @@ class TvLeadingFocusTest {
         val scene = uiScene(width, height) { ViptvTheme(television) { focusManager = androidx.compose.ui.platform.LocalFocusManager.current; content() } }
         private var frame = 0L
         suspend fun settle(n: Int = 70) { repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n) } }
+        fun step() = scene.renderFrame(frame++ * 16_666_667L)
         suspend fun until(what: String, condition: () -> Boolean) { frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         fun <T> draw(read: (org.jetbrains.skia.Bitmap) -> T): T = scene.render(frame++ * 16_666_667L).use { image -> org.jetbrains.skia.Bitmap.makeFromImage(image).use(read) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
@@ -126,6 +127,7 @@ class TvLeadingFocusTest {
                     f.settle(5)
                     visiting = true
                     androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                    f.step()
                     assertEquals(left, colors(), "portrait=$portrait")
                 }
             }
