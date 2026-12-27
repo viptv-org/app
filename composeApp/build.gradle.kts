@@ -71,8 +71,12 @@ kotlin {
                 listOf("ass-kt", "ass-media").forEach { implementation("io.github.peerless2012:$it:0.5.1") }
             }
         }
+        // Desktop and web draw every popup as a layer on the window's own canvas.
+        val canvasLayersMain by creating { dependsOn(commonMain.get()) }
+        wasmJsMain { dependsOn(canvasLayersMain) }
         val desktopMain by getting {
             dependsOn(nativePlayerMain)
+            dependsOn(canvasLayersMain)
             resources.srcDir(layout.buildDirectory.dir("nativeResources"))
             resources.srcDir(layout.buildDirectory.dir("torrentResources"))
             resources.srcDir(layout.buildDirectory.dir("mpvResources"))
