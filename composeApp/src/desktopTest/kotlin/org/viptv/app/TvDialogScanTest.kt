@@ -70,6 +70,55 @@ class TvDialogScanTest {
         for ((name, panel) in tvPanels) assertTrue(File(root, name).readText().contains(panel), "$name draws $panel")
     }
 
+    @Test fun noTvScreenReachesASharedDefaultOfTelevision() {
+        val files = sourceSets.flatMap { set -> File("src/$set/kotlin").takeIf { it.isDirectory }?.walkTopDown()
+            ?.filter { it.extension == "kt" }?.map { it.name to it.readText() }.orEmpty().toList() }
+        val defaults = files.flatMap { (_, source) -> televisionDefaults(source) }.toSet()
+        val found = files.filter { it.first.startsWith("Tv") }.flatMap { (name, source) -> unstatedTelevision(name, source, defaults) }
+        assertEquals(emptyList(), found,
+            "a TV screen calls a shared composable that defaults television to false without passing television: pass television = true (and scale), or drop the default from the shared composable")
+        assertEquals(listOf("Ui.kt:1: confirmation", "Ui.kt:4: PopoverMenu"), unstatedTelevision("Ui.kt", """
+            removal.confirmation()
+            val source = CredentialRules.confirmation(password, confirmation)
+            removal.confirmation(television = true, scale = 1f)
+            PopoverMenu(expanded, onDismissRequest) { }
+            PopoverMenu(expanded, onDismissRequest, television = true) { }
+        """.trimIndent(), setOf("confirmation", "PopoverMenu")), "the scan catches an unqualified call and an instance call, and leaves an object call and a stated television alone")
+    }
+
+    private val sourceSets = listOf("commonMain", "desktopMain", "wasmJsMain", "androidMain", "iosMain", "nativePlayerMain")
+
+    private fun televisionDefaults(source: String): List<String> {
+        val code = maskedSource(source)
+        return Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?]+\.)?(\w+)\s*\(""").findAll(code)
+            .filter { Regex("""\btelevision\s*:\s*Boolean\s*=\s*false\b""").containsMatchIn(code.substring(it.range.last, closing(code, it.range.last, '(', ')'))) }
+            .map { it.groupValues[1] }.toList()
+    }
+
+    private fun unstatedTelevision(file: String, source: String, defaults: Set<String>): List<String> {
+        val code = maskedSource(source)
+        val found = mutableListOf<String>()
+        for (name in defaults) {
+            for (match in Regex("""(?:(\b[\w.]+)\s*\.\s*)?\b$name\s*\(""").findAll(code)) {
+                val receiver = match.groupValues[1]
+                if (receiver.isNotEmpty() && (receiver.substringAfterLast('.').first().isUpperCase() || '.' in receiver)) continue
+                val args = code.substring(match.range.last, closing(code, match.range.last, '(', ')'))
+                if (Regex("""\btelevision\s*=""").containsMatchIn(args)) continue
+                found += "$file:${code.take(match.range.first).count { it == '\n' } + 1}: $name"
+            }
+        }
+        return found.sorted()
+    }
+
+    private fun closing(code: String, open: Int, opens: Char, closes: Char): Int {
+        var depth = 0
+        for (index in open until code.length) when (code[index]) {
+            opens -> depth++
+            closes -> if (--depth == 0) return index
+        }
+        return code.length - 1
+    }
+
     @Test fun thePanelIsTheOnlyTvDialogContainer() {
         val panel = File(root, "features/settings/TvDialogPanel.kt").readText()
         for (piece in listOf("internal fun TvDialogPanel(", "internal fun TvConfirmDialog(", "internal fun TvNoticeDialog("))
