@@ -21,7 +21,7 @@ import kotlin.concurrent.Volatile
 
 class ApplicationController(internal val scope: CoroutineScope, internal val sessionStore: RemoteSessionStore = remoteSessionStore(),
     internal val playbackDiagnostics: ((String) -> Unit)? = null,
-    internal val localFactory: (String) -> LocalConnection = ::localConnection,
+    internal val localFactory: suspend (String) -> LocalConnection = { path -> openLocalConnectionOffMain(path) },
     internal val remoteFactory: (String, RemoteSessionStore) -> RemoteConnection = { origin, store -> RemoteConnection(origin, sessionStore = store) },
     internal val freshness: Freshness = Freshness(),
     internal val backend: BackendHealth = BackendHealth(freshness.time),
@@ -282,7 +282,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
                         mutable.value = ApplicationState(error = "Session expired. Sign in again.")
                     } else if (generation == current) {
                         sourceChoice = SourceChoice.None
-                        updateState { it.copy(error = failureMessage(e), errorCode = (e as? RemoteFailure)?.code,
+                        updateState { it.copy(error = failureMessage(e), errorCode = (e as? RemoteFailure)?.code ?: (e as? LocalFailure)?.code,
                             detailRetryable = e !is RemoteFailure || !e.metadataNotFound,
                             devicesRetryable = e !is RemoteFailure || !e.deviceListUnavailable, openingSource = null, pendingAction = null) }
                     }

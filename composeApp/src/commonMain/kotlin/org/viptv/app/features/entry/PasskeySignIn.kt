@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.FingerprintPattern
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.OutlinedButton
+import org.viptv.app.connection.LOCAL_START_FAILED
 import org.viptv.app.connection.passkeyOnlyCode
 import org.viptv.app.connection.passkeyOnlyMessage
 import org.viptv.app.theme.Palette
@@ -41,6 +42,8 @@ internal fun signInErrorFor(error: String?, code: String?, television: Boolean, 
         television -> passkeyOnlyTvMessage
         else -> passkeyOnlyAppMessage
     }
+
+internal fun serverSignInError(error: String?, code: String?): String? = error.takeUnless { code == LOCAL_START_FAILED }
 
 internal fun isPasskeyOnlyRefusal(error: String?, code: String?, television: Boolean): Boolean =
     error != null && (code == passkeyOnlyCode || error == if (television) passkeyOnlyTvMessage else passkeyOnlyAppMessage)

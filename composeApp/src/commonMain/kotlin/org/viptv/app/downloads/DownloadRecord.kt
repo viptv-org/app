@@ -2,6 +2,7 @@ package org.viptv.app.downloads
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import org.viptv.app.connection.SavedPlace
 import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.sameLookupIdentity
@@ -103,6 +104,9 @@ internal data class DownloadRecord(
         return if (keep) null else watched + delay
     }
 }
+
+internal fun DownloadRecord.outlasts(place: SavedPlace): Boolean = place.positionMillis == 0L && positionMillis > 0L &&
+    watchedAtMillis == null && place.savedAtMillis != null && positionAtMillis > place.savedAtMillis
 
 @Serializable
 internal data class DownloadVerdict(val policy: String, val allowed: Boolean)

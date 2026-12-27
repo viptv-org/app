@@ -23,11 +23,13 @@ import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.state.withPlacesOfUnknownLength
 import org.viptv.engine.wire.HistoryEntry
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import uniffi.viptv_core.CoreException
 import uniffi.viptv_core.LocalEngine
 import java.util.concurrent.ConcurrentHashMap
 
@@ -37,9 +39,13 @@ actual fun localConnection(databasePath: String): LocalConnection = NativeLocalC
 private data class LocalProfileCard(val id: String, val name: String, val locked: Boolean, val avatar_id: String?,
     val avatar_style: String? = null, val avatar_choice: Int? = null, val setup_complete: Boolean = true)
 
+private fun openEngine(path: String, secrets: uniffi.viptv_core.SecretStore): LocalEngine =
+    try { LocalEngine(path, secrets) }
+    catch (_: CoreException.SecureStorageUnavailable) { throw LocalFailure(SECURE_STORAGE_UNAVAILABLE) }
+
 internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_core.SecretStore = platformSecrets(),
     internal val client: io.ktor.client.HttpClient = platformClient()) : LocalConnection, PreferredSourceDiscovery {
-    internal val engine = LocalEngine(path, secrets)
+    internal val engine = openEngine(path, secrets)
     internal val json = Json { ignoreUnknownKeys = true }
     private val pendingHomes=ConcurrentHashMap<String,String>()
     internal val playbackOrigins = ConcurrentHashMap<String, NativePlaybackOrigin>()
@@ -56,7 +62,7 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
             val plan=withContext(Dispatchers.IO){engine.planHome(it)}
             val id=json.parseToJsonElement(plan).jsonObject.getValue("id").jsonPrimitive.content
             pendingHomes[it]=plan
-            withContext(Dispatchers.IO){json.decodeProviderModel<HomeSnapshot>(engine.preparedHome(id))}
+            withContext(Dispatchers.IO){json.decodeProviderModel<HomeSnapshot>(engine.preparedHome(id)).withPlacesOfUnknownLength()}
         }
         return Bootstrap(profiles, profile, home, addons(), profile?.let { enabledAddons(it) } ?: emptySet(), profileSetup = setup)
     }
@@ -89,7 +95,8 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     }
     override suspend fun verifyProfilePin(id: String, pin: String): Boolean = withContext(Dispatchers.IO) { engine.verifyProfilePin(id, pin) }
 
-    override suspend fun refreshHome(profile: String): HomeSnapshot = enrichHome(profile, runPlan(pendingHomes.remove(profile) ?: withContext(Dispatchers.IO) { engine.planHome(profile) }))
+    override suspend fun refreshHome(profile: String): HomeSnapshot =
+        enrichHome(profile, runPlan(pendingHomes.remove(profile) ?: withContext(Dispatchers.IO) { engine.planHome(profile) })).withPlacesOfUnknownLength()
 
     override suspend fun discoveryControls(profile: String, type: String): DiscoveryControls = fetchLocalDiscoveryControls(profile, type)
 
