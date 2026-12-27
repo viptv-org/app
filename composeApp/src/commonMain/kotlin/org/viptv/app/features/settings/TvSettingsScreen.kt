@@ -65,8 +65,9 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     retryTrackingConsent: ((String) -> Unit)?,
     changeServer: (() -> Unit)?,
     addonInfo: Map<String, TvAddonInfo> = emptyMap(), placeholderQr: Boolean = false) {
-    var section by remember { mutableStateOf(initialSection) }
+    var section by remember { mutableStateOf(listedTvSection(initialSection.label, local)) }
     LaunchedEffect(section) { sectionShown(section.label) }
+    LaunchedEffect(local) { if (!section.scope.listed(local)) section = listedTvSection(null, local) }
     var leaving by remember { mutableStateOf(initialLeave) }
     var leavingFromRail by remember { mutableStateOf(false) }
     var choice by remember { mutableStateOf<TvSettingsChoice?>(null) }
@@ -236,24 +237,12 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                             { title, values, current, select -> choice = TvSettingsChoice(title, values, current, select) })
                     }
                     TvSettingsSection.Addons -> { } // handled above: the add-on list scrolls itself
-                    TvSettingsSection.Sources -> if (sourceIntegrations != null) sourceIntegrations(first, sidebar, scale) else {
-                        Text("Source integrations", fontSize = (40 * scale).sp)
-                        Spacer(Modifier.height(24.dp * scale))
-                        Text("Unavailable on this connection.", color = Palette.secondary, fontSize = (22 * scale).sp)
-                    }
-                    TvSettingsSection.Gateways -> if (gateways == null) {
-                        Text("Playback gateways", fontSize = (40 * scale).sp)
-                        Spacer(Modifier.height(24.dp * scale))
-                        Text("Unavailable on this connection.", color = Palette.secondary, fontSize = (22 * scale).sp)
-                    }
-                    TvSettingsSection.Parental -> if (parental != null) parental(first, sidebar, scale) else {
-                        Text("Parental controls", fontSize = (40 * scale).sp)
-                        Spacer(Modifier.height(24.dp * scale))
-                        Text("Unavailable on this connection.", color = Palette.secondary, fontSize = (22 * scale).sp)
-                    }
+                    TvSettingsSection.Sources -> sourceIntegrations?.invoke(first, sidebar, scale)
+                    TvSettingsSection.Gateways -> gateways?.invoke(first, sidebar, scale)
+                    TvSettingsSection.Parental -> parental?.invoke(first, sidebar, scale)
                     TvSettingsSection.Account -> if (devicesPage && tvDevices != null) tvDevices(first, sidebar, scale) { devicesPage = false }
                         else TvSettingsAccount(local, account, scale, first, sidebar, { leaving = true }, openAccount,
-                            openDevices = if (tvDevices != null && !local) ({ devicesPage = true }) else null,
+                            openDevices = if (tvDevices != null && SettingsRow.Devices.scope.listed(local)) ({ devicesPage = true }) else null,
                             busy = busy, error = error,
                             retry = accountRequested?.let { reload -> { reload(); adminSettingsRequested?.invoke() } },
                             onReplaced = { onReplaced = it }, loadAllowNewAccounts = adminSettingsRequested)

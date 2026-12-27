@@ -22,11 +22,23 @@ internal fun LibraryMembershipSnapshot.containsCard(card: Card): Boolean {
     val identity = card.parent_identity ?: card.identity
     val origin = card.metadata_origin
     if (origin != null && scoped_identities.any { it.metadata_origin == origin && sameLookupIdentity(it.identity, identity) }) return true
-    // Reserved Simkl names from legacy Stremio data are not a public Simkl identity.
-    val sharedAllowed = !identity.id.startsWith("simkl:") || (origin?.provider_id ?: card.provider_id) == "simkl"
-    if (sharedAllowed && identities.any { it.kind == identity.kind && it.id == identity.id }) return true
+    if (card.hasSharedIdentity() && identities.any { it.kind == identity.kind && it.id == identity.id }) return true
     return origin == null && legacy_identities.any { it.kind == identity.kind && it.id == identity.id }
 }
+
+internal fun LibraryMembershipSnapshot.withCard(card: Card): LibraryMembershipSnapshot {
+    if (containsCard(card)) return this
+    val identity = card.parent_identity ?: card.identity
+    val origin = card.metadata_origin
+    return when {
+        card.hasSharedIdentity() -> copy(identities = identities + identity)
+        origin != null -> copy(scoped_identities = scoped_identities + ScopedMediaIdentity(identity, origin))
+        else -> copy(legacy_identities = legacy_identities + identity)
+    }
+}
+
+// Reserved Simkl names from legacy Stremio data are not a public Simkl identity.
+private fun Card.hasSharedIdentity() = !(parent_identity ?: identity).id.startsWith("simkl:") || (metadata_origin?.provider_id ?: provider_id) == "simkl"
 
 internal fun savedCardsContain(cards: List<Card>, candidate: Card): Boolean {
     val identity = candidate.parent_identity ?: candidate.identity
