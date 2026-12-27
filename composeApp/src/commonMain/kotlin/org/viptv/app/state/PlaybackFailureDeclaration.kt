@@ -40,6 +40,7 @@ internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailur
     cancelPlaybackStall()
     val record = playbackFailureRecord(origin, input, operation, status).let { if (detail != null) it.copy(detail = detail) else it }
     declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis, paused)
+    if (input?.live == false) leaseWake.value++
     reportPlaybackFailure(record)
     return true
 }
@@ -127,6 +128,7 @@ private fun ApplicationController.continueAfterFailure(input: PlaybackInput) {
         }.toSet()
         state.copy(playbackFailure = null, paused = paused, failedOpens = state.failedOpens - cleared)
     }
+    leaseWake.value++
 }
 
 internal fun ApplicationController.reportPlaybackFailure(record: PlaybackFailureRecord) {
