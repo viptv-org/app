@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.ProfilesScreen
@@ -101,7 +100,7 @@ class WideProfilesUiTest {
     }
 
     private fun picker(width: Int, content: @androidx.compose.runtime.Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, 900, Density(1f)) {
+        val scene = uiScene(width, 900) {
             ViptvTheme(pointer = true) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     check(maxWidth >= 640.dp)
@@ -109,7 +108,7 @@ class WideProfilesUiTest {
                 }
             }
         }
-        repeat(20) { scene.render(it * 16_666_667L).close() }
+        repeat(20) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 

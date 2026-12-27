@@ -6,14 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -44,8 +42,8 @@ class CalendarPageStatesUiTest {
 
     private class Frame(val layout: Layout, content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L
-        private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) { content() }
-        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.render(frame++ * 16_666_667L).close(); yield() } }
+        private val scene = uiScene(layout.width, layout.height) { content() }
+        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.renderFrame(frame++ * 16_666_667L); yield() } }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun shows(text: String) = nodes().any { this.text(it).contains(text) }

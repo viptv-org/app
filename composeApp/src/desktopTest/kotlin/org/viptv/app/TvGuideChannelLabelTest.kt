@@ -7,7 +7,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
@@ -77,14 +76,14 @@ class TvGuideChannelLabelTest {
         private var frame = 0L
         private var themeStyle: TextStyle? = null
         val baseStyle: TextStyle get() = requireNotNull(themeStyle) { "the page has not composed its theme" }
-        private val scene = ImageComposeScene(1920, 1080, Density(1f, fontScale)) {
+        private val scene = uiScene(1920, 1080, Density(1f, fontScale)) {
             ViptvTheme(television = true) {
                 themeStyle = LocalTextStyle.current
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
             }
-        }.also { s -> repeat(30) { s.render(frame++ * 16_666_667L).close() } }
+        }.also { s -> repeat(30) { s.renderFrame(frame++ * 16_666_667L) } }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         // The channel label merges its descendants, so the number and the name are only separate nodes in the unmerged tree.
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

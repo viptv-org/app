@@ -5,7 +5,6 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -13,7 +12,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.sources.SOURCE_DETAILS_LABEL
@@ -100,11 +98,11 @@ class SourceDetailsUiTest {
 
     private inner class Scene(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L
-        private val scene = ImageComposeScene(width, height, Density(1f)) {
+        private val scene = uiScene(width, height) {
             ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
-        }.also { scene -> repeat(16) { scene.render(frame++ * 16_666_667L).close() } }
+        }.also { scene -> repeat(16) { scene.renderFrame(frame++ * 16_666_667L) } }
 
-        fun frames(count: Int = 6) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 6) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun merged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
         fun unmerged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
@@ -119,7 +117,7 @@ class SourceDetailsUiTest {
             var clock = 1_000L
             scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch, timeMillis = clock)
             val pressed = TimeSource.Monotonic.markNow()
-            awaitState(what = what) { clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.render(clock * 1_000_000L).close(); until() }
+            awaitState(what = what) { clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.renderFrame(clock * 1_000_000L); until() }
             return {
                 scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch, timeMillis = clock)
             }

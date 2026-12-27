@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -53,7 +52,7 @@ class LivePlayerBannerUiTest {
         val surf = LiveSurf(scope) { }.also { it.start(listOf(cn, cnWest), cn.id) }
         var choseSources = 0
         var visibleReported: Boolean? = null
-        val scene = ImageComposeScene(1280, 720, Density(1f)) {
+        val scene = uiScene(1280, 720) {
             ViptvTheme(television = false, pointer = true) {
                 LiveSurfOverlay(surf, mapOf(cn.id to guide), {}, nowMillis = nowMillis, showBanner = !(visibleReported ?: false)) {
                     PlayerScreen(
@@ -76,7 +75,7 @@ class LivePlayerBannerUiTest {
             }
         }
         try {
-            repeat(10) { scene.render(it * 16_666_667L).close() }
+            repeat(10) { scene.renderFrame(it * 16_666_667L) }
             val allText = texts(scene)
             val allDesc = descriptions(scene)
             assertEquals(true, visibleReported)
@@ -118,7 +117,7 @@ class LivePlayerBannerUiTest {
         val timers = TestScope()
         val tuned = mutableListOf<Long>()
         val surf = LiveSurf(timers) { tuned += it.number }.also { it.start(listOf(cn, cnWest), cn.id) }
-        val scene = ImageComposeScene(844, 390, Density(1f)) {
+        val scene = uiScene(844, 390) {
             ViptvTheme(television = false, pointer = false) {
                 PlayerScreen(
                     input = null,
@@ -137,7 +136,7 @@ class LivePlayerBannerUiTest {
             }
         }
         try {
-            repeat(10) { scene.render(it * 16_666_667L).close() }
+            repeat(10) { scene.renderFrame(it * 16_666_667L) }
             val allText = texts(scene)
             val allDesc = descriptions(scene)
             assertTrue("LIVE" in allText)

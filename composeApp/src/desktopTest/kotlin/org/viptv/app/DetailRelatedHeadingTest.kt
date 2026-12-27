@@ -7,13 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -52,7 +50,7 @@ class DetailRelatedHeadingTest {
         val television: Boolean = false) : AutoCloseable {
         var detail by mutableStateOf(this@DetailRelatedHeadingTest.detail)
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        val scene = uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, television = television,
                     tablet = tablet, browser = browser, continuing = emptyList())
@@ -60,7 +58,7 @@ class DetailRelatedHeadingTest {
         } }
 
         suspend fun settle() {
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            repeat(12) { scene.renderFrame(frame++ * 16_666_667L); yield() }
             frame = scene.awaitRender(from = frame, what = "the related heading") { !scene.hasInvalidations() && RELATED_HEADING in texts() }
         }
 

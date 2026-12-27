@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -54,9 +53,9 @@ class SecureWindowTest {
     }
 
     private fun scene(content: @Composable () -> Unit, width: Int = 390, height: Int = 844) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { Box(Modifier.fillMaxSize()) { content() } } } }
+        uiScene(width, height) { ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { Box(Modifier.fillMaxSize()) { content() } } } }
 
-    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.renderFrame(it * 16_666_667L) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun click(scene: ImageComposeScene, label: String) {

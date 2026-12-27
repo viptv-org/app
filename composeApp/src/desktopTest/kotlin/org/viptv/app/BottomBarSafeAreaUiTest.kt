@@ -116,7 +116,7 @@ class BottomBarSafeAreaUiTest {
         placeBar: (Float) -> Unit): ImageComposeScene {
         val width = (config.width.value * config.density).toInt()
         val height = (config.height.value * config.density).toInt()
-        return ImageComposeScene(width, height, Density(config.density)) {
+        return uiScene(width, height, Density(config.density)) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 Box(Modifier.fillMaxSize().padding(bottom = config.inset)) {
                     CompositionLocalProvider(LocalBottomBarFades provides true, LocalBottomClearance provides clearance) {
@@ -173,7 +173,7 @@ class BottomBarSafeAreaUiTest {
     private fun distance(a: Int, b: Int) = (0..2).maxOf { abs(((a shr (it * 8)) and 0xFF) - ((b shr (it * 8)) and 0xFF)) }
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 10) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 }

@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.components.motionSpec
@@ -55,7 +54,7 @@ class ReduceMotionSettingTest {
     @Test fun theChosenSettingReachesEveryReaderWithoutARestart() {
         val store = MemoryStore(encodeTvDisplay(TvDisplayPreferences()))
         val display = TvDisplayState(decodeTvDisplay(store.raw), store)
-        val scene = ImageComposeScene(100, 100, Density(1f)) {
+        val scene = uiScene(100, 100) {
             CompositionLocalProvider(LocalTvDisplayState provides display, LocalSystemReducedMotion provides false) { ReducedMotionProbe() }
         }
         try {
@@ -108,12 +107,12 @@ class ReduceMotionSettingTest {
     }
 
     private fun probe(reduced: Boolean, target: State<Float>): ImageComposeScene =
-        ImageComposeScene(100, 100, Density(1f)) {
+        uiScene(100, 100) {
             CompositionLocalProvider(LocalReducedMotion provides reduced) { MotionTargetProbe(target.value) }
         }
 
     private fun platformScene(display: TvDisplayState, target: State<Float>, system: Boolean): ImageComposeScene =
-        ImageComposeScene(100, 100, Density(1f)) {
+        uiScene(100, 100) {
             CompositionLocalProvider(LocalSystemReducedMotion provides system) {
                 val reduced = reducedMotion(display.value, rememberSystemReducedMotion())
                 CompositionLocalProvider(LocalReducedMotion provides reduced) { MotionTargetProbe(target.value) }
@@ -122,7 +121,7 @@ class ReduceMotionSettingTest {
 
     private fun render(scene: ImageComposeScene, frames: Int = 3) {
         var time = clocks[scene] ?: 0L
-        repeat(frames) { time += 16_666_667L; scene.render(time).close() }
+        repeat(frames) { time += 16_666_667L; scene.renderFrame(time) }
         clocks[scene] = time
     }
     private val clocks = mutableMapOf<ImageComposeScene, Long>()

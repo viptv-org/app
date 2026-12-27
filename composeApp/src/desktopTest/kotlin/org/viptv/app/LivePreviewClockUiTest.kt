@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.live.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -33,7 +32,7 @@ class LivePreviewClockUiTest {
     private fun program(title: String, start: Int, end: Int) = LiveProgram("p1", title, start, end, description = "The evening bulletin.")
 
     private fun scene(width: Int, height: Int, television: Boolean, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             CompositionLocalProvider(LocalLiveClock provides clock) {
                 ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
             }
@@ -66,7 +65,7 @@ class LivePreviewClockUiTest {
         }
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
     private fun texts(scene: ImageComposeScene) = nodes(scene).map(::text).filter { it.isNotEmpty() }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

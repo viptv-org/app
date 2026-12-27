@@ -2,10 +2,8 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.mutableStateOf
 import org.viptv.app.connection.SOURCE_FORMAT_UNSUPPORTED
 import org.viptv.app.connection.SourceProducerOutcome
@@ -117,7 +115,7 @@ class SourceProducerStatusTest {
         private val rows = mutableStateOf(emptyList<SourceCandidate>())
         private val producers = mutableStateOf(emptyList<SourceProducerOutcome>())
         private val pending = mutableStateOf(false)
-        val scene = ImageComposeScene(1440, 900, Density(1f)) {
+        val scene = uiScene(1440, 900) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SourcesScreen(null, rows.value, false, null, {}, {},
                     loadingMore = pending.value, producers = producers.value)
@@ -131,7 +129,7 @@ class SourceProducerStatusTest {
             frames(30)
         }
 
-        private fun frames(count: Int) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        private fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::flatten)
         fun nodeText(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

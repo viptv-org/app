@@ -9,7 +9,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.ListsLoading
 import org.viptv.app.components.listPageState
@@ -46,10 +45,10 @@ class ListPageStatesTest {
     private fun skeleton(scene: ImageComposeScene) = texts(scene).count { it.contains(ListsLoading) }
 
     private fun render(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        val scene = uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
-        repeat(12) { scene.render(it * 16_666_667L).close() }
+        repeat(12) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 

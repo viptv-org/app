@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -42,17 +41,17 @@ class PhoneHeroHeaderTest {
 
     @Test fun scrollTopKeepsThePrimaryButtonBelowTheHeader() = runBlocking {
         var detail by mutableStateOf(this@PhoneHeroHeaderTest.detail)
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(390, 844) { ViptvTheme(false) {
             Surface(color = Palette.background, modifier = Modifier.fillMaxSize()) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {})
             }
         } }
         var frame = 0L
-        repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        repeat(12) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         frame = scene.awaitRender(from = frame, what = "the primary play button") {
             scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Play" } }
         }
-        repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        repeat(12) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         val primary = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
             .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Play" } }
         assertTrue(primary != null, "the primary play button renders")

@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -14,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.TvProfileEditAction
@@ -38,7 +36,7 @@ class TvProfileLockDialogTest {
 
     private inner class Panel(profile: Profile, width: Int = 1920, height: Int = 1080) : AutoCloseable {
         var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(true) {
                 TvProfileEditDialog(TvProfileEditAction.Pin, profile, false, { calls += "dismiss" }, { _, _ -> },
                     { current, next -> calls += "pin:$current:$next" }, {}, pinAvailable = true, scale = width / 1920f)
@@ -67,7 +65,7 @@ class TvProfileLockDialogTest {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             frames()
         }
-        fun frames() = repeat(24) { scene.render(++frame * 16_666_667L).close() }
+        fun frames() = repeat(24) { scene.renderFrame(++frame * 16_666_667L) }
         fun capture(name: String) {
             System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let { path ->
                 java.io.File(path).mkdirs()

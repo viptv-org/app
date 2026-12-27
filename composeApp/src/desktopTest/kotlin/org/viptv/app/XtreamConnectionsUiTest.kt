@@ -8,7 +8,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.XtreamConnectionsSettings
 import org.viptv.app.theme.Palette
@@ -144,9 +143,9 @@ class XtreamConnectionsUiTest {
     }
 
     private fun scene(width: Int, height: Int, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme { content() } }
+        uiScene(width, height) { ViptvTheme { content() } }
     private fun frames(scene: ImageComposeScene, count: Int = 24) =
-        repeat(count) { frameTime += 16_666_667L; scene.render(frameTime).close() }
+        repeat(count) { frameTime += 16_666_667L; scene.renderFrame(frameTime) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

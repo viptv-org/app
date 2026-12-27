@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.features.live.*
@@ -46,7 +45,7 @@ class LiveFavoriteFeedbackUiTest {
     private var retried = 0
 
     private fun scene(width: Int, height: Int, ui: PendingMutationUi, television: Boolean = false, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 CompositionLocalProvider(LocalPendingMutation provides ui) { content() }
             } }
@@ -131,7 +130,7 @@ class LiveFavoriteFeedbackUiTest {
         finally { scene.close() }
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

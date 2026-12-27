@@ -162,7 +162,7 @@ class ProfileMenuUiTest {
         val dir = System.getenv("VIPTV_PROFILE_MENU_CAPTURE_DIR") ?: return
         for (shot in listOf(Shot("phone", 780, 1688, 2f, false), Shot("browser", 1440, 900, 1f, true), Shot("browser-collapsed", 900, 700, 1f, true))) {
             frame = 0
-            val scene = ImageComposeScene(shot.w, shot.h, Density(shot.density)) { UiPreview(browser = shot.browser) }
+            val scene = uiScene(shot.w, shot.h, Density(shot.density)) { UiPreview(browser = shot.browser) }
             try {
                 frames(scene, 120); open(scene)
                 save(scene, dir, shot.name)
@@ -200,7 +200,7 @@ class ProfileMenuUiTest {
 
     private fun scene(width: Int, height: Int, downloads: Boolean = false, content: @Composable () -> Unit): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(width, height, Density(1f)) {
+        return uiScene(width, height) {
             ViptvTheme(false) { CompositionLocalProvider(LocalDownloadsShown provides downloads) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { Column { content() } }
             } }
@@ -230,7 +230,7 @@ class ProfileMenuUiTest {
         frames(scene, 40)
     }
     private var frame = 0L
-    private fun frames(s: ImageComposeScene, count: Int = 20) = repeat(count) { s.render(frame++ * 16_666_667L).close() }
+    private fun frames(s: ImageComposeScene, count: Int = 20) = repeat(count) { s.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(s: ImageComposeScene) = s.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun unmergedNodes(s: ImageComposeScene) = s.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
     private fun flatten(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::flatten)

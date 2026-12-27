@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.entry.BrowserAccountForm
 import org.viptv.app.theme.ViptvTheme
@@ -31,15 +30,15 @@ class SignUpRulesUiTest {
     private fun capture(scene: ImageComposeScene, name: String) {
         val dir = System.getenv("VIPTV_SIGNUP_CAPTURE_DIR") ?: return
         java.io.File(dir).mkdirs()
-        repeat(10) { scene.render(it * 100_000_000L).close() }
+        repeat(10) { scene.renderFrame(it * 100_000_000L) }
         scene.render(1_100_000_000L).use { image -> image.encodeToData()!!.use { java.io.File(dir, "$name.png").writeBytes(it.bytes) } }
     }
 
     private fun form(recovering: Boolean, width: Int = 1280, height: Int = 800): ImageComposeScene {
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+        val scene = uiScene(width, height) { ViptvTheme {
             BrowserAccountForm(recovering, false, null, {}, { _, _, _ -> }, { _, _, _ -> })
         } }
-        repeat(20) { scene.render(it * 16_666_667L).close() }
+        repeat(20) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 
@@ -51,7 +50,7 @@ class SignUpRulesUiTest {
             assertTrue(shows(scene, "At least 12 characters."), "the password rule, as change-password states it")
             val (_, _, password, _) = fields(scene)
             type(password, "short")
-            repeat(5) { scene.render(it * 16_666_667L).close() }
+            repeat(5) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(shows(scene, "Use at least 12 characters."), "a short password says what it breaks")
             assertFalse(shows(scene, "At least 12 characters."), "the error replaces the hint")
             val field = fields(scene)[2]
@@ -68,11 +67,11 @@ class SignUpRulesUiTest {
         try {
             val (username, name, password, confirmation) = fields(scene)
             type(username, "Bob Smith"); type(name, "Bob"); type(password, "short"); type(confirmation, "nope")
-            repeat(5) { scene.render(it * 16_666_667L).close() }
+            repeat(5) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(shows(scene, "Use letters, numbers, or . _ - @ only."), "a space breaks the username")
             assertTrue(shows(scene, "Passwords do not match."), "the confirmation keeps its line")
             type(fields(scene)[0], "bob"); type(fields(scene)[2], "twelve-chars"); type(fields(scene)[3], "twelve-chars")
-            repeat(5) { scene.render(it * 16_666_667L).close() }
+            repeat(5) { scene.renderFrame(it * 16_666_667L) }
             assertFalse(shows(scene, "Use letters, numbers, or . _ - @ only."), "the username error clears")
             assertFalse(shows(scene, "Use at least 12 characters."), "the password error clears")
             assertTrue(shows(scene, "At least 12 characters."), "and its hint returns")
@@ -88,7 +87,7 @@ class SignUpRulesUiTest {
             assertTrue(shows(scene, "At least 12 characters."), "the new-password rule")
             val code = fields(scene)[1]
             type(code, "a".repeat(257))
-            repeat(5) { scene.render(it * 16_666_667L).close() }
+            repeat(5) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(shows(scene, "Use at most 256 characters."), "an over-long code says so")
             capture(scene, "recovery-phone")
             assertTrue(nodes(scene).single { text(it) == "Use at most 256 characters." }.boundsInRoot.top >=

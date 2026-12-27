@@ -4,9 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -51,10 +49,10 @@ class LivePagingFooterRenderTest {
         dir.mkdirs()
 
         suspend fun shot(name: String, case: Case, content: @Composable () -> Unit) {
-            val scene = ImageComposeScene(case.width, case.height, Density(1f)) { content() }
+            val scene = uiScene(case.width, case.height) { content() }
             try {
                 var frame = 0L
-                repeat(24) { scene.render(frame++ * 16_666_667L).close(); yield() }
+                repeat(24) { scene.renderFrame(frame++ * 16_666_667L); yield() }
                 scene.render(frame++ * 16_666_667L).use { image ->
                     image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) }
                 }

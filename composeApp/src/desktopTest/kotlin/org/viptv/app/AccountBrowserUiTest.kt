@@ -6,7 +6,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.LocalFailure
 import org.viptv.app.features.settings.*
 import org.viptv.app.theme.Palette
@@ -22,7 +21,7 @@ class AccountBrowserUiTest {
     @Test fun televisionWithoutBrowserKeepsValidatedDashboardAddressVisible() {
         var attempts = 0
         val address = "https://example.test:18457/"
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvSettingsFixture(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, null,
                     initialSection = TvSettingsSection.Account, account = TvAccountInfo("Fixture", "fixture", "member"),
@@ -46,7 +45,7 @@ class AccountBrowserUiTest {
             assertFalse(nodes(scene).any { text(it) == address })
         } finally { scene.close() }
     }
-    private fun frames(scene: ImageComposeScene, offset: Int) = repeat(20) { scene.render((offset + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, offset: Int) = repeat(20) { scene.renderFrame((offset + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

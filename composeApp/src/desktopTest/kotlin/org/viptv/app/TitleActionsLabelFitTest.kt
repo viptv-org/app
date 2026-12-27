@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -99,7 +98,7 @@ class TitleActionsLabelFitTest {
         if (case.requested) actions.title(case.card)
         val mutations = if (case.pending) PendingMutations().starting(saveTarget(case.card)) else PendingMutations()
         val detail = DetailSnapshot(case.card, episodes = case.episodes, seasons = emptyList())
-        val scene = ImageComposeScene(width, 900, Density(1f, scale)) {
+        val scene = uiScene(width, 900, Density(1f, scale)) {
             CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(pending = mutations)) {
                 ViptvTheme(false) {
                     val index = rememberDownloadIndex(actions)
@@ -113,7 +112,7 @@ class TitleActionsLabelFitTest {
         }
         val where = "${case.name} at ${width}dp x$scale"
         try {
-            repeat(20) { scene.render((it + 1) * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame((it + 1) * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
             for (expected in case.expected) {
                 val matches = nodes.filter { node ->

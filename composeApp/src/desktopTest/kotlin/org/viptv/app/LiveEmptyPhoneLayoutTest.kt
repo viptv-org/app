@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
@@ -43,7 +42,7 @@ class LiveEmptyPhoneLayoutTest {
     @Test fun thePhoneBlockFitsUnderTheHeaderWithItsActionsClearOfTheBottomBar() {
         for ((width, height) in listOf(360 to 640, 412 to 915)) {
             var clearance = 0.dp
-            val scene = ImageComposeScene(width, height, Density(1f)) {
+            val scene = uiScene(width, height) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     CompositionLocalProvider(LocalBottomClearance provides bottomBarClearance()) {
                         clearance = bottomBarClearance()
@@ -121,7 +120,7 @@ class LiveEmptyPhoneLayoutTest {
         try { frames(scene); return tagged(nodes(scene), LivePhoneArtTag).boundsInRoot.height } finally { scene.close() }
     }
 
-    private fun scene(width: Int, height: Int, access: AccountAccess?) = ImageComposeScene(width, height, Density(1f)) {
+    private fun scene(width: Int, height: Int, access: AccountAccess?) = uiScene(width, height) {
         ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             ConfigureImageLoading()
             CompositionLocalProvider(LocalBottomClearance provides bottomBarClearance()) {
@@ -149,7 +148,7 @@ class LiveEmptyPhoneLayoutTest {
 
     private fun clickable(node: SemanticsNode) = node.config.contains(SemanticsActions.OnClick)
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flattenChildren(it.rootSemanticsNode) }
 

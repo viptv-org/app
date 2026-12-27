@@ -1,7 +1,5 @@
 package org.viptv.app
 
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.details.DetailResume
 import org.viptv.app.features.details.ShelfFocusHandle
@@ -30,7 +28,7 @@ class TvLandingScrollSafetyTest {
         val leaks = RecordedList<Throwable>()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> leaks += e; previous?.uncaughtException(Thread.currentThread(), e) }
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 TvEpisodeShelf(show, all, scale = 1f, play = {}, focused = {}, expanded = true, resume = resume,
                     returnToHero = {}, focus = ShelfFocusHandle())
@@ -38,7 +36,7 @@ class TvLandingScrollSafetyTest {
         }
         try {
             var frame = 0L
-            repeat(40) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(40) { scene.renderFrame(frame++ * 16_666_667L) }
         } finally {
             scene.close()
             Thread.setDefaultUncaughtExceptionHandler(previous)

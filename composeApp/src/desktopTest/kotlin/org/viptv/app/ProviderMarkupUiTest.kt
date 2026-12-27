@@ -10,7 +10,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.decodeProviderModel
 import org.viptv.app.features.calendar.CalendarDay
@@ -79,7 +78,7 @@ class ProviderMarkupUiTest {
 
     @Test fun everySurfaceDrawsProviderDescriptionsAsProse() {
         for (surface in surfaces()) {
-            val scene = ImageComposeScene(surface.width, surface.height, Density(1f)) {
+            val scene = uiScene(surface.width, surface.height) {
                 ViptvTheme(surface.television) { Surface(Modifier.fillMaxSize(), color = Palette.background) { surface.content() } }
             }
             try {
@@ -92,7 +91,7 @@ class ProviderMarkupUiTest {
     }
 
     private fun lines(scene: ImageComposeScene): List<String> {
-        repeat(8) { scene.render(it * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame(it * 16_666_667L) }
         return scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
             .map { it.text }
