@@ -160,6 +160,8 @@ class NowPlayingSessionTest {
             mediaCommandIntent(MediaRemoteCommand.SeekBackward, true, 30_000, 120_000, null, actions, MediaSeekPhase.Begin))
         assertEquals(MediaRemoteIntent.SeekTo(120_000),
             mediaCommandIntent(MediaRemoteCommand.ChangePosition, true, 0, 120_000, 180_000, actions))
+        assertEquals(MediaRemoteIntent.SeekTo(130_000),
+            mediaCommandIntent(MediaRemoteCommand.SeekForward, true, 130_000, 120_000, null, actions, MediaSeekPhase.Begin))
         assertEquals(MediaRemoteIntent.Ignore, mediaCommandIntent(MediaRemoteCommand.SeekForward, true, 30_000, 120_000, null, actions, MediaSeekPhase.End))
         val live = setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.NextTrack)
         assertEquals(setOf(MediaRemoteCommand.Play, MediaRemoteCommand.Pause, MediaRemoteCommand.TogglePlayPause, MediaRemoteCommand.NextTrack),

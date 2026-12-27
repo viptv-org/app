@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -20,7 +19,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -90,7 +88,7 @@ class ContinueWatchingRemovalUiTest {
 
     private inner class Page(val layout: Layout, home: HomeSnapshot = PreviewData.home) : AutoCloseable {
         private var clock = 0L
-        val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        val scene = uiScene(layout.width, layout.height) {
             ViptvTheme(layout.television, pointer = layout.pointer) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(), LocalCardActions provides actions) {
@@ -106,7 +104,7 @@ class ContinueWatchingRemovalUiTest {
         fun tick(index: Int = 0, count: Int = 1) { scene.renderSettlingFrame(clock++ * 16_666_667L, index, count) }
 
         suspend fun settle(count: Int = 24, what: String, condition: () -> Boolean) {
-            repeat(count) { tick(it, count); yield() }
+            repeat(count) { tick(it, count) }
             await(what, condition)
         }
 

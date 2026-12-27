@@ -17,6 +17,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
@@ -49,6 +50,19 @@ class StreamSeekingTest : SeekingTest() {
         seeks(0)
         assertTrue(lines.snapshot().any { it.startsWith("stream_seeking=NoListedCues") }, "${lines.snapshot()}")
         assertTrue(lines.snapshot().any { it.startsWith("container=video/x-matroska seekable=true") }, "${lines.snapshot()}")
+    }
+
+    @Test fun aDecoderThatFailsInAStreamWithoutAnIndexStartsAgainAtThePlace() {
+        val decoder = FailingDecoder()
+        streams(film(Index.None, filled = true)) {
+            playsTo(62_000)
+            decoder.fails(second = 50)
+            asks(PlayerCommand.Seek(50_000))
+            playsUntil { restarts().isNotEmpty() }
+            assertEquals(listOf(50_000L), restarts())
+            playsTo(55_000)
+            assertTrue(failures().isEmpty(), "${failures()}")
+        }
     }
 
     @Test fun anIndexTheHeaderDoesNotListSeeksToo() = streams(film(Index.Unlisted, filled = true)) {
@@ -130,6 +144,25 @@ class StreamSeekingTest : SeekingTest() {
             assertEquals(0, refusals)
             val from = asked.snapshot().last { it.endsWith("-") }.substringAfter('=').removeSuffix("-").toInt()
             assertTrue(from < film.size / 2, "read on from $from of ${film.size}")
+        }
+    }
+
+    @Test fun aStreamsIndexThatReachesPastTheHeadersLengthGivesTheRealEnd() {
+        for (film in listOf(film(Index.Listed, filled = true, headerMillis = 3_000), Mp4File.of(120, indexFirst = true, headerSeconds = 3),
+            Mp4File.of(120, indexFirst = false, headerSeconds = 3))) streams(film, startMillis = 0) {
+            assertTrue(player.duration in 115_000L..121_000L, "${player.duration}")
+            seeks(100_000)
+            scope.launch { session.skip(10_000) }
+            lands(110_000)
+        }
+    }
+
+    @Test fun aSoundOnlyMp4KeepsItsLengthAndEndsThere() = listOf(true, false).forEach { indexFirst ->
+        facts.clear()
+        streams(Mp4File.of(120, indexFirst), startMillis = 110_000) {
+            assertEquals(120_000, player.duration)
+            player.play()
+            idleUntil { PlayerFact.Status("Ended") in facts.snapshot() }
         }
     }
 
@@ -297,7 +330,7 @@ class StreamSeekingTest : SeekingTest() {
             sendResponseHeaders(if (range != null) 206 else 200, to - from + 1L)
             val broken = from == brokenOnce
             if (broken) brokenOnce = null
-            responseBody.write(content, from, if (broken) BROKEN_AFTER else to - from + 1)
+            responseBody.writePieces(content, from, if (broken) BROKEN_AFTER else to - from + 1)
         } catch (_: IOException) { } finally { close() }
     }
 }

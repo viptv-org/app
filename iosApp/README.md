@@ -39,7 +39,7 @@ and its `--self-test` proves each one fails the check when missing.
 
 ## Notes
 
-- v1 is remote-only (browser-parity): no local engine on iOS from Kotlin;
+- v1 is remote-only (touch shell): no local engine on iOS from Kotlin;
   the Rust `LocalEngine` Swift bindings (`app/native/adapters/ios/`) are
   available for the shell to wire as a follow-up.
 - The xcframework holds the iOS simulator slice only; device builds and

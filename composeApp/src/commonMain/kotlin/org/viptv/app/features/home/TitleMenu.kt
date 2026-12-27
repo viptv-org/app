@@ -41,6 +41,7 @@ import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.X
 import org.viptv.app.components.ListRemoval
+import org.viptv.app.components.LocalTitleMenuPresence
 import org.viptv.app.components.MenuFailure
 import org.viptv.app.components.hoverFill
 import org.viptv.app.components.motionSpec
@@ -91,6 +92,15 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
     LaunchedEffect(motion.presented) { if (!motion.presented) onClosed() }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
+    val targets = remember(card, removal) {
+        listOfNotNull(saveTarget(card), watchedTarget(card), removal?.takeIf { it.continueWatching }?.target(card))
+    }
+    val presence = LocalTitleMenuPresence.current
+    DisposableEffect(targets) {
+        presence.opened(targets)
+        onDispose { presence.closed(targets) }
+    }
+    val dismiss = { presence.closed(targets); onDismiss() }
     Column(Modifier.width(if (television) metrics.width else 300.dp * scale)
         .graphicsLayer {
             shape = menuShape; shadowElevation = (if (television) metrics.shadow else 16.dp * scale).toPx()
@@ -105,27 +115,27 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
         .semantics { contentDescription = "${card.title} actions" }
         .padding(if (television) metrics.outerPadding else 5.dp * scale)) {
         MenuItem(if (previous) RESUME_PREVIOUS_LABEL else if (card.isResuming()) "Resume" else "Play",
-            if (previous) Lucide.History else Lucide.Play, onDismiss, onPlay, scale = scale, requester = first, metrics = metrics)
+            if (previous) Lucide.History else Lucide.Play, dismiss, onPlay, scale = scale, requester = first, metrics = metrics)
         val titled = card.offersTitleActions()
         actions?.chooseSource?.takeIf { titled && !card.direct_play }?.let { choose ->
-            MenuItem(CHOOSE_SOURCE_LABEL, Lucide.Server, onDismiss, action = { choose(card) }, scale = scale, metrics = metrics)
+            MenuItem(CHOOSE_SOURCE_LABEL, Lucide.Server, dismiss, action = { choose(card) }, scale = scale, metrics = metrics)
         }
         actions?.markWatched?.takeIf { titled }?.let { mark ->
             WriteItem(watchedTarget(card), if (watched) MARK_UNWATCHED_LABEL else MARK_WATCHED_LABEL,
-                if (watched) Lucide.Circle else Lucide.CircleCheck, onDismiss, { pressed(watchedTarget(card)); mark(card) }, metrics)
+                if (watched) Lucide.Circle else Lucide.CircleCheck, dismiss, { pressed(watchedTarget(card)); mark(card) }, metrics)
         }
         actions?.playFromStart?.takeIf { titled }?.let { restart ->
-            MenuItem(WATCH_FROM_START_LABEL, Lucide.Rewind, onDismiss, action = { restart(card) }, scale = scale, metrics = metrics)
+            MenuItem(WATCH_FROM_START_LABEL, Lucide.Rewind, dismiss, action = { restart(card) }, scale = scale, metrics = metrics)
         }
         if (toggleSave != null || removal != null) {
             MenuDivider(metrics)
-            if (removal != null) WriteItem(removal.target(card), removal.label, Lucide.Trash2, onDismiss, { removal.request(card) }, metrics, danger = true)
+            if (removal != null) WriteItem(removal.target(card), removal.label, Lucide.Trash2, dismiss, { removal.request(card) }, metrics, danger = true)
             if (toggleSave != null) WriteItem(saveTarget(card), if (saved) "In My List" else "Add to My List",
-                if (saved) Lucide.Check else Lucide.Plus, onDismiss, { pressed(saveTarget(card)); toggleSave() }, metrics)
+                if (saved) Lucide.Check else Lucide.Plus, dismiss, { pressed(saveTarget(card)); toggleSave() }, metrics)
         }
         MenuDivider(metrics)
-        MenuItem("More info", Lucide.Info, onDismiss, onInfo, scale = scale, metrics = metrics)
-        MenuItem(CANCEL_LABEL, Lucide.X, onDismiss, action = {}, scale = scale, metrics = metrics)
+        MenuItem("More info", Lucide.Info, dismiss, onInfo, scale = scale, metrics = metrics)
+        MenuItem(CANCEL_LABEL, Lucide.X, dismiss, action = {}, scale = scale, metrics = metrics)
     }
 }
 

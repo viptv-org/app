@@ -1,5 +1,6 @@
 package org.viptv.app.features.calendar
 
+import org.viptv.app.components.episodeCaption
 import org.viptv.engine.wire.Card
 
 data class CalendarDay(val id: String, val weekday: String, val number: String, val label: String, val fullDate: String, val dayOfWeek: Int = 0)
@@ -47,12 +48,12 @@ internal fun CalendarEntry.actionLabel(): String? {
     val episodeOnly = season == null && episode != null && episode > 0
     return when {
         library -> when {
-            episodeCard != null && numbered -> "Find S$season E$episode"
-            episodeCard != null && episodeOnly -> "Find E$episode"
+            episodeCard != null && numbered -> "Find ${episodeCaption(season, episode)}"
+            episodeCard != null && episodeOnly -> "Find ${episodeCaption(null, episode)}"
             else -> null
         }
         card.identity.kind == "movie" -> "Find sources"
-        card.identity.kind == "series" && numbered -> "Find S$season E$episode"
+        card.identity.kind == "series" && numbered -> "Find ${episodeCaption(season, episode)}"
         else -> null
     }
 }

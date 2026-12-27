@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
@@ -191,7 +190,7 @@ class BottomClearanceUiTest {
     @Test fun everyPhoneSheetKeepsItsActionsAboveTheSystemBar() {
         val systemBar = 48.dp
         for (case in sheets()) {
-            val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+            val scene = uiScene(WIDTH, HEIGHT) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     CompositionLocalProvider(LocalPhoneBars provides PhoneBars(0.dp, 0.dp, systemBar)) {
                         case.content()
@@ -213,7 +212,7 @@ class BottomClearanceUiTest {
 
     @Test fun theBarKeepsItsTouchTargetsInsideTheBoxThePageClears() {
         var barTop = 0f
-        val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+        val scene = uiScene(WIDTH, HEIGHT) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 Box(Modifier.fillMaxSize()) {
                     Box(Modifier.align(Alignment.BottomCenter).onGloballyPositioned { barTop = it.boundsInRoot().top }) {
@@ -244,7 +243,7 @@ class BottomClearanceUiTest {
     private fun end(case: Case, clearance: Dp): End {
         val background = Palette.background.toArgb()
         frame = 0
-        val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+        val scene = uiScene(WIDTH, HEIGHT) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 CompositionLocalProvider(LocalBottomBarFades provides true, LocalBottomClearance provides clearance) {
                     case.content()
@@ -275,10 +274,7 @@ class BottomClearanceUiTest {
     private fun scrollToEnd(scene: ImageComposeScene): Boolean {
         var before = -1f
         repeat(60) {
-            var scroll = scroller(nodes(scene))
-            var waited = 0
-            while (scroll == null && waited < 20) { frames(scene, 1); scroll = scroller(nodes(scene)); waited++ }
-            val node = scroll ?: fail("no vertical scroller")
+            val node = scroller(nodes(scene))
             val value = node.config[SemanticsProperties.VerticalScrollAxisRange].value()
             if (value <= before + 0.5f) return before > 0f
             before = value
@@ -291,7 +287,7 @@ class BottomClearanceUiTest {
     private fun distance(a: Int, b: Int) = (0..2).maxOf { abs(((a shr (it * 8)) and 0xFF) - ((b shr (it * 8)) and 0xFF)) }
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 

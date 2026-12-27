@@ -25,6 +25,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         controls = false
         preload = "auto"
         volume = input.initialVolume.coerceIn(0f, 1f).toDouble()
+        playAtSpeed(input.chosenSpeed)
         style.width = "100%"; style.height = "100%"; style.objectFit = if (fill) "cover" else "contain"
         setAttribute("playsinline", "")
     } }
@@ -132,11 +133,13 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             val ranges = browserBufferedRanges(video)
             if (ranges != reportedBuffered) { reportedBuffered = ranges; latestObserve(input.mediaBuffered(ranges)); reportWork(ranges) }
         }
-        observeBrowserFrame(video) { if (!disposed) {
+        fun present() {
+            if (disposed) return
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
             reportBuffered()
             latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
-        } }
+        }
+        observeBrowserFrame(video) { present() }
         val listeners = DomListeners()
         fun refreshTextTracks() { embeddedTracks = readBrowserEmbeddedTracks(video); retime() }
         listeners.on(video.textTracks, "addtrack") { refreshTextTracks() }
@@ -195,7 +198,10 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                         if (!it) gatewayTiming.select(null)
                     }
                 }
+                val buffersCreated = Hls.Events.BUFFER_CREATED
+                val soundOnlyListener = listenForSoundOnlyStart(controller, buffersCreated, video) { present() }
                 removeHlsAudioListeners = {
+                    removeHlsListener(controller, buffersCreated, soundOnlyListener)
                     removeHlsListener(controller, audioUpdated, audioUpdatedListener)
                     removeHlsListener(controller, audioSwitched, audioSwitchedListener)
                     removeHlsListener(controller, audioSwitchingEvent, switchingListener)
@@ -269,7 +275,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                         }
                         PlaybackTrackKind.Audio -> if (command.id != null) hlsController?.let { selectHlsAudioTrack(it, command.id) }
                     }
-                    is PlayerCommand.Speed -> video.playbackRate = command.value.coerceIn(0.25, 2.0)
+                    is PlayerCommand.Speed -> video.playAtSpeed(command.value)
                 }
                 latestObserve(PlayerFact.Properties(video.volume.toFloat(), video.playbackRate, look.scale))
             } catch (error: CancellationException) { throw error }

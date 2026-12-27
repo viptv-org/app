@@ -10,7 +10,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -24,7 +23,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -60,7 +58,7 @@ class CardMotionTest {
 
     private class Scene(pointer: Boolean = true, television: Boolean = false, reduced: Boolean = false,
         content: @Composable () -> Unit) : AutoCloseable {
-        val scene = ImageComposeScene(900, 600, Density(1f)) {
+        val scene = uiScene(900, 600) {
             ViptvTheme(television, pointer = pointer) {
                 CompositionLocalProvider(LocalReducedMotion provides reduced) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
@@ -69,7 +67,7 @@ class CardMotionTest {
         }
         private var time = 0L
         private fun millis() = time / 1_000_000
-        suspend fun frames(n: Int = 1) = repeat(n) { scene.render(time).close(); time += 16_666_667L; delay(2) }
+        suspend fun frames(n: Int = 1) = repeat(n) { scene.renderFrame(time); time += 16_666_667L }
         fun pixel(at: Offset): Int = scene.render(time).use { Bitmap.makeFromImage(it) }.getColor(at.x.toInt(), at.y.toInt())
         private fun nodes(merged: Boolean) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(merged) }
         fun tagged(tag: String) = nodes(false).filter { it.config.getOrNull(SemanticsProperties.TestTag) == tag }

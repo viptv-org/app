@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.features.player.*
 import org.viptv.app.player.PlayerFact
@@ -226,7 +224,7 @@ class PlayerStatePerPlaybackUiTest {
         private var back: (() -> Unit)? = null
         private var time = 0L
         private val name = buildString { append(if (television) "tv" else if (phone) "phone" else "desktop") }
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television = television) {
+        val scene = uiScene(width, height) { ViptvTheme(television = television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 val title = episode(number)
                 PlayerScreen(null, true, {}, {}, {}, title = title, phone = phone, television = television,

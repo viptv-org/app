@@ -3,7 +3,6 @@ package org.viptv.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -35,7 +34,7 @@ class TvFocusRingShapeTest {
 
     @Test fun tvFilterChipRingWrapsThePillAndIsNotClipped() = onEdt {
         val scale = .5f
-        val scene = ImageComposeScene(800, 300, Density(2f)) { ViptvTheme(true) {
+        val scene = uiScene(800, 300, Density(2f)) { ViptvTheme(true) {
             Column(Modifier.fillMaxSize().background(Palette.background).padding(start = 40.dp, top = 40.dp)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalTvScale provides scale) {
                     SourceFilters(emptyList(), null, null, {}, {}, gutter = 0.dp)
@@ -43,13 +42,13 @@ class TvFocusRingShapeTest {
             }
         } }
         try {
-            scene.render(0)
+            scene.renderFrame(0)
             val chip = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.first { node ->
                 node.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList &&
                     node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }?.startsWith("Quality: All") == true
             }
             assertTrue(chip.config[SemanticsActions.RequestFocus].action!!.invoke(), "the TV chip is a focus stop")
-            scene.render(16_000_000)
+            scene.renderFrame(16_000_000)
             val image = scene.render(1_000_000_000)
             val bitmap = Bitmap.makeFromImage(image)
             File("build/test-results").mkdirs()

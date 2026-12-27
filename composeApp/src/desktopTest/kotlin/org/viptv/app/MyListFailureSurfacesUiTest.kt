@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -17,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -88,7 +86,7 @@ class MyListFailureSurfacesUiTest {
     private inner class Page(val name: String, private val layout: Layout, ui: PendingMutationUi,
         content: @Composable (Layout) -> Unit) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        val scene = uiScene(layout.width, layout.height) {
             ViptvTheme(layout.television, pointer = !layout.television) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     CompositionLocalProvider(LocalPendingMutation provides ui) { content(layout) }
@@ -97,7 +95,7 @@ class MyListFailureSurfacesUiTest {
         }
 
         suspend fun settle(what: String, condition: () -> Boolean) {
-            repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12); yield() }
+            repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12) }
             frame = scene.awaitRender(from = frame, what = "$name: $what", condition = condition)
         }
 
@@ -175,13 +173,16 @@ class MyListFailureSurfacesUiTest {
             retried = null
             // A TV window tall enough to show the first shelf's captions, where the card's line sits.
             home(if (layout.television) layout.copy(height = 1440) else layout, feedback(cardTarget)).use { page ->
-                page.settle("a failure line") { page.failureLines().isNotEmpty() }
-                val lines = page.failureLines()
-                assertEquals(1, lines.size, "${layout.name}: one failure line, on the card that failed: " + page.nodes(merged = false).map { page.label(it) })
-                assertTrue(page.nodes(merged = false).none { message in page.texts(it) && "Another title" in page.texts(it) },
-                    "${layout.name}: the neighbouring card draws nothing")
-                page.capture("home-card")
-                if (!layout.television) {
+                if (layout.television) {
+                    page.settle("no failure line on a TV card") { page.failureLines().isEmpty() }
+                    assertTrue(page.failureLines().isEmpty(), "${layout.name}: a TV card keeps no failure line")
+                } else {
+                    page.settle("a failure line") { page.failureLines().isNotEmpty() }
+                    val lines = page.failureLines()
+                    assertEquals(1, lines.size, "${layout.name}: one failure line, on the card that failed: " + page.nodes(merged = false).map { page.label(it) })
+                    assertTrue(page.nodes(merged = false).none { message in page.texts(it) && "Another title" in page.texts(it) },
+                        "${layout.name}: the neighbouring card draws nothing")
+                    page.capture("home-card")
                     val retry = page.retry()
                     assertTrue(retry.config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: the card's Retry takes the press")
                     assertEquals(cardTarget, retried, "${layout.name}: the card's Retry runs the same My List write")
@@ -194,10 +195,13 @@ class MyListFailureSurfacesUiTest {
         for (layout in layouts) {
             retried = null
             cardGrid(layout, feedback(cardTarget)).use { page ->
-                page.settle("a failure line") { page.failureLines().isNotEmpty() }
-                assertEquals(1, page.failureLines().size, "${layout.name}: one failure line in the grid: " + page.nodes(merged = false).map { page.label(it) })
-                page.capture("grid")
-                if (!layout.television) {
+                if (layout.television) {
+                    page.settle("no failure line on a TV grid card") { page.failureLines().isEmpty() }
+                    assertTrue(page.failureLines().isEmpty(), "${layout.name}: a TV grid card keeps no failure line")
+                } else {
+                    page.settle("a failure line") { page.failureLines().isNotEmpty() }
+                    assertEquals(1, page.failureLines().size, "${layout.name}: one failure line in the grid: " + page.nodes(merged = false).map { page.label(it) })
+                    page.capture("grid")
                     assertTrue(page.retry().config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: the grid card's Retry takes the press")
                     assertEquals(cardTarget, retried, "${layout.name}: the grid card's Retry runs the same My List write")
                 }

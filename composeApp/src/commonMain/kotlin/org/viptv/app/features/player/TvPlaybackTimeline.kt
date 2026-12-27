@@ -18,6 +18,7 @@ import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.player.PlayerCommand
+import org.viptv.app.player.placeOnTheBar
 import org.viptv.app.player.subtitleObstacle
 import org.viptv.app.theme.Palette
 
@@ -35,12 +36,12 @@ internal fun BoxScope.TvPlaybackTimeline(state: TvPlayerState, extras: TvPlaybac
     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(horizontal = 96.dp * scale, vertical = TimelineBottom * scale).fillMaxWidth().height(44.dp * scale)
         .subtitleObstacle()
         .tvFocusOutline(state.timelineFocused && keyboardFocus, 22.dp * scale, scale)) {
-        Slider(current, { if (length != null) { state.scrub = (it * length).toLong(); state.reveal() } },
+        Slider(current, { if (length != null) { state.scrub = placeOnTheBar(it, state.position, length); state.reveal() } },
             modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(maxWidth + 44.dp * scale).offset(x = (-22).dp * scale).height(44.dp * scale)
                 .focusRequester(requester).onFocusChanged { state.timelineFocused = it.isFocused }.focusProperties { this.up = up }
                 .semantics { contentDescription = positionDescription; if (length != null) setProgress { target ->
-                    state.send(PlayerCommand.Seek((target.coerceIn(0f, 1f) * length).toLong()), previewCommand); true } },
-            enabled = length != null, onValueChangeFinished = { state.commit(previewCommand) },
+                    state.send(PlayerCommand.Seek(placeOnTheBar(target, state.position, length)), previewCommand); true } },
+            enabled = true, onValueChangeFinished = { state.commit(previewCommand) },
             thumb = { Box(Modifier.size(44.dp * scale).background(ColorWhite.copy(alpha = .25f), CircleShape), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(28.dp * scale).background(ColorWhite, CircleShape))
             } },

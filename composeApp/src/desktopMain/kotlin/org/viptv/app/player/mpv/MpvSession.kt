@@ -20,14 +20,19 @@ internal data class MpvState(
     val sourceFps: Double = 0.0, val buffering: Boolean = false, val error: Int? = null, val transfer: String? = null,
     val bitrate: Long? = null, val startupFill: Float? = null,
     val cacheAheadMs: Long? = null, val cacheBytesPerSecond: Long? = null, val audioCodec: String? = null,
-    val videoCodec: String? = null, val audioOutputChannels: String? = null,
-)
+    val videoCodec: String? = null, val audioOutputChannels: String? = null, val readToMs: Long? = null,
+    val atPlace: Boolean = false, val picture: MpvPicture = MpvPicture.None, val decodedToMs: Long? = null, val fed: Boolean = false,
+) {
+    fun work(): PlayerFact.Working? = if (status == "Buffering") PlayerFact.Working(readToMs ?: 0, decodedToMs, fed) else null
+}
 
 internal fun mpvSubtitlesOn(audio: List<PlaybackTrack>, preferences: ProfilePreferences): Boolean =
     subtitleModeEnabled(preferences.subtitleMode, preferences.preferred_audio_language, audio.firstOrNull { it.selected }?.language)
 
 // libmpv's 8-digit colour form is #AARRGGBB; sending #RRGGBBAA swaps alpha into the red channel.
 internal fun mpvSubtitleColour(value: Int): String = "#%08X".format(value)
+
+internal const val MPV_SOURCE_CUT = -1000
 
 internal class MpvSession(input: PlaybackInput) {
     val api = MpvNative.api
@@ -38,8 +43,13 @@ internal class MpvSession(input: PlaybackInput) {
     private val closing = AtomicBoolean(false)
     private var loaded = false
     private val length = MpvLength()
+    private val sourceEnd = MpvSourceEnd()
+    private val live = input.live
+    private val startMillis = input.positionMillis
+    private val declaredMillis = input.durationMillis?.let { it - input.timelineOffsetMillis }
+    private var retriedOpening: String? = null
     @Volatile private var error: Int? = null
-    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f)))
+    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f), speed = input.chosenSpeed))
     @Volatile var presentationAllowed = false
     val closed = CompletableDeferred<Unit>()
     val rendererReady = CompletableDeferred<Unit>()
@@ -67,8 +77,10 @@ internal class MpvSession(input: PlaybackInput) {
             api.setOptionalOption(handle, "ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
             option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
+            option("speed", input.chosenSpeed.toString())
             option("audio-channels", "auto-safe")
             option("hwdec", "auto-safe"); option("network-timeout", "30")
+            if (!live) option("stream-lavf-o", mpvReconnectOptions(input.isHlsPlaylist()))
             option("cache", "yes"); option("cache-pause-initial", "no")
             option("demuxer-max-bytes", (64L shl 20).toString()); option("demuxer-max-back-bytes", (16L shl 20).toString())
             option("demuxer-readahead-secs", "10"); option("video-timing-offset", "0")
@@ -88,7 +100,8 @@ internal class MpvSession(input: PlaybackInput) {
                     val event = api.mpv_wait_event(handle, 0.0)
                     when (event.getInt(0)) {
                         0 -> break
-                        8 -> loaded = true
+                        2 -> event.getPointer(16)?.getPointer(16)?.getString(0, "UTF-8")?.let(::openWithoutRetries)
+                        8 -> { loaded = true; api.mpv_request_log_messages(handle, "no") }
                         7 -> event.getPointer(16)?.let { end -> if (end.getInt(0) == 4) error = end.getInt(4) }
                     }
                 }
@@ -96,6 +109,14 @@ internal class MpvSession(input: PlaybackInput) {
                 delay(50)
             }
         }
+    }
+
+    // The reconnect options also hold the first request, where a refusal has to show at once.
+    private fun openWithoutRetries(log: String) {
+        val uri = retriedOpening?.takeIf { !loaded && mpvRetriesOpening(log) } ?: return
+        retriedOpening = null
+        writeProperty("stream-lavf-o", MPV_RECONNECT_READING)
+        mpvCheck(api.mpv_command(handle, StringArray(arrayOf("loadfile", uri, "replace"), "UTF-8")))
     }
 
     fun rendererFailed() { error = -1; state.value = state.value.copy(error = -1, status = "Failed") }
@@ -122,6 +143,7 @@ internal class MpvSession(input: PlaybackInput) {
         if (api.mpv_get_property(handle, name, 6, p) < 0) JsonNull else try { mpvNode(p) } finally { api.mpv_free_node_contents(p) }
     }
     private fun snapshot(): MpvState {
+        val atPlace = loaded && text("seeking") == "no"
         val tracks = (node("track-list") as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         fun list(type: String) = tracks.filter { it["type"]?.jsonPrimitive?.content == type }.mapIndexedNotNull { ordinal, track ->
             val id = track["id"]?.jsonPrimitive?.intOrNull ?: return@mapIndexedNotNull null
@@ -137,17 +159,33 @@ internal class MpvSession(input: PlaybackInput) {
         val buffering = text("paused-for-cache") == "yes"
         val duration = number("duration")
         val reading = node("demuxer-cache-state") as? JsonObject
-        return MpvState(loaded, ((number("time-pos") ?: 0.0) * 1000).toLong(), ((number("video-pts") ?: number("time-pos") ?: 0.0) * 1000).toLong(),
-            if (loaded) length.of(duration, reading?.get("cache-end")?.jsonPrimitive?.doubleOrNull, atEnd = reading?.get("eof")?.jsonPrimitive?.booleanOrNull == true)
-                ?.let { (it * 1000).toLong() } else null,
-            when { error != null -> "Failed"; !loaded -> "Opening"; text("eof-reached") == "yes" -> "Ended"; buffering -> "Buffering"; text("pause") == "yes" -> "Paused"; else -> "Playing" },
+        val readTo = reading?.get("cache-end")?.jsonPrimitive?.doubleOrNull
+        val lastByte = number("stream-pos")?.toLong()
+        sourceEnd.observe(number("file-size")?.toLong())
+        val ahead = number("demuxer-cache-duration")?.let { (it * 1000).toLong() }
+        val readWhole = reading?.get("eof")?.jsonPrimitive?.booleanOrNull == true &&
+            sourceEnd.mayBeReadWhole(lastByte, reading["fw-bytes"]?.jsonPrimitive?.longOrNull ?: 0)
+        val known = if (loaded) length.of(duration, readTo, atEnd = readWhole)?.let { (it * 1000).toLong() } else null
+        val ended = loaded && text("eof-reached") == "yes"
+        val before = state.value.let { if (it.loaded) it else it.copy(positionMs = startMillis, videoMs = startMillis) }
+        if (ended && error == null && (live || sourceEnd.isCut(before.positionMs, readTo?.let { (it * 1000).toLong() }, lastByte, known ?: declaredMillis)))
+            error = MPV_SOURCE_CUT
+        // At a cut mpv's own position may already be the end of the title.
+        val kept = before.takeIf { error == MPV_SOURCE_CUT }
+        return MpvState(loaded, kept?.positionMs ?: ((number("time-pos") ?: 0.0) * 1000).toLong(),
+            kept?.videoMs ?: ((number("video-pts") ?: number("time-pos") ?: 0.0) * 1000).toLong(),
+            if (kept != null) kept.durationMs else known,
+            when { error != null -> "Failed"; !loaded -> "Opening"; ended -> "Ended"; buffering || !atPlace -> "Buffering"; text("pause") == "yes" -> "Paused"; else -> "Playing" },
             ((number("volume") ?: 100.0) / 100).toFloat(), number("speed") ?: 1.0, (number("sub-scale") ?: 1.0).toFloat(),
             list("audio"), list("sub"), number("video-params/w")?.toInt() ?: 0, number("video-params/h")?.toInt() ?: 0,
             text("hwdec-current") ?: "no", number("frame-drop-count")?.toLong() ?: 0, number("container-fps") ?: 0.0, buffering, error,
             text("video-params/gamma"), number("video-bitrate")?.toLong(),
-            number("cache-buffering-state")?.let { (it / 100).toFloat().coerceIn(0f, 1f) },
-            number("demuxer-cache-duration")?.let { (it * 1000).toLong() }, number("cache-speed")?.toLong(), text("audio-codec-name"),
-            text("video-codec"), text("audio-out-params/channels"))
+            number("cache-buffering-state")?.takeIf { buffering || atPlace }?.let { (it / 100).toFloat().coerceIn(0f, 1f) },
+            ahead, number("cache-speed")?.toLong(), text("audio-codec-name"),
+            text("video-codec"), text("audio-out-params/channels"), length.reading?.takeIf { loaded }?.let { (it * 1000).toLong() },
+            atPlace, mpvPicture(tracks, videoOff = text("options/vid") == "no"),
+            reading?.get("reader-pts")?.jsonPrimitive?.doubleOrNull?.let { (it * 1000).toLong() },
+            readWhole || (ahead ?: 0) >= PLAYBACK_FED_MILLIS)
     }
     suspend fun command(vararg args: String) = withContext(dispatcher) {
         check(!closing.get()); require(args.none { '\u0000' in it })
@@ -170,17 +208,16 @@ internal class MpvSession(input: PlaybackInput) {
     suspend fun open(input: PlaybackInput) {
         rendererReady.await()
         if (input.positionMillis > 0) property("start", (input.positionMillis / 1000.0).toString())
+        if (!live) withContext(dispatcher) { retriedOpening = input.uri; mpvCheck(api.mpv_request_log_messages(handle, "warn")) }
         command("loadfile", input.uri, "replace")
         val opened = withTimeoutOrNull(35_000) { state.first { it.loaded || it.error != null } }
         checkNotNull(opened) { "Media did not open in time." }
         check(opened.error == null) { "Media open failed with mpv error ${opened.error}." }
-        toneMapHdrSource()
     }
 
     // video-params/gamma arrives with the first decoded frame, so decide before presentation is authorized.
-    private suspend fun toneMapHdrSource() {
-        if (text("video") == "no") return
-        val transfer = withTimeoutOrNull(3_000) { state.first { it.transfer != null || it.error != null }.transfer } ?: return
+    suspend fun toneMapHdrSource() {
+        val transfer = state.first { it.transfer != null || it.error != null || it.atPlace }.transfer ?: return
         if (!mpvNeedsToneMap(transfer)) return
         // The GL path tone maps in mpv's own shaders instead of in a source filter.
         val filter = mpvSourceFilter(renderPath, transfer)

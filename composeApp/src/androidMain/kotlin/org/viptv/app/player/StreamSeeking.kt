@@ -19,26 +19,35 @@ import java.io.InterruptedIOException
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.downloads.ByteRanges
 import org.viptv.app.downloads.ClusterSeeker
+import org.viptv.app.downloads.FileEnd
 import org.viptv.app.downloads.ReadLimit
+import org.viptv.app.downloads.aviIndex
+import org.viptv.app.downloads.declaredFileEnd
 import org.viptv.app.downloads.matroskaSeeking
 
 @UnstableApi
-internal class StreamSeeking(private val base: DataSource.Factory, private val startUs: Long, private val readsTheEnd: Boolean, private val report: (String) -> Unit) {
+internal class StreamSeeking(private val base: DataSource.Factory, private val startUs: Long, private val readsTheEnd: Boolean, private val avi: AviPlaces, private val report: (String) -> Unit) {
     @Volatile private var places: StreamPlaces? = null
+    @Volatile var end: SourceEnd? = null
+        private set
 
     val looksUpPlaces get() = places != null
     val sources = DataSource.Factory { PlacedDataSource(base.createDataSource()) { places } }
 
     fun extractors(plain: ExtractorsFactory): ExtractorsFactory = object : ExtractorsFactory {
         override fun createExtractors(): Array<Extractor> = plain.createExtractors()
-        override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
-            plain.createExtractors(uri, responseHeaders).map {
-                if (it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { found, length -> seekMap(found, uri, length) } else it
-            }.toTypedArray()
+        override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> {
+            val end = StreamEnd({ length -> StreamBlocks(base.createDataSource(), uri, length) }, report).also { this@StreamSeeking.end = it }
+            return plain.createExtractors(uri, responseHeaders).map {
+                if (it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { found, length -> seekMap(found, uri, length) } else it.reachingTheLastIndexEntry()
+            }.map { avi.over(it) { length, tracks -> StreamBlocks(base.createDataSource(), uri, length).look("index", report) { blocks -> aviIndex(blocks, length, tracks) } } }
+                .map { SourceEndExtractor(it, end) }.toTypedArray()
+        }
     }
 
     private fun seekMap(found: SeekMap, uri: Uri, length: Long): SeekMap {
-        if (found.isSeekable || length == C.LENGTH_UNSET.toLong()) return found
+        if (found.isSeekable) return found.reachingTheLastIndexEntry()
+        if (length == C.LENGTH_UNSET.toLong()) return found
         places?.let { return it }
         val blocks = StreamBlocks(base.createDataSource(), uri, length)
         val seeking = try { blocks.look("check", report) { matroskaSeeking(it, length) } } catch (_: IOException) { null }
@@ -50,6 +59,18 @@ internal class StreamSeeking(private val base: DataSource.Factory, private val s
         try { candidates.find(startUs / PLACE_STEP_US, blocks) } catch (_: IOException) { return found }
         return candidates.also { places = it }
     }
+}
+
+@UnstableApi
+private class StreamEnd(private val blocks: (length: Long) -> StreamBlocks, private val report: (String) -> Unit) : SourceEnd() {
+    override var length = C.LENGTH_UNSET.toLong()
+        private set
+
+    // A later part of the stream may be opened at a marked position, so only the first length is the file's own.
+    override fun opened(length: Long) { if (this.length == C.LENGTH_UNSET.toLong()) this.length = length }
+    override fun lastPlaceUs(untilUs: Long) = untilUs
+    override fun declaredEnd(): FileEnd = if (length == C.LENGTH_UNSET.toLong()) FileEnd.Unknown else
+        try { blocks(length).look("size", report) { declaredFileEnd(it) } } catch (_: IOException) { FileEnd.Unknown } catch (_: ReadLimit) { FileEnd.Unknown }
 }
 
 @UnstableApi

@@ -60,8 +60,7 @@ class SwipeBackPagesTest {
         Screen.Connect -> listOf(
             Visit("sign-in", ApplicationState(), root = true),
             Visit("starting", ApplicationState(starting = true), root = true),
-            Visit("the create account form", ApplicationState()) { click("Create account") },
-            Visit("the sign-in code", ApplicationState(signInCode = SignInCodeState("viewer"))),
+            Visit("the password sign-in", ApplicationState()) { click("Use a password") },
         )
         Screen.RecoveryCodes -> listOf(Visit("recovery codes", ApplicationState(screen = screen, recoveryKit = RecoveryKit(listOf("fixture"), recovered = false)), root = true))
         Screen.Profiles -> listOf(
@@ -195,7 +194,7 @@ class SwipeBackPagesTest {
         }
     }
 
-    private val headings = setOf("Welcome back", "Clear history?")
+    private val headings = setOf("Welcome back", "Sign in with a password", "Clear history?")
     private val backLabels = listOf("Cancel", "Back to sign in", "Close", "Close details (Esc)", "Back")
 
     private fun <T> shell(size: Size, visit: Visit, block: Shell.() -> T): T = Shell(size, visit).use { it.block() }

@@ -74,13 +74,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         openPasskeys = { controller.showSettingsPage(SettingsPage(passkeysSection)) }) } }
     val twoFactor = remote?.let { connection -> rememberTwoFactorState(connection, confirmations) { notice ->
         controller.showNotice(notice); controller.refreshAccountAccess() } }
-    val accountRole = state.accountRole
-    val ownerWrites = accountRole == "owner" || (state.accountIdentity != null && state.manageAccount)
-    val integrationWrites = if (state.localMode) ownerWrites else state.managesOwnIntegrations
+    val integrationWrites = state.managesOwnIntegrations
     val deviceCommands = remember(controller) { DeviceCommands(controller::renameDevice, controller::signOutDevice,
         controller::signOutOtherDevices, controller::signOutAllDevices) }
-    val profileIntegrationWrites = if (state.localMode) ownerWrites else state.managesProfileIntegrations
-    val ownWrites = if (state.localMode) ownerWrites else state.managesOwnAccount
+    val profileIntegrationWrites = state.managesProfileIntegrations
+    val ownWrites = state.managesOwnAccount
     val ownGate = state.ownAccountGate
     val ownLockedNote = parentLockedNote.takeIf { ownGate == OwnAccountGate.ParentLocked }
     val xtreamCanManage = integrationWrites

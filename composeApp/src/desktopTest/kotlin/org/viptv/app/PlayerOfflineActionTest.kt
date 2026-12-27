@@ -10,6 +10,11 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -285,6 +290,47 @@ class PlayerOfflineActionTest {
         override suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) = Unit
     }
 
+    private class GatedNetwork(initial: DownloadNetwork) : StateFlow<DownloadNetwork> {
+        private val state = MutableStateFlow(initial)
+        private val ticks = MutableStateFlow(0L)
+        val subscribers = AtomicInteger()
+        @Volatile private var held = 0
+        @Volatile private var holding = false
+
+        fun hold(index: Int) {
+            held = index
+            holding = true
+        }
+
+        fun release(index: Int) {
+            if (held == index) holding = false
+            ticks.update { it + 1 }
+        }
+
+        fun set(value: DownloadNetwork) {
+            state.value = value
+            ticks.update { it + 1 }
+        }
+
+        override val value: DownloadNetwork get() = state.value
+        override val replayCache: List<DownloadNetwork> get() = listOf(state.value)
+
+        override suspend fun collect(collector: FlowCollector<DownloadNetwork>): Nothing {
+            val index = subscribers.incrementAndGet()
+            var last: DownloadNetwork? = null
+            while (true) {
+                val seenTick = ticks.value
+                val now = state.value
+                val waiting = holding && held == index && now != last
+                if (now != last && !waiting) {
+                    last = now
+                    collector.emit(now)
+                }
+                ticks.first { it != seenTick }
+            }
+        }
+    }
+
     private inner class Server {
         @Volatile var up = true
         val health = AtomicInteger()
@@ -369,6 +415,50 @@ class PlayerOfflineActionTest {
             server.close()
             fixture.local.close()
             fixture.directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun aQueuedNetworkReturnBehindTheOutageProbesTheServerOnce() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val network = GatedNetwork(DownloadNetwork.None)
+        val health = AtomicInteger()
+        val gate = CompletableDeferred<Unit>()
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val client = HttpClient(MockEngine {
+            health.incrementAndGet()
+            gate.await()
+            respond("ok", HttpStatusCode.OK, json)
+        }) {
+            engine { dispatcher = Dispatchers.Unconfined }
+            configureTransport()
+        }
+        val remote = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
+        val engineClient = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }) { configureTransport() }
+        val engine = DownloadEngine(MemoryFiles(), engineClient, network, scope, clock = { FakeDownloads.NOW },
+            retryDelays = listOf(10), saveDelayMillis = 10)
+        val controller = ApplicationController(scope, Store(), downloads = engine)
+        controller.connection = remote
+        controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12", profiles = listOf(Profile("12", "Me", null)))
+        try {
+            awaitState(what = "the network watchers") { network.subscribers.get() >= 4 }
+            val returning = network.subscribers.get()
+            network.hold(returning)
+            controller.backendOutcome(false)
+            network.set(DownloadNetwork.Unmetered)
+            network.release(returning)
+            awaitState(what = "the first health probe reaches the server") { health.get() >= 1 }
+            gate.complete(Unit)
+            awaitState(what = "the server answer clears the outage") {
+                controller.state.value.backendUnreachableSince == null && !controller.state.value.offline
+            }
+            assertEquals(1, health.get(), "the queued network return asks the server once")
+        } finally {
+            gate.complete(Unit)
+            controller.job?.cancel()
+            scope.cancel()
+            remote.close()
+            client.close()
+            engineClient.close()
         }
     }
 
