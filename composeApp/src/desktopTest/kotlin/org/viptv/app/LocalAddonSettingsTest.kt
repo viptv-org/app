@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.Test
 import org.viptv.app.components.BehindCovers
@@ -176,7 +177,10 @@ class LocalAddonSettingsTest {
             frame = scene.renderUntil(fixture.clock, from = frame, what = { "$what, focused: ${focused()}" }, condition = condition)
             frames(1)
         }
-        fun <T> act(action: suspend () -> T): T = fixture.clock.act(action)
+        fun finish(what: String, action: suspend () -> Unit) {
+            val work = fixture.clock.scope.launch { action() }
+            until(what) { work.isCompleted }
+        }
         fun press(label: String, last: Boolean = false) {
             val candidates = actions(label)
             assertTrue(candidates.isNotEmpty(), "no clickable '$label'; page=${nodes().map(::text).filter(String::isNotBlank)}")
@@ -197,7 +201,9 @@ class LocalAddonSettingsTest {
         }
         fun holdFocused() {
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
-            until("the add-on's manage dialog") { shows("Manage Local Fixture") || actions("Remove add-on").isNotEmpty() }
+            frame = scene.renderUntil(from = frame, what = "the add-on's manage dialog") {
+                shows("Manage Local Fixture") || actions("Remove add-on").isNotEmpty()
+            }
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
             frames()
         }
@@ -219,7 +225,7 @@ class LocalAddonSettingsTest {
 
     private fun Host.verifyInstalledAddonIsUsedForSources() {
         controller.mutable.value = controller.state.value.copy(sourceTitle = card)
-        act { controller.discoverSources(card) }
+        finish("the end of the source search") { controller.discoverSources(card) }
         assertEquals(1, store.sourceReads, "the store's source discovery ran")
         assertTrue(controller.state.value.sources.any { it.id == "source:addon:local-fixture" },
             "the installed add-on supplied a source: ${controller.state.value.sources}")
