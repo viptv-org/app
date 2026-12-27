@@ -237,8 +237,10 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                     Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
                         color = surface.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
-                        color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    entry.captionLines().forEach { line ->
+                        Text(line, Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+                            color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     entry.importedNote()?.let { note ->
                         Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
                             color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

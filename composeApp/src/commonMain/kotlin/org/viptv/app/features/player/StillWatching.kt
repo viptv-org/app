@@ -25,8 +25,8 @@ import org.viptv.app.components.CardPicture
 import org.viptv.app.components.PageMessage
 import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.caption
 import org.viptv.app.connection.cardLookupKey
-import org.viptv.app.connection.seasonNumber
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -63,7 +63,7 @@ internal fun stillWatchingQuestion(show: String?): String =
     show?.takeIf { it.isNotBlank() }?.let { "Are you still watching $it?" } ?: "Are you still watching?"
 
 internal fun stillWatchingEpisodeLine(next: Card): String =
-    listOfNotNull("Up next", next.identity.episode?.let { "S${it.seasonNumber()} E${it.episode}" }, next.title).joinToString(" · ")
+    listOfNotNull("Up next", next.identity.episode?.caption(), next.title).joinToString(" · ")
 
 @Composable
 private fun StillWatchingBackdrop(next: Card) {

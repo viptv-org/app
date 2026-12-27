@@ -1,6 +1,7 @@
 package org.viptv.app.connection
 
 import org.viptv.engine.wire.Availability
+import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.Card
@@ -10,6 +11,7 @@ import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.state.CONTINUE_PAGE
 import org.viptv.engine.wire.HistoryEntry
 import org.viptv.engine.wire.HomeSnapshot
 
@@ -24,6 +26,9 @@ interface LocalConnection : AutoCloseable {
     suspend fun verifyProfilePin(id: String, pin: String): Boolean
     suspend fun bootstrap(profile: String? = null): Bootstrap
     suspend fun refreshHome(profile: String): HomeSnapshot
+    suspend fun continuation(profile: String, offset: Int = 0, limit: Int = CONTINUE_PAGE): ContinuationPage? = null
+    suspend fun removeFromContinueWatching(profile: String, card: Card): Unit = throw LocalFailure("Continue Watching is unavailable on this device.")
+    suspend fun returnToContinueWatching(profile: String, card: Card): Unit = throw LocalFailure("Continue Watching is unavailable on this device.")
     suspend fun addons(): List<IntegrationConnection>
     suspend fun installAddon(profile: String, manifestUrl: String): List<IntegrationConnection>
     suspend fun commitAddonInstallation(profile: String, manifestUrl: String) { installAddon(profile, manifestUrl) }
