@@ -61,11 +61,12 @@ internal fun ApplicationController.mutate(
             if (ownsMutation(profile, remote, device)) {
                 if (open == null) {
                     mutationRetries.remove(target)
-                    updateState { it.copy(mutations = it.mutations.settled(target)) }
+                    updateState { it.copy(mutations = it.mutations.settled(target), notice = it.notice?.takeUnless { notice -> notice.target == target }) }
                 } else updateState { it.copy(mutations = it.mutations.failed(target, WriteFailure(open.words, FailureKind.ChangedElsewhere))) }
             }
         } catch (error: CancellationException) {
-            if (ownsMutation(profile, remote, device)) updateState { it.copy(mutations = it.mutations.settled(target)) }
+            if (ownsMutation(profile, remote, device)) updateState { it.copy(mutations = it.mutations.settled(target),
+                notice = it.notice?.takeUnless { notice -> notice.target == target }) }
             throw error
         } catch (error: Exception) {
             if (ownsMutation(profile, remote, device)) {
