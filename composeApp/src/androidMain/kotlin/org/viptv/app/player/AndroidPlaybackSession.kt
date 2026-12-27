@@ -405,13 +405,13 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         input.place.refused()
         input.controlFailed(command.control, cause.controlCause(), command.failureObserver(::emit))
     }
-    // Media3 ends playback at every place past the length it still has, unless that place is already loaded.
-    private fun endsPlayback(mediaMillis: Long): Boolean {
+    // Media3 lands every jump past the length it has just before that length.
+    private fun landsTooEarly(mediaMillis: Long): Boolean {
         val listed = player.duration
-        return listed != C.TIME_UNSET && mediaMillis > maxOf(listed, player.bufferedPosition) && input.length.disproves(listed)
+        return listed != C.TIME_UNSET && mediaMillis > listed && (player.currentPosition > listed || input.length.disproves(listed))
     }
     private fun seekLocally(command: PlayerCommand.Seek, mediaMillis: Long) {
-        if (endsPlayback(mediaMillis)) return refuse(command)
+        if (landsTooEarly(mediaMillis)) return refuse(command)
         val places = file?.places ?: return jump(command, mediaMillis)
         lookupTarget = command.positionMillis
         lookup = scope.launch {

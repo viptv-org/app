@@ -86,10 +86,13 @@ internal fun SeekMap.reachingTheLastIndexEntry(): SeekMap {
     val listedUs = durationUs
     if (!isSeekable || listedUs == C.TIME_UNSET) return this
     val lastUs = entriesAt(Long.MAX_VALUE).second.timeUs
-    return if (lastUs <= listedUs + INDEX_PAST_MILLIS * 1_000) this else object : SeekMap by this {
-        override fun getDurationUs() = lastUs
-        override fun getSeekPoints(timeUs: Long) = entriesAt(timeUs)
-    }
+    return if (lastUs <= listedUs + INDEX_PAST_MILLIS * 1_000) this else WholeIndex(this, lastUs)
+}
+
+@UnstableApi
+private class WholeIndex(private val found: SeekMap, private val lastUs: Long) : SeekMap by found {
+    override fun getDurationUs() = lastUs
+    override fun getSeekPoints(timeUs: Long) = found.entriesAt(timeUs)
 }
 
 // Media3 leaves Matroska entries past the header's length out of the plain lookup, but not out of the one by track.

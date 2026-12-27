@@ -1,7 +1,6 @@
 package org.viptv.app.player
 
 import android.net.Uri
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.launch
 import org.junit.Rule
@@ -53,12 +52,19 @@ class LocalFileSeekingTest : SeekingTest() {
     @Test fun aSkipPastAWrongLengthThatNothingCorrectsPlaysOn() =
         plays("film.mkv", film(Index.None, filled = true, headerMillis = 3_000) + ByteArray(25 shl 20), startMillis = 0) {
             assertEquals(3_000, player.duration)
+            val refusal = PlayerFact.ControlFailed(PlaybackControl.Seek)
             input.length.buffered(player.bufferedPosition)
-            asks(PlayerCommand.Seek(115_000))
-            assertTrue(PlayerFact.ControlFailed(PlaybackControl.Seek) in facts.snapshot())
+            asks(PlayerCommand.Seek(20_000))
+            assertTrue(refusal in facts.snapshot())
             assertEquals(0, player.currentPosition)
-            seeks(20_000)
-            assertEquals(Player.STATE_READY, player.playbackState)
+            facts.clear()
+            player.play()
+            idleUntil { player.currentPosition > 4_000 }
+            player.pause()
+            scope.launch { session.skip(10_000) }
+            idleUntil { refusal in facts.snapshot() }
+            assertTrue(player.currentPosition > 4_000, "${player.currentPosition}")
+            seeks(1_000)
         }
 
     @Test fun onlyAWaitingPlayerReportsItsWork() = plays("film.mkv", film(Index.Unlisted)) {
