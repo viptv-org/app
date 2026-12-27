@@ -65,6 +65,6 @@ internal object PreviewData {
                 presentation = SourcePresentation(provider_name = addon, source_id = addon.substringBefore(" ").lowercase()))
         }
     val history = watching.mapIndexed { index, card ->
-        HistoryDisplay(HistoryEntry(card, 1, if (index == 1) 1 else null), if (index < 2) "Today" else "Yesterday")
+        HistoryDisplay(HistoryEntry(card, 1, if (index == 1) 1 else null, resume_active = index != 1), if (index < 2) "Today" else "Yesterday")
     }
 }
