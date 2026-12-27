@@ -114,6 +114,9 @@ class LibassFallbackTest {
         } finally { player.release() }
     }
 
+    // The JVM names a missing library only the first time a class needs it.
+    private val missingLibrary = setOf("UnsatisfiedLinkError", "NoClassDefFoundError")
+
     @Test fun whenLibassCannotLoadTheEmbeddedTrackPlaysWithTheCleanedParser() {
         val diagnostics = RecordedList<String>()
         val cleaned = Media3CleanedSubtitleParsers()
@@ -140,7 +143,7 @@ class LibassFallbackTest {
             assertNull(libass.request({ 0 }, { 0 }, 1f))
             val heartbeat = assertNotNull(stats.drain())
             assertEquals("media3_fallback", heartbeat.getValue("subtitle_renderer").jsonPrimitive.content)
-            assertEquals("UnsatisfiedLinkError", heartbeat.getValue("subtitle_failure").jsonPrimitive.content)
+            assertTrue(heartbeat.getValue("subtitle_failure").jsonPrimitive.content in missingLibrary, "$heartbeat")
         } finally { libass.close(); player.release() }
     }
 
