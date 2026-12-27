@@ -44,7 +44,8 @@ class TvPlayerFeedbackUiTest {
         subtitle = "S1 E2 · Please Don’t Go", badges = emptyList())
 
     private inner class Player(width: Int = 1920, height: Int = 1080, density: Float = 1f, startPaused: Boolean = false,
-        scene: TvPlayerScene = TvPlayerScene.Controls, startup: StartupProgress? = null, failure: PlaybackFailure? = null) : AutoCloseable {
+        scene: TvPlayerScene = TvPlayerScene.Controls, startup: StartupProgress? = null, failure: PlaybackFailure? = null,
+        durationMillis: Long? = 3_132_000) : AutoCloseable {
         var paused by mutableStateOf(startPaused)
         var toggles = 0
         var closes = 0
@@ -64,7 +65,7 @@ class TvPlayerFeedbackUiTest {
 
         init {
             frames()
-            facts.tryEmit(PlayerFact.Progress(842_000, 3_132_000))
+            facts.tryEmit(PlayerFact.Progress(842_000, durationMillis))
             facts.tryEmit(PlayerFact.Status("Playing"))
             frames()
         }
@@ -82,6 +83,15 @@ class TvPlayerFeedbackUiTest {
             time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) { action(value) } * FRAME_NANOS)
         }
         fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
+        fun shows(text: String) = nodes().any { label(it) == text }
+        fun capture(name: String) {
+            System.getenv("VIPTV_2299_CAPTURE_DIR")?.let { path ->
+                java.io.File(path).mkdirs()
+                scene.render(time).use { image ->
+                    image.encodeToData()!!.use { java.io.File(path, "$name.png").writeBytes(it.bytes) }
+                }
+            }
+        }
         override fun close() = scene.close()
     }
 
@@ -113,6 +123,33 @@ class TvPlayerFeedbackUiTest {
             player.press(Key.DirectionUp)
             player.frames(2)
             assertEquals(listOf(832_000L), player.seeks)
+        }
+    }
+
+    @Test fun remoteStepsWithoutALengthKeepsTheBarWithoutAnEndAndSelectCommits() = ui {
+        Player(durationMillis = null).use { player ->
+            player.until("the timeline to take focus") { player.focused()?.startsWith("Position") == true }
+            assertTrue(player.shows("--:--"), "the bar shows no length before stepping")
+            player.press(Key.DirectionRight); player.press(Key.DirectionRight)
+            player.frames(3)
+            assertTrue(player.seeks.isEmpty(), "the preview waits while the viewer is still stepping")
+            assertTrue(player.shows("--:--"), "the bar still shows no length while skipping")
+            player.capture("unknown-length-skipping")
+            player.press(Key.DirectionCenter)
+            player.frames(2)
+            assertEquals(listOf(862_000L), player.seeks, "Select commits the stepped place")
+        }
+    }
+
+    @Test fun backCancelsAnUnknownLengthStepWithoutSeeking() = ui {
+        Player(durationMillis = null).use { player ->
+            player.until("the timeline to take focus") { player.focused()?.startsWith("Position") == true }
+            player.press(Key.DirectionRight)
+            player.frames(3)
+            player.back()
+            player.frames(60)
+            assertTrue(player.seeks.isEmpty(), "Back discards the stepped place")
+            assertTrue(player.shows("--:--"), "the bar stays without a length")
         }
     }
 
