@@ -158,7 +158,7 @@ class CastLivePlayHereTest {
         val state get() = controller.state.value
         val session get() = controller.cast.state.value.session
 
-        fun settle() = repeat(12) { test.runCurrent() }
+        fun settle() { repeat(12) { test.advanceTimeBy(100); test.runCurrent() } }
 
         fun castChannelOne() {
             controller.playLive("ch1")
