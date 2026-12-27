@@ -6,13 +6,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -169,6 +173,36 @@ internal class PageMatrixTest {
             }
         }
         assertTrue(problems[Invariant.Overlap].orEmpty().isEmpty(), "an open menu over page text must pass, got ${problems[Invariant.Overlap]}")
+    }
+
+    @Test fun textClippedByItsWindowDoesNotOverlapWhatIsOutsideIt() {
+        val problems = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(120.dp).height(40.dp).clipToBounds()) {
+                        Text("A provider release title that wraps past its window", Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                            .allowsTruncation("source release text scrolls on focus"), fontSize = 16.sp, lineHeight = 20.sp, maxLines = Int.MAX_VALUE)
+                    }
+                    Text("Badge below", Modifier.offset(y = 50.dp), fontSize = 14.sp)
+                }
+            }
+        }
+        assertTrue(problems[Invariant.Overlap].orEmpty().isEmpty(), "text clipped by its window must not overlap outside it, got ${problems[Invariant.Overlap]}")
+    }
+
+    @Test fun clippedProviderTextNeedsItsScrollAllowance() {
+        fun clipped(allow: Boolean) = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.width(120.dp).height(40.dp).clipToBounds()) {
+                    Text("A provider release title that wraps past its window",
+                        Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                            .then(if (allow) Modifier.allowsTruncation("source release text scrolls on focus") else Modifier),
+                        fontSize = 16.sp, lineHeight = 20.sp, maxLines = Int.MAX_VALUE)
+                }
+            }
+        }
+        assertTrue(clipped(false)[Invariant.TextFits].orEmpty().isNotEmpty(), "clipped text without an allowance fails")
+        assertTrue(clipped(true)[Invariant.TextFits].orEmpty().isEmpty(), "a scrolling provider text may be clipped by its window, got ${clipped(true)[Invariant.TextFits]}")
     }
 
     @Test fun tvPageIgnoringCanvasScaleFailsTheCheck() {
