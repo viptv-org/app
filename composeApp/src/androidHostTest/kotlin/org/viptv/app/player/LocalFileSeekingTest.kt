@@ -1,6 +1,7 @@
 package org.viptv.app.player
 
 import android.net.Uri
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.launch
 import org.junit.Rule
