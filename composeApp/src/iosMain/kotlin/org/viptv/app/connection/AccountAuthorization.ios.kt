@@ -2,14 +2,48 @@ package org.viptv.app.connection
 
 import platform.Foundation.NSURL
 import platform.SafariServices.SFSafariViewController
-import platform.UIKit.UIApplication
+import platform.UIKit.*
+
+internal fun activeWindowRoot(scenes: List<UIWindowScene>): UIViewController? {
+    val ordered = scenes.sortedBy { if (it.activationState == UISceneActivationStateForegroundActive) 0 else 1 }
+    val windows = ordered.flatMap { it.windows.filterIsInstance<UIWindow>() }
+    val window = windows.firstOrNull { it.keyWindow } ?: windows.firstOrNull { !it.hidden }
+    return window?.rootViewController
+}
+
+internal fun topmostController(root: UIViewController?, presented: (UIViewController) -> UIViewController? = { it.presentedViewController }): UIViewController? {
+    var current = root ?: return null
+    while (true) {
+        current = presented(current) ?: return current
+    }
+}
+
+internal fun presentAccountAuthorization(
+    url: String,
+    root: UIViewController?,
+    presented: (UIViewController) -> UIViewController? = { it.presentedViewController },
+    present: (UIViewController, UIViewController) -> Unit = { host, controller ->
+        host.presentViewController(controller, animated = true, completion = {})
+    },
+    openExternal: (NSURL) -> Unit = { target ->
+        UIApplication.sharedApplication.openURL(target, options = emptyMap<Any?, Any>(), completionHandler = null)
+    },
+): SFSafariViewController? {
+    val nsurl = NSURL.URLWithString(url) ?: return null
+    val scheme = nsurl.scheme?.lowercase()
+    if (scheme == "http" || scheme == "https") {
+        if (nsurl.host.isNullOrBlank()) return null
+        val host = topmostController(root, presented) ?: return null
+        val controller = SFSafariViewController(uRL = nsurl)
+        present(host, controller)
+        return controller
+    }
+    if (scheme.isNullOrBlank()) return null
+    openExternal(nsurl)
+    return null
+}
 
 internal actual fun openAccountAuthorization(url: String) {
-    // ASWebAuthenticationSession requires an async completion dance and a
-    // presentation anchor; account browser flows finish with a page the in-app
-    // browser must show. v1 uses SFSafariViewController for the same
-    // user-visible flow as the browser's window.location.assign.
-    val nsurl = NSURL.URLWithString(url) ?: return
-    val root = UIApplication.sharedApplication.keyWindow?.rootViewController
-    root?.presentViewController(SFSafariViewController(uRL = nsurl), animated = true) {}
+    val scenes = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>()
+    presentAccountAuthorization(url, activeWindowRoot(scenes))
 }

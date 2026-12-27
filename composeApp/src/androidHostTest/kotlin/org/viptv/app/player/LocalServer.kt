@@ -3,6 +3,7 @@ package org.viptv.app.player
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
@@ -25,10 +26,17 @@ internal class LocalServer(private val files: Map<String, ByteArray>) : AutoClos
         if (range != null) responseHeaders.add("Content-Range", "bytes $from-$to/${content.size}")
         sendResponseHeaders(if (range != null) 206 else 200, to - from + 1L)
         // The player closes a connection it no longer needs in the middle of an answer.
-        runCatching { responseBody.use { it.write(content, from, to - from + 1) } }
+        runCatching { responseBody.use { it.writePieces(content, from, to - from + 1) } }
     }
 
     override fun close() { server.stop(0); workers.shutdownNow() }
 }
+
+// The server copies every write whole, so a long film in one write can fill the heap all tests share.
+internal fun OutputStream.writePieces(content: ByteArray, from: Int, count: Int) {
+    for (at in from until from + count step PIECE) write(content, at, minOf(PIECE, from + count - at))
+}
+
+private const val PIECE = 64 * 1024
 
 internal fun List<ByteArray>.joined(): ByteArray = ByteArrayOutputStream().also { all -> forEach { all.write(it, 0, it.size) } }.toByteArray()

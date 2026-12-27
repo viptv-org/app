@@ -24,7 +24,8 @@ import org.viptv.app.theme.Palette
 import com.composables.icons.lucide.*
 
 @Composable
-internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount: Boolean = true, kept: ServerReturn? = null, select: (TvSignInStep) -> Unit) {
+internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount: Boolean = true, kept: ServerReturn? = null, error: String? = null,
+    select: (TvSignInStep) -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     TvPlacedPage(scale) {
@@ -60,6 +61,7 @@ internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount
                 AsyncImage(Res.getUri("files/entry/feature.jpg"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.6f)
                 Box(Modifier.align(Alignment.BottomStart).padding(32.dp * scale)) { Brand(64.dp * scale, (72 * scale).sp, 18.dp * scale, (-2.88f * scale).sp, (72 * scale).sp) }
             }
+            error?.let { Text(it, color = Palette.danger, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp) }
             Text(kept?.message ?: "All of these reach the same VIPTV account. You can add more ways to sign in later from your phone or computer.",
                 color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
             if (kept != null) TvEntryActions(scale, centred = false)
