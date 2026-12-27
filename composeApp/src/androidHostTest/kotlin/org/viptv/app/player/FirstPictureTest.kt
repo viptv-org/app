@@ -1,6 +1,8 @@
 package org.viptv.app.player
 
 import android.graphics.SurfaceTexture
+import android.media.MediaCodecInfo.CodecCapabilities
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaFormat
 import android.view.Surface
 import androidx.media3.common.Player
@@ -36,7 +38,10 @@ class FirstPictureTest : SeekingTest() {
 
     @Before fun pictureCodec() = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("test.vp8.decoder")
         .setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
-            .setMediaFormat(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP8, 64, 36)).build()).build())
+            .setMediaFormat(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_VP8, 64, 36))
+            .setColorFormats(intArrayOf(CodecCapabilities.COLOR_FormatYUV420Flexible))
+            .setProfileLevels(arrayOf(CodecProfileLevel().apply { profile = CodecProfileLevel.VP8ProfileMain; level = CodecProfileLevel.VP8Level_Version0 }))
+            .build()).build())
 
     @After fun stop() { goesOn.countDown(); server?.stop(0); workers.shutdownNow() }
 
@@ -65,7 +70,7 @@ class FirstPictureTest : SeekingTest() {
     }
 
     private fun pictureCluster(second: Int) = element("1F43B675", element("E7", number(second * 1_000, 4)) + (0 until FRAMES_PER_SECOND).fold(ByteArray(0)) { blocks, frame ->
-        blocks + element("A3", hex("81") + number(frame * 1_000 / FRAMES_PER_SECOND, 2) + hex(if (second % 10 == 0 && frame == 0) "80" else "00") + ByteArray(2_000))
+        blocks + element("A3", hex("81") + number(frame * 1_000 / FRAMES_PER_SECOND, 2) + hex(if (second % 10 == 0 && frame == 0) "80" else "00") + ByteArray(400))
     })
 
     private fun opening(cuesEnd: Int): ByteArray {
