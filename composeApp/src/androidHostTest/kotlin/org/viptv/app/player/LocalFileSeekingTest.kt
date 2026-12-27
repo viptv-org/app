@@ -3,6 +3,9 @@ package org.viptv.app.player
 import android.net.Uri
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.SeekPoint
+import androidx.media3.extractor.TrackAwareSeekMap
 import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.Test
@@ -38,12 +41,30 @@ class LocalFileSeekingTest : SeekingTest() {
     @Test fun anIndexThatReachesPastTheHeadersLengthGivesTheRealEnd() {
         for ((name, content) in listOf("film.mkv" to film(Index.Listed, headerMillis = 3_000), "film.mp4" to Mp4File.of(120, indexFirst = true, headerSeconds = 3)))
             plays("listed-$name", content, startMillis = 0) {
-                assertTrue(player.duration >= 115_000, "$name ${player.duration}")
+                assertTrue(player.duration in 115_000L..121_000L, "$name ${player.duration}")
                 seeks(100_000)
                 scope.launch { session.skip(10_000) }
                 lands(110_000)
                 seeks(30_000)
             }
+    }
+
+    @Test fun aSoundOnlyMp4KeepsItsLength() = plays("film.mp4", Mp4File.of(120, indexFirst = true)) {
+        assertEquals(120_000, player.duration)
+        seeks(115_000)
+    }
+
+    @Test fun anIndexThatOnlyRepeatsTheAskedTimeKeepsTheListedLength() {
+        open class Echo : SeekMap {
+            override fun isSeekable() = true
+            override fun getDurationUs() = 120_000_000L
+            override fun getSeekPoints(timeUs: Long) = SeekMap.SeekPoints(SeekPoint(timeUs, 0))
+        }
+        val eachTrack = object : Echo(), TrackAwareSeekMap {
+            override fun isSeekable(trackId: Int) = true
+            override fun getSeekPoints(timeUs: Long, trackId: Int) = getSeekPoints(timeUs)
+        }
+        for (index in listOf(Echo(), eachTrack)) assertEquals(120_000_000, index.reachingTheLastIndexEntry().durationUs)
     }
 
     @Test fun aHeaderAFewSecondsShortKeepsItsLength() = plays("film.mkv", film(Index.Listed, headerMillis = 112_000), startMillis = 0) {

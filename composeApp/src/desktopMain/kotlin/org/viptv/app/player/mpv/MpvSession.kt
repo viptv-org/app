@@ -21,7 +21,10 @@ internal data class MpvState(
     val bitrate: Long? = null, val startupFill: Float? = null,
     val cacheAheadMs: Long? = null, val cacheBytesPerSecond: Long? = null, val audioCodec: String? = null,
     val videoCodec: String? = null, val audioOutputChannels: String? = null, val readToMs: Long? = null,
-)
+    val atPlace: Boolean = false, val hasVideo: Boolean = false, val decodedToMs: Long? = null, val fed: Boolean = false,
+) {
+    fun work(): PlayerFact.Working? = if (status == "Buffering") PlayerFact.Working(readToMs ?: 0, decodedToMs, fed) else null
+}
 
 internal fun mpvSubtitlesOn(audio: List<PlaybackTrack>, preferences: ProfilePreferences): Boolean =
     subtitleModeEnabled(preferences.subtitleMode, preferences.preferred_audio_language, audio.firstOrNull { it.selected }?.language)
@@ -46,7 +49,7 @@ internal class MpvSession(input: PlaybackInput) {
     private val declaredMillis = input.durationMillis?.let { it - input.timelineOffsetMillis }
     private var retriedOpening: String? = null
     @Volatile private var error: Int? = null
-    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f)))
+    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f), speed = input.chosenSpeed))
     @Volatile var presentationAllowed = false
     val closed = CompletableDeferred<Unit>()
     val rendererReady = CompletableDeferred<Unit>()
@@ -74,6 +77,7 @@ internal class MpvSession(input: PlaybackInput) {
             api.setOptionalOption(handle, "ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
             option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
+            option("speed", input.chosenSpeed.toString())
             option("audio-channels", "auto-safe")
             option("hwdec", "auto-safe"); option("network-timeout", "30")
             if (!live) option("stream-lavf-o", mpvReconnectOptions(input.isHlsPlaylist()))
@@ -139,6 +143,7 @@ internal class MpvSession(input: PlaybackInput) {
         if (api.mpv_get_property(handle, name, 6, p) < 0) JsonNull else try { mpvNode(p) } finally { api.mpv_free_node_contents(p) }
     }
     private fun snapshot(): MpvState {
+        val atPlace = loaded && text("seeking") == "no"
         val tracks = (node("track-list") as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         fun list(type: String) = tracks.filter { it["type"]?.jsonPrimitive?.content == type }.mapIndexedNotNull { ordinal, track ->
             val id = track["id"]?.jsonPrimitive?.intOrNull ?: return@mapIndexedNotNull null
@@ -157,6 +162,7 @@ internal class MpvSession(input: PlaybackInput) {
         val readTo = reading?.get("cache-end")?.jsonPrimitive?.doubleOrNull
         val lastByte = number("stream-pos")?.toLong()
         sourceEnd.observe(number("file-size")?.toLong())
+        val ahead = number("demuxer-cache-duration")?.let { (it * 1000).toLong() }
         val readWhole = reading?.get("eof")?.jsonPrimitive?.booleanOrNull == true &&
             sourceEnd.mayBeReadWhole(lastByte, reading["fw-bytes"]?.jsonPrimitive?.longOrNull ?: 0)
         val known = if (loaded) length.of(duration, readTo, atEnd = readWhole)?.let { (it * 1000).toLong() } else null
@@ -169,14 +175,17 @@ internal class MpvSession(input: PlaybackInput) {
         return MpvState(loaded, kept?.positionMs ?: ((number("time-pos") ?: 0.0) * 1000).toLong(),
             kept?.videoMs ?: ((number("video-pts") ?: number("time-pos") ?: 0.0) * 1000).toLong(),
             if (kept != null) kept.durationMs else known,
-            when { error != null -> "Failed"; !loaded -> "Opening"; ended -> "Ended"; buffering -> "Buffering"; text("pause") == "yes" -> "Paused"; else -> "Playing" },
+            when { error != null -> "Failed"; !loaded -> "Opening"; ended -> "Ended"; buffering || !atPlace -> "Buffering"; text("pause") == "yes" -> "Paused"; else -> "Playing" },
             ((number("volume") ?: 100.0) / 100).toFloat(), number("speed") ?: 1.0, (number("sub-scale") ?: 1.0).toFloat(),
             list("audio"), list("sub"), number("video-params/w")?.toInt() ?: 0, number("video-params/h")?.toInt() ?: 0,
             text("hwdec-current") ?: "no", number("frame-drop-count")?.toLong() ?: 0, number("container-fps") ?: 0.0, buffering, error,
             text("video-params/gamma"), number("video-bitrate")?.toLong(),
-            number("cache-buffering-state")?.let { (it / 100).toFloat().coerceIn(0f, 1f) },
-            number("demuxer-cache-duration")?.let { (it * 1000).toLong() }, number("cache-speed")?.toLong(), text("audio-codec-name"),
-            text("video-codec"), text("audio-out-params/channels"), length.reading?.takeIf { loaded }?.let { (it * 1000).toLong() })
+            number("cache-buffering-state")?.takeIf { buffering || atPlace }?.let { (it / 100).toFloat().coerceIn(0f, 1f) },
+            ahead, number("cache-speed")?.toLong(), text("audio-codec-name"),
+            text("video-codec"), text("audio-out-params/channels"), length.reading?.takeIf { loaded }?.let { (it * 1000).toLong() },
+            atPlace, tracks.any { it["type"]?.jsonPrimitive?.content == "video" },
+            reading?.get("reader-pts")?.jsonPrimitive?.doubleOrNull?.let { (it * 1000).toLong() },
+            readWhole || (ahead ?: 0) >= PLAYBACK_FED_MILLIS)
     }
     suspend fun command(vararg args: String) = withContext(dispatcher) {
         check(!closing.get()); require(args.none { '\u0000' in it })
@@ -204,13 +213,11 @@ internal class MpvSession(input: PlaybackInput) {
         val opened = withTimeoutOrNull(35_000) { state.first { it.loaded || it.error != null } }
         checkNotNull(opened) { "Media did not open in time." }
         check(opened.error == null) { "Media open failed with mpv error ${opened.error}." }
-        toneMapHdrSource()
     }
 
     // video-params/gamma arrives with the first decoded frame, so decide before presentation is authorized.
-    private suspend fun toneMapHdrSource() {
-        if (text("video") == "no") return
-        val transfer = withTimeoutOrNull(3_000) { state.first { it.transfer != null || it.error != null }.transfer } ?: return
+    suspend fun toneMapHdrSource() {
+        val transfer = state.first { it.transfer != null || it.error != null || it.atPlace }.transfer ?: return
         if (!mpvNeedsToneMap(transfer)) return
         // The GL path tone maps in mpv's own shaders instead of in a source filter.
         val filter = mpvSourceFilter(renderPath, transfer)

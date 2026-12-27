@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -28,7 +30,8 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     connect: (String, String, String) -> Unit, serverChanged: (String) -> Unit = {},
     forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     initialUsername: String = "",
-    allSignInOptions: (() -> Unit)? = null, passkey: NativePasskeySignIn? = null, passkeyOnly: Boolean = false) {
+    allSignInOptions: (() -> Unit)? = null, passkey: NativePasskeySignIn? = null, passkeyOnly: Boolean = false,
+    autoFocus: Boolean = false) {
     SecureWindow()
     var server by remember { mutableStateOf(origin) }
     var email by remember { mutableStateOf(initialUsername) }
@@ -38,6 +41,8 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     var serverError by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableStateOf(false) }
     val passkeyFocus = remember { FocusRequester() }
+    val usernameFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val waiting = passkey?.waiting == true
     val withServer = { act: (String) -> Unit ->
         val selected = remoteOriginOrNull(server)
@@ -46,12 +51,19 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     // The system saves the password from this field, so it stays filled until the server has answered.
     LaunchedEffect(busy) { if (!busy && sent) { sent = false; password = "" } }
     LaunchedEffect(passkeyOnly) { if (passkeyOnly && passkey != null) runCatching { passkeyFocus.requestFocus() } }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            withFrameNanos { }
+            runCatching { usernameFocus.requestFocus() }
+            keyboard?.show()
+        }
+    }
     Spacer(Modifier.height(16.dp))
     Text("Sign in with a password", color = Palette.text, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(18.dp))
     Text("Username", color = Palette.secondary, fontSize = 13.sp)
     Spacer(Modifier.height(6.dp))
-    SignInInput(email, { email = it }, "username", height = 48.dp)
+    SignInInput(email, { email = it }, "username", height = 48.dp, modifier = Modifier.focusRequester(usernameFocus))
     Spacer(Modifier.height(18.dp))
     Text("Password", color = Palette.secondary, fontSize = 13.sp)
     Spacer(Modifier.height(6.dp))

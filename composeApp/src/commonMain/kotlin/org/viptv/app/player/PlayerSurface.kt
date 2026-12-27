@@ -32,6 +32,9 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal var finishReport = org.viptv.app.state.FinishReport()
     internal var length = MediaLength()
     internal var initialVolume: Float = 1f
+    internal var speedPick: SpeedPick? = null
+    internal val chosenSpeed: Double get() = if (live) 1.0 else speedPick?.current ?: 1.0
+    internal fun viewerChoseSpeed(speed: Double) { if (!live) speedPick?.choose(speed) }
     var positionMillis: Long = positionMillis
         private set
     var preferences: org.viptv.app.connection.ProfilePreferences = preferences

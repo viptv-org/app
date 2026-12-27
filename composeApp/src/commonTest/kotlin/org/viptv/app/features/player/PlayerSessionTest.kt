@@ -165,6 +165,7 @@ class PlayerSessionTest {
         init {
             controller.local = device
             controller.capability = { DeviceCapability() }
+            input.speedPick = controller.speedPick
             controller.mutable.value = ApplicationState(screen = Screen.Player, selectedProfile = "owner", localMode = true, playback = input,
                 sourceTitle = card, detail = detail.takeUnless { input.live },
                 livePage = LivePage(channels = channels, groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE).takeIf { input.live },
@@ -216,7 +217,9 @@ class PlayerSessionTest {
     }
 
     @Test fun theChosenSpeedLastsThroughEpisodesUntilThePlayerCloses() = playing {
+        state.playback!!.viewerChoseSpeed(1.5)
         host.owner.changeSpeed(1.5)
+        assertEquals(1.5, session.speed)
         assertTrue(press(MediaRemoteCommand.NextTrack))
         pass(SourceSearchMillis)
         assertEquals(episode(2), state.sourceTitle)

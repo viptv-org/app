@@ -1,0 +1,34 @@
+package org.viptv.app.player
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+
+internal class LocalServer(private val files: Map<String, ByteArray>) : AutoCloseable {
+    private val workers = Executors.newCachedThreadPool()
+    private val server = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0).apply {
+        executor = workers
+        createContext("/") { it.answer(files[it.requestURI.path.removePrefix("/")]) }
+        start()
+    }
+
+    fun address(name: String) = "http://127.0.0.1:${server.address.port}/$name"
+
+    private fun HttpExchange.answer(content: ByteArray?) {
+        if (content == null) { sendResponseHeaders(404, -1); close(); return }
+        val range = requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.split('-')
+        val from = range?.first()?.toInt() ?: 0
+        val to = range?.last()?.toIntOrNull() ?: content.lastIndex
+        if (range != null) responseHeaders.add("Content-Range", "bytes $from-$to/${content.size}")
+        sendResponseHeaders(if (range != null) 206 else 200, to - from + 1L)
+        // The player closes a connection it no longer needs in the middle of an answer.
+        runCatching { responseBody.use { it.write(content, from, to - from + 1) } }
+    }
+
+    override fun close() { server.stop(0); workers.shutdownNow() }
+}
+
+internal fun List<ByteArray>.joined(): ByteArray = ByteArrayOutputStream().also { all -> forEach { all.write(it, 0, it.size) } }.toByteArray()
