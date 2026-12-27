@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+
 package org.viptv.app
 
 import androidx.compose.ui.geometry.Rect
@@ -20,6 +22,8 @@ import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.FailureKind
 import org.viptv.app.state.Screen
 import org.viptv.app.state.continueTarget
+import org.viptv.app.state.navigate
+import org.viptv.app.state.open
 import org.viptv.app.state.saveTarget
 import org.viptv.app.state.watchedTarget
 import kotlin.test.Test
@@ -148,12 +152,12 @@ class TvCardFailureToastTest {
         held {
             tap("Add to My List")
             until("the write to run") { state.mutations.isPending(saveTarget(firstCard)) }
-            reach(SECOND_CARD)
-            until("the second card focused") { focused().singleOrNull()?.contains(SECOND_CARD) == true }
+            reach("Harbor Lights 2")
+            until("the second card focused") { focused().singleOrNull()?.contains("Harbor Lights 2") == true }
         }
         failure(saveTarget(firstCard))
         assertEquals("Could not add $FIRST_CARD to My List. Try again.", toastText())
-        assertTrue(focused().singleOrNull()?.contains(SECOND_CARD) == true, "the remote stays on the second card: ${focused()}")
+        assertTrue(focused().singleOrNull()?.contains("Harbor Lights 2") == true, "the remote stays on the second card: ${focused()}")
         assertEquals(before, shelfSnapshot(), "the shelf does not move")
     }
 
