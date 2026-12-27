@@ -45,6 +45,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     declaredFailure = null
     if (!forceGateway) gatewayFallbackCause = null
     asksToOpen(positionMillis)
+    opensPaused = pausedAfterOpen
     updateState { next ->
         val screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player
         next.copy(
@@ -56,8 +57,8 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         val managedSeek = seekOrigin?.let(::ManagedSeekReopen)
         try {
             if (retryFullCapacity) retryingFullCapacity {
-                openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, trackRestore = trackRestore, managedSeek = managedSeek, viewing = viewing)
-            } else openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, localCopy = localCopy, trackRestore = trackRestore, viewing = viewing)
+                openSourceNow(source, forceGateway, positionMillis, opensPaused, choice, trackRestore = trackRestore, managedSeek = managedSeek, viewing = viewing)
+            } else openSourceNow(source, forceGateway, positionMillis, opensPaused, choice, localCopy = localCopy, trackRestore = trackRestore, viewing = viewing)
         }
         catch (error: Exception) {
             if (error is CancellationException) {
@@ -69,16 +70,17 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway,
                     requestedMillis = positionMillis)) return@run
             val opened = mutable.value.playingSource ?: source
+            val paused = opensPaused
             val again = if (viewing.shown) ({
                 castBypass = true
-                openSource(opened, forceGateway, positionMillis, pausedAfterOpen, choice, retryFullCapacity, localCopy, trackRestore, seekOrigin, viewing.anew())
+                openSource(opened, forceGateway, positionMillis, paused, choice, retryFullCapacity, localCopy, trackRestore, seekOrigin, viewing.anew())
             }) else null
             if (again == null && forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && catalogOnline()) {
-                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), paused = pausedAfterOpen)
+                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), paused = paused)
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
-            if (!failOpen(opened, error, positionMillis, pausedAfterOpen, again)) throw error
+            if (!failOpen(opened, error, positionMillis, paused, again)) throw error
         }
     }
 }
@@ -91,6 +93,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         mutable.value.selectedProfile == openedEpisode.profile && sameTitle(mutable.value.sourceTitle, openedEpisode.episode) &&
         mutable.value.screen == Screen.Player && episodeSwitch.value === openedEpisode.selection)
     if (!admissionCurrent()) return
+    opensPaused = pausedAfterOpen
     progressJob?.join()
     currentCoroutineContext().ensureActive()
     if (!admissionCurrent()) return
@@ -105,7 +108,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         next.copy(
             screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player,
             playingSource = source, openingSource = source, openingStage = null,
-            playback = null, playbackSegments = PlaybackSegments(), presentation = null, paused = pausedAfterOpen,
+            playback = null, playbackSegments = PlaybackSegments(), presentation = null, paused = opensPaused,
             findingSources = if (keepFinding) next.findingSources else pickerSearching(next),
         )
     }
@@ -245,7 +248,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         }
     }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
-    updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, playerNotice = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = input, playingSource = source, paused = opensPaused, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, playerNotice = null, pendingAction = null) }
     loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
@@ -316,7 +319,7 @@ private fun ApplicationController.carrySubtitlePick(input: PlaybackInput, profil
 
 private fun ApplicationController.carryViewing(input: PlaybackInput, viewing: Viewing) {
     input.viewing = viewing
-    if (input.remoteSeek != null) input.remoteRestart = { paused -> restartInNewSession(input, paused) }
+    if (input.live || input.remoteSeek != null) input.remoteRestart = { paused -> restartInNewSession(input, paused) }
 }
 
 private fun ApplicationController.carrySpeedPick(input: PlaybackInput) { input.speedPick = speedPick }
@@ -399,6 +402,7 @@ fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     backgroundPlayback = null
     resumeAfterRenewal = null
     settingsPause = null
+    opensPaused = paused
     if (mutable.value.paused == paused) return
     if (!paused) completionSeen = false
     updateState { next -> next.copy(paused = paused, playbackEnded = if (paused) next.playbackEnded else false) }

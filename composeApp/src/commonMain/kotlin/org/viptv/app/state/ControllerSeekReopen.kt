@@ -65,15 +65,20 @@ internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput, pause
     }
 }
 
+private fun ApplicationController.liveReopen(paused: Boolean): (() -> Unit)? = mutable.value.playingSource?.let { source ->
+    { openSource(source, forceGateway = source.id in liveGatewayFallback, pausedAfterOpen = paused) }
+}
+
 internal fun ApplicationController.restartInNewSession(input: PlaybackInput, paused: Boolean) {
     val state = mutable.value
-    if (state.playback !== input || state.playbackFailure != null) return
+    if (state.playback !== input || state.playbackFailure != null || input.live && liveRecoveryJob?.isActive == true) return
     seekReopenSettle?.let { skip ->
         scope.launch { skip.join(); restartInNewSession(input, paused) }
         return
     }
     if (opening?.replaces === input && job?.isActive == true) return
-    val reopen = gatewayFilmReopen(input, paused && pausedByViewer()) ?: return observePlayback(PlayerFact.Stuck)
+    val stays = paused && pausedByViewer()
+    val reopen = (if (input.live) liveReopen(stays) else gatewayFilmReopen(input, stays)) ?: return observePlayback(PlayerFact.Stuck)
     saveProgress(false)
     reopen()
     seekReopenOpen = job

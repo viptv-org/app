@@ -62,6 +62,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     var carriedAudio by remember(lifetime) { mutableStateOf<PlaybackTrack?>(null) }
     val latestObserve by rememberUpdatedState(observe)
     val latestPaused by rememberUpdatedState(paused)
+    val restart = remember(lifetime) { PlayerRestart(input) { latestObserve(it) } }
+    fun playerFailed() = restart.failed(latestPaused, input.mediaProgress((video.currentTime * 1000).toLong(), null).positionMillis)
     LaunchedEffect(lifetime, fill) { video.style.objectFit = if (fill) "cover" else "contain" }
     LaunchedEffect(captionStyle, look) {
         captionStyle.textContent = "#$captionId::cue {${browserCaptionDeclarations(look)}}"
@@ -130,7 +132,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val request = ++lifetime.playRequest
         requestBrowserPlay(video,
             { if (lifetime.active && lifetime.playRequest == request) latestObserve(PlayerFact.Status("Paused")) },
-            { if (lifetime.active && lifetime.playRequest == request && airPlay?.failed() != true) latestObserve(PlayerFact.Failed) })
+            { if (lifetime.active && lifetime.playRequest == request && airPlay?.failed() != true) playerFailed() })
     }
     Box(modifier.then(cover.modifier))
     DisposableEffect(lifetime) {
@@ -149,7 +151,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         fun reportFailure() {
             gatewayTiming?.select(null)
             retainedAudio = false
-            latestObserve(PlayerFact.Failed)
+            playerFailed()
         }
         fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, (video.currentTime * 1000).toLong()))
         fun reportBuffered() {
@@ -206,7 +208,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             refreshTextTracks()
         }
         listeners.on(video, "progress") { reportBuffered() }
-        listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
+        listeners.on(video, "play") { if (!restart.played()) latestObserve(PlayerFact.Status("Playing")) }
         listeners.on(video, "pause") { reportPause() }
         listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
         listeners.on(video, "canplay") { if (video.paused) reportPause() else latestObserve(PlayerFact.Status("Playing")) }
@@ -393,7 +395,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     }
     LaunchedEffect(paused, lifetime) {
         val reopening = airPlay?.follow(paused) == true
-        if (paused) { lifetime.playRequest++; video.pause() } else if (!reopening) play()
+        if (paused) { lifetime.playRequest++; video.pause() } else if (!reopening && !restart.played()) play()
     }
     LaunchedEffect(airPlay?.phase, lifetime) {
         while (airPlay != null && airPlay.phase != AirPlayPhase.Off) {
