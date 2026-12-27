@@ -99,9 +99,9 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
 
     fun autoSelect(values: List<SubtitleCandidate>) {
         if (closed || touched || input.suppressAutomaticProvider || player.currentTracks.isEmpty || player.currentMediaItem == null) return
-        if (input.preferences.subtitleMode == "foreign") { foreignAudio(values); return }
+        val preferences = input.automaticSubtitles.value
+        if (preferences.subtitleMode == "foreign") { foreignAudio(values); return }
         if (desired != null || pending != null) return
-        val preferences = input.preferences
         val embedded = embeddedText()
         val full = subtitleModeChoice(preferences.subtitleMode, preferences.preferred_audio_language,
             preferences.preferred_subtitle_language, null, embedded)
@@ -139,7 +139,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         } ?: return
         if (!decided || audio != decidedAudio) { decided = true; decidedAudio = audio; foreignSatisfied = false; automaticOff() }
         if (foreignSatisfied) return
-        val preferences = input.preferences
+        val preferences = input.automaticSubtitles.value
         val track = subtitleModeChoice("foreign", preferences.preferred_audio_language, preferences.preferred_subtitle_language, audio, embeddedText())
         if (track != null) {
             foreignSatisfied = true
@@ -240,8 +240,9 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     }
 
     fun prefetch(values: List<SubtitleCandidate>) {
-        if (closed || input.suppressAutomaticProvider || input.preferences.subtitleMode == "never") return
-        val preferred = input.preferences.preferred_subtitle_language ?: return
+        val preferences = input.automaticSubtitles.value
+        if (closed || input.suppressAutomaticProvider || preferences.subtitleMode == "never") return
+        val preferred = preferences.preferred_subtitle_language ?: return
         for (candidate in values) {
             if (candidate.id in cache || !sameLanguage(candidate.language, preferred)) continue
             scope.launch {
@@ -260,6 +261,8 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             generation++; job?.cancel(); job = null; pending = null; foreignSatisfied = false
         }
         if (desired?.let { id -> values.none { it.id == id } } == true) { clear(); foreignSatisfied = false }
+        if (!touched && desired == null && pending == null && input.automaticSubtitles.value.subtitleMode == "always")
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
         prefetch(values)
         autoSelect(values)
     }

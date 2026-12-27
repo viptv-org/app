@@ -638,8 +638,13 @@ internal class DownloadEngine(
     private fun claim(next: DownloadRecord, start: DownloadRecord, job: Job): Boolean {
         var claimed = false
         change(next.id) { current ->
-            claimed = hosted && current == next && book.allows(current)
-            if (claimed) start.also { running = RunningTransfer(next.id, job) } else current
+            val ready = hosted && current == next && book.allows(current)
+            claimed = ready && allowed(book.settings.settings())
+            when {
+                claimed -> start.also { running = RunningTransfer(next.id, job) }
+                ready -> current.copy(state = DownloadState.WaitingForNetwork)
+                else -> current
+            }
         }
         return claimed
     }

@@ -87,6 +87,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         saveLeavingProgress(); job?.cancel(); releasePlaybackSession(); updateState { it.copy(playback = null) }
         afterPlayback(live)
     }
+    if (screen != Screen.Player && screen != Screen.Sources && !playerVisit) subtitlePicks.end()
     val recorded = when (previousScreen) {
         Screen.Sources -> mutable.value.sourceReturnScreen
         Screen.Details -> mutable.value.detailReturnScreen
@@ -178,6 +179,7 @@ fun ApplicationController.backDetails() {
 }
 
 fun ApplicationController.backSources() {
+    subtitlePicks.end()
     sourcePreviewSession?.adopted = false
     val awaitingTitle = mutable.value.let { it.playTapTitle != null && it.detail == null && it.sourceReturnScreen == Screen.Details }
     cancelLiveRecovery()

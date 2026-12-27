@@ -243,13 +243,16 @@ internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requeste
     pending: Boolean = false, error: String? = null, selectionState: Boolean? = null, enabled: Boolean = true,
     secondary: String? = null, expanded: Boolean? = null, compact: Boolean = false, modifier: Modifier = Modifier, choose: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(modifier.fillMaxWidth().heightIn(min = (if (compact) 64 else 80).dp * scale).semantics {
+    val minimumHeight = (if (compact) 64 else 80).dp * scale
+    val titleHeight = ((if (compact) 26 else 30) * scale).sp
+    val detailHeight = ((if (compact) 20 else 24) * scale).sp
+    TvAction(modifier.fillMaxWidth().heightIn(min = minimumHeight).semantics {
         selectionState?.let { this.selected = it }
         expanded?.let { stateDescription = if (it) "Expanded" else "Collapsed" }
     },
         scale, requester = requester, activate = choose, enabled = enabled, keepFocus = enabled, onFocusedChanged = { focused = it },
         background = if (selected) Palette.raised else Color.Transparent, arrangement = Arrangement.Start,
-        contentPadding = PaddingValues(horizontal = 16.dp * scale)) { tint ->
+        contentPadding = PaddingValues(16.dp * scale, trackRowPadding(minimumHeight, titleHeight, detailHeight))) { tint ->
         val surface = tvSurfaceInk()
         Box(Modifier.width(32.dp * scale)) {
             when {
@@ -258,12 +261,12 @@ internal fun TvTrackRow(label: String, selected: Boolean, scale: Float, requeste
             }
         }
         Spacer(Modifier.width(16.dp * scale))
-        Column(Modifier.weight(1f).padding(vertical = if (error == null) 0.dp else 10.dp * scale)) {
+        Column(Modifier.weight(1f)) {
             Text(label, Modifier.readsInFull(focused), color = if (selected) surface.ink else surface.body,
-                fontSize = ((if (compact) 22 else 24) * scale).sp, lineHeight = ((if (compact) 26 else 30) * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = ((if (compact) 22 else 24) * scale).sp, lineHeight = titleHeight, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
             if (secondary != null) Text(secondary, Modifier.readsInFull(focused), color = surface.body, fontSize = (18 * scale).sp,
-                lineHeight = ((if (compact) 20 else 24) * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                lineHeight = detailHeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = surface.danger,
                 fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp)
         }

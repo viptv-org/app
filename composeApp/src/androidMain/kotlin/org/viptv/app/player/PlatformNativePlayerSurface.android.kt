@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
 @UnstableApi
 @Composable
@@ -84,7 +85,7 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
         LaunchedEffect(session, clearance) {
             snapshotFlow { clearance?.top?.let { (it - surfaceTop).roundToInt() } }.collect(session::subtitleClearance)
         }
-        LaunchedEffect(session) { input.providerSubtitles.collect { session.sourcesChanged(it) } }
+        LaunchedEffect(session) { combine(input.providerSubtitles, input.automaticSubtitles) { values, _ -> values }.collect { session.sourcesChanged(it) } }
         LaunchedEffect(session) { while (true) { delay(200); session.progress() } }
         LaunchedEffect(session) { while (true) { delay(2000); session.diagnostics() } }
     }

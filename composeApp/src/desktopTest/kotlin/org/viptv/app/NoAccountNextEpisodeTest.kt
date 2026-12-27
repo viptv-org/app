@@ -2,8 +2,11 @@ package org.viptv.app
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
@@ -27,6 +30,10 @@ import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadOwner
 import org.viptv.app.downloads.DownloadRecord
+import org.viptv.app.downloads.DownloadRequest
+import org.viptv.app.downloads.DownloadResolution
+import org.viptv.app.downloads.DownloadResolver
+import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
@@ -34,10 +41,13 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.continueTitle
+import org.viptv.app.state.downloadsOnline
 import org.viptv.app.state.Screen
 import org.viptv.app.state.disconnect
 import java.io.IOException
+import org.viptv.app.state.offlinePage
 import org.viptv.app.state.playDownload
+import org.viptv.app.state.playTitle
 import org.viptv.app.state.playEpisode
 import org.viptv.app.state.updateState
 import org.viptv.engine.wire.Card
@@ -48,6 +58,7 @@ import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -119,10 +130,12 @@ class NoAccountNextEpisodeTest {
         withDetail: Boolean = true,
         detailFailure: Boolean = false,
         detailHangs: Boolean = false,
+        validated: Boolean = true,
     ) : AutoCloseable {
         val fixture = LocalSetupFixture()
         val clock = fixture.clock
         val networkFlow = MutableStateFlow(network)
+        val validatedFlow = MutableStateFlow(validated)
         private val files = MemoryDownloadFiles()
         private val client = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }) { configureTransport() }
         private val snapshot = DetailSnapshot(showCard, episodes = episodeList)
@@ -136,7 +149,7 @@ class NoAccountNextEpisodeTest {
             records.forEach { files.write(it.fileName, ByteArray(10)) }
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records, server = ServerIdentity.Device)))
             engine = DownloadEngine(files, client, networkFlow, fixture.scope, clock = { FakeDownloads.NOW + clock.now.inWholeMilliseconds },
-                retryDelays = listOf(10), saveDelayMillis = 10)
+                retryDelays = listOf(10), saveDelayMillis = 10, validated = validatedFlow)
             controller = fixture.controller(downloads = engine).also {
                 it.local = device
                 it.clockMillis = { FakeDownloads.NOW + clock.now.inWholeMilliseconds }
@@ -153,6 +166,14 @@ class NoAccountNextEpisodeTest {
             clock.act { controller.playDownload(downloadId("default", firstCard)) }
             clock.until("the first episode plays") { controller.state.value.playback != null && controller.state.value.sourceTitle?.identity == firstCard.identity }
             awaitNext()
+        }
+
+        fun playStreamed() {
+            clock.act { controller.playTitle(firstCard) }
+            clock.until("the streamed title plays") {
+                controller.state.value.playback?.id?.startsWith("open-") == true &&
+                    controller.state.value.sourceTitle?.identity == firstCard.identity
+            }
         }
 
         fun playFromContinueWatching() {
@@ -177,10 +198,15 @@ class NoAccountNextEpisodeTest {
         }
     }
 
-    private inner class AccountCase(downloaded: Set<Long>, profile: Profile = Profile("12", "Me", null)) : AutoCloseable {
+    private inner class AccountCase(downloaded: Set<Long>, profile: Profile = Profile("12", "Me", null),
+        validated: Boolean = true, serverAnswers: Boolean = false) : AutoCloseable {
         val clock = ControllerClock()
         private val files = MemoryDownloadFiles()
-        private val client = clock.server { throw IOException("connection refused") }
+        private val client = clock.server {
+            if (serverAnswers) respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            else throw IOException("connection refused")
+        }
+        private val validatedFlow = MutableStateFlow(validated)
         private val records = downloaded.map { downloadRecord(profile.id, episodes[(it - 1).toInt()]) }
         private val server = ServerIdentity.of("https://watch.example")
         val engine: DownloadEngine
@@ -190,7 +216,8 @@ class NoAccountNextEpisodeTest {
             records.forEach { files.write(it.fileName, ByteArray(10)) }
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records, server = server)))
             engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), clock.scope,
-                clock = { FakeDownloads.NOW + clock.now.inWholeMilliseconds }, retryDelays = listOf(10), saveDelayMillis = 10)
+                clock = { FakeDownloads.NOW + clock.now.inWholeMilliseconds }, retryDelays = listOf(10), saveDelayMillis = 10,
+                validated = validatedFlow)
             controller = ApplicationController(clock.scope, Store(), downloads = engine).also {
                 it.clockMillis = { FakeDownloads.NOW + clock.now.inWholeMilliseconds }
                 it.capability = { DeviceCapability() }
@@ -319,6 +346,36 @@ class NoAccountNextEpisodeTest {
         }
     }
 
+    @Test fun anUnvalidatedConnectedNetworkPlaysAStreamedTitleWithoutAnAccount() {
+        NoAccountCase(DownloadNetwork.Unmetered, emptySet(), validated = false).use { case ->
+            assertFalse(case.controller.state.value.offline)
+            case.playStreamed()
+            assertFalse(case.controller.state.value.offline)
+            assertFalse(case.controller.state.value.offlinePage)
+        }
+    }
+
+    @Test fun anUnvalidatedConnectedNetworkOffersTheStreamedNextEpisodeWithoutAnAccount() {
+        NoAccountCase(DownloadNetwork.Unmetered, setOf(1), validated = false).use { case ->
+            case.playFirst()
+            assertEquals(second.identity, case.controller.state.value.nextEpisode?.identity)
+            case.clock.act { case.controller.playEpisode(second) }
+            case.clock.until("the streamed next episode plays") {
+                val state = case.controller.state.value
+                state.sourceTitle?.identity == second.identity && state.playback?.id?.startsWith("open-") == true
+            }
+        }
+    }
+
+    @Test fun anUnvalidatedNetworkWithoutANetworkStaysOfflineWithoutAnAccount() {
+        NoAccountCase(DownloadNetwork.None, setOf(1), validated = false).use { case ->
+            case.playFirst()
+            assertTrue(case.controller.state.value.offline)
+            assertNull(case.controller.state.value.nextEpisode)
+            assertEquals(ContinuationStatus.UNAVAILABLE, case.controller.state.value.nextEpisodeStatus)
+        }
+    }
+
     @Test fun withAnAccountAndTheServerUnreachableOnlyADownloadedNextEpisodeIsOffered() {
         AccountCase(setOf(1)).use { case ->
             case.playFirst()
@@ -336,6 +393,41 @@ class NoAccountNextEpisodeTest {
             case.clock.until("the downloaded next episode plays") {
                 val state = case.controller.state.value
                 state.sourceTitle?.identity == second.identity && state.playback?.uri?.startsWith("file://") == true
+            }
+        }
+    }
+
+    @Test fun automaticDownloadsStillWaitForAValidatedNetwork() {
+        val clock = ControllerClock()
+        val files = MemoryDownloadFiles()
+        val network = MutableStateFlow(DownloadNetwork.Unmetered)
+        val validated = MutableStateFlow(false)
+        val client = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }) { configureTransport() }
+        val engine = DownloadEngine(files, client, network, clock.scope, clock = { FakeDownloads.NOW + clock.now.inWholeMilliseconds },
+            retryDelays = listOf(10), saveDelayMillis = 10, validated = validated)
+        var resolved = 0
+        engine.resolver = object : DownloadResolver {
+            override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
+                resolved++
+                return DownloadResolution(record.source ?: rows.first(), "https://media.example/film.mp4", emptyMap(), "video/mp4", null)
+            }
+        }
+        try {
+            engine.enqueue(listOf(DownloadRequest("default", episodes[0], show.title, source = rows.first())))
+            clock.settle()
+            assertEquals(0, resolved, "an unvalidated network waits for the automatic download")
+            validated.value = true
+            clock.until("the queued download resolves after validation") { resolved == 1 }
+        } finally {
+            clock.close()
+            client.close()
+        }
+    }
+
+    @Test fun anAccountOnAnUnvalidatedNetworkStillFollowsTheServerAnswer() {
+        AccountCase(emptySet(), validated = false, serverAnswers = true).use { case ->
+            case.clock.until("the account's server answer makes it online") {
+                case.controller.downloadsOnline() && !case.controller.state.value.offline
             }
         }
     }
