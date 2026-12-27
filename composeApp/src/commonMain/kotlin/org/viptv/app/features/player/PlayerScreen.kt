@@ -187,7 +187,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val devicePlayback = org.viptv.app.features.settings.rememberDevicePlaybackState()
     var volume by remember { mutableStateOf(devicePlayback.value.volume.coerceIn(0f, 1f)) }
     var unmutedVolume by remember { mutableStateOf(devicePlayback.value.unmutedVolume.coerceIn(0.05f, 1f)) }
-    var speed by remember { mutableStateOf(session?.speed ?: 1.0) }
+    var speed by remember(playbackKey) { mutableStateOf(if (isLive) 1.0 else rendering?.chosenSpeed ?: session?.speed ?: 1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
     val playerFocus = remember { FocusRequester() }
     val streamsFocus = remember { FocusRequester() }
@@ -370,6 +370,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     fun revealControls() { interaction++; visible = true }
     fun send(command: PlayerCommand) { commands.tryEmit(command); interaction++; visible = true; controlError = null }
+    fun setSpeed(value: Double) {
+        if (isLive) return
+        speed = value
+        rendering?.viewerChoseSpeed(value)
+        send(PlayerCommand.Speed(value))
+    }
     fun setPlayerVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
         volume = clamped
@@ -426,7 +432,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Properties -> {
                 volume = fact.volume
                 if (fact.volume > 0f) unmutedVolume = fact.volume
-                speed = fact.speed
             }
             is PlayerFact.Tracks -> {
                 tracks = fact.options
@@ -908,7 +913,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     held = { seekHeld = it; revealControls() })
                             }
                             if (phone) {
-                                PhonePlaybackToolbar(speed, { speed = it; send(PlayerCommand.Speed(it)) }, { locked = true }, { showTracks = true },
+                                PhonePlaybackToolbar(speed, ::setSpeed, { locked = true }, { showTracks = true },
                                     episodes = openEpisodes,
                                     episodesEnabled = playEpisode != null || episodePicker.choose != null,
                                     next = if (episodeTitle && next != null) playNext else null,
@@ -918,7 +923,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it }, tracksFocus = tracksFocus)
                             }
                             else PlaybackButtons(paused, { interaction++; toggle() }, { seek(position + it) }, volume,
-                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = chrome.showsSeek,
+                                ::setPlayerVolume, speed, ::setSpeed, { showTracks = true }, seekEnabled = chrome.showsSeek,
                                 streams = chooseSources, streamLabel = tvExtras.sourceLabel,
                                 streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it },
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,

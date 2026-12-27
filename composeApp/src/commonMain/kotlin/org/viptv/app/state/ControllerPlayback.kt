@@ -201,6 +201,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     if (trackRestore != null && openedEpisode?.reuseInput != true)
         input.restoreTrackChoices(if (lease?.gateway == true) trackRestore.copy(audio = null) else trackRestore, keepManagedSubtitle)
     if (openedEpisode?.reuseInput != true) carrySubtitlePick(input, profile, card)
+    carrySpeedPick(input)
     input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, card)
@@ -266,6 +267,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
     carrySubtitlePick(input, profile, card)
+    carrySpeedPick(input)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
@@ -290,6 +292,8 @@ private fun ApplicationController.carrySubtitlePick(input: PlaybackInput, profil
     input.subtitlePicks = subtitlePicks
     input.carrySubtitlePick()
 }
+
+private fun ApplicationController.carrySpeedPick(input: PlaybackInput) { input.speedPick = speedPick }
 
 internal fun ApplicationController.resumeDownloadedSubtitles() {
     val input = mutable.value.playback ?: return
@@ -485,6 +489,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
 
 fun ApplicationController.closePlayer() {
     subtitlePicks.end()
+    speedPick.end()
     leavePlayer()
 }
 

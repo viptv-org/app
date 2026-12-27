@@ -25,6 +25,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         controls = false
         preload = "auto"
         volume = input.initialVolume.coerceIn(0f, 1f).toDouble()
+        playbackRate = input.chosenSpeed
         style.width = "100%"; style.height = "100%"; style.objectFit = if (fill) "cover" else "contain"
         setAttribute("playsinline", "")
     } }

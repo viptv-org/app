@@ -213,6 +213,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var creditsSaved: org.viptv.app.player.PlaybackInput? = null
     internal var playerVisitTracks: ServerTracks? = null
     internal val subtitlePicks = SubtitlePicks { mutable.value.preferences?.preferences?.subtitleRule }
+    internal val speedPick = org.viptv.app.player.SpeedPick()
     internal var playerVisitPaused: Boolean? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null
