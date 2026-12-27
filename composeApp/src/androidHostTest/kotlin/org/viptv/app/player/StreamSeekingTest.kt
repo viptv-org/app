@@ -55,10 +55,11 @@ class StreamSeekingTest : SeekingTest() {
         val decoder = FailingDecoder()
         streams(film(Index.None, filled = true)) {
             playsTo(62_000)
-            decoder.fails()
+            decoder.fails(second = 50)
+            asks(PlayerCommand.Seek(50_000))
             playsUntil { decoderRestarts().isNotEmpty() }
-            playsTo(decoderRestarts().single() + 5_000)
-            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().all { it.positionMillis >= 60_000 }, "${facts.snapshot()}")
+            assertEquals(listOf(50_000L), decoderRestarts())
+            playsTo(55_000)
             assertTrue(failures().isEmpty(), "${failures()}")
         }
     }

@@ -3,6 +3,7 @@ package org.viptv.app.player
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowMediaCodec
@@ -19,15 +20,22 @@ internal fun decodeAac() = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.n
 internal class FailingDecoder {
     private val failures = AtomicInteger()
     @Volatile private var code = 0
+    @Volatile private var second: Int? = null
 
     init {
         ShadowMediaCodec.addDecoder(DECODER, ShadowMediaCodec.CodecConfig(BUFFER_BYTES, BUFFER_BYTES) { encoded, decoded ->
-            if (failures.getAndUpdate { maxOf(0, it - 1) } > 0) throw error()
+            if (failsAt(encoded) && failures.getAndUpdate { maxOf(0, it - 1) } > 0) throw error()
             decoded.put(encoded)
         })
     }
 
-    fun fails(times: Int = 1, code: Int = 0) { this.code = code; failures.set(times) }
+    fun fails(times: Int = 1, code: Int = 0, second: Int? = null) { this.code = code; this.second = second; failures.set(times) }
+
+    private fun failsAt(encoded: ByteBuffer): Boolean {
+        val second = second ?: return true
+        val start = encoded.position()
+        return encoded.remaining() > 1 && (encoded.get(start).toInt() shl 8) + (encoded.get(start + 1).toInt() and 0xFF) == second
+    }
 
     private fun error(): MediaCodec.CodecException = ReflectionHelpers.callConstructor(MediaCodec.CodecException::class.java,
         ClassParameter.from(Int::class.javaPrimitiveType, code), ClassParameter.from(Int::class.javaPrimitiveType, 0),

@@ -288,10 +288,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (!presented) startup()
     }
     private fun noteMovement() {
-        val position = player.currentPosition.takeIf { player.isPlaying }
+        val position = player.currentPosition
         val before = clock
-        clock = position
-        if (position != null && before != null && position > before &&
+        clock = position.takeIf { player.isPlaying }
+        if (before != null && position > before &&
             (presented || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO))) moved = true
     }
     private fun restarts(): Boolean {

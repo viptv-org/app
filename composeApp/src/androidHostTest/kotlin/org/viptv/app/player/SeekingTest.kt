@@ -109,7 +109,7 @@ abstract class SeekingTest {
     }
 
     protected fun cluster(second: Int, filled: Boolean): ByteArray = element("1F43B675", element("E7", number(second * 1_000, 4)) +
-        element("A3", hex("81000080") + ByteArray(400)) + (if (filled) element("EC", ByteArray(40_000)) else ByteArray(0)))
+        element("A3", hex("81000080") + number(second, 2) + ByteArray(398)) + (if (filled) element("EC", ByteArray(40_000)) else ByteArray(0)))
 
     protected fun unseekable(): ByteArray {
         val length = 107
