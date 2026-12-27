@@ -773,7 +773,7 @@ internal class DownloadEngine(
 
     private fun retrySmartSource(record: DownloadRecord, error: DownloadUnavailable): Boolean {
         if (!record.smart || record.replaces != null || record.url != null) return false
-        if (error.message == DOWNLOAD_NEEDS_CONVERSION || error.message == DOWNLOAD_TORRENT_ONLY) return false
+        if (record.pinned && error.message in DOWNLOAD_BLOCKS) return false
         val airAt = record.card.airAtMillis() ?: return false
         val now = clock()
         val age = now - airAt
@@ -1017,10 +1017,15 @@ internal class DownloadEngine(
 
     private fun finish(id: String): DownloadRecord {
         val record = update(id) { it }
-        val length = probe?.let { runCatching { it.durationMillis(files.path(record.fileName)) }.getOrNull() }
-        if (!standInClip(length, record.expectedTitle(all().filter { it.replaces == null }))) return complete(record)
-        rejectSource(record, DOWNLOAD_NOT_READY)
+        val fault = notAFilm { offset, count -> files.readRange(record.fileName, offset, count) }
+            ?: DOWNLOAD_NOT_READY.takeIf { standIn(record) } ?: return complete(record)
+        rejectSource(record, fault)
         return held(id) ?: record
+    }
+
+    private fun standIn(record: DownloadRecord): Boolean {
+        val length = probe?.let { runCatching { it.durationMillis(files.path(record.fileName)) }.getOrNull() }
+        return standInClip(length, record.expectedTitle(all().filter { it.replaces == null }))
     }
 
     private fun rejectSource(record: DownloadRecord, reason: String) {
@@ -1028,7 +1033,7 @@ internal class DownloadEngine(
         val rejected = if (record.pinned) record.rejected else record.rejected + listOfNotNull(record.source)
         val last = record.pinned || rejected.size >= DOWNLOAD_SOURCE_LIMIT
         update(record.id, erased = { files.delete(record.fileName) }) {
-            it.copy(state = if (last) it.state else DownloadState.Queued, source = if (last) it.source else null, rejected = rejected,
+            it.copy(state = if (last) it.state else DownloadState.Queued, source = if (last) it.source else null, rejected = rejected, rejectedFor = reason,
                 url = null, headers = emptyMap(), mimeType = null, bytesDone = 0, bytesTotal = null, serverTotal = null)
         }
         if (last) fail(record.id, reason) else wake.trySend(Unit)

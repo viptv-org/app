@@ -280,6 +280,18 @@ class DownloadsUiTest {
         }
     }
 
+    @Test fun aFailedDownloadsReasonIsWholeAtEveryTextSize() {
+        val reason = "No source for this title can be downloaded to this device."
+        val actions = FakeDownloads(listOf(item(FakeDownloads.movie(), DownloadState.Failed, failure = reason))).actions()
+        for (textSize in listOf(1f, 1.3f, 2f)) {
+            val scene = scene(actions, width = 390, height = 1600, textSize = textSize) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = false) }
+            try {
+                frames(scene)
+                assertWhole(scene, listOf("Couldn't download", reason), "row at text $textSize")
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun offlineACutDownloadPlaysButIsNotFetchedAgain() {
         val cut = item(episode(1, 3), DownloadState.Completed, done = 2 * GIB, endsAt = 1_510_000)
         val fake = FakeDownloads(listOf(cut))

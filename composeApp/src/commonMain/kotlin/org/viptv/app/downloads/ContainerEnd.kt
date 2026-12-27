@@ -15,6 +15,16 @@ internal fun declaredFileEnd(read: (Long, Int) -> ByteArray): FileEnd {
     }
 }
 
+internal fun notAFilm(read: (Long, Int) -> ByteArray): String? {
+    val head = read(0, 512).decodeToString().trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+    fun begins(vararg marks: String) = marks.any { head.startsWith(it, ignoreCase = true) }
+    return when {
+        begins("#EXTM3U", "<MPD") || begins("<?xml") && "<MPD" in head -> DOWNLOAD_ONLY_STREAMS
+        begins("<!doctype html", "<html") -> SOURCE_STOPPED
+        else -> null
+    }
+}
+
 private val EBML_ID = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
 private val SEGMENT_ID = byteArrayOf(0x18, 0x53, 0x80.toByte(), 0x67)
 private val MP4_BOXES = setOf("ftyp", "styp", "moov", "mdat", "free", "skip", "wide", "moof", "sidx", "pdin", "meta", "uuid")

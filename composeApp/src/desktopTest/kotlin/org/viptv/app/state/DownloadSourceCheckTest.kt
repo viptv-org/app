@@ -161,9 +161,9 @@ class DownloadSourceCheckTest {
     }
 
     @Test fun addOnSubtitlesWaitForThePreferences() {
-        assertTrue(RemoteDownloadSubtitles(app).accepts("12"))
+        assertTrue(HostDownloadSubtitles(app).accepts("12"))
         app.mutable.value = app.mutable.value.copy(preferences = null)
-        assertFalse(RemoteDownloadSubtitles(app).accepts("12"))
+        assertFalse(HostDownloadSubtitles(app).accepts("12"))
     }
 
     @Test fun addOnSubtitlesAreLookedUpWhenThePreferencesArrive() = runBlocking<Unit> {
@@ -215,7 +215,7 @@ class DownloadSourceCheckTest {
         assertEquals("b", resolve("a" to "chi", "b" to "eng", record = record.copy(subtitlesUnanswered = true)).source.id)
         signedIn(savedDownload(saved = saved.copy(subtitlesUnanswered = true, unchecked = false)), english).let { controller ->
             val replacement = record.copy(id = "${record.id}#1", replaces = record.id, revision = 1)
-            assertEquals("b", RemoteDownloadResolver(controller).resolve(replacement, DownloadSettings()).source.id)
+            assertEquals("b", HostDownloadResolver(controller).resolve(replacement, DownloadSettings()).source.id)
         }
     }
 
@@ -273,9 +273,9 @@ class DownloadSourceCheckTest {
     }
 
     private suspend fun resolve(vararg listed: Pair<String, String?>, record: DownloadRecord = this.record) =
-        RemoteDownloadResolver(app).also { languages = linkedMapOf(*listed) }.resolve(record, DownloadSettings())
+        HostDownloadResolver(app).also { languages = linkedMapOf(*listed) }.resolve(record, DownloadSettings())
 
-    private suspend fun fetchSubtitles(record: DownloadRecord = this.record) = RemoteDownloadSubtitles(app).fetch(record).let { it.files.size to it.complete }
+    private suspend fun fetchSubtitles(record: DownloadRecord = this.record) = HostDownloadSubtitles(app).fetch(record).let { it.files.size to it.complete }
 
     private fun source(id: String) = SourceCandidate(id, "addon", "Show $id", quality_height = 1080, delivery = "direct",
         source_fingerprint = "fp-$id", binge_group = "group-$id")
