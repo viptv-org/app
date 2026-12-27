@@ -235,11 +235,12 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         }
         val embeddedSubtitles = state.subtitles.filterNot { it.id in providerIds.values }
         val embeddedSubtitleKey = embeddedSubtitles.map { listOf(it.id, it.language, it.name, it.forced, it.default) }
-        LaunchedEffect(candidates, opened, subtitleTouched, state.audio, embeddedSubtitleKey, input.preferences) {
+        val automatic by input.automaticSubtitles.collectAsState()
+        LaunchedEffect(candidates, opened, subtitleTouched, state.audio, embeddedSubtitleKey, automatic) {
             if (!opened || subtitleTouched) return@LaunchedEffect
             val selected = state.subtitles.firstOrNull { it.selected }
             when (val decision = desktopAutoSubtitleDecision(
-                preferences = input.preferences,
+                preferences = automatic,
                 audio = state.audio,
                 embeddedSubtitles = embeddedSubtitles,
                 selectedSubtitle = selected,

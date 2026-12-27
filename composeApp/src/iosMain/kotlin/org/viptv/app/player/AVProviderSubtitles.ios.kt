@@ -51,10 +51,10 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
             observe(PlayerFact.Tracks(tracks))
         }
         if (!touched && desired == null && pending == null && item.status == AVPlayerItemStatusReadyToPlay) {
-            val preferences = input.preferences
+            val preferences = input.automaticSubtitles.value
             val provider = preferredProviderSubtitle(input, input.providerSubtitles.value)
             val embedded = options(PlaybackTrackKind.Subtitle)
-            val decision = "${selectedAudioIdentity()}:${embedded.map { it.id to it.language }}:${input.providerSubtitles.value.map { it.id }}"
+            val decision = "${preferences.subtitleMode}:${selectedAudioIdentity()}:${embedded.map { it.id to it.language }}:${input.providerSubtitles.value.map { it.id }}"
             if (automaticDecision != decision) {
                 automaticDecision = decision
                 val choice = subtitleModeChoice(preferences.subtitleMode, preferences.preferred_audio_language,

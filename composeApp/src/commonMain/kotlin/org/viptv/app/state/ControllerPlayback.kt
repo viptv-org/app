@@ -201,6 +201,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.timingRelease = opened.timingRelease
     if (trackRestore != null && openedEpisode?.reuseInput != true)
         input.restoreTrackChoices(if (lease?.gateway == true) trackRestore.copy(audio = null) else trackRestore, keepManagedSubtitle)
+    if (openedEpisode?.reuseInput != true) carrySubtitlePick(input, profile, card)
     input.finishReport = finishReportFor(profile, card, positionMillis)
     input.length = mediaLengths.of(input)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
@@ -266,6 +267,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     input.authorizedTimingRelease = opened.authorizedTimingRelease
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
+    carrySubtitlePick(input, profile, card)
     input.length = mediaLengths.of(input)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
@@ -284,6 +286,12 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     loadNextEpisode()
     loadSkipTimes(input, card, lease)
     discoverPlaybackSubtitles(input, profile) { remote.subtitles(card) }
+}
+
+private fun ApplicationController.carrySubtitlePick(input: PlaybackInput, profile: String, card: Card) {
+    subtitlePicks.play(sourceMemoryKey(profile, card))
+    input.subtitlePicks = subtitlePicks
+    input.carrySubtitlePick()
 }
 
 internal fun ApplicationController.resumeDownloadedSubtitles() {
@@ -479,6 +487,11 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
 }
 
 fun ApplicationController.closePlayer() {
+    subtitlePicks.end()
+    leavePlayer()
+}
+
+internal fun ApplicationController.leavePlayer() {
     val returnTo = mutable.value.playerExit()
     val live = mutable.value.playback?.live == true
     cancelDownloadGrace()
