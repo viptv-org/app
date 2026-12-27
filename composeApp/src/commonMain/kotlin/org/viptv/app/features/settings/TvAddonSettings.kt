@@ -199,7 +199,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                                 .background(Color.White.copy(alpha = 0.08f)), Modifier.padding(6.dp * scale)) {
                                 Box(Modifier.fillMaxSize().background(Color(info[addon.id]?.color ?: 0xFF3D6C88)), contentAlignment = Alignment.Center) {
                                     Text(info[addon.id]?.letter ?: addon.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "A", color = Palette.text,
-                                        fontSize = tileGlyphSize(28f / 60f, 60.dp * scale), fontWeight = FontWeight.Bold)
+                                        fontSize = tileGlyphSize(32f / 60f, 60.dp * scale), fontWeight = FontWeight.Bold)
                                 }
                             }
                             Spacer(Modifier.width(20.dp * scale))
@@ -249,7 +249,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                     if (side >= 200.dp * scale) Box(Modifier.size(side).background(Palette.text, RoundedCornerShape(14.dp * scale)), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(if (placeholderQr) Lucide.ScanQrCode else Lucide.Smartphone, null, Modifier.size(72.dp * scale), Palette.background)
-                            Text(if (placeholderQr) "[QR code]" else "Pairing unavailable", color = Palette.background, fontSize = tileGlyphSize(24f / 236f, side), fontWeight = FontWeight.Bold)
+                            Text(if (placeholderQr) "[QR code]" else "Pairing unavailable", color = Palette.background, fontSize = tileGlyphSize(32f / 236f, side), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
