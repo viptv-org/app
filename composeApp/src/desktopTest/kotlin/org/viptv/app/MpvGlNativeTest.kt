@@ -25,6 +25,7 @@ class MpvGlNativeTest {
         requireNotNull(reader)
         reader.makeCurrent()
         val session = MpvSession(PlaybackInput("owned", "about:blank"))
+        val clip = rawClip(64, 128, framesPerSecond = 25, seconds = 5) { _, _, y -> if (y < 64) 0xFF0000 else 0x0000FF }
         val fbo = IntArray(1)
         var renderContext: MpvGlxContext? = null
         var presenter: MpvGlPresenter? = null
@@ -35,7 +36,7 @@ class MpvGlNativeTest {
             session.property("pause", "no")
             renderer.start()
             renderer.resize(64, 128)
-            session.command("loadfile", "av://lavfi:color=c=red:s=64x64:d=5,pad=64:128:0:0:blue", "replace")
+            session.command("loadfile", clip.path, "replace")
             reader.function("glGenFramebuffers").invokeVoid(arrayOf(1, fbo))
             reader.function("glBindFramebuffer").invokeVoid(arrayOf(GlConst.FRAMEBUFFER, fbo[0]))
             fun pixel(frame: MpvGlFrame, y: Int): List<Int> = Memory(4).use { out ->
@@ -68,6 +69,7 @@ class MpvGlNativeTest {
             if (stopping != null) stopping.close() else renderContext?.close()
             session.closeAfterRenderer()
             withTimeout(WAIT_TIMEOUT) { session.closed.await() }
+            clip.delete()
             reader.close()
             x11.XCloseDisplay(display)
         }
