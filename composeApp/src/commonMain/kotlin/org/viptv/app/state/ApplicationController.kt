@@ -214,6 +214,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playerVisitTracks: ServerTracks? = null
     internal val subtitlePicks = SubtitlePicks { mutable.value.preferences?.preferences?.subtitleRule }
     internal var playerVisitPaused: Boolean? = null
+    internal var settingsPause: org.viptv.app.player.PlaybackInput? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null
     internal val downloadLimits = DownloadLimitRounds(freshness.time)

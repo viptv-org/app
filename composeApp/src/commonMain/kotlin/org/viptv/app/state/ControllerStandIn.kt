@@ -74,5 +74,5 @@ fun ApplicationController.retryStandIn() {
     val current = mutable.value.sources.matchingSource(source) ?: source
     if (!beginPendingSource(current)) return
     clearBestMatchSession()
-    openSource(current, forceGateway = false, positionMillis = refused.chosenPositionMillis, choice = refused.choice)
+    openSource(current, forceGateway = false, positionMillis = refused.chosenPositionMillis, pausedAfterOpen = pausedByViewer(), choice = refused.choice)
 }

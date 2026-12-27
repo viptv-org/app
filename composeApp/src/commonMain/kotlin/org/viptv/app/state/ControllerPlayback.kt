@@ -18,18 +18,18 @@ fun ApplicationController.playSource(source: SourceCandidate) = playSource(sourc
 
 fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean) = playSource(source, forceGateway, SourceChoice.Manual)
 
-internal fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean, choice: SourceChoice) {
+internal fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean, choice: SourceChoice, pausedAfterOpen: Boolean = false) {
     val current = mutable.value.sources.firstOrNull { it.id == source.id } ?: return
     if (mutable.value.sourcesForDownload && mutable.value.screen == Screen.Sources) { pickDownloadSource(current); return }
     cancelDownloadGrace()
-    if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current)) return
+    if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current, pausedAfterOpen)) return
     if (mutable.value.screen == Screen.Player && rejectOfflinePlayerAction()) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
     cancelLiveRecovery()
     val restart = takeRestart()
     clearBestMatchSession()
-    openSource(current, forceGateway, positionMillis = if (restart) 0L else null, choice = choice)
+    openSource(current, forceGateway, positionMillis = if (restart) 0L else null, pausedAfterOpen = pausedAfterOpen, choice = choice)
 }
 
 internal fun ApplicationController.openSource(source: SourceCandidate, forceGateway: Boolean, positionMillis: Long? = null,
@@ -62,7 +62,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
             if (forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && catalogOnline()) {
-                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
+                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), paused = pausedAfterOpen)
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
             if (!failOpen(mutable.value.playingSource ?: source, error, positionMillis, pausedAfterOpen)) throw error
@@ -91,7 +91,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         next.copy(
             screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player,
             playingSource = source, openingSource = source, openingStage = null,
-            playback = null, playbackSegments = PlaybackSegments(), presentation = null,
+            playback = null, playbackSegments = PlaybackSegments(), presentation = null, paused = pausedAfterOpen,
             findingSources = if (keepFinding) next.findingSources else pickerSearching(next),
         )
     }
@@ -216,6 +216,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         PlaybackTracking(scope, events::emit)
     } else null
     firstFrameSeen = false
+    declaredFailure = null
     if (lease != null) keepPlaybackLease(lease, source, forceGateway && !desktopLocalPlayback(source), input)
     lastProgress=null
     completionSeen=false
@@ -272,6 +273,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     val events = RemotePlaybackEvents(remote, input, card)
     tracking = PlaybackTracking(scope, events::emit)
     firstFrameSeen = false
+    declaredFailure = null
     keepPlaybackLease(lease, source, forceGateway = false, input)
     lastProgress = null
     completionSeen = false
@@ -349,12 +351,12 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
         cancelLiveRecovery()
         clearBestMatchSession()
         val tracks = input?.trackChoicesForReopen()?.takeIf { it.provider != null }?.copy(audio = null)
-        openSource(current, forceGateway = false, positionMillis = position, pausedAfterOpen = failedOpen?.paused ?: state.paused,
+        openSource(current, forceGateway = false, positionMillis = position, pausedAfterOpen = pausedByViewer(),
             localCopy = download, trackRestore = tracks)
         return
     }
     if (!completionSeen) saveProgress(false)
-    playSource(source)
+    playSource(source, forceGateway = false, SourceChoice.Manual, pausedAfterOpen = pausedByViewer())
 }
 
 internal fun ApplicationController.desktopLocalPlayback(source: SourceCandidate?): Boolean {
@@ -368,6 +370,7 @@ fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.pau
 fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     backgroundPlayback = null
     resumeAfterRenewal = null
+    settingsPause = null
     if (mutable.value.paused == paused) return
     if (!paused) completionSeen = false
     updateState { next -> next.copy(paused = paused, playbackEnded = if (paused) next.playbackEnded else false) }
@@ -455,7 +458,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     }
     if (fact is PlayerFact.Status) {
         playerIdle.buffering = fact.name in PlaybackWaitingStatuses
-        if (fact.name == "Playing") playerIdle.moving()
+        if (fact.name == "Playing") { playerIdle.moving(); settingsPause = null }
     }
     if (fact is PlayerFact.Status && fact.name in listOf("Playing", "Paused") && mutable.value.playback != null) {
         updateState { next -> next.copy(paused = fact.name == "Paused", playbackEnded = if (fact.name == "Playing") false else next.playbackEnded) }
