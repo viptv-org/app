@@ -15,10 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +33,6 @@ import org.viptv.app.connection.SourcesOutcome
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.features.settings.SettingsRoute
 import org.viptv.app.player.PlaybackInput
-import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.BackEntry
 import org.viptv.app.state.Screen
@@ -64,7 +59,7 @@ class LocalAddonSettingsTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class FakeLocalAddons(fixture: LocalSetupFixture) {
-        val installed = mutableListOf<IntegrationConnection>()
+        val installed = RecordedList<IntegrationConnection>()
         val enabled = mutableSetOf<String>()
         var sourceReads = 0
         private val addon = IntegrationConnection("addon:local-fixture", "stremio", "device", null, "Local Fixture", true, 1,
@@ -86,7 +81,9 @@ class LocalAddonSettingsTest {
             override val addonsReorderable: Boolean = true
             override suspend fun reorderAddons(orderedIds: List<String>) {
                 val position = orderedIds.withIndex().associate { it.value to it.index }
-                installed.sortBy { position[it.id] ?: Int.MAX_VALUE }
+                val sorted = installed.sortedBy { position[it.id] ?: Int.MAX_VALUE }
+                installed.clear()
+                installed.addAll(sorted)
             }
             override suspend fun profileConfiguration(profile: String): ProfileConfiguration? = null
             override suspend fun profilePreferences(profile: String) = PreferencesSnapshot()
@@ -116,8 +113,7 @@ class LocalAddonSettingsTest {
     ) : AutoCloseable {
         private val fixture = LocalSetupFixture()
         val store = FakeLocalAddons(fixture)
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val controller = ApplicationController(scope, fixture.store).also {
+        val controller = fixture.controller().also {
             it.local = store.connection
             it.mutable.value = ApplicationState(
                 screen = Screen.Settings,
@@ -150,7 +146,7 @@ class LocalAddonSettingsTest {
             frame = scene.awaitRender(from = frame, what = what, condition = condition)
             frames(1)
         }
-        fun click(label: String, last: Boolean = false) {
+        fun press(label: String, last: Boolean = false) {
             val candidates = actions(label)
             assertTrue(candidates.isNotEmpty(), "no clickable '$label'; page=${nodes().map(::text).filter(String::isNotBlank)}")
             val node = if (last) candidates.last() else candidates.first()
@@ -181,7 +177,6 @@ class LocalAddonSettingsTest {
         }
         override fun close() {
             scene.close()
-            scope.cancel()
             fixture.close(controller)
         }
     }
@@ -202,17 +197,17 @@ class LocalAddonSettingsTest {
         capture("$layout-before")
         assertTrue(shows("Add an add-on") || shows("Add from a link"), "$layout offers the add-on form")
         if (shows("Add an add-on")) {
-            click("Add an add-on")
+            press("Add an add-on")
             until("$layout add-on URL field") { nodes().any { it.config.contains(SemanticsActions.SetText) } }
         } else {
             assertTrue(shows("Add from a link"), "$layout keeps the inline add-on form")
         }
         setText("https://addons.example/manifest.json")
         frames()
-        click("Install")
+        press("Install")
         if (television) {
             until("$layout install confirmation") { shows("Install this add-on?") }
-            click("Install", last = true)
+            press("Install", last = true)
         }
         until("$layout installed add-on") {
             store.installed.any { it.id == "addon:local-fixture" } &&
@@ -230,12 +225,12 @@ class LocalAddonSettingsTest {
                 nodes().any { it.config.getOrNull(SemanticsProperties.Focused) == true && text(it).contains("Local Fixture") }
             }
             holdFocused()
-            click("Remove add-on", last = true)
+            press("Remove add-on", last = true)
         } else {
-            click("Remove", last = false)
+            press("Remove", last = false)
         }
         until("the remove confirmation") { shows("Remove Local Fixture?") }
-        click("Remove", last = true)
+        press("Remove", last = true)
         until("the removed add-on") {
             store.installed.none { it.id == "addon:local-fixture" } &&
                 controller.state.value.addons.none { it.id == "addon:local-fixture" } && !controller.state.value.busy

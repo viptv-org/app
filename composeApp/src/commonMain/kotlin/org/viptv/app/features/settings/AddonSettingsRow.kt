@@ -30,7 +30,9 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.WrappingActions
 import org.viptv.app.components.pageRow
+import org.viptv.app.components.minimumTapTarget
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.connection.AddonTrackingStatus
 import org.viptv.app.state.ADDON_ORDER_TARGET
@@ -132,14 +134,23 @@ internal fun AddonSettingsRow(
                     return@Row
                 }
                 val enableSwitch: @Composable () -> Unit = {
-                    if (profileChangesAvailable) Switch(
-                        enabled,
-                        toggle,
-                        colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background),
-                        enabled = !busy && !pending && addon.enabled && addon.capabilities.isNotEmpty(),
-                        modifier = (if (focusRequester == null) Modifier else focusRequester.requestFocusWhenPlaced())
-                            .semantics { contentDescription = "Enable ${addon.name} for this profile" },
-                    )
+                    if (profileChangesAvailable) {
+                        val switchEnabled = !busy && !pending && addon.enabled && addon.capabilities.isNotEmpty()
+                        Box(
+                            Modifier.minimumTapTarget()
+                                .pointerToggleable(enabled, switchEnabled, role = Role.Switch) { toggle(it) }
+                                .then(if (focusRequester == null) Modifier else focusRequester.requestFocusWhenPlaced())
+                                .semantics { contentDescription = "Enable ${addon.name} for this profile" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Switch(
+                                enabled,
+                                null,
+                                colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background),
+                                enabled = switchEnabled,
+                            )
+                        }
+                    }
                 }
                 if (compact) TitleActionRow(
                     title = { body(Modifier.fillMaxWidth().then(bodyModifier)) },
