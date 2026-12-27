@@ -79,7 +79,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     changeServer: (() -> Unit)? = null) {
     if (television) {
         TvSettingsScreen(local, addons, enabledAddonIds, busy, error, sessionNotice, install, toggle, profiles, leave, profile,
-            initialSection = TvSettingsSection.entries.firstOrNull { it.label == initialSection && !it.leavesSettings } ?: TvSettingsSection.Playback,
+            initialSection = listedTvSection(initialSection, local),
             prefs = tvPreferences, change = changeTvPreferences, account = tvAccount, initialLeave = initialLeave,
             sourceIntegrations = sourceIntegrations, gateways = gateways, parental = tvParental,
             accountRequested = accountRequested, adminSettingsRequested = adminSettingsRequested, accountDashboard = accountDashboard,
@@ -109,7 +109,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     val savedPage = if (pageChanged != null) page else localPage
     // A session that cannot approve a device keeps no page for it, so a sign-in link that arrived before the role was known lands on the list.
     val current = (savedPage ?: SettingsPage(initialSection))
-        .takeUnless { it.section == addDeviceSection && addDevice == null }
+        .takeUnless { (it.section == addDeviceSection && addDevice == null) || !it.listed(local) }
         ?.let { if (it.section == "Password" && password == null) SettingsPage(if (account != null) "Account" else null) else it }
         ?: SettingsPage()
     val section = current.section
@@ -140,7 +140,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
         val onePane = !compact && !paneFitsBesideList(maxWidth - gutter * 2, listWidth)
         val solo = compact || onePane
         val rows = availableRows(parental != null, stremioImport != null, preferences != null || sectionPreferences != null,
-            account != null, devices != null, addDevice != null, information = true,
+            account != null, devices != null, addDevice != null, information = true, localMode = local,
             householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
             deleteAccount = deleteAccount != null,
             gateways = gateways != null, vodMatches = vodMatches != null,

@@ -107,6 +107,10 @@ private suspend fun ApplicationController.publishGatewayGrants(remote: RemoteCon
 }
 
 fun ApplicationController.openGatewaysSettings() {
+    if (!mutable.value.settingsSectionListed("Gateways")) return
     updateState { it.copy(settingsEntrySection = "Gateways", settingsPage = null) }
     navigate(Screen.Settings)
 }
+
+internal fun ApplicationController.openGatewaysLink(): (() -> Unit)? =
+    ::openGatewaysSettings.takeIf { mutable.value.settingsSectionListed("Gateways") }
