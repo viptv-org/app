@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertFails
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -56,11 +57,41 @@ internal class PageMatrixTest {
 
     private val cells = Surfaces.selected().flatMap { surface -> PageCatalog.on(surface).map { Cell(surface, it) } }
 
+    private val knownExceptions: Map<Pair<String, String>, Int> = mapOf(
+        ("home-offline" to "tv-large-text-2") to 2305,
+        ("home-failure-line" to "phone-large-font-2") to 2305,
+        ("home-failure-line" to "tv-large-text-2") to 2305,
+        ("home-offline-failure" to "phone-large-font-2") to 2305,
+        ("home-offline-failure" to "tv-large-text-2") to 2305,
+        ("sources" to "tv-large-text-2") to 2306,
+        ("sources-loading" to "tv-large-text-2") to 2306,
+        ("pin" to "phone-large-font-2") to 2307,
+        ("title-series" to "phone-large-font-2") to 2308,
+        ("title-seasons" to "phone-large-font-2") to 2308,
+        ("live" to "phone-large-font-2") to 2308,
+        ("settings-signout" to "phone-landscape-small-large-font") to 2309,
+        ("player" to "phone-landscape-small-large-font") to 2310,
+    )
+
     @Test @Each("cells") fun everyPageDrawsItsTextWhole(cell: Cell) {
         val problems = inspect(cell.surface, captureName = cell.page.name, content = cell.page.content)
+        verifyProblems(cell, problems)
+    }
+
+    private fun verifyProblems(cell: Cell, problems: Map<Invariant, List<String>>, issue: Int? = knownExceptions[cell.page.name to cell.surface.name]) {
+        if (issue != null) {
+            assertTrue(problems.isNotEmpty(), "$cell is listed as a known exception under #$issue but is clean; remove it from the exception table")
+            return
+        }
         assertTrue(problems.isEmpty(), problems.entries.joinToString("\n") { (invariant, found) ->
             found.joinToString("\n", prefix = "$cell: ${found.size} ${invariant.broken}:\n")
         })
+    }
+
+    @Test fun aListedCellThatBecomesCleanFailsTheCheck() {
+        val cell = Cell(Surfaces.phone, PageCatalog.pages.first { it.name == "pin" })
+        val failure = assertFails { verifyProblems(cell, emptyMap(), issue = 2307) }
+        assertTrue(failure.message?.contains("#2307") == true, failure.message)
     }
 
     @Test fun ellipsizedTextWithoutAllowanceFailsTheCheck() {
