@@ -474,7 +474,7 @@ private suspend fun ApplicationController.openLocalConnection(path: String): Boo
     val owner = generation
     var created: LocalConnection? = null
     try {
-        local = withContext(Dispatchers.Default) { localFactory(path).also { created = it } }
+        local = localFactory(path).also { created = it }
         created = null
     } finally { created?.close() }
     val result = requireNotNull(local).bootstrap()

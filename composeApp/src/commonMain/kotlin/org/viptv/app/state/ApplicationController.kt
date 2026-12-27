@@ -19,7 +19,7 @@ import kotlin.concurrent.Volatile
 
 class ApplicationController(internal val scope: CoroutineScope, internal val sessionStore: RemoteSessionStore = remoteSessionStore(),
     internal val playbackDiagnostics: ((String) -> Unit)? = null,
-    internal val localFactory: (String) -> LocalConnection = ::localConnection,
+    internal val localFactory: suspend (String) -> LocalConnection = { path -> withContext(Dispatchers.Default) { localConnection(path) } },
     internal val remoteFactory: (String, RemoteSessionStore) -> RemoteConnection = { origin, store -> RemoteConnection(origin, sessionStore = store) },
     internal val freshness: Freshness = Freshness(),
     internal val backend: BackendHealth = BackendHealth(freshness.time),
