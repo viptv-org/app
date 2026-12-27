@@ -346,6 +346,7 @@ class CastControllerTest {
         runCurrent()
         sender.events.emit(CastEvent.Status(positionMillis = 60_000, durationMillis = 600_000, playing = true, volume = 0.5f, muted = false,
             tracks = listOf(CastTrack(1, "English", text = true), CastTrack(2, "English (PGS)", text = true, image = true), CastTrack(3, "Spanish", text = true))))
+        sender.events.emit(CastEvent.FirstFrame(null))
         runCurrent()
         controller.togglePlaying()
         assertFalse(controller.state.value.session!!.playing)
