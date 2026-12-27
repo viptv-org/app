@@ -92,7 +92,11 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     val loading = !loaded && error == null && addons.isEmpty()
     val failedEmpty = error != null && addons.isEmpty()
     var onAdd by remember { mutableStateOf(false) }
-    val searchChip = remember { FocusRequester() }
+    val chips = rememberPageListState()
+    val chipRequesters = remember { mutableMapOf<Any, FocusRequester>() }
+    val chip = { key: Any -> chipRequesters.getOrPut(key) { FocusRequester() } }
+    val chipAbove = { chips.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.let { chip(it.key) } ?: FocusRequester.Default }
+    val searchChip = chip("search")
     val unreadFocus = remember { FocusRequester() }
     val land: suspend () -> Unit = {
         val target = when {
@@ -153,6 +157,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         if (searching) wasSearching = true
         else if (wasSearching) { withFrameNanos { }; runCatching { searchChip.requestFocus() } }
     }
+    val across = if (placeholderQr) Modifier.width(760.dp * scale) else Modifier.fillMaxWidth()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         TvSettingsHeading("Add-ons", scale)
         if (error != null) {
@@ -162,12 +167,12 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                 Text("Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
             }
         }
-        TvUnreadPart(LocalUnreadAccess.current.addons, scale, Modifier.width(760.dp * scale),
+        TvUnreadPart(LocalUnreadAccess.current.addons, scale, across,
             requester = if (addons.isEmpty() && !manage && !loading && !failedEmpty) initial else unreadFocus, left = sidebar, land = land)
-        if (addons.isNotEmpty()) TvAddonFilterChips(Modifier.width(760.dp * scale), addons.size, query, provides, counts, searchChip, sidebar,
+        if (addons.isNotEmpty()) TvAddonFilterChips(across, chips, addons.size, query, provides, counts, chip, sidebar,
             searching, scale, startSearch = { searching = true }, select = { provides = it }, clear = clear)
         if (loading) ChipSkeleton(listOf(138.dp, 104.dp, 172.dp, 158.dp).map { it * scale }, 56.dp * scale, 28.dp * scale,
-            Modifier.width(760.dp * scale), gap = 12.dp * scale)
+            across, gap = 12.dp * scale)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {
@@ -186,7 +191,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                             verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale)
                             .tvHold(enabled = canHold) { managingId = addon.id }
-                            .focusProperties { left = sidebar }
+                            .focusProperties { left = sidebar; if (index == 0) up = chipAbove() }
                             .focusRequester(rowRequester)
                             .then(if (target) targetFocus.requestFocusWhenPlaced().targetRing(scale)
                                 else if (index == 0) Modifier.focusRequester(initial) else Modifier)
@@ -230,7 +235,11 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                         Text("No add-ons match.", Modifier.padding(horizontal = 24.dp * scale), fontSize = (22 * scale).sp, color = Palette.secondary)
                     }
                     item(key = "add") { if (manage) TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale)
-                        .focusProperties { left = sidebar; down = FocusRequester.Cancel; if (addons.isEmpty() && !failedEmpty) up = FocusRequester.Cancel }
+                        .focusProperties {
+                            left = sidebar
+                            down = FocusRequester.Cancel
+                            if (addons.isEmpty()) { if (!failedEmpty) up = FocusRequester.Cancel } else if (shown.isEmpty()) up = chipAbove()
+                        }
                         .then(if (shown.isEmpty() && !loading && !failedEmpty) Modifier.focusRequester(initial) else Modifier), scale, ring = false,
                         enabled = !busy, keepFocus = true, onFocusedChanged = { onAdd = it && addons.isEmpty() }, activate = { install() }, arrangement = Arrangement.Start,
                         contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
@@ -299,27 +308,27 @@ private fun Modifier.targetRing(scale: Float): Modifier {
 }
 
 @Composable
-private fun TvAddonFilterChips(modifier: Modifier, total: Int, query: String, provides: AddonProvides?, counts: Map<AddonProvides, Int>,
-    searchChip: FocusRequester, sidebar: FocusRequester, searching: Boolean, scale: Float, startSearch: () -> Unit, select: (AddonProvides?) -> Unit, clear: () -> Unit) {
-    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
+private fun TvAddonFilterChips(modifier: Modifier, state: LazyListState, total: Int, query: String, provides: AddonProvides?, counts: Map<AddonProvides, Int>,
+    chip: (Any) -> FocusRequester, sidebar: FocusRequester, searching: Boolean, scale: Float, startSearch: () -> Unit, select: (AddonProvides?) -> Unit, clear: () -> Unit) {
+    LazyRow(modifier, state, horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
         item(key = "search") {
-            TvAddonFilterChip("Search", Lucide.Search, searching || query.isNotBlank(), scale, searchChip, left = sidebar, activate = startSearch)
+            TvAddonFilterChip("Search", Lucide.Search, searching || query.isNotBlank(), scale, chip("search"), left = sidebar, activate = startSearch)
         }
-        item(key = "all") { TvAddonFilterChip("All ($total)", null, provides == null, scale, null) { select(null) } }
+        item(key = "all") { TvAddonFilterChip("All ($total)", null, provides == null, scale, chip("all")) { select(null) } }
         AddonProvides.entries.forEach { entry ->
             val count = counts[entry] ?: return@forEach
             item(key = entry.name) {
-                TvAddonFilterChip("${entry.label} ($count)", null, provides == entry, scale, null) {
+                TvAddonFilterChip("${entry.label} ($count)", null, provides == entry, scale, chip(entry.name)) {
                     select(if (provides == entry) null else entry)
                 }
             }
         }
-        if (query.isNotBlank() || provides != null) item(key = "clear") { TvAddonFilterChip("Clear", Lucide.X, false, scale, null, activate = clear) }
+        if (query.isNotBlank() || provides != null) item(key = "clear") { TvAddonFilterChip("Clear", Lucide.X, false, scale, chip("clear"), activate = clear) }
     }
 }
 
 @Composable
-private fun TvAddonFilterChip(label: String, icon: ImageVector?, selected: Boolean, scale: Float, requester: FocusRequester?, left: FocusRequester? = null, activate: () -> Unit) {
+private fun TvAddonFilterChip(label: String, icon: ImageVector?, selected: Boolean, scale: Float, requester: FocusRequester, left: FocusRequester? = null, activate: () -> Unit) {
     TvAction(Modifier.heightIn(min = 56.dp * scale), scale, requester = requester, left = left, ring = false, cornerRadius = 28.dp * scale,
         background = if (selected) Palette.text.copy(alpha = 0.22f) else Color(0xFF191919),
         contentPadding = PaddingValues(horizontal = 22.dp * scale), activate = activate) { tint ->
