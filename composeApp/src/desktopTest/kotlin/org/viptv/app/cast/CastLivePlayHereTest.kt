@@ -14,6 +14,8 @@ import kotlinx.serialization.json.*
 import org.viptv.app.EngineRequests
 import org.viptv.app.connection.*
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -49,7 +51,7 @@ class CastLivePlayHereTest {
         var heartbeat: (String) -> HttpStatusCode = { HttpStatusCode.OK }
 
         private fun granted(base: String) = if (expired) "$base#2" else base
-        private val knownIds = setOf("live-1", "live-2", "live-1#2", "live-2#2", "film-1", "film-2", "episode-1", "episode-2")
+        private val knownIds = setOf("live-1", "live-2", "live-1#2", "live-2#2", "film-1", "film-2", "film-2#2", "episode-1", "episode-2", "episode-2#2")
         private val staleIds = setOf("live-1", "live-2", "film-1", "episode-1")
 
         private fun isExpired(id: String) = expired && id in staleIds
@@ -257,6 +259,8 @@ class CastLivePlayHereTest {
         val input = assertNotNull(state.playback)
         assertEquals("lease-3", input.id)
         assertEquals("ch2", controller.livePlaybackChannel)
+        controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
+        current()
 
         controller.suspendPlayback()
         controller.appForeground(false)
@@ -281,7 +285,7 @@ class CastLivePlayHereTest {
         controller.playSource(filmSource)
         settle()
         assertNotNull(state.playback, "the film plays: ${state.error}")
-        assertEquals("film-2", state.playingSource?.id)
+        assertEquals("film-2#2", state.playingSource?.id)
         assertNull(controller.livePlaybackChannel)
         assertEquals(listOf("movie"), server.filmSearches.snapshot())
         assertEquals(emptyList(), server.liveSources.snapshot())
@@ -292,7 +296,7 @@ class CastLivePlayHereTest {
         controller.playSource(episodeSource)
         settle()
         assertNotNull(state.playback, "the episode plays: ${state.error}")
-        assertEquals("episode-2", state.playingSource?.id)
+        assertEquals("episode-2#2", state.playingSource?.id)
         assertNull(controller.livePlaybackChannel)
         assertEquals(listOf("movie", "series"), server.filmSearches.snapshot())
         assertEquals(emptyList(), server.liveSources.snapshot())
