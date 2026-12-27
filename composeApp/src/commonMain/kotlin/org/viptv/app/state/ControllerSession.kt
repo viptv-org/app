@@ -606,9 +606,9 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
         manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
         accountRole = connection?.accountRole ?: "member", accountAccess = connection?.accountAccess,
-        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
+        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds,
         discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
-        profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
+        profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup()).withPreferences(value.preferences)
     val read = withUnsentFinishes(if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
         titleVisit = keep.titleVisit, pickedDetailSeason = keep.pickedDetailSeason,
         detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted)
@@ -648,10 +648,10 @@ internal fun ApplicationController.refreshSnapshot(start: ReadStart, value: Boot
     val stay = loadedTitlesStay(value.revisions)
     startSnapshot(value)
     val access = connection?.accountAccess
-    publishHomeRead(start, value.home, value.homeWhole, stay) { next, home -> next.copy(profiles = value.profiles,
+    publishHomeRead(start, value.home, value.homeWhole, stay) { next, home -> next.withReadPreferences(value.preferences).copy(profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
         selectedProfile = value.selected ?: next.selectedProfile, home = home,
-        preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
+        policyRefreshNeeded = false,
         manageIntegrations = if (access != null) access.manageIntegrations else next.manageIntegrations,
         manageOwnAccount = if (access != null) access.manageOwnAccount else next.manageOwnAccount,
         accountAccess = access ?: next.accountAccess) }

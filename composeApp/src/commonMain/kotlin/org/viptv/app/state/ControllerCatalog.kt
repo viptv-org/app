@@ -37,7 +37,8 @@ fun ApplicationController.refresh() = run {
     else if (mutable.value.screen == Screen.Home) refreshSnapshot(start, refreshed, refreshDiscovery = true)
     else {
         publishHomeRead(start, refreshed.home, refreshed.homeWhole, loadedTitlesStay(refreshed.revisions)) { state, home ->
-            state.copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap())
+            state.withSettings(refreshed.preferences, refreshed.profileManagement)
+                .copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap())
         }
         adoptContinuation(start, refreshed.continuation)
         freshness.homeBuilt(refreshed.revisions)

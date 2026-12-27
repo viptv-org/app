@@ -237,7 +237,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val listChanges = mutableMapOf<MutationTarget, ListChange>()
     internal var historyClear: HistoryClear? = null
     internal val openTitleMenus = mutableSetOf<MutationTarget>()
-    internal var preferenceConfirmed: PreferencesSnapshot? = null
     internal val preferencePending = mutableListOf<PreferenceWrite>()
     internal var preferenceSent: List<PreferenceWrite> = emptyList()
     internal val preferenceRetries = mutableMapOf<MutationTarget, PreferenceRetry>()

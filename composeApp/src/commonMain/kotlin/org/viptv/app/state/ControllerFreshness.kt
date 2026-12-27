@@ -145,8 +145,8 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
     if (freshness.changed(observed)) refreshQuietly(owner, observed, detail = false) else freshness.adopt(observed)
 }
 
-private fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState = copy(
-    profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement, preferences = changed ?: preferences)
+internal fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState =
+    withReadPreferences(changed).copy(profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement)
 
 private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, start: ReadStart, delta: V4SyncResult.LibraryDelta) {
     publishRead(start) { state ->
@@ -190,7 +190,7 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, st
     val stay = loadedTitlesStay(delta.revisions)
     val home = delta.home?.home
     if (delta.home != null) publishHome(start, home, stay, delta.home.rowsBelow == null)
-    updateState { state ->
+    publishRead(start) { state ->
         state.withSettings(delta.preferences, delta.profileManagement).copy(
             discoveryMediaTypes = delta.discoverySummary?.mediaTypes?.takeIf { it.isNotEmpty() } ?: state.discoveryMediaTypes,
             policyRefreshNeeded = false,
@@ -262,9 +262,8 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
         stay = loadedTitlesStay(result.revisions ?: observed)
         publishHome(start, result.home, stay, result.homeWhole)
         adoptContinuation(start, result.continuation)
-        updateState { state ->
-            state.copy(profiles = result.profiles, profileManagement = result.profileManagement ?: state.profileManagement,
-                preferences = result.preferences ?: state.preferences, policyRefreshNeeded = false)
+        publishRead(start) { state ->
+            state.withSettings(result.preferences, result.profileManagement).copy(profiles = result.profiles, policyRefreshNeeded = false)
         }
         result.library?.let { updateLibrary(start, it, membership = result.libraryMembership) }
         freshness.homeBuilt(result.revisions ?: observed)

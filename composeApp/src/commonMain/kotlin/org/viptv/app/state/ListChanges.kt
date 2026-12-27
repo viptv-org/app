@@ -20,12 +20,15 @@ internal class ListChange(val title: ListedTitle, val owner: SessionOwner, val p
 
 internal class HistoryClear(val owner: SessionOwner)
 
-internal class ReadStart(val session: SessionOwner, private val known: Map<MutationTarget, ListChange>, private val cleared: HistoryClear?) {
+internal class ReadStart(val session: SessionOwner, private val known: Map<MutationTarget, ListChange>, private val cleared: HistoryClear?,
+    private val landed: Int) {
     fun misses(target: MutationTarget, change: ListChange) = change.pending || known[target] !== change
     fun misses(clear: HistoryClear) = clear !== cleared
+    fun missesPreferences(writes: RunningWrites) = writes.landed(MutationKind.Preference) != landed
 }
 
-internal fun ApplicationController.readStart() = ReadStart(sessionOwner(), listChanges.toMap(), historyClear)
+internal fun ApplicationController.readStart() = ReadStart(sessionOwner(), listChanges.toMap(), historyClear,
+    writes.landed(MutationKind.Preference))
 
 // Take readStart() before the request leaves: a later start counts the viewer's change as already read.
 internal fun ApplicationController.publishRead(start: ReadStart, read: (ApplicationState) -> ApplicationState) {
@@ -37,7 +40,8 @@ internal fun ApplicationController.withNewerChanges(start: ReadStart, shown: App
     val cleared = historyClear?.takeIf { it.owner == owner && start.misses(it) }
     val newer = listChanges.filter { (target, change) -> change.owner == owner && start.misses(target, change) }
     val kept = if (cleared == null) read else read.withHistoryOf(shown)
-    return if (newer.isEmpty()) kept else kept.keeping(newer.values.map { it.title }, shown)
+    val listed = if (newer.isEmpty()) kept else kept.keeping(newer.values.map { it.title }, shown)
+    return withNewerPreferences(start, owner, shown, listed)
 }
 
 internal fun ApplicationController.publishHistoryClear() {

@@ -28,6 +28,9 @@ internal fun ApplicationController.updateSession(session: SessionOwner, change: 
     if (owns(session)) updateState(change) else heldSession.value?.update(session, change)
 }
 
+internal fun ApplicationController.stateOf(session: SessionOwner): ApplicationState? =
+    if (owns(session)) mutable.value else heldSession.value?.takeIf { it.holds(session) }?.state
+
 internal data class ShownPage(val screen: Screen, private val navigation: Long)
 
 internal fun ApplicationController.shownPage() = ShownPage(mutable.value.screen, navigationGeneration)

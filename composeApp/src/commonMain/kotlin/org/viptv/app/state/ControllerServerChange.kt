@@ -19,9 +19,9 @@ internal class HeldSession(val server: KeptServer, state: ApplicationState, val 
     var signIn: SignInStore? = null
     var releasing = false
 
-    fun update(session: SessionOwner, change: (ApplicationState) -> ApplicationState) {
-        if (session == SessionOwner(remote, device, state.selectedProfile)) state = change(state)
-    }
+    fun holds(session: SessionOwner) = session == SessionOwner(remote, device, state.selectedProfile)
+
+    fun update(session: SessionOwner, change: (ApplicationState) -> ApplicationState) { if (holds(session)) state = change(state) }
 }
 
 internal const val LOCAL_NOT_SAVED = "This connection could not be remembered. Choose local mode again after restarting."
