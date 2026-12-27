@@ -66,14 +66,14 @@ class FirstPictureRealPlayerTest {
         override fun close() { goOn(); server.close(); sockets.forEach { it.close() } }
     }
 
-    private class Window : MpvRenderHost {
+    private class Window(private val options: Map<String, String>) : MpvRenderHost {
         private val renderers = RecordedList<MpvRenderer>()
         private val leaving = RecordedList<MpvRenderer>()
         val sessions = RecordedList<MpvSession>()
         override val window = null
         override fun session(input: PlaybackInput) = MpvSession(input).also {
             sessions += it
-            mpvCheck(it.api.mpv_set_property_string(it.handle, "ao", "null"))
+            (mapOf("ao" to "null") + options).forEach { (name, value) -> mpvCheck(it.api.mpv_set_property_string(it.handle, name, value)) }
         }
         override fun add(renderer: MpvRenderer) { renderers += renderer }
         override fun remove(renderer: MpvRenderer) { renderers.removeAll(listOf(renderer)); leaving += renderer }
@@ -91,10 +91,10 @@ class FirstPictureRealPlayerTest {
         parent_identity = show.identity, title = "Episode 4")
     private fun source(id: String) = SourceCandidate(id, "addon:$id", "Source $id", delivery = "direct", binge_group = id)
 
-    private inner class Viewer(private val hosts: List<Host>, from: Int, private val deadlineMillis: Long) : AutoCloseable {
+    private inner class Viewer(private val hosts: List<Host>, from: Int, private val deadlineMillis: Long, options: Map<String, String>) : AutoCloseable {
         private val fixture = LocalSetupFixture()
         private val scope = CoroutineScope(SupervisorJob() + UiSceneDispatcher)
-        private val window = Window()
+        private val window = Window(options)
         val facts = RecordedList<Pair<String, PlayerFact>>()
         val commands = MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 8)
         val controller = ApplicationController(scope, fixture.store, bestMatchNoticeMillis = 20, startDeadlineMillis = deadlineMillis).also { controller ->
@@ -156,8 +156,8 @@ class FirstPictureRealPlayerTest {
         }
     }
 
-    private fun viewing(vararg hosts: Host, from: Int = 0, deadlineMillis: Long = 60_000, check: Viewer.() -> Unit) = try {
-        Viewer(hosts.toList(), from, deadlineMillis).use(check)
+    private fun viewing(vararg hosts: Host, from: Int = 0, deadlineMillis: Long = 60_000, options: Map<String, String> = emptyMap(), check: Viewer.() -> Unit) = try {
+        Viewer(hosts.toList(), from, deadlineMillis, options).use(check)
     } finally { hosts.forEach { it.close() } }
 
     private fun Viewer.waitsForItsPicture(id: String) {
@@ -216,14 +216,40 @@ class FirstPictureRealPlayerTest {
         }
     }
 
+    private fun startsWithItsSound(film: PictureFilm, from: Int, options: Map<String, String> = emptyMap()) = viewing(Host(film), from = from, options = options) {
+        controller.playSource(state.sources.single())
+        until("the sound from $from s") { controller.firstFrameSeen }
+        until("the sound to play on") { status("0") == "Playing" && place() > from * 1_000L + 300 }
+        assertNull(state.startup)
+        assertNull(state.playbackFailure)
+    }
+
     @Test fun aFileWithoutAPictureStartsWithItsSound() {
-        for (from in listOf(0, 65)) viewing(Host(PictureFilm(placeSeconds = from, picture = false)), from = from) {
+        for (from in listOf(0, 65)) for (cover in listOf(false, true)) startsWithItsSound(PictureFilm(placeSeconds = from, picture = false, cover = cover), from)
+    }
+
+    @Test fun videoTurnedOffOnPurposeStartsWithItsSound() = startsWithItsSound(PictureFilm(placeSeconds = 65), 65, mapOf("vid" to "no"))
+
+    @Test fun aPictureThatCannotBeDecodedIsSaidAtOnceAndNeverHeardOnly() {
+        for (from in listOf(0, 65)) viewing(Host(PictureFilm(placeSeconds = from, codec = "V_UNKNOWN")), from = from) {
             controller.playSource(state.sources.single())
-            until("the sound from $from s") { controller.firstFrameSeen }
-            until("the sound to play on") { status("0") == "Playing" && place() > from * 1_000L + 300 }
+            until("the failure page from $from s") { state.playbackFailure != null }
+            assertEquals(PlaybackFailure.Undecodable, state.playbackFailure)
             assertNull(state.startup)
+            assertFalse(started("0"))
+            assertTrue(facts.none { it.second == PlayerFact.Status("Playing") })
         }
     }
+
+    @Test fun aBestMatchWhosePictureCannotBeDecodedGivesWayToTheNextSource() =
+        viewing(Host(PictureFilm(placeSeconds = 65, codec = "V_UNKNOWN")), Host(PictureFilm(placeSeconds = 65)), from = 65) {
+            automatic()
+            until("the picture of the next source") { controller.firstFrameSeen }
+            assertEquals("1", state.playback?.id)
+            assertEquals(listOf("0"), state.failedOpens)
+            assertFalse(started("0"))
+            assertEquals("at the place", picture())
+        }
 
     @Test fun aSkipIntoSilenceWaitsUntilItsPictureArrives() {
         val film = PictureFilm(placeSeconds = 65, sound = false)
