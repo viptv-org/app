@@ -2,7 +2,7 @@ package org.viptv.app.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import org.viptv.app.connection.seasonNumber
+import org.viptv.app.components.caption
 import org.viptv.app.images.sizedArtwork
 import org.viptv.engine.wire.Card
 
@@ -96,7 +96,7 @@ internal fun mediaSessionMetadata(
         return MediaSessionMetadata(
             title = title,
             artist = series,
-            album = "S${episode.seasonNumber()} E${episode.episode}",
+            album = episode.caption(),
             kind = MediaSessionKind.Episode,
             artwork = mediaSessionArtwork(picture),
         )

@@ -2,12 +2,14 @@ package org.viptv.app.state
 
 import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.isWatched
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.connection.airedEpisodes
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.ContinuationEntry
+import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.HomeSnapshot
@@ -93,8 +95,10 @@ internal fun Card.placeOfUnknownLength(): Card =
 
 internal fun ContinuationEntry.shownCard(): Card = if (status == ContinuationStatus.RESUME) card.placeOfUnknownLength() else card
 
-internal fun HomeSnapshot.withPlacesOfUnknownLength(): HomeSnapshot =
-    copy(rows = rows.map { row -> if (row.id == CONTINUE_ROW) row.copy(cards = row.cards.map { it.placeOfUnknownLength() }) else row })
+internal fun HomeSnapshot.withPlacesOfUnknownLength(page: ContinuationPage): HomeSnapshot {
+    val shown = page.entries.associate { cardLookupKey(it.card) to it.shownCard() }
+    return copy(rows = rows.map { row -> if (row.id == CONTINUE_ROW) row.copy(cards = row.cards.map { shown[cardLookupKey(it)] ?: it }) else row })
+}
 
 private val REGULAR_EPISODE_ORDER = compareBy<Card>(
     { it.identity.episode?.seasonNumber() ?: Long.MAX_VALUE },

@@ -182,13 +182,14 @@ internal suspend fun ApplicationController.updateAddonHome(operation: AddonOpera
     val owner = operation ?: addonOperationOwner()
     owner.requireCurrent(this)
     val profile = owner.profile ?: throw LocalFailure("Choose a profile first.")
-    val (read, whole) = try {
-        owner.device?.refreshHome(profile)?.let { it to true }
-            ?: requireNotNull(owner.remote).bootstrapWholeHome().let { it.home to it.homeWhole }
+    val (read, whole, continuation) = try {
+        owner.device?.let { Triple(it.refreshHome(profile), true, it.continuation(profile)) }
+            ?: requireNotNull(owner.remote).bootstrapWholeHome().let { Triple(it.home, it.homeWhole, it.continuation) }
     } catch (error: Exception) { owner.requireCurrent(this); throw error }
     owner.requireCurrent(this)
     val home = homeReadAgain(read, whole, stay = false)
     updateState { next -> next.copy(home = home) }
+    adoptContinuation(continuation)
 }
 
 fun ApplicationController.installAddon(url: String) = installAddon(url, null) {}

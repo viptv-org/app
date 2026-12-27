@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.*
 import kotlinx.serialization.Serializable
+import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.ProfileConfiguration
 import org.viptv.engine.wire.IntegrationConnection
@@ -53,13 +54,14 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
         }
         val setup = if (profile == null && withContext(Dispatchers.IO) { engine.profileSetupRequired() })
             ProfileSetupNeed("", cards.firstOrNull { !it.setup_complete }?.id) else null
+        val continuation = profile?.let { continuation(it) }
         val home = profile?.let {
             val plan=withContext(Dispatchers.IO){engine.planHome(it)}
             val id=json.parseToJsonElement(plan).jsonObject.getValue("id").jsonPrimitive.content
             pendingHomes[it]=plan
-            withContext(Dispatchers.IO){json.decodeProviderModel<HomeSnapshot>(engine.preparedHome(id)).withPlacesOfUnknownLength()}
+            withContext(Dispatchers.IO){json.decodeProviderModel<HomeSnapshot>(engine.preparedHome(id))}.withPlacesOfUnknownLength(requireNotNull(continuation))
         }
-        return Bootstrap(profiles, profile, home, addons(), profile?.let { enabledAddons(it) } ?: emptySet(), profileSetup = setup)
+        return Bootstrap(profiles, profile, home, addons(), profile?.let { enabledAddons(it) } ?: emptySet(), profileSetup = setup, continuation = continuation)
     }
 
     override suspend fun createProfile(name: String): Profile = withContext(Dispatchers.IO) {
@@ -91,7 +93,11 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     override suspend fun verifyProfilePin(id: String, pin: String): Boolean = withContext(Dispatchers.IO) { engine.verifyProfilePin(id, pin) }
 
     override suspend fun refreshHome(profile: String): HomeSnapshot =
-        enrichHome(profile, runPlan(pendingHomes.remove(profile) ?: withContext(Dispatchers.IO) { engine.planHome(profile) })).withPlacesOfUnknownLength()
+        enrichHome(profile, runPlan(pendingHomes.remove(profile) ?: withContext(Dispatchers.IO) { engine.planHome(profile) })).withPlacesOfUnknownLength(continuation(profile))
+
+    override suspend fun continuation(profile: String): ContinuationPage = withContext(Dispatchers.IO) {
+        json.decodeProviderModel(engine.continueWatching(profile))
+    }
 
     override suspend fun discoveryControls(profile: String, type: String): DiscoveryControls = fetchLocalDiscoveryControls(profile, type)
 

@@ -1,6 +1,7 @@
 package org.viptv.app.connection
 
 import org.viptv.engine.wire.Availability
+import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.Card
@@ -24,6 +25,7 @@ interface LocalConnection : AutoCloseable {
     suspend fun verifyProfilePin(id: String, pin: String): Boolean
     suspend fun bootstrap(profile: String? = null): Bootstrap
     suspend fun refreshHome(profile: String): HomeSnapshot
+    suspend fun continuation(profile: String): ContinuationPage? = null
     suspend fun addons(): List<IntegrationConnection>
     suspend fun installAddon(profile: String, manifestUrl: String): List<IntegrationConnection>
     suspend fun commitAddonInstallation(profile: String, manifestUrl: String) { installAddon(profile, manifestUrl) }
