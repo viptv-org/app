@@ -398,7 +398,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
     fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false, chosen: Boolean = !automatic) { if (chrome.showsSeek) {
-        val target = seekLanding(value, position, duration)
+        val target = seekLanding(value, position, rendering.seekLimit(duration))
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
         rendering?.place?.sought(target, chosen)
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }

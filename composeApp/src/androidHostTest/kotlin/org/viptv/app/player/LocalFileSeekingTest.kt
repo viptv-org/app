@@ -35,6 +35,32 @@ class LocalFileSeekingTest : SeekingTest() {
         seeks(30_000)
     }
 
+    @Test fun anIndexThatReachesPastTheHeadersLengthGivesTheRealEnd() {
+        for ((name, content) in listOf("film.mkv" to film(Index.Listed, headerMillis = 3_000), "film.mp4" to Mp4File.of(120, indexFirst = true, headerSeconds = 3)))
+            plays("listed-$name", content, startMillis = 0) {
+                assertTrue(player.duration >= 115_000, "$name ${player.duration}")
+                seeks(100_000)
+                scope.launch { session.skip(10_000) }
+                lands(110_000)
+                seeks(30_000)
+            }
+    }
+
+    @Test fun aHeaderAFewSecondsShortKeepsItsLength() = plays("film.mkv", film(Index.Listed, headerMillis = 112_000), startMillis = 0) {
+        assertEquals(112_000, player.duration)
+    }
+
+    @Test fun aSkipPastAWrongLengthThatNothingCorrectsPlaysOn() =
+        plays("film.mkv", film(Index.None, headerMillis = 3_000) + ByteArray(3 shl 20), startMillis = 0) {
+            assertEquals(3_000, player.duration)
+            input.length.buffered(player.bufferedPosition)
+            asks(PlayerCommand.Seek(115_000))
+            assertTrue(PlayerFact.ControlFailed(PlaybackControl.Seek) in facts.snapshot())
+            assertEquals(0, player.currentPosition)
+            seeks(20_000)
+            assertEquals(Player.STATE_READY, player.playbackState)
+        }
+
     @Test fun onlyAWaitingPlayerReportsItsWork() = plays("film.mkv", film(Index.Unlisted)) {
         fun reports() = facts.snapshot().filterIsInstance<PlayerFact.Working>()
         session.progress()

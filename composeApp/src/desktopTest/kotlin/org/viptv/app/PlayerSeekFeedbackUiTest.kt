@@ -104,6 +104,18 @@ class PlayerSeekFeedbackUiTest {
         }
     }
 
+    @Test fun aSkipForwardPastTheLengthStaysWhereItIs() {
+        val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
+        val input = PlaybackInput("playing", "file:///film.mkv", positionMillis = 120_000, durationMillis = 600_000)
+        scene(facts, input) { scene ->
+            frames(scene)
+            assertTrue(facts.tryEmit(PlayerFact.Progress(610_000, 600_000))); frames(scene, 20)
+            seekAhead(scene); frames(scene, 40)
+            assertEquals(610_000, input.place.toReopen(PlayerFact.Progress(0, null)))
+            assertTrue(nodes(scene).any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == playbackTime(610_000) } == true })
+        }
+    }
+
     private fun scene(facts: MutableSharedFlow<PlayerFact>, input: PlaybackInput? = null, body: (ImageComposeScene) -> Unit) {
         val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
             PlayerScreen(input, true, {}, {}, {}, phone = true, preview = PlayerFact.Progress(120_000, 600_000),

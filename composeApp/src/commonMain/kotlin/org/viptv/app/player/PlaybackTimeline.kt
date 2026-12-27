@@ -19,6 +19,9 @@ internal fun PlayerFact.Progress.durationOr(known: Long?, input: PlaybackInput?)
 internal fun seekLanding(wantedMillis: Long, positionMillis: Long, lengthMillis: Long?): Long =
     wantedMillis.coerceIn(0, lengthMillis?.takeIf { it > 0 }?.let { maxOf(it, positionMillis) } ?: Long.MAX_VALUE)
 
+// A gateway only reopens inside the length it lists, whatever the media says.
+internal fun PlaybackInput?.seekLimit(lengthMillis: Long?): Long? = this?.takeIf { remoteSeek != null }?.durationMillis ?: lengthMillis
+
 internal fun placeOnTheBar(fraction: Float, positionMillis: Long, lengthMillis: Long): Long =
     if (fraction >= 1f) maxOf(lengthMillis, positionMillis) else (fraction.coerceAtLeast(0f).toDouble() * lengthMillis).toLong()
 

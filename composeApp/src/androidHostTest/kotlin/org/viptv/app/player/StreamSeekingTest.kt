@@ -133,6 +133,16 @@ class StreamSeekingTest : SeekingTest() {
         }
     }
 
+    @Test fun aStreamsIndexThatReachesPastTheHeadersLengthGivesTheRealEnd() {
+        for (film in listOf(film(Index.Listed, filled = true, headerMillis = 3_000), Mp4File.of(120, indexFirst = true, headerSeconds = 3),
+            Mp4File.of(120, indexFirst = false, headerSeconds = 3))) streams(film, startMillis = 0) {
+            assertTrue(player.duration >= 115_000, "${player.duration}")
+            seeks(100_000)
+            scope.launch { session.skip(10_000) }
+            lands(110_000)
+        }
+    }
+
     @Test fun aSeekTheServerRefusesPlaysOnWhereItWas() {
         val film = film(Index.None, filled = true)
         streams(film) {

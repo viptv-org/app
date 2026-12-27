@@ -5,7 +5,6 @@ import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.RemotePlaybackLease
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
-import org.viptv.app.player.believedMillis
 import org.viptv.app.player.durationOr
 import org.viptv.engine.wire.SourceCandidate
 
@@ -33,10 +32,11 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             seekReopenSettle = null
             val current = mutable.value
             if (current.playingSource?.id != source.id || current.selectedProfile != profile) return@launch
-            val listed = current.playback?.believedMillis
-            val length = lastProgress.let { if (it == null) listed else it.durationOr(listed, current.playback) }?.takeIf { it > 0 }
-            val place = lastProgress?.positionMillis ?: 0
-            val position = length?.let { target.coerceIn(0, if (place > it) place else (it - reopenBeforeEndMillis).coerceAtLeast(0)) } ?: target
+            val length = lastProgress?.durationOr(null, current.playback)
+            val last = (current.playback?.durationMillis?.takeIf { it > 0 } ?: length)?.let { (it - reopenBeforeEndMillis).coerceAtLeast(0) }
+            // The gateway refuses every place past the length it lists, so from there playback just goes on.
+            if (last != null && target > last && (lastProgress?.positionMillis ?: 0) >= last) return@launch
+            val position = target.coerceIn(0, last ?: Long.MAX_VALUE)
             val choices = current.playback?.let { it.subtitleChoicesForSeek() } ?: restore.takeIf { current.playback == null }
             val activeOrigin = if (current.playback == null) origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
             saveProgress(false)

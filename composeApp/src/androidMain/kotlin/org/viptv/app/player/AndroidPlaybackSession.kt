@@ -362,7 +362,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (!seekable) return
         val progress = input.mediaProgress(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
         val target = (lookupTarget ?: progress.positionMillis) + deltaMillis
-        seek(seekLanding(target, progress.positionMillis, progress.durationMillis))
+        seek(seekLanding(target, progress.positionMillis, input.seekLimit(progress.durationMillis)))
     }
     private suspend fun seek(titleMillis: Long) {
         input.place.sought(titleMillis, chosen = true)
@@ -405,7 +405,13 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         input.place.refused()
         input.controlFailed(command.control, cause.controlCause(), command.failureObserver(::emit))
     }
+    // Media3 ends playback at every place past the length it still has, unless that place is already loaded.
+    private fun endsPlayback(mediaMillis: Long): Boolean {
+        val listed = player.duration
+        return listed != C.TIME_UNSET && mediaMillis > maxOf(listed, player.bufferedPosition) && input.length.disproves(listed)
+    }
     private fun seekLocally(command: PlayerCommand.Seek, mediaMillis: Long) {
+        if (endsPlayback(mediaMillis)) return refuse(command)
         val places = file?.places ?: return jump(command, mediaMillis)
         lookupTarget = command.positionMillis
         lookup = scope.launch {
