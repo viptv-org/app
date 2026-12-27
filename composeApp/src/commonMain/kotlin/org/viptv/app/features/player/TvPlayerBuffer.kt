@@ -14,11 +14,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TvLoadingIndicator
+import org.viptv.app.components.caption
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.motionSpec
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
-import org.viptv.app.connection.seasonNumber
 
 @Composable
 internal fun BoxScope.TvPlayerBuffer(title: Card?, extras: TvPlaybackExtras, scale: Float) {
@@ -34,7 +34,7 @@ internal fun BoxScope.TvPlayerBuffer(title: Card?, extras: TvPlaybackExtras, sca
             lineHeight = (43.5f * scale).sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp * scale))
         val sourcePart = listOfNotNull(extras.sourceLabel, extras.sourceQuality).joinToString(" · ").takeIf { it.isNotEmpty() }
-        val parts = listOfNotNull(title?.title, title?.identity?.episode?.let { "S${it.seasonNumber()} E${it.episode}" }, sourcePart)
+        val parts = listOfNotNull(title?.title, title?.identity?.episode?.caption(), sourcePart)
         Text(extras.bufferLabel ?: parts.joinToString(" · "),
             fontSize = (24 * scale).sp, lineHeight = (34.8f * scale).sp, color = Palette.secondary, textAlign = TextAlign.Center)
     }

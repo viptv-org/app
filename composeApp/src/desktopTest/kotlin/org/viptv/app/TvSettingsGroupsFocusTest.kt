@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.TvSettingsPreferences
 import org.viptv.app.theme.ViptvTheme
@@ -32,7 +31,7 @@ class TvSettingsGroupsFocusTest {
     private var clock = 0L
     private val left = mutableListOf<String>()
 
-    private fun scene(section: String = "Playback") = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+    private fun scene(section: String = "Playback") = uiScene(1920, 1080) { ViptvTheme(true) {
         focusManager = LocalFocusManager.current
         SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {},
             { left += "switch profile" }, { left += "leave" }, null,
@@ -146,7 +145,7 @@ class TvSettingsGroupsFocusTest {
 
     private val groupLabels = listOf("PROFILE", "PLAYBACK", "ACCOUNT", "THIS DEVICE", "ABOUT & HELP")
 
-    private suspend fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(clock++ * 16_666_667L).close(); delay(4) }
+    private suspend fun frames(scene: ImageComposeScene) = repeat(16) { scene.renderFrame(clock++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun text(node: SemanticsNode): String = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun focused(scene: ImageComposeScene) = nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }

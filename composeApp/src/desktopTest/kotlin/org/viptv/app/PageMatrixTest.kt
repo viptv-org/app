@@ -57,16 +57,18 @@ internal class PageMatrixTest {
 
     private val cells = Surfaces.selected().flatMap { surface -> PageCatalog.on(surface).map { Cell(surface, it) } }
 
-    private val knownExceptions: Map<Pair<String, String>, Int> = mapOf(
-        ("home-offline" to "tv-large-text-2") to 2305,
-        ("home-failure-line" to "phone-large-font-2") to 2305,
-        ("home-failure-line" to "tv-large-text-2") to 2305,
-        ("home-offline-failure" to "phone-large-font-2") to 2305,
-        ("home-offline-failure" to "tv-large-text-2") to 2305,
-        ("sources" to "tv-large-text-2") to 2306,
-        ("sources-loading" to "tv-large-text-2") to 2306,
-        ("settings-signout" to "phone-landscape-small-large-font") to 2309,
-        ("player" to "phone-landscape-small-large-font") to 2310,
+    private data class KnownException(val issue: Int, val kinds: Set<Invariant>)
+
+    private val knownExceptions: Map<Pair<String, String>, KnownException> = mapOf(
+        ("home-offline" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.OnScreen)),
+        ("home-failure-line" to "phone-large-font-2") to KnownException(2305, setOf(Invariant.TextFits)),
+        ("home-failure-line" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.Overlap)),
+        ("home-offline-failure" to "phone-large-font-2") to KnownException(2305, setOf(Invariant.TextFits)),
+        ("home-offline-failure" to "tv-large-text-2") to KnownException(2305, setOf(Invariant.OnScreen, Invariant.Overlap)),
+        ("sources" to "tv-large-text-2") to KnownException(2306, setOf(Invariant.TextFits, Invariant.Overlap)),
+        ("sources-loading" to "tv-large-text-2") to KnownException(2306, setOf(Invariant.TextFits, Invariant.Overlap)),
+        ("settings-signout" to "phone-landscape-small-large-font") to KnownException(2309, setOf(Invariant.TextFits)),
+        ("player" to "phone-landscape-small-large-font") to KnownException(2310, setOf(Invariant.Overlap)),
     )
 
     @Test @Each("cells") fun everyPageDrawsItsTextWhole(cell: Cell) {
@@ -74,20 +76,32 @@ internal class PageMatrixTest {
         verifyProblems(cell, problems)
     }
 
-    private fun verifyProblems(cell: Cell, problems: Map<Invariant, List<String>>, issue: Int? = knownExceptions[cell.page.name to cell.surface.name]) {
-        if (issue != null) {
-            assertTrue(problems.isNotEmpty(), "$cell is listed as a known exception under #$issue but is clean; remove it from the exception table")
+    private fun report(cell: Cell, problems: Map<Invariant, List<String>>) = problems.entries.joinToString("\n") { (invariant, found) ->
+        found.joinToString("\n", prefix = "$cell: ${found.size} ${invariant.broken}:\n")
+    }
+
+    private fun verifyProblems(cell: Cell, problems: Map<Invariant, List<String>>,
+        exception: KnownException? = knownExceptions[cell.page.name to cell.surface.name]) {
+        if (exception == null) {
+            assertTrue(problems.isEmpty(), report(cell, problems))
             return
         }
-        assertTrue(problems.isEmpty(), problems.entries.joinToString("\n") { (invariant, found) ->
-            found.joinToString("\n", prefix = "$cell: ${found.size} ${invariant.broken}:\n")
-        })
+        val unexpected = problems.filterKeys { it !in exception.kinds }
+        assertTrue(unexpected.isEmpty(), "${report(cell, unexpected)}\n$cell has problem kinds not listed under #${exception.issue}")
+        val clean = exception.kinds - problems.keys
+        assertTrue(clean.isEmpty(), "$cell is listed under #${exception.issue} for ${clean.joinToString { it.broken }} but is clean; remove it from the exception table")
     }
 
     @Test fun aListedCellThatBecomesCleanFailsTheCheck() {
         val cell = Cell(Surfaces.phone, PageCatalog.pages.first { it.name == "pin" })
-        val failure = assertFails { verifyProblems(cell, emptyMap(), issue = 2307) }
+        val failure = assertFails { verifyProblems(cell, emptyMap(), KnownException(2307, setOf(Invariant.TextFits))) }
         assertTrue(failure.message?.contains("#2307") == true, failure.message)
+    }
+
+    @Test fun aListedCellWithAnUnlistedKindFailsTheCheck() {
+        val cell = Cell(Surfaces.phone, PageCatalog.pages.first { it.name == "pin" })
+        val failure = assertFails { verifyProblems(cell, mapOf(Invariant.Overlap to listOf("a b")), KnownException(2307, setOf(Invariant.TextFits))) }
+        assertTrue(failure.message?.contains("not listed under #2307") == true, failure.message)
     }
 
     @Test fun ellipsizedTextWithoutAllowanceFailsTheCheck() {

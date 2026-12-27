@@ -104,7 +104,8 @@ class TvHistoryOpeningUiTest {
     }
 
     private fun heading(scene: ImageComposeScene, text: String): SemanticsNode? =
-        nodes(scene).firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
+        scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+            .firstOrNull { node -> node.config.contains(SemanticsProperties.Heading) && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
 
     @Test fun thePageOpensWithTheDayHeadingTheFirstRowAndItsWholeRing() {
         val failures = mutableListOf<String>()

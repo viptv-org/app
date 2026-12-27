@@ -78,13 +78,15 @@ class LibassFallbackTest {
 
     @Test fun matroskaEventsReachLibassWithTheirTimesAndBlocks() {
         val events = RecordedEvents()
+        val pictures = ListedPictures()
         val cleaned = Media3CleanedSubtitleParsers()
         val player = player(libassExtractors(DefaultExtractorsFactory().setSubtitleParserFactory(cleaned), cleaned,
-            AssHandler(AssRenderType.OVERLAY_CANVAS), events), cleaned)
+            AssHandler(AssRenderType.OVERLAY_CANVAS), events, picture = pictures::found), cleaned)
         try {
             player.setMediaItem(MediaItem.fromUri(Uri.fromFile(anime())))
             player.prepare()
             idleUntil { events.events.any { it.third.endsWith("We're late again, aren't we?") } }
+            assertTrue(pictures.any)
             assertEquals(2, events.formats.size)
             assertTrue(events.formats.all { it.codecs == MimeTypes.TEXT_SSA || it.sampleMimeType == MimeTypes.TEXT_SSA })
             assertTrue(events.events.any { it.third == "0,0,Sign,,0,0,0,,{\\pos(480,300)}Ramen Shop" })
@@ -110,7 +112,7 @@ class LibassFallbackTest {
             player.prepare()
             idleUntil { player.playbackState == Player.STATE_READY && !player.isLoading }
             assertNull(player.playerError)
-            assertTrue(events.errors.single() is UnsatisfiedLinkError)
+            assertTrue(events.errors.single() is LinkageError, "${events.errors}")
         } finally { player.release() }
     }
 
@@ -140,7 +142,7 @@ class LibassFallbackTest {
             assertNull(libass.request({ 0 }, { 0 }, 1f))
             val heartbeat = assertNotNull(stats.drain())
             assertEquals("media3_fallback", heartbeat.getValue("subtitle_renderer").jsonPrimitive.content)
-            assertEquals("UnsatisfiedLinkError", heartbeat.getValue("subtitle_failure").jsonPrimitive.content)
+            assertTrue(heartbeat.getValue("subtitle_failure").jsonPrimitive.content in MISSING_LIBRARY, "$heartbeat")
         } finally { libass.close(); player.release() }
     }
 
@@ -206,3 +208,6 @@ class LibassFallbackTest {
         assertEquals(2_500L, duration)
     }
 }
+
+// Only the first class that loads a missing library sees UnsatisfiedLinkError, every later one NoClassDefFoundError.
+private val MISSING_LIBRARY = setOf("UnsatisfiedLinkError", "NoClassDefFoundError")

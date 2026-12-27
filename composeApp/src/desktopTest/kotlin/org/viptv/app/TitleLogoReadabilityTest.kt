@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.colorspace.ColorSpace
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.EventListener
@@ -163,7 +162,7 @@ class TitleLogoReadabilityTest {
         memoryCache!![logoMemoryCacheKey(url(name))] = MemoryCache.Value(supplied.image)
     }
 
-    private fun Surface.scene(logo: String?) = ImageComposeScene(width, height, Density(1f)) {
+    private fun Surface.scene(logo: String?) = uiScene(width, height) {
         CompositionLocalProvider(LocalReducedMotion provides true) {
             ViptvTheme(television) { Box(Modifier.fillMaxSize().background(Palette.background)) { draw(card(logo)) } }
         }
@@ -174,7 +173,7 @@ class TitleLogoReadabilityTest {
     }
 
     private fun Surface.settled(logo: String?): IntArray = scene(logo).let { scene ->
-        try { for (frame in listOf(0, 1, 2, 3, 4, 60, 61, 120)) scene.render(frame * FRAME_NANOS).close(); scene.pixels(121) } finally { scene.close() }
+        try { for (frame in listOf(0, 1, 2, 3, 4, 60, 61, 120)) scene.renderFrame(frame * FRAME_NANOS); scene.pixels(121) } finally { scene.close() }
     }
 
     private fun assertSamePixels(expected: IntArray, actual: IntArray, what: String) =
@@ -220,7 +219,7 @@ class TitleLogoReadabilityTest {
         val gate = CompletableDeferred<Unit>()
         val ground = brightness(Palette.background.toArgb())
         withLoader(gate) {
-            val scene = ImageComposeScene(400, 160, Density(1f)) {
+            val scene = uiScene(400, 160) {
                 ViptvTheme { Box(Modifier.fillMaxSize().background(Palette.background)) {
                     TitleLogo(url("black"), "Quiet Harbour", logoModifier = Modifier.size(320.dp, 90.dp)) { Text("Quiet Harbour", fontSize = 40.sp) }
                 } }

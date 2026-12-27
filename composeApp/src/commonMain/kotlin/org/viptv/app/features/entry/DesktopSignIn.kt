@@ -56,7 +56,9 @@ internal fun DesktopSignIn(
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
-    var step by remember { mutableStateOf(SignInStep.Choice) }
+    val keyboardFocus = LocalSignInKeyboardFocus.current
+    val serverError = serverSignInError(shownError, errorCode)
+    var step by remember { mutableStateOf(if (keyboardFocus) SignInStep.Password else SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
     var username by remember { mutableStateOf("") }
     SideEffect { code?.let { username = it.username } }
@@ -104,10 +106,11 @@ internal fun DesktopSignIn(
                         }
                         SignInStep.Password -> if (code != null) SignInPanel(440.dp, verticalPadding = 24.dp) {
                             SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Desktop)
-                        } else DesktopPasswordPanel(server, busy, shownError, back,
-                            connect, serverChanged = { server = it }, initialUsername = username, allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly)
+                        } else DesktopPasswordPanel(server, busy, serverError, back,
+                            connect, serverChanged = { server = it }, initialUsername = username, allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly,
+                            autoFocus = keyboardFocus)
                         SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
-                            NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, false, step == SignInStep.Browser,
+                            NativeDevicePairing(server, pairing, busy, serverError.takeUnless { passkeyOnly }, false, step == SignInStep.Browser,
                                 { server = it }, startPairing, cancelPairing, back)
                             else SignInPanel(480.dp) {
                                 Text("Device sign-in requires a server connection.", color = Palette.secondary)
@@ -118,7 +121,7 @@ internal fun DesktopSignIn(
                             Spacer(Modifier.height(16.dp))
                             Text(CREATE_ACCOUNT_HEADING, color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(12.dp))
-                            AccountForm(false, busy, error, register = { u, n, p -> registerNative?.invoke(server, u, n, p) })
+                            AccountForm(false, busy, serverSignInError(error, errorCode), register = { u, n, p -> registerNative?.invoke(server, u, n, p) })
                             Spacer(Modifier.height(8.dp))
                             TextButton(back, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
                         }

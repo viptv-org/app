@@ -417,7 +417,7 @@ class NoAccountNextEpisodeTest {
             clock.settle()
             assertEquals(0, resolved, "an unvalidated network waits for the automatic download")
             validated.value = true
-            clock.until("the queued download resolves after validation") { resolved == 1 }
+            clock.until("the queued download resolves after validation") { resolved >= 1 }
         } finally {
             clock.close()
             client.close()

@@ -8,7 +8,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -99,13 +98,9 @@ class CalendarClockUiTest {
     private inner class Scene(val scene: ImageComposeScene, val capture: File?) {
         private var frame = 0L
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what; texts=" + nodes().map(::text).filter(String::isNotBlank) }
-                frames(2)
-            }
+            frame = scene.renderUntil(from = frame, what = what, condition = condition)
         }
         fun save(variant: String) {
             val dir = capture ?: return
@@ -117,7 +112,7 @@ class CalendarClockUiTest {
     private fun scene(television: Boolean, width: Int, height: Int, entries: () -> List<CalendarEntry>, now: MutableState<CalendarClock>,
         days: () -> List<CalendarDay> = { calendarWindow(0).days }, dayChanged: () -> Unit = {}, body: (Scene) -> Unit) {
         val capture = System.getenv("VIPTV_CALENDAR_CAPTURE_DIR")?.let(::File)
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     CalendarScreen(days(), entries(), television, {}, {}, controls = true, watch = {},

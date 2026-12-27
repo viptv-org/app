@@ -39,7 +39,7 @@ internal class LocalSetupFixture {
         override suspend fun clear() = Unit
     }
     fun controller(scope: CoroutineScope = this.scope, downloads: Downloads? = null, freshness: Freshness = Freshness(),
-        factory: (String) -> LocalConnection = { local }) =
+        factory: suspend (String) -> LocalConnection = { local }) =
         ApplicationController(scope, store, localFactory = factory, downloads = downloads, freshness = freshness)
     fun close(controller: ApplicationController) {
         controller.disconnect()

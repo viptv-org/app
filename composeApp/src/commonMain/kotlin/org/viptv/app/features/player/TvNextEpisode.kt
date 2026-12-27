@@ -23,11 +23,11 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.TvMediaMetadata
+import org.viptv.app.components.caption
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
-import org.viptv.app.connection.seasonNumber
 
 private const val KeepWatchingCreditsLabel = "Keep watching credits"
 private val BaseColumnWidth = 784.dp
@@ -79,7 +79,7 @@ internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () ->
                 onTextLayout = { headingLines = it.lineCount },
                 fontSize = (52 * scale).sp, lineHeight = (59.8f * scale).sp, letterSpacing = (-1.04f * scale).sp, fontWeight = FontWeight.Bold, style = fixedLines)
             TvMediaMetadata(next, scale = scale, lineHeight = 30f, subtitleParts = listOfNotNull(
-                next.identity.episode?.let { "S${it.seasonNumber()} E${it.episode}" }, next.subtitle))
+                next.identity.episode?.caption(), next.subtitle))
             next.description?.ifBlank { null }?.let { Text(it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, color = Palette.body, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             Spacer(Modifier.height(2.dp * scale))
             Row(horizontalArrangement = Arrangement.spacedBy(ActionGap * scale)) {

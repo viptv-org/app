@@ -1,6 +1,6 @@
 package org.viptv.app.features.sources
 
-import org.viptv.app.connection.seasonNumber
+import org.viptv.app.components.caption
 import org.viptv.app.format.sizeLabel
 import org.viptv.engine.wire.SourceCandidate
 
@@ -48,7 +48,7 @@ internal fun cacheChip(label: String, delivery: String?): CacheChip? {
 
 internal fun sourceHeading(title: org.viptv.engine.wire.Card?, detail: org.viptv.engine.wire.DetailSnapshot?): String? {
     val episode = title?.identity?.episode ?: return title?.title
-    return "${detail?.item?.title ?: title.title} · S${episode.seasonNumber()} E${episode.episode}"
+    return "${detail?.item?.title ?: title.title} · ${episode.caption()}"
 }
 
 private val DEBRID_TAG = Regex("""\[(TB|RD|AD|PM|DL)\s*([^\]]*?)]""")

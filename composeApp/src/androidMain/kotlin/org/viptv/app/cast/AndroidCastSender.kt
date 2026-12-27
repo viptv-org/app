@@ -120,6 +120,10 @@ class CastIntentReceiver : MediaIntentReceiver() {
     }
 }
 
+private val placedStates = setOf(MediaStatus.PLAYER_STATE_PLAYING, MediaStatus.PLAYER_STATE_PAUSED, MediaStatus.PLAYER_STATE_BUFFERING)
+
+internal fun playingPosition(playerState: Int?, positionMillis: Long): Long? = positionMillis.takeIf { playerState in placedStates }
+
 internal class AndroidCastSender(private val context: Context, private var appId: String) : CastSender {
     private val main = Handler(Looper.getMainLooper())
     private val linkState = MutableStateFlow<CastLink>(CastLink.None)
@@ -249,7 +253,7 @@ internal class AndroidCastSender(private val context: Context, private var appId
                 image = track.customData?.optBoolean("image") == true, active = track.id in active)
         }
         eventFlow.tryEmit(CastEvent.Status(
-            positionMillis = client.approximateStreamPosition,
+            positionMillis = playingPosition(status?.playerState, client.approximateStreamPosition),
             durationMillis = client.streamDuration.takeIf { it > 0 },
             playing = status?.playerState?.let { it == MediaStatus.PLAYER_STATE_PLAYING || it == MediaStatus.PLAYER_STATE_BUFFERING },
             volume = runCatching { session.volume.toFloat() }.getOrNull(),

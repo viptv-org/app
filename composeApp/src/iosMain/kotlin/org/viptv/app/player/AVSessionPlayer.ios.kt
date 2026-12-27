@@ -3,6 +3,7 @@
 package org.viptv.app.player
 
 import kotlinx.cinterop.CValue
+import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -16,10 +17,10 @@ import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSURL
 
-internal class AVSessionPlayer private constructor(private val input: PlaybackInput, private val player: AVPlayer, private val owned: AVOwnedPlayer,
+internal class AVSessionPlayer private constructor(private val input: PlaybackInput, private val player: AVPlayer, private val video: AVPlayerLayer, private val owned: AVOwnedPlayer,
     private val picture: PlayerPicture, private val signal: ExternalPlaybackSignal, parent: CoroutineScope, private val observe: (PlayerFact) -> Unit) : SessionPlayer, OwnedPlayer by owned {
     constructor(input: PlaybackInput, player: AVPlayer, video: AVPlayerLayer, picture: PlayerPicture, signal: ExternalPlaybackSignal, parent: CoroutineScope,
-        observe: (PlayerFact) -> Unit) : this(input, player, AVOwnedPlayer(player, input, video), picture, signal, parent, observe)
+        observe: (PlayerFact) -> Unit) : this(input, player, video, AVOwnedPlayer(player, input, video), picture, signal, parent, observe)
 
     val captions = AVCaptionLayer()
     private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
@@ -28,7 +29,11 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
     private val center = NSNotificationCenter.defaultCenter
     private var tokens = emptyList<Any>()
     private var timeObserver: Any? = null
+    private var changes = emptyList<KeyValueObservation>()
     private var appliedInitialSeek = false
+    private var seeks = 0
+    private var seeking = false
+    private var presented = false
     private var initialTracksRefreshed = false
     private var progressTicks = 0
     private var closed = false
@@ -56,14 +61,35 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
             center.addObserverForName(AVPlayerItemFailedToPlayToEndTimeNotification, `object` = item, queue = null) { _ -> report(PlayerFact.Failed) },
         )
         timeObserver = player.addPeriodicTimeObserverForInterval(CMTimeMakeWithSeconds(0.05, 600), queue = null) { time -> item?.let { tick(it, time) } }
+        if (item != null) changes = listOf(item to "status", player to "timeControlStatus", video to "readyForDisplay")
+            .map { (target, key) -> KeyValueObservation(target, key) { onMainThread { if (!presented && ready(item)) show(item) } } }
         report(PlayerFact.Tracks(PlaybackTracks()))
         scope.launch { merge(input.providerSubtitles, input.automaticSubtitles).collect { subtitles.sourcesChanged() } }
         scope.launch { input.subtitleSync.requests.collect { renderSubtitles(CMTimeGetSeconds(player.currentTime())) } }
         input.monitorTimingRequests(scope)
     }
 
-    private fun tick(item: AVPlayerItem, time: CValue<CMTime>) {
-        if (closed || item.status != AVPlayerItemStatusReadyToPlay) return
+    override fun seekTo(positionMillis: Long, settled: () -> Unit) {
+        appliedInitialSeek = true
+        if (input.remoteSeek != null) return owned.seekTo(positionMillis, settled)
+        val arrived = leave()
+        owned.seekTo(positionMillis) { arrived(); settled() }
+    }
+
+    private fun leave(): () -> Unit {
+        val seek = ++seeks
+        seeking = true
+        presented = false
+        return {
+            if (seek == seeks && !closed) {
+                seeking = false
+                player.currentItem?.let(::show)
+            }
+        }
+    }
+
+    private fun ready(item: AVPlayerItem): Boolean {
+        if (closed || item.status != AVPlayerItemStatusReadyToPlay) return false
         picture.sourceReady()
         if (!initialTracksRefreshed) {
             initialTracksRefreshed = true
@@ -73,17 +99,29 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
             val duration = CMTimeGetSeconds(item.duration)
             if (duration.isFinite() && duration > 0) {
                 appliedInitialSeek = true
-                player.seekToTime(CMTimeMakeWithSeconds(input.positionMillis / 1000.0, 600))
+                val arrived = leave()
+                player.seekToTime(CMTimeMakeWithSeconds(input.positionMillis / 1000.0, 600)) { _ -> onMainThread(arrived) }
             }
         }
+        return true
+    }
+
+    private fun tick(item: AVPlayerItem, time: CValue<CMTime>) {
+        if (!ready(item)) return
         val seconds = CMTimeGetSeconds(time)
-        if (seconds.isFinite()) {
-            renderSubtitles(seconds)
-            if (progressTicks++ % 10 != 0) return
-            subtitles.refresh()
-            val duration = CMTimeGetSeconds(item.duration).takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() }
-            report(input.mediaProgress((seconds * 1000).toLong(), duration))
-        }
+        if (seconds.isFinite()) renderSubtitles(seconds)
+        val due = progressTicks++ % 10 == 0
+        if (due) subtitles.refresh()
+        if (due || !presented) show(item)
+    }
+
+    private fun show(item: AVPlayerItem) {
+        if (seeking) return
+        val seconds = CMTimeGetSeconds(player.currentTime())
+        val duration = CMTimeGetSeconds(item.duration).takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() }
+        if (seconds.isFinite()) report(input.mediaProgress((seconds * 1000).toLong(), duration))
+        if (owned.waiting || picture.place == PicturePlace.Player && !owned.showsVideo && !item.soundOnly) return
+        presented = true
         report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
     }
 
@@ -109,10 +147,16 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         captions.close()
         tokens.forEach(center::removeObserver)
         timeObserver?.let(player::removeTimeObserver)
+        changes.forEach(KeyValueObservation::stop)
         player.pause()
         // Without an item the system closes its window, so this one waits for the next source to replace it.
         if (picture.place == PicturePlace.Window) return
         player.replaceCurrentItemWithPlayerItem(null)
         owned.release()
     }
+}
+
+internal val AVPlayerItem.soundOnly: Boolean get() {
+    val kinds = tracks.filterIsInstance<AVPlayerItemTrack>().filter { it.enabled }.map { it.assetTrack?.mediaType }
+    return kinds.isNotEmpty() && AVMediaTypeVideo !in kinds && presentationSize.useContents { width == 0.0 }
 }
