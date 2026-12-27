@@ -524,7 +524,7 @@ private fun PhoneGuideRuler(
     val tickStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp))
     val headerFit = remember(measurer, density, base, columnWidth) {
         val wanted = measurer.measure("Channel", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)), softWrap = false).size.width
-        val room = with(density) { (columnWidth - 6.dp).toPx() }
+        val room = with(density) { (columnWidth - 12.dp).toPx() }
         minOf(1f, room / wanted.coerceAtLeast(1))
     }
     val nowStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold))
