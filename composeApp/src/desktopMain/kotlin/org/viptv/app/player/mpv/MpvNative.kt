@@ -23,6 +23,7 @@ internal interface MpvNative : Library {
     fun mpv_get_property(handle: Pointer, name: String, format: Int, value: Pointer): Int
     fun mpv_get_property_string(handle: Pointer, name: String): Pointer?
     fun mpv_command(handle: Pointer, args: StringArray): Int
+    fun mpv_request_log_messages(handle: Pointer, level: String): Int
     fun mpv_wait_event(handle: Pointer, seconds: Double): Pointer
     fun mpv_free_node_contents(node: Pointer)
     fun mpv_free(value: Pointer)

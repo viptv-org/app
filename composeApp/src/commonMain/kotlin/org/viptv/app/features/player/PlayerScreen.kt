@@ -107,7 +107,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
     picture: PlayerPicture? = LocalPlayerSession.current?.picture,
     surface: PlaybackSurface = DevicePlaybackSurface,
-    localFailure: Boolean = false, failurePositionMillis: Long? = null) {
+    localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -974,7 +974,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)
-                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure),
+                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure && neverPlayed),
                         failure = if (undecodable) PlaybackFailure.Undecodable else failure,
                         source = failedSource, positionMillis = failurePositionMillis ?: position, live = isLive,
                         description = tvExtras.failureDescription,
