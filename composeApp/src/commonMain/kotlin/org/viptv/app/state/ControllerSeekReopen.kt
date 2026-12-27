@@ -5,6 +5,8 @@ import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.RemotePlaybackLease
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
+import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.Viewing
 import org.viptv.app.player.durationOr
 import org.viptv.engine.wire.SourceCandidate
 
@@ -16,7 +18,7 @@ internal val Exception.capacityFull: Boolean get() = this is RemoteFailure && co
 
 internal class ManagedSeekReopen(var origin: RemotePlaybackLease?)
 
-internal fun ApplicationController.seekByReopening(source: SourceCandidate, profile: String): (Long) -> Unit {
+internal fun ApplicationController.seekByReopening(source: SourceCandidate, profile: String, viewing: Viewing): (Long) -> Unit {
     var restore: PlaybackTrackRestore? = null
     var origin: RemotePlaybackLease? = null
     return seek@{ target ->
@@ -40,7 +42,7 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             val activeOrigin = if (current.playback == null) origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
             saveProgress(false)
             openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = current.paused,
-                retryFullCapacity = true, trackRestore = choices, seekOrigin = activeOrigin)
+                retryFullCapacity = true, trackRestore = choices, seekOrigin = activeOrigin, viewing = current.playback?.viewing ?: viewing)
             seekReopenOpen = job
         }
     }
@@ -50,7 +52,7 @@ private fun ApplicationController.lastReopenMillis(input: PlaybackInput?): Long?
     (input?.durationMillis?.takeIf { it > 0 } ?: lastProgress?.durationOr(null, input))?.let { (it - reopenBeforeEndMillis).coerceAtLeast(0) }
 
 // The gateway drops the parts it has served, so its playlist no longer starts where the film was opened.
-internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput): (() -> Unit)? {
+internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput, paused: Boolean? = null): (() -> Unit)? {
     val source = mutable.value.playingSource?.takeIf { input.remoteSeek != null && !input.live } ?: return null
     val place = (placeToReopen() ?: input.titlePositionMillis).coerceIn(0, lastReopenMillis(input) ?: Long.MAX_VALUE)
     val choices = input.subtitleChoicesForSeek()
@@ -58,9 +60,23 @@ internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput): (() 
     return {
         input.revokeTiming()
         castBypass = true
-        openSource(source, forceGateway = true, positionMillis = place, pausedAfterOpen = mutable.value.paused,
-            retryFullCapacity = true, trackRestore = choices, seekOrigin = origin)
+        openSource(source, forceGateway = true, positionMillis = place, pausedAfterOpen = paused ?: mutable.value.paused,
+            retryFullCapacity = true, trackRestore = choices, seekOrigin = origin, viewing = input.viewing)
     }
+}
+
+internal fun ApplicationController.restartInNewSession(input: PlaybackInput, paused: Boolean) {
+    val state = mutable.value
+    if (state.playback !== input || state.playbackFailure != null) return
+    seekReopenSettle?.let { skip ->
+        scope.launch { skip.join(); restartInNewSession(input, paused) }
+        return
+    }
+    if (opening?.replaces === input && job?.isActive == true) return
+    val reopen = gatewayFilmReopen(input, paused && pausedByViewer()) ?: return observePlayback(PlayerFact.Stuck)
+    saveProgress(false)
+    reopen()
+    seekReopenOpen = job
 }
 
 private fun PlaybackInput.subtitleChoicesForSeek(): PlaybackTrackRestore? =

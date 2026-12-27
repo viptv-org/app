@@ -8,6 +8,7 @@ import kotlinx.serialization.json.put
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.features.player.playbackTime
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.engine.wire.SourceCandidate
@@ -19,6 +20,7 @@ internal enum class PlaybackFailureOrigin(val wire: String, val failure: Playbac
     DeviceStall("stall", PlaybackFailure.DeviceStalled, false),
     StartTimeout("start_timeout", PlaybackFailure.Timeout, false),
     OpenFailed("open_failed", PlaybackFailure.Failed, false),
+    ReopenFailed("open_failed", PlaybackFailure.NotReopened, false),
     StandIn("open_failed", PlaybackFailure.NotReady, false),
     DownloadIncomplete("renderer", PlaybackFailure.DownloadIncomplete, true),
 }
@@ -29,17 +31,18 @@ internal val PlaybackFailureOrigin.downloadFailure: PlaybackFailure
 internal data class PlaybackFailureRecord(val origin: PlaybackFailureOrigin, val operation: String?, val status: Int?,
     val positionMillis: Long?, val firstFrameSeen: Boolean, val playbackId: String?, val detail: String? = null)
 
-internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val input: PlaybackInput?, val positionMillis: Long?, val paused: Boolean)
+internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val input: PlaybackInput?, val positionMillis: Long?, val paused: Boolean,
+    val again: (() -> Unit)? = null)
 
 internal const val PLAYBACK_FAILURES_PATH = "/api/playback-failures"
 
 internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null, detail: String? = null, paused: Boolean = pausedByViewer()): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null, paused: Boolean = pausedByViewer(), again: (() -> Unit)? = null): Boolean {
     if (input != null && mutable.value.playback !== input) return false
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
     val record = playbackFailureRecord(origin, input, operation, status).let { if (detail != null) it.copy(detail = detail) else it }
-    declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis, paused)
+    declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis, paused, again)
     if (input?.live == false) leaseWake.value++
     reportPlaybackFailure(record)
     return true
@@ -67,18 +70,20 @@ internal const val OPEN_FAILURE_HEADLINE = "Couldn’t open this source"
 internal const val OPEN_FAILURE_FALLBACK = "The server could not open this source."
 internal const val TRY_ANOTHER_SOURCE = "Try another source"
 
-internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exception, positionMillis: Long? = null, paused: Boolean = false): Boolean {
+internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exception, positionMillis: Long? = null, paused: Boolean = false,
+    again: (() -> Unit)? = null): Boolean {
     if (error is RemoteFailure && error.sessionExpired) return false
     val failure = OpenFailure(source.id, failureMessage(error) ?: OPEN_FAILURE_FALLBACK, positionMillis, paused)
     val status = (error as? RemoteFailure)?.status
-    val bestMatchAttempt = mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen
-    updateState { it.copy(openFailure = failure, failedOpens = (it.failedOpens + source.id).distinct(),
+    val bestMatchAttempt = again == null && mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen
+    updateState { it.copy(openFailure = failure, failedOpens = if (again == null) (it.failedOpens + source.id).distinct() else it.failedOpens,
         openingSource = null, pendingAction = null) }
     if (bestMatchAttempt) startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error.failureOperation(), status = status)
     else {
         sourceChoice = SourceChoice.None
-        if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), status, (error as? RemoteFailure)?.detail))
-            updateState { it.copy(playbackFailure = PlaybackFailureOrigin.OpenFailed.failure) }
+        val origin = if (again == null) PlaybackFailureOrigin.OpenFailed else PlaybackFailureOrigin.ReopenFailed
+        if (declarePlaybackFailure(origin, null, error.failureOperation(), status, (error as? RemoteFailure)?.detail, again = again))
+            updateState { it.copy(playbackFailure = origin.failure) }
     }
     return true
 }
@@ -89,7 +94,13 @@ internal fun ApplicationState.openFailureDescription(): String? {
     val failure = openFailure?.takeIf { playbackFailure != null } ?: return null
     val failedRow = sources.firstOrNull { it.id == failure.sourceId }
     val matches = failure.sourceId == playingSource?.id || failedRow != null && playingSource?.let { failedRow.playsSameRelease(it) } == true
-    return failure.takeIf { matches }?.let { "${it.message} Choose another source." }
+    val next = failure.positionMillis?.takeIf { it > 0 }?.let { " to continue from ${playbackTime(it)}" }.orEmpty()
+    val action = when {
+        playbackFailure != PlaybackFailure.NotReopened -> "Choose another source."
+        failure.message.contains("try again", ignoreCase = true) -> "Or choose another source$next."
+        else -> "Try again, or choose another source$next."
+    }
+    return failure.takeIf { matches }?.let { "${it.message} $action" }
 }
 
 internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
@@ -108,6 +119,7 @@ internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
 fun ApplicationController.tryPlaybackAgain() {
     val state = mutable.value
     if (state.playbackFailure == PlaybackFailure.NotReady) return retryStandIn()
+    declaredFailure?.again?.let { again -> if (!rejectOfflinePlayerAction()) again(); return }
     val input = state.playback ?: return
     val download = input.downloadId()
     when {

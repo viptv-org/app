@@ -330,6 +330,8 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal val stats = stats
     internal var failureDetail: PlaybackErrorDetail? = null
     internal val place = PlaybackPlace(positionMillis + timelineOffsetMillis)
+    internal var viewing = Viewing()
+    internal var remoteRestart: ((paused: Boolean) -> Unit)? = null
 
     internal fun reopenAt(titlePositionMillis: Long?, preferences: org.viptv.app.connection.ProfilePreferences) {
         if (titlePositionMillis != null && !live) {
@@ -337,6 +339,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
             place.sought(titlePositionMillis, chosen = true)
         }
         this.preferences = preferences
+        viewing = viewing.anew()
         carrySubtitlePick()
     }
     private val subtitleChoices = kotlinx.coroutines.flow.MutableStateFlow(providerSubtitles)

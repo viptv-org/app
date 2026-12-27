@@ -37,7 +37,7 @@ import org.viptv.engine.wire.Card
 
 internal enum class PlayerFailureLayout { Phone, Desktop, Tv }
 
-enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, DeviceStalled, DownloadFailed, DownloadIncomplete }
+enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, NotReopened, DeviceStalled, DownloadFailed, DownloadIncomplete }
 
 internal const val ChooseAnotherSource = "Choose another source"
 
@@ -87,7 +87,7 @@ internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, r
     else -> retry?.let { retryAction(fallbackLabel, it) }
 }
 
-private val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed)
+private val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.NotReopened, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed)
 
 internal val PlaybackFailure.usesDedicatedRetry: Boolean get() = this in TryAgainFirst
 
