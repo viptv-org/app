@@ -63,7 +63,7 @@ class PointerAffordanceTest {
             }
         }
         try {
-            scene.renderFrame()
+            scene.renderFrame(0)
             assertEquals(PointerIcon.Hand, cursor(assertNotNull(captured)))
             val node = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
                 .first { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Hold" }
