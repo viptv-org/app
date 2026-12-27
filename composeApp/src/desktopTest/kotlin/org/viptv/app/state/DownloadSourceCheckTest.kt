@@ -285,7 +285,7 @@ class DownloadSourceCheckTest {
         val engine = savedDownload()
         signedIn(engine, english)
         awaitState(what = "a second lookup") { engine.wakeUp(); lookups.size >= 2 }
-        val between = lookups.snapshot()[1]
+        val between = lookups.snapshot()[1]!!
         assertFalse(between.subtitlesFetched)
         assertTrue(between.unchecked && between.subtitles.isEmpty())
         assertNull(message(between))
