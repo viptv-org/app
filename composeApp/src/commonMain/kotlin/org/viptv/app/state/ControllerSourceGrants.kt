@@ -1,6 +1,7 @@
 package org.viptv.app.state
 
 import org.viptv.app.connection.*
+import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal fun Exception.expiredSourceGrant(): Boolean =
@@ -38,11 +39,18 @@ internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandi
     val remote = connection ?: return null
     val profile = mutable.value.selectedProfile ?: return null
     val card = mutable.value.sourceTitle ?: return null
-    val context = rankingContext(profile, card)
-    val outcome = remote.sources(card, SourceReuseContext(), context.device)
-    val ranked = remote.rankSources(profile, outcome.candidates, context)
+    val (outcome, ranked) = sourcesAgain(remote, profile, card)
     if (mutable.value.viewerMovedOn(profile, card)) return null
     updateState { it.replacingSourceIds(ranked.rows).withSourceList(card, ranked.rows, ranked.groups, producersLabelled(outcome.producers)) }
     return if (desktopLocalPlayback(stale)) ranked.rows.matchingSourceKey(stale)
     else ranked.equivalentOf(stale)
 }
+
+private suspend fun ApplicationController.sourcesAgain(remote: RemoteConnection, profile: String, card: Card): Pair<SourcesOutcome, RankedSources> {
+    val context = rankingContext(profile, card)
+    val outcome = remote.sources(card, SourceReuseContext(), context.device)
+    return outcome to remote.rankSources(profile, outcome.candidates, context)
+}
+
+internal suspend fun ApplicationController.rediscoveredSource(remote: RemoteConnection, profile: String, card: Card, stale: SourceCandidate): SourceCandidate? =
+    sourcesAgain(remote, profile, card).second.equivalentOf(stale)

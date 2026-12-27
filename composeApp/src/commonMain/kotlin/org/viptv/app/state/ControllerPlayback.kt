@@ -15,22 +15,26 @@ import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
 
+internal class OpeningPlace(val positionMillis: Long?, val replaces: PlaybackInput?)
+
+internal fun ApplicationController.asksToOpen(positionMillis: Long?) { opening = OpeningPlace(positionMillis, mutable.value.playback) }
+
 fun ApplicationController.playSource(source: SourceCandidate) = playSource(source, forceGateway = false)
 
 fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean) = playSource(source, forceGateway, SourceChoice.Manual)
 
-internal fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean, choice: SourceChoice) {
+internal fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean, choice: SourceChoice, pausedAfterOpen: Boolean = false) {
     val current = mutable.value.sources.firstOrNull { it.id == source.id } ?: return
     if (mutable.value.sourcesForDownload && mutable.value.screen == Screen.Sources) { pickDownloadSource(current); return }
     cancelDownloadGrace()
-    if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current)) return
+    if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current, pausedAfterOpen)) return
     if (mutable.value.screen == Screen.Player && rejectOfflinePlayerAction()) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
     cancelLiveRecovery()
     val restart = takeRestart()
     clearBestMatchSession()
-    openSource(current, forceGateway, positionMillis = if (restart) 0L else null, choice = choice)
+    openSource(current, forceGateway, positionMillis = if (restart) 0L else null, pausedAfterOpen = pausedAfterOpen, choice = choice)
 }
 
 internal fun ApplicationController.openSource(source: SourceCandidate, forceGateway: Boolean, positionMillis: Long? = null,
@@ -39,6 +43,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
     if (!forceGateway) gatewayFallbackCause = null
+    asksToOpen(positionMillis)
     updateState { next ->
         val screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player
         next.copy(
@@ -60,10 +65,11 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
             }
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true &&
-                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
+                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway,
+                    requestedMillis = positionMillis)) return@run
             if (forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && catalogOnline()) {
-                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
+                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), paused = pausedAfterOpen)
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
             if (!failOpen(mutable.value.playingSource ?: source, error, positionMillis, pausedAfterOpen)) throw error
@@ -87,12 +93,13 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val parked = if (episodeHandoff) episodeRollback?.previousLease else reused?.lease
     val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null, retainTimingFor = reused?.input)
     this.sourceChoice = choice
+    asksToOpen(positionMillis)
     firstFrameSeen = false
     updateState { next ->
         next.copy(
             screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player,
             playingSource = source, openingSource = source, openingStage = null,
-            playback = null, playbackSegments = PlaybackSegments(), presentation = null,
+            playback = null, playbackSegments = PlaybackSegments(), presentation = null, paused = pausedAfterOpen,
             findingSources = if (keepFinding) next.findingSources else pickerSearching(next),
         )
     }
@@ -202,6 +209,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     if (trackRestore != null && openedEpisode?.reuseInput != true)
         input.restoreTrackChoices(if (lease?.gateway == true) trackRestore.copy(audio = null) else trackRestore, keepManagedSubtitle)
     if (openedEpisode?.reuseInput != true) carrySubtitlePick(input, profile, card)
+    carrySpeedPick(input)
     input.finishReport = finishReportFor(profile, card, positionMillis)
     input.length = mediaLengths.of(input)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
@@ -218,6 +226,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         PlaybackTracking(scope, events::emit)
     } else null
     firstFrameSeen = false
+    declaredFailure = null
     if (lease != null) keepPlaybackLease(lease, source, forceGateway && !desktopLocalPlayback(source), input)
     lastProgress=null
     completionSeen=false
@@ -268,6 +277,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
     carrySubtitlePick(input, profile, card)
+    carrySpeedPick(input)
     input.length = mediaLengths.of(input)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
@@ -275,6 +285,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     val events = RemotePlaybackEvents(remote, input, card)
     tracking = PlaybackTracking(scope, events::emit)
     firstFrameSeen = false
+    declaredFailure = null
     keepPlaybackLease(lease, source, forceGateway = false, input)
     lastProgress = null
     completionSeen = false
@@ -293,6 +304,8 @@ private fun ApplicationController.carrySubtitlePick(input: PlaybackInput, profil
     input.subtitlePicks = subtitlePicks
     input.carrySubtitlePick()
 }
+
+private fun ApplicationController.carrySpeedPick(input: PlaybackInput) { input.speedPick = speedPick }
 
 internal fun ApplicationController.resumeDownloadedSubtitles() {
     val input = mutable.value.playback ?: return
@@ -352,12 +365,12 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
         cancelLiveRecovery()
         clearBestMatchSession()
         val tracks = input?.trackChoicesForReopen()?.takeIf { it.provider != null }?.copy(audio = null)
-        openSource(current, forceGateway = false, positionMillis = position, pausedAfterOpen = failedOpen?.paused ?: state.paused,
+        openSource(current, forceGateway = false, positionMillis = position, pausedAfterOpen = pausedByViewer(),
             localCopy = download, trackRestore = tracks)
         return
     }
     if (!completionSeen) saveProgress(false)
-    playSource(source)
+    playSource(source, forceGateway = false, SourceChoice.Manual, pausedAfterOpen = pausedByViewer())
 }
 
 internal fun ApplicationController.desktopLocalPlayback(source: SourceCandidate?): Boolean {
@@ -371,6 +384,7 @@ fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.pau
 fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     backgroundPlayback = null
     resumeAfterRenewal = null
+    settingsPause = null
     if (mutable.value.paused == paused) return
     if (!paused) completionSeen = false
     updateState { next -> next.copy(paused = paused, playbackEnded = if (paused) next.playbackEnded else false) }
@@ -458,7 +472,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     }
     if (fact is PlayerFact.Status) {
         playerIdle.buffering = fact.name in PlaybackWaitingStatuses
-        if (fact.name == "Playing") playerIdle.moving()
+        if (fact.name == "Playing") { playerIdle.moving(); settingsPause = null }
     }
     if (fact is PlayerFact.Status && fact.name in listOf("Playing", "Paused") && mutable.value.playback != null) {
         updateState { next -> next.copy(paused = fact.name == "Paused", playbackEnded = if (fact.name == "Playing") false else next.playbackEnded) }
@@ -488,6 +502,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
 
 fun ApplicationController.closePlayer() {
     subtitlePicks.end()
+    speedPick.end()
     leavePlayer()
 }
 
