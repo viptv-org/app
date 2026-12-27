@@ -24,6 +24,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.MediaIdentity
 import org.junit.Rule
 import kotlin.test.*
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class, DelicateCoilApi::class)
 class BrowserDetailsBackdropTest {
