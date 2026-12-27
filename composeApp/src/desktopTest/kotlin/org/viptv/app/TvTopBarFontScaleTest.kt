@@ -102,7 +102,7 @@ class TvTopBarFontScaleTest {
 
     private fun topBar(scale: Float, screen: Screen, profile: org.viptv.app.connection.Profile? = org.viptv.app.connection.Profile("12", "Parent", null)): Page {
         val surface = Surfaces.tv
-        val scene = ImageComposeScene(surface.width, surface.height, Density(surface.density, scale)) {
+        val scene = uiScene(surface.width, surface.height, Density(surface.density, scale)) {
             ViptvTheme(true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     TvNavigation(screen, profile) {}
@@ -117,7 +117,7 @@ class TvTopBarFontScaleTest {
             scene.renderUntil(what = "the top bar to settle") {
                 scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { text(it) == "My List" }
             }
-            repeat(4) { scene.render((frame++ + 1) * FRAME_NANOS).close() }
+            repeat(4) { scene.renderFrame((frame++ + 1) * FRAME_NANOS) }
         }
 
         fun settleFocus() {
@@ -125,7 +125,7 @@ class TvTopBarFontScaleTest {
                 scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
                     .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
             }
-            repeat(4) { scene.render((frame++ + 1) * FRAME_NANOS).close() }
+            repeat(4) { scene.renderFrame((frame++ + 1) * FRAME_NANOS) }
         }
 
         fun edgeProblems(): List<String> {

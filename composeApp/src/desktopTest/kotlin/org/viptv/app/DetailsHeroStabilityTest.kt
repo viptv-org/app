@@ -9,7 +9,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.details.DetailsScreen
 import org.viptv.app.theme.Palette
@@ -50,12 +49,12 @@ class DetailsHeroStabilityTest {
         var detail by mutableStateOf(shell)
         var busy by mutableStateOf(true)
         private var frame = 0L
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(390, 844) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy, error = null, back = {}, sources = {})
             }
         } }
-        fun render(frames: Int = 8) = repeat(frames) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(frames: Int = 8) = repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) }
         override fun close() = scene.close()
     }
 

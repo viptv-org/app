@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -325,7 +324,7 @@ class DetailsPlayResumeTest {
             )
             for ((name, dims, flags) in layouts) {
                 val (television, tablet, browser) = flags
-                val scene = ImageComposeScene(dims.first, dims.second, Density(1f)) {
+                val scene = uiScene(dims.first, dims.second) {
                     ViptvTheme(television = television, pointer = !television) {
                         Box(Modifier.fillMaxSize().background(Palette.background)) {
                             val state by controller.state.collectAsState()
@@ -347,7 +346,7 @@ class DetailsPlayResumeTest {
                     }
                 }
                 try {
-                    repeat(12) { scene.render(it * 16_666_667L).close() }
+                    repeat(12) { scene.renderFrame(it * 16_666_667L) }
                     val nodes = scene.merged()
                     val allTexts = nodes.flatMap { it.texts() }
                     assertTrue("Resume" in allTexts, "$name must show Resume after playback return: $allTexts")

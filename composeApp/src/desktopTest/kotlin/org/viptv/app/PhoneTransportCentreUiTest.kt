@@ -8,7 +8,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.PlayerChromeTag
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TransportChromeGap
@@ -44,7 +43,7 @@ class PhoneTransportCentreUiTest {
     }
 
     private fun withPlayer(width: Int, height: Int, check: (play: Rect, chromeTop: Float) -> Unit) {
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(width, height) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 PlayerScreen(null, true, {}, {}, {}, PreviewData.playerTitle, PlayerFact.Progress(842_000, 3_132_000), phone = true,
                     tvExtras = TvPlaybackExtras(episodes = PreviewData.playerEpisodes, nextEpisode = PreviewData.playerNextEpisode, sourceLabel = "Streams"),

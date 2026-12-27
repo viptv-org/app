@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -17,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -88,7 +86,7 @@ class MyListFailureSurfacesUiTest {
     private inner class Page(val name: String, private val layout: Layout, ui: PendingMutationUi,
         content: @Composable (Layout) -> Unit) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        val scene = uiScene(layout.width, layout.height) {
             ViptvTheme(layout.television, pointer = !layout.television) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     CompositionLocalProvider(LocalPendingMutation provides ui) { content(layout) }
@@ -97,7 +95,7 @@ class MyListFailureSurfacesUiTest {
         }
 
         suspend fun settle(what: String, condition: () -> Boolean) {
-            repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12); yield() }
+            repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12) }
             frame = scene.awaitRender(from = frame, what = "$name: $what", condition = condition)
         }
 

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -15,7 +14,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.test.*
@@ -39,7 +37,7 @@ class PointerHoldStreamTest {
     private class Capture : AutoCloseable {
         val events = mutableListOf<PointerEvent>()
         private var frame = 0L
-        private val scene = ImageComposeScene(300, 300, Density(1f)) {
+        private val scene = uiScene(300, 300) {
             ViptvTheme(pointer = false) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                 Box(Modifier.size(200.dp).background(Palette.raised).pointerInput(Unit) {
                     awaitPointerEventScope { while (true) events += awaitPointerEvent() }
@@ -49,7 +47,7 @@ class PointerHoldStreamTest {
 
         init { frames(8) }
 
-        fun frames(count: Int = 1) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 1) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
         fun press(position: Offset, timeMillis: Long) =
             scene.sendPointerEvent(PointerEventType.Press, position, type = PointerType.Touch, timeMillis = timeMillis)

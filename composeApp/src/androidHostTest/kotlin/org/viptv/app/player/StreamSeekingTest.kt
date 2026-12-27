@@ -52,6 +52,19 @@ class StreamSeekingTest : SeekingTest() {
         assertTrue(lines.snapshot().any { it.startsWith("container=video/x-matroska seekable=true") }, "${lines.snapshot()}")
     }
 
+    @Test fun aDecoderThatFailsInAStreamWithoutAnIndexStartsAgainAtThePlace() {
+        val decoder = FailingDecoder()
+        streams(film(Index.None, filled = true)) {
+            playsTo(62_000)
+            decoder.fails(second = 50)
+            asks(PlayerCommand.Seek(50_000))
+            playsUntil { restarts().isNotEmpty() }
+            assertEquals(listOf(50_000L), restarts())
+            playsTo(55_000)
+            assertTrue(failures().isEmpty(), "${failures()}")
+        }
+    }
+
     @Test fun anIndexTheHeaderDoesNotListSeeksToo() = streams(film(Index.Unlisted, filled = true)) {
         assertEquals(60_000, player.currentPosition)
         seeks(119_000)

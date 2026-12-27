@@ -4,7 +4,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toPixelMap
@@ -39,7 +38,7 @@ class PlayerOpeningIndicatorUiTest {
 
     @Test fun theStartupSurfaceDrawsTheStageLineAndClearsWithTheState() {
         val startup = mutableStateOf<StartupProgress?>(opening)
-        val scene = ImageComposeScene(844, 390, Density(1f)) {
+        val scene = uiScene(844, 390) {
             ViptvTheme {
                 PlayerScreen(null, true, {}, {}, {}, title = title, startup = startup.value)
             }
@@ -58,7 +57,7 @@ class PlayerOpeningIndicatorUiTest {
     @Test fun tvSaysBackCancelsUntilTheFirstFrameOnly() {
         val startup = mutableStateOf<StartupProgress?>(opening)
         val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 TvPlayerScreen(null, false, {}, {}, {}, title, TvPlaybackExtras(), null, null, null, {},
                     playbackKey = "current", externalFacts = facts, startup = startup.value)
@@ -84,7 +83,7 @@ class PlayerOpeningIndicatorUiTest {
 
     @Test fun phoneAndDesktopOpeningScreensHaveNoBackHint() {
         for ((width, phone) in listOf(390 to true, 1280 to false)) {
-            val scene = ImageComposeScene(width, 844, Density(1f)) {
+            val scene = uiScene(width, 844) {
                 ViptvTheme { PlayerScreen(null, true, {}, {}, {}, title = title, startup = opening, phone = phone) }
             }
             try {
@@ -99,7 +98,7 @@ class PlayerOpeningIndicatorUiTest {
         val wide = title.copy(title = "WWWWWWWWWWWW")
         for (share in listOf(0.25f, 0.5f, 0.75f)) {
             val progress = StartupProgress(StartupStage.Buffering, share, "Buffering…")
-            val scene = ImageComposeScene(900, 600, Density(1f)) {
+            val scene = uiScene(900, 600) {
                 ViptvTheme { StartupProgressScreen(progress, wide, artWidth = 600.dp, titleSize = 48.sp, reduceMotion = true) }
             }
             try {
@@ -121,7 +120,7 @@ class PlayerOpeningIndicatorUiTest {
     }
 
     @Test fun bufferingAfterTheFirstFrameRingsThePlayButtonAndKeepsTheControls() {
-        val scene = ImageComposeScene(844, 390, Density(1f)) {
+        val scene = uiScene(844, 390) {
             ViptvTheme {
                 PlayerScreen(null, false, {}, {}, {}, title = title, phone = true,
                     externalFacts = flowOf(PlayerFact.Progress(600_000, 2_400_000), PlayerFact.Status("Buffering")))
@@ -144,7 +143,7 @@ class PlayerOpeningIndicatorUiTest {
         assertEquals("Buffering…", startupProgress(null, StartupSignals(buffering = true))!!.status)
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun texts(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { owner ->
         owner.getAllSemanticsNodes(mergingEnabled = false)
     }.flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }

@@ -19,6 +19,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.io.RandomAccessFile
+import java.util.concurrent.CopyOnWriteArrayList
 import org.viptv.app.downloads.FileEnd
 import org.viptv.app.downloads.MatroskaSeeking
 import org.viptv.app.downloads.SeekPlace
@@ -33,6 +34,7 @@ internal class LocalFileEnd(private val file: File, private val matroska: Matros
         private set
     var seekMap: SeekMap? = null
     private val size by lazy(::declaredSize)
+    private val damage = CopyOnWriteArrayList<LongRange>()
     val readable: Boolean get() = try { RandomAccessFile(file, "r").use { it.read() >= 0 } } catch (_: IOException) { false }
 
     fun after(offset: Long, timeUs: Long): SeekPlace? {
@@ -42,6 +44,9 @@ internal class LocalFileEnd(private val file: File, private val matroska: Matros
         val next = seekMap?.takeIf { it.isSeekable }?.getSeekPoints(timeUs)?.second ?: return null
         return SeekPlace(next.timeUs, next.position).takeIf { it.timeUs > timeUs && it.offset in offset until file.length() }
     }
+
+    fun damaged(fromUs: Long, toUs: Long) { damage += fromUs / 1_000 - DAMAGE_REACH_MS..toUs / 1_000 + DAMAGE_REACH_MS }
+    fun damagedAt(millis: Long): Boolean = damage.any { millis in it }
 
     fun ended(startedAtUs: Long, readUntilUs: Long?, damaged: Boolean) {
         val millis = maxOf((readUntilUs ?: lastPlaceUs(startedAtUs)) / 1_000, reached?.millis ?: 0)
@@ -119,9 +124,11 @@ internal class PartialFileExtractor(private val extractor: Extractor, private va
             catch (_: IOException) { null }
         if (place == null) {
             if (!end.readable) throw damage
+            end.damaged(timeUs, timeUs)
             end.ended(startedAtUs, readUntilUs, damaged = true)
             return Extractor.RESULT_END_OF_INPUT
         }
+        end.damaged(timeUs, place.timeUs)
         tried = place
         extractor.seek(place.offset, place.timeUs)
         seekPosition.position = place.offset
@@ -161,3 +168,4 @@ internal class PartialFileSource(private val source: DataSource) : DataSource by
 }
 
 private const val PLACE_PRECISION_US = 1_000L
+private const val DAMAGE_REACH_MS = 10_000L

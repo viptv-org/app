@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -86,7 +85,7 @@ class AccentChoiceTest {
 
     @Test fun theLiveGuideSelectionRingFollowsTheAccent() {
         for (accent in listOf(silver, amber, purple)) {
-            val scene = ImageComposeScene(400, 120, Density(1f)) {
+            val scene = uiScene(400, 120) {
                 CompositionLocalProvider(LocalAccent provides Color(accent)) {
                     ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                         LiveGuideProgrammeBlock(LiveProgram("p", "News", 0, 60), LiveGuideMark.Ringed, onNow = true,
@@ -104,7 +103,7 @@ class AccentChoiceTest {
     @Test fun phoneOpensDisplayAndAPickAppliesInTheSameFrame() {
         val store = MemoryStore()
         val display = TvDisplayState(decodeTvDisplay(store.raw), store)
-        val scene = ImageComposeScene(390, 1600, Density(1f)) {
+        val scene = uiScene(390, 1600) {
             CompositionLocalProvider(LocalTvDisplayState provides display, LocalAccent provides accentColor(display.value)) {
                 ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     Column {
@@ -131,7 +130,7 @@ class AccentChoiceTest {
     @Test fun webAndDesktopReachTheAccentPicker() {
         for (browser in listOf(true, false)) {
             val display = TvDisplayState(TvDisplayPreferences(), MemoryStore())
-            val scene = ImageComposeScene(1440, 1600, Density(1f)) {
+            val scene = uiScene(1440, 1600) {
                 CompositionLocalProvider(LocalTvDisplayState provides display) {
                     ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { settings(browser, desktop = !browser) } }
                 }
@@ -148,7 +147,7 @@ class AccentChoiceTest {
 
     @Test fun tvDisplayShowsTheAccentRow() {
         val display = TvDisplayState(TvDisplayPreferences(), MemoryStore())
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             CompositionLocalProvider(LocalTvDisplayState provides display) {
                 ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
@@ -177,7 +176,7 @@ class AccentChoiceTest {
         return light / dark
     }
 
-    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private var frame = 0L
 
     private fun pixel(scene: ImageComposeScene, x: Int, y: Int): Int {
