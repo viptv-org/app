@@ -23,7 +23,7 @@ import org.viptv.app.state.MutationTarget
 import org.viptv.app.theme.Palette
 import kotlin.math.roundToInt
 
-private const val TvCardFailureWidth = 600f
+private const val TvCardFailureWidth = 680f
 private const val TvCardFailureGap = 10f
 private const val TvCardFailureMargin = 24f
 
