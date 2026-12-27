@@ -3,11 +3,9 @@
 package org.viptv.app
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -26,7 +24,7 @@ class PlayerControlsMotionTest {
     private fun ui(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
 
     private class Scene(reduced: Boolean = false) : AutoCloseable {
-        val scene = ImageComposeScene(1280, 720, Density(1f)) {
+        val scene = uiScene(1280, 720) {
             ViptvTheme(television = false, pointer = true) {
                 CompositionLocalProvider(LocalReducedMotion provides reduced) {
                     PlayerScreen(null, false, {}, {}, {}, preview = PlayerFact.Progress(0, 20_000),
@@ -35,7 +33,7 @@ class PlayerControlsMotionTest {
             }
         }
         private var time = 0L
-        suspend fun frames(n: Int = 1) = repeat(n) { scene.render(time).close(); time += 16_666_667L; delay(2) }
+        suspend fun frames(n: Int = 1) = repeat(n) { scene.renderFrame(time); time += 16_666_667L }
         private fun red(at: Offset): Int = scene.render(time).use { Bitmap.makeFromImage(it) }
             .getColor(at.x.toInt(), at.y.toInt()) ushr 16 and 0xFF
         fun sample() = red(Offset(8f, 8f))

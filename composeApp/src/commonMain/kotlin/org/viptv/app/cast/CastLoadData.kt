@@ -21,6 +21,7 @@ internal class CastLoadFacts(
     val renewSeconds: Long,
     val profileId: String,
     val server: ServerIdentity,
+    val timelineOffsetMillis: Long = 0,
 )
 
 private val wireJson = Json { encodeDefaults = false; explicitNulls = false }
@@ -56,6 +57,7 @@ internal fun castCustomData(facts: CastLoadFacts): JsonObject = buildJsonObject 
         put("lift", facts.preferences.subtitle_lift ?: 0)
     }
     put("renew_after_seconds", facts.renewSeconds)
+    if (facts.timelineOffsetMillis > 0) put("timeline_offset_seconds", facts.timelineOffsetMillis / 1000.0)
     if (!facts.live) putJsonObject("progress") {
         put("profile_id", facts.profileId)
         put("record", wireJson.encodeToJsonElement(PlaybackRecord.serializer(), PlaybackRecord(presentation = card, identity = card.identity,

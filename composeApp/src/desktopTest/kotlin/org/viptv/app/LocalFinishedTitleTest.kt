@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.NativeLocalConnection
 import org.viptv.app.connection.configureTransport
+import org.viptv.app.features.history.watchState
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.isResuming
@@ -40,6 +41,9 @@ class LocalFinishedTitleTest {
         badges = emptyList(),
         parent_identity = series,
     )
+
+    private fun film(number: Int) = Card(identity = MediaIdentity("fixture-film-$number", "movie", emptyList()), provider_id = "addon:fixture",
+        title = "Fixture Film $number", badges = emptyList())
 
     private fun onDevice(test: suspend NativeLocalConnection.(PlaybackInput) -> Unit) = runBlocking<Unit> {
         val directory = Files.createTempDirectory("viptv-local-finished-title-")
@@ -91,6 +95,48 @@ class LocalFinishedTitleTest {
             assertNull(card.resumableFraction(), read)
             assertEquals("S1 E3", card.subtitle, read)
         }
+    }
+
+    @Test
+    fun localHistorySaysWhetherATitleIsInProgressWithAndWithoutALength() = onDevice { input ->
+        for ((position, duration, state) in listOf(
+            Triple(300_000L, null, "In progress"),
+            Triple(600_000L, 1_420_000L, "In progress"),
+            Triple(1_330_000L, 1_420_000L, "Watched"),
+            Triple(600_000L, 1_420_000L, "Watched · Rewatch in progress"),
+        )) {
+            recordProgress(input, episode(3), position, duration)
+            assertEquals(state, history(PROFILE).single().watchState(), "$position of $duration")
+        }
+    }
+
+    @Test
+    fun continueWatchingPagesOnWhereTheRowOnHomeEnds() = onDevice { input ->
+        for (number in 1..30) recordProgress(input, film(number), 300_000, 1_420_000)
+        val first = assertNotNull(continuation(PROFILE))
+        val second = assertNotNull(continuation(PROFILE, offset = 24))
+        assertEquals(listOf("24", null), listOf(first, second).map { it.next_cursor })
+        val listed = (first.entries + second.entries).map { it.card.identity }
+        assertEquals((1..30).map { film(it).identity }.toSet(), listed.toSet())
+        assertEquals(30, listed.size)
+        assertEquals(listed.take(12), refreshHome(PROFILE).continuing().map { it.identity })
+    }
+
+    @Test
+    fun aTitleTakenOffContinueWatchingStaysInHistoryAndComesBackAsItWas() = onDevice { input ->
+        recordProgress(input, episode(2), 300_000, 1_420_000)
+        val card = refreshHome(PROFILE).continuing().single()
+        val watched = history(PROFILE)
+
+        removeFromContinueWatching(PROFILE, card)
+        for ((read, home) in listOf("the start" to bootstrap(PROFILE).home, "a refresh" to refreshHome(PROFILE)))
+            assertEquals(emptyList(), home.continuing(), read)
+        assertEquals(emptyList(), assertNotNull(continuation(PROFILE)).entries)
+        assertEquals(watched, history(PROFILE))
+
+        returnToContinueWatching(PROFILE, card)
+        assertEquals(listOf(card), refreshHome(PROFILE).continuing())
+        assertEquals(watched, history(PROFILE))
     }
 
     private companion object { const val PROFILE = "default" }

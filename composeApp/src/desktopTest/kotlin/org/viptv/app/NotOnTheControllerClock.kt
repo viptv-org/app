@@ -73,6 +73,7 @@ internal val notOnTheControllerClock = setOf(
     "LiveSourceBackdropTest",
     "LiveTimeoutTest",
     "LiveUiTest",
+    "LocalAddonSettingsTest",
     "LocalFirstRunSetupTest",
     "LocalSourceStartPositionTest",
     "ManageProfilesPinTest",

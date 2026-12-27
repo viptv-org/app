@@ -37,7 +37,7 @@ private fun ApplicationController.accountEntry(origin: String, username: String,
         } catch (failure: Exception) {
             if (created && !browser && connection === remote) { connection = null; remote.close() }
             if (failure !is RemoteFailure) throw failure
-            if (!browser && code == null && failure.status == 404) runCatching { openAccountAuthorization(origin) }
+            if (!browser && code == null && failure.status == 404) runCatching { browserOpen(origin) }
             throw LocalFailure(when {
                 failure.status == 409 -> USERNAME_TAKEN
                 failure.status == 401 -> "The username and recovery code did not match."

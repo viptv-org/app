@@ -88,9 +88,8 @@ class PartialFileTest : SeekingTest() {
     @Test fun aFileThatCanNoLongerBeOpenedStopsWithoutBeingACut() {
         opens(film(Index.Listed, filled = true, sized = true), startMillis = 0, fails = true) {
             ready()
-            player.play()
-            idleUntil { player.currentPosition >= 3_000 }
             check(folder.root.resolve("film.mkv").delete())
+            player.play()
             asks(PlayerCommand.Seek(90_000))
             idleUntil { PlayerFact.Failed in facts.snapshot() }
             assertTrue(cuts().isEmpty(), "${cuts()}")
@@ -159,11 +158,6 @@ class PartialFileTest : SeekingTest() {
 
     private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, live: Boolean = false, check: Playing.() -> Unit) =
         opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, fails, live, check)
-
-    private fun Playing.playsUntil(condition: () -> Boolean) {
-        player.play()
-        idleUntil { session.progress(); condition() }
-    }
 
     private fun Playing.endsNormally(before: Long) {
         ready()

@@ -17,6 +17,7 @@ internal class OwnedPlayback(
     val player: OwnedPlayer,
     val live: Boolean = false,
     val reopensToSeek: Boolean = false,
+    val speed: Double = 1.0,
     val report: (PlayerFact) -> Unit,
 )
 
@@ -72,6 +73,7 @@ internal class PlaybackOwner(
 
     fun open(playback: OwnedPlayback) {
         reset()
+        speed = if (playback.live) 1.0 else playback.speed.coerceIn(0.25, 2.0)
         this.playback = playback
         placeVideo()
         refresh()

@@ -1,7 +1,11 @@
 package org.viptv.app
 
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
 import org.viptv.app.connection.*
+import org.viptv.app.downloads.*
 import org.viptv.app.player.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -22,11 +26,17 @@ class SubtitlePickCarriesOnTest {
     private fun show(id: String) = Card(MediaIdentity(id, "series", emptyList()), provider_id = "test", title = "Quiet Orbit", badges = emptyList())
     private fun episode(number: Long, of: Card = series) = of.copy(identity = MediaIdentity("${of.identity.id}-$number", "series", emptyList(),
         EpisodeCoordinates("aired", 1, number)), parent_identity = of.identity, title = "Episode $number")
+    private fun details(show: Card) = DetailSnapshot(show, episodes = (1L..5L).map { episode(it, show) })
+    private fun release(card: Card) = SourceCandidate("${card.identity.id}-release", "addon:release", "Harbor release", quality_height = 1080)
     private fun select(track: PlaybackTrack) = PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, track.id)
     private fun select(input: PlaybackInput, candidate: SubtitleCandidate) =
         PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, input.providerTrackId(candidate.id))
 
-    private inner class Watching(private val fixture: LocalSetupFixture, preferences: ProfilePreferences) {
+    private fun download(card: Card, subtitles: List<SubtitleCandidate>) = DownloadRecord(downloadId("one", card), "one", card, state = DownloadState.Completed,
+        source = release(card), bytesDone = 10, bytesTotal = 10, url = "https://media.example/${card.identity.id}.mkv", addedAtMillis = 1,
+        subtitles = subtitles.map { DownloadSubtitle(it.id, it.provider_id, it.language, it.label, "${it.id}.srt") })
+
+    private inner class Watching(private val fixture: LocalSetupFixture, preferences: ProfilePreferences, downloads: List<DownloadRecord>) {
         var addons = emptyList<SubtitleCandidate>()
         var search: CompletableDeferred<Unit>? = null
         var refuses = false
@@ -34,6 +44,8 @@ class SubtitlePickCarriesOnTest {
         private var opened = 0
         private val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit) = SourcesOutcome(listOf(release(card))).also(publish)
+            override suspend fun detail(profile: String, card: Card, offset: Int) = details(series)
+            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = details(series)
             override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext) =
                 RankedSources(sources, interimSourceGroups(sources), bestMatchFullyMatches = true)
             override suspend fun openSource(id: String) = PlaybackInput("$id-${++opened}", "file:///$id.mkv")
@@ -49,7 +61,14 @@ class SubtitlePickCarriesOnTest {
                 return PreferencesSnapshot(revision + 1, preferences)
             }
         }
-        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }).also {
+        private val files = MemoryDownloadFiles().apply {
+            downloads.forEach { write(it.fileName, ByteArray(10)) }
+            writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(downloads)))
+        }
+        private val engine = downloads.takeIf { it.isNotEmpty() }?.let {
+            DownloadEngine(files, fixture.clock.server { respond("{}") }, MutableStateFlow(DownloadNetwork.Unmetered), fixture.scope, clock = { FakeDownloads.NOW })
+        }
+        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = engine).also {
             it.local = device
             it.capability = { DeviceCapability() }
             it.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "one", localMode = true,
@@ -57,15 +76,12 @@ class SubtitlePickCarriesOnTest {
         }
         val input get() = assertNotNull(controller.state.value.playback, "nothing plays: ${controller.state.value.run { "$screen, $error, $playbackFailure" }}")
 
-        private fun release(card: Card) = SourceCandidate("${card.identity.id}-release", "addon:release", "Harbor release", quality_height = 1080)
-
         fun act(action: ApplicationController.() -> Unit) = fixture.clock.act { controller.action() }
 
         fun open(card: Card) {
             act {
                 mutable.value = mutable.value.copy(screen = Screen.Sources, sources = listOf(release(card)), sourceTitle = card, sourceReturnScreen = Screen.Details,
-                    detail = DetailSnapshot(card.copy(identity = requireNotNull(card.parent_identity), parent_identity = null),
-                        episodes = (1L..5L).map { episode(it, card.copy(identity = requireNotNull(card.parent_identity), parent_identity = null)) }))
+                    detail = details(card.copy(identity = requireNotNull(card.parent_identity), parent_identity = null)))
                 playSource(release(card))
             }
             plays(card)
@@ -75,6 +91,9 @@ class SubtitlePickCarriesOnTest {
             assertEquals(card.identity.id, controller.state.value.sourceTitle?.identity?.id)
             fixture.clock.act { controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted)) }
         }
+
+        fun openDownload(card: Card) { act { playDownload(downloadId("one", card)) }; plays(card); assertPlaysDownload(card) }
+        fun assertPlaysDownload(card: Card) = assertEquals(downloadId("one", card), input.downloadId())
 
         fun next(card: Card) { act { playEpisode(card) }; plays(card) }
         fun choose(card: Card) { act { choosePlayerEpisode(card) }; plays(card) }
@@ -95,9 +114,9 @@ class SubtitlePickCarriesOnTest {
         }
     }
 
-    private fun watch(preferences: ProfilePreferences = always, story: Watching.() -> Unit) {
+    private fun watch(preferences: ProfilePreferences = always, downloads: List<DownloadRecord> = emptyList(), story: Watching.() -> Unit) {
         val fixture = LocalSetupFixture()
-        val watching = Watching(fixture, preferences)
+        val watching = Watching(fixture, preferences, downloads)
         try { watching.story() } finally { fixture.close(watching.controller) }
     }
 
@@ -113,6 +132,32 @@ class SubtitlePickCarriesOnTest {
         assertEquals(listOf(off), asks(file), "two episodes after the pick")
         assertEquals(emptyList(), saved, "the pick was written to the profile")
         assertEquals(always, controller.state.value.preferences?.preferences)
+    }
+
+    @Test fun aPickCarriesIntoADownloadAndOutOfItAgain() {
+        val stored = harbor.copy(id = "harbor-2")
+        for (choice in listOf("off", "file", "add-on")) watch(downloads = listOf(download(episode(2), listOf(stored)), download(episode(3), listOf(stored)))) {
+            fun expected(candidate: SubtitleCandidate) = listOf(when (choice) { "off" -> off; "file" -> select(spanish); else -> select(input, candidate) })
+            addons = listOf(harbor)
+            open(episode(1))
+            pick(file, when (choice) { "off" -> null; "file" -> spanish.id; else -> input.providerTrackId(harbor.id) })
+            next(episode(2))
+            assertPlaysDownload(episode(2))
+            assertEquals(expected(stored), asks(file), "$choice in a download that plays next")
+            choose(episode(3))
+            assertPlaysDownload(episode(3))
+            assertEquals(expected(stored), asks(file), "$choice in a download chosen in the player")
+            next(episode(4))
+            assertNull(input.downloadId())
+            assertEquals(expected(harbor), asks(file), "$choice in the streamed episode after it")
+        }
+    }
+
+    @Test fun aPickMadeInADownloadCarriesOn() = watch(downloads = listOf(download(episode(1), emptyList()))) {
+        openDownload(episode(1))
+        pick(file, null)
+        next(episode(2))
+        assertEquals(listOf(off), asks(file))
     }
 
     @Test fun aLanguageIsFoundAgainByWhatItIsAndNotByItsPlaceInTheFile() = watch {

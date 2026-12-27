@@ -169,6 +169,7 @@ private fun preparedSession(source: SourceCandidate, ranked: RankedSources, cont
     reuseContext = context?.takeIf { it.reuse.present && ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages)
 
 private fun ApplicationController.promotePreparedNextEpisode(source: SourceCandidate, session: BestMatchSession, lease: PreparedPlaybackLease, card: Card) {
+    asksToOpen(positionMillis = null)
     updateState { it.copy(bestMatch = session,
         fallbackNotice = null, audioNotice = null, playingSource = source, openingSource = source) }
     run { promotePreparedDelivery(source, session, lease, card) }

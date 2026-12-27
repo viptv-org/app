@@ -1,6 +1,7 @@
 package org.viptv.app.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
@@ -8,6 +9,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,7 +28,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
@@ -131,10 +138,40 @@ internal fun InputAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Comp
     WindowInUse()
     TakesDialogInput {
         AlertDialog(onDismissRequest, confirmButton,
-            modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility)
-                .verticalScroll(rememberScrollState()),
-            dismissButton, title = title, text = text, shape = shape, containerColor = containerColor)
+            modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
+            dismissButton, title = title.takeIf { text == null }, text = text?.let { body -> { DialogText(title, body) } },
+            shape = shape, containerColor = containerColor)
     }
+}
+
+@Composable
+private fun DialogText(title: @Composable (() -> Unit)?, body: @Composable () -> Unit) = BoxWithConstraints {
+    val room = minOf(constraints.maxHeight, DialogTextMaxHeight)
+    Layout(content = {
+        Box {
+            CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor,
+                LocalTextStyle provides LocalTextStyle.current.merge(MaterialTheme.typography.headlineSmall)) { title?.invoke() }
+        }
+        Box(Modifier.verticalScroll(rememberScrollState()).boundedHeight()) { body() }
+    }, modifier = Modifier.verticalScroll(rememberScrollState())) { (heading, text), constraints ->
+        val top = heading.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val textTop = if (title == null) 0 else top.height + DialogTitleGap.roundToPx()
+        val left = room - textTop
+        val shown = text.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = if (left >= room / 3) left else DialogTextMaxHeight))
+        layout(maxOf(top.width, shown.width), textTop + shown.height) {
+            top.placeRelative(0, 0)
+            shown.placeRelative(0, textTop)
+        }
+    }
+}
+
+private val DialogTitleGap = 16.dp
+private const val DialogTextMaxHeight = 30_000
+
+// A body that scrolls itself crashes when it is measured without a height limit.
+private fun Modifier.boundedHeight() = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(maxHeight = minOf(constraints.maxHeight, DialogTextMaxHeight)))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 @Composable

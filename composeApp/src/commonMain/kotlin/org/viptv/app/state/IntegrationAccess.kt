@@ -11,10 +11,11 @@ private val ApplicationState.integrationParentBlocked: Boolean
     }
 
 internal val ApplicationState.managesOwnIntegrations: Boolean
-    get() = !integrationParentBlocked && AccountAccess(accountRole, manageAccount, manageIntegrations).managesSources
+    get() = !integrationParentBlocked &&
+        (localMode || AccountAccess(accountRole, manageAccount, manageIntegrations).managesSources)
 
 internal fun ApplicationState.sourcesReadOnlyNote(ownerOnly: String): String =
-    if (integrationParentBlocked || manageIntegrations == false) parentLockedNote else ownerOnly
+    if (integrationParentBlocked || (!localMode && manageIntegrations == false)) parentLockedNote else ownerOnly
 
 internal val ApplicationState.unreadSourceAccess: PartRead?
     get() = accountAccessRead.takeIf { !localMode && accountAccess == null && !integrationParentBlocked && !managesOwnIntegrations }
@@ -28,7 +29,9 @@ internal const val parentLockedNote = "Unlock parental controls or switch to an 
 
 internal val ApplicationState.ownAccountGate: OwnAccountGate
     get() = when {
-        integrationParentBlocked || manageOwnAccount == false -> OwnAccountGate.ParentLocked
+        integrationParentBlocked -> OwnAccountGate.ParentLocked
+        localMode -> OwnAccountGate.OwnerOnly
+        manageOwnAccount == false -> OwnAccountGate.ParentLocked
         AccountAccess(accountRole, manageAccount, manageIntegrations, manageOwnAccount).managesOwnAccount -> OwnAccountGate.Allowed
         else -> OwnAccountGate.OwnerOnly
     }
@@ -45,6 +48,7 @@ internal val ApplicationState.sharesGatewaysWithAllAccounts: Boolean
 internal val ApplicationState.managesProfileIntegrations: Boolean
     get() {
         if (integrationParentBlocked || selectedProfile == null) return false
+        if (localMode) return true
         val scope = profileConfiguration?.scope ?: return false
         if (scope.profile_id != selectedProfile || accountIdentity?.id?.let { it != scope.account_id } == true) return false
         if (managesOwnIntegrations) return true

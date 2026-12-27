@@ -223,10 +223,10 @@ internal fun ApplicationController.pickDownloadSource(source: SourceCandidate) {
     backSources()
 }
 
-internal fun ApplicationController.playLocalCopy(source: SourceCandidate): Boolean {
+internal fun ApplicationController.playLocalCopy(source: SourceCandidate, pausedAfterOpen: Boolean = false): Boolean {
     val id = mutable.value.downloadedSources[source.id] ?: return false
     if (downloadEngine?.record(id)?.state != DownloadState.Completed) return false
-    playDownload(id, startOver = takeRestart())
+    playDownload(id, if (takeRestart()) 0L else null, pausedAfterOpen)
     return true
 }
 
@@ -236,7 +236,7 @@ fun ApplicationController.playDownload(id: String) = playDownload(id, startOver 
 
 internal fun ApplicationController.playDownload(id: String, startOver: Boolean) = playDownload(id, if (startOver) 0L else null)
 
-internal fun ApplicationController.playDownload(id: String, positionMillis: Long?) {
+internal fun ApplicationController.playDownload(id: String, positionMillis: Long?, pausedAfterOpen: Boolean = false) {
     val record = downloadEngine?.record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
     val source = record.localSource()
     val before = mutable.value
@@ -251,7 +251,7 @@ internal fun ApplicationController.playDownload(id: String, positionMillis: Long
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
         error = null, playbackFailure = null, playerNotice = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin(),
         sourcesStartOver = false) }
-    openSource(source, forceGateway = false, positionMillis = positionMillis, localCopy = id)
+    openSource(source, forceGateway = false, positionMillis = positionMillis, pausedAfterOpen = pausedAfterOpen, localCopy = id)
 }
 
 internal fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCandidate(id, "download", card.title)
@@ -413,7 +413,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
         shown?.join() ?: delay(bestMatchNoticeMillis)
         if (mutable.value.fallbackNotice != notice) return@launch
         updateState { it.copy(fallbackNotice = null) }
-        openSource(prepared.source, forceGateway = false, positionMillis = position)
+        openSource(prepared.source, forceGateway = false, positionMillis = position, pausedAfterOpen = pausedByViewer())
     }
     return true
 }

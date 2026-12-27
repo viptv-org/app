@@ -12,7 +12,6 @@ import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,16 +28,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -63,7 +55,6 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
-import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.claim
@@ -77,8 +68,6 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.TextButton
-
-private val HistoryActivationKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 private data class TvHistoryEntry(val display: HistoryDisplay, val dayLabel: String?)
 
@@ -232,20 +221,11 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         .focusRequester(rowFocus)
         .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
         .onFocusLook { focused = it }
-        .semantics {
-            contentDescription = card.title
-            onClick { open(card); true }
-        }
         .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
-        .getsFocusBack().focusable()
-        .onKeyEvent { event ->
-            if (event.type == KeyEventType.KeyUp && event.key in HistoryActivationKeys) { open(card); true } else false
-        }) {
+        .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }) {
         if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale)
             .semantics { heading() }, style = headingStyle, maxLines = 1, softWrap = false)
-        Box(Modifier.fillMaxWidth().padding(top = headingSpace)
-            .focusProperties { canFocus = false }
-            .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }) {
+        Box(Modifier.fillMaxWidth().padding(top = headingSpace)) {
             Row(Modifier.pageRow().fillMaxWidth().heightIn(min = 148.dp * scale)
                 .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
                 .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
@@ -258,8 +238,10 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                     Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
                         color = surface.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
-                        color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    entry.captionLines().forEach { line ->
+                        Text(line, Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+                            color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     entry.importedNote()?.let { note ->
                         Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
                             color = surface.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -42,6 +42,7 @@ internal fun ApplicationController.returnToPlayer() {
     val reopen = !subtitleSettings && input != null && preferences != null && source != null && remotePlayback?.gateway == true &&
         preferences.serverTracks() != (playerVisitTracks ?: input.preferences.serverTracks())
     val paused = if (subtitleSettings) playerVisitPaused ?: state.paused else true
+    settingsPause = input.takeIf { paused && playerVisitPaused == false }
     playerVisitTracks = null
     playerVisitPaused = null
     if (subtitleSettings && input != null) {

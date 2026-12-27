@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -36,6 +38,7 @@ internal fun DesktopPasswordPanel(
     allSignInOptions: (() -> Unit)? = null,
     passkey: NativePasskeySignIn? = null,
     passkeyOnly: Boolean = false,
+    autoFocus: Boolean = false,
 ) {
     SecureWindow()
     var server by remember { mutableStateOf(initialOrigin) }
@@ -46,6 +49,8 @@ internal fun DesktopPasswordPanel(
     var serverError by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableStateOf(false) }
     val passkeyFocus = remember { FocusRequester() }
+    val usernameFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val waiting = passkey?.waiting == true
     val withServer = { act: (String) -> Unit ->
         val selected = remoteOriginOrNull(server)
@@ -54,6 +59,13 @@ internal fun DesktopPasswordPanel(
     // The system saves the password from this field, so it stays filled until the server has answered.
     LaunchedEffect(busy) { if (!busy && sent) { sent = false; password = "" } }
     LaunchedEffect(passkeyOnly) { if (passkeyOnly && passkey != null) runCatching { passkeyFocus.requestFocus() } }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            withFrameNanos { }
+            runCatching { usernameFocus.requestFocus() }
+            keyboard?.show()
+        }
+    }
     SignInPanel(440.dp, verticalPadding = 24.dp) {
         BackControl(back, label = "All sign-in options", desktop = true)
         Spacer(Modifier.height(8.dp))
@@ -61,7 +73,7 @@ internal fun DesktopPasswordPanel(
         Spacer(Modifier.height(10.dp))
         Text("Username", color = Palette.text, fontSize = 12.sp)
         Spacer(Modifier.height(5.dp))
-        SignInInput(username, { username = it }, "username")
+        SignInInput(username, { username = it }, "username", modifier = Modifier.focusRequester(usernameFocus))
         Spacer(Modifier.height(12.dp))
         Text("Password", color = Palette.text, fontSize = 12.sp)
         Spacer(Modifier.height(5.dp))
