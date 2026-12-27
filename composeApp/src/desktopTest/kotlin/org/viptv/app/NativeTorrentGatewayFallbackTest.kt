@@ -200,7 +200,8 @@ class NativeTorrentGatewayFallbackTest {
             val torrents = Torrents(acquireFails = false, server)
             val controller = controller(server, torrents)
             controller.capability = { DeviceCapability() }
-            controller.updateState { it.copy(sourceTitle = first, preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
+            val preferences = ProfilePreferences(source_selection = "best", remembered_source_reuse = false)
+            controller.updateState { it.copy(sourceTitle = first, preferences = PreferencesSnapshot(preferences = preferences))
                 .withSourceList(first, rows = listOf(torrent, direct), complete = true) }
             val before = when (asked) {
                 Asked.AnotherSource, Asked.TheNextEpisode -> direct
@@ -225,6 +226,7 @@ class NativeTorrentGatewayFallbackTest {
                 Asked.TheNextEpisode -> {
                     controller.updateState { it.copy(nextEpisode = second, nextEpisodeStatus = ContinuationStatus.NEXT) }
                     controller.playEpisode(second)
+                    advanceTimeBy(BEST_MATCH_CAP_MILLIS)
                 }
             }
             if (opens) {
