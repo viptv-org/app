@@ -54,7 +54,7 @@ internal class PlayerLandscapeHeaderUiTest {
         val failures = mutableListOf<String>()
         for (layout in layouts) {
             val density = 2f
-            val scene = ImageComposeScene(layout.width * density.toInt(), layout.height * density.toInt(), Density(density, layout.fontScale)) {
+            val scene = uiScene(layout.width * density.toInt(), layout.height * density.toInt(), Density(density, layout.fontScale)) {
                 ViptvTheme(pointer = false) {
                     val facts = MutableStateFlow<PlayerFact>(PlayerFact.Progress(842_000, 3_132_000))
                     PlayerScreen(null, true, {}, {}, {}, title = PreviewData.playerTitle, phone = true,
@@ -64,7 +64,7 @@ internal class PlayerLandscapeHeaderUiTest {
                 }
             }
             try {
-                repeat(40) { scene.render(frame++ * 16_666_667L).close() }
+                repeat(40) { scene.renderFrame(frame++ * 16_666_667L) }
                 capture(scene, layout)
                 val ns = nodes(scene)
                 val at = layout.name
