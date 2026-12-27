@@ -7,6 +7,8 @@ import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -252,6 +254,10 @@ internal fun AddonSettings(
         if (changedTarget?.let(mutations::failure) != null && row > 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == row }) listState.scrollToItem(row)
     }
     val changedRow = rememberFailureReveal(changedTarget)
+    val configureFailureRow = remember { BringIntoViewRequester() }
+    LaunchedEffect(configureFailure) {
+        if (configureFailure != null) { withFrameNanos { }; configureFailureRow.bringIntoView() }
+    }
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
     LaunchedEffect(targetRow) { if (targetRow >= 0) listState.scrollToItem(targetRow + 1) }
@@ -324,7 +330,7 @@ internal fun AddonSettings(
                         }
                     }
                     configureFailure?.let { (_, message) ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.bringIntoViewRequester(configureFailureRow), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(message, color = Palette.danger, modifier = Modifier.weight(1f, fill = false))
                             TextButton(retryConfigure) { Text("Try again") }
                         }

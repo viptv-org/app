@@ -37,6 +37,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -241,8 +242,8 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         .onKeyEvent { event ->
             if (event.type == KeyEventType.KeyUp && event.key in HistoryActivationKeys) { open(card); true } else false
         }) {
-        if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale),
-            style = headingStyle, maxLines = 1, softWrap = false)
+        if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale)
+            .semantics { heading() }, style = headingStyle, maxLines = 1, softWrap = false)
         Box(Modifier.fillMaxWidth().padding(top = headingSpace)
             .focusProperties { canFocus = false }
             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }) {
