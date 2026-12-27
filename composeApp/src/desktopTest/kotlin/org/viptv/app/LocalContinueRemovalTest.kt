@@ -33,7 +33,7 @@ internal class LocalContinueRemovalTest {
         var broken = false
 
         override suspend fun refreshHome(profile: String) = server.home()
-        override suspend fun continuation(profile: String) = null
+        override suspend fun continuation(profile: String, offset: Int, limit: Int) = null
         override suspend fun removeFromContinueWatching(profile: String, card: Card) = change("remove", profile, card) { server.gone = setOf(card.identity.id) }
         override suspend fun returnToContinueWatching(profile: String, card: Card) = change("return", profile, card) { server.gone = emptySet() }
 

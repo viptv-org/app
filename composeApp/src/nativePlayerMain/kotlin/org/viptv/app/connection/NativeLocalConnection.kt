@@ -95,8 +95,8 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     override suspend fun refreshHome(profile: String): HomeSnapshot =
         enrichHome(profile, runPlan(pendingHomes.remove(profile) ?: withContext(Dispatchers.IO) { engine.planHome(profile) })).withPlacesOfUnknownLength(continuation(profile))
 
-    override suspend fun continuation(profile: String): ContinuationPage = withContext(Dispatchers.IO) {
-        json.decodeProviderModel(engine.continueWatching(profile))
+    override suspend fun continuation(profile: String, offset: Int, limit: Int): ContinuationPage = withContext(Dispatchers.IO) {
+        json.decodeProviderModel(engine.continueWatching(profile, offset.toUInt(), limit.toUInt()))
     }
 
     override suspend fun removeFromContinueWatching(profile: String, card: Card) = withContext(Dispatchers.IO) {

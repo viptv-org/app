@@ -26,7 +26,7 @@ fun ApplicationController.refresh() = run {
     val device = local
     val result = device?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     val refreshed = if (profile != null && result.selected == profile && device != null)
-        result.copy(home = device.refreshHome(profile), continuation = device.continuation(profile)) else result
+        result.copy(home = device.refreshHome(profile), continuation = continuationShown(device, profile)) else result
     currentCoroutineContext().ensureActive()
     if (refreshed.selected != profile) accept(refreshed, busy = true)
     else if (mutable.value.screen == Screen.Home) refreshSnapshot(refreshed, busy = true, refreshDiscovery = true)
