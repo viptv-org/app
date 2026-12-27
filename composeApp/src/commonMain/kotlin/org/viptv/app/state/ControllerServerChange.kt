@@ -19,6 +19,7 @@ internal class HeldSession(val server: KeptServer, val state: ApplicationState, 
 }
 
 internal const val LOCAL_NOT_SAVED = "This connection could not be remembered. Choose local mode again after restarting."
+internal const val LOCAL_NOT_OPENED = "Could not open VIPTV's data on this device. Check for free space and try again."
 
 private val ApplicationState.selectedKids: Boolean?
     get() = profileManagement?.profiles?.find { it.id == selectedProfile }?.kids
