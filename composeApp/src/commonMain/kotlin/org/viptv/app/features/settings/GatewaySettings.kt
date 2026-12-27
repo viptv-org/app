@@ -293,6 +293,6 @@ private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, canShare: 
             FormFailure(failure)
             if (submitting) LinearProgressIndicator(Modifier.fillMaxWidth())
         } },
-        confirmButton = { TextButton(::submit, enabled = valid && !submitting) { Text(if (existing == null) "Register" else "Replace") } },
+        confirmButton = { TextButton({ submit() }, enabled = valid && !submitting) { Text(if (existing == null) "Register" else "Replace") } },
         dismissButton = { TextButton(dismiss, enabled = !submitting) { Text("Cancel") } })
 }

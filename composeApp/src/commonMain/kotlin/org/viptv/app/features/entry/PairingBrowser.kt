@@ -48,7 +48,7 @@ internal fun PairingBrowser(display: DevicePairingDisplay?, busy: Boolean, error
             lineHeight = if (mobile) 21.75.sp else 20.3.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = ::open, enabled = display != null, shape = RoundedCornerShape(10.dp),
+            Button(onClick = { open() }, enabled = display != null, shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF303033), contentColor = Palette.text)) {
                 Icon(Lucide.ExternalLink, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Open browser again", fontSize = 13.sp)
             }

@@ -148,13 +148,13 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
         visible.getOrNull(index)?.let { jumpTarget = EpisodeJumpTarget(episodeKey(it), index) }
     }
     AutomaticEpisodes(group, nextCursor, busy, loadPage, enabled = paging, scopeKey = parent.provider_id to parent.identity)
-    SideEffect { focus.request = ::requestFocus }
+    SideEffect { focus.request = { requestFocus(it) } }
     DisposableEffect(parent.identity, focus) { onDispose { focus.request = null } }
     BoxWithConstraints(modifier.fillMaxWidth().testTag(TV_DETAIL_EPISODES_TAG)) {
 
         Column(Modifier.fillMaxWidth().heightIn(min = if (expanded) 656.dp * scale else 460.dp * scale)) {
             if (expanded) TvDetailSectionHeader(parent.title, scale)
-            TvSeasonSelector(seasons, activeSeason, scale, seasonFocus, ::enterEpisodes,
+            TvSeasonSelector(seasons, activeSeason, scale, seasonFocus, { enterEpisodes() },
                 select = { season -> pendingEntry = null; kept = true; selected = season; seasonPicked(parent, season); groups.find { it.number == season }?.nextOffset?.let(loadPage) },
                 returnHero = returnToHero, entered = focused,
                 cancelEntry = { pendingEntry = null }, focusChanged = { selectorHasFocus = it; if (!it) pendingEntry = null },
@@ -184,7 +184,7 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
 
         }
         if (jumpOpen && visible.isNotEmpty()) EpisodeJumpDialog(scale,
-            dismiss = { jumpOpen = false; chipRestore++ }, submit = ::jump)
+            dismiss = { jumpOpen = false; chipRestore++ }, submit = { jump(it) })
     }
 }
 

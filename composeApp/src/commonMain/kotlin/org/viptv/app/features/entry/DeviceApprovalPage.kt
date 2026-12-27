@@ -85,7 +85,7 @@ internal fun DeviceApprovalPage(
         controller.lookup(code) { result ->
             busy = false
             result.fold(onSuccess = { device = it; step = DeviceApprovalStep.Confirm },
-                onFailure = { handleFailure(it, ::lookup) })
+                onFailure = { handleFailure(it) { lookup() } })
         }
     }
 
@@ -151,7 +151,7 @@ internal fun DeviceApprovalPage(
         controller.approve(code) { result ->
             busy = false
             result.fold(onSuccess = { step = DeviceApprovalStep.Done },
-                onFailure = { step = DeviceApprovalStep.Code; handleFailure(it, ::lookup) })
+                onFailure = { step = DeviceApprovalStep.Code; handleFailure(it) { lookup() } })
         }
     }
 
@@ -170,7 +170,7 @@ internal fun DeviceApprovalPage(
     fun notYou() {
         if (busy) return
         busy = true; error = null
-        controller.signOut(onFailure = { failure -> busy = false; handleFailure(failure, ::notYou) }) {
+        controller.signOut(onFailure = { failure -> busy = false; handleFailure(failure) { notYou() } }) {
             busy = false
             code = ""
             step = DeviceApprovalStep.SignIn
@@ -188,10 +188,10 @@ internal fun DeviceApprovalPage(
                 DeviceTile()
                 DeviceSubtitle("Checking your session...", compact)
             }
-            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, ::signIn, lastUsername,
-                passkey = if (passkeys.available) ::signInWithPasskey else null, passkeyWaiting = passkeyWaiting)
+            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, { username, password -> signIn(username, password) }, lastUsername,
+                passkey = if (passkeys.available) ({ signInWithPasskey() }) else null, passkeyWaiting = passkeyWaiting)
             DeviceApprovalStep.TwoFactor -> SignInCodeStep(SignInCodeChallenge(controller.pendingCodeUsername ?: lastUsername, busy, error,
-                codeAttempt, ::verifySignInCode, ::cancelSignInCode, recover = { browserOrigin()?.let { runCatching { openAccountAuthorization(it) } } }),
+                codeAttempt, { verifySignInCode(it) }, { cancelSignInCode() }, recover = { browserOrigin()?.let { runCatching { openAccountAuthorization(it) } } }),
                 SignInCodeMetrics.Desktop)
             DeviceApprovalStep.Code -> {
                 DeviceTile()
@@ -200,15 +200,15 @@ internal fun DeviceApprovalPage(
                 DeviceCodeInput(
                     code = code,
                     changed = { code = it; error = null },
-                    submit = ::lookup,
+                    submit = { lookup() },
                     error = error != null,
                     enabled = !busy,
                     compact = compact,
                 )
                 error?.let { DeviceError(it) }
-                DevicePrimaryButton("Continue", code.length == 8 && !busy, busy, ::lookup)
+                DevicePrimaryButton("Continue", code.length == 8 && !busy, busy) { lookup() }
                 val signedInAs = controller.username
-                if (compact && signedInAs != null) DeviceSessionFootnote(signedInAs, ::notYou)
+                if (compact && signedInAs != null) DeviceSessionFootnote(signedInAs) { notYou() }
                 else TextButton(
                     onClick = { code = ""; error = null },
                     colors = ButtonDefaults.textButtonColors(contentColor = Palette.tertiary),
@@ -228,25 +228,25 @@ internal fun DeviceApprovalPage(
             }
             DeviceApprovalStep.Create -> {
                 DeviceTitle(CREATE_ACCOUNT_HEADING, compact)
-                AccountForm(false, busy, error, register = ::register)
+                AccountForm(false, busy, error, register = { username, name, password -> register(username, name, password) })
                 DeviceSecondaryButton("Back to sign in") {
                     if (!busy) { error = null; step = if (controller.username == null) DeviceApprovalStep.SignIn else DeviceApprovalStep.Code }
                 }
             }
             DeviceApprovalStep.Recovery -> {
                 DeviceTitle("Save your recovery code", compact)
-                DeviceRecoveryCode(kit, busy, ::approveCreated)
+                DeviceRecoveryCode(kit, busy) { approveCreated() }
             }
             DeviceApprovalStep.Done -> {
                 DeviceCheckTile()
                 DeviceTitle("Device signed in", compact)
                 DeviceSubtitle("It can now pick its profile.", compact)
-                DevicePrimaryButton("Add another device", true, false, ::startOver)
+                DevicePrimaryButton("Add another device", true, false) { startOver() }
             }
             DeviceApprovalStep.Denied -> {
                 DeviceTitle("Denied", compact)
                 DeviceSubtitle("That device will not be signed in.", compact)
-                DevicePrimaryButton("Add another device", true, false, ::startOver)
+                DevicePrimaryButton("Add another device", true, false) { startOver() }
             }
         }
     }

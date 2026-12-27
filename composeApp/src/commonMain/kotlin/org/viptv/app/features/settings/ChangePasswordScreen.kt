@@ -72,7 +72,7 @@ internal fun ChangePasswordScreen(remote: RemoteConnection, back: () -> Unit, ch
                     else -> { confirmation = value; failure = null }
                 }
             },
-            onSubmit = ::submit,
+            onSubmit = { submit() },
             showProgress = true,
             secondaryLabel = "Cancel",
             onSecondary = back,
