@@ -132,7 +132,7 @@ private fun LivePhonePanel(channel: LiveChannel, program: LiveProgram?, now: Int
                 color = if (title == null) Palette.secondary else Palette.text, maxLines = if (strip) 1 else 2, overflow = TextOverflow.Ellipsis)
             program?.let { liveStatus(it, now) }?.let { status ->
                 val timeLine = if (liveFraming(program, now) == LiveFraming.OnAir) "${liveTime(program.start)} – ${liveTime(program.end, period = true)} · $status" else status
-                Text(timeLine, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(timeLine, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

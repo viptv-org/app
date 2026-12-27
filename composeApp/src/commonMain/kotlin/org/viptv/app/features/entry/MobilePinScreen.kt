@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ internal fun MobilePinScreen(
 ) {
     SecureWindow()
     var forgot by remember { mutableStateOf(false) }
+    val keySize = with(LocalDensity.current) { maxOf(78.dp, 32.sp.toDp() + 10.sp.toDp() + 16.dp) }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             BackControl(back)
@@ -66,7 +68,7 @@ internal fun MobilePinScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(25.dp)) {
                 row.forEach { (value, letters) ->
                     val enabled = !busy && (value != "OK" || pin.length in 4..8)
-                    Box(Modifier.size(78.dp).clip(CircleShape)
+                    Box(Modifier.size(keySize).clip(CircleShape)
                         .background(if (value == "⌫" || value == "OK") Color.Transparent else Color(0xFF222224))
                         .pointerClickable(enabled = enabled, shape = CircleShape) { when (value) { "⌫" -> erase(); "OK" -> submit(); else -> digit(value) } },
                         contentAlignment = Alignment.Center) {
