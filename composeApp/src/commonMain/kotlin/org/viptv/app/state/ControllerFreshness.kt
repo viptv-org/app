@@ -378,11 +378,11 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner,
         // A sparse refresh must not blank the art the page already shows.
         val progress = when {
             fresh.item.isFinished() -> null
-            fresh.item.resumableFraction() != null -> fresh.item.resumableFraction()
+            fresh.item.isResuming() -> fresh.item.resumeProgress()
             fresh.item.identity.kind != "series" && fresh.item.identity.episode == null -> {
                 state.continuingCards().firstOrNull { continuesMovieCard(it, fresh.item) }
-                    ?.resumableFraction()
-                    ?: loaded.item.resumableFraction().takeIf { state.home == null && state.continueWatching == null }
+                    ?.resumeProgress()
+                    ?: loaded.item.resumeProgress().takeIf { state.home == null && state.continueWatching == null }
             }
             else -> null
         }

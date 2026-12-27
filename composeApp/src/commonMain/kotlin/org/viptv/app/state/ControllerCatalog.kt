@@ -359,12 +359,12 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
 }
 
 internal fun org.viptv.engine.wire.DetailSnapshot.withOpenedProgress(card: Card): org.viptv.engine.wire.DetailSnapshot {
-    val progress = card.resumableFraction() ?: return this
+    val progress = card.resumeProgress() ?: return this
     val coordinates = card.identity.episode
     if (coordinates == null && card.identity.kind != "series") {
         val item = this.item
         if (item.identity.kind == card.identity.kind && item.identity.id == card.identity.id &&
-            !item.isFinished() && item.resumableFraction() == null)
+            !item.isFinished() && !item.isResuming())
             return copy(item = item.copy(progress = progress))
         return this
     }
@@ -373,7 +373,7 @@ internal fun org.viptv.engine.wire.DetailSnapshot.withOpenedProgress(card: Card)
         val same = existing.identity.episode?.let {
             it.seasonNumber() == coordinates.seasonNumber() && it.episode == coordinates.episode
         } == true
-        if (same && !existing.isFinished() && existing.resumableFraction() == null) existing.copy(progress = progress) else existing
+        if (same && !existing.isFinished() && !existing.isResuming()) existing.copy(progress = progress) else existing
     }
     return if (marked == episodes) this else copy(episodes = marked)
 }

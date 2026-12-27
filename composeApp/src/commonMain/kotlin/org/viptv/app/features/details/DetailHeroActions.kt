@@ -47,6 +47,7 @@ import org.viptv.app.features.sources.BEST_MATCH_MARKER
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.DetailSourcePreview
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -84,7 +85,7 @@ internal fun detailHeroActionModel(
     val partway = resuming(resume)
     val playTarget = resume ?: card
     val directPlay = card.direct_play || playTarget.direct_play
-    val progress = if (partway) resume?.progress?.toFloat()?.coerceIn(0f, 1f) else null
+    val progress = resume?.resumableFraction()?.toFloat()
     val remaining = remainingOverride ?: if (partway) remainingMinutesLabel(playTarget) else null
     val restart = if (canRestart) restartTarget(card, resumeEpisode) else null
     return DetailHeroActionModel(

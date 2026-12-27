@@ -78,18 +78,22 @@ internal suspend fun RemoteConnection.correctProgress(profile: String, display: 
 private data class ResumeResponse(
     val position_seconds: Double? = null,
     val reason: String? = null,
+    val saved_at_millis: Long? = null,
 )
+
+internal data class SavedPlace(val positionMillis: Long, val savedAtMillis: Long? = null)
 
 private val resumeCodec = Json { ignoreUnknownKeys = true }
 
-internal suspend fun RemoteConnection.savedPosition(card: Card): Long? {
+internal suspend fun RemoteConnection.savedPlace(card: Card): SavedPlace? {
     val body = call("/api/resume", HttpMethod.Post, buildJsonObject { put("card", Json.encodeToJsonElement(card)) })
     val answer = resumeCodec.decodeFromJsonElement<ResumeResponse>(body)
-    return when (answer.reason) {
+    val position = when (answer.reason) {
         "found" -> answer.position_seconds?.let { it * 1000.0 }?.takeIf { it.isFinite() && it >= 0.0 }?.roundToLong()
         "not_resumable" -> 0L
         else -> null
     }
+    return position?.let { SavedPlace(it, answer.saved_at_millis) }
 }
 
 internal suspend fun RemoteConnection.clearHistory(profile: String) {

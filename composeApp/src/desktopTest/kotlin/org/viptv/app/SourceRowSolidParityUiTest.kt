@@ -3,10 +3,8 @@ package org.viptv.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.io.File
 import org.junit.Rule
@@ -28,7 +26,7 @@ class SourceRowSolidParityUiTest {
             subtitle_languages = listOf("en"), seeders = 12, dynamic_range = listOf("hdr"),
             presentation = SourcePresentation(provider_name = "Torrentio", size_bytes = 1_288_490_189L, video_codec = "AVC"))
         for (width in listOf(320, 720)) {
-            val scene = ImageComposeScene(width, 220, Density(1f)) { ViptvTheme {
+            val scene = uiScene(width, 220) { ViptvTheme {
                 Column(Modifier.width(width.dp)) { SourceRow(source, false, {}, bestMatch = true) }
             } }
             fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

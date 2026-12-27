@@ -299,8 +299,8 @@ private suspend fun ApplicationController.localResume(record: DownloadRecord, pr
     val engine = requireNotNull(downloadEngine)
     val askedAt = clockMillis()
     val account = accountPlace(record, profile)
-    if (account != null) { engine.adoptPlace(record.id, account, askedAt); return account }
     val stored = engine.record(record.id) ?: record
+    if (account != null && !stored.outlasts(account)) { engine.adoptPlace(record.id, account, askedAt); return account.positionMillis }
     val unsent = unsentProgress(profile, record.card)
     if (unsent != null && unsent.atMillis >= stored.positionAtMillis)
         return resumeMillis(playbackProgressState(unsent.positionMillis, unsent.durationMillis ?: stored.durationMillis.unlessPassed(unsent.positionMillis), ended = unsent.ended))
@@ -315,12 +315,12 @@ private fun resumeMillis(state: PlaybackProgressState): Long = (state as? Playba
 private fun ApplicationController.unsentProgress(profile: String, card: Card): OfflineProgress? =
     downloadEngine?.pendingProgress()?.filter { it.profileId == profile && sameLookupIdentity(it.card.identity, card.identity) }?.maxByOrNull { it.atMillis }
 
-private suspend fun ApplicationController.accountPlace(record: DownloadRecord, profile: String): Long? {
+private suspend fun ApplicationController.accountPlace(record: DownloadRecord, profile: String): SavedPlace? {
     val remote = connection?.takeIf { downloadsOnline() } ?: return null
     return try {
         withTimeoutOrNull(ACCOUNT_PLACE_TIMEOUT_MILLIS) {
             sendUnsentProgress(profile, record.card)
-            if (unsentProgress(profile, record.card) == null) remote.savedPosition(record.card) else null
+            if (unsentProgress(profile, record.card) == null) remote.savedPlace(record.card) else null
         }
     } catch (_: TimeoutCancellationException) { null }
     catch (error: CancellationException) { throw error }
