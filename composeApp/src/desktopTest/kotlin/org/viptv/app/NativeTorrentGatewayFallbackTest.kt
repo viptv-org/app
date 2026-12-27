@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.*
@@ -26,14 +27,21 @@ class NativeTorrentGatewayFallbackTest {
     private val torrent = SourceCandidate("sintel", "addon:1", "Sintel 1080p", delivery = "torrent")
     private val facts = buildJsonObject { put("platform", "android"); put("can_play_direct", true) }
 
+    private data class GatewayStart(val placeMillis: Long, val leftToTheServer: Boolean)
+
     private class Server {
         val requests = mutableListOf<String>()
         val failures = mutableListOf<JsonObject>()
         var gatewayFails = false
+        var gatewayStart: GatewayStart? = null
+
+        fun answersAt(asked: JsonObject): Double =
+            if (asked.getValue("resume").jsonPrimitive.boolean) SAVED / 1000.0 else asked.getValue("position").jsonPrimitive.double
     }
 
-    private class Torrents(var acquireFails: Boolean) : LocalTorrents {
+    private class Torrents(var acquireFails: Boolean, private val server: Server = Server()) : LocalTorrents {
         var acquired = 0
+        var leaseLost = false
         override val capability = buildJsonObject { put("version", 2); put("network_policy", NATIVE_TORRENT_POLICY) }
         override suspend fun negotiate(remote: RemoteConnection) = true
         override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit): LocalTorrentPlayback {
@@ -41,8 +49,8 @@ class NativeTorrentGatewayFallbackTest {
             if (acquireFails) throw RemoteFailure(502, "This torrent could not be played on this device.", code = NATIVE_TORRENT_FAILURE, detail = "bridge:InvalidInput")
             return object : LocalTorrentPlayback {
                 override val mediaUrl = "http://127.0.0.1:40123/media/$id"
-                override val positionSeconds = 0.0
-                override suspend fun renew(stats: JsonObject?) = Unit
+                override val positionSeconds = server.answersAt(request)
+                override suspend fun renew(stats: JsonObject?) { if (leaseLost) throw RemoteFailure(410, "This playback has ended.") }
                 override suspend fun firstFrame() = Unit
                 override suspend fun close() = Unit
             }
@@ -69,8 +77,13 @@ class NativeTorrentGatewayFallbackTest {
                             if (gateway && server.gatewayFails)
                                 return@addHandler json("""{"error":"delivery_unsupported"}""", HttpStatusCode.BadGateway)
                             opens++
-                            val delivery = if (gateway) """{"kind":"gateway","url":"https://media.example/sintel-$opens.mp4","format":"mp4","position":0}"""
-                                else """{"kind":"native_torrent","position":0}"""
+                            val position = server.answersAt(body)
+                            if (gateway) server.gatewayStart = GatewayStart((position * 1000).toLong(), body.getValue("resume").jsonPrimitive.boolean)
+                            val delivery = when {
+                                gateway -> """{"kind":"gateway","url":"https://media.example/sintel-$opens.mp4","format":"mp4","position":$position}"""
+                                native -> """{"kind":"native_torrent","position":$position}"""
+                                else -> """{"kind":"direct","url":"https://media.example/sintel-$opens.mp4","position":$position}"""
+                            }
                             json("""{"id":"lease-$opens","status":"ready","renew_after_seconds":20,"delivery":$delivery}""")
                         }
                         path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> {
@@ -81,6 +94,10 @@ class NativeTorrentGatewayFallbackTest {
                             server.failures += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                             json("{}")
                         }
+                        path == "/api/streams" ->
+                            json("""{"done":true,"streams":[{"id":"next","source_addon_id":"addon:1","name":"1080p","quality_height":1080,"delivery":"torrent"}]}""")
+                        path.endsWith("/source-ranking") -> json("""{"streams":[{"id":"next"}],"best_match_id":"next","best_match_ids":["next"],
+                            "best_match_fully_matches":true,"automatic_source_ids":["next"]}""")
                         else -> json("{}")
                     }
                 }
@@ -155,5 +172,119 @@ class NativeTorrentGatewayFallbackTest {
         controller.observePlaybackFor(native, PlayerFact.Failed); runCurrent()
         assertEquals(listOf("open:native"), server.requests)
         controller.closePlayer()
+    }
+
+    private enum class Asked(val placeMillis: Long?) {
+        WhereItWasLeft(null),
+        FromTheBeginning(0),
+        BestMatchFromTheBeginning(0),
+        AnotherSource(LATER),
+        TheSameSourceAgain(LATER),
+        TheNextEpisode(null),
+    }
+
+    private fun ApplicationController.plays(input: PlaybackInput, positionMillis: Long) {
+        observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
+        observePlaybackFor(input, PlayerFact.Status("Playing"))
+        observePlaybackFor(input, PlayerFact.Progress(positionMillis, LENGTH))
+    }
+
+    private fun TestScope.playing(controller: ApplicationController): PlaybackInput {
+        runCurrent()
+        return assertNotNull(controller.state.value.playback)
+    }
+
+    private fun gatewayStarts(opens: Boolean): Map<Asked, GatewayStart?> = Asked.entries.associateWith { asked ->
+        val server = Server()
+        runTest {
+            val torrents = Torrents(acquireFails = false, server)
+            val controller = controller(server, torrents)
+            controller.capability = { DeviceCapability() }
+            controller.updateState { it.copy(sourceTitle = first, preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
+                .withSourceList(first, rows = listOf(torrent, direct), complete = true) }
+            val before = when (asked) {
+                Asked.AnotherSource, Asked.TheNextEpisode -> direct
+                Asked.TheSameSourceAgain -> torrent
+                else -> null
+            }
+            if (before != null) {
+                controller.playSource(before)
+                val input = playing(controller)
+                controller.plays(input, LATER)
+                if (asked == Asked.TheSameSourceAgain) controller.observePlaybackFor(input, PlayerFact.Failed)
+                runCurrent()
+            }
+            assertNull(server.gatewayStart, "$asked")
+            torrents.acquireFails = !opens
+            when (asked) {
+                Asked.WhereItWasLeft -> controller.playSource(torrent)
+                Asked.FromTheBeginning -> { controller.updateState { it.copy(sourcesStartOver = true) }; controller.playSource(torrent) }
+                Asked.BestMatchFromTheBeginning ->
+                    controller.startBestMatch(RankedSources(listOf(torrent), interimSourceGroups(listOf(torrent))), torrent, startOver = true)
+                Asked.AnotherSource, Asked.TheSameSourceAgain -> { controller.chooseAnotherSource(); controller.pickPlayerSource(torrent) }
+                Asked.TheNextEpisode -> {
+                    controller.updateState { it.copy(nextEpisode = second, nextEpisodeStatus = ContinuationStatus.NEXT) }
+                    controller.playEpisode(second)
+                }
+            }
+            if (opens) {
+                val native = playing(controller)
+                assertTrue(native.localTorrent, "$asked")
+                controller.observePlaybackFor(native, PlayerFact.Failed)
+            }
+            val gateway = playing(controller)
+            assertFalse(gateway.localTorrent, "$asked")
+            assertEquals(server.gatewayStart?.placeMillis, gateway.positionMillis, "$asked")
+            controller.closePlayer()
+        }
+        server.gatewayStart
+    }
+
+    private val wanted = Asked.entries.associateWith { GatewayStart(it.placeMillis ?: SAVED, leftToTheServer = it.placeMillis == null) }
+
+    @Test fun theGatewayStartsWhereATorrentThatCouldNotOpenWasAskedFor() = assertEquals(wanted, gatewayStarts(opens = false))
+
+    @Test fun theGatewayStartsWhereATorrentThatShowedNothingWasAskedFor() = assertEquals(wanted, gatewayStarts(opens = true))
+
+    @Test fun aTorrentOpenedAgainAfterItsLeaseWasLostTakesItsPlaceToTheGateway() = runTest {
+        val server = Server()
+        val torrents = Torrents(acquireFails = false, server)
+        val controller = controller(server, torrents)
+        controller.playSource(torrent)
+        val lost = playing(controller)
+        controller.plays(lost, LATER)
+        torrents.leaseLost = true
+        advanceTimeBy(21_000)
+        torrents.leaseLost = false
+        val again = playing(controller)
+        assertNotSame(lost, again)
+        assertEquals(LATER, again.positionMillis)
+        controller.observePlaybackFor(again, PlayerFact.Failed); runCurrent()
+        assertEquals(GatewayStart(LATER, leftToTheServer = false), server.gatewayStart)
+        controller.closePlayer()
+    }
+
+    @Test fun aSkipBeforeTheFirstPictureGoesAlongToTheGateway() = runTest {
+        val server = Server()
+        val controller = controller(server, Torrents(acquireFails = false, server))
+        controller.playSource(torrent)
+        val native = playing(controller)
+        native.place.sought(LATER, chosen = true)
+        controller.observePlaybackFor(native, PlayerFact.Failed); runCurrent()
+        assertEquals(GatewayStart(LATER, leftToTheServer = false), server.gatewayStart)
+        controller.closePlayer()
+    }
+
+    private companion object {
+        const val SAVED = 720_000L
+        const val LATER = 1_500_000L
+        const val LENGTH = 2_400_000L
+        val direct = SourceCandidate("direct", "addon:1", "Sintel 720p", delivery = "direct")
+        val show = MediaIdentity("show", "series", emptyList())
+        val first = episode(1)
+        val second = episode(2)
+
+        fun episode(number: Long) = Card(MediaIdentity("show:1:$number", "series", emptyList(), episode = EpisodeCoordinates("aired", 1, number)),
+            provider_id = "addon", title = "Episode $number", badges = emptyList(), parent_identity = show)
     }
 }
