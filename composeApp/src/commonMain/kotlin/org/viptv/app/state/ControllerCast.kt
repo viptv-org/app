@@ -30,7 +30,7 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
             positionMillis = positionMillis, torrents = null)
         val lease = try { open(source) } catch (stale: RemoteFailure) {
             if (!stale.expiredSourceGrant()) throw stale
-            open(sourceAgain(remote, profile, target, source) ?: return null)
+            open(app.sourceAgain(remote, profile, target, source) ?: return null)
         }
         val input = lease.input
         val token = lease.castToken
@@ -50,11 +50,6 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
                 remote.recordProgress(input, target.card, positionMillis, durationMillis, ended = ended, eventAtMillis = app.clockMillis())
         }
         return CastLease(input, data, renewSeconds = lease.renewSeconds, art = castArtworkUrl(lease.castArtwork, remote.origin, target.live), keepAlive = keepAlive) { lease.close() }
-    }
-
-    private suspend fun sourceAgain(remote: RemoteConnection, profile: String, target: CastTarget, stale: SourceCandidate): SourceCandidate? {
-        val channel = target.channelId ?: return app.rediscoveredSource(remote, profile, target.card, stale)
-        return app.liveSourcesOf(remote, app.local, profile, channel).matchingSource(stale) ?: channelSource(target)
     }
 
     override suspend fun channelSource(target: CastTarget): SourceCandidate? {
@@ -81,6 +76,16 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
             app.updateState { it.copy(sourcesForCast = false) }
             target.channelId?.let(app::playLive) ?: app.playTitle(target.card)
             return
+        }
+        val channel = target.channelId
+        if (channel != null) {
+            app.cancelLiveRecovery()
+            app.livePlaybackChannel = channel
+            app.liveFailoverTried.clear()
+            app.liveGatewayFallback.clear()
+            app.liveAutoFailover = true
+            app.mutable.value.selectedProfile?.let { app.sourceMemory.rememberChannel(it, channel) }
+            app.startLiveSurf(channel)
         }
         app.updateState { it.copy(sourceTitle = target.card, sourcesForCast = false, sourceReturnScreen = it.screen.castReturn(it))
             .withSourceList(target.card, rows = listOf(source), complete = false) }
