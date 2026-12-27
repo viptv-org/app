@@ -86,11 +86,39 @@ class PartialFileTest : SeekingTest() {
         }
 
     @Test fun aFileThatCanNoLongerBeOpenedStopsWithoutBeingACut() {
-        noted = { if (it.startsWith("local_file_seeking=")) check(folder.root.resolve("film.mkv").delete()) }
-        opens(film(Index.None, filled = true, sized = true, zeroedSeconds = 5..119), startMillis = 0, fails = true) {
-            playsUntil { PlayerFact.Failed in facts.snapshot() }
+        opens(film(Index.Listed, filled = true, sized = true), startMillis = 0, fails = true) {
+            ready()
+            player.play()
+            idleUntil { player.currentPosition >= 3_000 }
+            check(folder.root.resolve("film.mkv").delete())
+            asks(PlayerCommand.Seek(90_000))
+            idleUntil { PlayerFact.Failed in facts.snapshot() }
             assertTrue(cuts().isEmpty(), "${cuts()}")
-            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis in 3_000..5_500, "${facts.snapshot().takeLast(5)}")
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis >= 90_000, "${facts.snapshot().takeLast(5)}")
+        }
+    }
+
+    @Test fun aFileThatCannotBeOpenedAtASavedPlaceReportsNoPlace() {
+        noted = { if (it.startsWith("opening_position_ms=")) check(folder.root.resolve("film.mkv").delete()) }
+        opens(film(Index.None, filled = true, sized = true), startMillis = 60_000, fails = true) {
+            idleUntil { PlayerFact.Failed in facts.snapshot() }
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().all { it.positionMillis in 59_000..61_000 }, "${facts.snapshot().takeLast(5)}")
+        }
+    }
+
+    @Test fun aFileThatCannotBeOpenedBeforeItsTimelineIsKnownReportsNoLength() {
+        noted = { if (it.startsWith("opening_position_ms=")) check(folder.root.resolve("film.mkv").delete()) }
+        opens(film(Index.None, filled = true, sized = true), startMillis = 0, fails = true) {
+            idleUntil { PlayerFact.Failed in facts.snapshot() }
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().isEmpty(), "${facts.snapshot().takeLast(5)}")
+        }
+    }
+
+    @Test fun aLiveStreamThatCannotBeOpenedReportsNoPlace() {
+        noted = { if (it.startsWith("opening_position_ms=")) check(folder.root.resolve("film.mkv").delete()) }
+        opens(film(Index.None, filled = true, sized = true), startMillis = 0, fails = true, live = true) {
+            idleUntil { PlayerFact.Failed in facts.snapshot() }
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().isEmpty(), "${facts.snapshot().takeLast(5)}")
         }
     }
 
@@ -129,8 +157,8 @@ class PartialFileTest : SeekingTest() {
             assertEquals(listOf(PlayerFact.CutShort(49_000)), cuts())
         }
 
-    private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, check: Playing.() -> Unit) =
-        opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, fails, check)
+    private fun opens(content: ByteArray, startMillis: Long, listedMillis: Long? = null, fails: Boolean = false, live: Boolean = false, check: Playing.() -> Unit) =
+        opens(Uri.fromFile(folder.newFile("film.mkv").apply { writeBytes(content) }).toString(), startMillis, listedMillis, fails, live, check)
 
     private fun Playing.playsUntil(condition: () -> Boolean) {
         player.play()
