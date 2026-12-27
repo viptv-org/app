@@ -27,6 +27,7 @@ fun ApplicationController.loadLiveRecent() {
     val first = if (pageAfterLoaded) state.livePage?.next_cursor?.toLongOrNull() else 0L
     liveRecentJob = scope.launch {
         fun owns() = ownsLive(context, visible = false) && generation == operation && mutable.value.liveQuery.connection_id == source
+        awaitPolicyWrites()
         val wanted = missing.toMutableSet()
         var offset = first
         while (wanted.isNotEmpty()) {

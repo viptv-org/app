@@ -15,7 +15,7 @@ internal fun ApplicationController.liveContext(): LiveContext = LiveContext(requ
 internal val LiveGuideScreens = setOf(Screen.Live, Screen.Player)
 internal fun ApplicationController.ownsLive(context: LiveContext, visible: Boolean = true): Boolean =
     mutable.value.selectedProfile == context.profile && connection === context.remote && local === context.device &&
-        liveFavoriteScope == context.favorites && mutable.value.sourceIntegrations.revision == context.configuration && !mutable.value.policyRefreshNeeded &&
+        liveFavoriteScope == context.favorites && mutable.value.sourceIntegrations.revision == context.configuration &&
         (!visible || liveDirectoryRequest == context.directory && mutable.value.screen in LiveGuideScreens)
 
 internal const val LIVE_TIMEOUT_MESSAGE = "Your server is taking longer than usual to load Live TV. Try again."
@@ -24,6 +24,16 @@ private fun LivePage.sourceScoped(group: String): Boolean = connections.any { gr
 
 internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Boolean = false) {
     val operation = generation
+    val session = sessionOwner()
+    val load = Any().also { liveLoad = it }
+    awaitPolicyWrites()
+    while (!readLive(query, append, operation)) {
+        if (liveLoad !== load || generation != operation || !owns(session) || mutable.value.screen !in LiveGuideScreens)
+            throw CancellationException("Live TV selection changed")
+    }
+}
+
+private suspend fun ApplicationController.readLive(query: LiveQuery, append: Boolean, operation: Long): Boolean {
     if (!append) {
         liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
         updateState { next -> next.copy(liveGuideLoading = false, liveGuideChannel = null, liveGuides = emptyMap(), livePageError = null) }
@@ -39,7 +49,7 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
         if (!offsets.add(wanted.offset)) throw LocalFailure("Could not continue loading channels. Refresh Live TV.")
         val page = try { context.device?.liveChannels(context.profile, wanted) ?: requireNotNull(context.remote).liveChannels(context.profile, wanted) }
             catch (error: Exception) { if (error.isResponseTimeout()) throw LocalFailure(LIVE_TIMEOUT_MESSAGE) else throw error }
-        if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
+        if (!ownsLive(context) || generation != operation) return false
         val isSingleSourceRaw = page.mode == null || page.mode == "raw"
         // With combined sources on, a Raw page that reports one provider still means "All sources" for the caller.
         val combineRaw = isSingleSourceRaw && context.device == null && mutable.value.liveOrganize.settings.combineSources
@@ -59,7 +69,7 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
         updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null)
             .let { if (append) it.answering(Screen.Live) else it.listed(Screen.Live, rules) } }
         if (!favoritesLoaded) { loadLiveFavorites(context); favoritesLoaded = true }
-        if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
+        if (!ownsLive(context) || generation != operation) return false
         val state = mutable.value
         val next = page.next_cursor?.toLongOrNull()
         val needsFavoritePage = state.liveFavoritesOnly && state.liveFavoritesAvailable && state.liveFavorites.isNotEmpty() &&
@@ -72,6 +82,7 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
     val selected = mutable.value.liveGuideChannel?.takeIf { id -> channels.any { it.id == id } }
         ?: channels.firstOrNull { !mutable.value.liveFavoritesOnly || mutable.value.isLiveFavorite(it.id) }?.id
     selected?.let { showLiveGuide(it) }
+    return true
 }
 
 fun ApplicationController.selectLiveConnection(id: String?) {

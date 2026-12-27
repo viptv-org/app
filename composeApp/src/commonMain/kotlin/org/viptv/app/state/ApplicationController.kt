@@ -90,6 +90,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveGuideRouteMissing = false
     internal var liveGuideBatch: (LiveContext) -> LiveGuideBatch = { guideBatch(it) }
     internal var liveGuideRequest = 0L
+    internal var liveLoad: Any? = null
     internal var liveDirectoryRequest = 0L
     internal val liveGuideFetchedAt = mutableMapOf<String, kotlin.time.TimeMark>()
     internal var liveFavoriteVersion = 0L

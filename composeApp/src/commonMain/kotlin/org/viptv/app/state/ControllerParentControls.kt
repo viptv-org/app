@@ -217,12 +217,16 @@ private fun ParentProfileControls.orKnown(known: ParentProfileControls?) =
 private fun ApplicationState.withControls(profile: String, change: (ParentProfileControls) -> ParentProfileControls) =
     copy(parentControls = parentControls + (profile to change(parentControls[profile] ?: ParentProfileControls())))
 
+/** The server answers by the old rules until the writes that change them are in. */
+internal suspend fun ApplicationController.awaitPolicyWrites() {
+    if (mutable.value.policyRefreshNeeded) joinWrites(MutationKind.Preference, MutationKind.Profile)
+}
+
 internal suspend fun ApplicationController.invalidatePolicyContent() {
     libraryHydration?.cancelAndJoin(); libraryHydration = null
     libraryImportRefresh?.cancelAndJoin(); libraryImportRefresh = null
     calendarReread?.cancelAndJoin(); calendarReread = null
-    liveGuideJob?.cancelAndJoin(); liveGuideJob = null
-    liveGuideBatchJob?.cancelAndJoin(); liveGuideBatchJob = null
+    resetLiveRequests()
     cancelDiscoveryMediaTypesRefresh()
     cancelDetailPaging()
     dropListedTitles()
