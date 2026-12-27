@@ -21,6 +21,7 @@ import org.viptv.app.state.navigate
 import org.viptv.app.state.open
 import org.viptv.app.state.removeFromContinueWatching
 import org.viptv.app.state.requestQuiet
+import org.viptv.app.state.resumeProgress
 import org.viptv.app.state.retryMutation
 import org.viptv.app.state.toggleWatched
 import org.viptv.app.state.watchedTarget
@@ -198,7 +199,7 @@ class LocalCorrectionTest {
     }
 
     @Test fun aRefreshThatBeganBeforeACorrectionDoesNotUndoIt() {
-        for ((correction, expected) in listOf(HistoryCorrection.Watched to ("show:1:2" to null), HistoryCorrection.Unwatched to ("show:1:1" to 0.0),
+        for ((correction, expected) in listOf(HistoryCorrection.Watched to ("show:1:2" to null), HistoryCorrection.Unwatched to ("show:1:1" to null),
             HistoryCorrection.Position(600) to ("show:1:1" to 0.6))) onDevice(1 to 400_000L) {
             val row = history().single()
             open(Screen.Home)
@@ -208,8 +209,8 @@ class LocalCorrectionTest {
             controller.correctHistory(row, correction)
             clock.settle()
             fun shows(at: String) {
-                assertEquals(listOf(expected), continuing.map { it.identity.id to it.progress }, "Home, $correction, $at")
-                assertEquals(listOf(expected), state.continueWatching?.cards?.map { it.identity.id to it.progress }, "the page, $correction, $at")
+                assertEquals(listOf(expected), continuing.map { it.identity.id to it.resumeProgress() }, "Home, $correction, $at")
+                assertEquals(listOf(expected), state.continueWatching?.cards?.map { it.identity.id to it.resumeProgress() }, "the page, $correction, $at")
             }
             shows("while the refresh waits")
             release(again = true)
