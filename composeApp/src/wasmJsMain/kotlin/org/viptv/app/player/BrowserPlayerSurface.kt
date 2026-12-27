@@ -7,6 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
 import kotlinx.browser.document
+import kotlinx.browser.window
 import org.w3c.dom.HTMLVideoElement
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.*
@@ -62,7 +63,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val candidates by input.providerSubtitles.collectAsState()
     val automatic by input.automaticSubtitles.collectAsState()
     fun refreshAudio(hls: Hls?) {
-        val current = hls?.let { readHlsAudioTracks(it) } ?: emptyList()
+        val current = if (hls != null) readHlsAudioTracks(hls)
+            else if (input.isHlsPlaylist()) readBrowserAudioTracks(video) else emptyList()
         audioLanguage = current.firstOrNull { it.selected }?.language
         audioTracks = current
     }
@@ -120,7 +122,11 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         var disposed = false
         var removeHlsErrors: (() -> Unit)? = null
         var removeHlsAudioListeners: (() -> Unit)? = null
+        var nativeHlsActive = false
+        var nativeFallbackTried = false
+        var desiredStartMillis = input.positionMillis
         var reportedBuffered: List<BufferedRange>? = null
+        val mseAvailable = runCatching { Hls.isSupported() }.getOrDefault(false)
         fun reportFailure() {
             gatewayTiming?.select(null)
             retainedAudio = false
@@ -144,74 +150,106 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         listeners.on(video.textTracks, "change") { refreshTextTracks() }
         listeners.on(video, "seeking") { input.subtitleSync.discontinuity() }
         listeners.on(video, "loadedmetadata") {
-            if (!input.live) video.currentTime = input.positionMillis / 1000.0
+            if (!input.live) video.currentTime = desiredStartMillis / 1000.0
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
             reportBuffered()
             refreshTextTracks()
+            refreshAudio(hlsController)
         }
         listeners.on(video, "progress") { reportBuffered() }
         listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
         listeners.on(video, "pause") { latestObserve(PlayerFact.Status("Paused")) }
         listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
-        listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
+        listeners.on(video, "canplay") {
+            refreshAudio(hlsController)
+            latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing"))
+        }
         listeners.on(video, "timeupdate") {
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
             val timing = input.subtitleSync.ui.value
             if (!video.paused && (timing.automatic || timing.manual || timing.applying)) retime()
         }
-        listeners.on(video, "error") { reportFailure() }
+        fun startMse(): Boolean {
+            if (!mseAvailable) return false
+            val controller = Hls(hlsPreferences(input.preferences.preferred_audio_language.orEmpty(),
+                if ((input.preferences.subtitleMode != "never")) input.preferences.preferred_subtitle_language.orEmpty() else "",
+                if (input.live) -1.0 else desiredStartMillis.coerceAtLeast(0) / 1000.0))
+            hlsController = controller
+            val event = Hls.Events.ERROR
+            val listener = listenForFatalHlsError(controller, event) {
+                if (!disposed) reportFailure()
+            }
+            removeHlsErrors = { removeHlsErrorListener(controller, event, listener) }
+            controller.subtitleDisplay = subtitleModeEnabled(input.automaticSubtitles.value.subtitleMode, input.preferences.preferred_audio_language, null)
+            val audioUpdated = Hls.Events.AUDIO_TRACKS_UPDATED
+            val audioSwitched = Hls.Events.AUDIO_TRACK_SWITCHED
+            val audioUpdatedListener = listenForHlsEvent(controller, audioUpdated) { if (!disposed) refreshAudio(controller) }
+            val audioSwitchedListener = listenForHlsEvent(controller, audioSwitched) {
+                if (!disposed) { refreshAudio(controller); audioSwitching = false }
+            }
+            val audioSwitchingEvent = Hls.Events.AUDIO_TRACK_SWITCHING
+            val switchingListener = listenForHlsEvent(controller, audioSwitchingEvent) {
+                if (!disposed) {
+                    audioSwitching = true
+                    gatewayTiming?.select(null)
+                }
+            }
+            val levelLoaded = Hls.Events.LEVEL_LOADED
+            val levelListener = if (gatewayTiming == null) null else listenForRetainedHlsAudio(controller, levelLoaded) {
+                if (!disposed) {
+                    retainedAudio = it
+                    if (!it) gatewayTiming.select(null)
+                }
+            }
+            removeHlsAudioListeners = {
+                removeHlsListener(controller, audioUpdated, audioUpdatedListener)
+                removeHlsListener(controller, audioSwitched, audioSwitchedListener)
+                removeHlsListener(controller, audioSwitchingEvent, switchingListener)
+                levelListener?.let { removeHlsListener(controller, levelLoaded, it) }
+            }
+            refreshAudio(controller)
+            controller.loadSource(input.uri); controller.attachMedia(video)
+            return true
+        }
+        fun tearDownHls() {
+            removeHlsErrors?.invoke(); removeHlsErrors = null
+            removeHlsAudioListeners?.invoke(); removeHlsAudioListeners = null
+            hlsController?.destroy(); hlsController = null
+        }
+        listeners.on(video, "error") {
+            if (!disposed) {
+                if (nativeHlsActive && !nativeFallbackTried && mseAvailable) {
+                    nativeFallbackTried = true
+                    nativeHlsActive = false
+                    desiredStartMillis = if (input.live) input.positionMillis
+                        else video.currentTime.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() } ?: desiredStartMillis
+                    if (!startMse()) reportFailure()
+                } else {
+                    reportFailure()
+                }
+            }
+        }
         listeners.on(video, "ended") { latestObserve(PlayerFact.Status("Ended")) }
         val playlist = input.isHlsPlaylist()
-        // Chrome reports native HLS as "maybe", but that path fails on gateway playlists and jumps to a live edge: use MSE first.
-        if (playlist && Hls.isSupported()) {
-            // A gateway VOD playlist can initially omit ENDLIST: keep the requested VOD origin instead of a live-sync edge.
-            hlsController = Hls(hlsPreferences(input.preferences.preferred_audio_language.orEmpty(),
-                if ((input.preferences.subtitleMode != "never")) input.preferences.preferred_subtitle_language.orEmpty() else "",
-                if (input.live) -1.0 else input.positionMillis.coerceAtLeast(0) / 1000.0)).also {
-                val controller = it
-                val event = Hls.Events.ERROR
-                val listener = listenForFatalHlsError(controller, event) {
-                    if (!disposed) reportFailure()
+        if (playlist) {
+            val nativeHlsSupported = runCatching { browserNativeHlsSupported(video) }.getOrDefault(false)
+            val chromium = runCatching { isChromiumBrowser(window.navigator.userAgent) }.getOrDefault(false)
+            when (browserHlsEngine(mseAvailable, nativeHlsSupported, chromium)) {
+                BrowserHlsEngine.Mse -> if (!startMse()) {
+                    nativeHlsActive = true
+                    video.src = input.uri
                 }
-                removeHlsErrors = { removeHlsErrorListener(controller, event, listener) }
-                it.subtitleDisplay = subtitleModeEnabled(input.automaticSubtitles.value.subtitleMode, input.preferences.preferred_audio_language, null)
-                val audioUpdated = Hls.Events.AUDIO_TRACKS_UPDATED
-                val audioSwitched = Hls.Events.AUDIO_TRACK_SWITCHED
-                val audioUpdatedListener = listenForHlsEvent(controller, audioUpdated) { if (!disposed) refreshAudio(controller) }
-                val audioSwitchedListener = listenForHlsEvent(controller, audioSwitched) {
-                    if (!disposed) { refreshAudio(controller); audioSwitching = false }
+                BrowserHlsEngine.Native -> {
+                    nativeHlsActive = true
+                    video.src = input.uri
                 }
-                val audioSwitchingEvent = Hls.Events.AUDIO_TRACK_SWITCHING
-                val switchingListener = listenForHlsEvent(controller, audioSwitchingEvent) {
-                    if (!disposed) {
-                        audioSwitching = true
-                        gatewayTiming?.select(null)
-                    }
-                }
-                val levelLoaded = Hls.Events.LEVEL_LOADED
-                val levelListener = if (gatewayTiming == null) null else listenForRetainedHlsAudio(controller, levelLoaded) {
-                    if (!disposed) {
-                        retainedAudio = it
-                        if (!it) gatewayTiming.select(null)
-                    }
-                }
-                removeHlsAudioListeners = {
-                    removeHlsListener(controller, audioUpdated, audioUpdatedListener)
-                    removeHlsListener(controller, audioSwitched, audioSwitchedListener)
-                    removeHlsListener(controller, audioSwitchingEvent, switchingListener)
-                    levelListener?.let { removeHlsListener(controller, levelLoaded, it) }
-                }
-                refreshAudio(controller)
-                it.loadSource(input.uri); it.attachMedia(video)
             }
         } else { video.src = input.uri }
         latestObserve(PlayerFact.Tracks(PlaybackTracks(audio = audioTracks, subtitles = input.providerTracks(null))))
         fun releaseVideo() {
             tracks.values.forEach { it.element.remove() }
             tracks.clear()
-            removeHlsErrors?.invoke(); removeHlsErrors = null
-            removeHlsAudioListeners?.invoke(); removeHlsAudioListeners = null
-            hlsController?.destroy(); hlsController = null
+            tearDownHls()
             video.pause(); video.removeAttribute("src"); video.load()
             container.removeChild(video)
             container.removeChild(captionStyle)
@@ -228,7 +266,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val hls = hlsController ?: return@LaunchedEffect
         if (!subtitleTouched) hls.subtitleDisplay = subtitleModeEnabled(automatic.subtitleMode, automatic.preferred_audio_language, audioLanguage)
     }
-    LaunchedEffect(video, input, candidates, audioLanguage, automatic, subtitleTouched, requestedSubtitle, requestedEmbedded, subtitleRequest) {
+    LaunchedEffect(video, hlsController, input, candidates, audioLanguage, automatic, subtitleTouched, requestedSubtitle, requestedEmbedded, subtitleRequest) {
         val subtitlesOn = subtitleModeEnabled(automatic.subtitleMode, automatic.preferred_audio_language, audioLanguage)
         val candidate = if (subtitleTouched) requestedSubtitle?.let { matchingProviderSubtitle(it, candidates) }
             else if (subtitlesOn && embeddedTracks.none { it.selected }) preferredProviderSubtitle(input, candidates) else null
@@ -267,7 +305,18 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                             subtitleTouched = true
                             subtitleRequest++
                         }
-                        PlaybackTrackKind.Audio -> if (command.id != null) hlsController?.let { selectHlsAudioTrack(it, command.id) }
+                        PlaybackTrackKind.Audio -> if (command.id != null) {
+                            val hls = hlsController
+                            if (hls != null) selectHlsAudioTrack(hls, command.id)
+                            else {
+                                audioSwitching = true
+                                gatewayTiming?.select(null)
+                                try {
+                                    check(selectBrowserAudioTrack(video, command.id))
+                                    refreshAudio(null)
+                                } finally { audioSwitching = false }
+                            }
+                        }
                     }
                     is PlayerCommand.Speed -> video.playbackRate = command.value.coerceIn(0.25, 2.0)
                 }
