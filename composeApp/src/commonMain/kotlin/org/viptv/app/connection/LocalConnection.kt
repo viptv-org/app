@@ -26,6 +26,8 @@ interface LocalConnection : AutoCloseable {
     suspend fun bootstrap(profile: String? = null): Bootstrap
     suspend fun refreshHome(profile: String): HomeSnapshot
     suspend fun continuation(profile: String): ContinuationPage? = null
+    suspend fun removeFromContinueWatching(profile: String, card: Card): Unit = throw LocalFailure("Continue Watching is unavailable on this device.")
+    suspend fun returnToContinueWatching(profile: String, card: Card): Unit = throw LocalFailure("Continue Watching is unavailable on this device.")
     suspend fun addons(): List<IntegrationConnection>
     suspend fun installAddon(profile: String, manifestUrl: String): List<IntegrationConnection>
     suspend fun commitAddonInstallation(profile: String, manifestUrl: String) { installAddon(profile, manifestUrl) }

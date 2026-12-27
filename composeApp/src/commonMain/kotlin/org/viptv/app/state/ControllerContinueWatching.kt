@@ -188,7 +188,9 @@ internal fun ApplicationState.withContinueCardRestored(undo: ContinueUndo, clear
 }
 
 fun ApplicationController.removeFromContinueWatching(card: Card, announced: Boolean = false) {
-    val remote = connection ?: return
+    val device = local
+    val remote = connection
+    if (device == null && remote == null) return
     val undo = mutable.value.continueRemoval(card) ?: return
     val restoring = mutationJobs[undoTarget(CONTINUE_ROW, card)]
     mutate(continueTarget(card),
@@ -201,7 +203,8 @@ fun ApplicationController.removeFromContinueWatching(card: Card, announced: Bool
         restoring?.join()
         forgetPendingNext(undo)
         try {
-            undo.identity = remote.hideFromContinueWatching(undo.profile, card)
+            if (device != null) device.removeFromContinueWatching(undo.profile, card)
+            else undo.identity = requireNotNull(remote).hideFromContinueWatching(undo.profile, card)
             undo.hidden = true
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
@@ -228,7 +231,9 @@ private fun ApplicationController.restorePendingNext(undo: ContinueUndo) {
 
 fun ApplicationController.undoRemoveFromContinueWatching() {
     val undo = mutable.value.continueUndo ?: return
-    val remote = connection ?: return dismissNotice()
+    val device = local
+    val remote = connection
+    if (device == null && remote == null) return dismissNotice()
     val hiding = mutationJobs[continueTarget(undo.card)]
     mutate(undoTarget(CONTINUE_ROW, undo.card),
         optimistic = { it.withContinueCardRestored(undo) },
@@ -236,10 +241,13 @@ fun ApplicationController.undoRemoveFromContinueWatching() {
         message = { notDone("Could not put this title back in Continue Watching.", it) }, announced = true) {
         hiding?.join()
         restorePendingNext(undo)
-        try { remote.showInContinueWatching(undo.profile, undo.identity) }
+        try {
+            if (device != null) device.returnToContinueWatching(undo.profile, undo.card)
+            else requireNotNull(remote).showInContinueWatching(undo.profile, undo.identity)
+        }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
-            // The title never left the list on the server, so its card is right where it is.
+            // The title never left the list, so its card is right where it is.
             if (!undo.hidden) return@mutate
             forgetPendingNext(undo)
             throw error

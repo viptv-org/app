@@ -99,6 +99,14 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
         json.decodeProviderModel(engine.continueWatching(profile))
     }
 
+    override suspend fun removeFromContinueWatching(profile: String, card: Card) = withContext(Dispatchers.IO) {
+        engine.removeFromContinueWatching(profile, json.encodeToString(card))
+    }
+
+    override suspend fun returnToContinueWatching(profile: String, card: Card) = withContext(Dispatchers.IO) {
+        engine.returnToContinueWatching(profile, json.encodeToString(card))
+    }
+
     override suspend fun discoveryControls(profile: String, type: String): DiscoveryControls = fetchLocalDiscoveryControls(profile, type)
 
     override suspend fun browse(profile: String, query: BrowseQuery): CatalogPage = fetchLocalBrowse(profile, query)

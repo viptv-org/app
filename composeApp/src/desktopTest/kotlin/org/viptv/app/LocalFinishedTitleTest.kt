@@ -107,5 +107,22 @@ class LocalFinishedTitleTest {
         }
     }
 
+    @Test
+    fun aTitleTakenOffContinueWatchingStaysInHistoryAndComesBackAsItWas() = onDevice { input ->
+        recordProgress(input, episode(2), 300_000, 1_420_000)
+        val card = refreshHome(PROFILE).continuing().single()
+        val watched = history(PROFILE)
+
+        removeFromContinueWatching(PROFILE, card)
+        for ((read, home) in listOf("the start" to bootstrap(PROFILE).home, "a refresh" to refreshHome(PROFILE)))
+            assertEquals(emptyList(), home.continuing(), read)
+        assertEquals(emptyList(), assertNotNull(continuation(PROFILE)).entries)
+        assertEquals(watched, history(PROFILE))
+
+        returnToContinueWatching(PROFILE, card)
+        assertEquals(listOf(card), refreshHome(PROFILE).continuing())
+        assertEquals(watched, history(PROFILE))
+    }
+
     private companion object { const val PROFILE = "default" }
 }
