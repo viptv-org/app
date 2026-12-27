@@ -50,9 +50,12 @@ class BrowserSourceEndTest {
         end.loaded(fullLength)
         end.progress(30 * minute, fullLength, ended = false)
         assertEquals(PlayerFact.Status("Paused"), end.paused(ended = false))
-        end.sought(fullLength)
-        assertEquals(PlayerFact.Progress(fullLength, fullLength), end.progress(fullLength, fullLength, ended = true))
-        assertEquals(whole, end.ended())
+        for (place in listOf(fullLength - 5_000, fullLength)) {
+            end.sought(place)
+            assertEquals(PlayerFact.Progress(fullLength, fullLength), end.progress(fullLength, fullLength, ended = true))
+            assertEquals(whole, end.ended(), "$place")
+            end.sought(0)
+        }
     }
 
     @Test fun aSkipIntoTheMissingPartIsStillACut() {
