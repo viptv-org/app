@@ -4,7 +4,7 @@ import org.viptv.app.downloads.MatroskaFile.hex
 import org.viptv.app.downloads.MatroskaFile.number
 
 internal object TransportStreamFile {
-    fun of(seconds: IntRange): ByteArray {
+    fun of(seconds: IntRange, picture: Int? = null): ByteArray {
         val filler = packet(0x1FFF, 0, start = false, ByteArray(BODY))
         var counter = 0
         val media = seconds.map { second ->
@@ -15,8 +15,10 @@ internal object TransportStreamFile {
         }
         return (listOf(packet(0, 0, start = true, section(0x00, number(1, 2) + number(0xE000 or PROGRAM, 2))),
             packet(PROGRAM, 0, start = true, section(0x02, number(0xE000 or SOUND, 2) + number(0xF000, 2) +
-                number(0x0F, 1) + number(0xE000 or SOUND, 2) + number(0xF000, 2)))) + media).joined()
+                stream(0x0F, SOUND) + (picture?.let { stream(it, PICTURE) } ?: ByteArray(0))))) + media).joined()
     }
+
+    private fun stream(type: Int, id: Int) = number(type, 1) + number(0xE000 or id, 2) + number(0xF000, 2)
 
     private fun sound(second: Int): ByteArray {
         val length = 7 + Mp4File.SAMPLE
@@ -54,6 +56,7 @@ internal object TransportStreamFile {
 
     private const val PROGRAM = 0x100
     private const val SOUND = 0x101
+    private const val PICTURE = 0x102
     private const val BODY = 184
     private const val CLOCK = 8
     private const val FILLERS = 200
