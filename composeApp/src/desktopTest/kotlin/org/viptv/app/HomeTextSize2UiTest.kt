@@ -112,8 +112,7 @@ internal class HomeTextSize2UiTest {
         }
     }
 
-    private var frame = 0L
-    private fun settle(scene: ImageComposeScene, frames: Int = 60) = repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) }
+    private fun settle(scene: ImageComposeScene) = listOf(0, 1, 2, 45, 90, 91, 92).forEach { scene.renderFrame(it * FRAME_NANOS) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
     private fun text(nodes: List<SemanticsNode>, value: String) = nodes.firstOrNull { node ->
         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
@@ -140,7 +139,7 @@ internal class HomeTextSize2UiTest {
             val layout = layouts.first { it.tv && it.tvScale == scale }
             val scene = Scene(layout, failure = failed, offline = offline)
             try {
-                settle(scene, 90)
+                settle(scene)
                 captureScene(scene, layout.name, "tv-${if (failed) "failure" else "ok"}-${if (offline) "offline" else "online"}-$scale")
                 val ns = nodes(scene)
                 val at = "${layout.name} failure=$failed offline=$offline"
@@ -181,7 +180,7 @@ internal class HomeTextSize2UiTest {
         for (layout in layouts.filter { !it.tv }) {
             val scene = Scene(layout, failure = true, offline = false)
             try {
-                settle(scene, 90)
+                settle(scene)
                 captureScene(scene, layout.name, "phone-failure")
                 val ns = nodes(scene)
                 val at = layout.name
