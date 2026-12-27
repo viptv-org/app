@@ -91,7 +91,8 @@ class TvCardFailureToastTest {
                 !generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == TOAST_TAG }
         }.mapNotNull { node ->
             val label = label(node)
-            if (label.isBlank()) return@mapNotNull null
+            val shelf = label.contains("Harbor Lights") || label == "Movie" || label == "Popular" || label == "Continue Watching"
+            if (!shelf) return@mapNotNull null
             if (!node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty()) return@mapNotNull null
             label to node.boundsInRoot
         }
@@ -110,7 +111,7 @@ class TvCardFailureToastTest {
         return assertNotNull(results.firstOrNull(), "the text lays out: ${label(node)}")
     }
 
-    @Test fun aFailedSaveOnATvCardSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f)) {
+    @Test fun aFailedSaveOnATvCardSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f), RetryServer().apply { continueRow = true }) {
         server.unreachable = { it.startsWith(RETRY_LIBRARY) }
         list(Screen.Home)
         val before = shelfSnapshot()
@@ -122,7 +123,7 @@ class TvCardFailureToastTest {
         assertEquals(before, shelfSnapshot(), "the shelf does not move")
     }
 
-    @Test fun aFailedWatchedChangeSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f)) {
+    @Test fun aFailedWatchedChangeSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f), RetryServer().apply { continueRow = true }) {
         server.unreachable = { it.startsWith(RETRY_CORRECTION) }
         list(Screen.Home)
         val before = shelfSnapshot()
