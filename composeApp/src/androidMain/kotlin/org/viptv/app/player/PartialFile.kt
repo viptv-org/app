@@ -16,11 +16,14 @@ import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.ts.PsExtractor
+import androidx.media3.extractor.ts.TsExtractor
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.io.RandomAccessFile
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
 import org.viptv.app.downloads.FileEnd
 import org.viptv.app.downloads.MatroskaSeeking
 import org.viptv.app.downloads.SeekPlace
@@ -34,7 +37,10 @@ internal abstract class SourceEnd {
     @Volatile var reached: ReachedEnd? = null
         private set
     var seekMap: SeekMap? = null
-    private val size by lazy(::declaredSize)
+    var lengthIsItsLastClock = false
+    var clockRestarted = false
+    private val declaredSize by lazy(::declaredSize)
+    private val size get() = if (clockRestarted && lengthIsItsLastClock) FileSize.Whole else declaredSize
     protected abstract val length: Long
     protected open val declaredUs: Long? get() = seekMap?.takeUnless { it is ConstantBitrateSeekMap }?.durationUs?.takeIf { it != C.TIME_UNSET }
 
@@ -42,11 +48,11 @@ internal abstract class SourceEnd {
     protected abstract fun lastPlaceUs(untilUs: Long): Long
     open fun opened(length: Long) = Unit
 
-    fun ended(startedAtUs: Long, readUntilUs: Long?, damaged: Boolean) {
+    fun ended(startedAtUs: Long, readUntilUs: Long?, unseenUs: Long, damaged: Boolean) {
         val millis = maxOf((readUntilUs ?: lastPlaceUs(startedAtUs)) / 1_000, reached?.millis ?: 0)
         val declared = declaredUs?.let { it / 1_000 }
         val near = declared != null && declared - millis < CUT_SHORT_MILLIS
-        reached = ReachedEnd(millis, cut = !near && endsAtACut(millis, declared, size, damaged))
+        reached = ReachedEnd(millis, cut = unseenUs / 1_000 >= CUT_SHORT_MILLIS || !near && endsAtACut(millis, declared, size, damaged))
     }
 
     private fun declaredSize(): FileSize = when (val end = declaredEnd()) {
@@ -100,14 +106,17 @@ internal open class SourceEndExtractor(private val extractor: Extractor, private
     protected var readable = 0L
         private set
     private var samples = 0
+    private val timed = CopyOnWriteArrayList<TimedTrack>()
+    protected val unseenUs get() = timed.maxOfOrNull { it.unseenUs } ?: 0
 
     override fun init(output: ExtractorOutput) = extractor.init(object : ExtractorOutput by output {
         override fun track(id: Int, type: Int): TrackOutput = output.track(id, type).let {
-            if (type == C.TRACK_TYPE_VIDEO || type == C.TRACK_TYPE_AUDIO) TimedTrack(it) else it
+            if (type == C.TRACK_TYPE_VIDEO || type == C.TRACK_TYPE_AUDIO) TimedTrack(it).also(timed::add) else it
         }
         override fun seekMap(seekMap: SeekMap) {
             opened = true
             end.seekMap = seekMap
+            end.lengthIsItsLastClock = extractor.underlyingImplementation.let { it is TsExtractor || it is PsExtractor }
             output.seekMap(seekMap)
         }
     })
@@ -115,6 +124,7 @@ internal open class SourceEndExtractor(private val extractor: Extractor, private
     override fun seek(position: Long, timeUs: Long) {
         startedAtUs = timeUs
         readUntilUs = null
+        timed.forEach(TimedTrack::startsAgain)
         readable = position
         extractor.seek(position, timeUs)
     }
@@ -124,7 +134,7 @@ internal open class SourceEndExtractor(private val extractor: Extractor, private
         val before = samples
         val result = extractor.read(input, seekPosition)
         if (samples > before) readable = input.position
-        if (result == Extractor.RESULT_END_OF_INPUT && opened) end.ended(startedAtUs, readUntilUs, damaged = false)
+        if (result == Extractor.RESULT_END_OF_INPUT && opened) end.ended(startedAtUs, readUntilUs, unseenUs, damaged = false)
         return result
     }
 
@@ -132,9 +142,27 @@ internal open class SourceEndExtractor(private val extractor: Extractor, private
     override fun getUnderlyingImplementation(): Extractor = extractor.underlyingImplementation
 
     private inner class TimedTrack(private val track: TrackOutput) : TrackOutput by track {
+        private var last: Long? = null
+        private var latest = 0L
+        private var clockWentBack = false
+        var unseenUs = 0L
+            private set
+
+        fun startsAgain() { last = null; clockWentBack = false; unseenUs = 0 }
+
+        private fun follow(timeUs: Long) {
+            val before = last ?: timeUs.also { latest = it }
+            clockWentBack = if (clockWentBack) timeUs <= latest else latest - timeUs >= CUT_SHORT_MILLIS * 1_000
+            if (clockWentBack) end.clockRestarted = true
+            if (clockWentBack && abs(timeUs - before) < CUT_SHORT_MILLIS * 1_000) unseenUs += timeUs - before
+            latest = maxOf(latest, timeUs)
+            last = timeUs
+        }
+
         override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
             samples++
             readUntilUs = maxOf(readUntilUs ?: timeUs, timeUs)
+            follow(timeUs)
             track.sampleMetadata(timeUs, flags, size, offset, cryptoData)
         }
         override fun durationUs(durationUs: Long) = track.durationUs(durationUs)
@@ -166,7 +194,7 @@ internal class PartialFileExtractor(private val extractor: Extractor, private va
         if (place == null) {
             if (!end.readable) throw damage
             end.damaged(timeUs, timeUs)
-            end.ended(startedAtUs, readUntilUs, damaged = true)
+            end.ended(startedAtUs, readUntilUs, unseenUs, damaged = true)
             return Extractor.RESULT_END_OF_INPUT
         }
         end.damaged(timeUs, place.timeUs)
