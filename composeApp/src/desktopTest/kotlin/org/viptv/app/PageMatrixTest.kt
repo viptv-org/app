@@ -69,7 +69,6 @@ internal class PageMatrixTest {
         ("title-series" to "phone-large-font-2") to 2308,
         ("title-seasons" to "phone-large-font-2") to 2308,
         ("live" to "phone-large-font-2") to 2308,
-        ("settings-signout" to "phone-landscape-small-large-font") to 2309,
         ("player" to "phone-landscape-small-large-font") to 2310,
     )
 
