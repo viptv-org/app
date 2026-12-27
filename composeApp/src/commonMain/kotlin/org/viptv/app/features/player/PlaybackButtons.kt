@@ -13,14 +13,22 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
+import org.viptv.app.cast.CastButton
+import org.viptv.app.cast.CastButtonStyle
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
@@ -34,7 +42,11 @@ import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.pressScale
 
 internal val CompactButtonsBelow = 1000.dp
+private val TightButtonsBelow = 480.dp
 private val SourceLabelWidth = 200.dp
+private val StreamsIconSize = 18.dp
+private val StreamsIconGap = 6.dp
+private const val StreamsLabel = "Streams"
 
 @Composable
 internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, volume: Float,
@@ -90,16 +102,19 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     val episodesIcon: @Composable () -> Unit = {
         episodes?.let { action -> IconButton(onClick = action, modifier = episodesFocus?.let { Modifier.focusRequester(it) } ?: Modifier, enabled = episodesEnabled, pressedScale = Motion.control) { Icon(Lucide.List, "Episodes", Modifier.size(22.dp)) } }
     }
+    val streamsFocusable = Modifier
+        .then(if (streamsFocus != null) Modifier.focusRequester(streamsFocus) else Modifier)
+        .then(if (streamsFocusedChanged != null) Modifier.onFocusChanged { streamsFocusedChanged(it.isFocused) } else Modifier)
     val streamsAction: @Composable (Modifier) -> Unit = { modifier ->
         streams?.let { action ->
-            val shape = modifier.widthIn(max = SourceLabelWidth)
-                .then(if (streamsFocus != null) Modifier.focusRequester(streamsFocus) else Modifier)
-                .then(if (streamsFocusedChanged != null) Modifier.onFocusChanged { streamsFocusedChanged(it.isFocused) } else Modifier)
-            TextButton(onClick = action, modifier = shape, pressedScale = Motion.control) {
-                Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(streamLabel ?: "Streams", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = action, modifier = modifier.widthIn(max = SourceLabelWidth).then(streamsFocusable), pressedScale = Motion.control) {
+                Icon(Lucide.Layers, null, Modifier.size(StreamsIconSize)); Spacer(Modifier.width(StreamsIconGap))
+                Text(streamLabel ?: StreamsLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+    val streamsIcon: @Composable () -> Unit = {
+        streams?.let { action -> IconButton(onClick = action, modifier = streamsFocusable, pressedScale = Motion.control) { Icon(Lucide.Layers, streamLabel ?: StreamsLabel, Modifier.size(22.dp)) } }
     }
     val tracksAction: @Composable () -> Unit = {
         IconButton(onClick = tracks, modifier = tracksFocus?.let { Modifier.focusRequester(it) } ?: Modifier, pressedScale = Motion.control) { Icon(Lucide.Captions, "Audio and subtitles", Modifier.size(22.dp)) }
@@ -122,14 +137,16 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < CompactButtonsBelow) Column {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            EvenButtonRow {
                 if (live) { previousChannelAction(); playPause(); nextChannelAction() } else { skipBack(); playPause(); skipForward(); nextAction() }
-                if (org.viptv.app.player.LocalPlayerAirPlay.current?.available == true) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player)
-                pictureInPictureAction(); muteAction()
+                CastButton(CastButtonStyle.Player); pictureInPictureAction(); muteAction()
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (this@BoxWithConstraints.maxWidth < TightButtonsBelow) 2.dp else 8.dp)) {
                 episodesIcon()
-                if (streams != null) streamsAction(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                if (streams != null) BoxWithConstraints(Modifier.weight(1f)) {
+                    if (maxWidth >= streamsLabelRoom()) streamsAction(Modifier.fillMaxWidth()) else streamsIcon()
+                } else Spacer(Modifier.weight(1f))
                 tracksAction(); speedAction(); PlaybackFitFill(fill, toggleFill); fullscreenAction()
             }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,9 +155,28 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
             Spacer(Modifier.weight(1f))
             episodesAction(); streamsAction(Modifier); tracksAction(); muteAction()
             PlaybackSlider(volume, setVolume, Modifier.width(90.dp), accent = Palette.text, label = "Volume")
-            speedAction(); PlaybackFitFill(fill, toggleFill); org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player); pictureInPictureAction(); fullscreenAction()
+            speedAction(); PlaybackFitFill(fill, toggleFill); CastButton(CastButtonStyle.Player); pictureInPictureAction(); fullscreenAction()
         }
     }
+}
+
+@Composable
+private fun EvenButtonRow(buttons: @Composable () -> Unit) = Layout(buttons, Modifier.fillMaxWidth()) { measurables, constraints ->
+    val share = constraints.maxWidth / measurables.size.coerceAtLeast(1)
+    val placeables = measurables.map { it.measure(Constraints(maxWidth = share, maxHeight = constraints.maxHeight)) }
+    val height = placeables.maxOfOrNull { it.height } ?: 0
+    val positions = IntArray(placeables.size)
+    with(Arrangement.SpaceBetween) { arrange(constraints.maxWidth, IntArray(placeables.size) { placeables[it].width }, layoutDirection, positions) }
+    layout(constraints.maxWidth, height) { placeables.forEachIndexed { index, button -> button.place(positions[index], (height - button.height) / 2) } }
+}
+
+@Composable
+private fun streamsLabelRoom(): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val label = with(LocalDensity.current) { measurer.measure(StreamsLabel, style, maxLines = 1).size.width.toDp() }
+    val padding = ButtonDefaults.TextButtonContentPadding
+    return StreamsIconSize + StreamsIconGap + label + padding.calculateLeftPadding(LayoutDirection.Ltr) + padding.calculateRightPadding(LayoutDirection.Ltr)
 }
 
 @Composable
