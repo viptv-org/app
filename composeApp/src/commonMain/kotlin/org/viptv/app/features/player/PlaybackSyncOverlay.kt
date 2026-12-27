@@ -242,7 +242,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                 listOf(SyncAction.Earlier, SyncAction.Later).forEach { action ->
                     val sign = if (action == SyncAction.Earlier) -1 else 1
                     SyncButton(action.name, minTarget, statusSize.value, { act(action) }, nav(Modifier.weight(1f), action), tv, scale,
-                        enabled = canAdjust, step = { startHold(sign) }, stop = ::stopHold, kind = action,
+                        enabled = canAdjust, step = { startHold(sign) }, stop = { stopHold() }, kind = action,
                         description = "${if (hasAuto) "Subtitles" else "Audio"} ${action.name.lowercase()} by 100 ms")
                 }
             }

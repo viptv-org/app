@@ -297,7 +297,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                     backToDetails = { state.upNext.close(); latestBackToDetails() })
             }
             showEnded ->
-                PlaybackEndPanel(tvEndStyle(scale), title, replay = ::replayPlayback, backToDetails = { latestBackToDetails() },
+                PlaybackEndPanel(tvEndStyle(scale), title, replay = { replayPlayback() }, backToDetails = { latestBackToDetails() },
                     moreLikeThis = moreLikeThis)
             else -> {
                 TvControlsVisibility(state.visible && !state.showTracks && !state.showEpisodes && state.sync == null) {
