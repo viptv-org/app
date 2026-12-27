@@ -17,7 +17,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
+import org.viptv.app.features.player.PlayerChromeTag
 import org.viptv.app.features.player.PlayerScreen
+import org.viptv.app.features.player.TransportChromeGap
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.preview.PreviewData
@@ -79,6 +81,11 @@ internal class PlayerLandscapeHeaderUiTest {
                     name to control.boundsInRoot
                 }
                 check(controls.isNotEmpty(), "$at: the transport controls are drawn")
+                if (layout.fontScale == 1f) {
+                    val chromeTop = ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == PlayerChromeTag }.boundsInRoot.top
+                    val lowest = controls.maxOf { (_, bounds) -> bounds.bottom }
+                    check(lowest == chromeTop - TransportChromeGap.value * density, "$at: the transport keeps its place above the timeline, $lowest over $chromeTop")
+                }
                 val header = listOfNotNull(title, subtitle).map { it to it.boundsInRoot }
                 for ((name, bounds) in controls) for ((node, textBounds) in header) {
                     check(!overlaps(textBounds, bounds), "$at: “${label(node)}” at $textBounds overlaps $name at $bounds")

@@ -72,7 +72,7 @@ internal fun CentredClearOfChrome(chromeHeight: Dp, insets: WindowInsets, modifi
         val placeable = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
         val chrome = chromeHeight.roundToPx()
         val top = transportTop(constraints.maxHeight, placeable.height, chrome, TransportChromeGap.roundToPx())
-        val header = if (headerBottom.isFinite()) headerBottom.roundToInt() else 0
+        val header = if (fontScale > 1f && headerBottom.isFinite()) headerBottom.roundToInt() else 0
         val y = if (top >= header) top else maxOf(header, (header + constraints.maxHeight - chrome - placeable.height) / 2)
         val left = insets.getLeft(this, layoutDirection)
         val right = constraints.maxWidth - insets.getRight(this, layoutDirection) - placeable.width
