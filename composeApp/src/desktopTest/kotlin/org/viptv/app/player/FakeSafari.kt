@@ -137,7 +137,7 @@ internal class FakePage(val safari: FakeSafari, val airPlay: PlayerAirPlay, priv
     fun pickTv() { safari.tvPicked = true; element!!.route(true) }
     fun leaveTv() { safari.tvPicked = false; element!!.route(false) }
 
-    fun wait(millis: Long) {
+    fun pass(millis: Long) {
         repeat((millis / AIRPLAY_TICK_MILLIS).toInt()) {
             safari.clock += AIRPLAY_TICK_MILLIS
             airPlay.tick(AIRPLAY_TICK_MILLIS)
