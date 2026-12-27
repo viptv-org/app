@@ -14,10 +14,13 @@ import platform.Foundation.NSUserDefaults
 import kotlin.test.*
 
 class IosDeviceSessionTest {
-    private class FakeVault : SessionVault {
+    private class FakeVault(var failWrites: Boolean = false) : SessionVault {
         var raw: String? = null
         override fun read(): String? = raw
-        override fun write(raw: String) { this.raw = raw }
+        override fun write(raw: String) {
+            if (failWrites) error("keychain write failed")
+            this.raw = raw
+        }
         override fun clear() { raw = null }
     }
 
@@ -89,6 +92,22 @@ class IosDeviceSessionTest {
             assertNotNull(vault.raw)
         } finally {
             store.clear()
+        }
+    }
+
+    @Test fun legacyDefaultsSessionStaysReadableWhenTheKeychainWriteFails() = runTest {
+        val vault = FakeVault(failWrites = true)
+        val store = IOSRemoteSessionStore(vault)
+        store.clear()
+        NSUserDefaults.standardUserDefaults.setObject("https://legacy.example\nlegacy-refresh", "viptv.remote.session")
+        try {
+            assertEquals(SavedRemoteSession("https://legacy.example", "legacy-refresh"), store.read())
+            assertNull(vault.raw)
+            assertEquals("https://legacy.example\nlegacy-refresh",
+                NSUserDefaults.standardUserDefaults.stringForKey("viptv.remote.session"))
+        } finally {
+            store.clear()
+            NSUserDefaults.standardUserDefaults.removeObjectForKey("viptv.remote.session")
         }
     }
 }
