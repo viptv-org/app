@@ -120,15 +120,20 @@ class SettingsWithoutAccountTest {
         fun labels(): List<String> = nodes().map(::label).filter(String::isNotBlank)
         fun shows(value: String) = labels().any { it == value }
         fun mentions(value: String) = labels().any { it.contains(value) }
-        fun frames(count: Int = 24) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
+        fun frames(count: Int = 24) = repeat(count) {
+            fixture.clock.settle()
+            scene.renderFrame(frame++ * FRAME_NANOS)
+            fixture.clock.pass(FRAME)
+        }
         fun until(what: String, condition: () -> Boolean) {
-            frame = scene.renderUntil(from = frame, what = what, condition = condition)
+            frame = scene.renderUntil(fixture.clock, from = frame, what = { what }, condition = condition)
             frames(2)
         }
         fun clickable(value: String): SemanticsNode? = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
             .firstOrNull { label(it) == value || label(it).startsWith("$value ") }
         fun click(value: String) {
-            frame = scene.clickWhenReady(what = "a clickable '$value' on ${surface.name}", from = frame) { clickable(value) }
+            until("a clickable '$value' on ${surface.name}") { clickable(value) != null }
+            clickable(value)!!.config[SemanticsActions.OnClick].action!!.invoke()
             frames()
         }
         fun focusedLabel(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let { label(it) }
