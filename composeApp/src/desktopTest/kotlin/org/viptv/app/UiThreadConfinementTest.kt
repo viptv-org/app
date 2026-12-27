@@ -7,7 +7,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onLayoutRectChanged
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.awt.EventQueue
 import java.io.File
@@ -30,7 +29,7 @@ class UiThreadConfinementTest {
         Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
         try {
             var tick by mutableStateOf(0)
-            val scene = ImageComposeScene(200, 2000, Density(1f)) {
+            val scene = uiScene(200, 2000) {
                 Column {
                     Box(Modifier.offset(x = (tick % 7).dp).onLayoutRectChanged(0, 0) { callbackThreads += Thread.currentThread() }.size(1.dp))
                     repeat(300) { i -> if ((i + tick) % 3 != 0) Box(Modifier.offset(x = (tick % 7).dp).size(1.dp)) }
@@ -43,7 +42,7 @@ class UiThreadConfinementTest {
                 }
             }
             try {
-                repeat(8) { frame -> tick++; scene.render(frame * 16_666_667L).close() }
+                repeat(8) { frame -> tick++; scene.renderFrame(frame * 16_666_667L) }
             } finally { scene.close() }
         } finally { Thread.setDefaultUncaughtExceptionHandler(previous) }
         assertEquals(setOf(testThread), callbackThreads.toSet(), "rect callbacks ran beside the test thread")
@@ -54,11 +53,11 @@ class UiThreadConfinementTest {
         val testThread = Thread.currentThread()
         val resumedOn = java.util.concurrent.atomic.AtomicReference<Thread>()
         val loop = java.awt.Toolkit.getDefaultToolkit().systemEventQueue.createSecondaryLoop()
-        val scene = ImageComposeScene(200, 200, Density(1f), coroutineContext = UiSceneDispatcher) {
+        val scene = uiScene(200, 200) {
             LaunchedEffect(Unit) { delay(5); resumedOn.set(Thread.currentThread()); EventQueue.invokeLater { loop.exit() } }
         }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             loop.enter()
             assertEquals(testThread, resumedOn.get(), "a scene timer resumed its effect off the Swing event thread")
         } finally { scene.close() }

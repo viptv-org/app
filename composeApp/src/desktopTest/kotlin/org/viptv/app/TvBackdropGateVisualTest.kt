@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.home.TvHomeBackdrop
 import org.viptv.app.features.home.TvHomeVisibility
@@ -37,18 +35,18 @@ class TvBackdropGateVisualTest {
         val dir = System.getenv("VIPTV_BACKDROP_CAPTURE_DIR")
         val captures = linkedMapOf<String, ByteArray>()
         val browsing = mutableStateOf(false)
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             TvHomeBackdrop(card = if (browsing.value) picked else hero, browsing = browsing.value,
                 portrait = true, hero = hero)
         } }
         var frame = 0L
-        fun render(steps: Int = 1) { repeat(steps) { scene.render(frame++ * 16_666_667L).close() } }
+        fun render(steps: Int = 1) { repeat(steps) { scene.renderFrame(frame++ * 16_666_667L) } }
         fun capture(name: String) {
             if (dir == null) return
             scene.render(frame++ * 16_666_667L).use { image -> captures[name] = image.encodeToData()!!.bytes }
         }
         try {
-            render(8); delay(2)
+            render(8)
             capture("backdrop-0-hero-settled")
             browsing.value = true
             render(8)
@@ -68,7 +66,7 @@ class TvBackdropGateVisualTest {
         val dir = System.getenv("VIPTV_BACKDROP_CAPTURE_DIR")
         val captures = linkedMapOf<String, ByteArray>()
         val visible = mutableStateOf(true)
-        val scene = ImageComposeScene(640, 360, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(640, 360) { ViptvTheme(true) {
             Box(Modifier.fillMaxSize().background(Color(0xFF102030))) {
                 TvHomeVisibility(visible.value, 1f, 24, 450, retain = true) {
                     Box(Modifier.fillMaxSize().background(Color(0xFFE05050)))
@@ -76,13 +74,13 @@ class TvBackdropGateVisualTest {
             }
         } }
         var frame = 0L
-        fun render(steps: Int = 1) { repeat(steps) { scene.render(frame++ * 16_666_667L).close() } }
+        fun render(steps: Int = 1) { repeat(steps) { scene.renderFrame(frame++ * 16_666_667L) } }
         fun capture(name: String) {
             if (dir == null) return
             scene.render(frame++ * 16_666_667L).use { image -> captures[name] = image.encodeToData()!!.bytes }
         }
         try {
-            render(8); delay(2)
+            render(8)
             capture("gate-0-visible")
             visible.value = false
             render(6)

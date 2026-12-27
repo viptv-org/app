@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -16,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -168,7 +166,7 @@ class TextOverArtworkContrastTest {
     private inner class Shot(private val surface: Surface) : AutoCloseable {
         private var frame = 0L
 
-        private val scene = ImageComposeScene(surface.width, surface.height, Density(1f)) {
+        private val scene = uiScene(surface.width, surface.height) {
             ViptvTheme(surface.television, pointer = !surface.television) {
                 CompositionLocalProvider(LocalHomeGenres provides HomeGenrePicker(PreviewData.genres, {}),
                     LocalLiveClock provides LiveClock(originMillis = 0, nowMillis = 0), LocalLiveEmptyArt provides WhiteArtwork) {
@@ -179,7 +177,7 @@ class TextOverArtworkContrastTest {
 
         fun until(what: String, condition: () -> Boolean) { frame = scene.renderUntil(from = frame, what = what, condition = condition) }
 
-        fun frames(count: Int) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
         fun copyOverArtwork(): List<Measurement> {
             val pixels = render()

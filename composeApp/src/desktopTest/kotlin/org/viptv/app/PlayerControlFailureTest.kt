@@ -95,12 +95,12 @@ class PlayerControlFailureTest {
 
     @Test fun theNoticeAppearsCentrallyAndDoesNotOutliveItsWindow() {
         val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
-        val scene = ImageComposeScene(1280, 720, Density(1f), Dispatchers.Unconfined) { ViptvTheme {
+        val scene = uiScene(1280, 720) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, preview = PlayerFact.Progress(842_000, 3_132_000), externalFacts = facts)
         } }
         val step = 250_000_000L
         var frame = 0L
-        fun render(times: Int = 1) = repeat(times) { scene.render(frame++ * step).close() }
+        fun render(times: Int = 1) = repeat(times) { scene.renderFrame(frame++ * step) }
         fun sceneMillis() = frame * step / 1_000_000
         try {
             render()
@@ -123,13 +123,13 @@ class PlayerControlFailureTest {
                 val name = "$kind $width x $height at text $fontScale"
                 val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 8)
                 var failure by mutableStateOf<PlaybackFailure?>(null)
-                val scene = ImageComposeScene(width, height, Density(1f, fontScale), Dispatchers.Unconfined) { ViptvTheme(television = kind == "tv") {
+                val scene = uiScene(width, height, Density(1f, fontScale)) { ViptvTheme(television = kind == "tv") {
                     PlayerScreen(PlaybackInput("film", "https://media.example/film", durationMillis = 3_132_000), false, {}, {}, {}, title = film,
                         phone = kind == "phone", television = kind == "tv", externalFacts = facts, surface = { _, _, _, _, _, _ -> },
                         playerNotice = AppNotice("Another notice", serial = 1), failure = failure)
                 } }
                 var time = 0L
-                fun render() = repeat(20) { scene.render(time).close(); time += 16_666_667L }
+                fun render() = repeat(20) { scene.renderFrame(time); time += 16_666_667L }
                 fun placed(tag: String) = nodes(scene).filter { it.layoutInfo.isPlaced && it.config.getOrNull(SemanticsProperties.TestTag) == tag }
                 try {
                     render()

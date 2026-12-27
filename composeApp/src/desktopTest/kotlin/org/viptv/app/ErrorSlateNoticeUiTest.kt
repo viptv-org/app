@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Rule
@@ -86,8 +85,8 @@ class ErrorSlateNoticeUiTest {
                 assertTrue(facts.tryEmit(PlayerFact.ProbableErrorSlate))
                 frames(scene)
                 assertTrue(texts(scene).contains("This source might not be working."))
-                var time = 20 * 16_666_667L
-                repeat(10) { scene.render(time).close(); time += 16_666_667L * 300 }
+                time = maxOf(time, 20 * 16_666_667L)
+                repeat(10) { scene.renderFrame(time); time += 16_666_667L * 300 }
                 assertFalse(texts(scene).contains("This source might not be working."), "the notice has had its 30 s: ${texts(scene)}")
             }
     }
@@ -117,7 +116,7 @@ class ErrorSlateNoticeUiTest {
             focusManager = LocalFocusManager.current
         }.use { scene ->
             var frame = 0L
-            fun render(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+            fun render(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
             render(30)
             assertTrue(facts.tryEmit(PlayerFact.ProbableErrorSlate))
             render(30)
@@ -136,16 +135,17 @@ class ErrorSlateNoticeUiTest {
         }
     }
 
+    private var time = 0L
     private fun scene(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit): ImageComposeScene {
         val body: @Composable () -> Unit = { ViptvTheme(television = television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
-        return ImageComposeScene(width, height, Density(1f), coroutineContext = Dispatchers.Unconfined, content = body)
+        time = 0L
+        return uiScene(width, height, content = body)
     }
 
     private fun frames(scene: ImageComposeScene, count: Int = 20) {
-        var time = 0L
-        repeat(count) { scene.render(time).close(); time += 16_666_667L }
+        repeat(count) { scene.renderFrame(time); time += 16_666_667L }
     }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }

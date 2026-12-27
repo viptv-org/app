@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.*
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.input.key.*
@@ -35,9 +34,9 @@ class TvLeadingFocusTest {
 
     private class Fixture(width: Int = 900, height: Int = 400, television: Boolean = true, content: @Composable () -> Unit) : AutoCloseable {
         private var focusManager: androidx.compose.ui.focus.FocusManager? = null
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) { focusManager = androidx.compose.ui.platform.LocalFocusManager.current; content() } }
+        val scene = uiScene(width, height) { ViptvTheme(television) { focusManager = androidx.compose.ui.platform.LocalFocusManager.current; content() } }
         private var frame = 0L
-        suspend fun settle(n: Int = 70) { repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n); delay(1) } }
+        suspend fun settle(n: Int = 70) { repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n) } }
         suspend fun until(what: String, condition: () -> Boolean) { frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         fun <T> draw(read: (org.jetbrains.skia.Bitmap) -> T): T = scene.render(frame++ * 16_666_667L).use { image -> org.jetbrains.skia.Bitmap.makeFromImage(image).use(read) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
@@ -136,12 +135,12 @@ class TvLeadingFocusTest {
     @Test fun artworkDissolveNeverExposesBackgroundAndKeepsLatestReadyImage() = ui {
         fun art(id: String, color: androidx.compose.ui.graphics.Color) = org.viptv.app.features.home.LoadedArtwork(id, androidx.compose.ui.graphics.painter.ColorPainter(color))
         var ready by mutableStateOf<org.viptv.app.features.home.LoadedArtwork?>(art("red", androidx.compose.ui.graphics.Color.Red))
-        val scene = ImageComposeScene(32, 32, Density(1f)) {
+        val scene = uiScene(32, 32) {
             org.viptv.app.features.home.ArtworkDissolve(ready, Modifier.fillMaxSize())
         }
         var frame = 0L
-        suspend fun pixel(): Int {
-            delay(1)
+        fun pixel(): Int {
+            pumpSceneEvents()
             return scene.render(frame++ * 16_666_667L).use { image -> org.jetbrains.skia.Bitmap.makeFromImage(image).use { it.getColor(16, 16) } }
         }
         try {
