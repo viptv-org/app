@@ -90,7 +90,7 @@ class SourcePickerDownloadedCopyTest {
     }
 
     private fun render(layout: Layout): ImageComposeScene {
-        val scene = ImageComposeScene(layout.width, layout.height, Density(layout.density)) {
+        val scene = uiScene(layout.width, layout.height, Density(layout.density)) {
             ViptvTheme(television = layout.television) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) { picker(layout) }
             }
@@ -99,7 +99,7 @@ class SourcePickerDownloadedCopyTest {
             texts(scene).contains("Jackettio") && (!layout.television ||
                 nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && "MediaFusion" in strings(it) })
         }
-        repeat(30) { scene.render(it * 16_666_667L).close() }
+        repeat(30) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 

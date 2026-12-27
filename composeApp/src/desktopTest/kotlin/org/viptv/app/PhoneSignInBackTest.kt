@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import java.io.File
 import org.junit.Rule
 import org.viptv.app.components.PageBackTag
@@ -30,7 +29,7 @@ class PhoneSignInBackTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private fun scene(startPairing: ((String) -> Unit)?) = ImageComposeScene(390, 844, Density(1f)) {
+    private fun scene(startPairing: ((String) -> Unit)?) = uiScene(390, 844) {
         ViptvTheme(pointer = false) {
             CompositionLocalProvider(
                 LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) {} },
@@ -49,7 +48,7 @@ class PhoneSignInBackTest {
 
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
 
     private fun backCount(scene: ImageComposeScene) = nodes(scene).count { it.config.getOrNull(SemanticsProperties.TestTag) == PageBackTag }
 

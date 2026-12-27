@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import java.io.File
 import org.junit.Rule
 import org.viptv.app.components.LocalPendingMutation
@@ -81,7 +80,7 @@ class SaveActionNameTest {
 
     private fun scene(hero: Hero, saved: Boolean, pending: Boolean): ImageComposeScene {
         val mutations = if (pending) PendingMutations().starting(saveTarget(card)) else PendingMutations()
-        return ImageComposeScene(hero.width, hero.height, Density(1f)) {
+        return uiScene(hero.width, hero.height) {
             CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(pending = mutations)) {
                 ViptvTheme(television = hero.television, pointer = !hero.television) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) { hero.content(saved) }
@@ -102,5 +101,5 @@ class SaveActionNameTest {
     }
 
     private fun frames(scene: ImageComposeScene, count: Int = 20) =
-        repeat(count) { scene.render(it * 16_666_667L).close() }
+        repeat(count) { scene.renderFrame(it * 16_666_667L) }
 }

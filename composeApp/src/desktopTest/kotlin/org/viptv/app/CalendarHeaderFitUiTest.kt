@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.calendar.CalendarDay
 import org.viptv.app.features.calendar.CalendarScreen
@@ -34,7 +33,7 @@ class CalendarHeaderFitUiTest {
     @Test fun everyWeekdayHeaderFitsTheViewportAtEveryWidth() {
         for (width in listOf(600, 768, 900, 1024)) {
             for (current in listOf(true, false)) {
-                val scene = ImageComposeScene(width, 900, Density(1f)) {
+                val scene = uiScene(width, 900) {
                     ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                         CalendarScreen(days(current), emptyList(), television = false, open = {}, manage = {})
                     } }
@@ -58,7 +57,7 @@ class CalendarHeaderFitUiTest {
     @Test fun theWeekRangeFitsThePhoneBarAtPhoneWidths() {
         val range = "October 1 – October 7"
         for (width in listOf(320, 390)) {
-            val scene = ImageComposeScene(width, 800, Density(1f)) {
+            val scene = uiScene(width, 800) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     CalendarScreen(days(current = true), emptyList(), television = false, open = {}, manage = {}, controls = true)
                 } }
@@ -75,7 +74,7 @@ class CalendarHeaderFitUiTest {
     }
 
     @Test fun aWideHeaderKeepsTheFullWeekdayNames() {
-        val scene = ImageComposeScene(1024, 900, Density(1f)) {
+        val scene = uiScene(1024, 900) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 CalendarScreen(days(current = false), emptyList(), television = false, open = {}, manage = {})
             } }
@@ -98,7 +97,7 @@ class CalendarHeaderFitUiTest {
         return results.single()
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render((it + 1) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame((it + 1) * 16_666_667L) }
     private fun unmerged(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
 }

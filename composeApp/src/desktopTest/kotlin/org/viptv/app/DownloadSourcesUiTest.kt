@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.FakeDownloads.Companion.GIB
 import org.viptv.app.FakeDownloads.Companion.episode
@@ -92,14 +91,14 @@ class DownloadSourcesUiTest {
 
     private fun sources(forDownload: Boolean, downloaded: Map<String, DownloadItem>, blocked: Map<String, String?> = emptyMap(),
         choose: (SourceCandidate) -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(1280, 1000, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 1000) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 SourcesScreen(card, sources, false, null, choose, {}, groups = groups, forDownload = forDownload,
                     blockedSources = blocked, downloadedSources = downloaded)
             }
         } }
         scene.renderUntil(what = "the source rows") { texts(scene).any { it.contains("Jackettio") } }
-        repeat(30) { scene.render(it * 16_666_667L).close() }
+        repeat(30) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 
