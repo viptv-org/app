@@ -11,9 +11,10 @@ fun ApplicationController.refreshParentControls() = runOnce("Parental controls")
     parentRequest { remote ->
         if (mutable.value.policyRefreshNeeded) {
             val profile = mutable.value.selectedProfile
+            val start = readStart()
             val snapshot = remote.bootstrapWholeHome()
             if (connection === remote && generation == operation && mutable.value.selectedProfile == profile)
-                refreshSnapshot(snapshot, busy = true)
+                refreshSnapshot(start, snapshot, busy = true)
             snapshot.profileManagement ?: remote.profileManagement()
         } else remote.profileManagement()
     }
@@ -132,9 +133,10 @@ fun ApplicationController.changeKidsPolicy(profile: String, policy: KidsPolicy) 
             }
             saved = remote.saveKidsPolicy(profile, policy)
             if (mutable.value.selectedProfile == profile) {
+                val start = readStart()
                 val snapshot = remote.bootstrapWholeHome()
                 if (connection === remote && generation == operation && mutable.value.selectedProfile == profile)
-                    refreshSnapshot(snapshot, busy = true)
+                    refreshSnapshot(start, snapshot, busy = true)
                 snapshot.profileManagement ?: remote.profileManagement()
             } else remote.profileManagement()
         }

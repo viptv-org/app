@@ -18,6 +18,7 @@ internal class MutationRetry(
     val changed: ChangedElsewhere?,
     val announced: Boolean,
     val announcement: ((Exception) -> String)?,
+    val title: ListedTitle?,
     val operation: suspend () -> Unit,
 )
 
@@ -26,6 +27,7 @@ internal class MutationRetry(
  * a press on a target already running is dropped, and a failure puts [revert] back and keeps its reason
  * beside the control. [retryMutation] runs the same write again where that can help; a [changed] value is shown
  * first and never written over without that press. A write with no control left on screen has its failure [announced].
+ * A write that puts a [title] on a list or takes it off names it, so that no older read shows it the way it was.
  */
 internal fun ApplicationController.mutate(
     target: MutationTarget,
@@ -37,6 +39,7 @@ internal fun ApplicationController.mutate(
     changed: ChangedElsewhere? = null,
     announced: Boolean = false,
     announcement: ((Exception) -> String)? = null,
+    title: ListedTitle? = null,
     operation: suspend () -> Unit,
 ) {
     if (mutable.value.mutations.isPending(target)) return
@@ -47,16 +50,19 @@ internal fun ApplicationController.mutate(
             WriteFailure(message(error) ?: "$COULD_NOT_SAVE ${ServerMessages.REQUEST_REFUSED}", FailureKind.Refused))) }
         return
     }
-    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, announced, announcement, operation)
+    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, announced, announcement, title, operation)
     mutationRetries[target] = retry
     val profile = mutable.value.selectedProfile
     val remote = connection
     val device = local
+    val listChange = title?.let { beginListChange(target, it) }
+    fun listed(saved: Boolean) { listChange?.let { endListChange(target, it, saved) } }
     updateState { optimistic(it).copy(mutations = it.mutations.starting(target)) }
     val task = scope.launch(start = CoroutineStart.LAZY) {
         try {
             val conflict = try { operation(); null }
                 catch (error: RemoteFailure) { changed?.takeIf { error.changedElsewhere } ?: throw error }
+            listed(saved = conflict == null)
             val open = conflict?.takeUnless { ownsMutation(profile, remote, device) && readCurrent(it.reread) }
             if (ownsMutation(profile, remote, device)) {
                 if (open == null) {
@@ -65,10 +71,12 @@ internal fun ApplicationController.mutate(
                 } else updateState { it.copy(mutations = it.mutations.failed(target, WriteFailure(open.words, FailureKind.ChangedElsewhere))) }
             }
         } catch (error: CancellationException) {
+            listed(saved = true)
             if (ownsMutation(profile, remote, device)) updateState { it.copy(mutations = it.mutations.settled(target),
                 notice = it.notice?.takeUnless { notice -> notice.target == target }) }
             throw error
         } catch (error: Exception) {
+            listed(saved = false)
             if (ownsMutation(profile, remote, device)) {
                 if (error is RemoteFailure && error.sessionExpired && device == null) expireSession(remote, null)
                 else {
@@ -91,7 +99,7 @@ fun ApplicationController.retryMutation(target: MutationTarget) {
     val retry = mutationRetries[target] ?: return
     mutate(target, optimistic = retry.optimistic, revert = retry.revert, message = retry.message,
         ownsControllerJob = retry.ownsControllerJob, changed = retry.changed, announced = retry.announced,
-        announcement = retry.announcement, operation = retry.operation)
+        announcement = retry.announcement, title = retry.title, operation = retry.operation)
 }
 
 fun ApplicationController.dismissMutationFailure(target: MutationTarget) = updateState {

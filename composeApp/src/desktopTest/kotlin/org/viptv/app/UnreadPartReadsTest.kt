@@ -25,6 +25,7 @@ import org.viptv.app.state.loadLiveOrganize
 import org.viptv.app.state.managesOwnIntegrations
 import org.viptv.app.state.managesProfileIntegrations
 import org.viptv.app.state.pollLiveHealth
+import org.viptv.app.state.readStart
 import org.viptv.app.state.refreshAccountAccess
 import org.viptv.app.state.refreshSnapshot
 import org.viptv.app.state.startBrowsingConfiguration
@@ -299,7 +300,7 @@ class UnreadPartReadsTest {
         clock.settle()
         val known = state.accountAccess
         assertEquals(AccountAccess("owner", true, manageIntegrations = true, manageOwnAccount = true), known)
-        controller.refreshSnapshot(clock.act { remote.bootstrap() })
+        controller.refreshSnapshot(controller.readStart(), clock.act { remote.bootstrap() })
         assertEquals(known, state.accountAccess)
         assertTrue(state.managesOwnIntegrations)
         val shell = state.keepShell()
@@ -311,7 +312,7 @@ class UnreadPartReadsTest {
         controller.refreshAccountAccess()
         clock.settle()
         bootCapabilities = ""","capabilities":{"manage_account":false,"manage_integrations":false}"""
-        controller.refreshSnapshot(clock.act { remote.bootstrap() })
+        controller.refreshSnapshot(controller.readStart(), clock.act { remote.bootstrap() })
         assertFalse(state.managesOwnIntegrations)
         assertNull(state.unreadSourceAccess, "read-only is known here")
     }
