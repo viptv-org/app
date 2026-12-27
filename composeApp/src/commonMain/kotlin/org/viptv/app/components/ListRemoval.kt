@@ -21,7 +21,7 @@ internal const val KEEP_HISTORY_COPY = "Watched history is preserved."
 
 @Composable
 internal fun ListRemovalConfirmation(card: Card, label: String, confirm: () -> Unit, dismiss: () -> Unit,
-    television: Boolean = false, scale: Float = 1f) {
+    television: Boolean, scale: Float = 1f) {
     if (television) {
         TvConfirmDialog(scale, "$label?", "“${card.title}” leaves this list. $KEEP_HISTORY_COPY", confirm = "Remove",
             danger = true, onConfirm = confirm, onDismiss = dismiss)

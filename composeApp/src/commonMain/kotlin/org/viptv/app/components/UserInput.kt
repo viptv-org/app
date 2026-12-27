@@ -76,7 +76,10 @@ internal fun InputPopup(popupPositionProvider: PopupPositionProvider, onDismissR
 
 @Composable
 private fun TakesInput(takesInput: Boolean, window: @Composable () -> Unit) =
-    TakesRemote(takesInput) { TakesBack(takesInput, window) }
+    TakesRemote(takesInput) { TakesBack(takesInput) { ClosesSafely(window) } }
+
+@Composable
+private fun TakesDialogInput(window: @Composable () -> Unit) = TakesRemote { ClosesSafely(window) }
 
 // Off Android, Compose gives Back to every popup on screen: a label, or a menu that is already closing, would swallow it.
 @Composable
@@ -111,7 +114,7 @@ internal fun InputMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier
 internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), isPage: Boolean = false,
     content: @Composable () -> Unit) {
     WindowInUse()
-    TakesRemote {
+    TakesDialogInput {
         Dialog(onDismissRequest = onDismissRequest, properties = properties) {
             WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, isPage, close = onDismissRequest), content)
         }
@@ -124,7 +127,7 @@ internal fun InputAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Comp
     shape: Shape = AlertDialogDefaults.shape, containerColor: Color = AlertDialogDefaults.containerColor) {
     val focusVisibility = LocalKeyboardFocusVisible.current
     WindowInUse()
-    TakesRemote {
+    TakesDialogInput {
         AlertDialog(onDismissRequest, confirmButton,
             modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
             dismissButton, title = title, text = text, shape = shape, containerColor = containerColor)

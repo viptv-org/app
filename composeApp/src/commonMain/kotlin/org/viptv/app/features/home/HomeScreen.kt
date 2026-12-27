@@ -80,6 +80,6 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                 }
             }
         }
-        removal.confirmation()
+        removal.confirmation(television = false)
     }
 }
