@@ -160,6 +160,7 @@ class TvCardFailureToastTest {
             until("the write to run") { state.mutations.isPending(saveTarget(firstCard)) }
             reach("Harbor Lights 2")
             until("the second card focused") { focused().singleOrNull()?.contains("Harbor Lights 2") == true }
+            frames(30)
             moved = shelfSnapshot()
         }
         failure(saveTarget(firstCard))
