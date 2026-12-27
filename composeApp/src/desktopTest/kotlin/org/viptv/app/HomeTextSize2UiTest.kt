@@ -79,7 +79,7 @@ internal class HomeTextSize2UiTest {
     ): ImageComposeScene {
         val mutations = if (failure) PendingMutations(mapOf(
             saveTarget(PreviewData.hero) to PendingMutation(MutationPhase.Failed, this.failure))) else PendingMutations()
-        return ImageComposeScene(layout.w * layout.density.toInt(), layout.h * layout.density.toInt(),
+        return uiScene(layout.w * layout.density.toInt(), layout.h * layout.density.toInt(),
             Density(layout.density, layout.fontScale)) {
             CompositionLocalProvider(LocalTvTextScale provides layout.tvScale) {
                 ViptvTheme(layout.tv) {
@@ -113,7 +113,7 @@ internal class HomeTextSize2UiTest {
     }
 
     private var frame = 0L
-    private fun settle(scene: ImageComposeScene, frames: Int = 60) = repeat(frames) { scene.render(frame++ * 16_666_667L).close() }
+    private fun settle(scene: ImageComposeScene, frames: Int = 60) = repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
     private fun text(nodes: List<SemanticsNode>, value: String) = nodes.firstOrNull { node ->
         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
