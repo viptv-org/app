@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.ServerIdentity
+import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -62,7 +63,7 @@ class CastControllerTest {
             admitted += id
             clients += client
             val data = buildJsonObject { put("playback_id", id); put("cast_token", "token-$id"); target.channelId?.let { put("channel", it) } }
-            return CastLease(id, "https://gateway.test/media/v/$id/index.m3u8", null, target.live, null, data) { released += id }
+            return CastLease(PlaybackInput(id, "https://gateway.test/media/v/$id/index.m3u8", live = target.live), data) { released += id }
         }
         override suspend fun channelSource(target: CastTarget) = sources(target)
         override fun chooseSource(target: CastTarget) { chosen += target }

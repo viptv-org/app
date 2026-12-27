@@ -36,7 +36,7 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
         val state = app.mutable.value
         val data = token?.let {
             castCustomData(CastLoadFacts(input.id, it, input.live || target.live, target, state.currentProfile, remote.origin,
-                senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile, remote.server))
+                senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile, remote.server, input.timelineOffsetMillis))
         } ?: JsonObject(emptyMap())
         val keepAlive = object : CastKeepAlive {
             override suspend fun renew() = lease.renew()
@@ -44,8 +44,7 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
             override suspend fun progress(positionMillis: Long, durationMillis: Long?, ended: Boolean) =
                 remote.recordProgress(input, target.card, positionMillis, durationMillis, ended = ended, eventAtMillis = app.clockMillis())
         }
-        return CastLease(input.id, input.uri, input.mimeType, input.live || target.live, input.durationMillis, data,
-            renewSeconds = lease.renewSeconds, art = castArtworkUrl(lease.castArtwork, remote.origin, target.live), keepAlive = keepAlive) { lease.close() }
+        return CastLease(input, data, renewSeconds = lease.renewSeconds, art = castArtworkUrl(lease.castArtwork, remote.origin, target.live), keepAlive = keepAlive) { lease.close() }
     }
 
     override suspend fun channelSource(target: CastTarget): SourceCandidate? {
@@ -122,7 +121,8 @@ internal fun ApplicationController.castFromPlayer() {
     val source = state.playingSource ?: return
     if (!state.paused) pausePlayback()
     castFrom = input
-    cast.cast(castTarget(card, source), input.positionMillis.takeUnless { input.live }, liveCastChannels())
+    cancelSeekReopen()
+    cast.cast(castTarget(card, source), (placeToReopen() ?: input.titlePositionMillis).takeUnless { input.live }, liveCastChannels())
 }
 
 internal fun ApplicationController.castInstead(source: SourceCandidate, positionMillis: Long?): Boolean {
