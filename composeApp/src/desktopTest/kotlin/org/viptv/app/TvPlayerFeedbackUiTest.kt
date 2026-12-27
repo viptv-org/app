@@ -128,13 +128,14 @@ class TvPlayerFeedbackUiTest {
 
     @Test fun remoteStepsWithoutALengthKeepsTheBarWithoutAnEndAndSelectCommits() = ui {
         Player(durationMillis = null).use { player ->
-            player.until("the timeline to take focus") { player.focused()?.startsWith("Position") == true }
-            assertTrue(player.shows("--:--"), "the bar shows no length before stepping")
+            player.until("the bar shows no length") { player.shows("--:--") }
+            player.capture("unknown-length-before-skip")
             player.press(Key.DirectionRight); player.press(Key.DirectionRight)
             player.frames(3)
             assertTrue(player.seeks.isEmpty(), "the preview waits while the viewer is still stepping")
             assertTrue(player.shows("--:--"), "the bar still shows no length while skipping")
             player.capture("unknown-length-skipping")
+            assertTrue(player.focused()?.startsWith("Position") == true, "the remote holds the timeline while skipping")
             player.press(Key.DirectionCenter)
             player.frames(2)
             assertEquals(listOf(862_000L), player.seeks, "Select commits the stepped place")
