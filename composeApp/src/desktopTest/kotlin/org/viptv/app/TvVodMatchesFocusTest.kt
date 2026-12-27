@@ -12,7 +12,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.TvVodMatchesSettings
@@ -42,7 +41,7 @@ class TvVodMatchesFocusTest {
     @Test fun dpadReachesTheFirstRowTheFiltersAndTheMatchForm() = runBlocking<Unit> {
         val state = mutableStateOf(page())
         var saveCalls = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 focusManager = LocalFocusManager.current
                 TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null,
@@ -104,7 +103,7 @@ class TvVodMatchesFocusTest {
 
     @Test fun anEmptyListOpensOnTheSearchChip() = runBlocking<Unit> {
         val state = VodMatchesState(providers = listOf(VodMatchProvider(1, "Home Xtream")), loaded = true)
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 focusManager = LocalFocusManager.current
                 TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null,
@@ -123,7 +122,7 @@ class TvVodMatchesFocusTest {
     }
 
     private suspend fun settle(scene: ImageComposeScene) {
-        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
         frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
     }
 
@@ -136,19 +135,19 @@ class TvVodMatchesFocusTest {
             Key.DirectionLeft -> FocusDirection.Left
             else -> FocusDirection.Right
         })
-        repeat(6) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(6) { scene.renderFrame(frame++ * 16_666_667L) }
     }
 
     private fun activate(scene: ImageComposeScene, opened: () -> Boolean) {
         scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyDown))
         scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyUp))
-        repeat(6) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(6) { scene.renderFrame(frame++ * 16_666_667L) }
         if (opened()) return
         val action = nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.config?.getOrNull(SemanticsActions.OnClick)?.action
         assertNotNull(action, "the focused control is activatable")
         action()
-        repeat(6) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(6) { scene.renderFrame(frame++ * 16_666_667L) }
     }
 
     private fun focused(scene: ImageComposeScene) = nodes(scene).singleOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }

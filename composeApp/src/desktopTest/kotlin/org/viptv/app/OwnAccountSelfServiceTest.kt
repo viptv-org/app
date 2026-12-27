@@ -1,14 +1,12 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -129,14 +127,14 @@ class OwnAccountSelfServiceTest {
         note: String? = null) : AutoCloseable {
         val shares = mutableListOf<Pair<String, Boolean>>()
         private var clock = 0L
-        private val scene = ImageComposeScene(900, 2200, Density(1f)) {
+        private val scene = uiScene(900, 2200) {
             ViptvTheme(false) {
                 GatewaySettings(GatewaySnapshot(items), emptyMap(), emptyMap(), false, null, null, null, null,
                     {}, {}, { _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {},
                     canManage = canManage, readOnlyNote = note, canShare = canShare, share = { id, on -> shares += id to on })
             }
         }
-        fun render() = repeat(8) { scene.render(clock++ * 16_666_667L).close() }
+        fun render() = repeat(8) { scene.renderFrame(clock++ * 16_666_667L) }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun texts() = nodes().map(::text).filter { it.isNotEmpty() }
@@ -254,11 +252,11 @@ class OwnAccountSelfServiceTest {
 
     private fun who(access: AccountAccess): String? {
         var clock = 0L
-        val scene = ImageComposeScene(1280, 800, Density(1f)) {
+        val scene = uiScene(1280, 800) {
             ViptvTheme(false) { LiveNoSourcePage(false, access, false, false, {}, {}, {}, {}) }
         }
         try {
-            repeat(8) { scene.render(clock++ * 16_666_667L).close() }
+            repeat(8) { scene.renderFrame(clock++ * 16_666_667L) }
             val texts = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
                 .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { text -> text.text } }
             val actions = "Set up live TV" in texts

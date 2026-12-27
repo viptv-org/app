@@ -45,7 +45,6 @@ class FireTvDensityTest {
         "TvHeroResumeBarTest" to 1,
         "TvHistoryCorrectionFocusTest" to 1,
         "TvHoldTest" to 1,
-        "TvHomeUpNavigationTest" to 2,
         "TvLandingScrollSafetyTest" to 1,
         "TvLeadingFocusTest" to 2,
         "TvListRemovalFocusTest" to 1,
@@ -61,7 +60,6 @@ class FireTvDensityTest {
         "TvPlayerFailureUiTest" to 1,
         "TvPlayerFocusUiTest" to 1,
         "TvPreferenceRowsUiTest" to 1,
-        "TvProfileDialogsTest" to 2,
         "TvProfileLockDialogTest" to 1,
         "TvRemoteSheetUiTest" to 2,
         "TvRowEndEdgeTest" to 1,
@@ -72,7 +70,6 @@ class FireTvDensityTest {
         "TvSettingsVisualTest" to 1,
         "TvShelfRefreshFocusTest" to 1,
         "TvTopBarUpFocusTest" to 1,
-        "TvVodMatchesFocusTest" to 2,
         "TvXtreamConnectionsFocusTest" to 1,
         )
     }
