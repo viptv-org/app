@@ -37,9 +37,9 @@ class PlaybackSpeedCarriesOnTest {
             it.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "one", localMode = true,
                 preferences = PreferencesSnapshot(1, preferences))
         }
-        val input get() = assertNotNull(controller.state.value.playback, "nothing plays: ${controller.state.value.run { "$screen, $error, $playbackFailure" }}")
+        val input get() = assertNotNull(controller.state.value.playback, "nothing plays: ${controller.state.value.run { "$screen, $error, $playbackFailure, finding=$findingSources, title=${sourceTitle?.identity?.id}, episodes=${detail?.episodes?.size}, bestMatch=${bestMatch != null}" }}")
 
-        private fun release(card: Card, id: String = "${card.identity.id}-release") = SourceCandidate(id, "addon:$id", "Harbor release $id", quality_height = 1080)
+        private fun release(card: Card) = SourceCandidate("${card.identity.id}-release", "addon:release", "Harbor release", quality_height = 1080)
 
         fun act(action: ApplicationController.() -> Unit) = fixture.clock.act { controller.action() }
 
@@ -95,7 +95,7 @@ class PlaybackSpeedCarriesOnTest {
     @Test fun anotherSourceOfTheSameEpisodeKeepsTheSpeed() = watch {
         open(episode(1))
         pick(1.5)
-        act { playSource(SourceCandidate("second", "addon:second", "Other release", quality_height = 720)) }
+        act { playSource(SourceCandidate("series-1-second", "addon:second", "Other release", quality_height = 720)) }
         plays(episode(1))
         assertEquals(1.5, input.chosenSpeed, "another source of the same episode")
     }

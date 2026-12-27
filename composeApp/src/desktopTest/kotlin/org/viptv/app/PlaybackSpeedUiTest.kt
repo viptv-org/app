@@ -38,7 +38,8 @@ class PlaybackSpeedUiTest {
         val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 PlayerScreen(input, false, {}, {}, {}, title = Card(MediaIdentity("speed", "movie", emptyList()), provider_id = "test", title = "Speed", badges = emptyList()),
-                    canvasColor = Color.Transparent, externalFacts = facts, playbackKey = playerScreenKey("speed", null))
+                    canvasColor = Color.Transparent, externalFacts = facts, playbackKey = playerScreenKey("speed", null),
+                    surface = { _, _, _, _, _, _ -> })
             }
         } }
         try {
