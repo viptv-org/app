@@ -132,7 +132,7 @@ class PlayerBufferSeekTest {
         state.step(1)
         assertEquals(70_000, state.scrub)
         var closed = 0
-        assertTrue(state.back { closed++ })
+        assertTrue(state.back(close = { closed++ }))
         assertNull(state.scrub)
         assertEquals(0, closed)
     }
