@@ -175,13 +175,16 @@ class MyListFailureSurfacesUiTest {
             retried = null
             // A TV window tall enough to show the first shelf's captions, where the card's line sits.
             home(if (layout.television) layout.copy(height = 1440) else layout, feedback(cardTarget)).use { page ->
-                page.settle("a failure line") { page.failureLines().isNotEmpty() }
-                val lines = page.failureLines()
-                assertEquals(1, lines.size, "${layout.name}: one failure line, on the card that failed: " + page.nodes(merged = false).map { page.label(it) })
-                assertTrue(page.nodes(merged = false).none { message in page.texts(it) && "Another title" in page.texts(it) },
-                    "${layout.name}: the neighbouring card draws nothing")
-                page.capture("home-card")
-                if (!layout.television) {
+                if (layout.television) {
+                    page.settle("no failure line on a TV card") { page.failureLines().isEmpty() }
+                    assertTrue(page.failureLines().isEmpty(), "${layout.name}: a TV card keeps no failure line")
+                } else {
+                    page.settle("a failure line") { page.failureLines().isNotEmpty() }
+                    val lines = page.failureLines()
+                    assertEquals(1, lines.size, "${layout.name}: one failure line, on the card that failed: " + page.nodes(merged = false).map { page.label(it) })
+                    assertTrue(page.nodes(merged = false).none { message in page.texts(it) && "Another title" in page.texts(it) },
+                        "${layout.name}: the neighbouring card draws nothing")
+                    page.capture("home-card")
                     val retry = page.retry()
                     assertTrue(retry.config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: the card's Retry takes the press")
                     assertEquals(cardTarget, retried, "${layout.name}: the card's Retry runs the same My List write")
@@ -194,10 +197,13 @@ class MyListFailureSurfacesUiTest {
         for (layout in layouts) {
             retried = null
             cardGrid(layout, feedback(cardTarget)).use { page ->
-                page.settle("a failure line") { page.failureLines().isNotEmpty() }
-                assertEquals(1, page.failureLines().size, "${layout.name}: one failure line in the grid: " + page.nodes(merged = false).map { page.label(it) })
-                page.capture("grid")
-                if (!layout.television) {
+                if (layout.television) {
+                    page.settle("no failure line on a TV grid card") { page.failureLines().isEmpty() }
+                    assertTrue(page.failureLines().isEmpty(), "${layout.name}: a TV grid card keeps no failure line")
+                } else {
+                    page.settle("a failure line") { page.failureLines().isNotEmpty() }
+                    assertEquals(1, page.failureLines().size, "${layout.name}: one failure line in the grid: " + page.nodes(merged = false).map { page.label(it) })
+                    page.capture("grid")
                     assertTrue(page.retry().config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: the grid card's Retry takes the press")
                     assertEquals(cardTarget, retried, "${layout.name}: the grid card's Retry runs the same My List write")
                 }

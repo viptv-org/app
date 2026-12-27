@@ -208,6 +208,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var progressObservedAtMillis = 0L
     internal var progressWritten: SentProgress? = null
     internal var finishReport: FinishReport? = null
+    internal val mediaLengths = org.viptv.app.player.MediaLengths()
     internal var backgroundPlayback: org.viptv.app.player.PlaybackInput? = null
     internal var completionSeen = false
     internal var creditsSaved: org.viptv.app.player.PlaybackInput? = null
@@ -228,6 +229,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var discoveryMediaTypesVersion = 0L
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
+    internal val openTitleMenus = mutableSetOf<MutationTarget>()
     internal var preferenceConfirmed: PreferencesSnapshot? = null
     internal val preferencePending = mutableListOf<PreferenceWrite>()
     internal val preferenceRetries = mutableMapOf<MutationTarget, PreferenceRetry>()

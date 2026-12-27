@@ -23,6 +23,7 @@ import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.state.withPlacesOfUnknownLength
 import org.viptv.engine.wire.HistoryEntry
 import java.time.Instant
 import java.time.LocalDate
@@ -61,7 +62,7 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
             val plan=withContext(Dispatchers.IO){engine.planHome(it)}
             val id=json.parseToJsonElement(plan).jsonObject.getValue("id").jsonPrimitive.content
             pendingHomes[it]=plan
-            withContext(Dispatchers.IO){json.decodeProviderModel<HomeSnapshot>(engine.preparedHome(id))}
+            withContext(Dispatchers.IO){json.decodeProviderModel<HomeSnapshot>(engine.preparedHome(id)).withPlacesOfUnknownLength()}
         }
         return Bootstrap(profiles, profile, home, addons(), profile?.let { enabledAddons(it) } ?: emptySet(), profileSetup = setup)
     }
@@ -94,7 +95,8 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     }
     override suspend fun verifyProfilePin(id: String, pin: String): Boolean = withContext(Dispatchers.IO) { engine.verifyProfilePin(id, pin) }
 
-    override suspend fun refreshHome(profile: String): HomeSnapshot = enrichHome(profile, runPlan(pendingHomes.remove(profile) ?: withContext(Dispatchers.IO) { engine.planHome(profile) }))
+    override suspend fun refreshHome(profile: String): HomeSnapshot =
+        enrichHome(profile, runPlan(pendingHomes.remove(profile) ?: withContext(Dispatchers.IO) { engine.planHome(profile) })).withPlacesOfUnknownLength()
 
     override suspend fun discoveryControls(profile: String, type: String): DiscoveryControls = fetchLocalDiscoveryControls(profile, type)
 
