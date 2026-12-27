@@ -39,7 +39,8 @@ internal class AlertDialogFitTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    class Dialog(val name: String, val title: String?, val body: (@Composable () -> Unit)?) {
+    class Dialog(val name: String, val title: String?, val textScrolls: Boolean, val body: (@Composable () -> Unit)?) {
+        constructor(name: String, title: String?, body: (@Composable () -> Unit)?) : this(name, title, false, body)
         override fun toString() = name
     }
 
@@ -53,12 +54,14 @@ internal class AlertDialogFitTest {
         Dialog("a long title over a short text", longTitle) { Text("Your watch history goes too.") },
         Dialog("a long title over a long text", longTitle, longText),
         Dialog("a long title over a list that scrolls itself", longTitle, scrollsItself),
-        Dialog("a long title over a list that scrolls in a part of it", longTitle, scrollsInAPart))
+        Dialog("a long title over a list that scrolls in a part of it", longTitle, scrollsInAPart),
+        Dialog("a long title over a list that says it scrolls", longTitle, true, scrollsInAPart))
 
     private val scrolling = listOf(
         Dialog("a long text", "Remove?", longText),
         Dialog("a list that scrolls itself", "Remove?", scrollsItself),
-        Dialog("a list that scrolls in a part of it", "Remove?", scrollsInAPart))
+        Dialog("a list that scrolls in a part of it", "Remove?", scrollsInAPart),
+        Dialog("a list that says it scrolls", "Remove?", true, scrollsInAPart))
 
     private val atNormalText = listOf(Surfaces.phone, Surfaces.phoneFractional, Surfaces.desktop1280,
         TestSurface("phone-landscape-small", 568, 320, 2f, FormFactor.Touch)).flatMap { surface ->
@@ -67,6 +70,7 @@ internal class AlertDialogFitTest {
             Dialog("a title and a field", "Name") { Column { OutlinedTextField("Family", {}, label = { Text("Name") }); Text("Up to 20 letters") } },
             Dialog("a title and a list that scrolls itself", "Quality", scrollsItself),
             Dialog("a title and a list that scrolls in a part of it", "Quality", scrollsInAPart),
+            Dialog("a title and a list that says it scrolls", "Quality", true, scrollsInAPart),
             Dialog("a title alone", "Clear history?", null),
             Dialog("a text alone", null) { Text("This can’t be undone.") }).map { SurfaceDialog(surface, it) }
     }
@@ -108,7 +112,7 @@ internal class AlertDialogFitTest {
     }
 
     @Composable private fun Ours(dialog: Dialog) = InputAlertDialog({}, { TextButton({}) { Text("Remove") } },
-        dismissButton = { TextButton({}) { Text("Cancel") } }, title = dialog.title?.let { { Text(it) } }, text = dialog.body)
+        dismissButton = { TextButton({}) { Text("Cancel") } }, title = dialog.title?.let { { Text(it) } }, text = dialog.body, textScrolls = dialog.textScrolls)
 
     @Composable private fun Plain(dialog: Dialog) = AlertDialog({}, { TextButton({}) { Text("Remove") } },
         dismissButton = { TextButton({}) { Text("Cancel") } }, title = dialog.title?.let { { Text(it) } }, text = dialog.body)
@@ -137,6 +141,12 @@ internal class AlertDialogFitTest {
             val (title, start) = body()
             assertTrue(title.topShows() && title.bottomShows(), "the whole title shows, ${title.boundsInRoot}")
             assertTrue(start.topShows() && start.boundsInRoot.height >= surface.px(40), "a line of the text shows, ${start.boundsInRoot}")
+        }
+
+    @Test fun aListThatSaysItScrollsIsTheOnlyPartWithRoomToScroll() =
+        shown(TestSurface("phone-landscape-small", 568, 320, 2f, FormFactor.Touch), { Ours(Dialog("quality", "Quality", true, scrollsInAPart)) }) {
+            val rooms = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() }
+            assertEquals(1, rooms.count { it > 0f }, "$rooms")
         }
 
     @Test @Each("scrolling") fun aTitleWithRoomBelowItStaysWhileTheRestScrolls(dialog: Dialog) =

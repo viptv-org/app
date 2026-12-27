@@ -362,7 +362,7 @@ private fun XtreamFormDialog(mode: XtreamFormMode, connection: XtreamConnection?
     val form = rememberFormSave(xtreamFormTarget(connection?.id))
     val blocked = busy || form.pending
     val onDismiss = { if (!blocked) close() }
-    InputAlertDialog(onDismissRequest = onDismiss, title = { Text(xtreamFormTitle(mode)) }, text = {
+    InputAlertDialog(onDismissRequest = onDismiss, textScrolls = true, title = { Text(xtreamFormTitle(mode)) }, text = {
         Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             XtreamFormFields(mode, draft, blocked, form.failure, onEscape = onDismiss)
         }

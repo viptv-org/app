@@ -93,7 +93,7 @@ internal fun LicenceListPage(compact: Boolean, back: () -> Unit) {
 
 @Composable
 private fun LicenceNoticeDialog(work: LicenceWork, notice: LicenceNotice, dismiss: () -> Unit) {
-    InputAlertDialog(onDismissRequest = dismiss, title = { Text(work.name) },
+    InputAlertDialog(onDismissRequest = dismiss, textScrolls = true, title = { Text(work.name) },
         text = { Box(Modifier.heightIn(max = 500.dp)) {
             when (notice) {
                 LicenceNotice.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())

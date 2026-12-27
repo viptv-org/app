@@ -135,19 +135,19 @@ internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogPropert
 @Composable
 internal fun InputAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier,
     dismissButton: @Composable (() -> Unit)? = null, title: @Composable (() -> Unit)? = null, text: @Composable (() -> Unit)? = null,
-    shape: Shape = AlertDialogDefaults.shape, containerColor: Color = AlertDialogDefaults.containerColor) {
+    shape: Shape = AlertDialogDefaults.shape, containerColor: Color = AlertDialogDefaults.containerColor, textScrolls: Boolean = false) {
     val focusVisibility = LocalKeyboardFocusVisible.current
     WindowInUse()
     TakesDialogInput {
         AlertDialog(onDismissRequest, confirmButton,
             modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
-            dismissButton, title = title.takeIf { text == null }, text = text?.let { body -> { DialogText(title, body) } },
+            dismissButton, title = title.takeIf { text == null }, text = text?.let { body -> { DialogText(title, textScrolls, body) } },
             shape = shape, containerColor = containerColor)
     }
 }
 
 @Composable
-private fun DialogText(title: @Composable (() -> Unit)?, body: @Composable () -> Unit) = BoxWithConstraints {
+private fun DialogText(title: @Composable (() -> Unit)?, textScrolls: Boolean, body: @Composable () -> Unit) = BoxWithConstraints {
     val room = minOf(constraints.maxHeight, DialogTextMaxHeight)
     val density = LocalDensity.current
     val titleDensity = if (maxHeight < LowDialogText && density.fontScale > LowDialogTitleScale) Density(density.density, LowDialogTitleScale) else density
@@ -156,7 +156,7 @@ private fun DialogText(title: @Composable (() -> Unit)?, body: @Composable () ->
             CompositionLocalProvider(LocalDensity provides titleDensity, LocalContentColor provides AlertDialogDefaults.titleContentColor,
                 LocalTextStyle provides LocalTextStyle.current.merge(MaterialTheme.typography.headlineSmall)) { title?.invoke() }
         }
-        Box(Modifier.verticalScroll(rememberScrollState()).boundedHeight()) { body() }
+        Box(if (textScrolls) Modifier else Modifier.verticalScroll(rememberScrollState()).boundedHeight()) { body() }
     }, modifier = Modifier.verticalScroll(rememberScrollState())) { (heading, text), constraints ->
         val top = heading.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val textTop = if (title == null) 0 else top.height + DialogTitleGap.roundToPx()

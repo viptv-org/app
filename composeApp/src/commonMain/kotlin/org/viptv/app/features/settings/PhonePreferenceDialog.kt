@@ -84,7 +84,7 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
         (entry.length == 7 || field == PhonePreferenceField.BackgroundColour && entry.length == 9) && entry.drop(1).all { it.isDigit() && it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }
     // Material's text slot shrinks and scrolls while its title and actions stay fixed, so apply IME padding inside this dialog's layout.
     InputAlertDialog(onDismissRequest = { if (!busy) close() },
-        modifier = Modifier.aboveKeyboard(), title = { Text(title) },
+        modifier = Modifier.aboveKeyboard(), textScrolls = true, title = { Text(title) },
         text = { org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { (key, label) -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pointerSelectable(current.equals(key, true),
                 enabled = !busy, role = Role.RadioButton, onClick = { apply(key) }), verticalAlignment = Alignment.CenterVertically) {
