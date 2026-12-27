@@ -50,6 +50,7 @@ internal class PlayerLandscapeHeaderUiTest {
         minOf(a.bottom, b.bottom) - maxOf(a.top, b.top) > .5f
 
     @Test fun thePlayerHeaderStaysClearOfTheTransportOnASmallLandscapePhone() {
+        val failures = mutableListOf<String>()
         for (layout in layouts) {
             val density = 2f
             val scene = ImageComposeScene(layout.width * density.toInt(), layout.height * density.toInt(), Density(density, layout.fontScale)) {
@@ -66,21 +67,25 @@ internal class PlayerLandscapeHeaderUiTest {
                 capture(scene, layout)
                 val ns = nodes(scene)
                 val at = layout.name
-                val title = assertNotNull(text(ns, PreviewData.playerTitle.title), "$at: the title is drawn")
-                val subtitle = assertNotNull(text(ns, PreviewData.playerTitle.subtitle!!), "$at: the subtitle is drawn")
+                fun check(ok: Boolean, message: String) { if (!ok) failures += message }
+                val title = text(ns, PreviewData.playerTitle.title)
+                val subtitle = text(ns, PreviewData.playerTitle.subtitle!!)
+                if (title == null) failures += "$at: the title is drawn"
+                if (subtitle == null) failures += "$at: the subtitle is drawn"
                 val controls = listOf("Back 10 seconds", "Play", "Pause", "Forward 10 seconds").mapNotNull { name ->
                     ns.firstOrNull { node -> label(node) == name }?.let { name to it.boundsInRoot }
                 }
-                assertTrue(controls.isNotEmpty(), "$at: the transport controls are drawn")
-                val header = listOf(title, subtitle).map { it to it.boundsInRoot }
+                check(controls.isNotEmpty(), "$at: the transport controls are drawn")
+                val header = listOfNotNull(title, subtitle).map { it to it.boundsInRoot }
                 for ((name, bounds) in controls) for ((node, textBounds) in header) {
-                    assertTrue(!overlaps(textBounds, bounds), "$at: “${label(node)}” at $textBounds overlaps $name at $bounds")
+                    check(!overlaps(textBounds, bounds), "$at: “${label(node)}” at $textBounds overlaps $name at $bounds")
                 }
                 for ((node, bounds) in header) {
                     val screenH = layout.height * density
-                    assertTrue(bounds.top >= 0f && bounds.bottom <= screenH + .5f, "$at: “${label(node)}” is on screen: $bounds")
+                    check(bounds.top >= 0f && bounds.bottom <= screenH + .5f, "$at: “${label(node)}” is on screen: $bounds")
                 }
             } finally { scene.close() }
         }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 }
