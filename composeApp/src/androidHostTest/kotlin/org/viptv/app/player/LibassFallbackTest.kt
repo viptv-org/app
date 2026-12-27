@@ -140,7 +140,8 @@ class LibassFallbackTest {
             assertNull(libass.request({ 0 }, { 0 }, 1f))
             val heartbeat = assertNotNull(stats.drain())
             assertEquals("media3_fallback", heartbeat.getValue("subtitle_renderer").jsonPrimitive.content)
-            assertEquals("UnsatisfiedLinkError", heartbeat.getValue("subtitle_failure").jsonPrimitive.content)
+            // Java names a library that can't load differently once an earlier test has tried it.
+            assertTrue(heartbeat.getValue("subtitle_failure").jsonPrimitive.content in listOf("UnsatisfiedLinkError", "NoClassDefFoundError"), "$heartbeat")
         } finally { libass.close(); player.release() }
     }
 
