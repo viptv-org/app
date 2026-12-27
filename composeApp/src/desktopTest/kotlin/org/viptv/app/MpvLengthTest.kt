@@ -28,10 +28,10 @@ class MpvLengthTest {
         assertEquals(setOf<Long?>(120_000), known())
     }
 
-    @Test fun aLengthTheLastPacketsCorrectComesThroughOnce() = watching(headerSeconds = 100, heldAtSecond = 112) { known, release ->
-        assertEquals(setOf<Long?>(100_000), known())
+    @Test fun aLengthTheLastPacketsCorrectComesThroughOnce() = watching(headerSeconds = 110, heldAtSecond = 115) { known, release ->
+        assertEquals(setOf<Long?>(110_000), known())
         release()
-        assertEquals(setOf<Long?>(100_000, 120_000), known())
+        assertEquals(setOf<Long?>(110_000, 120_000), known())
     }
 
     @Test fun aLengthThatOnlyFollowsTheReadingIsUnknownUntilTheRealEnd() {
@@ -62,6 +62,16 @@ class MpvLengthTest {
         assertEquals(null, length.of(duration = 101.0, readTo = 20.0, atEnd = false))
         assertEquals(null, length.of(duration = 130.0, readTo = 110.0, atEnd = false))
         assertEquals(3000.0, length.of(duration = 3000.0, readTo = 2990.0, atEnd = true))
+    }
+
+    @Test fun theReadingIsKnownEvenWhenASparseSubtitleHoldsItBack() {
+        val length = MpvLength()
+        length.of(duration = 100.0, readTo = 20.0, atEnd = false)
+        assertEquals(20.0, length.reading)
+        length.of(duration = 130.0, readTo = 20.0, atEnd = false)
+        assertEquals(130.0, length.reading)
+        length.of(duration = 130.0, readTo = 135.0, atEnd = false)
+        assertEquals(135.0, length.reading)
     }
 
     private fun watching(headerSeconds: Int?, heldAtSecond: Int, check: suspend (known: () -> Set<Long?>, release: suspend () -> Unit) -> Unit) = runBlocking {

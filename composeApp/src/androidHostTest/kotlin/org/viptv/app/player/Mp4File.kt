@@ -4,16 +4,17 @@ import org.viptv.app.downloads.MatroskaFile.hex
 import org.viptv.app.downloads.MatroskaFile.number
 
 internal object Mp4File {
-    fun of(seconds: Int, indexFirst: Boolean): ByteArray {
+    fun of(seconds: Int, indexFirst: Boolean, headerSeconds: Int = seconds): ByteArray {
         val type = box("ftyp", "isom".encodeToByteArray() + number(0, 4) + "isom".encodeToByteArray())
         val media = box("mdat", ByteArray(seconds * SPACING))
-        val opening = type.size + (if (indexFirst) index(seconds, mediaAt = 0).size else 0) + 8
-        return if (indexFirst) type + index(seconds, opening) + media else type + media + index(seconds, opening)
+        val opening = type.size + (if (indexFirst) index(seconds, mediaAt = 0, headerSeconds).size else 0) + 8
+        val index = index(seconds, opening, headerSeconds)
+        return if (indexFirst) type + index + media else type + media + index
     }
 
-    private fun index(seconds: Int, mediaAt: Int) = box("moov", box("mvhd", number(0, 12) + number(1_000, 4) + number(seconds * 1_000, 4) + ByteArray(80)),
-        box("trak", box("tkhd", number(1, 4) + ByteArray(8) + number(1, 4) + ByteArray(4) + number(seconds * 1_000, 4) + ByteArray(60)),
-            box("mdia", box("mdhd", number(0, 12) + number(RATE, 4) + number(seconds * RATE, 4) + hex("55C40000")),
+    private fun index(seconds: Int, mediaAt: Int, headerSeconds: Int) = box("moov", box("mvhd", number(0, 12) + number(1_000, 4) + number(headerSeconds * 1_000, 4) + ByteArray(80)),
+        box("trak", box("tkhd", number(1, 4) + ByteArray(8) + number(1, 4) + ByteArray(4) + number(headerSeconds * 1_000, 4) + ByteArray(60)),
+            box("mdia", box("mdhd", number(0, 12) + number(RATE, 4) + number(headerSeconds * RATE, 4) + hex("55C40000")),
                 box("hdlr", number(0, 8) + "soun".encodeToByteArray() + ByteArray(13)),
                 box("minf", box("smhd", ByteArray(8)), box("stbl", box("stsd", number(0, 4) + number(1, 4) + sound()),
                     box("stts", number(0, 4) + number(1, 4) + number(seconds, 4) + number(RATE, 4)),
