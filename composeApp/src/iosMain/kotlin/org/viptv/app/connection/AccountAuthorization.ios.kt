@@ -25,12 +25,22 @@ internal fun presentAccountAuthorization(
     present: (UIViewController, UIViewController) -> Unit = { host, controller ->
         host.presentViewController(controller, animated = true, completion = {})
     },
+    openExternal: (NSURL) -> Unit = { target ->
+        UIApplication.sharedApplication.openURL(target, options = emptyMap<Any?, Any>(), completionHandler = null)
+    },
 ): SFSafariViewController? {
-    val host = topmostController(root, presented) ?: return null
     val nsurl = NSURL.URLWithString(url) ?: return null
-    val controller = SFSafariViewController(uRL = nsurl)
-    present(host, controller)
-    return controller
+    val scheme = nsurl.scheme?.lowercase()
+    if (scheme == "http" || scheme == "https") {
+        if (nsurl.host.isNullOrBlank()) return null
+        val host = topmostController(root, presented) ?: return null
+        val controller = SFSafariViewController(uRL = nsurl)
+        present(host, controller)
+        return controller
+    }
+    if (scheme.isNullOrBlank()) return null
+    openExternal(nsurl)
+    return null
 }
 
 internal actual fun openAccountAuthorization(url: String) {

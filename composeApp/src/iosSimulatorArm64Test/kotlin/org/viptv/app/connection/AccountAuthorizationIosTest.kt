@@ -1,5 +1,6 @@
 package org.viptv.app.connection
 
+import platform.Foundation.NSURL
 import platform.SafariServices.SFSafariViewController
 import platform.UIKit.*
 import kotlin.test.*
@@ -45,5 +46,50 @@ class AccountAuthorizationIosTest {
         assertNull(presentAccountAuthorization("https://example.test/account", null, present = present))
         assertNull(presentAccountAuthorization("://", UIViewController(), present = present))
         assertEquals(0, calls)
+    }
+
+    @Test fun httpAndHttpsInAnyCaseGoToSafari() {
+        for (url in listOf("HTTPS://example.test/account", "http://example.test/account")) {
+            var presented = 0
+            var external = 0
+            val controller = presentAccountAuthorization(
+                url, UIViewController(),
+                present = { _, _ -> presented++ },
+                openExternal = { external++ },
+            )
+            assertNotNull(controller)
+            assertEquals(1, presented)
+            assertEquals(0, external)
+        }
+    }
+
+    @Test fun otherSchemesOpenExternallyAndNeverSafari() {
+        for (url in listOf("stremio://example.test/account", "mailto:viewer@example.test", "myapp://open")) {
+            var presented = 0
+            var external: NSURL? = null
+            val controller = presentAccountAuthorization(
+                url, UIViewController(),
+                present = { _, _ -> presented++ },
+                openExternal = { external = it },
+            )
+            assertNull(controller)
+            assertEquals(0, presented)
+            assertEquals(url, external?.absoluteString)
+        }
+    }
+
+    @Test fun unusableAddressesDoNothing() {
+        for (url in listOf("example.test/account", "HTTPS:///missing-host", "://")) {
+            var presented = 0
+            var external = 0
+            val controller = presentAccountAuthorization(
+                url, UIViewController(),
+                present = { _, _ -> presented++ },
+                openExternal = { external++ },
+            )
+            assertNull(controller)
+            assertEquals(0, presented)
+            assertEquals(0, external)
+        }
     }
 }
