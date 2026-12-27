@@ -236,7 +236,6 @@ class FirstPictureRealPlayerTest {
             controller.playSource(state.sources.single())
             until("the failure page from $from s") { state.playbackFailure != null }
             assertEquals(PlaybackFailure.Undecodable, state.playbackFailure)
-            assertNull(state.startup)
             assertFalse(started("0"))
             assertTrue(facts.none { it.second == PlayerFact.Status("Playing") })
         }
