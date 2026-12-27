@@ -612,11 +612,10 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     val read = withUnsentFinishes(if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
         titleVisit = keep.titleVisit, pickedDetailSeason = keep.pickedDetailSeason,
         detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted)
-    val start = readStart()
-    mutable.value = withNewerChanges(start, mutable.value, read)
+    mutable.value = withNewerChanges(readStart(), mutable.value, read)
     if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
-    adoptSnapshot(start, value)
+    adoptSnapshot(readStart(), value)
     loadRowsBelow(value)
     refreshCastSender()
 }

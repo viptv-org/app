@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import org.junit.runner.RunWith
+import org.viptv.app.features.home.MY_LIST_ROW
 import org.viptv.app.state.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,5 +75,14 @@ internal class WritesEndInTheirSessionTest {
     @Test @Each("cases") fun signingOutLeavesNothingOfARunningWrite(case: Case) {
         val actual = after(case) { press(); controller.signOut(); clock.pass(12.seconds); answer(); clock.pass(1.seconds) }
         assertEquals(emptyList(), differing(ApplicationState(), actual))
+    }
+
+    @Test fun theMyListThatComesWithAProfileIsDrawn() = WriteViewer(leftWrites.first()).use { viewer ->
+        fun drawn() = viewer.state.home?.rows?.any { it.id == MY_LIST_ROW } to viewer.state.favoriteKeys
+        assertEquals(true to emptySet(), drawn(), "after signing in")
+        viewer.controller.navigate(Screen.Profiles); viewer.clock.settle()
+        viewer.controller.selectProfile("2"); viewer.clock.settle()
+        assertEquals("2", viewer.state.selectedProfile)
+        assertEquals(true to emptySet(), drawn(), "after a profile switch")
     }
 }

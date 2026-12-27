@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.viptv.app.components.ServerMessages
@@ -74,6 +75,7 @@ internal fun ApplicationController.mutate(
             if (cancelled || error is CancellationException && error !is TimeoutCancellationException) {
                 listed(saved = !cancelled)
                 updateSession(session) { (if (cancelled) revert(it) else it).settled(target) }
+                currentCoroutineContext().ensureActive()
                 throw error
             }
             listed(saved = false)

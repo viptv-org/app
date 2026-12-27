@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withTimeoutOrNull
@@ -89,6 +90,7 @@ internal suspend fun <T> ApplicationController.send(kind: MutationKind, failed: 
         try { Result.success(write()) }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
             if (!owns(session) || asking?.isActive != false && shownPage() == page) return@async Result.failure(error)
             if (error is RemoteFailure && error.sessionExpired && session.local == null) expireSession(session.remote, null)
             else showNotice(couldNot(failed, error))
