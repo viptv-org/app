@@ -9,6 +9,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.viptv.app.EngineRequests
 import platform.Foundation.NSUserDefaults
 import kotlin.test.*
 
@@ -22,7 +23,7 @@ class IosDeviceSessionTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
-    private fun client(calls: MutableList<String>, refresh: IntArray) = HttpClient(MockEngine { request ->
+    private fun client(calls: EngineRequests<String>, refresh: IntArray) = HttpClient(MockEngine { request ->
         calls += "${request.method.value} ${request.url.encodedPath}"
         when (request.url.encodedPath) {
             "/api/auth/device/login" -> respond(
@@ -50,7 +51,7 @@ class IosDeviceSessionTest {
         withContext(Dispatchers.Default) {
             val vault = FakeVault()
             val store = IOSRemoteSessionStore(vault)
-            val calls = mutableListOf<String>()
+            val calls = EngineRequests<String>()
             val refresh = intArrayOf(0)
             val first = RemoteConnection("https://watch.example", store, client(calls, refresh), browserMode = false)
             try {

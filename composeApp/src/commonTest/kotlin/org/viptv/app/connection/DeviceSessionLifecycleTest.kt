@@ -9,6 +9,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.viptv.app.EngineRequests
 import kotlin.test.*
 
 class DeviceSessionLifecycleTest {
@@ -21,7 +22,7 @@ class DeviceSessionLifecycleTest {
 
     @Test fun deviceLoginPersistsItsRefreshTokenAndRelaunchSignsOutThroughTheStore() = runTest {
         withContext(Dispatchers.Default) {
-            val calls = mutableListOf<String>()
+            val calls = EngineRequests<String>()
             var refresh = 0
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val client = HttpClient(MockEngine { request ->

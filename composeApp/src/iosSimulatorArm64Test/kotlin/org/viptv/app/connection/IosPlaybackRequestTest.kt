@@ -11,6 +11,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.viptv.app.EngineRequests
 import kotlinx.serialization.json.*
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.*
@@ -20,7 +21,7 @@ class IosPlaybackRequestTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
-    private fun connection(captured: MutableList<Captured>): RemoteConnection {
+    private fun connection(captured: EngineRequests<Captured>): RemoteConnection {
         val client = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
                 "/api/auth/device/login" -> respond(
@@ -46,7 +47,7 @@ class IosPlaybackRequestTest {
 
     @Test fun filmAndLiveChannelRequestsCarryIosFactsAndStayOnTheGateway() = runTest {
         withContext(Dispatchers.Default) {
-            val captured = mutableListOf<Captured>()
+            val captured = EngineRequests<Captured>()
             val connection = connection(captured)
             val capability = DeviceCapability(
                 videoCodecs = listOf(VideoCodecSupport("avc", DecodeSupport.SUPPORTED, maxHeight = 2160, tenBit = false, maxLevel = 51)),

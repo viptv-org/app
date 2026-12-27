@@ -42,7 +42,7 @@ class IosTouchSignInUiTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
-    private fun answers(calls: MutableList<String>): suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { request ->
+    private fun answers(calls: EngineRequests<String>): suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { request ->
         calls += "${request.method.value} ${request.url.encodedPath}"
         when (request.url.encodedPath) {
             "/api/auth/device/login" -> respond(
@@ -126,7 +126,7 @@ class IosTouchSignInUiTest {
 
     @Test fun freshInstallEntersTheServerAndSignsInOnPhoneAndTablet() {
         for ((width, height) in listOf(390 to 844, 834 to 1112)) {
-            val calls = mutableListOf<String>()
+            val calls = EngineRequests<String>()
             val app = EntryApp()
             app.answer = answers(calls)
             app.launch()
@@ -153,7 +153,7 @@ class IosTouchSignInUiTest {
     }
 
     @Test fun freshInstallCanCreateAnAccountNativelyFromTheTouchShell() {
-        val calls = mutableListOf<String>()
+        val calls = EngineRequests<String>()
         val app = EntryApp()
         app.answer = answers(calls)
         app.launch()
