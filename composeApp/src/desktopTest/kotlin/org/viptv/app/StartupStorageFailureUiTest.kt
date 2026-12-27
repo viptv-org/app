@@ -1,9 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.entry.ConnectScreen
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
@@ -22,11 +20,11 @@ class StartupStorageFailureUiTest {
     private fun verify(phone: Boolean) {
         var local = 0
         val height = if (phone) 844 else 720
-        val scene = ImageComposeScene(if (phone) 390 else 1280, height, Density(1f)) { ViptvTheme {
+        val scene = uiScene(if (phone) 390 else 1280, height) { ViptvTheme {
             ConnectScreen(false, "https://fixture.example", false, error, { local++ }, { _, _, _ -> }, desktop = !phone, phone = phone)
         } }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             val message = nodes.single { text(it) == error }
             assertTrue(message.boundsInRoot.top >= 0 && message.boundsInRoot.bottom <= height)

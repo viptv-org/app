@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.home.TvHomeScreen
 import org.viptv.app.theme.Palette
@@ -58,7 +57,7 @@ class TvHomeUpNavigationTest {
 
     @Test fun returningToTheBillboardSlidesRowsWithoutClippingThem() = onEdt {
         var frame = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvHomeScreen(home, open = {}, play = {}, retry = {}, navigate = {}, profile = Profile("12", "Parent", null), busy = false)
@@ -80,9 +79,11 @@ class TvHomeUpNavigationTest {
             press(scene, Key.DirectionUp)
             // boundsInRoot is clipped by ancestors: a list that loses height mid-slide cuts the card.
             for (n in 0 until 30) {
-                val image = scene.render(frame++ * 16_666_667L)
-                System.getenv("VIPTV_CLIP_CAPTURE")?.let { dir -> if (n % 3 == 0) java.io.File(dir, "up-%02d.png".format(n)).writeBytes(requireNotNull(image.encodeToData()).bytes) }
-                image.close()
+                val at = frame++ * 16_666_667L
+                System.getenv("VIPTV_CLIP_CAPTURE")?.let { dir ->
+                    if (n % 3 == 0) scene.render(at).use { image -> java.io.File(dir, "up-%02d.png".format(n)).writeBytes(requireNotNull(image.encodeToData()).bytes) }
+                }
+                scene.renderFrame(at)
                 assertEquals(resting, cardHeight(), 1f, "Row A was clipped ${n * 16} ms into the slide back to the billboard")
             }
         } finally { scene.close() }
@@ -90,7 +91,7 @@ class TvHomeUpNavigationTest {
 
     @Test fun upFromALowerRowFocusesTheRowAboveAndUpFromTheFirstRowReturnsToTheBillboard() = onEdt {
         var frame = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvHomeScreen(home, open = {}, play = {}, retry = {}, navigate = {}, profile = Profile("12", "Parent", null), busy = false)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -17,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -70,11 +68,11 @@ class TvCatalogEmptyTest {
     private class Frame(content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L
         private var focusManager: androidx.compose.ui.focus.FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             content()
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         }
-        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.render(frame++ * 16_666_667L).close(); yield() } }
+        suspend fun settle(frames: Int = 40) { repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) } }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun texts(): List<String> = nodes().mapNotNull { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
@@ -90,7 +88,7 @@ class TvCatalogEmptyTest {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             // Desktop maps no arrow key to a focus move, so an unconsumed D-pad press drives the focus manager.
             if (!consumed) focusManager?.moveFocus(androidx.compose.ui.focus.FocusDirection.Right)
-            delay(4); settle(8)
+            settle(8)
         }
         override fun close() = scene.close()
     }

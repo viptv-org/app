@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Density
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.request.Options
@@ -55,9 +53,9 @@ class ImageLoaderSingletonTest {
     }
 
     private suspend fun render(television: Boolean = false, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(if (television) 1920 else 400, if (television) 1080 else 700, Density(1f)) {
+        val scene = uiScene(if (television) 1920 else 400, if (television) 1080 else 700) {
             ViptvTheme(television) { Box(Modifier.fillMaxSize().background(Palette.background)) { content() } }
         }
-        try { repeat(10) { scene.render(it * 16_666_667L).close(); delay(2) } } finally { scene.close() }
+        try { repeat(10) { scene.renderFrame(it * 16_666_667L) } } finally { scene.close() }
     }
 }

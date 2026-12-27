@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -36,12 +34,12 @@ class AddonTargetUiTest {
     private val target = "addon:27"
 
     private class Scene(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit) : AutoCloseable {
-        private val scene = ImageComposeScene(width, height, Density(1f)) {
+        private val scene = uiScene(width, height) {
             ViptvTheme(television, pointer = true) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
         private var frame = 0L
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
 

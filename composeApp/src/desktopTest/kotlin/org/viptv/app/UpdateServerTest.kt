@@ -187,4 +187,20 @@ class UpdateServerTest {
         assertEquals("Your account was deleted.", h.state.error)
         assertEquals(none, h.feeds)
     }
+
+    @Test fun theLocalEngineOpensWhereTheClockWaitsForIt() {
+        val caller = Thread.currentThread()
+        var openedOn: Thread? = null
+        val fixture = LocalSetupFixture()
+        val controller = ApplicationController(fixture.clock.scope, fixture.store, localFactory = {
+            openedOn = Thread.currentThread()
+            fixture.local
+        })
+        try {
+            controller.useLocal(fixture.path)
+            fixture.clock.settle()
+            assertEquals(caller, openedOn, "the local engine opens on the controller's dispatcher, not on a thread the clock cannot wait for")
+            fixture.clock.until("local mode") { controller.state.value.localMode }
+        } finally { fixture.close(controller) }
+    }
 }

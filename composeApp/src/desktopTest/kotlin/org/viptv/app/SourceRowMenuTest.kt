@@ -4,7 +4,6 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
@@ -16,7 +15,6 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -221,14 +219,14 @@ class SourceRowMenuTest {
         width: Int = 1440, height: Int = 900, groups: org.viptv.app.connection.SourceGroups = org.viptv.app.connection.SourceGroups(),
         choose: (SourceCandidate) -> Unit = {}, configure: (String) -> Unit = {}) : AutoCloseable {
         private var frame = 0L
-        private val scene = ImageComposeScene(width, height, Density(1f)) {
+        private val scene = uiScene(width, height) {
             ViptvTheme(television, pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SourcesScreen(null, sources, false, null, choose, {}, television = television, groups = groups,
                     configureSource = configure)
             } }
-        }.also { scene -> repeat(20) { scene.render(frame++ * 16_666_667L).close() } }
+        }.also { scene -> repeat(20) { scene.renderFrame(frame++ * 16_666_667L) } }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap { flatten(it) }
         private fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
@@ -269,7 +267,7 @@ class SourceRowMenuTest {
             scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch, timeMillis = clock)
             val pressed = TimeSource.Monotonic.markNow()
             awaitState(what = "the source menu on holding $name") {
-                clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.render(clock * 1_000_000L).close(); menuItems().isNotEmpty()
+                clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.renderFrame(clock * 1_000_000L); menuItems().isNotEmpty()
             }
             frames(30)
             scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch, timeMillis = clock)

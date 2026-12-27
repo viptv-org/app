@@ -8,7 +8,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.entry.ConnectScreen
 import org.viptv.app.theme.ViptvTheme
@@ -24,14 +23,14 @@ class BrowserSignInSubmitTest {
     private lateinit var scene: ImageComposeScene
 
     @BeforeTest fun open() {
-        scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
+        scene = uiScene(1280, 800) { ViptvTheme {
             ConnectScreen(browser = true, origin = origin, busy = false, error = null, local = null,
                 connect = { server, username, password -> logins += Triple(server, username, password) },
                 register = { _, _, _ -> }, recover = { _, _, _ -> })
         } }
     }
 
-    private fun frames(count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(count: Int = 16) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun field(label: String) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.single { node ->
         node.config.contains(SemanticsActions.SetText) && flatten(node).any { child ->

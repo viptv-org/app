@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.junit.Rule
 import org.viptv.app.features.details.DetailsScreen
@@ -63,13 +61,13 @@ class DetailsInformationTest {
 
     private inner class Page(initial: DetailSnapshot) : AutoCloseable {
         var detail by mutableStateOf(initial)
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(390, 844) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {})
             }
         } }
         private var frame = 0L
-        suspend fun settle() { repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }; frame = scene.awaitRender(from = frame, what = "an idle composition") { !scene.hasInvalidations() } }
+        suspend fun settle() { repeat(12) { scene.renderFrame(frame++ * 16_666_667L); yield() }; frame = scene.awaitRender(from = frame, what = "an idle composition") { !scene.hasInvalidations() } }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun merged() = scene.semanticsOwners.flatMap { owner ->
             fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

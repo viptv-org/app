@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.EncodedImageFormat
 import org.viptv.app.features.details.DesktopEpisodeRow
@@ -46,7 +45,7 @@ class EpisodeWatchedStateUiTest {
     }
 
     private fun render(scene: ImageComposeScene, name: String) {
-        repeat(4) { scene.render(it * 16_666_667L).close() }
+        repeat(4) { scene.renderFrame(it * 16_666_667L) }
         val image = scene.render(100_000_000L)
         File("build/reports/episode-watched").apply { mkdirs() }.resolve(name)
             .writeBytes(requireNotNull(image.encodeToData(EncodedImageFormat.PNG)).bytes)
@@ -71,13 +70,13 @@ class EpisodeWatchedStateUiTest {
     }
 
     @Test fun phoneAndWebEpisodeListsShowWatchedForFinishedEpisodesOnly() {
-        val phone = ImageComposeScene(390, 760, Density(1f)) { ViptvTheme {
+        val phone = uiScene(390, 760) { ViptvTheme {
             Column(Modifier.fillMaxSize().background(Palette.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 episodes.forEach { DetailEpisodeCard(it, true, {}, Modifier.fillMaxWidth()) }
             }
         } }
         try { render(phone, "phone-episodes.png"); assertWatchedBadges(phone, "phone", artworkRight = 160f) } finally { phone.close() }
-        val web = ImageComposeScene(1000, 700, Density(1f)) { ViptvTheme {
+        val web = uiScene(1000, 700) { ViptvTheme {
             Column(Modifier.fillMaxSize().background(Palette.background)) {
                 episodes.forEach { DesktopEpisodeRow(it, {}, browser = true) }
             }
@@ -88,7 +87,7 @@ class EpisodeWatchedStateUiTest {
     @Test fun desktopEpisodeRowsOverlayTheWatchedBadgeAndKeepTheRuntimeColumn() {
         val row1 = episode(1, listOf("Watched")).copy(metadata = CardMetadata(runtime_minutes = 52))
         val row2 = episode(2).copy(metadata = CardMetadata(runtime_minutes = 41))
-        val scene = ImageComposeScene(1000, 300, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1000, 300) { ViptvTheme {
             Column(Modifier.fillMaxSize().background(Palette.background)) {
                 DesktopEpisodeRow(row1, {})
                 DesktopEpisodeRow(row2, {})
@@ -123,17 +122,17 @@ class EpisodeWatchedStateUiTest {
                 assertTrue(layout.multiParagraph.didExceedMaxLines, "$platform: long episode synopsis ellipsizes on that line")
             } finally { scene.close() }
         }
-        assertOneLine(ImageComposeScene(390, 300, Density(1f)) { ViptvTheme {
+        assertOneLine(uiScene(390, 300) { ViptvTheme {
             Column(Modifier.fillMaxSize().background(Palette.background).padding(16.dp)) { DetailEpisodeCard(described, true, {}, Modifier.fillMaxWidth()) }
         } }, "phone")
-        assertOneLine(ImageComposeScene(1000, 300, Density(1f)) { ViptvTheme {
+        assertOneLine(uiScene(1000, 300) { ViptvTheme {
             Column(Modifier.fillMaxSize().background(Palette.background)) { DesktopEpisodeRow(described, {}, browser = true) }
         } }, "web")
     }
 
     @Test fun tvEpisodeShelfShowsWatchedPillAndKeepsTheBarForThePartialEpisode() {
         val up = FocusRequester()
-        val tv = ImageComposeScene(1920, 520, Density(1f)) { ViptvTheme(true) {
+        val tv = uiScene(1920, 520) { ViptvTheme(true) {
             Row(Modifier.fillMaxSize().background(Palette.background).padding(48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 episodes.forEach { TvEpisodeCard(it, 0.95f, {}, {}, null, up) }
             }

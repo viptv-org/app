@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.components.LocalReducedMotion
@@ -24,12 +23,12 @@ class OverlayMotionTest {
 
     private fun render(scene: ImageComposeScene, n: Int, start: Int = 0): Int {
         var frame = start
-        repeat(n) { scene.render((++frame) * 16_666_667L).close() }
+        repeat(n) { scene.renderFrame((++frame) * 16_666_667L) }
         return frame
     }
 
     private fun containerAndScrim(reduced: Boolean, visible: Boolean, sink: (container: Float, scrim: Float) -> Unit) =
-        ImageComposeScene(400, 700, Density(1f)) {
+        uiScene(400, 700) {
             ViptvTheme(false, pointer = true) {
                 CompositionLocalProvider(LocalReducedMotion provides reduced) {
                     val motion = rememberOverlayMotion(visible,
@@ -69,7 +68,7 @@ class OverlayMotionTest {
         var container = -1f
         var presented = true
         var frame = 0
-        val scene = ImageComposeScene(400, 700, Density(1f)) {
+        val scene = uiScene(400, 700) {
             ViptvTheme(false, pointer = true) {
                 val motion = rememberOverlayMotion(visible.value,
                     containerEnter = motionSpec(tween(Motion.panel, easing = Motion.standard)),
@@ -91,7 +90,7 @@ class OverlayMotionTest {
 
     @Test fun enterLeaveMotionSnapsUnderReduceMotion() = runBlocking {
         var progress = -1f
-        val scene = ImageComposeScene(400, 700, Density(1f)) {
+        val scene = uiScene(400, 700) {
             ViptvTheme(false, pointer = true) {
                 CompositionLocalProvider(LocalReducedMotion provides true) {
                     val motion = rememberEnterLeaveMotion(true,
@@ -109,7 +108,7 @@ class OverlayMotionTest {
 
     @Test fun arriveFadeRampsIn() = runBlocking {
         var reveal = -1f
-        val scene = ImageComposeScene(400, 700, Density(1f)) {
+        val scene = uiScene(400, 700) {
             ViptvTheme(false, pointer = true) { reveal = rememberArriveFade() }
         }
         try {
@@ -123,7 +122,7 @@ class OverlayMotionTest {
 
     @Test fun arriveFadeSnapsUnderReduceMotion() = runBlocking {
         var reveal = -1f
-        val scene = ImageComposeScene(400, 700, Density(1f)) {
+        val scene = uiScene(400, 700) {
             ViptvTheme(false, pointer = true) {
                 CompositionLocalProvider(LocalReducedMotion provides true) { reveal = rememberArriveFade() }
             }

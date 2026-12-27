@@ -15,7 +15,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.TvProfiles
@@ -35,7 +34,7 @@ class TvEntryAndSourcesUiTest {
     @Test fun firstProfileReceivesFocusAfterAsyncLoginEnablesTheLazyRow() {
         val busy = mutableStateOf(true)
         val profiles = mutableStateOf(emptyList<Profile>())
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvProfiles(profiles.value, busy.value, null, false, false, {}, {}, {}, {}, {})
             } }
@@ -56,7 +55,7 @@ class TvEntryAndSourcesUiTest {
         val profiles = listOf(Profile("a", "Alpha", null), Profile("b", "Beta", null),
             Profile("c", "Gamma", null), Profile("d", "Delta", null))
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 focusManager = LocalFocusManager.current
                 TvProfiles(profiles, false, null, true, false, {}, {}, {}, {}, {})
@@ -83,7 +82,7 @@ class TvEntryAndSourcesUiTest {
         val long = SourceCandidate("long", "addon",
             "Example Series S04E12 2160p WEB-DL HEVC HDR10+ Dolby Atmos",
             detail = "[LongGroup] Example Series S04E12 2160p WEB-DL HEVC HDR10+ Dolby Atmos English Japanese multi audio extended edition")
-        val scene = ImageComposeScene(960, 400, Density(1f)) {
+        val scene = uiScene(960, 400) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 Column(Modifier.padding(32.dp)) {
                 TvSourceRow(short, TvSourceInfo("1080p"), 1f, null, true, {})
@@ -113,7 +112,7 @@ class TvEntryAndSourcesUiTest {
     }
 
     private fun frames(scene: ImageComposeScene, start: Int, count: Int) = repeat(count) {
-        scene.render((start + it) * 16_666_667L).close()
+        scene.renderFrame((start + it) * 16_666_667L)
     }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun focused(scene: ImageComposeScene): SemanticsNode? =

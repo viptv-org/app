@@ -11,9 +11,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.viptv.app.components.WATCHED_BADGE
+import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.state.HomeScreenOwner
+import org.viptv.app.state.PROGRESS_OF_UNKNOWN_LENGTH
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.ContinuationStatus
+import org.viptv.engine.wire.HistoryEntry
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -41,6 +44,19 @@ class WatchNextTitleTest {
         assertEquals("key", row.getAsString("internal_provider_id"))
         assertEquals("key", row.getAsString("content_id"))
         assertNull(row.getAsString("season_display_number"))
+    }
+
+    @Test fun aPlaceOfUnknownLengthContinuesWithoutABar() {
+        val film = movie("Film", PROGRESS_OF_UNKNOWN_LENGTH)
+        val saved = entry(film.copy(progress = null), 7, ContinuationStatus.RESUME)
+        val fromServer = watchNextTitles(listOf(saved.copy(record = saved.record.copy(position_millis = 300_000, duration_millis = 0))))
+        val onDevice = localWatchNextTitles(listOf(film), listOf(HistoryDisplay(HistoryEntry(film, WATCHED_AT), "Today")))
+        for (titles in listOf(fromServer, onDevice)) {
+            val row = titles.single().contentValues("key", WATCHED_AT, Intent("open"))
+            assertEquals(0, row.getAsInteger("watch_next_type"))
+            assertNull(row.getAsString("last_playback_position_millis"))
+            assertNull(row.getAsString("duration_millis"))
+        }
     }
 
     @Test fun anUpNextEpisodeIsNext() {

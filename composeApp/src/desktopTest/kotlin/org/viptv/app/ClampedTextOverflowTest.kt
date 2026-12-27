@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.viptv.app.features.calendar.CalendarEntry
@@ -112,11 +111,11 @@ class ClampedTextOverflowTest {
         return CalendarEntry("one", "one", "12:00 PM", parent, subtitle = subtitle)
     }
 
-    private fun phoneScene(width: Int, height: Int, content: @Composable () -> Unit) = ImageComposeScene(width, height, Density(1f)) {
+    private fun phoneScene(width: Int, height: Int, content: @Composable () -> Unit) = uiScene(width, height) {
         ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
     }
 
-    private fun tvScene(width: Int, height: Int, content: @Composable () -> Unit) = ImageComposeScene(width, height, Density(1f)) {
+    private fun tvScene(width: Int, height: Int, content: @Composable () -> Unit) = uiScene(width, height) {
         ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
     }
 
@@ -129,7 +128,7 @@ class ClampedTextOverflowTest {
             results.singleOrNull()
         }
 
-    private fun frames(scene: ImageComposeScene) = repeat(30) { scene.render((it + 1) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(30) { scene.renderFrame((it + 1) * 16_666_667L) }
 
     private data class SurfaceCase(val name: String, val render: (String) -> ImageComposeScene)
 }

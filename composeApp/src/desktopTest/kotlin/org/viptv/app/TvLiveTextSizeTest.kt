@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.live.*
 import org.viptv.app.preview.PreviewTvLive
 import org.viptv.app.theme.LocalTvTextScale
@@ -40,7 +39,7 @@ class TvLiveTextSizeTest {
 
     private fun channels() = listOf(longProgramme) + PreviewTvLive.channels.drop(1)
 
-    private fun screen(scale: Float) = ImageComposeScene(1920, 1080, Density(1f)) {
+    private fun screen(scale: Float) = uiScene(1920, 1080) {
         CompositionLocalProvider(LocalTvTextScale provides scale) {
             ViptvTheme(television = true) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
@@ -82,7 +81,7 @@ class TvLiveTextSizeTest {
     }
 
     @Test fun thePageKeepsATopInsetUnderTheNavigation() {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             org.viptv.app.preview.UiPreview(television = true, screen = org.viptv.app.state.Screen.Live, tvDetailVariant = "Guide")
         }
         Page(scene).use { page ->
@@ -101,7 +100,7 @@ class TvLiveTextSizeTest {
 
         init { frames(30) }
 
-        fun frames(count: Int) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         // The smallest clickable node drawing the label: the control itself, not the text node inside it.

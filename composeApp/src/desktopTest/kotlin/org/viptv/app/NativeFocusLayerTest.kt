@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Image
 import org.viptv.app.components.OwnFocusTreatment
@@ -32,15 +30,15 @@ class NativeFocusLayerTest {
         var pixel = 0
         onEdt {
             val focus = FocusRequester()
-            val scene = ImageComposeScene(200, 200, Density(1f)) { ViptvTheme(true) {
+            val scene = uiScene(200, 200) { ViptvTheme(true) {
                 Box(Modifier.fillMaxSize().background(Palette.background), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     control(Modifier.size(100.dp).focusRequester(focus))
                 }
             } }
             try {
-                scene.render(0)
+                scene.renderFrame(0)
                 focus.requestFocus()
-                scene.render(16_000_000)
+                scene.renderFrame(16_000_000)
                 val image: Image = scene.render(1_000_000_000)
                 pixel = org.jetbrains.skia.Bitmap.makeFromImage(image).getColor(100, 100)
             } finally { scene.close() }

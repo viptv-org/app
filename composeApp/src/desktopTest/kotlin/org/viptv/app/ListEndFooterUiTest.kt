@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.viptv.app.components.LIST_END_COPY
@@ -42,7 +41,7 @@ class ListEndFooterUiTest {
     }
 
     @Test fun errorTileFitsAtPhoneWidth() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             FooterView(Modifier.fillMaxWidth().padding(horizontal = 24.dp), failed = true)
         }
         try {
@@ -53,7 +52,7 @@ class ListEndFooterUiTest {
     }
 
     @Test fun loadingAndEndFitAtPhoneWidth() {
-        val loading = ImageComposeScene(390, 844, Density(1f)) {
+        val loading = uiScene(390, 844) {
             FooterView(Modifier.fillMaxWidth().padding(horizontal = 24.dp), loading = true)
         }
         try {
@@ -61,7 +60,7 @@ class ListEndFooterUiTest {
             assertTextFits(loading, "Loading more titles…", 390)
         } finally { loading.close() }
 
-        val ended = ImageComposeScene(390, 844, Density(1f)) {
+        val ended = uiScene(390, 844) {
             FooterView(Modifier.fillMaxWidth().padding(horizontal = 24.dp), ended = true)
         }
         try {
@@ -71,7 +70,7 @@ class ListEndFooterUiTest {
     }
 
     @Test fun statesFitOnTv() {
-        val failed = ImageComposeScene(1920, 1080, Density(1f)) {
+        val failed = uiScene(1920, 1080) {
             FooterView(Modifier.fillMaxWidth().padding(horizontal = 96.dp), failed = true, television = true, scale = 1f)
         }
         try {
@@ -80,7 +79,7 @@ class ListEndFooterUiTest {
             assertTextFits(failed, LIST_RETRY_COPY, 1920)
         } finally { failed.close() }
 
-        val ended = ImageComposeScene(1920, 1080, Density(1f)) {
+        val ended = uiScene(1920, 1080) {
             FooterView(Modifier.fillMaxWidth().padding(horizontal = 96.dp), ended = true, television = true, scale = 1f)
         }
         try {
@@ -108,7 +107,7 @@ class ListEndFooterUiTest {
             "'$expected' is cut vertically (${layout.size.height}px of text in a ${node.boundsInRoot.height}px box)")
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render((it + 1) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame((it + 1) * 16_666_667L) }
     private fun unmerged(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
 }

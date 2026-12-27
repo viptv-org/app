@@ -1,12 +1,10 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.entry.ConnectScreen
 import org.viptv.app.features.entry.TvSignIn
 import org.viptv.app.theme.ViptvTheme
@@ -22,11 +20,11 @@ class StartupRetryUiTest {
 
     @Test fun theTvWelcomeStepOffersTheRetryBelowItsReason() {
         var retried = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { TvSignIn("https://fixture.example", false, error, null, { _, _, _ -> }, {}, retry = { retried++ }) }
         }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             val reason = nodes.single { text(it) == error }
             val action = nodes.single { text(it) == "Try again" && it.config.contains(SemanticsActions.OnClick) }
@@ -38,11 +36,11 @@ class StartupRetryUiTest {
     }
 
     @Test fun theTvWelcomeStepHidesTheRetryWhenThereIsNothingToRetry() {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { TvSignIn("https://fixture.example", false, "Session expired. Sign in again.", null, { _, _, _ -> }, {}) }
         }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.none { text(it) == "Try again" },
                 "An expired session offers no retry")
         } finally { scene.close() }
@@ -50,11 +48,11 @@ class StartupRetryUiTest {
 
     @Test fun thePhoneSignInChoiceOffersTheRetry() {
         var retried = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             ConnectScreen(false, "https://fixture.example", false, error, null, { _, _, _ -> }, phone = true, retry = { retried++ })
         } }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             val action = nodes.single { text(it) == "Try again" && it.config.contains(SemanticsActions.OnClick) }
             assertTrue(action.boundsInRoot.top >= 0 && action.boundsInRoot.bottom <= 844, "The action is inside the viewport: ${action.boundsInRoot}")

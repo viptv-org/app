@@ -5,10 +5,14 @@ import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.NativeLocalConnection
 import org.viptv.app.connection.configureTransport
+import org.viptv.app.features.history.watchState
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.state.isResuming
+import org.viptv.app.state.resumableFraction
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
+import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
 import uniffi.viptv_core.SecretStore
 import java.nio.file.Files
@@ -16,6 +20,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class LocalFinishedTitleTest {
     private class MemorySecrets : SecretStore {
@@ -36,8 +42,7 @@ class LocalFinishedTitleTest {
         parent_identity = series,
     )
 
-    @Test
-    fun aShortOpenOfAFinishedLocalEpisodeStaysFinishedAndKeepsTheNextEpisodeInContinueWatching() = runBlocking<Unit> {
+    private fun onDevice(test: suspend NativeLocalConnection.(PlaybackInput) -> Unit) = runBlocking<Unit> {
         val directory = Files.createTempDirectory("viptv-local-finished-title-")
         val secrets = MemorySecrets()
         val local = NativeLocalConnection(
@@ -46,30 +51,61 @@ class LocalFinishedTitleTest {
             HttpClient(MockEngine { error("Local progress must not request a provider") }) { configureTransport() },
         )
         try {
-            val profile = "default"
-            val first = episode(1)
-            val second = episode(2)
-            val input = PlaybackInput("fixture", "https://media.example/fixture", profileId = profile,
-                revision = assertNotNull(local.profileConfiguration(profile)).scope.revision)
-            local.recordProgress(input, first, 1_330_000, 1_420_000)
-            local.recordProgress(input, second, 300_000, 1_420_000)
-
-            val finished = assertNotNull(local.history(profile).find { it.entry.card.identity == first.identity })
-            assertEquals("Watched", finished.entry.card.subtitle)
-            val continueBefore = assertNotNull(assertNotNull(local.bootstrap(profile).home).rows.find { it.id == CONTINUE_ROW })
-            assertEquals(listOf(second.identity), continueBefore.cards.map { it.identity })
-
-            local.recordProgress(input, first, 3_000, 1_420_000)
-
-            val after = assertNotNull(local.history(profile).find { it.entry.card.identity == first.identity })
-            assertEquals(finished, after, "a short open changes nothing about the finished episode")
-            val continueAfter = assertNotNull(assertNotNull(local.bootstrap(profile).home).rows.find { it.id == CONTINUE_ROW })
-            assertEquals(listOf(second.identity), continueAfter.cards.map { it.identity },
-                "Continue Watching still offers the next episode")
-            assertEquals(continueBefore.cards.single().progress, continueAfter.cards.single().progress)
+            local.test(PlaybackInput("fixture", "https://media.example/fixture", profileId = PROFILE,
+                revision = assertNotNull(local.profileConfiguration(PROFILE)).scope.revision))
         } finally {
             local.close()
             directory.toFile().deleteRecursively()
         }
     }
+
+    private fun HomeSnapshot?.continuing(): List<Card> = assertNotNull(this).rows.find { it.id == CONTINUE_ROW }?.cards.orEmpty()
+
+    @Test
+    fun aShortOpenOfAFinishedLocalEpisodeStaysFinishedAndKeepsTheNextEpisodeInContinueWatching() = onDevice { input ->
+        val first = episode(1)
+        val second = episode(2)
+        recordProgress(input, first, 1_330_000, 1_420_000)
+        recordProgress(input, second, 300_000, 1_420_000)
+
+        val finished = assertNotNull(history(PROFILE).find { it.entry.card.identity == first.identity })
+        assertEquals("Watched", finished.entry.card.subtitle)
+        val continueBefore = bootstrap(PROFILE).home.continuing()
+        assertEquals(listOf(second.identity), continueBefore.map { it.identity })
+
+        recordProgress(input, first, 3_000, 1_420_000)
+
+        val after = assertNotNull(history(PROFILE).find { it.entry.card.identity == first.identity })
+        assertEquals(finished, after, "a short open changes nothing about the finished episode")
+        val continueAfter = bootstrap(PROFILE).home.continuing()
+        assertEquals(listOf(second.identity), continueAfter.map { it.identity }, "Continue Watching still offers the next episode")
+        assertEquals(continueBefore.single().progress, continueAfter.single().progress)
+    }
+
+    @Test
+    fun aLocalPlaceWithoutALengthIsOfferedToResumeWithoutABarOrATime() = onDevice { input ->
+        recordProgress(input, episode(3), 300_000, null)
+        for ((read, home) in listOf("the start" to bootstrap(PROFILE).home, "a refresh" to refreshHome(PROFILE))) {
+            val card = home.continuing().single()
+            assertEquals(episode(3).identity, card.identity, read)
+            assertTrue(card.isResuming(), read)
+            assertNull(card.resumableFraction(), read)
+            assertEquals("S1 E3", card.subtitle, read)
+        }
+    }
+
+    @Test
+    fun localHistorySaysWhetherATitleIsInProgressWithAndWithoutALength() = onDevice { input ->
+        for ((position, duration, state) in listOf(
+            Triple(300_000L, null, "In progress"),
+            Triple(600_000L, 1_420_000L, "In progress"),
+            Triple(1_330_000L, 1_420_000L, "Watched"),
+            Triple(600_000L, 1_420_000L, "Watched · Rewatch in progress"),
+        )) {
+            recordProgress(input, episode(3), position, duration)
+            assertEquals(state, history(PROFILE).single().watchState(), "$position of $duration")
+        }
+    }
+
+    private companion object { const val PROFILE = "default" }
 }

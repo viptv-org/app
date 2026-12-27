@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.details.DesktopEpisodeRow
 import org.viptv.app.features.details.DetailEpisodeCard
@@ -64,8 +63,8 @@ class EpisodeAirDateUiTest {
     }
 
     private fun frames(scene: ImageComposeScene) {
-        repeat(4) { scene.render(it * 16_666_667L).close() }
-        scene.render(100_000_000L).close()
+        repeat(4) { scene.renderFrame(it * 16_666_667L) }
+        scene.renderFrame(100_000_000L)
     }
 
     private fun texts(scene: ImageComposeScene): List<String> = scene.semanticsOwners
@@ -77,21 +76,21 @@ class EpisodeAirDateUiTest {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         try {
             val last = lastReleasedOrder(episodes, now)
-            val phone = ImageComposeScene(390, 760, Density(1f)) { ViptvTheme {
+            val phone = uiScene(390, 760) { ViptvTheme {
                 Column(Modifier.fillMaxSize().background(Palette.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     episodes.forEach { DetailEpisodeCard(it, true, {}, Modifier.fillMaxWidth(), comingUp = episodeUpcoming(it, last, now)) }
                 }
             } }
             try { frames(phone); assertRowLabels(texts(phone), "phone") } finally { phone.close() }
 
-            val desktop = ImageComposeScene(1000, 700, Density(1f)) { ViptvTheme {
+            val desktop = uiScene(1000, 700) { ViptvTheme {
                 Column(Modifier.fillMaxSize().background(Palette.background)) {
                     episodes.forEach { DesktopEpisodeRow(it, {}, comingUp = episodeUpcoming(it, last, now)) }
                 }
             } }
             try { frames(desktop); assertRowLabels(texts(desktop), "desktop") } finally { desktop.close() }
 
-            val tv = ImageComposeScene(1920, 520, Density(1f)) { ViptvTheme(true) {
+            val tv = uiScene(1920, 520) { ViptvTheme(true) {
                 Row(Modifier.fillMaxSize().background(Palette.background).padding(48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     episodes.forEach { TvEpisodeCard(it, 0.95f, {}, {}, null, FocusRequester(), comingUp = episodeUpcoming(it, last, now)) }
                 }

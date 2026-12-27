@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
@@ -36,12 +35,12 @@ class ExternalScreenUiTest {
         val chosen = mutableListOf<PlaybackTrackKind>()
         val facts = MutableStateFlow<PlayerFact>(PlayerFact.Tracks(tracks(selected)))
         private var frame = 0L
-        val scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density)) { ViptvTheme {
+        val scene = uiScene((width * density).toInt(), (height * density).toInt(), Density(density)) { ViptvTheme {
             PlayerScreen(null, false, {}, {}, {}, title = title, phone = phone, preview = PlayerFact.Progress(842_000, 3_132_000),
                 externalFacts = facts, trackChosen = { kind, _ -> chosen += kind }, canvasColor = Palette.background, externalScreen = screen, failure = failure)
         } }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun texts() = nodes().flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }

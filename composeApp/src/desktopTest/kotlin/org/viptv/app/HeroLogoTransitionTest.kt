@@ -16,7 +16,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -215,7 +214,7 @@ class HeroLogoTransitionTest {
 
                 val card: MutableState<Card> = mutableStateOf(first)
                 val index = mutableIntStateOf(0)
-                val scene = ImageComposeScene(1440, 1000, Density(1f)) {
+                val scene = uiScene(1440, 1000) {
                     ViptvTheme(pointer = true) {
                         Box(Modifier.fillMaxSize().background(Palette.background)) {
                             DesktopHero(
@@ -230,7 +229,7 @@ class HeroLogoTransitionTest {
                 }
                 try {
                     var frame = 0
-                    repeat(30) { scene.render(frame++ * 16_666_667L).close() }
+                    repeat(30) { scene.renderFrame(frame++ * 16_666_667L) }
                     val logoRect = scene.semanticsOwners
                         .flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                         .first { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG }
@@ -266,7 +265,7 @@ class HeroLogoTransitionTest {
 
             val card: MutableState<Card> = mutableStateOf(first)
             val index = mutableIntStateOf(0)
-            val scene = ImageComposeScene(1440, 1000, Density(1f)) {
+            val scene = uiScene(1440, 1000) {
                 ViptvTheme(pointer = true) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         DesktopHero(
@@ -281,7 +280,7 @@ class HeroLogoTransitionTest {
             }
             try {
                 var frame = 0
-                repeat(30) { scene.render(frame++ * 16_666_667L).close() }
+                repeat(30) { scene.renderFrame(frame++ * 16_666_667L) }
                 val logoRect = scene.semanticsOwners
                     .flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                     .first { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG }
@@ -313,7 +312,7 @@ class HeroLogoTransitionTest {
         val card: MutableState<Card> = mutableStateOf(first)
         val index = mutableIntStateOf(0)
         val reduced = mutableStateOf(true)
-        val scene = ImageComposeScene(1440, 1000, Density(1f)) {
+        val scene = uiScene(1440, 1000) {
             CompositionLocalProvider(LocalReducedMotion provides reduced.value) {
                 ViptvTheme(pointer = true) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -330,7 +329,7 @@ class HeroLogoTransitionTest {
         }
         try {
             var frame = 0
-            repeat(10) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(10) { scene.renderFrame(frame++ * 16_666_667L) }
             val logoRect = scene.semanticsOwners
                 .flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 .first { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG }
@@ -344,10 +343,10 @@ class HeroLogoTransitionTest {
             assertEquals(0, reducedSamples.last().redExclMax)
 
             reduced.value = false
-            scene.render(frame++ * 16_666_667L).close()
+            scene.renderFrame(frame++ * 16_666_667L)
             card.value = first
             index.value = 0
-            repeat(3) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(3) { scene.renderFrame(frame++ * 16_666_667L) }
             card.value = second
             index.value = 1
             val reversalSamples = List(25) { sampleRegion(scene, frame++, logoRect) }
@@ -370,7 +369,7 @@ class HeroLogoTransitionTest {
         for (tablet in listOf(false, true)) {
             val card: MutableState<Card> = mutableStateOf(first)
             val index = mutableIntStateOf(0)
-            val scene = ImageComposeScene(if (tablet) 1024 else 393, if (tablet) 900 else 852, Density(1f)) {
+            val scene = uiScene(if (tablet) 1024 else 393, if (tablet) 900 else 852) {
                 ViptvTheme(pointer = false) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         if (tablet) {
@@ -383,7 +382,7 @@ class HeroLogoTransitionTest {
             }
             try {
                 var frame = 0
-                repeat(20) { scene.render(frame++ * 16_666_667L).close() }
+                repeat(20) { scene.renderFrame(frame++ * 16_666_667L) }
                 val logoRect = scene.semanticsOwners
                     .flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                     .first { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG }

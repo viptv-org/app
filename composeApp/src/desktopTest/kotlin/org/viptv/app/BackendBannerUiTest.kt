@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.OfflineBanner
 import org.viptv.app.components.OfflineStatus
@@ -36,7 +35,7 @@ class BackendBannerUiTest {
 
     private class Probe(val scene: ImageComposeScene) {
         private var frame = 0L
-        fun frames(count: Int = 8) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 8) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun texts() = nodes().map(::text).filter { it.isNotEmpty() }
@@ -57,7 +56,7 @@ class BackendBannerUiTest {
     }
 
     private fun bannerScene(width: Int, height: Int, television: Boolean, status: OfflineStatus, page: () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(television) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     Box(Modifier.fillMaxSize().pointerClickable { page() })

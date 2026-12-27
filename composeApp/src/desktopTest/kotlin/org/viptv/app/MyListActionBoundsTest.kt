@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.details.DetailsScreen
 import org.viptv.app.theme.Palette
@@ -30,7 +29,7 @@ class MyListActionBoundsTest {
         landscape = "https://images.example/landscape.jpg", logo = "https://images.example/logo.png",
         description = "A movie.")
 
-    private fun scene(saved: Boolean, width: Int = 390, height: Int = 844) = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(pointer = true) {
+    private fun scene(saved: Boolean, width: Int = 390, height: Int = 844) = uiScene(width, height) { ViptvTheme(pointer = true) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             DetailsScreen(DetailSnapshot(movie, episodes = emptyList()), busy = false, error = null, back = {},
                 sources = {}, browser = true, saved = saved)
@@ -41,7 +40,7 @@ class MyListActionBoundsTest {
     private fun SemanticsNode.text() = config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
 
     private fun frames(scene: ImageComposeScene) = repeat(14) { index ->
-        scene.render((index + 1) * 16_666_667L).close()
+        scene.renderFrame((index + 1) * 16_666_667L)
     }
 
     @Test fun theMyListActionKeepsTheSameUsableHeightInBothStates() {

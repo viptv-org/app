@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.interimSourceGroups
 import org.viptv.app.features.player.PlaybackFailure
@@ -28,7 +27,7 @@ class BestMatchFallbackUiTest {
     @Test fun thePickerShowsTheExhaustedBannerAndTheDidNotStartLabel() {
         val rows = listOf(row("a"), row("b"), row("c"))
         val groups = interimSourceGroups(rows)
-        val scene = ImageComposeScene(844, 800, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 800) { ViptvTheme {
             SourcesScreen(title, rows, false, null, {}, {}, detail = null, television = false,
                 groups = groups, banner = "3 sources couldn’t start on this device. Choose a source.", failed = listOf("a", "b", "c"))
         } }
@@ -42,7 +41,7 @@ class BestMatchFallbackUiTest {
 
     @Test fun theFallbackNoticeNamesTheNextSourceAndStops() {
         var stopped = 0
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = title, phone = true, failure = PlaybackFailure.Failed,
                 fallback = PlayerFallbackNotice("This source could not play. Trying the next best source…", "Source b", "1080p · WEB-DL · addon:b"),
                 stopFallback = { stopped++ })
@@ -58,7 +57,7 @@ class BestMatchFallbackUiTest {
     }
 
     @Test fun theNoAudioNoticeOffersNextSourceOnlyInABestMatchSession() {
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = title, phone = true, audioNotice = "This source has no French audio.")
         } }
         try {
@@ -70,7 +69,7 @@ class BestMatchFallbackUiTest {
 
     @Test fun theNoAudioNoticeInASessionOffersNextSource() {
         var next = 0
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = title, phone = true, audioNotice = "This source has no French audio.",
                 nextSource = { next++ })
         } }
@@ -85,7 +84,7 @@ class BestMatchFallbackUiTest {
         for (television in listOf(false, true)) {
             var notice by mutableStateOf<String?>("This source has no English audio.")
             var dismissed = 0
-            val scene = ImageComposeScene(if (television) 1920 else 390, if (television) 1080 else 844, Density(1f)) {
+            val scene = uiScene(if (television) 1920 else 390, if (television) 1080 else 844) {
                 ViptvTheme(television = television) {
                     PlayerScreen(null, false, {}, {}, {}, title = title, phone = !television, television = television,
                         audioNotice = notice, dismissAudioNotice = { dismissed++; notice = null }, nextSource = {})
@@ -93,7 +92,7 @@ class BestMatchFallbackUiTest {
             }
             try {
                 var frame = 0L
-                fun advance(millis: Long) = repeat((millis / 100).toInt()) { scene.render(frame).close(); frame += 100_000_000L }
+                fun advance(millis: Long) = repeat((millis / 100).toInt()) { scene.renderFrame(frame); frame += 100_000_000L }
                 advance(1_000)
                 assertTrue(nodes(scene).any { text(it) == "This source has no English audio." }, "shown first (tv=$television)")
                 advance(4_000)
@@ -108,7 +107,7 @@ class BestMatchFallbackUiTest {
         }
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -156,13 +155,13 @@ class StillWatchingUiTest {
         assertTrue(tracker.asks(3))
         val source = SourceCandidate("tv", "addon:fixture", "Torrentio 4K", quality_height = 2160,
             presentation = SourcePresentation(provider_name = "Fixture Group"))
-        val scene = ImageComposeScene(1920, 1080, Density(2f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080, Density(2f)) { ViptvTheme(television = true) {
             UserInputRoot(tracker::input) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvSourcesScreen(episode(20), listOf(source), false, null, {}, {}, info = mapOf("tv" to TvSourceInfo("4K")))
             } }
         } }
         try {
-            repeat(60) { scene.render(it * 16_666_667L).close() }
+            repeat(60) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(tracker.asks(3), "Opening the picker is not input")
             scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
             assertFalse(tracker.asks(3), "A key inside the picker's popup window is input")
@@ -194,7 +193,7 @@ class StillWatchingUiTest {
         private var title by mutableStateOf(episode(16))
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
         private var time = 0L
-        val scene = ImageComposeScene(width, height, Density(density)) { ViptvTheme(television = television) {
+        val scene = uiScene(width, height, Density(density)) { ViptvTheme(television = television) {
             val current = title
             SideEffect { tracker.playing(current) }
             val next = episode(current.identity.episode!!.episode + 1)

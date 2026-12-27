@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import java.io.File
 import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +48,7 @@ class TvPlayerFocusUiTest {
     private inner class Player(live: Boolean = false) : AutoCloseable {
         private var frame = 0L
         private var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 focusManager = LocalFocusManager.current
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -62,7 +61,7 @@ class TvPlayerFocusUiTest {
 
         fun until(what: String, condition: () -> Boolean) { frame = scene.renderUntil(from = frame, what = what, condition = condition) }
 
-        fun settle(frames: Int = 24) = repeat(frames) { scene.render(frame++ * 16_666_667L).close() }
+        fun settle(frames: Int = 24) = repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) }
 
         fun press(key: Key) {
             val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))

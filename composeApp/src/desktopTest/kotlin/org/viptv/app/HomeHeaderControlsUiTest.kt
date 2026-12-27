@@ -7,7 +7,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.components.*
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.GenreChoice
@@ -141,7 +140,7 @@ class HomeHeaderControlsUiTest {
     private var frame = 0L
     private fun scene(width: Int, height: Int, picker: HomeGenrePicker?, content: @Composable () -> Unit): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(width, height, Density(1f)) {
+        return uiScene(width, height) {
             ViptvTheme(false) {
                 CompositionLocalProvider(LocalHomeGenres provides picker) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) { Column { content() } }
@@ -149,7 +148,7 @@ class HomeHeaderControlsUiTest {
             }
         }
     }
-    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun click(scene: ImageComposeScene, label: String, prefix: Boolean = false) {
         frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
             nodes(scene).firstOrNull { (if (prefix) text(it).startsWith(label) else text(it) == label) && it.config.contains(SemanticsActions.OnClick) }

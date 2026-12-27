@@ -3,8 +3,6 @@
 package org.viptv.app
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.frameDelay
 import kotlin.test.*
@@ -17,13 +15,13 @@ class FrameDelayTest {
         var fired = false
             private set
         private var frame = 0L
-        val scene = ImageComposeScene(100, 100, Density(1f)) {
+        val scene = uiScene(100, 100) {
             LaunchedEffect(Unit) { frameDelay(millis); fired = true }
         }
 
-        fun render(times: Int = 1) = repeat(times) { scene.render(frame++ * StepNanos).close() }
+        fun render(times: Int = 1) = repeat(times) { scene.renderFrame(frame++ * StepNanos) }
         fun sceneMillis() = frame * StepNanos / 1_000_000
-        fun jumpTo(nanos: Long) = scene.render(frame++ * nanos).close()
+        fun jumpTo(nanos: Long) = scene.renderFrame(frame++ * nanos)
         override fun close() = scene.close()
     }
 

@@ -102,7 +102,7 @@ class PlayerFailurePageTest {
                 PlayerFact.Failed to "$source didn’t respond. Choose another source to continue from 14:02.",
                 PlayerFact.Undecodable to "This device can’t decode this stream. Choose another source to continue from 14:02.")) {
             val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
-            scene(1440, 900, Dispatchers.Unconfined) { PlayerScreen(null, true, {}, {}, {}, title,
+            scene(1440, 900) { PlayerScreen(null, true, {}, {}, {}, title,
                 preview = PlayerFact.Progress(842_000, 3_132_000), externalFacts = facts, retry = {}, chooseSources = {},
                 failedSource = source) }
                 .use { scene ->
@@ -219,7 +219,7 @@ class PlayerFailurePageTest {
     @Test fun aSlowDeviceAndABrokenDownloadOfferTryAgainFirstOnEveryPlatform() {
         for ((cause, headline, description) in listOf(
                 Triple(PlaybackFailure.DeviceStalled, "This device couldn’t show the video",
-                    "The picture took too long on this device. Try again, or choose a source in lower quality"),
+                    "This device had trouble playing the video. Try again, or choose a source in lower quality"),
                 Triple(PlaybackFailure.DownloadFailed, "This download stopped working",
                     "The file on this device didn’t play. Try again, or choose another source"))) {
             for ((position, end) in listOf(0L to ".", 842_000L to " to continue from 14:02."))
@@ -333,18 +333,17 @@ class PlayerFailurePageTest {
         assertEquals(back, nodes(scene).any { text(it) == "Back" && it.config.contains(SemanticsActions.OnClick) }, "the Back action")
     }
 
-    private fun scene(width: Int, height: Int, dispatcher: kotlinx.coroutines.CoroutineDispatcher? = null, television: Boolean = false,
+    private fun scene(width: Int, height: Int, television: Boolean = false,
         fontScale: Float = 1f, content: @androidx.compose.runtime.Composable () -> Unit): ImageComposeScene {
         val body: @androidx.compose.runtime.Composable () -> Unit = { ViptvTheme(television = television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
-        return if (dispatcher == null) ImageComposeScene(width, height, Density(1f, fontScale), content = body)
-        else ImageComposeScene(width, height, Density(1f, fontScale), coroutineContext = dispatcher, content = body)
+        return uiScene(width, height, Density(1f, fontScale), content = body)
     }
 
     private fun frames(scene: ImageComposeScene, count: Int = 20) {
         var time = 0L
-        repeat(count) { scene.render(time).close(); time += 16_666_667L }
+        repeat(count) { scene.renderFrame(time); time += 16_666_667L }
     }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

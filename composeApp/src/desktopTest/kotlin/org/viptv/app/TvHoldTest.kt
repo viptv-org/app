@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
@@ -23,7 +22,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
@@ -52,14 +50,14 @@ class TvHoldTest {
     private inner class Scene(content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L
         private var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 focusManager = LocalFocusManager.current
                 Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
             }
-        }.also { owner -> repeat(16) { owner.render(frame++ * 16_666_667L).close() } }
+        }.also { owner -> repeat(16) { owner.renderFrame(frame++ * 16_666_667L) } }
 
-        fun frames(n: Int = 6) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(n: Int = 6) = repeat(n) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         private fun label(node: SemanticsNode) = (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ") +
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.joinToString(" ")).trim()

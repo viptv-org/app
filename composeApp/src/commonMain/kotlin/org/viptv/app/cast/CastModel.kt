@@ -6,6 +6,7 @@ import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.artFor
 import org.viptv.app.connection.ServerIdentity
 import org.viptv.app.format.decodeHtmlEntities
+import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -65,17 +66,15 @@ internal interface CastKeepAlive {
 }
 
 internal class CastLease(
-    val playbackId: String,
-    val url: String,
-    val mimeType: String?,
-    val live: Boolean,
-    val durationMillis: Long?,
+    val input: PlaybackInput,
     val customData: JsonObject,
     val renewSeconds: Long = 20,
     val art: String? = null,
     val keepAlive: CastKeepAlive? = null,
     private val release: suspend () -> Unit,
 ) {
+    val playbackId: String get() = input.id
+
     suspend fun release() = release.invoke()
 }
 

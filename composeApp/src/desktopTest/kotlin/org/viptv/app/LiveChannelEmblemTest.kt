@@ -6,7 +6,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveChannelRow
 import org.viptv.app.features.live.LivePreview
@@ -70,7 +69,7 @@ class LiveChannelEmblemTest {
         } finally { scene.close() }
     }
 
-    private fun row(channel: LiveChannel) = ImageComposeScene(400, 120, Density(1f)) {
+    private fun row(channel: LiveChannel) = uiScene(400, 120) {
         ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             ConfigureImageLoading()
             LiveChannelRow(channel, null, {}, null)
@@ -80,7 +79,7 @@ class LiveChannelEmblemTest {
     private fun channel(title: String, landscape: String? = null) =
         Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = title, badges = emptyList(), landscape = landscape)
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
     private fun occurrences(texts: List<String>, value: String) = texts.sumOf { it.split(value).size - 1 }
     private fun texts(scene: ImageComposeScene): List<String> { frames(scene); return nodes(scene).map(::text) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }

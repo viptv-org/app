@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.home.TvHomeShelf
 import org.viptv.app.theme.Palette
@@ -46,7 +45,7 @@ class TvShelfRefreshFocusTest {
         return node.config[SemanticsActions.RequestFocus].action?.invoke() ?: false
     }
 
-    private fun shelf(row: MutableState<HomeRow>, hero: FocusRequester) = ImageComposeScene(1920, 400, Density(1f)) { ViptvTheme(true) {
+    private fun shelf(row: MutableState<HomeRow>, hero: FocusRequester) = uiScene(1920, 400) { ViptvTheme(true) {
         Column(Modifier.fillMaxSize().background(Palette.background)) {
             Box(Modifier.height(40.dp).fillMaxWidth().focusRequester(hero).focusable()) { }
             TvHomeShelf(row = row.value, scale = 1f, first = null, up = { hero.requestFocus() }, focus = {}, open = {})
@@ -58,7 +57,7 @@ class TvShelfRefreshFocusTest {
         val row = mutableStateOf(HomeRow(id = "continue", title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = cards(1, 2, 3, 4, 5)))
         val scene = shelf(row, hero)
         var frame = 0L
-        fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(n: Int = 4) = repeat(n) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun idle() { frame = scene.awaitRender(from = frame, what = "an idle shelf") { !scene.hasInvalidations() } }
         try {
             render(8); idle()
@@ -78,7 +77,7 @@ class TvShelfRefreshFocusTest {
         val row = mutableStateOf(HomeRow(id = "continue", title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = cards(1, 2, 3)))
         val scene = shelf(row, hero)
         var frame = 0L
-        fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(n: Int = 4) = repeat(n) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun idle() { frame = scene.awaitRender(from = frame, what = "an idle shelf") { !scene.hasInvalidations() } }
         fun card(label: String) = nodes(scene).firstOrNull { text(it).startsWith(label) }
         try {
@@ -96,7 +95,7 @@ class TvShelfRefreshFocusTest {
         val row = mutableStateOf(HomeRow(id = "continue", title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = cards(1, 2, 3)))
         val scene = shelf(row, hero)
         var frame = 0L
-        fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(n: Int = 4) = repeat(n) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun idle() { frame = scene.awaitRender(from = frame, what = "an idle shelf") { !scene.hasInvalidations() } }
         try {
             render(8); idle()
