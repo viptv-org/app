@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.viptv.app.components.episodeCaption
 import org.viptv.app.connection.NativeLocalConnection
 import org.viptv.app.connection.configureTransport
 import org.viptv.app.features.home.CONTINUE_ROW
@@ -70,6 +71,12 @@ class SeriesCardAfterPlaybackTest {
             val expected = listOf(Shown(second.identity.id, SHOW, line, null))
             assertEquals(listOf(expected, expected), after.cards(), "an episode named \"$name\"")
         }
+    }
+
+    @Test fun anEpisodeWithoutASeasonIsNamedLikeTheEnginesCard() {
+        val seasonless = episode(7, "Low Tide").let { it.copy(identity = it.identity.copy(episode = EpisodeCoordinates("absolute", null, 7))) }
+        assertEquals("E7 · Low Tide", seasonless.episodeCaption(SHOW))
+        assertEquals("E7", seasonless.copy(title = SHOW).episodeCaption(SHOW))
     }
 
     @Test fun theLastEpisodeLosesItsSecondLineOnceItIsFinished() {
