@@ -37,6 +37,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +62,7 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvLoadFailure
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
+import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.claim
@@ -229,8 +231,12 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         .focusRequester(rowFocus)
         .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
         .onFocusLook { focused = it }
-        .semantics { contentDescription = card.title }
+        .semantics {
+            contentDescription = card.title
+            onClick { open(card); true }
+        }
         .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
+        .getsFocusBack()
         .focusable()
         .onKeyEvent { event ->
             if (event.type == KeyEventType.KeyUp && event.key in HistoryActivationKeys) { open(card); true } else false
