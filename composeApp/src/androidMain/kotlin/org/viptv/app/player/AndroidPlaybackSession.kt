@@ -293,7 +293,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (!presented) startup()
     }
     private fun noteMovement() {
-        val position = player.currentPosition
+        val position = titlePositionMillis()
         val from = playedFrom ?: position.takeIf { player.isPlaying }?.also { playedFrom = it } ?: return
         // Media3 estimates the position between updates, so it runs a little ahead before anything has played.
         if (position - from >= MOVED_MS && (presented || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO))) moved = true
@@ -303,7 +303,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (input.live || input.remoteSeek != null) return false
         // Another app may hold the decoder while this one is paused or behind it.
         if (!player.playWhenReady) { restartWaits = true; return true }
-        val place = player.currentPosition
+        val place = titlePositionMillis()
         if (restartedAt.any { abs(it - place) < SAME_PLACE_MS }) return false
         restartedAt += place
         note("device_restart_ms=$place")
@@ -313,7 +313,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun restartNow() {
         if (!restartWaits || closed) return
         restartWaits = false
-        note("device_restart_ms=${player.currentPosition}")
+        note("device_restart_ms=${titlePositionMillis()}")
         player.prepare()
     }
     private val sourceEnd get() = if (input.live) null else (file?.end ?: streamSeeking.end)?.reached
