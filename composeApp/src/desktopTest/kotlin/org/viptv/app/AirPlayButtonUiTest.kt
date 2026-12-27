@@ -9,6 +9,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
+import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.PlayerScreen
@@ -61,7 +62,7 @@ class AirPlayButtonUiTest {
                     PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = false,
                         preview = PlayerFact.Progress(842_000, 3_132_000), chooseSources = {},
                         tvExtras = TvPlaybackExtras(episodes = listOf(episode(24), episode(25)), nextEpisode = episode(25)),
-                        playEpisode = {}, controlInsets = WindowInsets(0, 0, 0, 0))
+                        playEpisode = {}, toggleFullscreen = {}, togglePictureInPicture = {}, controlInsets = WindowInsets(0, 0, 0, 0))
                 }
             }
         } }
@@ -116,6 +117,38 @@ class AirPlayButtonUiTest {
             try {
                 assertEquals(1, controls(scene).count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("AirPlay") == true }, "$width×$height")
             } finally { scene.close() }
+        }
+    }
+
+    @Test fun onANarrowWindowTheButtonLeavesTheOtherControlsTheirRoom() {
+        fun others(available: Boolean): List<Pair<String, Float>> {
+            val (scene, _) = scene(390, 844, available)
+            return try {
+                controls(scene).filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("AirPlay") != true }.map {
+                    val label = it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+                        ?: it.config.getOrNull(SemanticsProperties.Text)?.joinToString { text -> text.text }.orEmpty()
+                    label to it.boundsInRoot.width
+                }
+            } finally { scene.close() }
+        }
+        val without = others(available = false)
+        assertTrue(without.size > 8, "the narrow player draws its controls; saw $without")
+        assertEquals(without, others(available = true))
+    }
+
+    @Test fun theButtonShowsThatATvPlaysWhateverTheAccentColour() {
+        for ((width, height) in listOf(1280 to 720, 390 to 844)) {
+            fun besideTheGlyph(active: Boolean): Int {
+                val (scene, _) = scene(width, height, available = true, active = active)
+                return try {
+                    val node = assertNotNull(airPlayControl(scene))
+                    assertEquals(active, node.config.getOrNull(SemanticsProperties.Selected))
+                    scene.render(1_000_000_000L).use { image ->
+                        Bitmap.makeFromImage(image).use { it.getColor(node.boundsInRoot.center.x.toInt(), node.boundsInRoot.top.toInt() + 4) }
+                    }
+                } finally { scene.close() }
+            }
+            assertNotEquals(besideTheGlyph(active = false), besideTheGlyph(active = true), "$width×$height: no disc behind the active button")
         }
     }
 

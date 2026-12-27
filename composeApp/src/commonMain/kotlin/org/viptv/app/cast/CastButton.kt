@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.pointerClickable
@@ -74,8 +75,9 @@ internal fun CastButton(style: CastButtonStyle, modifier: Modifier = Modifier, t
         }
         airPlay?.available == true -> {
             Box(modifier.then(surface)
+                .then(if (airPlay.active) Modifier.background(Palette.accent.copy(alpha = 0.16f)) else Modifier)
                 .pointerClickable(role = Role.Button, shape = CircleShape, hover = null) { airPlay.choose() }
-                .semantics { contentDescription = "AirPlay" },
+                .semantics { contentDescription = "AirPlay"; selected = airPlay.active },
                 contentAlignment = Alignment.Center) {
                 Icon(AirPlayGlyph, null, Modifier.size(glyph), tint = if (airPlay.active) Palette.accent else tint)
             }
