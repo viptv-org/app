@@ -9,6 +9,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.viptv.app.connection.withSubtitleMode
 import org.viptv.engine.wire.SubtitleCandidate
 
 class PlaybackInput(val id: String, val uri: String, val headers: Map<String, String> = emptyMap(), positionMillis: Long = 0, val profileId: String? = null, val revision: Long = 0,
@@ -116,14 +117,71 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     }
 
     private var viewerTrackChoicePending = false
+    private var forgetRefusedPick: () -> Unit = {}
 
     internal fun viewerChoseTrack(kind: PlaybackTrackKind, id: Int?) {
         val tracks = if (kind == PlaybackTrackKind.Audio) lastTimingTracks.audio else lastTimingTracks.subtitles
         if (tracks.firstOrNull { it.selected }?.id != id) viewerTrackChoicePending = true
+        forgetRefusedPick = {}
+        if (kind == PlaybackTrackKind.Subtitle) {
+            carriedPick = null
+            subtitlePicks?.let { forgetRefusedPick = it.choose(subtitlePick(id)) }
+        }
         cancelSubtitleRestore()
     }
 
-    internal fun viewerTrackChoiceRefused() { viewerTrackChoicePending = false }
+    internal fun viewerTrackChoiceRefused() {
+        viewerTrackChoicePending = false
+        forgetRefusedPick()
+        forgetRefusedPick = {}
+    }
+
+    internal var subtitlePicks: SubtitlePicks? = null
+    private val automatic = MutableStateFlow(preferences)
+    internal val automaticSubtitles = automatic.asStateFlow()
+    private var carriedPick: SubtitlePick.Track? = null
+    private var carriedTrack: Int? = null
+    internal val findsCarriedSubtitle: Boolean get() = carriedPick != null && automatic.value != preferences
+
+    private fun subtitlePick(id: Int?): SubtitlePick? = if (id == null) SubtitlePick.Off
+        else lastTimingTracks.subtitles.firstOrNull { it.id == id }?.asSubtitlePick(providerSubtitle(id))
+
+    internal fun carrySubtitlePick() {
+        carriedPick = null
+        carriedTrack = null
+        automatic.value = preferences
+        when (val pick = subtitlePicks?.current) {
+            null -> return
+            SubtitlePick.Off -> {
+                cancelSubtitleRestore()
+                restoreSubtitle = null
+                restoreSubtitleOff = true
+            }
+            is SubtitlePick.Track -> {
+                if (restoreSubtitle != null || restoreProvider != null || restoreEmbedded != null) return
+                restoreSubtitleOff = false
+                carriedPick = pick
+            }
+        }
+        automatic.value = preferences.withSubtitleMode("never")
+    }
+
+    internal fun followProfileSubtitles() { automatic.value = preferences }
+
+    private fun carriedTrackCommand(tracks: PlaybackTracks): PlayerCommand.SelectTrack? {
+        val pick = carriedPick ?: return null
+        val finding = discovery.value == ProviderSubtitleDiscovery.Finding
+        val best = pick.bestOf(tracks.subtitles + providerTracks(null)) { providerSubtitle(it.id) }
+        if (best == null) {
+            if (!finding) followProfileSubtitles()
+            return null
+        }
+        if (tracks.subtitles.none { it.id == best.id }) return null
+        if (!finding || providerSubtitle(best.id)?.provider_id == pick.provider) carriedPick = null
+        if (best.id == carriedTrack) return null
+        carriedTrack = best.id
+        return PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, best.id)
+    }
 
     private fun restorationCandidates(previous: SubtitleCandidate): List<SubtitleCandidate> {
         val candidates = providerReleaseCandidates(previous, providerSubtitles.value)
@@ -207,6 +265,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
             restoreSubtitleOff = false
             add(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, null))
         }
+        carriedTrackCommand(tracks)?.let(::add)
     }
 
     private var timingRevoked = false
@@ -223,7 +282,10 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         val selectedAudio = tracks.audio.firstOrNull { it.selected }
         val subtitle = tracks.subtitles.firstOrNull { it.selected }
         if (lastTimingTracks.audio.firstOrNull { it.selected } != selectedAudio ||
-            lastTimingTracks.subtitles.firstOrNull { it.selected } != subtitle) viewerTrackChoicePending = false
+            lastTimingTracks.subtitles.firstOrNull { it.selected } != subtitle) {
+            viewerTrackChoicePending = false
+            forgetRefusedPick = {}
+        }
         lastTimingTracks = tracks
         if (timingRevoked) return
         val inspected = gatewayAudioIdentity?.takeIf { allowGatewayAudio }?.timingKey(tracks.audio, authorizedTimingRelease.timingReleaseToken() != null)
@@ -271,6 +333,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
             place.sought(titlePositionMillis, chosen = true)
         }
         this.preferences = preferences
+        carrySubtitlePick()
     }
     private val subtitleChoices = kotlinx.coroutines.flow.MutableStateFlow(providerSubtitles)
     private val subtitleIds = kotlinx.coroutines.flow.MutableStateFlow(providerSubtitles.map { it.id }.distinct())

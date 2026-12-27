@@ -193,6 +193,7 @@ private suspend fun ApplicationController.runPreferenceWorker() {
                             .forEach { w -> next = next.copy(mutations = next.mutations.settled(w.target)) }
                         next
                     }
+                    subtitlePicks.ruleSaved()
                 }
             } catch (cancelled: CancellationException) {
                 if (ownsProfile(profile, first.remote, first.device)) {

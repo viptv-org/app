@@ -177,7 +177,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         val selection = player.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage(input.preferences.preferred_audio_language)
             .setPreferredTextLanguage(input.preferences.preferred_subtitle_language)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.preferences.subtitleMode != "always")
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.automaticSubtitles.value.subtitleMode != "always")
         input.preferences.max_quality_height?.takeIf { it > 0 }?.let { selection.setMaxVideoSize(Int.MAX_VALUE, it) }
         player.trackSelectionParameters = selection.build()
         if (television && input.preferences.match_frame_rate) {
