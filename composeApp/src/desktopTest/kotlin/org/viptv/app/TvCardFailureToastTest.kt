@@ -115,7 +115,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun aFailedSaveOnATvCardSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f), RetryServer().apply { continueRow = true }) {
-        server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+        server.failing = { it.startsWith(RETRY_LIBRARY) }
         list(Screen.Home)
         val before = shelfSnapshot()
         openTitleMenu(FIRST_CARD)
@@ -127,7 +127,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun aFailedWatchedChangeSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f), RetryServer().apply { continueRow = true }) {
-        server.unreachable = { it.startsWith(RETRY_CORRECTION) }
+        server.failing = { it.startsWith(RETRY_CORRECTION) }
         list(Screen.Home)
         val before = shelfSnapshot()
         openTitleMenu(FIRST_CARD)
@@ -138,7 +138,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun aFailedContinueRemovalSaysWhyInTheToastWithoutMovingTheShelf() = app(surface(1f), RetryServer().apply { continueRow = true }) {
-        server.unreachable = { it.startsWith(VISIBILITY) }
+        server.failing = { it.startsWith(VISIBILITY) }
         list(Screen.Home)
         val before = shelfSnapshot()
         openTitleMenu(FIRST_CARD)
@@ -151,7 +151,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun theToastNamesTheCardWhenTheRemoteMovedOnBeforeTheAnswer() = app(surface(1f)) {
-        server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+        server.failing = { it.startsWith(RETRY_LIBRARY) }
         list(Screen.Home)
         openTitleMenu(FIRST_CARD)
         var moved: List<Pair<String, Rect>> = emptyList()
@@ -170,7 +170,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun withTheOfflineBannerUpTheToastDoesNotOverlapIt() = app(surface(1f)) {
-        server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+        server.failing = { it.startsWith(RETRY_LIBRARY) }
         list(Screen.Home)
         controller.mutable.value = state.copy(backendUnreachableSince = 1_760_000_000_000L, backendRetrySeconds = 20)
         frames(20)
@@ -191,7 +191,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun anOpenTitleMenuShowsTheReasonAndThereIsNoToast() = app(surface(1f)) {
-        server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+        server.failing = { it.startsWith(RETRY_LIBRARY) }
         list(Screen.Home)
         openTitleMenu(FIRST_CARD)
         held {
@@ -213,7 +213,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun theDetailsButtonsKeepTheirLineAndDoNotToast() = app(surface(1f)) {
-        server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+        server.failing = { it.startsWith(RETRY_LIBRARY) }
         controller.open(server.card("movie", 0))
         until("the title") { !state.busy && control("Add to My List") != null }
         frames(20)
@@ -229,7 +229,7 @@ class TvCardFailureToastTest {
         val long = "The Remarkably Long Night of the Very Last Train Out of Town"
         val server = RetryServer().apply { says = { long } }
         app(surface(textScale), server) {
-            server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+            server.failing = { it.startsWith(RETRY_LIBRARY) }
             controller.navigate(Screen.Home)
             until("the card") { !state.busy && nodes().any { it.config.contains(SemanticsActions.OnClick) && label(it).contains("Harbor Lights 1") } }
             frames(20)
@@ -264,7 +264,7 @@ class TvCardFailureToastTest {
             val surface = surface(scale)
             val app = RetryApp(surface, images, density = surface.density)
             try {
-                app.server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+                app.server.failing = { it.startsWith(RETRY_LIBRARY) }
                 app.list(Screen.Home)
                 app.openTitleMenu(FIRST_CARD)
                 app.tap("Add to My List")
@@ -279,7 +279,7 @@ class TvCardFailureToastTest {
         val surface = surface(1f)
         val app = RetryApp(surface, images, density = surface.density)
         try {
-            app.server.unreachable = { it.startsWith(RETRY_LIBRARY) }
+            app.server.failing = { it.startsWith(RETRY_LIBRARY) }
             app.list(Screen.Home)
             app.controller.mutable.value = app.state.copy(backendUnreachableSince = 1_760_000_000_000L, backendRetrySeconds = 20)
             app.frames(20)
