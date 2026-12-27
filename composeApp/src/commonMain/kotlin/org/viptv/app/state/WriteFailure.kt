@@ -50,10 +50,23 @@ internal fun couldNot(what: String, error: Exception): String = when {
 }
 
 /** [couldNot], unless the failure already is a sentence of its own, such as a wrong PIN or what is wrong with a login. */
-internal fun notDone(what: String, error: Exception): String {
-    val ownSentence = error is LocalFailure || error is RemoteFailure && (error.code != null || failureKind(error) == FailureKind.Refused) &&
-        error.message != ServerMessages.REQUEST_REFUSED && error.message != ServerMessages.REQUEST_FAILED
-    return error.message.takeIf { ownSentence } ?: couldNot(what, error)
+internal fun notDone(what: String, error: Exception): String =
+    error.message.takeIf { error.ownSentence() } ?: couldNot(what, error)
+
+private fun Exception.ownSentence(): Boolean =
+    this is LocalFailure || this is RemoteFailure && (code != null || failureKind(this) == FailureKind.Refused) &&
+        message != ServerMessages.REQUEST_REFUSED && message != ServerMessages.REQUEST_FAILED
+
+private const val NOTICE_TITLE_LENGTH = 32
+
+internal fun shortNoticeTitle(title: String): String {
+    val clean = title.trim()
+    return if (clean.length <= NOTICE_TITLE_LENGTH) clean else clean.take(NOTICE_TITLE_LENGTH - 1).trimEnd() + "…"
+}
+
+internal fun titledFailure(action: String, title: String, error: Exception): String {
+    val what = "Could not ${action.replace("%s", shortNoticeTitle(title))}."
+    return if (error.ownSentence()) "$what ${error.message}" else couldNot(what, error)
 }
 
 /** What is [missing] on the server was removed on another device: that is what was asked for. */

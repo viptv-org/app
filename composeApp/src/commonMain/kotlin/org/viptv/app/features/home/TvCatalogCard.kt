@@ -147,7 +147,6 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             }
         }
         CardCaptions(card, states, look, scale)
-        TitleFailures(card, removal, Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
             InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {
                 CardMenu(card, saved, removal, actions,
