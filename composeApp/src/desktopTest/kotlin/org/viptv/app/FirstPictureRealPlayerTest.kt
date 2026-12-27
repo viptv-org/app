@@ -189,8 +189,8 @@ class FirstPictureRealPlayerTest {
             val host = Host(film, silentFrom = film.byteAt(64))
             viewing(host, from = 65) {
                 controller.playSource(state.sources.single())
-                if (paused) controller.mutable.value = state.copy(paused = true)
                 until("the wait") { status("0") == "Buffering" }
+                if (paused) controller.setPlaybackPaused(true)
                 hold("the loading picture") { waitsForItsPicture("0"); status("0") == "Buffering" && controller.playbackStall?.isActive == true }
                 host.goOn()
                 until("the picture") { controller.firstFrameSeen }
