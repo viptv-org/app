@@ -110,12 +110,12 @@ class ListRemovalUiTest {
         }
     }
 
-    @Test fun localModeOffersNoContinueWatchingRemoval() {
+    @Test fun continueWatchingOffersTheRemovalWithAndWithoutAnAccount() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         ListRemovalHost().use { host ->
             val controller = ApplicationController(scope, host.sessionStore)
             try {
-                for ((local, expected) in listOf(true to 0, false to 1)) {
+                for (local in listOf(true, false)) {
                     controller.mutable.value = ApplicationState(screen = Screen.ContinueWatching, selectedProfile = "1",
                         localMode = local, preferences = PreferencesSnapshot(),
                         continueWatchingRead = ContinueWatchingRead(list = ContinueWatchingList("1", listOf(continueCard(1)), next = null)))
@@ -124,8 +124,7 @@ class ListRemovalUiTest {
                     } }
                     try {
                         frames(scene)
-                        assertEquals(expected, moreActions(scene),
-                            if (local) "local mode has no visibility endpoint, so it offers no removal" else "remote mode does")
+                        assertEquals(1, moreActions(scene), if (local) "without an account" else "with an account")
                     } finally { scene.close() }
                 }
             } finally { scope.cancel() }

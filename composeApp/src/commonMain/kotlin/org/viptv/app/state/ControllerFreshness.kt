@@ -226,10 +226,12 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
     var stay = true
     if (device != null) {
         val home = device.refreshHome(owner.profile)
+        val continuation = continuationShown(device, owner.profile)
         val membership = device.libraryMembership(owner.profile)
         val cards = device.library(owner.profile)
         if (!current(owner)) return
         publishHome(home, keepLoaded = true)
+        adoptContinuation(continuation)
         updateLibrary(cards, membership = membership)
         freshness.homeBuilt(null)
     } else {

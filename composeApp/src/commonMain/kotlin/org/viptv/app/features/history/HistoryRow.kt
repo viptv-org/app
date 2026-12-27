@@ -55,8 +55,10 @@ internal fun HistoryRow(display: HistoryDisplay, phone: Boolean, open: (Card) ->
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(card.title, Modifier.allowsTruncation("media title in watch history row"), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis)
-            Text(display.watchStateLine(), fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            display.captionLines().forEach { line ->
+                Text(line, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             display.importedNote()?.let { note ->
                 Text(note, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
