@@ -148,13 +148,13 @@ internal val leftWrites: List<LeftWrite> = listOf(
     parentTitleWrite("revokeParentTitle", "POST $CHILD/approvals", """{"approved":false}""") { revokeParentTitle(state.value.parentTitles!!.approved.single()) },
 )
 
-private object NoSession : RemoteSessionStore {
-    override suspend fun read(): SavedRemoteSession? = null
-    override suspend fun save(session: SavedRemoteSession) = Unit
-    override suspend fun clear() = Unit
-}
-
 internal class WriteViewer(private val write: LeftWrite) : AutoCloseable {
+    private object NoSession : RemoteSessionStore {
+        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun save(session: SavedRemoteSession) = Unit
+        override suspend fun clear() = Unit
+    }
+
     val clock = ControllerClock()
     val server = RetryServer().also { it.answers += addonAnswers(emptyList()) + write.answers; it.household = parentFixture(leavePin = true) }
     val controller = ApplicationController(clock.scope, NoSession)
