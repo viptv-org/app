@@ -98,6 +98,7 @@ class PhoneLiveHeaderScrollTest {
     private val everyPhone = listOf("phone-390", "phone-360", "phone-landscape", "phone-landscape-small").flatMap { phone ->
         listOf(1f, 1.3f, 2f).flatMap { size -> listOf(false, true).map { Shown(phone, size, casting = it) } }
     }
+    private val tallerPhone = NoticeLayout("phone-390-taller", 390, 876, NoticeLayout.Kind.Touch, listOf(2f), top = 40, bottom = 24)
     private val leftAndOpenedAgain = everyPhone.filter { !it.casting && it.textSize != 1.3f }
 
     private fun on(shown: Shown, check: NoticeStage.(textSize: Float, casting: Boolean, what: String) -> Unit) =
@@ -179,7 +180,7 @@ class PhoneLiveHeaderScrollTest {
         }
     }
 
-    @Test fun aTallerPanelMovesTheScrolledRowsNoFurtherThanTheRuler() = NoticeStage(NoticeLayout.named("phone-390"), deterministicImages).use { stage ->
+    @Test fun aTallerPanelMovesTheScrolledRowsNoFurtherThanTheRuler() = NoticeStage(tallerPhone, deterministicImages).use { stage ->
         with(stage) {
             val area = live(2f)
             press("Field Sports"); frames(20)

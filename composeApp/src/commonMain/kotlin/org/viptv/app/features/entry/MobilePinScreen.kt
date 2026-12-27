@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ internal fun MobilePinScreen(
 ) {
     SecureWindow()
     var forgot by remember { mutableStateOf(false) }
+    val keySize = with(LocalDensity.current) { maxOf(78.dp, 32.sp.toDp() + 10.sp.toDp() + 16.dp) }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             BackControl(back)
@@ -62,24 +64,29 @@ internal fun MobilePinScreen(
         error?.let { Text(it, Modifier.padding(top = 12.dp, start = 24.dp, end = 24.dp),
             color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
         Spacer(Modifier.height(if (error == null) 120.dp else 32.dp))
-        keyLabels.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(25.dp)) {
-                row.forEach { (value, letters) ->
-                    val enabled = !busy && (value != "OK" || pin.length in 4..8)
-                    Box(Modifier.size(78.dp).clip(CircleShape)
-                        .background(if (value == "⌫" || value == "OK") Color.Transparent else Color(0xFF222224))
-                        .pointerClickable(enabled = enabled, shape = CircleShape) { when (value) { "⌫" -> erase(); "OK" -> submit(); else -> digit(value) } },
-                        contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(value, fontSize = if (value == "OK") 17.sp else 30.sp,
-                                color = if (enabled) Palette.text else Palette.secondary, lineHeight = 32.sp)
-                            if (letters.isNotEmpty()) Text(letters, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp, lineHeight = 10.sp)
+        BoxWithConstraints {
+            val keyGap = ((maxWidth - keySize * 3) / 2).coerceIn(0.dp, 25.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                keyLabels.forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(keyGap)) {
+                        row.forEach { (value, letters) ->
+                            val enabled = !busy && (value != "OK" || pin.length in 4..8)
+                            Box(Modifier.size(keySize).clip(CircleShape)
+                                .background(if (value == "⌫" || value == "OK") Color.Transparent else Color(0xFF222224))
+                                .pointerClickable(enabled = enabled, shape = CircleShape) { when (value) { "⌫" -> erase(); "OK" -> submit(); else -> digit(value) } },
+                                contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(value, fontSize = if (value == "OK") 17.sp else 30.sp,
+                                        color = if (enabled) Palette.text else Palette.secondary, lineHeight = 32.sp)
+                                    if (letters.isNotEmpty()) Text(letters, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp, lineHeight = 10.sp)
+                                }
+                            }
                         }
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
         TextButton(onClick = { forgot = true }) { Text("Forgot PIN?", fontSize = 15.sp) }
     } }
