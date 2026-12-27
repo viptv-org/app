@@ -42,7 +42,8 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     val playing = state.playingSource
     if ((source.id == playing?.id || playing?.let { source.playsSameRelease(it) } == true) && state.playback != null && state.playbackFailure == null) return
     val current = state.sources.firstOrNull { it.id == source.id } ?: return
-    if (playLocalCopy(current)) return
+    val paused = pausedByViewer()
+    if (playLocalCopy(current, paused)) return
     if (rejectOfflinePlayerAction()) return
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
@@ -53,7 +54,7 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     cancelLiveRecovery()
     clearBestMatchSession()
     if (live) liveAutoFailover = false
-    openSource(current, forceGateway = false, positionMillis = position, choice = SourceChoice.Manual)
+    openSource(current, forceGateway = false, positionMillis = position, pausedAfterOpen = paused, choice = SourceChoice.Manual)
 }
 
 internal fun ApplicationController.stopPlayerSources() {

@@ -178,7 +178,7 @@ private suspend fun ApplicationController.openPlayerEpisode(operation: EpisodeSw
                 reuseAudioLanguages = it.reuseAudioLanguages) }, error = null, playbackFailure = null)
             .withSourceList(episode, rows = ranked?.rows ?: listOf(source), groups = ranked?.groups, complete = true) }
         try {
-            openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = state.paused,
+            openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false,
                 choice = if (manual) SourceChoice.Manual else SourceChoice.None, localCopy = download,
                 openedEpisode = OpenedEpisodePlayback(opened, staged, download, operation.profile, episode, generation, starting))
         } catch (error: Exception) {

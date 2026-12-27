@@ -27,6 +27,7 @@ internal fun ApplicationController.releaseRemotePlayback(keepEpisodeLease: Remot
     sourceChoice = SourceChoice.None
     backgroundPlayback = null
     resumeAfterRenewal = null
+    settingsPause = null
     val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, trackedProgress(), ended = completionSeen && !missedPlace()) else null
     tracking = null
     val acknowledgment = frameAcknowledgment
@@ -65,6 +66,7 @@ internal fun ApplicationController.detachRemotePlaybackForPromotion(): Pair<Remo
     sourceChoice = SourceChoice.None
     backgroundPlayback = null
     resumeAfterRenewal = null
+    settingsPause = null
     val trackingStop = if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, trackedProgress(), ended = completionSeen && !missedPlace()) else null
     tracking = null
     val acknowledgment = frameAcknowledgment
