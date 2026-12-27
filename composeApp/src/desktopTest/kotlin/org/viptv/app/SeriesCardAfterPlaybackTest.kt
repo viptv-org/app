@@ -9,7 +9,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.viptv.app.components.NextEpisodes
+import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.episodeCaption
+import org.viptv.app.components.isCaughtUp
 import org.viptv.app.connection.NativeLocalConnection
 import org.viptv.app.connection.configureTransport
 import org.viptv.app.features.home.CONTINUE_ROW
@@ -18,6 +21,7 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ContinueWatchingList
 import org.viptv.app.state.ContinueWatchingRead
 import org.viptv.app.state.continueWatching
+import org.viptv.app.state.isResuming
 import org.viptv.app.state.withReflectedProgress
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
@@ -34,6 +38,7 @@ import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 
 class SeriesCardAfterPlaybackTest {
@@ -108,6 +113,34 @@ class SeriesCardAfterPlaybackTest {
         }
     }
 
+    @Test fun aFinishedEpisodeHandsItsPlaceToTheNextOneOnTheDevice() {
+        for ((dates, expected) in listOf(
+            listOf("2020-01-06T00:00:00.000Z", "2020-01-13T00:00:00.000Z") to Shown("show:1:2", SHOW, "S1 E2 · The Long Way Round", null),
+            listOf("2020-01-06T00:00:00.000Z", "2100-01-13T00:00:00.000Z") to Shown("show:1:1", SHOW, null, null),
+        )) onDevice("finished") { path, secrets ->
+            val waiting = expected.id == "show:1:1"
+            val local = connection(path, secrets, "show", dates)
+            val refreshed = try {
+                val opened = local.detail(PROFILE, local.installed("show"), 0)
+                val input = PlaybackInput("fixture", "https://media.example/fixture", profileId = PROFILE,
+                    revision = assertNotNull(local.profileConfiguration(PROFILE)).scope.revision)
+                local.recordProgress(input, opened.episodes.first().copy(title = opened.item.title), 1_000_000, 1_000_000)
+                local.refreshHome(PROFILE).continuing() to assertNotNull(local.continuation(PROFILE))
+            } finally { local.close() }
+            val reopened = connection(path, secrets, "show", dates)
+            val restarted = try { reopened.bootstrap(PROFILE).let { it.home.continuing() to assertNotNull(it.continuation) } } finally { reopened.close() }
+
+            for ((moment, read) in listOf("after a refresh" to refreshed, "after a restart" to restarted)) {
+                val card = read.first.single()
+                assertEquals(expected, card.shown(), moment)
+                assertEquals(waiting, card.isCaughtUp(), moment)
+                assertFalse(card.isResuming(), "$moment, an episode nobody started isn't half watched")
+                val waitedFor = NextEpisodes.Empty.announced(read.second.entries)[card]
+                assertEquals("S1 E2 · Jan 13".takeIf { waiting }, waitedFor?.caughtUpNextCaption(), moment)
+            }
+        }
+    }
+
     private fun onDevice(name: String, test: suspend (String, SecretStore) -> Unit) = runBlocking<Unit> {
         val directory = Files.createTempDirectory("viptv-series-card-$name-")
         val secrets = MemorySecrets()
@@ -115,10 +148,10 @@ class SeriesCardAfterPlaybackTest {
         finally { directory.toFile().deleteRecursively() }
     }
 
-    private fun connection(path: String, secrets: SecretStore, id: String) = NativeLocalConnection(path, secrets, HttpClient(MockEngine {
+    private fun connection(path: String, secrets: SecretStore, id: String, dates: List<String> = listOf("", "")) = NativeLocalConnection(path, secrets, HttpClient(MockEngine {
         respond("""{"meta":{"id":"$id","type":"series","name":"$SHOW","videos":[
-            {"id":"$id:1:1","title":"First Light","season":1,"episode":1},
-            {"id":"$id:1:2","title":"The Long Way Round","season":1,"episode":2}]}}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            {"id":"$id:1:1","title":"First Light","season":1,"episode":1,"released":"${dates[0]}"},
+            {"id":"$id:1:2","title":"The Long Way Round","season":1,"episode":2,"released":"${dates[1]}"}]}}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
     }) { configureTransport() })
 
     private fun NativeLocalConnection.installed(id: String): Card {

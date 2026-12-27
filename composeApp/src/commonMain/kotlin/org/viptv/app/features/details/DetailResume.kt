@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.caption
 import org.viptv.app.connection.DetailFocus
 import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.epochMillis
@@ -74,7 +75,7 @@ internal fun detailItem(detail: DetailSnapshot, continuing: List<Card>): Card {
 }
 
 internal fun heroPlayLabel(card: Card?): String =
-    (if (resuming(card)) "Resume" else "Play") + card?.identity?.episode?.let { " S${it.seasonNumber()} E${it.episode}" }.orEmpty()
+    (if (resuming(card)) "Resume" else "Play") + card?.identity?.episode?.let { " ${it.caption()}" }.orEmpty()
 
 @Stable
 internal class SeasonChoice(settled: Boolean = false, number: Long? = null, landed: Boolean = false) {

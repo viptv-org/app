@@ -54,7 +54,9 @@ internal suspend fun ApplicationController.openProfile(id: String, pin: String? 
     accept(result)
     if (device != null) {
         val home = device.refreshHome(id)
+        val continuation = device.continuation(id)
         updateState { next -> next.copy(home = home) }
+        adoptContinuation(continuation)
     }
     resumeNavigation()
 }

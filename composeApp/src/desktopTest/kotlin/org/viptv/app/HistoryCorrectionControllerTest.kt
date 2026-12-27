@@ -134,4 +134,32 @@ class HistoryCorrectionControllerTest {
             assertEquals(2L, body["episode"]?.jsonPrimitive?.long)
         } finally { controller.job?.cancelAndJoin(); controller.connection?.close() }
     }
+
+    @Test fun anEpisodeReadFromHistoryKeepsItsOwnNameWhenItIsCorrected() = runBlocking<Unit> {
+        for (v4 in listOf(false, true)) {
+            val entry = """{"card":{"identity":{"id":"show:1:2","kind":"series","ids":[],"episode":{"order":"aired","season":1,"episode":2}},"provider_id":"simkl",
+                "title":"Paper Lanterns","badges":[]},"updated_at_millis":1,"position":12.0,"duration":48.0,"resume_active":true,"episode_title":"The Long Way Round"}"""
+            lateinit var body: JsonObject
+            val controller = controller { request ->
+                when (request.url.encodedPath) {
+                    "/api/profiles/4/history" -> json("[$entry]")
+                    "/api/v4/profiles/4/history" -> json("""{"entries":[$entry],"complete":true,"origins":[]}""")
+                    "/api/profiles/4/progress/correct" -> {
+                        body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                        json(correctResponse(48.0, 48.0, watched = true))
+                    }
+                    else -> error("Unexpected ${request.url}")
+                }
+            }
+            try {
+                val remote = assertNotNull(controller.connection).also { it.v4Supported = v4 }
+                val row = remote.history("4").single()
+                assertEquals("Paper Lanterns", row.entry.card.title, "v4 $v4")
+                assertEquals("The Long Way Round", row.entry.episode_title, "v4 $v4")
+                controller.correctHistory(row, HistoryCorrection.Watched)
+                controller.settleRun()
+                assertEquals("The Long Way Round", body["name"]?.jsonPrimitive?.content, "v4 $v4")
+            } finally { controller.job?.cancelAndJoin(); controller.connection?.close() }
+        }
+    }
 }

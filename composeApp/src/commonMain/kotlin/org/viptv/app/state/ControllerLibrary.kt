@@ -116,6 +116,7 @@ fun ApplicationController.clearHistory() = run {
     val updated=local?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     val home = homeReadAgain(updated.home, updated.homeWhole, stay = true)
     updateState { next -> next.copy(home = home) }
+    adoptContinuation(updated.continuation)
 }
 
 fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = run {
