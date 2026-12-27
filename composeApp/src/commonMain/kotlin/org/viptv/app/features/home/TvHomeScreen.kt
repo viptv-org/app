@@ -33,6 +33,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -198,7 +199,8 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         val firstArtHeight = if (firstShelf?.id == "continue") 422.4f * 9f / 16f else 255.2f * 1.5f
         val firstHeight = if (firstShelfHeight > 0) with(density) { firstShelfHeight.toDp() }
             else (52f + firstArtHeight + if (firstShelf?.state == RowState.READY) 76f else 0f).dp * scale
-        val targetTop = if (browsing) listTop else 824.dp * scale - (shelfSlot - firstHeight)
+        val shelfHeadingHeight = with(density) { (36 * scale).sp.toDp() }.coerceAtLeast(40.dp * scale)
+        val targetTop = if (browsing) listTop else minOf(824.dp * scale - (shelfSlot - firstHeight), maxHeight - shelfHeadingHeight)
         val top = animateDpAsState(targetTop, motionSpec(tween(450, easing = easing)), label = "Billboard to rows")
         val shelfLogos = androidx.compose.animation.core.animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(450, easing = easing)), label = "Shelf logos")
         var heroTimerEnabled by remember(home?.scope?.owner()) { mutableStateOf(true) }

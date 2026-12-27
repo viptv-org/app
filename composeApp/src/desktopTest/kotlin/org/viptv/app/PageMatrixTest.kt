@@ -58,11 +58,6 @@ internal class PageMatrixTest {
     private val cells = Surfaces.selected().flatMap { surface -> PageCatalog.on(surface).map { Cell(surface, it) } }
 
     private val knownExceptions: Map<Pair<String, String>, Int> = mapOf(
-        ("home-offline" to "tv-large-text-2") to 2305,
-        ("home-failure-line" to "phone-large-font-2") to 2305,
-        ("home-failure-line" to "tv-large-text-2") to 2305,
-        ("home-offline-failure" to "phone-large-font-2") to 2305,
-        ("home-offline-failure" to "tv-large-text-2") to 2305,
         ("sources" to "tv-large-text-2") to 2306,
         ("sources-loading" to "tv-large-text-2") to 2306,
         ("pin" to "phone-large-font-2") to 2307,

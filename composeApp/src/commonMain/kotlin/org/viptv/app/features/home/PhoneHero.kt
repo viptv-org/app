@@ -40,18 +40,18 @@ import org.viptv.app.components.isPlayPending
 
 @Composable
 internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean, carousel: HeroCarousel? = null) {
-    Box(Modifier.fillMaxWidth().height(470.dp).clip(RoundedCornerShape(16.dp)).background(Palette.surface)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 470.dp).clip(RoundedCornerShape(16.dp)).background(Palette.surface)) {
         // The artwork and scrim are static while the list scrolls: composite them once and translate the cached layer.
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize()) {
             val art = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
             if (art == null) HeroArtworkFallback(Modifier.fillMaxSize())
             else BufferedArtwork(art, Modifier.fillMaxSize(), onReady = { carousel?.artworkReady(it) },
                 onError = { url, _ -> carousel?.artworkReady(url) })
             Box(Modifier.fillMaxSize().background(Scrim.phoneHero))
         }
-        Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HeroCopyFade(card, Modifier.fillMaxWidth().weight(1f), Alignment.BottomCenter) { shown ->
+        Column(Modifier.fillMaxWidth().heightIn(min = 470.dp).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Bottom) {
+            HeroCopyFade(card, Modifier.fillMaxWidth(), Alignment.BottomCenter) { shown ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val logoUrl = shown.logo?.takeIf { it.isNotBlank() }
@@ -97,7 +97,7 @@ internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, s
                     MutationFailure(saveTarget(shown), Modifier.fillMaxWidth())
                 }
             }
-            carousel?.let { HeroIndicators(it.count, it.index, it.progress) }
+            carousel?.let { Spacer(Modifier.height(12.dp)); HeroIndicators(it.count, it.index, it.progress) }
         }
     }
 }
