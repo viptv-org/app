@@ -229,6 +229,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var discoveryMediaTypesVersion = 0L
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
+    internal val openTitleMenus = mutableSetOf<MutationTarget>()
     internal var preferenceConfirmed: PreferencesSnapshot? = null
     internal val preferencePending = mutableListOf<PreferenceWrite>()
     internal val preferenceRetries = mutableMapOf<MutationTarget, PreferenceRetry>()
