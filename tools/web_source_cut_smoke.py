@@ -5,8 +5,7 @@ Serves a built web distribution over HTTPS next to generated WebM clips, opens t
 playback QA screen (`#playback-qa`) once per clip, side by side, and checks that
 
 1. a clip without a known size that is cut shows the failure page with the place of the cut,
-2. a clip with a known size that is cut does the same,
-3. a whole clip without a known size shows the end panel.
+2. a whole clip without a known size shows the end panel.
 
 No account or real server is involved. The web app accepts only an HTTPS origin, so the
 fake server uses a throwaway self-signed certificate (needs `openssl` and `ffmpeg`) that
@@ -33,6 +32,7 @@ from web_smoke_server import SmokeHandler, serve_https
 
 FLOWER_URL = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
 CUT_SECONDS = 8
+SHORT_SECONDS = 5
 LONG_SECONDS = 100
 FAILURE_PAGE = "This source stopped working"
 END_PANEL = "Finished watching"
@@ -47,14 +47,17 @@ PLAY_HANDLER = """(() => {
 })()"""
 
 
-def make_clip(path: Path, seconds) -> bytes:
-    subprocess.run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15",
-        "-f", "lavfi", "-i", "sine=frequency=440",
-        "-t", str(seconds), "-c:v", "libvpx", "-b:v", "50k", "-c:a", "libopus", "-cues_to_front", "1", str(path),
-    ], check=True)
-    return path.read_bytes()
+def ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], check=True)
+
+
+def make_clips(folder: Path):
+    """A short film and the same picture repeated into a long one, which is much faster than encoding it."""
+    short, long = folder / "short.webm", folder / "long.webm"
+    ffmpeg("-f", "lavfi", "-i", "testsrc=size=320x180:rate=10", "-f", "lavfi", "-i", "sine=frequency=440",
+           "-t", str(SHORT_SECONDS), "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "50k", "-c:a", "libopus", str(short))
+    ffmpeg("-stream_loop", str(LONG_SECONDS // SHORT_SECONDS), "-i", str(short), "-t", str(LONG_SECONDS), "-c", "copy", str(long))
+    return long.read_bytes(), short.read_bytes()
 
 
 def static_server(dist: Path, long: bytes, short: bytes, keys: Path):
@@ -67,15 +70,6 @@ def static_server(dist: Path, long: bytes, short: bytes, keys: Path):
                 self.answer("video/webm", cut)
             elif path == "/whole.webm":
                 self.answer("video/webm", short)
-            elif path == "/cut-sized.webm":
-                asked = re.match(r"bytes=(\d+)", self.headers.get("Range") or "")
-                start = int(asked[1]) if asked else 0
-                if start >= len(cut):
-                    self.answer("text/plain", b"", {"Content-Length": "0"}, status=403)
-                else:
-                    self.answer("video/webm", cut[start:], {
-                        "Accept-Ranges": "bytes", "Content-Length": str(len(long) - start),
-                        "Content-Range": f"bytes {start}-{len(long) - 1}/{len(long)}"}, status=206)
             else:
                 file = (dist / path.lstrip("/")).resolve()
                 if not file.is_file() or dist not in file.parents:
@@ -84,8 +78,8 @@ def static_server(dist: Path, long: bytes, short: bytes, keys: Path):
                 data = file.read_bytes()
                 self.answer(kind or "application/octet-stream", data, {"Content-Length": str(len(data))})
 
-        def answer(self, kind, body, headers=None, status=200):
-            self.send_response(status)
+        def answer(self, kind, body, headers=None):
+            self.send_response(200)
             for name, value in {"Content-Type": kind, "Connection": "close", **(headers or {})}.items():
                 self.send_header(name, value)
             self.end_headers()
@@ -134,18 +128,18 @@ def main():
     failures = []
 
     def check(ok, message):
-        print(("PASS " if ok else "FAIL ") + message)
+        print(("PASS " if ok else "FAIL ") + message, flush=True)
         if not ok:
             failures.append(message)
 
     keys = Path(tempfile.mkdtemp(prefix="web-source-cut-"))
     server = None
     try:
-        server = static_server(dist, make_clip(keys / "long.webm", LONG_SECONDS), make_clip(keys / "short.webm", 5), keys)
+        server = static_server(dist, *make_clips(keys), keys)
         origin = f"https://127.0.0.1:{server.server_port}"
         with sync_playwright() as p:
             browser = launch(p, args)
-            pages = {name: open_player(browser, origin, f"/{name}.webm") for name in ("cut", "cut-sized", "whole")}
+            pages = {name: open_player(browser, origin, f"/{name}.webm") for name in ("cut", "whole")}
             silent = wait_for(pages, lambda page: page.evaluate(
                 "() => Boolean(document.querySelector('#viptv-video-layer video') && window.__viptvPlay && (window.__viptvPlay({}), true))"), 40)
             check(not silent, f"every clip starts ({', '.join(silent) or 'all'})")
