@@ -128,7 +128,7 @@ class HomeHeaderControlsUiTest {
         } finally { bare.close() }
         val opened = mutableListOf<String>()
         val wired = scene(390, 844, null) {
-            PhoneSettingsFixture(profile, 2, true, null, {}, {}, {}, {}, account = { opened += "Account" }, preferences = { opened += it }, information = { opened += it })
+            PhoneSettingsFixture(profile, 2, false, null, {}, {}, {}, {}, account = { opened += "Account" }, preferences = { opened += it }, information = { opened += it })
         }
         try {
             frames(wired)

@@ -67,7 +67,9 @@ class SettingsWithoutAccountTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val surfaces = listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.web, Surfaces.tv)
+    private val wholeListDesktop = TestSurface("desktop-1280-tall", 1280, 1400, 1f, FormFactor.Pointer)
+    private val wholeListWeb = TestSurface("web-1280-tall", 1280, 1400, 1f, FormFactor.Pointer, browser = true)
+    private val surfaces = listOf(Surfaces.phone, Surfaces.tablet, wholeListDesktop, wholeListWeb, Surfaces.tv)
     private val placeholders = listOf("Unavailable on this connection.", "Pairing unavailable", "Add-on pairing is not available yet.",
         "TV sign-in uses a server account", "Retry the household PIN", "Account information is unavailable.", "Loading account information…")
 
@@ -126,8 +128,7 @@ class SettingsWithoutAccountTest {
         fun clickable(value: String): SemanticsNode? = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
             .firstOrNull { label(it) == value || label(it).startsWith("$value ") }
         fun click(value: String) {
-            val node = assertNotNull(clickable(value), "no clickable '$value' in ${labels().take(80)}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "'$value' did not react")
+            frame = scene.clickWhenReady(what = "a clickable '$value' on ${surface.name}", from = frame) { clickable(value) }
             frames()
         }
         fun focusedLabel(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let { label(it) }

@@ -55,17 +55,19 @@ class SettingsScopeRuleTest {
             assertTrue(fallback.scope.listed(localMode = true))
         }
         for (section in TvSettingsSection.entries.filter { it.scope == SettingsScope.Device }) {
-            assertEquals(section, listedTvSection(section.label, localMode = true), section.label)
+            val opens = if (section.leavesSettings) TvSettingsSection.Playback else section
+            assertEquals(opens, listedTvSection(section.label, localMode = true), section.label)
         }
         assertEquals(TvSettingsSection.Playback, listedTvSection(null, localMode = true))
     }
 
     @Test fun pagesAndLinksIntoServerPagesAreHiddenLocally() {
         for (key in listOf("Household PIN", "Add a device", "Devices", "Gateways", "VOD matches", "Account", "Delete account",
-            "Import from Stremio", "Password", passkeysSection, "Sign out"))
+            "Import from Stremio", "Password", passkeysSection))
             assertFalse(SettingsPage(key).listed(localMode = true), "'$key' is hidden without an account")
         assertTrue(SettingsPage("Open-source licences").listed(localMode = true))
         assertTrue(SettingsPage("Source integrations").listed(localMode = true))
+        assertTrue(SettingsPage("Sign out").listed(localMode = true), "the row reads Change connection without an account")
         assertTrue(SettingsPage(null).listed(localMode = true))
         for (key in listOf("Household PIN", "Add a device", "Devices", "Gateways", "VOD matches", "Account", "Password"))
             assertTrue(SettingsPage(key).listed(localMode = false), "'$key' is listed with an account")
