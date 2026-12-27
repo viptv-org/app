@@ -267,7 +267,7 @@ internal fun ApplicationController.downloadsOnline(): Boolean = connection != nu
 internal fun ApplicationController.localCatalogOnline(): Boolean {
     if (local == null || connection != null) return false
     val engine = downloadEngine ?: return true
-    return engine.network.value != DownloadNetwork.None && engine.validated.value
+    return engine.network.value != DownloadNetwork.None
 }
 
 internal fun ApplicationController.catalogOnline(): Boolean =
