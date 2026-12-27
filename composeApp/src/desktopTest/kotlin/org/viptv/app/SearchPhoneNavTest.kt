@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -145,8 +144,9 @@ class SearchPhoneNavTest {
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        private val client = HttpClient(MockEngine { request ->
+        private val clock = ControllerClock()
+        private val scope = clock.scope
+        private val client = clock.server { request ->
             when (request.url.encodedPath) {
                 "/api/search/stream" -> respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
                 "/api/search" -> {
@@ -155,7 +155,7 @@ class SearchPhoneNavTest {
                 }
                 else -> respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
         val keyboard = mutableIntStateOf(0)
@@ -166,7 +166,7 @@ class SearchPhoneNavTest {
             controller.connection = remote
             controller.mutable.value = ApplicationState(screen = Screen.Search, profiles = listOf(profile),
                 selectedProfile = profile.id, searchTerm = query, results = results())
-            scene = ImageComposeScene(width, height, Density(1f)) {
+            scene = uiScene(width, height) {
                 CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboard.intValue)) {
                     App(providedController = controller, manageControllerLifecycle = false)
                 }
@@ -176,7 +176,7 @@ class SearchPhoneNavTest {
         fun barTop() = height - BottomBarHeight.value.roundToInt().toFloat()
         fun homeTabTop() = (clickable("Home") ?: fail("no Home tab: ${texts()}")).boundsInRoot.top
         fun barHidden() = homeTabTop() >= height - keyboard.intValue - 1f
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun texts() = nodes().map(::text).filter(String::isNotBlank)
@@ -192,11 +192,7 @@ class SearchPhoneNavTest {
             .config[SemanticsActions.OnClick].action!!.invoke(), "the Search button is clickable")
 
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what (screen=${controller.state.value.screen})" }
-                frames(2)
-            }
+            frame = scene.renderUntil(clock, from = frame, what = { "$what (screen=${controller.state.value.screen})" }, condition = condition)
         }
 
         fun scrollBy(delta: Float) {
@@ -222,7 +218,7 @@ class SearchPhoneNavTest {
         override fun close() {
             scene.close()
             controller.disconnect()
-            scope.cancel()
+            clock.close()
             remote.close()
         }
     }
@@ -232,11 +228,11 @@ class SearchPhoneNavTest {
     // Inside the 52 dp disc and clear of the glyph.
     private fun searchButtonPixel(selected: Screen): Int {
         var frame = 0L
-        val scene = ImageComposeScene(390, BottomBarHeight.value.roundToInt(), Density(1f)) {
+        val scene = uiScene(390, BottomBarHeight.value.roundToInt()) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) { BottomNavigation(selected, {}) } }
         }
         try {
-            repeat(20) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(frame++ * 16_666_667L) }
             val icon = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
                 .filter { "Search" in description(it) }.minByOrNull { it.boundsInRoot.width }
                 ?: fail("no Search icon in the bar")

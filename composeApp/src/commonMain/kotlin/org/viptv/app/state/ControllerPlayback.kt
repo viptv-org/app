@@ -254,9 +254,9 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         input.reportProviderDiscovery(ProviderSubtitleDiscovery.Failed)
     if (openedEpisode?.reuseInput != true || input.providerSubtitles.value.isEmpty()) {
         discoverPlaybackSubtitles(input, profile) {
-            val active = if (download != null) downloadSubtitleRemote(profile) else remote
-            val snapshot = store?.subtitles(profile, card) ?: requireNotNull(active).subtitles(card)
-            if (download != null) check(snapshot.scope.profile_id == profile && active === downloadSubtitleRemote(profile))
+            val host = if (download != null) downloadSubtitleHost(profile) else null
+            val snapshot = if (download != null) requireNotNull(host).subtitles(card) else store?.subtitles(profile, card) ?: requireNotNull(remote).subtitles(card)
+            if (download != null) check(snapshot.scope.profile_id == profile && host == downloadSubtitleHost(profile))
             val stored = download?.providerSubtitles?.value.orEmpty()
             snapshot.copy(candidates = (stored + snapshot.candidates).distinctBy { it.id })
         }
@@ -337,7 +337,7 @@ private fun ApplicationController.discoverPlaybackSubtitles(input: PlaybackInput
         return state.playback === input && owner == profile
     }
     fun discoverForCurrentPlayback() {
-        if (!current() || (downloaded && downloadSubtitleRemote(profile) == null) ||
+        if (!current() || (downloaded && downloadSubtitleHost(profile) == null) ||
             input.providerDiscovery.value == ProviderSubtitleDiscovery.Finding) return
         input.reportProviderDiscovery(ProviderSubtitleDiscovery.Finding)
         subtitleDiscovery?.cancel()

@@ -53,10 +53,11 @@ internal suspend fun ApplicationController.openProfile(id: String, pin: String? 
     } else switchRemoteProfile(id, pin, leaving) ?: return
     accept(result)
     if (device != null) {
+        val start = readStart()
         val home = device.refreshHome(id)
         val continuation = device.continuation(id)
-        updateState { next -> next.copy(home = home) }
-        adoptContinuation(continuation)
+        publishRead(start) { next -> next.copy(home = home) }
+        adoptContinuation(start, continuation)
     }
     resumeNavigation()
 }

@@ -8,7 +8,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -17,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -136,13 +134,14 @@ class ManageProfilesPinTest {
         private val json = headersOf(HttpHeaders.ContentType, "application/json")
         val writes = EngineRequests<String>()
         private var unlocked = false
-        private val client = HttpClient(MockEngine { request ->
+        private val clock = ControllerClock()
+        private val client = clock.server { request ->
             val path = request.url.encodedPath
             val method = request.method.value
             if (path == "/api/parent/unlock" || (path.startsWith("/api/profiles") && method != "GET"))
                 writes += "$method $path"
             if (path == "/api/parent/unlock" && "0000" in (request.body as TextContent).text)
-                return@MockEngine respond("""{"error":"Incorrect parent PIN","error_code":"parent_pin_invalid"}""", HttpStatusCode.Forbidden, json)
+                return@server respond("""{"error":"Incorrect parent PIN","error_code":"parent_pin_invalid"}""", HttpStatusCode.Forbidden, json)
             val body = when {
                 path == "/api/parent/unlock" -> { unlocked = true; "{}" }
                 path == "/api/profiles" && method == "GET" ->
@@ -151,9 +150,9 @@ class ManageProfilesPinTest {
                 else -> "{}"
             }
             respond(body, HttpStatusCode.OK, json)
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", NoSavedSession, client, browserMode = false)
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        private val scope = clock.scope
         val controller = ApplicationController(scope, NoSavedSession).also {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.ProfileEdit, selectedProfile = "1", profileToEdit = "1",
@@ -167,7 +166,7 @@ class ManageProfilesPinTest {
                     org.viptv.app.connection.ParentAccess(pin_configured = true, unlocked = false, restricted = true)))
         }
         private var frame = 0L
-        private val scene = ImageComposeScene(width, height, Density(1f)) {
+        private val scene = uiScene(width, height) {
             val state by controller.state.collectAsState()
             ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(state.mutations)) { Box(Modifier.fillMaxSize()) {
@@ -190,7 +189,7 @@ class ManageProfilesPinTest {
             put("library", Json.encodeToJsonElement(CatalogPage(emptyList(), null, true)))
         }.toString()
 
-        fun render(times: Int = 8) = repeat(times) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(times: Int = 8) = repeat(times) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun texts(): List<String> = nodes().mapNotNull { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
@@ -201,7 +200,7 @@ class ManageProfilesPinTest {
         fun focusedIn(vararg labels: String) = nodes().any { node -> node.config.getOrNull(SemanticsProperties.Focused) == true &&
             (node.config.getOrNull(SemanticsProperties.EditableText)?.text ?: node.semanticsLabel()) in labels }
         fun waitFor(condition: () -> Boolean, what: String) {
-            frame = scene.renderUntil(from = frame, what = "$what: ${texts()}", condition = condition)
+            frame = scene.renderUntil(clock, from = frame, what = { "$what: ${texts()}" }, condition = condition)
         }
         fun type(value: String) {
             val field = nodes().lastOrNull { it.config.contains(SemanticsActions.SetText) } ?: fail("no text field in ${texts()}")
@@ -217,6 +216,6 @@ class ManageProfilesPinTest {
             frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) { button(label) }
             render()
         }
-        override fun close() { scene.close(); scope.cancel(); remote.close() }
+        override fun close() { scene.close(); clock.close(); remote.close() }
     }
 }

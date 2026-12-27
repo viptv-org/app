@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -71,7 +70,7 @@ class AddDeviceAccessTest {
     }
 
     @Test fun thePageWithoutTheRowFallsBackToTheList() {
-        val scene = ImageComposeScene(390, 1400, Density(1f)) {
+        val scene = uiScene(390, 1400) {
             ViptvTheme { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
                 initialSection = addDeviceSection, addDevice = null) }
         }
@@ -96,15 +95,16 @@ class AddDeviceAccessTest {
 
     private fun withController(role: String, body: (ApplicationController) -> Unit) {
         val store = NoSavedSession
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val client = HttpClient(MockEngine { respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }) { configureTransport() }
+        val clock = ControllerClock()
+        val scope = clock.scope
+        val client = clock.server { respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }
         val remote = RemoteConnection(origin, store, client, browserMode = false)
         val controller = ApplicationController(scope, store).also {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "1", accountRole = role,
                 accountIdentity = AccountIdentity("1", "viewer", "Viewer", role))
         }
-        try { body(controller) } finally { scope.cancel(); remote.close() }
+        try { body(controller) } finally { clock.close(); remote.close() }
     }
 
     private object NoSavedSession : RemoteSessionStore {
@@ -113,31 +113,32 @@ class AddDeviceAccessTest {
         override suspend fun clear() = Unit
     }
 
-    private class Server(role: String) : AutoCloseable {
-        private val client = HttpClient(MockEngine {
+    private class Server(role: String, clock: ControllerClock) : AutoCloseable {
+        private val client = clock.server {
             respond("""{"account":{"id":"1","username":"viewer","name":"Viewer","role":"$role"},"role":"$role"}""",
                 HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
+        }
         val remote = RemoteConnection("https://watch.example", NoSavedSession, client, browserMode = false)
         override fun close() = remote.close()
     }
 
     private inner class Host(role: String, television: Boolean = false, width: Int = 390, height: Int = 1400,
         entrySection: String? = null) : AutoCloseable {
-        val server = Server(role)
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        private val clock = ControllerClock()
+        val server = Server(role, clock)
+        private val scope = clock.scope
         val controller = ApplicationController(scope, NoSavedSession).also {
             it.connection = server.remote
             it.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1", settingsEntrySection = entrySection,
                 accountRole = role, accountIdentity = AccountIdentity("1", "viewer", "Viewer", role))
         }
         private var frame = 0L
-        private val scene = ImageComposeScene(width, height, Density(1f)) {
+        private val scene = uiScene(width, height) {
             val state by controller.state.collectAsState()
             ViptvTheme(television) { SettingsRoute(state, controller, browser = false, television = television, compact = width < 640) }
         }
 
-        fun render(times: Int = 12) = repeat(times) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(times: Int = 12) = repeat(times) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         fun shows(value: String) = value in texts()
@@ -150,12 +151,12 @@ class AddDeviceAccessTest {
         fun capture(file: File) = scene.render(40 * 16_666_667L).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
-        override fun close() { scene.close(); scope.cancel(); server.close() }
+        override fun close() { scene.close(); clock.close(); server.close() }
     }
 
     private class Probe(val scene: ImageComposeScene) {
         private var frame = 0L
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }

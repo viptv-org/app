@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -59,8 +58,9 @@ class AddonFailureNoticeTest {
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        private val client = HttpClient(MockEngine { request ->
+        private val clock = ControllerClock()
+        private val scope = clock.scope
+        private val client = clock.server { request ->
             val body = when (request.url.encodedPath) {
                 "/api/discovery-controls" -> DISCOVERY_CONTROLS
                 "/api/discover" -> """{"cards":[${(1..9).joinToString(",") { card(it) }}],"complete":true,"failures":[${failure()}]}"""
@@ -69,12 +69,12 @@ class AddonFailureNoticeTest {
                 else """{}"""
             }
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
         private val home = HomeSnapshot(scope = Scope("addon:1", "acct", "12", 1), revision = 1, rows = emptyList(), complete = false)
         private val size = if (television) 1920 to 1080 else 390 to 844
-        private val scene = ImageComposeScene(size.first, size.second, Density(1f)) {
+        private val scene = uiScene(size.first, size.second) {
             App(television = television, providedController = controller, manageControllerLifecycle = false)
         }
         private var frame = 0L
@@ -85,17 +85,13 @@ class AddonFailureNoticeTest {
                 profiles = listOf(Profile("12", "Parent", null)), selectedProfile = "12")
         }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun texts() = nodes().map(::text)
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what (screen=${controller.state.value.screen})" }
-                frames(2)
-            }
+            frame = scene.renderUntil(clock, from = frame, what = { "$what (screen=${controller.state.value.screen})" }, condition = condition)
         }
         fun capture(name: String) = scene.render(frame++ * 16_666_667L).use { image ->
             image.encodeToData()!!.use { File(captureDir, "$name.png").writeBytes(it.bytes) }
@@ -111,7 +107,7 @@ class AddonFailureNoticeTest {
         }
 
         override fun close() {
-            scene.close(); controller.disconnect(); scope.cancel(); remote.close()
+            scene.close(); controller.disconnect(); clock.close(); remote.close()
         }
     }
 
@@ -190,13 +186,13 @@ class AddonFailureNoticeTest {
     }
 
     private fun page(width: Int, height: Int, television: Boolean, content: @Composable () -> Unit): ImageComposeScene =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television, pointer = true) {
+        uiScene(width, height) { ViptvTheme(television, pointer = true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
 
     private var frame = 0L
     private fun frames(scene: ImageComposeScene, count: Int = 30) =
-        repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }

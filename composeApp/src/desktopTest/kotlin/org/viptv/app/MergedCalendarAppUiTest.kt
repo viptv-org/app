@@ -176,14 +176,13 @@ class MergedCalendarAppUiTest {
         s.save(name)
     }
 
-    private class Scene(val scene: ImageComposeScene, val controller: ApplicationController, val capture: File?, val television: Boolean,
+    private class Scene(val scene: ImageComposeScene, val controller: ApplicationController, val clock: ControllerClock, val capture: File?, val television: Boolean,
         val focusManager: FocusManager?) {
         var frame = 0L
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what" }; frames(2) }
+            frame = scene.renderUntil(clock, from = frame, what = { what }, condition = condition)
         }
 
         fun showsTrigger() = nodes().firstOrNull {
@@ -295,7 +294,8 @@ class MergedCalendarAppUiTest {
 
     private fun scene(page: String, television: Boolean, width: Int, height: Int, desktopChrome: Boolean = false, browser: Boolean = false,
         body: (Scene) -> Unit) = runBlocking {
-        val client = HttpClient(MockEngine { request ->
+        val clock = ControllerClock()
+        val client = clock.server { request ->
             val path = request.url.encodedPath
             val response = when {
                 path == "/api/calendar" -> page
@@ -304,16 +304,16 @@ class MergedCalendarAppUiTest {
                     metaOffsets += offset
                     detailPage(offset, request.url.parameters["limit"]?.toInt() ?: 24)
                 }
-                else -> return@MockEngine respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+                else -> return@server respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
             }
             respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
+        }
         val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = clock.scope
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
         controller.connection = remote
@@ -324,7 +324,7 @@ class MergedCalendarAppUiTest {
         var previousLoader: ImageLoader? = null
         var appLoader: ImageLoader? = null
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
+        val scene = uiScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             focusManager = LocalFocusManager.current
@@ -333,9 +333,9 @@ class MergedCalendarAppUiTest {
         }
         try {
             controller.navigate(Screen.Calendar)
-            body(Scene(scene, controller, capture, television, focusManager))
+            body(Scene(scene, controller, clock, capture, television, focusManager))
         } finally {
-            scene.close(); scope.cancel(); remote.close()
+            scene.close(); clock.close(); remote.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }

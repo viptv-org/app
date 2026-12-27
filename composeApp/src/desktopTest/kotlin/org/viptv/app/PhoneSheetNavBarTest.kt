@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -112,10 +111,11 @@ class PhoneSheetNavBarTest {
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        private val client = HttpClient(MockEngine {
+        private val clock = ControllerClock()
+        private val scope = clock.scope
+        private val client = clock.server {
             respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         private val files = Files()
         val engine: DownloadEngine
@@ -132,12 +132,12 @@ class PhoneSheetNavBarTest {
             controller.connection = remote
             controller.mutable.value = ApplicationState(screen = Screen.Downloads, profiles = listOf(profile),
                 selectedProfile = profile.id, downloads = engine.items.value)
-            scene = ImageComposeScene(390, 844, Density(1f)) {
+            scene = uiScene(390, 844) {
                 App(providedController = controller, manageControllerLifecycle = false)
             }
         }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun texts() = nodes().map(::text).filter(String::isNotBlank)
@@ -158,7 +158,7 @@ class PhoneSheetNavBarTest {
         override fun close() {
             scene.close()
             controller.disconnect()
-            scope.cancel()
+            clock.close()
             remote.close()
         }
     }
@@ -195,7 +195,7 @@ class PhoneSheetNavBarTest {
         actions.chooseSeriesSource(series, episodes[1], SeriesDownloadPlan(episodes, emptyMap(), NOW))
         actions.sourcePicked(source)
         val navigated = mutableListOf<Screen>()
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 CompositionLocalProvider(LocalDownloadActions provides actions, LocalDownloadIndex provides rememberDownloadIndex(actions)) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -207,7 +207,7 @@ class PhoneSheetNavBarTest {
             }
         }
         try {
-            repeat(40) { scene.render(it * 16_666_667L).close() }
+            repeat(40) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             val title = nodes.any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Download more from this release?" }
             assertTrue(title, "the release prompt is open")
@@ -218,13 +218,13 @@ class PhoneSheetNavBarTest {
             val at = tab.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, at)
             scene.sendPointerEvent(PointerEventType.Release, at)
-            repeat(30) { scene.render(it * 16_666_667L).close() }
+            repeat(30) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(navigated.isEmpty(), "the bar behind the prompt does not navigate: $navigated")
             if (actions.releasePrompt != null) {
                 val scrim = Offset(195f, 60f)
                 scene.sendPointerEvent(PointerEventType.Press, scrim)
                 scene.sendPointerEvent(PointerEventType.Release, scrim)
-                repeat(30) { scene.render(30 * 16_666_667L + it * 16_666_667L).close() }
+                repeat(30) { scene.renderFrame(30 * 16_666_667L + it * 16_666_667L) }
             }
             assertEquals(null, actions.releasePrompt, "the prompt is dismissed, either by the scrim or by the sheet row under the tap")
             val tabAgain = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.first { node ->
@@ -234,7 +234,7 @@ class PhoneSheetNavBarTest {
             val atAgain = tabAgain.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, atAgain)
             scene.sendPointerEvent(PointerEventType.Release, atAgain)
-            repeat(10) { scene.render(60 * 16_666_667L + it * 16_666_667L).close() }
+            repeat(10) { scene.renderFrame(60 * 16_666_667L + it * 16_666_667L) }
             assertEquals(listOf(Screen.Library), navigated, "the bar works again once the prompt is gone")
         } finally { scene.close() }
     }
@@ -242,7 +242,7 @@ class PhoneSheetNavBarTest {
     @Test fun aTapOnTheBottomBarWhileAFilterChipSheetIsOpenOnlyClosesIt() {
         val navigated = mutableListOf<Screen>()
         val options = listOf(SelectOption("en", "English"), SelectOption("es", "Spanish"), SelectOption("fr", "French"))
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 CompositionLocalProvider(LocalSelectPresentation provides SelectPresentation.Sheet) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -254,7 +254,7 @@ class PhoneSheetNavBarTest {
             }
         }
         try {
-            repeat(40) { scene.render(it * 16_666_667L).close() }
+            repeat(40) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             assertTrue(nodes.any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Audio language" }, "the filter sheet is open")
             val tab = nodes.first { node ->
@@ -264,14 +264,14 @@ class PhoneSheetNavBarTest {
             val at = tab.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, at)
             scene.sendPointerEvent(PointerEventType.Release, at)
-            repeat(30) { scene.render(30 * 16_666_667L + it * 16_666_667L).close() }
+            repeat(30) { scene.renderFrame(30 * 16_666_667L + it * 16_666_667L) }
             assertTrue(navigated.isEmpty(), "the bar behind the filter sheet does not navigate: $navigated")
             var after = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             if (after.any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Audio language" }) {
                 val scrim = Offset(195f, 40f)
                 scene.sendPointerEvent(PointerEventType.Press, scrim)
                 scene.sendPointerEvent(PointerEventType.Release, scrim)
-                repeat(30) { scene.render(60 * 16_666_667L + it * 16_666_667L).close() }
+                repeat(30) { scene.renderFrame(60 * 16_666_667L + it * 16_666_667L) }
                 after = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             }
             assertFalse(after.any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Audio language" }, "the filter sheet closes")
@@ -282,7 +282,7 @@ class PhoneSheetNavBarTest {
             val atAgain = tabAgain.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, atAgain)
             scene.sendPointerEvent(PointerEventType.Release, atAgain)
-            repeat(10) { scene.render(90 * 16_666_667L + it * 16_666_667L).close() }
+            repeat(10) { scene.renderFrame(90 * 16_666_667L + it * 16_666_667L) }
             assertEquals(listOf(Screen.Library), navigated, "the bar works again once the filter sheet is gone")
         } finally { scene.close() }
     }
@@ -292,7 +292,7 @@ class PhoneSheetNavBarTest {
         val fake = FakeDownloads(listOf(waiting))
         val actions = fake.actions()
         val navigated = mutableListOf<Screen>()
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 CompositionLocalProvider(LocalDownloadActions provides actions, LocalDownloadIndex provides rememberDownloadIndex(actions)) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -303,14 +303,14 @@ class PhoneSheetNavBarTest {
             }
         }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             val raise = nodes.first { node ->
                 node.config.contains(SemanticsActions.OnClick) &&
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } == "Raise limit"
             }
             assertTrue(raise.config[SemanticsActions.OnClick].action!!.invoke())
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val dialog = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
             assertTrue(dialog.any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } == "Storage limit" },
                 "the storage limit dialog is open")
@@ -321,7 +321,7 @@ class PhoneSheetNavBarTest {
             val at = tab.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, at)
             scene.sendPointerEvent(PointerEventType.Release, at)
-            repeat(30) { scene.render(it * 16_666_667L).close() }
+            repeat(30) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(navigated.isEmpty(), "the bar behind the dialog does not navigate: $navigated")
         } finally { scene.close() }
     }

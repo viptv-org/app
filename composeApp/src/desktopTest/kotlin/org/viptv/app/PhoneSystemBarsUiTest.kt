@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -74,7 +73,7 @@ class PhoneSystemBarsUiTest {
         val page = PageCatalog.on(Surfaces.phone).single { it.name == name }
         val problems = (portrait + landscape).flatMap { bars ->
             val shown = if (bars in portrait) Surfaces.phone else TestSurface(bars.name, bars.width, bars.height, 1f, FormFactor.Touch)
-            val scene = ImageComposeScene(bars.width, bars.height, Density(1f)) {
+            val scene = uiScene(bars.width, bars.height) {
                 CompositionLocalProvider(LocalSystemBarInsets provides bars.insets) {
                     ScreenRoot(television = false, touch = true, fullBleed = false, modifier = Modifier.fillMaxSize()) { page.content(shown) }
                 }
@@ -123,7 +122,7 @@ class PhoneSystemBarsUiTest {
         val keyboard = mutableIntStateOf(0)
         var page = Rect.Zero
         var clearance = -1f
-        val scene = ImageComposeScene(bars.width, bars.height, Density(1f)) {
+        val scene = uiScene(bars.width, bars.height) {
             CompositionLocalProvider(LocalSystemBarInsets provides bars.insets, LocalKeyboardInsets provides WindowInsets(bottom = keyboard.intValue)) {
                 ViptvTheme { ScreenRoot(television = false, touch = true, fullBleed = false, modifier = Modifier.fillMaxSize()) {
                     clearance = LocalBottomClearance.current.value
@@ -144,7 +143,7 @@ class PhoneSystemBarsUiTest {
     @Test fun aTabletKeepsItsWholePageInsideTheSafeArea() {
         var page = Rect.Zero
         var clearance = -1f
-        val scene = ImageComposeScene(1280, 800, Density(1f)) {
+        val scene = uiScene(1280, 800) {
             CompositionLocalProvider(LocalSystemBarInsets provides WindowInsets(top = 24, bottom = 48)) {
                 ViptvTheme { ScreenRoot(television = false, touch = true, fullBleed = false, modifier = Modifier.fillMaxSize()) {
                     clearance = LocalBottomClearance.current.value
@@ -161,7 +160,7 @@ class PhoneSystemBarsUiTest {
 
     @Test fun aSheetReachesTheWindowEdgeAndKeepsItsRowsAboveTheSystemBar() {
         for (bars in portrait + landscape) for (keyboard in listOf(0, 200)) {
-            val scene = ImageComposeScene(bars.width, bars.height, Density(1f)) {
+            val scene = uiScene(bars.width, bars.height) {
                 CompositionLocalProvider(LocalSystemBarInsets provides bars.insets, LocalKeyboardInsets provides WindowInsets(bottom = keyboard)) {
                     ViptvTheme { ScreenRoot(television = false, touch = true, fullBleed = false, modifier = Modifier.fillMaxSize()) {
                         PhoneSheet(true, "Sheet", {}, touch = true) { Text("Row"); Text("Last row") }
@@ -228,11 +227,12 @@ class PhoneSystemBarsUiTest {
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        private val clock = ControllerClock()
+        private val scope = clock.scope
         private val controller = ApplicationController(scope, store)
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
-        val scene = ImageComposeScene(bars.width, bars.height, Density(1f)) {
+        val scene = uiScene(bars.width, bars.height) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             CompositionLocalProvider(LocalSystemBarInsets provides bars.insets) {
@@ -241,10 +241,10 @@ class PhoneSystemBarsUiTest {
             appLoader = SingletonImageLoader.get(context)
         }
 
-        fun hold() { controller.mutable.value = state; frames(scene, 24) }
+        fun hold() { controller.mutable.value = state; clock.settle(); frames(scene, 24); clock.settle() }
 
         override fun close() {
-            scene.close(); scope.cancel()
+            scene.close(); clock.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }
@@ -252,7 +252,7 @@ class PhoneSystemBarsUiTest {
     private fun app(bars: Bars, state: ApplicationState) = AppScene(bars, state)
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.filter { it.layoutInfo.isPlaced }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun label(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }

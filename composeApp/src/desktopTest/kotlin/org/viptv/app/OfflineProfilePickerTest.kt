@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,20 +47,21 @@ class OfflineProfilePickerTest {
         Layout("tv", 1920, 1080, television = true))
 
     @Test fun aColdOfflineStartShowsTheRememberedProfileAndOpensDownloadsFromItInEveryLayout() {
-        for (layout in layouts) picker(layout, ApplicationState(screen = Screen.Profiles, offline = true, lastProfile = me)) { controller, scene ->
+        for (layout in layouts) picker(layout, ApplicationState(screen = Screen.Profiles, offline = true, lastProfile = me)) { controller, scene, clock ->
             val nodes = nodes(scene)
             assertTrue(nodes.any { text(it) == OFFLINE_PROFILES }, "$layout: says switching needs a connection")
             assertFalse(nodes.any { text(it) == "Manage profiles" || text(it) == "Add a profile" }, "$layout: no profile management offline")
             val tile = tile(nodes, me.name)
             assertFalse(tile.config.contains(SemanticsProperties.Disabled), "$layout: the remembered profile stays usable")
             tile.config[SemanticsActions.OnClick].action!!.invoke()
+            clock.settle()
             assertEquals(Screen.Downloads, controller.state.value.screen, "$layout: choosing it opens Downloads at once")
         }
     }
 
     @Test fun midSessionOfflineDimsEveryOtherProfileAndChoosingOneBrightensTheConnectionLine() {
         val state = ApplicationState(screen = Screen.Profiles, offline = true, selectedProfile = me.id, profiles = listOf(guest, me, kids))
-        for (layout in layouts) picker(layout, state) { controller, scene ->
+        for (layout in layouts) picker(layout, state) { controller, scene, clock ->
             val nodes = nodes(scene)
             assertTrue(nodes.any { text(it) == OFFLINE_PROFILES }, "$layout: says switching needs a connection")
             assertTrue(brightNotePixels(scene) == 0, "$layout: the line starts in the secondary ink")
@@ -69,48 +69,53 @@ class OfflineProfilePickerTest {
                 val tile = tile(nodes(scene), other.name)
                 assertFalse(tile.config.contains(SemanticsProperties.Disabled), "$layout: ${other.name} still answers a tap")
                 tile.config[SemanticsActions.OnClick].action!!.invoke()
+                clock.settle()
                 assertEquals(Screen.Profiles, controller.state.value.screen, "$layout: ${other.name} never switches offline")
                 assertTrue(brightNotePixels(scene) > 20, "$layout: choosing ${other.name} brightens the line on the next frame")
                 val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
-                while (brightNotePixels(scene) > 0) { assertTrue(System.nanoTime() < deadline, "$layout: the line settles back"); Thread.yield() }
+                while (brightNotePixels(scene) > 0) assertTrue(System.nanoTime() < deadline, "$layout: the line settles back")
             }
             if (layout.television) scene.renderUntil(what = "focus on the current profile") {
                 nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && labels(it).contains(me.name) }
             }
             controller.selectProfile(kids.id)
+            clock.settle()
             assertEquals(Screen.Profiles, controller.state.value.screen, "$layout: another profile never asks for a PIN or the server offline")
             tile(nodes(scene), me.name).config[SemanticsActions.OnClick].action!!.invoke()
+            clock.settle()
             assertEquals(Screen.Downloads, controller.state.value.screen, "$layout: the current profile opens Downloads at once")
         }
     }
 
     @Test fun backFromTheColdOfflinePickerReturnsToDownloads() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, store)
         try {
             controller.mutable.value = ApplicationState(screen = Screen.Profiles, offline = true, lastProfile = me)
             assertTrue(controller.state.value.canNavigateBack(), "Back stays in the app")
             controller.navigateBack()
             assertEquals(Screen.Downloads, controller.state.value.screen)
-        } finally { scope.cancel() }
+        } finally { clock.close() }
     }
 
-    private fun picker(layout: Layout, state: ApplicationState, check: (ApplicationController, ImageComposeScene) -> Unit) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun picker(layout: Layout, state: ApplicationState, check: (ApplicationController, ImageComposeScene, ControllerClock) -> Unit) {
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, store)
         controller.mutable.value = state
-        val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        val scene = uiScene(layout.width, layout.height) {
             ViptvTheme(television = layout.television, pointer = layout.desktop || layout.browser) {
                 App(television = layout.television, browser = layout.browser, desktopChrome = layout.desktop,
                     providedController = controller, manageControllerLifecycle = false)
             }
         }
         try {
-            scene.renderUntil(what = "the offline picker at $layout") { nodes(scene).any { text(it) == OFFLINE_PROFILES } }
-            check(controller, scene)
+            scene.renderUntil(clock, what = { "the offline picker at $layout" }) { nodes(scene).any { text(it) == OFFLINE_PROFILES } }
+            check(controller, scene, clock)
         } finally {
             scene.close()
-            scope.cancel()
+            clock.close()
         }
     }
 
@@ -118,7 +123,9 @@ class OfflineProfilePickerTest {
     private fun brightNotePixels(scene: ImageComposeScene): Int {
         val bounds = nodes(scene).first { text(it) == OFFLINE_PROFILES }.boundsInRoot
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        val shot = scene.render(++clock * 16_666_667L + 1_000_000_000_000L).use { org.jetbrains.skia.Bitmap.makeFromImage(it) }
+        val time = ++clock * 16_666_667L + 1_000_000_000_000L
+        scene.renderFrame(time)
+        val shot = scene.render(time).use { org.jetbrains.skia.Bitmap.makeFromImage(it) }
         var bright = 0
         for (y in bounds.top.toInt() until bounds.bottom.toInt()) for (x in bounds.left.toInt() until bounds.right.toInt())
             if ((shot.getColor(x, y) and 0xFF) > 0xD8) bright++

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
@@ -26,7 +25,7 @@ class CaptionTextUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private fun drawn(content: @Composable () -> Unit): PixelMap {
-        val scene = ImageComposeScene(600, 300, Density(3f)) { ViptvTheme(false) {
+        val scene = uiScene(600, 300, Density(3f)) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) { content() }
         } }
         return try { scene.render().use { it.toComposeImageBitmap().toPixelMap() } } finally { scene.close() }

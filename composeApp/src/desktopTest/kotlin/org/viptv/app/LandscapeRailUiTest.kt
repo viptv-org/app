@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.App
 import org.viptv.app.components.BottomNavigation
@@ -199,12 +198,13 @@ class LandscapeRailUiTest {
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        private val clock = ControllerClock()
+        private val scope = clock.scope
         private val controller = ApplicationController(scope, store)
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             App(providedController = controller, manageControllerLifecycle = false)
@@ -213,7 +213,7 @@ class LandscapeRailUiTest {
 
         fun frames(count: Int = 20) {
             controller.mutable.value = state
-            repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         }
 
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
@@ -221,7 +221,7 @@ class LandscapeRailUiTest {
             .filter { it in phoneDestinations.map { destination -> destination.label } }.toSet()
 
         override fun close() {
-            scene.close(); scope.cancel()
+            scene.close(); clock.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }
@@ -229,7 +229,7 @@ class LandscapeRailUiTest {
     private var frame = 0L
     private fun scene(width: Int, height: Int, content: @Composable () -> Unit): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(width, height, Density(1f)) {
+        return uiScene(width, height) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
     }
@@ -237,7 +237,7 @@ class LandscapeRailUiTest {
         File(path).mkdirs()
         scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
     }
-    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun scrollRail(scene: ImageComposeScene) {
         val rail = nodes(scene).filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) && it.boundsInRoot.left < 92f }
             .maxByOrNull { it.boundsInRoot.height } ?: return

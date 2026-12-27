@@ -49,7 +49,8 @@ class OfflinePageStateTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val clock = ControllerClock()
+    private val scope = clock.scope
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
     private val me = Profile("p1", "Me", null)
     private val held = CompletableDeferred<Unit>()
@@ -59,14 +60,14 @@ class OfflinePageStateTest {
         override suspend fun clear() = Unit
     }
 
-    @After fun stop() { held.complete(Unit); scope.cancel() }
+    @After fun stop() { held.complete(Unit); clock.close() }
 
     @Test fun everyPageThatNeedsTheServerExplainsItselfWhileStartedOffline() {
         val app = offlineController()
         for (layout in Layouts) for (screen in ServerPages) {
             app.mutable.value = app.mutable.value.copy(screen = screen)
             scene(app, layout) { scene ->
-                val shown = scene.renderUntil(what = "the offline page on $screen at $layout") { OFFLINE_PAGE_NO_SERVER in texts(scene) }
+                val shown = scene.renderUntil(clock, what = { "the offline page on $screen at $layout" }) { OFFLINE_PAGE_NO_SERVER in texts(scene) }
                     .let { texts(scene) }
                 assertTrue(OFFLINE_PAGE_MESSAGE in shown, "$screen at $layout explains the page: $shown")
                 assertTrue(OFFLINE_RETRY in shown && "Downloads" in shown, "$screen at $layout offers Retry and Downloads: $shown")
@@ -80,7 +81,7 @@ class OfflinePageStateTest {
         val app = offlineController()
         app.mutable.value = app.mutable.value.copy(screen = Screen.Settings)
         scene(app, Phone) { scene ->
-            repeat(30) { scene.render(it * 16_666_667L).close() }
+            repeat(30) { clock.settle(); scene.renderFrame(it * 16_666_667L); clock.settle() }
             assertFalse(OFFLINE_PAGE_NO_SERVER in texts(scene), "Settings draws itself: ${texts(scene)}")
             assertTrue(texts(scene).any { it.isNotBlank() && it != OFFLINE_NO_SERVER }, "Settings has content: ${texts(scene)}")
         }
@@ -90,16 +91,16 @@ class OfflinePageStateTest {
         val app = offlineController()
         app.mutable.value = app.mutable.value.copy(screen = Screen.Home)
         scene(app, Phone) { scene ->
-            scene.renderUntil(what = "the server cause") { OFFLINE_PAGE_NO_SERVER in texts(scene) }
+            scene.renderUntil(clock, what = { "the server cause" }) { OFFLINE_PAGE_NO_SERVER in texts(scene) }
             network.value = DownloadNetwork.None
-            scene.renderUntil(what = "the network cause") { OFFLINE_PAGE_NO_NETWORK in texts(scene) }
+            scene.renderUntil(clock, what = { "the network cause" }) { OFFLINE_PAGE_NO_NETWORK in texts(scene) }
             assertEquals(OfflineCause.NoNetwork, app.state.value.offlineCause)
         }
         app.mutable.value = app.mutable.value.copy(screen = Screen.Downloads)
         scene(app, Phone) { scene ->
-            scene.renderUntil(what = "the Downloads offline line") { OFFLINE_NO_NETWORK in texts(scene) }
+            scene.renderUntil(clock, what = { "the Downloads offline line" }) { OFFLINE_NO_NETWORK in texts(scene) }
             network.value = DownloadNetwork.Unmetered
-            scene.renderUntil(what = "the server line") { OFFLINE_NO_SERVER in texts(scene) }
+            scene.renderUntil(clock, what = { "the server line" }) { OFFLINE_NO_SERVER in texts(scene) }
         }
     }
 
@@ -107,12 +108,12 @@ class OfflinePageStateTest {
         val app = offlineController()
         app.mutable.value = app.mutable.value.copy(screen = Screen.Library)
         scene(app, Phone) { scene ->
-            val frame = scene.renderUntil(what = "the offline page") { OFFLINE_RETRY in texts(scene) }
+            val frame = scene.renderUntil(clock, what = { "the offline page" }) { OFFLINE_RETRY in texts(scene) }
             click(scene, OFFLINE_RETRY)
-            scene.render(frame * 16_666_667L).close()
+            clock.settle(); scene.renderFrame(frame * 16_666_667L); clock.settle()
             assertTrue(OFFLINE_CHECKING in texts(scene), "Retry reads Checking… in the frame of the tap: ${texts(scene)}")
             held.complete(Unit)
-            scene.renderUntil(from = frame + 1, what = "Retry again") { OFFLINE_RETRY in texts(scene) }
+            scene.renderUntil(clock, from = frame + 1, what = { "Retry again" }) { OFFLINE_RETRY in texts(scene) }
         }
     }
 
@@ -124,16 +125,16 @@ class OfflinePageStateTest {
             for (screen in listOf(Screen.Home, Screen.Live, Screen.Library, Screen.Downloads)) {
                 app.mutable.value = app.mutable.value.copy(screen = screen)
                 scene(app, layout) { scene ->
-                    scene.renderUntil(what = "$screen") { texts(scene).any { it == OFFLINE_PAGE_NO_SERVER || it == OFFLINE_NO_SERVER } }
-                    repeat(30) { scene.render((200 + it) * 16_666_667L).close() }
+                    scene.renderUntil(clock, what = { "$screen" }) { texts(scene).any { it == OFFLINE_PAGE_NO_SERVER || it == OFFLINE_NO_SERVER } }
+                    repeat(30) { clock.settle(); scene.renderFrame((200 + it) * 16_666_667L); clock.settle() }
                     save(scene, File(dir, "after-$name-${screen.name.lowercase()}-server.png"))
                 }
             }
             network.value = DownloadNetwork.None
             app.mutable.value = app.mutable.value.copy(screen = Screen.Home)
             scene(app, layout) { scene ->
-                scene.renderUntil(what = "no network") { OFFLINE_PAGE_NO_NETWORK in texts(scene) }
-                repeat(30) { scene.render((200 + it) * 16_666_667L).close() }
+                scene.renderUntil(clock, what = { "no network" }) { OFFLINE_PAGE_NO_NETWORK in texts(scene) }
+                repeat(30) { clock.settle(); scene.renderFrame((200 + it) * 16_666_667L); clock.settle() }
                 save(scene, File(dir, "after-$name-home-network.png"))
             }
             network.value = DownloadNetwork.Unmetered
@@ -142,21 +143,21 @@ class OfflinePageStateTest {
             it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = me.id, profiles = listOf(me),
                 backendUnreachableSince = FakeDownloads.NOW, backendRetrySeconds = 10)
         }
-        val desktop = ImageComposeScene(1280, 800, Density(1f)) {
+        val desktop = uiScene(1280, 800) {
             ViptvTheme(true) { App(desktopChrome = true, providedController = tv, manageControllerLifecycle = false) }
         }
         try {
-            desktop.renderUntil(what = "the desktop server banner") { OFFLINE_NO_SERVER_ONLY in texts(desktop) }
-            repeat(30) { desktop.render((200 + it) * 16_666_667L).close() }
+            desktop.renderUntil(clock, what = { "the desktop server banner" }) { OFFLINE_NO_SERVER_ONLY in texts(desktop) }
+            repeat(30) { clock.settle(); desktop.renderFrame((200 + it) * 16_666_667L); clock.settle() }
             save(desktop, File(dir, "after-desktop-1280-nodownloads-home-server.png"))
         } finally { desktop.close() }
-        val scene = ImageComposeScene(3840, 2160, Density(2f)) {
+        val scene = uiScene(3840, 2160, Density(2f)) {
             ViptvTheme(true) { App(television = true, providedController = tv, manageControllerLifecycle = false) }
         }
         try {
-            scene.renderUntil(what = "the TV server banner") { OFFLINE_NO_SERVER_ONLY in texts(scene) }
+            scene.renderUntil(clock, what = { "the TV server banner" }) { OFFLINE_NO_SERVER_ONLY in texts(scene) }
             assertFalse(texts(scene).any { it == OFFLINE_NO_SERVER || it == OFFLINE_PAGE_NO_SERVER }, "TV keeps the backend banner")
-            repeat(30) { scene.render((200 + it) * 16_666_667L).close() }
+            repeat(30) { clock.settle(); scene.renderFrame((200 + it) * 16_666_667L); clock.settle() }
             save(scene, File(dir, "after-tv-1920-home-server.png"))
         } finally { scene.close() }
     }
@@ -165,7 +166,7 @@ class OfflinePageStateTest {
         val episode = FakeDownloads.episode(1, 1)
         val book = Json.encodeToString(DownloadBook(listOf(
             DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION))))
-        val engine = DownloadEngine(BookFiles(book), HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), network, scope,
+        val engine = DownloadEngine(BookFiles(book), clock.server { respondError(HttpStatusCode.NotFound) }, network, scope,
             clock = { FakeDownloads.NOW })
         return ApplicationController(scope, store, downloads = engine).also {
             it.offlineStart = true
@@ -174,7 +175,7 @@ class OfflinePageStateTest {
     }
 
     private fun scene(app: ApplicationController, layout: Layout, check: (ImageComposeScene) -> Unit) {
-        val scene = ImageComposeScene(layout.width, layout.height, Density(layout.density)) {
+        val scene = uiScene(layout.width, layout.height, Density(layout.density)) {
             ViptvTheme(true) { App(providedController = app, manageControllerLifecycle = false) }
         }
         try { check(scene) } finally { scene.close() }
