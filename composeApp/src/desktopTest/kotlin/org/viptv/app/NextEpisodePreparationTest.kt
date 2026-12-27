@@ -9,6 +9,10 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlaybackTrack
+import org.viptv.app.player.PlaybackTrackKind
+import org.viptv.app.player.PlaybackTracks
+import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -191,6 +195,30 @@ class NextEpisodePreparationTest {
         assertEquals(1, server.promotes, "The handoff promotes the prepared delivery")
         assertEquals(listOf("attempt"), server.replaced, "Promotion releases the outgoing playback first")
         assertNull(state.nextEpisodePreparation, "Handoff consumes the preparation")
+        controller.closePlayer()
+    }
+
+    @Test fun theViewersSubtitlePickGoesWithThePreparedNextEpisode() = runTest {
+        val server = PlaybackServer()
+        val controller = controller(state().copy(sources = listOf(nextSource)), server)
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource() }
+        val offered = PlaybackTracks(subtitles = listOf(PlaybackTrack(0, "English", false, "en"), PlaybackTrack(1, "Spanish", false, "es")))
+        fun playing() = assertNotNull(controller.state.value.playback)
+        fun handOff(number: Long) {
+            controller.progress(1_300_000); runCurrent()
+            controller.playEpisode(episode(number)); advanceTimeBy(2_000); runCurrent()
+            assertEquals("episode-$number", controller.state.value.sourceTitle?.identity?.id)
+            assertEquals(number.toInt() - 1, server.promotes, "episode $number was not the prepared one")
+            playing().reportTimingTracks(offered)
+        }
+        controller.playSource(nextSource); advanceTimeBy(2_000); runCurrent()
+        playing().reportTimingTracks(offered)
+        playing().viewerChoseTrack(PlaybackTrackKind.Subtitle, null)
+        handOff(2)
+        assertEquals(listOf(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, null)), playing().restoredTrackCommands(offered))
+        playing().viewerChoseTrack(PlaybackTrackKind.Subtitle, 1)
+        handOff(3)
+        assertEquals(listOf(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, 1)), playing().restoredTrackCommands(offered))
         controller.closePlayer()
     }
 

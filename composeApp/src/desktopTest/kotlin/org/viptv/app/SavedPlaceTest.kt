@@ -388,6 +388,25 @@ class SavedPlaceTest {
         }
     }
 
+    @Test fun aStreamThatFailsBeforeItsFirstPictureReopensAtTheSavedPlace() = device {
+        val input = streams()
+        plays(0)
+        does { observePlayback(PlayerFact.Failed) }
+        assertEquals(PlaybackFailure.Failed, state.playbackFailure)
+        does { tryPlaybackAgain() }
+        assertEquals(HALF, input.positionMillis)
+    }
+
+    @Test fun aStreamThatFailsAfterAMissedStartReopensAtTheSavedPlace() = device {
+        val input = streams()
+        plays(0, 500, 1_500)
+        assertEquals("Couldn't continue from 12:00. Playing from the beginning.", state.playerNotice?.text)
+        plays(2_000)
+        does { observePlayback(PlayerFact.Failed) }
+        does { tryPlaybackAgain() }
+        assertEquals(HALF, input.positionMillis)
+    }
+
     private fun Device.reachesTheCut(endMillis: Long = CUT) = does { observePlayback(PlayerFact.CutShort(endMillis)) }
 
     private fun cutDownload(kind: DownloadNetwork, test: Device.(PlaybackInput) -> Unit) = device(kind = kind, records = arrayOf(record(positionMillis = HALF), record(second))) {

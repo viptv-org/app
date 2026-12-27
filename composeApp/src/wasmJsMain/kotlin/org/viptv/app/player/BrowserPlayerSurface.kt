@@ -44,12 +44,12 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     var audioSwitching by remember(video) { mutableStateOf(false) }
     var captionIntervals by remember(video) { mutableStateOf(emptyList<SubtitleCueInterval>()) }
     var selected by remember(video) { mutableStateOf<String?>(null) }
-    var subtitleTouched by remember { mutableStateOf(false) }
-    var requestedSubtitle by remember { mutableStateOf<org.viptv.engine.wire.SubtitleCandidate?>(null) }
+    var subtitleTouched by remember(video) { mutableStateOf(false) }
+    var requestedSubtitle by remember(video) { mutableStateOf<org.viptv.engine.wire.SubtitleCandidate?>(null) }
     var requestedRestore by remember(video) { mutableStateOf<Long?>(null) }
     var requestedEmbedded by remember(video) { mutableStateOf<Int?>(null) }
     var embeddedTracks by remember(video) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
-    var subtitleRequest by remember { mutableStateOf(0L) }
+    var subtitleRequest by remember(video) { mutableStateOf(0L) }
     var audioTracks by remember(video) { mutableStateOf<List<PlaybackTrack>>(emptyList()) }
     var audioLanguage by remember(video) { mutableStateOf<String?>(null) }
     val latestObserve by rememberUpdatedState(observe)
@@ -60,6 +60,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     }
     LaunchedEffect(video) { snapshotFlow { browserCueLine(look, cover.covered) }.collect { liftCues(video, it) } }
     val candidates by input.providerSubtitles.collectAsState()
+    val automatic by input.automaticSubtitles.collectAsState()
     fun refreshAudio(hls: Hls?) {
         val current = hls?.let { readHlsAudioTracks(it) } ?: emptyList()
         audioLanguage = current.firstOrNull { it.selected }?.language
@@ -173,7 +174,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                     if (!disposed) reportFailure()
                 }
                 removeHlsErrors = { removeHlsErrorListener(controller, event, listener) }
-                it.subtitleDisplay = subtitleModeEnabled(input.preferences.subtitleMode, input.preferences.preferred_audio_language, null)
+                it.subtitleDisplay = subtitleModeEnabled(input.automaticSubtitles.value.subtitleMode, input.preferences.preferred_audio_language, null)
                 val audioUpdated = Hls.Events.AUDIO_TRACKS_UPDATED
                 val audioSwitched = Hls.Events.AUDIO_TRACK_SWITCHED
                 val audioUpdatedListener = listenForHlsEvent(controller, audioUpdated) { if (!disposed) refreshAudio(controller) }
@@ -223,13 +224,12 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             BrowserPictureInPictureVideo.detach(video, ::releaseVideo)
         }
     }
-    LaunchedEffect(hlsController, input, audioLanguage) {
+    LaunchedEffect(hlsController, input, audioLanguage, automatic) {
         val hls = hlsController ?: return@LaunchedEffect
-        if (!subtitleTouched && input.preferences.subtitleMode == "foreign")
-            hls.subtitleDisplay = audioIsForeign(audioLanguage, input.preferences.preferred_audio_language)
+        if (!subtitleTouched) hls.subtitleDisplay = subtitleModeEnabled(automatic.subtitleMode, automatic.preferred_audio_language, audioLanguage)
     }
-    LaunchedEffect(video, input, candidates, audioLanguage, subtitleTouched, requestedSubtitle, requestedEmbedded, subtitleRequest) {
-        val subtitlesOn = subtitleModeEnabled(input.preferences.subtitleMode, input.preferences.preferred_audio_language, audioLanguage)
+    LaunchedEffect(video, input, candidates, audioLanguage, automatic, subtitleTouched, requestedSubtitle, requestedEmbedded, subtitleRequest) {
+        val subtitlesOn = subtitleModeEnabled(automatic.subtitleMode, automatic.preferred_audio_language, audioLanguage)
         val candidate = if (subtitleTouched) requestedSubtitle?.let { matchingProviderSubtitle(it, candidates) }
             else if (subtitlesOn && embeddedTracks.none { it.selected }) preferredProviderSubtitle(input, candidates) else null
         if (!subtitleTouched && candidate == null && (subtitlesOn || selected == null)) return@LaunchedEffect

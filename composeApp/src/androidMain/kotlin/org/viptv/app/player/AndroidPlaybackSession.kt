@@ -30,7 +30,17 @@ import org.viptv.engine.wire.SubtitleCandidate
 @UnstableApi
 internal class AndroidPlaybackSession(context: Context, private val input: PlaybackInput,
     private val scope: CoroutineScope, var observe: (PlayerFact) -> Unit) {
-    private fun emit(fact: PlayerFact) = observe(fact)
+    private fun emit(fact: PlayerFact) {
+        if (fact == PlayerFact.Failed || fact == PlayerFact.Stuck || fact == PlayerFact.Undecodable) reportPlace()
+        observe(fact)
+    }
+
+    // An error leaves the player idle, so no later tick reports the place.
+    private fun reportPlace() {
+        if (closed || !started || cutShort) return
+        emit(input.mediaProgress(player.currentPosition,
+            player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis()))
+    }
     private val application = context.applicationContext
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
     private val subtitleDelivery = MutableStateFlow(false)
@@ -102,6 +112,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var audioDecoder = "pending"
     private var videoDecoder = "pending"
     private var presented = false
+    private var started = false
     private var seeking = false
     private var jump: Jump? = null
     private var closed = false
@@ -115,7 +126,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var seekingNoted = false
     private val window = Timeline.Window()
     private val listener = object : Player.Listener {
-        override fun onPlaybackStateChanged(state: Int) = status()
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY || state == Player.STATE_ENDED) started = true
+            status()
+        }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (holdingForFrameRate && !settingHold) frameRateResume = playWhenReady
             status()
@@ -163,7 +177,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         val selection = player.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage(input.preferences.preferred_audio_language)
             .setPreferredTextLanguage(input.preferences.preferred_subtitle_language)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.preferences.subtitleMode != "always")
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.automaticSubtitles.value.subtitleMode != "always")
         input.preferences.max_quality_height?.takeIf { it > 0 }?.let { selection.setMaxVideoSize(Int.MAX_VALUE, it) }
         player.trackSelectionParameters = selection.build()
         if (television && input.preferences.match_frame_rate) {

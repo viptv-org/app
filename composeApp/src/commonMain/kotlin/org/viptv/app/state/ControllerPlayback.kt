@@ -61,7 +61,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
             if (remote?.sessionExpired != true &&
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
             if (forceGateway && failBehindMissingGateway(source, error)) return@run
-            if (localCopy != null && downloadsOnline()) {
+            if (localCopy != null && catalogOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
@@ -102,7 +102,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val profile = requireNotNull(owner ?: localCopy?.let { downloadEngine?.record(it)?.profileId })
     val title = mutable.value.sourceTitle
     if (!admissionCurrent()) return
-    if (mutable.value.preferences == null && owner != null && (localCopy == null || downloadsOnline())) loadPreferences()
+    if (mutable.value.preferences == null && owner != null && (localCopy == null || catalogOnline())) loadPreferences()
     val profilePreferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
     val reuseAudio = mutable.value.bestMatch?.reuseAudioLanguages?.get(source.id) ?: remote?.reuseAudioLanguages?.get(source.id)
     val preferences = if (choice == SourceChoice.None && reuseAudio != null) profilePreferences.copy(preferred_audio_language = reuseAudio) else profilePreferences
@@ -200,6 +200,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.timingRelease = opened.timingRelease
     if (trackRestore != null && openedEpisode?.reuseInput != true)
         input.restoreTrackChoices(if (lease?.gateway == true) trackRestore.copy(audio = null) else trackRestore, keepManagedSubtitle)
+    if (openedEpisode?.reuseInput != true) carrySubtitlePick(input, profile, card)
     input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, card)
@@ -210,7 +211,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         lease?.gateway == true -> "gateway"
         else -> "direct"
     })
-    tracking = if ((lease != null || (download != null && downloadsOnline())) && remote != null) {
+    tracking = if ((lease != null || (download != null && catalogOnline())) && remote != null) {
         val events = RemotePlaybackEvents(remote, input, card)
         PlaybackTracking(scope, events::emit)
     } else null
@@ -264,6 +265,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     input.authorizedTimingRelease = opened.authorizedTimingRelease
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
+    carrySubtitlePick(input, profile, card)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
@@ -281,6 +283,12 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     loadNextEpisode()
     loadSkipTimes(input, card, lease)
     discoverPlaybackSubtitles(input, profile) { remote.subtitles(card) }
+}
+
+private fun ApplicationController.carrySubtitlePick(input: PlaybackInput, profile: String, card: Card) {
+    subtitlePicks.play(sourceMemoryKey(profile, card))
+    input.subtitlePicks = subtitlePicks
+    input.carrySubtitlePick()
 }
 
 internal fun ApplicationController.resumeDownloadedSubtitles() {
@@ -476,6 +484,11 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
 }
 
 fun ApplicationController.closePlayer() {
+    subtitlePicks.end()
+    leavePlayer()
+}
+
+internal fun ApplicationController.leavePlayer() {
     val returnTo = mutable.value.playerExit()
     val live = mutable.value.playback?.live == true
     cancelDownloadGrace()
@@ -508,8 +521,8 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.let { it.sourceListOwner != null && !it.sourceListComplete() && it.selectedProfile != null } && !serverOffline() &&
-        (connection != null || local != null)) {
+    if (returnTo == Screen.Sources && mutable.value.let { it.sourceListOwner != null && !it.sourceListComplete() && it.selectedProfile != null } &&
+        catalogOnline() && (connection != null || local != null)) {
         sourcesManualSelection = true
         sourcesStartPlayback = false
         retrySources()

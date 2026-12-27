@@ -16,6 +16,11 @@ checksummed packages:
 protocols, filters, bitstream filters and hardware decoders every runtime must
 keep; each platform's check runs `ffmpeg -decoders` and friends against it.
 
+`app checks` uploads the Linux runtime as an artifact named after its recipe
+(`build_linux_mpv_runtime.py --print-cache-key`). `app real-player` runs the
+`@RealPlayerTest` classes on it and fails when `scripts/ci/shipped-mpv-runtime.py`
+finds none.
+
 ## Windows
 
 `platform-builds.yml` runs `python3 tools/build_mpv_windows.py --fingerprint`
