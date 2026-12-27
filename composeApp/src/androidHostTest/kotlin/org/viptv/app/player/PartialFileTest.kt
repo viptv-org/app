@@ -94,7 +94,7 @@ class PartialFileTest : SeekingTest() {
             asks(PlayerCommand.Seek(90_000))
             idleUntil { PlayerFact.Failed in facts.snapshot() }
             assertTrue(cuts().isEmpty(), "${cuts()}")
-            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis in 89_000..91_000, "${facts.snapshot().takeLast(5)}")
+            assertTrue(facts.snapshot().filterIsInstance<PlayerFact.Progress>().last().positionMillis >= 90_000, "${facts.snapshot().takeLast(5)}")
         }
     }
 
