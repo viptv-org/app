@@ -29,19 +29,27 @@ internal val PlaybackFailureOrigin.downloadFailure: PlaybackFailure
 internal data class PlaybackFailureRecord(val origin: PlaybackFailureOrigin, val operation: String?, val status: Int?,
     val positionMillis: Long?, val firstFrameSeen: Boolean, val playbackId: String?, val detail: String? = null)
 
-internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val input: PlaybackInput?, val positionMillis: Long?)
+internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val input: PlaybackInput?, val positionMillis: Long?, val paused: Boolean)
 
 internal const val PLAYBACK_FAILURES_PATH = "/api/playback-failures"
 
 internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null, detail: String? = null): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null, paused: Boolean = pausedByViewer()): Boolean {
     if (input != null && mutable.value.playback !== input) return false
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
     val record = playbackFailureRecord(origin, input, operation, status).let { if (detail != null) it.copy(detail = detail) else it }
-    declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis)
+    declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis, paused)
+    if (input?.live == false) leaseWake.value++
     reportPlaybackFailure(record)
     return true
+}
+
+internal fun ApplicationController.pausedByViewer(): Boolean {
+    val state = mutable.value
+    val input = state.playback
+    val held = input != null && (input === backgroundPlayback || input === resumeAfterRenewal || input === settingsPause)
+    return state.openFailure?.paused ?: (state.paused && !state.playbackEnded && !held && declaredFailure?.paused != false)
 }
 
 internal fun ApplicationController.playbackFailureRecord(origin: PlaybackFailureOrigin, input: PlaybackInput?,
@@ -104,12 +112,13 @@ fun ApplicationController.tryPlaybackAgain() {
     val download = input.downloadId()
     when {
         download == null -> if (!rejectOfflinePlayerAction()) continueAfterFailure(input)
-        state.playbackFailure == PlaybackFailure.DownloadFailed -> playDownload(download, placeToReopen() ?: input.titlePositionMillis)
+        state.playbackFailure == PlaybackFailure.DownloadFailed -> playDownload(download, placeToReopen() ?: input.titlePositionMillis, pausedByViewer())
         else -> continueAfterFailure(input)
     }
 }
 
 private fun ApplicationController.continueAfterFailure(input: PlaybackInput) {
+    val paused = pausedByViewer()
     declaredFailure = null
     input.reopenAt(placeToReopen(), input.preferences)
     updateState { state ->
@@ -117,8 +126,9 @@ private fun ApplicationController.continueAfterFailure(input: PlaybackInput) {
         val cleared = state.failedOpens.filter { id ->
             id == playing?.id || state.sources.firstOrNull { it.id == id }?.let { row -> playing?.let { row.playsSameRelease(it) } } == true
         }.toSet()
-        state.copy(playbackFailure = null, paused = false, failedOpens = state.failedOpens - cleared)
+        state.copy(playbackFailure = null, paused = paused, failedOpens = state.failedOpens - cleared)
     }
+    leaseWake.value++
 }
 
 internal fun ApplicationController.reportPlaybackFailure(record: PlaybackFailureRecord) {

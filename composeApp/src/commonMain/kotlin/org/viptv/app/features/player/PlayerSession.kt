@@ -50,7 +50,7 @@ internal val LocalPlayerSession = staticCompositionLocalOf<PlayerSession?> { nul
 internal class SessionPlayback(val input: PlaybackInput, private val owner: PlaybackOwner, scope: CoroutineScope,
     host: PlayerSessionHost, report: (SessionPlayback, PlayerFact) -> Unit) {
     val player: SessionPlayer = host.player(input, scope, ::observe)
-    val owned = OwnedPlayback(player, input.live, reopensToSeek = input.remoteSeek != null) { report(this, it) }
+    val owned = OwnedPlayback(player, input.live, reopensToSeek = input.remoteSeek != null, speed = input.chosenSpeed) { report(this, it) }
     var paused: Boolean? = null
     private var tracks: PlayerFact? = null
     private var progress: PlayerFact? = null
@@ -170,7 +170,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
             closePlayback()
             endRule()
             position = null
-            duration = input?.durationMillis
+            duration = input?.believedMillis
             rule = Rule(key, UpNext(controller.stillWatching))
         }
         val stopped = state.playbackFailure != null || failed != null && failed === input
@@ -232,11 +232,12 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         host.disengage()
     }
 
-    private fun observe(from: SessionPlayback, fact: PlayerFact) {
+    private fun observe(from: SessionPlayback, reported: PlayerFact) {
         if (playback !== from || controller.state.value.currentPlayback().input !== from.input) return
+        val fact = from.input.observed(reported)
         when (fact) {
             is PlayerFact.Status -> rule?.upNext?.status(fact.name == "Ended")
-            is PlayerFact.Progress -> { duration = fact.durationOr(duration); position = owner.seekTarget ?: fact.positionMillis }
+            is PlayerFact.Progress -> { duration = fact.durationOr(duration, from.input); position = owner.seekTarget ?: fact.positionMillis }
             else -> if (fact.stopsRenderer(from.input)) failed = from.input
         }
         from.show(fact)

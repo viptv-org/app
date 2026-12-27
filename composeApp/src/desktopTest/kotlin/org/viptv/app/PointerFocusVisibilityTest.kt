@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -57,7 +56,7 @@ class PointerFocusVisibilityTest {
 
         fun advance(frames: Int = 10): Bitmap {
             repeat(frames - 1) {
-                scene.render(timeNs).close()
+                scene.renderFrame(timeNs)
                 timeNs += 16_666_667L
             }
             val bitmap = scene.render(timeNs).use { Bitmap.makeFromImage(it) }
@@ -139,7 +138,7 @@ class PointerFocusVisibilityTest {
     }
 
     @Test fun sideNavigationPointerHoldHidesRingUntilKeyboardNavigation() {
-        val scene = ImageComposeScene(200, 700, Density(1f)) {
+        val scene = uiScene(200, 700) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     SideNavigation(Screen.Home) {}
@@ -184,7 +183,7 @@ class PointerFocusVisibilityTest {
 
     @Test fun desktopDetailHeroPointerHoldHidesRingUntilKeyboardNavigation() {
         val card = PreviewData.hero.copy(landscape = null, poster = null, logo = null)
-        val scene = ImageComposeScene(1280, 720, Density(1f)) {
+        val scene = uiScene(1280, 720) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     DesktopDetailHero(card, play = {}, save = {}, saved = false)
@@ -237,7 +236,7 @@ class PointerFocusVisibilityTest {
     }
 
     @Test fun searchFilterPillPointerHoldHidesRingUntilKeyboardNavigation() {
-        val scene = ImageComposeScene(1024, 600, Density(1f)) {
+        val scene = uiScene(1024, 600) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     SearchScreen(
@@ -270,7 +269,7 @@ class PointerFocusVisibilityTest {
 
     @Test fun mediaCardPointerClickHidesFocusOutlineUntilKeyboardNavigation() {
         val card = PreviewData.hero.copy(landscape = null, poster = null, logo = null)
-        val scene = ImageComposeScene(600, 500, Density(1f)) {
+        val scene = uiScene(600, 500) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background).padding(40.dp)) {
                     MediaCard(card, width = 240, open = {})
@@ -310,7 +309,7 @@ class PointerFocusVisibilityTest {
 
     @Test fun shapedHighlightHidesFocusLayerOnPointerPressAndShowsOnKeyboard() {
         val pill = RoundedCornerShape(24.dp)
-        val scene = ImageComposeScene(240, 120, Density(1f)) {
+        val scene = uiScene(240, 120) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     Box(
@@ -346,7 +345,7 @@ class PointerFocusVisibilityTest {
     }
 
     @Test fun desktopTitleBarSearchInputKeepsFocusBorderOnPointerClickWhileChromeButtonsHideIt() {
-        val scene = ImageComposeScene(1280, 100, Density(1f)) {
+        val scene = uiScene(1280, 100) {
             ViptvTheme(pointer = true) {
                 DesktopTitleBar(
                     ApplicationState(screen = Screen.Home), mac = false,
@@ -377,7 +376,7 @@ class PointerFocusVisibilityTest {
 
     @Test fun televisionModeAlwaysDrawsFocusRingsEvenAfterPointerPress() {
         val card = PreviewData.hero.copy(landscape = null, poster = null, logo = null)
-        val scene = ImageComposeScene(600, 500, Density(1f)) {
+        val scene = uiScene(600, 500) {
             ViptvTheme(television = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background).padding(40.dp)) {
                     MediaCard(card, width = 240, open = {})

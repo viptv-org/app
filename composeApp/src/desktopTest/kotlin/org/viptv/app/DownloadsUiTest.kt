@@ -48,7 +48,7 @@ class DownloadsUiTest {
         try {
             frames(scene)
             click(described(scene, "Download S1 E3"))
-            scene.render(20 * 16_666_667L).close()
+            scene.renderFrame(20 * 16_666_667L)
             assertNotNull(nodes(scene).firstOrNull { description(it) == "Downloading 0%" }, "The control shows Queued in the frame of the tap")
             assertEquals(listOf("title:tt-series:3"), fake.calls)
             fake.items.value = listOf(item(card, DownloadState.Downloading, done = GIB))
@@ -59,7 +59,7 @@ class DownloadsUiTest {
     }
 
     @Test fun aPlatformWithoutDownloadsDrawsNoControl() {
-        val scene = ImageComposeScene(400, 300, Density(1f)) { ViptvTheme { DetailEpisodeCard(episode(1, 3), true, {}, download = true) } }
+        val scene = uiScene(400, 300) { ViptvTheme { DetailEpisodeCard(episode(1, 3), true, {}, download = true) } }
         try {
             frames(scene)
             assertTrue(nodes(scene).none { description(it).startsWith("Download") })
@@ -391,7 +391,7 @@ class DownloadsUiTest {
             click(described(scene, "Delete Kite Club"))
             frames(scene)
             click(clickable(scene, "Delete"))
-            scene.render(20 * 16_666_667L).close()
+            scene.renderFrame(20 * 16_666_667L)
             assertFalse("Kite Club" in texts(scene), "the row leaves in the frame of the confirming tap")
             assertEquals(listOf("delete:p2:tt-kite"), fake.calls)
         } finally { scene.close() }
@@ -442,7 +442,7 @@ class DownloadsUiTest {
                 click(described(scene, "Delete $name"))
                 frames(scene)
                 click(clickable(scene, "Delete"))
-                scene.render(20 * 16_666_667L).close()
+                scene.renderFrame(20 * 16_666_667L)
                 assertFalse(name in texts(scene), "the series leaves in the frame of the confirming tap")
                 assertEquals(items.map { "delete:${it.id}" }, fake.calls)
                 frames(scene)
@@ -557,7 +557,7 @@ class DownloadsUiTest {
 
     private fun scene(actions: DownloadActions, width: Int = 400, height: Int = 600, textSize: Float = 1f,
         content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f, textSize)) { ViptvTheme {
+        uiScene(width, height, Density(1f, textSize)) { ViptvTheme {
             val index = rememberDownloadIndex(actions)
             CompositionLocalProvider(LocalDownloadActions provides actions, LocalDownloadIndex provides index) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
@@ -575,7 +575,7 @@ class DownloadsUiTest {
         }
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(12) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(12) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

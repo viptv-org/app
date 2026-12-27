@@ -107,7 +107,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
     picture: PlayerPicture? = LocalPlayerSession.current?.picture,
     surface: PlaybackSurface = DevicePlaybackSurface,
-    localFailure: Boolean = false, failurePositionMillis: Long? = null) {
+    localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -143,7 +143,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var chromeTopPx by remember { mutableStateOf(Float.NaN) }
     var headerBottomPx by remember { mutableStateOf(Float.NaN) }
     var position by remember(playbackKey) { mutableStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: preview?.positionMillis ?: 0) }
-    var duration by remember(playbackKey) { mutableStateOf(input?.durationMillis ?: preview?.durationMillis) }
+    var duration by remember(playbackKey) { mutableStateOf(input?.believedMillis ?: preview?.durationMillis) }
     var buffered by remember(playbackKey) { mutableStateOf(emptyList<BufferedRange>()) }
     var tracks by remember(playbackKey) { mutableStateOf(PlaybackTracks()) }
     var seekTarget by remember(playbackKey) { mutableStateOf<Long?>(null) }
@@ -187,7 +187,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val devicePlayback = org.viptv.app.features.settings.rememberDevicePlaybackState()
     var volume by remember { mutableStateOf(devicePlayback.value.volume.coerceIn(0f, 1f)) }
     var unmutedVolume by remember { mutableStateOf(devicePlayback.value.unmutedVolume.coerceIn(0.05f, 1f)) }
-    var speed by remember { mutableStateOf(session?.speed ?: 1.0) }
+    var speed by remember(playbackKey) { mutableStateOf(if (isLive) 1.0 else rendering?.chosenSpeed ?: session?.speed ?: 1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
     val playerFocus = remember { FocusRequester() }
     val streamsFocus = remember { FocusRequester() }
@@ -370,6 +370,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     fun revealControls() { interaction++; visible = true }
     fun send(command: PlayerCommand) { commands.tryEmit(command); interaction++; visible = true; controlError = null }
+    fun setSpeed(value: Double) {
+        if (isLive) return
+        speed = value
+        rendering?.viewerChoseSpeed(value)
+        send(PlayerCommand.Speed(value))
+    }
     fun setPlayerVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
         volume = clamped
@@ -398,7 +404,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
     fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false, chosen: Boolean = !automatic) { if (chrome.showsSeek) {
-        val target = value.coerceIn(0, duration ?: Long.MAX_VALUE)
+        val target = seekLanding(value, position, rendering.seekLimit(duration))
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
         rendering?.place?.sought(target, chosen)
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }
@@ -426,7 +432,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Properties -> {
                 volume = fact.volume
                 if (fact.volume > 0f) unmutedVolume = fact.volume
-                speed = fact.speed
             }
             is PlayerFact.Tracks -> {
                 tracks = fact.options
@@ -436,7 +441,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Buffered -> buffered = fact.ranges
             is PlayerFact.Progress -> {
                 progressed = true
-                duration = fact.durationOr(duration)
+                duration = fact.durationOr(duration, rendering)
                 if (seekTarget == null || kotlin.math.abs(fact.positionMillis - seekTarget!!) <= 1500 || seekMark.elapsedNow().inWholeSeconds >= SeekAbandonSeconds) {
                     position = fact.positionMillis; seekTarget = null
                 }
@@ -908,7 +913,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     held = { seekHeld = it; revealControls() })
                             }
                             if (phone) {
-                                PhonePlaybackToolbar(speed, { speed = it; send(PlayerCommand.Speed(it)) }, { locked = true }, { showTracks = true },
+                                PhonePlaybackToolbar(speed, ::setSpeed, { locked = true }, { showTracks = true },
                                     episodes = openEpisodes,
                                     episodesEnabled = playEpisode != null || episodePicker.choose != null,
                                     next = if (episodeTitle && next != null) playNext else null,
@@ -918,7 +923,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it }, tracksFocus = tracksFocus)
                             }
                             else PlaybackButtons(paused, { interaction++; toggle() }, { seek(position + it) }, volume,
-                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = chrome.showsSeek,
+                                ::setPlayerVolume, speed, ::setSpeed, { showTracks = true }, seekEnabled = chrome.showsSeek,
                                 streams = chooseSources, streamLabel = tvExtras.sourceLabel,
                                 streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it },
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,
@@ -974,7 +979,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)
-                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure),
+                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure && neverPlayed),
                         failure = if (undecodable) PlaybackFailure.Undecodable else failure,
                         source = failedSource, positionMillis = failurePositionMillis ?: position, live = isLive,
                         description = tvExtras.failureDescription,

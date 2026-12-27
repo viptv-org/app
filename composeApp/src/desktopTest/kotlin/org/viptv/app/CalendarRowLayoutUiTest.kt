@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.calendar.CalendarEntry
 import org.viptv.app.features.calendar.CalendarRow
@@ -40,7 +39,7 @@ class CalendarRowLayoutUiTest {
     @Test fun theFindActionSitsInsideItsCardAtDesktopAndWebWidths() {
         for (width in listOf(1440, 800)) {
             var watched = 0
-            val scene = ImageComposeScene(width, 900, Density(1f)) {
+            val scene = uiScene(width, 900) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     CalendarRow(entry("12:00 AM"), phone = false, television = false, scale = 0.65f, focus = {}, open = {}, watch = { watched++ })
                 } }
@@ -66,7 +65,7 @@ class CalendarRowLayoutUiTest {
 
     @Test fun everyTimeLabelStaysOnOneLineAtDesktopAndWebWidths() {
         for (width in listOf(1440, 800)) for (time in listOf("12:00 AM", "12:00 PM", "10:00 AM")) {
-            val scene = ImageComposeScene(width, 900, Density(1f)) {
+            val scene = uiScene(width, 900) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     CalendarRow(entry(time), phone = false, television = false, scale = 0.65f, focus = {}, open = {})
                 } }
@@ -85,7 +84,7 @@ class CalendarRowLayoutUiTest {
         assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results))
         return results.single()
     }
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render((it + 1) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame((it + 1) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

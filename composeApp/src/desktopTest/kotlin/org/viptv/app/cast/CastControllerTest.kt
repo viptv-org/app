@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.ServerIdentity
+import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -62,7 +63,7 @@ class CastControllerTest {
             admitted += id
             clients += client
             val data = buildJsonObject { put("playback_id", id); put("cast_token", "token-$id"); target.channelId?.let { put("channel", it) } }
-            return CastLease(id, "https://gateway.test/media/v/$id/index.m3u8", null, target.live, null, data) { released += id }
+            return CastLease(PlaybackInput(id, "https://gateway.test/media/v/$id/index.m3u8", live = target.live), data) { released += id }
         }
         override suspend fun channelSource(target: CastTarget) = sources(target)
         override fun chooseSource(target: CastTarget) { chosen += target }
@@ -326,12 +327,26 @@ class CastControllerTest {
     }
 
     @Test
+    fun aSkipForwardOnTheReceiverNeverGoesBack() = runTest {
+        val (controller, sender, _) = connected()
+        controller.cast(movie, positionMillis = 60_000)
+        runCurrent()
+        sender.events.emit(CastEvent.Status(positionMillis = 620_000, durationMillis = 600_000, playing = true, volume = 0.5f, muted = false, tracks = emptyList()))
+        runCurrent()
+        controller.seekBy(10_000)
+        assertEquals(620_000, controller.state.value.session?.positionMillis)
+        controller.seekBy(-10_000)
+        assertEquals(610_000, controller.state.value.session?.positionMillis)
+    }
+
+    @Test
     fun vodControlsAnswerInTheSameFrame() = runTest {
         val (controller, sender, _) = connected()
         controller.cast(movie, positionMillis = 60_000)
         runCurrent()
         sender.events.emit(CastEvent.Status(positionMillis = 60_000, durationMillis = 600_000, playing = true, volume = 0.5f, muted = false,
             tracks = listOf(CastTrack(1, "English", text = true), CastTrack(2, "English (PGS)", text = true, image = true), CastTrack(3, "Spanish", text = true))))
+        sender.events.emit(CastEvent.FirstFrame(null))
         runCurrent()
         controller.togglePlaying()
         assertFalse(controller.state.value.session!!.playing)

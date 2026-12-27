@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -53,7 +52,7 @@ class TvPlayerFeedbackUiTest {
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
         private var back: (() -> Unit)? = null
         private var time = 0L
-        val scene = ImageComposeScene(width, height, Density(density)) {
+        val scene = uiScene(width, height, Density(density)) {
             ViptvTheme(television = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     TvPlayerScreen(null, paused, { toggles++; paused = !paused }, {}, { closes++ }, title, TvPlaybackExtras(), null, null, null, { back = it },
@@ -70,7 +69,7 @@ class TvPlayerFeedbackUiTest {
             frames()
         }
 
-        fun frames(count: Int = 16) = repeat(count) { time += 16_666_667L; scene.render(time).close() }
+        fun frames(count: Int = 16) = repeat(count) { time += 16_666_667L; scene.renderFrame(time) }
         fun until(what: String, condition: () -> Boolean) { time = scene.renderUntil(from = time / 16_666_667L, what = what, condition = condition) * 16_666_667L }
         fun press(key: Key) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)) }
         fun back() { assertNotNull(back, "the player registers a Back handler").invoke() }

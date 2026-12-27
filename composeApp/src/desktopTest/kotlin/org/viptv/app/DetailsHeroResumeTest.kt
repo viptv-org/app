@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.details.DetailsScreen
 import org.viptv.app.features.details.detailExtras
 import org.viptv.app.features.details.detailResume
@@ -114,14 +112,14 @@ class DetailsHeroResumeTest {
         var detail by mutableStateOf(initial)
         val played = mutableListOf<Card>()
         val fromStart = mutableListOf<Card>()
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        val scene = uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = { played += it }, television = television, tablet = tablet,
                     browser = browser, continuing = continuing, playFromStart = { fromStart += it })
             }
         } }
         private var frame = 0L
-        suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        suspend fun frames(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun texts(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
         fun described(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
@@ -18,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.sources.SourcesScreen
@@ -40,14 +38,14 @@ class SheetDragDismissTest {
     }
 
     private class Scene(width: Int, height: Int, pointer: Boolean, content: @Composable () -> Unit) : AutoCloseable {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television = false, pointer = pointer) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { Box(Modifier.fillMaxSize()) { content() } }
             }
         }
         private var time = 0L
         private fun millis() = time / 1_000_000
-        suspend fun frames(n: Int = 1) = repeat(n) { scene.render(time).close(); time += 16_666_667L; delay(1) }
+        suspend fun frames(n: Int = 1) = repeat(n) { scene.renderFrame(time); time += 16_666_667L }
         fun all() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         fun merged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
         fun pane(name: String) = all().firstOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == name }

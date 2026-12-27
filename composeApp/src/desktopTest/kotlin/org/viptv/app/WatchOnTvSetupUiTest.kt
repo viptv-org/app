@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CompletableDeferred
 import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.features.settings.VizioPairProblem
@@ -48,7 +47,7 @@ class WatchOnTvSetupUiTest {
     }
 
     @Test fun introLeadsThroughSearchToThePinStep() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 WatchOnTvSetupFlow(FakeEngine(), compact = true, back = {}, onPaired = {})
             } }
@@ -68,7 +67,7 @@ class WatchOnTvSetupUiTest {
     }
 
     @Test fun manualEntryIsReachableFromTheSearchStep() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 WatchOnTvSetupFlow(FakeEngine(), compact = true, back = {}, onPaired = {})
             } }
@@ -186,7 +185,7 @@ class WatchOnTvSetupUiTest {
 
     @Test fun reducedMotionKeepsAStaticProgressIndicator() {
         val gate = CompletableDeferred<Unit>()
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             CompositionLocalProvider(LocalReducedMotion provides true) {
                 ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     WatchOnTvSetupFlow(engine(search = { _, _ -> gate.await() }), compact = true, back = {}, onPaired = {})
@@ -206,7 +205,7 @@ class WatchOnTvSetupUiTest {
         } finally { scene.close() }
     }
 
-    private fun scene(engine: VizioSetupEngine) = ImageComposeScene(390, 844, Density(1f)) {
+    private fun scene(engine: VizioSetupEngine) = uiScene(390, 844) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             WatchOnTvSetupFlow(engine, compact = true, back = {}, onPaired = {})
         } }
@@ -229,7 +228,7 @@ class WatchOnTvSetupUiTest {
 
     private class Probe(val scene: ImageComposeScene) {
         private var frame = 0L
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }

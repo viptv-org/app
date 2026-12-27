@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.GatewaySnapshot
@@ -24,9 +23,9 @@ class GatewaySettingsUiTest {
     private var clock = 0L
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun text(node: SemanticsNode): String = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-    private suspend fun frames(scene: ImageComposeScene) = repeat(8) { scene.render(clock++ * 16_666_667L).close(); delay(4) }
+    private suspend fun frames(scene: ImageComposeScene) = repeat(8) { scene.renderFrame(clock++ * 16_666_667L) }
 
-    private fun scene(secretStorageConfigured: Boolean) = ImageComposeScene(800, 900, Density(1f)) {
+    private fun scene(secretStorageConfigured: Boolean) = uiScene(800, 900) {
         ViptvTheme(false) {
             GatewaySettings(GatewaySnapshot(emptyList(), secret_storage_configured = secretStorageConfigured),
                 emptyMap(), emptyMap(), false, null, null, null, null,

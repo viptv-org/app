@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.junit.Rule
 import org.viptv.app.components.caughtUpCaption
@@ -59,7 +57,7 @@ class AnimeMergeDetailsTest {
     private inner class Details(initial: DetailSnapshot, television: Boolean = false) : AutoCloseable {
         var detail by mutableStateOf(initial)
         val pages = mutableListOf<Long>()
-        val scene = ImageComposeScene(if (television) 1920 else 390, if (television) 1080 else 844, Density(1f)) {
+        val scene = uiScene(if (television) 1920 else 390, if (television) 1080 else 844) {
             ViptvTheme(television) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, television = television,
@@ -68,7 +66,7 @@ class AnimeMergeDetailsTest {
             }
         }
         private var frame = 0L
-        suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        suspend fun frames(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.joinToString(" ")
         fun node(text: String) = nodes().firstOrNull { node ->
@@ -95,7 +93,7 @@ class AnimeMergeDetailsTest {
         val finished = resume.copy(badges = listOf("Watched"), subtitle = null, progress = null)
         assertEquals("S3 E5 · Watched", finished.caughtUpCaption())
         val unnumbered = finished.copy(identity = finished.identity.copy(episode = EpisodeCoordinates("aired", null, 7)))
-        assertEquals("S1 E7 · Watched", unnumbered.caughtUpCaption())
+        assertEquals("E7 · Watched", unnumbered.caughtUpCaption())
     }
 
     @Test fun theTvShelfKeepsSeasonZeroReachableAndLandsOnSeasonThree() = onEdt {

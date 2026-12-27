@@ -3,11 +3,9 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -83,11 +81,11 @@ class StremioImportRealFixtureTest {
         transport.preview = { addons }
         transport.review = { _, _ -> review }
         val session = StremioImportSession(scope, transport, profile, "Fixture profile", false)
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { StremioImportScreen(session, "Fixture profile", compact = true) } }
         }
         var frame = 0L
-        fun frames(count: Int) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun renderUntil(what: String, condition: () -> Boolean) {
             frame = scene.renderUntil(from = frame, what = what, condition = condition)
         }

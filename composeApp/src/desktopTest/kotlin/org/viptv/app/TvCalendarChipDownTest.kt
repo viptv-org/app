@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.calendar.CALENDAR_MANAGE
@@ -44,7 +43,7 @@ class TvCalendarChipDownTest {
     private fun focused(scene: ImageComposeScene) = nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
     private fun focusedText(scene: ImageComposeScene) = focused(scene)?.let(::text).orEmpty()
     private suspend fun settle(scene: ImageComposeScene) {
-        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
         frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
     }
     private suspend fun press(scene: ImageComposeScene, key: Key) {
@@ -59,7 +58,7 @@ class TvCalendarChipDownTest {
         settle(scene)
         assertEquals(label, focusedText(scene), "$label did not take focus")
     }
-    private fun scene() = ImageComposeScene(1920, 1080, Density(1f)) {
+    private fun scene() = uiScene(1920, 1080) {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             Surface(Modifier.fillMaxSize(), color = Palette.background) {
@@ -82,7 +81,7 @@ class TvCalendarChipDownTest {
     }
 
     @Test fun aWeekWithNothingScheduledOffersTheWayOut() = onEdt {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 focusManager = LocalFocusManager.current
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {

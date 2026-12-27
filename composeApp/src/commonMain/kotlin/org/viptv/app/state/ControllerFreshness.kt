@@ -226,10 +226,12 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
     var stay = true
     if (device != null) {
         val home = device.refreshHome(owner.profile)
+        val continuation = continuationShown(device, owner.profile)
         val membership = device.libraryMembership(owner.profile)
         val cards = device.library(owner.profile)
         if (!current(owner)) return
         publishHome(home, keepLoaded = true)
+        adoptContinuation(continuation)
         updateLibrary(cards, membership = membership)
         freshness.homeBuilt(null)
     } else {
@@ -378,11 +380,11 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner,
         // A sparse refresh must not blank the art the page already shows.
         val progress = when {
             fresh.item.isFinished() -> null
-            fresh.item.resumableFraction() != null -> fresh.item.resumableFraction()
+            fresh.item.isResuming() -> fresh.item.resumeProgress()
             fresh.item.identity.kind != "series" && fresh.item.identity.episode == null -> {
                 state.continuingCards().firstOrNull { continuesMovieCard(it, fresh.item) }
-                    ?.resumableFraction()
-                    ?: loaded.item.resumableFraction().takeIf { state.home == null && state.continueWatching == null }
+                    ?.resumeProgress()
+                    ?: loaded.item.resumeProgress().takeIf { state.home == null && state.continueWatching == null }
             }
             else -> null
         }

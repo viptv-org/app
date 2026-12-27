@@ -407,7 +407,7 @@ class TvLongNamesUiTest {
         },
     )
 
-    private fun scene(surface: Case, reduced: Boolean): ImageComposeScene = ImageComposeScene(1920, 1080, Density(2f)) {
+    private fun scene(surface: Case, reduced: Boolean): ImageComposeScene = uiScene(1920, 1080, Density(2f)) {
         ViptvTheme(television = true) {
             focusManager = LocalFocusManager.current
             CompositionLocalProvider(LocalReducedMotion provides reduced) {
@@ -455,18 +455,18 @@ class TvLongNamesUiTest {
 
     private fun prepare(scene: ImageComposeScene, surface: Case) {
         var t = 0L
-        repeat(3) { scene.render(t).close(); t += FRAME }
+        repeat(3) { scene.renderFrame(t); t += FRAME }
         surface.prepare?.invoke(scene)
-        if (surface.prepare != null) repeat(4) { scene.render(t).close(); t += FRAME }
+        if (surface.prepare != null) repeat(4) { scene.renderFrame(t); t += FRAME }
         surface.focusLabel?.let { label ->
             var step = 0
             while (step < 40 && allNodes(scene).none { it.config.getOrNull(SemanticsProperties.Focused) == true && it.label().contains(label) }) {
                 focusManager?.moveFocus(FocusDirection.Next)
-                repeat(2) { scene.render(t).close(); t += FRAME }
+                repeat(2) { scene.renderFrame(t); t += FRAME }
                 step++
             }
         }
-        repeat(23) { scene.render(t).close(); t += FRAME }
+        repeat(23) { scene.renderFrame(t); t += FRAME }
     }
 
     @Test fun everyTruncatedTvNameReadsInFullWhileFocused() {

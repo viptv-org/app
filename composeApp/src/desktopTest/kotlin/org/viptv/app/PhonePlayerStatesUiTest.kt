@@ -4,7 +4,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.*
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.theme.ViptvTheme
@@ -24,7 +23,7 @@ class PhonePlayerStatesUiTest {
         parent_identity = parent, metadata_origin = origin)
 
     @Test fun scrubbingTimelineSeeksToFractionAndShowsRemainingTime() {
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = true,
                 preview = PlayerFact.Progress(842_000, 3_132_000))
         } }
@@ -39,7 +38,7 @@ class PhonePlayerStatesUiTest {
     }
 
     @Test fun lockedScreenShowsOnlyUnlockActionAndUnlockRestoresControls() {
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = true,
                 preview = PlayerFact.Progress(842_000, 3_132_000))
         } }
@@ -58,7 +57,7 @@ class PhonePlayerStatesUiTest {
     }
 
     @Test fun audioAndSubtitlesSheetRendersTrackColumnsAndSizeControl() {
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = true,
                 preview = PlayerFact.Progress(842_000, 3_132_000))
         } }
@@ -75,7 +74,7 @@ class PhonePlayerStatesUiTest {
     @Test fun liveChannelShowsLiveBadgeInsteadOfTimeline() {
         val channel = Card(MediaIdentity("chan-9", "channel", emptyList()), title = "Channel 9 News",
             provider_id = "addon:7", badges = emptyList(), metadata_origin = origin)
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = channel, phone = true)
         } }
         try {
@@ -87,7 +86,7 @@ class PhonePlayerStatesUiTest {
     }
 
     @Test fun startingStateShowsBufferingIndicator() {
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, false, {}, {}, {}, title = episode(24), phone = true,
                 preview = PlayerFact.Progress(0, null))
         } }
@@ -97,7 +96,7 @@ class PhonePlayerStatesUiTest {
         } finally { scene.close() }
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,9 +36,9 @@ class AboutUpdateLinesTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Scene(width: Int, height: Int, content: @Composable () -> Unit) : AutoCloseable {
-        private val scene = ImageComposeScene(width, height, Density(1f), content = content)
+        private val scene = uiScene(width, height, content = content)
         private var frame = 0L
-        fun render() = repeat(16) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(16) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

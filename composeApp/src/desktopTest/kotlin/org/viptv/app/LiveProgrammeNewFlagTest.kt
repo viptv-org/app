@@ -5,12 +5,10 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import java.io.File
 import kotlin.test.*
 import org.junit.Rule
@@ -46,7 +44,7 @@ class LiveProgrammeNewFlagTest {
         assertNull(programs.getValue("c").flag)
         assertEquals("Late Show" to "NEW", programs.getValue("d").let { it.title to it.flag }, "the title marker still counts")
 
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 CompositionLocalProvider(LocalLiveClock provides clock) {
                     LiveScreen(channels, television = true, start = 0, now = clock.nowMinute, watch = {})
@@ -54,7 +52,7 @@ class LiveProgrammeNewFlagTest {
             } }
         }
         try {
-            repeat(30) { scene.render(it * 16_666_667L).close() }
+            repeat(30) { scene.renderFrame(it * 16_666_667L) }
             val texts = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
                 .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
             assertTrue("NEW" in texts, "the guide draws a NEW badge: $texts")

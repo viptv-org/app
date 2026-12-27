@@ -3,7 +3,7 @@
 # Usage: ios-shell-changed.sh <event name>   (run from anywhere inside the checkout)
 set -euo pipefail
 
-paths=(iosApp tools/build_ios_app.sh scripts/ci/ios-simulator-screenshot.sh)
+paths=(iosApp composeApp/src/iosMain composeApp/src/commonMain/kotlin/org/viptv/app/SwipeBackApp.kt tools/build_ios_app.sh scripts/ci/ios-simulator-screenshot.sh)
 
 if [[ "${1:-}" == workflow_dispatch ]]; then
   exit 0

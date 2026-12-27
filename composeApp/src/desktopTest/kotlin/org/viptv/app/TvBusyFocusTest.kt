@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -18,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -49,12 +47,12 @@ class TvBusyFocusTest {
 
     private class Tv(content: @Composable () -> Unit) : AutoCloseable {
         private var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             focusManager = LocalFocusManager.current
             ViptvTheme(true) { content() }
         }
         private var frame = 0L
-        suspend fun frames(count: Int = 6) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        suspend fun frames(count: Int = 6) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         suspend fun settle(what: String = "an idle scene", condition: () -> Boolean = { !scene.hasInvalidations() }) {
             frames(8); frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }

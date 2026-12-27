@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.features.sources.SourceReuseNotice
@@ -41,11 +39,11 @@ class SourceReuseNoticeUiTest {
     @Test fun theManualOverrideAppearsAfterTheVisibleFrameBudgetAndInvokesItsAction() {
         val card = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "catalog", title = "Movie", badges = emptyList())
         var chosen = 0
-        val scene = ImageComposeScene(960, 640, Density(1f)) { MaterialTheme { SourceReuseNotice(card) { chosen++ } } }
+        val scene = uiScene(960, 640) { MaterialTheme { SourceReuseNotice(card) { chosen++ } } }
         fun button() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.firstOrNull {
             it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "Choose source" }
         }
-        fun draw(nanos: Long) { scene.render(nanos).close() }
+        fun draw(nanos: Long) { scene.renderFrame(nanos) }
         try {
             draw(0); draw(1_000_000); draw(2_000_000)
             assertNull(button())
@@ -59,7 +57,7 @@ class SourceReuseNoticeUiTest {
 
     @Test fun sourceReuseNoticeUsesDarkSurfaceAndReadableTextAndAction() {
         val card = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "catalog", title = "Movie", badges = emptyList())
-        val scene = ImageComposeScene(960, 640, Density(1f)) {
+        val scene = uiScene(960, 640) {
             ViptvTheme {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     SourceReuseNotice(card) {}
@@ -67,9 +65,9 @@ class SourceReuseNoticeUiTest {
             }
         }
         try {
-            scene.render(0).close()
-            scene.render(1_000_000).close()
-            scene.render(800_000_000).close()
+            scene.renderFrame(0)
+            scene.renderFrame(1_000_000)
+            scene.renderFrame(800_000_000)
             val bitmap = scene.render(801_000_000).use { Bitmap.makeFromImage(it) }
             val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
             val snackbar = assertNotNull(nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "source-reuse-notice" })

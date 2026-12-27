@@ -67,6 +67,27 @@ class PlayerFailureOwnershipUiTest {
         }
     }
 
+    @Test @Each("shown") fun aDesktopSourceThatPlayedStoppedWorkingInsteadOfNeverFittingThisDevice(shown: Boolean) {
+        ControllerClock().use { clock ->
+            val controller = ApplicationController(clock.scope, store, playbackPlatform = ClientPlatform.DesktopLinux)
+            controller.mutable.value = ApplicationState(screen = Screen.Player, selectedProfile = "profile", sourceTitle = title,
+                sources = listOf(source), playingSource = source, preferences = PreferencesSnapshot(), playbackFailure = PlaybackFailure.Failed,
+                presentation = PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted).takeIf { shown })
+            val scene = uiScene(1280, 800) { ViptvTheme(television = false) {
+                val state by controller.state.collectAsState()
+                Box(Modifier.fillMaxSize().background(Palette.background)) {
+                    PlayerRoute(state, controller, television = false, phone = false, browser = false, backChanged = {})
+                }
+            } }
+            try {
+                scene.renderUntil(clock, what = { "the desktop failure page" }) { "Try again" in texts(scene) }
+                assertEquals(shown, headline in texts(scene), "${texts(scene)}")
+                assertEquals(!shown, DESKTOP_PLAYBACK_UNAVAILABLE in texts(scene), "${texts(scene)}")
+            } finally { scene.close() }
+        }
+    }
+    private val shown = listOf(true, false)
+
     enum class Layout(val width: Int, val height: Int, val platform: ClientPlatform, val phone: Boolean, val television: Boolean) {
         Phone(844, 390, ClientPlatform.AndroidPhone, phone = true, television = false),
         Television(1920, 1080, ClientPlatform.AndroidTv, phone = false, television = true),

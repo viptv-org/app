@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.player.PlayerFact
@@ -23,7 +22,7 @@ class DesktopPlayerFirstClickTest {
 
     @Test fun theTransportTakesAPointerPressAndTheTimelineSeeksAtTheClick() {
         var toggles = 0
-        val scene = ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 720) { ViptvTheme {
             PlayerScreen(null, false, { toggles++ }, {}, {}, preview = PlayerFact.Progress(0, 20_000))
         } }
         try {
@@ -42,7 +41,7 @@ class DesktopPlayerFirstClickTest {
 internal fun playerPausePointer(width: Int, height: Int): Offset {
     var found: Offset? = null
     EventQueue.invokeAndWait {
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+        val scene = uiScene(width, height) { ViptvTheme {
             PlayerScreen(null, false, {}, {}, {}, preview = PlayerFact.Progress(0, 20_000))
         } }
         try {
@@ -54,7 +53,7 @@ internal fun playerPausePointer(width: Int, height: Int): Offset {
     return requireNotNull(found)
 }
 
-internal fun sceneFrames(scene: ImageComposeScene) = repeat(16) { scene.render(it * 16_666_667L).close() }
+internal fun sceneFrames(scene: ImageComposeScene) = repeat(16) { scene.renderFrame(it * 16_666_667L) }
 
 internal fun scenePress(scene: ImageComposeScene, at: Offset) {
     scene.sendPointerEvent(PointerEventType.Press, at)

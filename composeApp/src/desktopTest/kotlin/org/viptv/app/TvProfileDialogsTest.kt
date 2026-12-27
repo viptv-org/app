@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -17,8 +16,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.KidsPolicy
 import org.viptv.app.connection.KidsRatings
@@ -64,7 +61,7 @@ class TvProfileDialogsTest {
 
     private inner class Page(page: ProfilePageValues, width: Int = 1920, height: Int = 1080) : AutoCloseable {
         val saved = mutableStateOf(0L)
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(true) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, null,
@@ -79,7 +76,7 @@ class TvProfileDialogsTest {
 
         val pageOwners = 1
 
-        fun render(count: Int = 16) = repeat(count) { scene.render(++frame * 16_666_667L).close() }
+        fun render(count: Int = 16) = repeat(count) { scene.renderFrame(++frame * 16_666_667L) }
         fun owners(): List<SemanticsOwner> = scene.semanticsOwners.toList()
         fun nodes(): List<SemanticsNode> = owners().flatMap { it.getAllSemanticsNodes(true) }
         fun dialog(): List<SemanticsNode> = owners().drop(pageOwners).flatMap { it.getAllSemanticsNodes(true) }
@@ -123,7 +120,7 @@ class TvProfileDialogsTest {
             .ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
 
     private suspend fun Page.settle(count: Int = 16) {
-        repeat(count) { scene.render(++frame * 16_666_667L).close(); delay(2) }
+        repeat(count) { scene.renderFrame(++frame * 16_666_667L) }
     }
 
     private suspend fun Page.open(row: String) {
@@ -242,14 +239,14 @@ class TvProfileDialogsTest {
 
     @Test fun theProfilesEditProfileDialogUsesTheSamePanel() {
         var renamed: Pair<String, String>? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 TvProfileEditDialog(TvProfileEditAction.Name, profile(), false, { },
                     { name, pin -> renamed = name to pin }, { _, _ -> }, {})
             }
         }
         try {
-            repeat(24) { scene.render(++frame * 16_666_667L).close() }
+            repeat(24) { scene.renderFrame(++frame * 16_666_667L) }
             val dialog = scene.semanticsOwners.drop(1).flatMap { it.getAllSemanticsNodes(true) }
             val title = dialog.firstOrNull { text(it) == "Name" && !it.config.contains(SemanticsActions.OnClick) }
             assertNotNull(title, "the edit dialog draws the TV Name panel")
@@ -258,7 +255,7 @@ class TvProfileDialogsTest {
             assertNotNull(field)
             assertTrue(dialog.any { text(it) == "Cancel" }, "not the phone TextButton row")
             field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("Renamed"))
-            repeat(8) { scene.render(++frame * 16_666_667L).close() }
+            repeat(8) { scene.renderFrame(++frame * 16_666_667L) }
             val save = scene.semanticsOwners.drop(1).flatMap { it.getAllSemanticsNodes(true) }
                 .firstOrNull { text(it) == "Save" && it.config.contains(SemanticsActions.OnClick) }
             assertNotNull(save)

@@ -11,7 +11,9 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
+import androidx.media3.extractor.TrackAwareSeekMap
 import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp4.Mp4Extractor
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -48,7 +50,7 @@ internal fun localFileExtractors(report: (String) -> Unit, opened: (LocalFile) -
             val end = LocalFileEnd(file, seeking)
             opened(LocalFile(places, end))
             return (if (places != null) withoutCues else plain).createExtractors(uri, responseHeaders)
-                .map { if (places != null && it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> places } else it }
+                .map { if (places != null && it.underlyingImplementation is MatroskaExtractor) SeekMapExtractor(it) { _, _ -> places } else it.reachingTheLastIndexEntry() }
                 .map { PartialFileExtractor(it, end) }.toTypedArray()
         }
     }
@@ -74,6 +76,37 @@ internal class SeekMapExtractor(private val extractor: Extractor, private val re
     override fun getSniffFailureDetails() = extractor.sniffFailureDetails
     override fun getUnderlyingImplementation(): Extractor = extractor.underlyingImplementation
 }
+
+@UnstableApi
+internal fun Extractor.reachingTheLastIndexEntry(): Extractor =
+    if (underlyingImplementation is MatroskaExtractor || underlyingImplementation is Mp4Extractor) SeekMapExtractor(this) { found, _ -> found.reachingTheLastIndexEntry() } else this
+
+@UnstableApi
+internal fun SeekMap.reachingTheLastIndexEntry(): SeekMap {
+    val listedUs = durationUs
+    if (!isSeekable || listedUs == C.TIME_UNSET) return this
+    val lastUs = lastEntryUs() ?: return this
+    return if (lastUs <= listedUs + INDEX_PAST_MILLIS * 1_000) this else WholeIndex(this, lastUs)
+}
+
+// Media3 answers with the asked time itself where it finds no index, as for an MP4 without a picture track.
+@UnstableApi
+private fun SeekMap.lastEntryUs(): Long? = entriesAt(Long.MAX_VALUE).foundUs()
+    ?: (this as? TrackAwareSeekMap)?.getSeekPoints(Long.MAX_VALUE, 0)?.foundUs()
+
+@UnstableApi
+private fun SeekMap.SeekPoints.foundUs(): Long? = second.timeUs.takeIf { it != Long.MAX_VALUE }
+
+@UnstableApi
+private class WholeIndex(private val found: SeekMap, private val lastUs: Long) : SeekMap by found {
+    override fun getDurationUs() = lastUs
+    override fun getSeekPoints(timeUs: Long) = found.entriesAt(timeUs)
+}
+
+// Media3 leaves Matroska entries past the header's length out of the plain lookup, but not out of the one by track.
+@UnstableApi
+private fun SeekMap.entriesAt(timeUs: Long): SeekMap.SeekPoints =
+    if (this is TrackAwareSeekMap) getSeekPoints(timeUs, C.INDEX_UNSET) else getSeekPoints(timeUs)
 
 @UnstableApi
 internal class LocalFilePlaces(private val file: File, private val clusters: ClusterSeeker) : SeekMap {

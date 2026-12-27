@@ -470,13 +470,19 @@ private fun ApplicationController.replaceWithLocal(path: String) {
     }
 }
 
-private suspend fun ApplicationController.openLocalConnection(path: String): Bootstrap {
-    val owner = generation
+// A caller that left while the engine opened still gets the engine it opened closed.
+internal suspend fun openLocalConnectionOffMain(path: String, open: (String) -> LocalConnection = ::localConnection): LocalConnection {
     var created: LocalConnection? = null
     try {
-        local = withContext(Dispatchers.Default) { localFactory(path).also { created = it } }
+        val opened = withContext(Dispatchers.Default) { open(path).also { created = it } }
         created = null
+        return opened
     } finally { created?.close() }
+}
+
+private suspend fun ApplicationController.openLocalConnection(path: String): Bootstrap {
+    val owner = generation
+    local = localFactory(path)
     val result = requireNotNull(local).bootstrap()
     currentCoroutineContext().ensureActive()
     if (generation != owner) throw CancellationException("Local startup replaced")
@@ -577,7 +583,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     openServer(value)
     startSnapshot(value)
     val switchesProfile = value.selected != null && value.selected != mutable.value.selectedProfile
-    if (switchesProfile) subtitlePicks.end()
+    if (switchesProfile) { subtitlePicks.end(); speedPick.end() }
     val summary = if (local == null) connection?.v4DiscoverySummary else null
     val summaryTypes = summary?.mediaTypes?.takeIf { it.isNotEmpty() }
     val summaryGenres = if (summary != null && value.selected != null && value.home != null && summary.homeGenres.isNotEmpty()) {

@@ -8,7 +8,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.settings.DeleteAccountScreen
@@ -94,7 +93,7 @@ class DeleteAccountUiTest {
     }
 
     @Test fun theAccountGroupsLastRowOpensThePageAndCancelReturnsToList() {
-        val scene = ImageComposeScene(390, 2000, Density(1f)) { ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+        val scene = uiScene(390, 2000) { ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, { }, {},
                 profile = Profile("1", "Viewer", null),
                 deleteAccount = { back -> DeleteAccountScreen(identity, false, false, null, {}, back, { _, _, _ -> }) })
@@ -109,8 +108,8 @@ class DeleteAccountUiTest {
     }
 
     private fun scene(content: @Composable () -> Unit) =
-        ImageComposeScene(390, 900, Density(1f)) { ViptvTheme { content() } }
-    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(it * 16_666_667L).close() }
+        uiScene(390, 900) { ViptvTheme { content() } }
+    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

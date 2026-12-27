@@ -2,7 +2,7 @@ package org.viptv.app.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import org.viptv.app.connection.seasonNumber
+import org.viptv.app.components.caption
 import org.viptv.app.images.sizedArtwork
 import org.viptv.engine.wire.Card
 
@@ -62,8 +62,8 @@ internal fun mediaSessionState(snapshot: MediaSessionSnapshot): MediaSessionStat
     val duration = snapshot.durationMillis?.takeIf { it > 0 && !snapshot.live }
     val position = duration?.let { total ->
         MediaSessionPosition(
-            positionMillis = snapshot.positionMillis.coerceIn(0, total),
-            durationMillis = total,
+            positionMillis = snapshot.positionMillis.coerceAtLeast(0),
+            durationMillis = maxOf(total, snapshot.positionMillis),
             playbackRate = snapshot.playbackRate.takeIf { it.isFinite() && it > 0 } ?: 1.0,
         )
     }
@@ -96,7 +96,7 @@ internal fun mediaSessionMetadata(
         return MediaSessionMetadata(
             title = title,
             artist = series,
-            album = "S${episode.seasonNumber()} E${episode.episode}",
+            album = episode.caption(),
             kind = MediaSessionKind.Episode,
             artwork = mediaSessionArtwork(picture),
         )

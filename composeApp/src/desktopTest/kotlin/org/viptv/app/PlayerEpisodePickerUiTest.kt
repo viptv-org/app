@@ -56,7 +56,7 @@ class PlayerEpisodePickerUiTest {
 
     @Test fun phonePickerShowsArtworkWatchedProgressAndNowPlayingInsideTheSafeInsets() = withFakeArtwork { requested ->
         var played: Card? = null
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = true,
                 tvExtras = TvPlaybackExtras(episodes = episodes), playEpisode = { played = it },
                 controlInsets = WindowInsets(right = 48.dp, bottom = 16.dp))
@@ -96,7 +96,7 @@ class PlayerEpisodePickerUiTest {
     }
 
     @Test fun portraitPhonePickerStacksTheCardsInsideTheSheet() = withFakeArtwork {
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = true,
                 tvExtras = TvPlaybackExtras(episodes = episodes), playEpisode = {})
         } }
@@ -111,7 +111,7 @@ class PlayerEpisodePickerUiTest {
 
     @Test fun tvPickerOpensOnThePlayingEpisodeAndKeepsCompactRowsFocusable() = withFakeArtwork { requested ->
         var chosen: Card? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(television = true) {
             Box(Modifier.fillMaxSize().background(Color(0xFF2E7DB8)))
             TvPlayerEpisodePicker(episodes, 1f, current, { chosen = it }, {})
         } }
@@ -145,7 +145,7 @@ class PlayerEpisodePickerUiTest {
 
     @Test fun desktopPickerShowsCompactRowsAndPlaysTheChosenEpisode() = withFakeArtwork { requested ->
         var played: Card? = null
-        val scene = ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 720) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = false,
                 tvExtras = TvPlaybackExtras(episodes = episodes), playEpisode = { played = it })
         } }
@@ -175,7 +175,7 @@ class PlayerEpisodePickerUiTest {
 
     @Test fun choosingThePlayingEpisodeClosesWithoutOpeningItAgain() {
         var starts = 0
-        val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 800) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current,
                 tvExtras = TvPlaybackExtras(episodes = episodes), playEpisode = { starts++ })
         } }
@@ -210,7 +210,7 @@ class PlayerEpisodePickerUiTest {
         val movie = episode(1).copy(identity = MediaIdentity("film", "movie", emptyList()), parent_identity = null)
         val channel = episode(1).copy(identity = MediaIdentity("channel-7", "channel", emptyList()), parent_identity = null)
         listOf(movie, channel).forEach { title ->
-            val scene = ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
+            val scene = uiScene(1280, 720) { ViptvTheme {
                 PlayerScreen(null, true, {}, {}, {}, title = title, phone = false,
                     tvExtras = TvPlaybackExtras(episodes = episodes), playEpisode = {})
             } }
@@ -224,7 +224,7 @@ class PlayerEpisodePickerUiTest {
 
     private class Ui(val scene: ImageComposeScene) {
         var time = 0L
-        fun frames() = repeat(16) { time += 16_666_667L; scene.render(time).close() }
+        fun frames() = repeat(16) { time += 16_666_667L; scene.renderFrame(time) }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

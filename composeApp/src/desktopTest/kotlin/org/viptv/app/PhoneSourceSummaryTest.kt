@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
@@ -115,11 +114,11 @@ class PhoneSourceSummaryTest {
     @Test fun thePageAsksForTheResumeTargetAndCancelsItOnTheWayOut() = onEdt {
         var asked: Card? = null
         var cancelled = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) { DetailsScreen(detail, busy = false, error = null,
+        val scene = uiScene(390, 844) { ViptvTheme(false) { DetailsScreen(detail, busy = false, error = null,
             back = {}, sources = {}, continuing = resuming, chooseSource = {}, previewSources = { asked = it },
             cancelSourcesPreview = { cancelled++ }) } }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             assertEquals(episode(1, 2).identity, asked?.identity, "a resumed series previews the resume episode")
         } finally { scene.close() }
         assertEquals(1, cancelled, "leaving the page cancels the preview")
@@ -132,11 +131,11 @@ class PhoneSourceSummaryTest {
             Layout("web", 1280, 800, 1f, browser = true), Layout("tv", 1920, 1080, 2f, television = true)).forEach { layout ->
             var asked: Card? = null
             var cancelled = 0
-            val scene = ImageComposeScene(layout.width, layout.height, Density(layout.density)) { ViptvTheme(false) {
+            val scene = uiScene(layout.width, layout.height, Density(layout.density)) { ViptvTheme(false) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, television = layout.television, tablet = layout.tablet,
                     browser = layout.browser, continuing = resuming, chooseSource = {}, previewSources = { asked = it }, cancelSourcesPreview = { cancelled++ }) } }
             try {
-                scene.render(0).close()
+                scene.renderFrame(0)
                 assertEquals(episode(1, 2).identity, asked?.identity, "${layout.name} previews the target Play starts")
             } finally { scene.close() }
             assertEquals(1, cancelled, "${layout.name} cancels the preview on the way out")
@@ -159,14 +158,14 @@ class PhoneSourceSummaryTest {
         var chosen: Card? = null
         private val detail = initial
         private val continuing = continuing
-        private val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(false) {
+        private val scene = uiScene(width, height) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, continuing = this@Page.continuing,
                     chooseSource = { chosen = it }, sourcePreview = preview)
             }
         } }
         private var frame = 0L
-        suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        suspend fun frames(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         suspend fun settle(what: String, condition: () -> Boolean) { frames(); frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         fun merged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }

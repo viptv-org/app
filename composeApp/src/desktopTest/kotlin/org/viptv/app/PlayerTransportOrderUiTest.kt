@@ -4,7 +4,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.PlayerFact
@@ -33,12 +32,12 @@ class PlayerTransportOrderUiTest {
         private val facts = kotlinx.coroutines.flow.MutableSharedFlow<PlayerFact>(replay = 1).apply {
             tryEmit(PlayerFact.Progress(768_000, 3_132_000))
         }
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(pointer = true) {
+        val scene = uiScene(width, height) { ViptvTheme(pointer = true) {
             PlayerScreen(null, true, {}, {}, {}, title = episode(24), externalFacts = facts,
                 tvExtras = TvPlaybackExtras(episodes = listOf(episode(24)), nextEpisode = episode(25), sourceLabel = "Torrentio 1080p"),
                 playEpisode = {}, chooseSources = {}, toggleFullscreen = {})
         } }
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun control(value: String) = nodes(scene).firstOrNull { node -> texts(node).any { it == value } }
         fun bounds(value: String) = assertNotNull(control(value), "No \"$value\"").boundsInRoot
         fun close() = scene.close()

@@ -35,9 +35,9 @@ internal fun LibraryRoute(state: ApplicationState, controller: ApplicationContro
     LibraryScreen(page?.cards ?: state.library, true, television, controller::open, { controller.navigate(Screen.History) },
         { controller.navigate(Screen.Home) }, page, state.libraryQuery, controller::libraryQuery,
         if (page?.next_cursor != null) controller::libraryMore else null, state.busy, state.error,
-        remove = controller::removeFromMyList, retry = controller::retryLibrary, pageError = state.libraryPageError,
+        remove = { controller.removeFromMyList(it, announced = television) }, retry = controller::retryLibrary, pageError = state.libraryPageError,
         segment = segment, selectSegment = { segment = it },
         continueWatching = ContinueWatchingSection(continuePage, controller::continueTitle,
             if (list?.next != null) controller::continueWatchingMore else null, controller::retryContinueWatching,
-            if (state.localMode) null else controller::removeFromContinueWatching, { controller.navigate(Screen.Home) }))
+            { card -> controller.removeFromContinueWatching(card, announced = television) }, { controller.navigate(Screen.Home) }))
 }

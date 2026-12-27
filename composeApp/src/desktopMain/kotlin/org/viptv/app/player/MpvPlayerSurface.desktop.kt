@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import org.jetbrains.skia.Rect
 import org.viptv.app.connection.subtitleMode
 import org.viptv.app.player.mpv.*
@@ -18,11 +19,13 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+private const val SOURCE_CUT = "source_cut"
+
 @Composable
 internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, modifier: Modifier, observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {
     key(input) {
         val host = mpvHost()
-        val result = remember { runCatching { MpvSession(input) } }
+        val result = remember { runCatching { host.session(input) } }
         val session = result.getOrNull()
         val latestObserve by rememberUpdatedState(observe)
         val latestPaused by rememberUpdatedState(paused)
@@ -55,6 +58,12 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 subtitleFiles.forEach { it.delete() }
             }
         }
+        fun present(positionMillis: Long, atNanos: Long) {
+            if (presented.compareAndSet(false, true)) scope.launch {
+                latestObserve(input.mediaProgress(positionMillis, session.state.value.durationMs))
+                latestObserve(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, atNanos, exact = false))
+            }
+        }
         val cover = rememberCaptionCover()
         val look by rememberUpdatedState(LocalCaptionLook.current ?: captionLook(input.preferences))
         Canvas(modifier.then(cover.modifier).onSizeChanged { renderer.desiredWidth = it.width; renderer.desiredHeight = it.height; host.redraw() }) {
@@ -67,10 +76,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                         val now = System.nanoTime()
                         org.viptv.app.DesktopTorrentFrames.presented(renderer.framePositionMs, now)
                         renderer.drawn()
-                        if (presented.compareAndSet(false, true)) scope.launch {
-                            latestObserve(input.mediaProgress(renderer.framePositionMs, session.state.value.durationMs))
-                            latestObserve(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, now, exact = false))
-                        }
+                        present(renderer.framePositionMs, now)
                     }
                 }
             }
@@ -96,10 +102,14 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                     RequiredAudioChoice.Unavailable -> error("Required audio unavailable")
                     RequiredAudioChoice.Unchanged -> Unit
                 }
-                renderer.authorizePresentation()
                 opened = true
                 transport.request(latestPaused, session.state.value.status)
+                session.toneMapHdrSource()
                 session.property("pause", if (latestPaused) "yes" else "no")
+                // mpv names a width as soon as it has the header and draws black until it has decoded up to the place.
+                val start = session.state.first { it.atPlace }
+                renderer.authorizePresentation()
+                if (!start.hasVideo) present(start.positionMs, System.nanoTime())
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { reportNativePlaybackFailure(playbackFailureSummary(input, "mpv_open_failed", error.message ?: "Media could not be opened")); latestObserve(PlayerFact.Failed) }
         }
@@ -254,11 +264,16 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             }
         }
         val selectedProvider = providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key
+        LaunchedEffect(state.error) {
+            if (state.error == MPV_SOURCE_CUT) reportNativePlaybackFailure(playbackFailureSummary(input, SOURCE_CUT, "The source stopped before its end"))
+        }
         LaunchedEffect(state, candidates, embeddedSubtitles, selectedProvider) {
+            if (opened) state.readToMs?.let(input::mediaRead)
             if (opened) latestObserve(input.mediaProgress(state.positionMs, state.durationMs))
+            if (state.error == MPV_SOURCE_CUT) input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
             if (state.error != null) latestObserve(PlayerFact.Failed)
             else if (opened && transport.accept(state.status)) latestObserve(PlayerFact.Status(state.status))
-            if (opened && state.buffering) latestObserve(PlayerFact.Working(state.cacheAheadMs ?: 0, decoded = null, fed = false))
+            if (opened) state.work()?.let(latestObserve)
             if (opened) state.startupFill?.let { latestObserve(PlayerFact.Startup(it)) }
             if (opened) state.reportStats(input.stats, presented.get(), lastDropped)
             latestObserve(PlayerFact.Properties(state.volume, state.speed, state.subtitleScale))

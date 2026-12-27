@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.*
@@ -135,12 +134,12 @@ class AvatarPickerUiTest {
 
     private fun picker(width: Int, height: Int, profile: Profile, layout: AvatarPickerLayout,
         choose: (AvatarPick, String) -> Unit = { _, _ -> }) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(layout == AvatarPickerLayout.Television) { Surface(color = Palette.background) {
                 AvatarPicker(profile, false, layout, {}, choose)
             } }
         }
-    private fun frames(s: ImageComposeScene, offset: Int = 0) = repeat(16) { s.render((offset + it) * 16_666_667L).close() }
+    private fun frames(s: ImageComposeScene, offset: Int = 0) = repeat(16) { s.renderFrame((offset + it) * 16_666_667L) }
     private fun nodes(s: ImageComposeScene) = s.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
     private fun flatten(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::flatten)
     private fun text(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
@@ -159,7 +158,7 @@ class AvatarPickerUiTest {
         if (config.contains(SemanticsActions.OnClick)) this else parent?.parentOrSelfClickable() ?: this
     private fun capture(scene: ImageComposeScene, name: String) {
         val path = System.getenv("VIPTV_PROFILE_CAPTURE_DIR") ?: return
-        repeat(40) { scene.render((200 + it) * 16_666_667L).close() }
+        repeat(40) { scene.renderFrame((200 + it) * 16_666_667L) }
         File(path).mkdirs()
         scene.render(1_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
     }

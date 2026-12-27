@@ -61,7 +61,7 @@ internal fun notReadyDescription(source: String?, positionMillis: Long): String 
 // A decode failure is the device's, not the source's, so it keeps its own sentence.
 internal fun failureDescription(failure: PlaybackFailure?, source: String?, positionMillis: Long, live: Boolean = false): String {
     val next = if (positionMillis > 0) " to continue from ${playbackTime(positionMillis)}" else ""
-    if (failure == PlaybackFailure.DeviceStalled) return "The picture took too long on this device. Try again, or choose a source in lower quality$next."
+    if (failure == PlaybackFailure.DeviceStalled) return "This device had trouble playing the video. Try again, or choose a source in lower quality$next."
     if (failure == PlaybackFailure.DownloadFailed) return "The file on this device didn’t play. Try again, or choose another source$next."
     val cause = when {
         failure == PlaybackFailure.Undecodable -> "This device can’t decode this stream."

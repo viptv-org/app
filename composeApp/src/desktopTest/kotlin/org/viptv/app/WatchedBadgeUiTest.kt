@@ -10,7 +10,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.home.MediaCard
 import org.viptv.app.features.home.TvCatalogCard
@@ -34,7 +33,7 @@ class WatchedBadgeUiTest {
         val watched = card("tt1", listOf("Watched", "4K"))
         val unseen = card("tt2", listOf("4K"))
         val resumed = card("tt3", listOf("Watched"), progress = 0.4)
-        val scene = ImageComposeScene(720, 520, Density(1f)) { ViptvTheme {
+        val scene = uiScene(720, 520) { ViptvTheme {
             Row(Modifier.fillMaxSize().background(Palette.background).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 MediaCard(watched, width = 112, portrait = true, open = {})
                 MediaCard(unseen, width = 112, portrait = true, open = {})
@@ -60,7 +59,7 @@ class WatchedBadgeUiTest {
 
     @Test fun tvCardAnnouncesWatchedAndKeepsTheCheckClearOfRingAndProgress() {
         val watched = card("tt1", listOf("Watched"), progress = 0.5)
-        val scene = ImageComposeScene(600, 560, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(600, 560) { ViptvTheme(true) {
             Row(Modifier.fillMaxSize().background(Palette.background).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 TvCatalogCard(watched, 1f, true, focused = {}, open = {})
                 TvCatalogCard(card("tt2", emptyList()), 1f, true, focused = {}, open = {})
@@ -85,7 +84,7 @@ class WatchedBadgeUiTest {
         assertTrue(badge.right <= art.right - 4f && badge.top >= art.top + 4f, "Clear of the focus ring")
         assertTrue(badge.bottom < art.top + art.height / 2, "Far from the bottom progress bar")
     }
-    private fun frames(scene: ImageComposeScene) = repeat(12) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(12) { scene.renderFrame(it * 16_666_667L) }
     private fun capture(scene: ImageComposeScene, name: String) = System.getenv("VIPTV_CARD_CAPTURE_DIR")?.let { path ->
         File(path).mkdirs()
         scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, name).writeBytes(it.bytes) } }

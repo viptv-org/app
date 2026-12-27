@@ -5,7 +5,6 @@ package org.viptv.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -17,7 +16,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -39,7 +37,7 @@ class TvCrashNoticeFocusTest {
     private class Fixture(var sent: Int = 0, var discarded: Int = 0) : AutoCloseable {
         private var focusManager: androidx.compose.ui.focus.FocusManager? = null
         private var frame = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             val primary = remember { FocusRequester() }
             Box(Modifier.fillMaxSize()) {
@@ -50,7 +48,7 @@ class TvCrashNoticeFocusTest {
             LaunchedEffect(Unit) { primary.requestFocus() }
         } }
         suspend fun settle(frames: Int = 100) {
-            repeat(frames) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(frames) { scene.renderFrame(frame++ * 16_666_667L) }
             frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
         }
         fun focusedTag() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }

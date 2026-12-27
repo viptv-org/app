@@ -6,11 +6,12 @@ import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MY_LIST_ROW
 import org.viptv.engine.wire.*
 
-fun ApplicationController.toggleFavorite(card: Card) {
+fun ApplicationController.toggleFavorite(card: Card, announced: Boolean = false) {
     val saved = mutable.value.isSaved(card)
     val index = if (saved) mutable.value.savedIndex(card) else -1
     mutate(saveTarget(card), optimistic = { it.withSavedOverride(card, !saved) }, revert = { it.withSavedOverride(card, null) },
-        ownsControllerJob = true) {
+        ownsControllerJob = true, announced = announced,
+        announcement = if (announced) ({ error -> titledFailure(if (saved) "remove %s from My List" else "add %s to My List", card.title, error) }) else null) {
         val profile = requireNotNull(mutable.value.selectedProfile)
         libraryHydration?.cancel()
         libraryHydration?.join()
@@ -56,14 +57,15 @@ internal fun ApplicationState.isSavedByHost(card: Card): Boolean {
 }
 
 // The card leaves at once; the re-read then agrees with the host on membership and the page.
-fun ApplicationController.removeFromMyList(card: Card) {
+fun ApplicationController.removeFromMyList(card: Card, announced: Boolean = false) {
     val before = mutable.value
     val index = before.savedIndex(card)
     mutate(saveTarget(card),
         optimistic = { it.withoutSavedCard(card).withSavedOverride(card, false) },
         revert = { it.copy(library = before.library, libraryPage = before.libraryPage, home = before.home,
             favoriteKeys = before.favoriteKeys, savedOverrides = it.savedOverrides - cardLookupKey(card)) },
-        ownsControllerJob = true) {
+        ownsControllerJob = true, announced = announced,
+        announcement = if (announced) ({ error -> titledFailure("remove %s from My List", card.title, error) }) else null) {
         val profile = requireNotNull(mutable.value.selectedProfile)
         libraryHydration?.cancel()
         libraryHydration?.join()
@@ -114,6 +116,7 @@ fun ApplicationController.clearHistory() = run {
     val updated=local?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     val home = homeReadAgain(updated.home, updated.homeWhole, stay = true)
     updateState { next -> next.copy(home = home) }
+    adoptContinuation(updated.continuation)
 }
 
 fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = run {
@@ -131,13 +134,15 @@ fun ApplicationController.correctHistory(display: HistoryDisplay, correction: Hi
 }
 
 // A title marked from its own menu has no history row to correct, so the page re-reads instead.
-fun ApplicationController.toggleWatched(card: Card) {
+fun ApplicationController.toggleWatched(card: Card, announced: Boolean = false) {
     val watched = !card.isFinished()
     val shown = mutableMapOf<Card, Card>()
     mutate(watchedTarget(card),
         optimistic = { it.mapCards(cardLookupKey(card)) { before -> before.marked(watched).also { after -> shown[after] = before } } },
         revert = { it.mapCards(cardLookupKey(card)) { after -> shown[after] ?: after } },
-        message = { notDone(if (watched) "Could not mark this title watched." else "Could not mark this title unwatched.", it) }) {
+        message = { notDone(if (watched) "Could not mark this title watched." else "Could not mark this title unwatched.", it) },
+        announced = announced,
+        announcement = if (announced) ({ error -> titledFailure(if (watched) "mark %s watched" else "mark %s unwatched", card.title, error) }) else null) {
         val profile = requireNotNull(mutable.value.selectedProfile)
         val remote = connection ?: throw LocalFailure("Connect to your account to mark this title watched.")
         correctProgress(remote, profile, HistoryDisplay(HistoryEntry(card, 0L), ""), if (watched) HistoryCorrection.Watched else HistoryCorrection.Unwatched)
@@ -151,6 +156,8 @@ private fun Card.marked(watched: Boolean): Card {
     val others = badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) }
     return if (watched) copy(badges = others + WATCHED_BADGE) else copy(badges = others, progress = progress.takeUnless { isFinished() })
 }
+
+internal fun ApplicationState.withoutWatched(card: Card): ApplicationState = mapCards(cardLookupKey(card)) { it.marked(watched = false) }
 
 private fun ApplicationState.mapCards(key: String, change: (Card) -> Card): ApplicationState {
     fun Card.changed() = if (cardLookupKey(this) == key) change(this) else this

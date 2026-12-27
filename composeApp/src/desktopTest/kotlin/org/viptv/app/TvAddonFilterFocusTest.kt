@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.settings.*
@@ -40,7 +39,7 @@ class TvAddonFilterFocusTest {
     private var focusManager: FocusManager? = null
     private var frame = 0L
     private suspend fun settle(scene: ImageComposeScene, what: String = "an idle scene", condition: () -> Boolean = { true }) {
-        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
         frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
     }
     private suspend fun press(scene: ImageComposeScene, key: Key) {
@@ -63,7 +62,7 @@ class TvAddonFilterFocusTest {
         IntegrationConnection("addon:$it", "stremio", "7", null, name(it), true, 1,
             if (it % 2 == 0) listOf(Capability.SOURCES) else listOf(Capability.SUBTITLES))
     }
-    private fun scene() = ImageComposeScene(1920, 1080, Density(1f)) {
+    private fun scene() = uiScene(1920, 1080) {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             TvSettingsFixture(false, addons, setOf("addon:1"), false, null, null, {}, { _, _ -> }, {}, {}, null,

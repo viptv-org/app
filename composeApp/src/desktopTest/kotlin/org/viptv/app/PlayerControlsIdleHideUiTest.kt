@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -49,7 +48,7 @@ class PlayerControlsIdleHideUiTest {
     private class Player(layout: Layout, startup: StartupProgress? = null) : AutoCloseable {
         val opening: MutableState<StartupProgress?> = mutableStateOf(startup)
         val centre = Offset(layout.width / 2f, layout.height / 2f)
-        val scene = ImageComposeScene(layout.width, layout.height, Density(layout.density)) {
+        val scene = uiScene(layout.width, layout.height, Density(layout.density)) {
             ViptvTheme(television = layout.television) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     PlayerScreen(null, false, {}, {}, {}, PreviewData.playerTitle, phone = layout.phone, television = layout.television,
@@ -62,7 +61,7 @@ class PlayerControlsIdleHideUiTest {
             private set
 
         suspend fun until(target: Long) {
-            while (millis <= target) { scene.render(millis * 1_000_000L).close(); millis += 16; delay(1) }
+            while (millis <= target) { scene.renderFrame(millis * 1_000_000L); millis += 16 }
         }
         suspend fun advance(by: Long) = until(millis + by)
         fun chromeShown() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }

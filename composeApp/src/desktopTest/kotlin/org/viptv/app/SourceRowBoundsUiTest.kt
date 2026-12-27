@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.test.*
@@ -163,13 +162,13 @@ class SourceRowBoundsUiTest {
     )
 
     private fun scene(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
 
     private var frame = 0L
     private fun frames(scene: ImageComposeScene, count: Int = 3) = repeat(count) {
-        scene.render(++frame * 16_666_667L).close()
+        scene.renderFrame(++frame * 16_666_667L)
     }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
     private fun unmerged(scene: ImageComposeScene): List<SemanticsNode> = nodes(scene)

@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.settings.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -41,14 +40,14 @@ class AddonManySettingsTest {
             })
     }
 
-    private fun scene(enabled: Set<String>, toggle: (String, Boolean) -> Unit) = ImageComposeScene(390, 844, Density(1f)) {
+    private fun scene(enabled: Set<String>, toggle: (String, Boolean) -> Unit) = uiScene(390, 844) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             AddonSettingsFixture(true, many, enabled, false, null, null, {}, toggle, {}, back = {})
         } }
     }
 
     private suspend fun frames(scene: ImageComposeScene, count: Int = 24) =
-        repeat(count) { frameTime += 16_666_667L; check(EventQueue.isDispatchThread()); scene.render(frameTime).close(); delay(4) }
+        repeat(count) { frameTime += 16_666_667L; check(EventQueue.isDispatchThread()); scene.renderFrame(frameTime) }
 
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

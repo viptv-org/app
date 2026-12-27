@@ -12,7 +12,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Rule
@@ -55,7 +54,7 @@ class EpisodeFillerUiTest {
         .flatMap { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
 
     private fun scene(width: Int, height: Int, television: Boolean, labels: EpisodeFillerLabels, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        uiScene(width, height) { ViptvTheme(television) {
             CompositionLocalProvider(LocalEpisodeFiller provides labels) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
             }
@@ -65,7 +64,7 @@ class EpisodeFillerUiTest {
         for ((state, provided) in listOf("before" to EpisodeFillerLabels.Empty, "after" to labels)) {
             val scene = scene(width, height, television, provided, content)
             try {
-                repeat(4) { scene.render(it * 16_666_667L).close() }
+                repeat(4) { scene.renderFrame(it * 16_666_667L) }
                 val image = scene.render(100_000_000L)
                 output.resolve("$name-$state.png").writeBytes(requireNotNull(image.encodeToData(EncodedImageFormat.PNG)).bytes)
                 image.close()

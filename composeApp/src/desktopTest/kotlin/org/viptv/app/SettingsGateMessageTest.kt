@@ -2,10 +2,8 @@ package org.viptv.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.*
@@ -79,9 +77,9 @@ class SettingsGateMessageTest {
     }
 
     private fun texts(screen: Gated, content: @Composable () -> Unit): List<String> {
-        val scene = ImageComposeScene(screen.width, screen.height, Density(1f)) { ViptvTheme { content() } }
+        val scene = uiScene(screen.width, screen.height) { ViptvTheme { content() } }
         try {
-            repeat(24) { frameTime += 16_666_667L; scene.render(frameTime).close() }
+            repeat(24) { frameTime += 16_666_667L; scene.renderFrame(frameTime) }
             return scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
                 .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         } finally { scene.close() }

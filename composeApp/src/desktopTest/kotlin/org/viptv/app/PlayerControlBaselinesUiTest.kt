@@ -165,7 +165,7 @@ class PlayerControlBaselinesUiTest {
                 val labels = LinkedHashSet<String>()
                 val shots = mutableListOf<String>()
                 fun shot(nanos: Long) {
-                    scene.render(nanos).close()
+                    scene.renderFrame(nanos)
                     labels += nextEpisodePrimaryLabel(scene)
                     shots += nextEpisodeSnapshot(scene)
                 }
@@ -290,7 +290,7 @@ class PlayerControlBaselinesUiTest {
 
     @Test fun theSkippedNoticeUndoKeepsTheLabelBaseline() {
         for ((fontScale, scale) in scales) {
-            val scene = ImageComposeScene(844, 390, Density(1f, fontScale)) { ViptvTheme {
+            val scene = uiScene(844, 390, Density(1f, fontScale)) { ViptvTheme {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     PlayerSkippedNotice(TvSkipRange(0, 10_000, TvSkipKind.Intro), WindowInsets(0), 24.dp) {}
                 }
@@ -313,7 +313,7 @@ class PlayerControlBaselinesUiTest {
     }
 
     private fun playerScene(layout: Layout, fontScale: Float, density: Float = 1f): ImageComposeScene =
-        ImageComposeScene((layout.width * density).toInt(), (layout.height * density).toInt(), Density(density, fontScale)) {
+        uiScene((layout.width * density).toInt(), (layout.height * density).toInt(), Density(density, fontScale)) {
             ViptvTheme(pointer = !layout.phone) {
                 val facts = MutableStateFlow<PlayerFact>(PlayerFact.Progress(842_000, 3_132_000))
                 PlayerScreen(null, true, {}, {}, {}, title = episode(1), phone = layout.phone, preview = PlayerFact.Progress(842_000, 3_132_000),
@@ -323,7 +323,7 @@ class PlayerControlBaselinesUiTest {
         }
 
     private fun tvScene(fontScale: Float, content: @Composable BoxScope.() -> Unit): ImageComposeScene =
-        ImageComposeScene(TvWidth, TvHeight, Density(1f, fontScale)) {
+        uiScene(TvWidth, TvHeight, Density(1f, fontScale)) {
             ViptvTheme(television = true) { Box(Modifier.fillMaxSize().background(Palette.background), content = content) }
         }
 
@@ -405,7 +405,7 @@ class PlayerControlBaselinesUiTest {
         }
     }
 
-    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.renderFrame(it * 16_666_667L) }
 
     private fun click(scene: ImageComposeScene, action: String) {
         scene.clickWhenReady(what = "a clickable '$action'") {

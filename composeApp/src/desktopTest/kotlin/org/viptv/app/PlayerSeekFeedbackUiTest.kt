@@ -3,7 +3,6 @@ package org.viptv.app
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.features.player.*
 import org.viptv.app.player.PlaybackControl
@@ -76,7 +75,7 @@ class PlayerSeekFeedbackUiTest {
             frames(scene)
             repeat(10) { press ->
                 seekAhead(scene)
-                scene.render((20 + press) * 16_666_667L).close()
+                scene.renderFrame((20 + press) * 16_666_667L)
                 val target = playbackTime(120_000L + (press + 1) * 10_000L)
                 assertTrue(nodes(scene).any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == target } == true },
                     "press ${press + 1} shows $target on the timeline")
@@ -104,8 +103,20 @@ class PlayerSeekFeedbackUiTest {
         }
     }
 
+    @Test fun aSkipForwardPastTheLengthStaysWhereItIs() {
+        val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
+        val input = PlaybackInput("playing", "file:///film.mkv", positionMillis = 120_000, durationMillis = 600_000)
+        scene(facts, input) { scene ->
+            frames(scene)
+            assertTrue(facts.tryEmit(PlayerFact.Progress(610_000, 600_000))); frames(scene, 20)
+            seekAhead(scene); frames(scene, 40)
+            assertEquals(610_000, input.place.toReopen(PlayerFact.Progress(0, null)))
+            assertTrue(nodes(scene).any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == playbackTime(610_000) } == true })
+        }
+    }
+
     private fun scene(facts: MutableSharedFlow<PlayerFact>, input: PlaybackInput? = null, body: (ImageComposeScene) -> Unit) {
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(input, true, {}, {}, {}, phone = true, preview = PlayerFact.Progress(120_000, 600_000),
                 playbackKey = "playing", externalFacts = facts, surface = { _, _, _, _, _, _ -> })
         } }
@@ -122,7 +133,7 @@ class PlayerSeekFeedbackUiTest {
         }.config[SemanticsActions.OnClick].action!!.invoke(), "the transport seeks ahead")
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 }

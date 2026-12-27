@@ -10,7 +10,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.settings.KidsPolicyDialog
 import org.viptv.app.features.settings.LeavePinDialog
 import org.viptv.app.features.settings.ParentControlsSettings
@@ -33,7 +32,7 @@ class ParentControlsUiTest {
     @Test fun parentPinRequiresMatchingConfirmationAndCancelNeverSubmits() {
         var submitted: Pair<String, String>? = null
         var canceled = 0
-        val scene = ImageComposeScene(720, 820, Density(1f)) {
+        val scene = uiScene(720, 820) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentPinDialog("save", true, false, null, { canceled++ }, { old, next -> submitted = old to next })
             } }
@@ -60,7 +59,7 @@ class ParentControlsUiTest {
 
     @Test fun compactHouseholdControlsLoadOnceAndKeepActionsWithinWidth() {
         var loads = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentControlsSettings(parentFixture(kids = true, leavePin = true), mapOf(
                     "2" to ParentProfileControls(parentKids(true, 10, "PG-13", "TV-14"), false)), false, null, null, 0,
@@ -82,7 +81,7 @@ class ParentControlsUiTest {
     }
     @Test fun parentalControlsHoldNoHouseholdPinEditorAndLinkToTheAccountPage() {
         var opened = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentControlsSettings(parentFixture(kids = false), emptyMap(), false, null, null, 0,
                     {}, {}, { _, _ -> }, { _, _, _ -> }, {}, openHouseholdPin = { opened++ })
@@ -100,7 +99,7 @@ class ParentControlsUiTest {
     }
 
     @Test fun parentalControlsWithoutAnAccountPageShowNoHouseholdPinLink() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentControlsSettings(parentFixture(kids = false), emptyMap(), false, null, null, 0,
                     {}, {}, { _, _ -> }, { _, _, _ -> }, {})
@@ -115,7 +114,7 @@ class ParentControlsUiTest {
     @Test fun lockedRestrictedProfileStillAsksForTheParentPinOnTheParentalPage() {
         var unlocked: String? = null
         val locked = ParentAccess(true, unlocked = false, restricted = true).let { parentFixture(kids = true).copy(parent = it) }
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentControlsSettings(locked, emptyMap(), false, null, null, 0,
                     {}, { unlocked = it }, { _, _ -> }, { _, _, _ -> }, {}, openHouseholdPin = {})
@@ -143,7 +142,7 @@ class ParentControlsUiTest {
         val state = ParentTitlesState("2", "Child", searched = true, loaded = true, rows = listOf(
             ParentTitleRow("addon-7", "Example addon", "stremio", 7, items = listOf(
                 ParentTitleItem(card, true), ParentTitleItem(card.copy(identity = card.identity.copy(id = "private:1"), title = "Unsupported film"), false, "Private title approval unavailable")))))
-        val scene = ImageComposeScene(720, 1200, Density(1f)) {
+        val scene = uiScene(720, 1200) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentTitlesSettings(state, false, null, {}, {}, {}, { _, _ -> approvals++ }, {}, {}, {}, {})
             } }
@@ -169,7 +168,7 @@ class ParentControlsUiTest {
     @Test fun restrictionsDialogSavesRatingLimitsAndTheUnratedToggle() {
         var saved: KidsPolicy? = null
         val profile = parentFixture(kids = true).profiles.single { it.id == "2" }
-        val scene = ImageComposeScene(720, 1200, Density(1f)) {
+        val scene = uiScene(720, 1200) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 KidsPolicyDialog(profile, parentKids(true, 10), true, false, null, {}, { saved = it })
             } }
@@ -192,7 +191,7 @@ class ParentControlsUiTest {
 
     @Test fun leavePinDialogSetsChangesAndRemovesTheProfilePin() {
         var submitted: Pair<String, String>? = null
-        val scene = ImageComposeScene(720, 820, Density(1f)) {
+        val scene = uiScene(720, 820) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 LeavePinDialog("Child", true, false, null, {}, { current, next -> submitted = current to next })
             } }
@@ -221,7 +220,7 @@ class ParentControlsUiTest {
         val state = ParentTitlesState("2", "Child", searched = true, loaded = true, blockedLoaded = true,
             rows = listOf(ParentTitleRow("addon-7", "Example addon", "stremio", 7, items = listOf(ParentTitleItem(card, true)))),
             blocked = listOf(BlockedTitle("tt404", "series", "Blocked show")))
-        val scene = ImageComposeScene(720, 1600, Density(1f)) {
+        val scene = uiScene(720, 1600) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentTitlesSettings(state, false, null, {}, {}, {}, { _, _ -> }, {}, { blocks++ }, { unblocks++ }, {})
             } }
@@ -242,7 +241,7 @@ class ParentControlsUiTest {
         } finally { scene.close() }
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int) = repeat(20) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int) = repeat(20) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
@@ -278,7 +277,7 @@ class ParentControlsUiTest {
         val state = parentSearchState(film to true, season to true, saved to true, older to null,
             blocked = listOf(BlockedTitle("tt404", "movie", "Saved block")),
             notice = "Season is still hidden by another block for Child.")
-        val scene = ImageComposeScene(720, 1600, Density(1f)) {
+        val scene = uiScene(720, 1600) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentTitlesSettings(state, false, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, {})
             } }
@@ -302,7 +301,7 @@ class ParentControlsUiTest {
         var state by mutableStateOf(parentSearchState(season to true,
             blocked = listOf(BlockedTitle("tt0409591", "series", "Show")),
             notice = "Season is still hidden by another block for Child."))
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ParentTitlesSettings(state, false, null, {}, {}, {}, { _, _ -> }, {}, {}, {}, {})
             } }

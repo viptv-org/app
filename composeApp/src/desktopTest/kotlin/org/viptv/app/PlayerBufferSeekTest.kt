@@ -81,6 +81,27 @@ class PlayerBufferSeekTest {
         assertEquals(60_000, state.position)
     }
 
+    @Test fun aGatewaySkipStaysInsideTheListedLengthEvenWhenTheMediaGoesOn() {
+        for (reopens in listOf(true, false)) {
+            val input = PlaybackInput("lease", "https://media.example/index.m3u8", positionMillis = 295_000, durationMillis = 300_000,
+                remoteSeek = { _: Long -> }.takeIf { reopens })
+            val state = TvPlayerState(input, emptyList(), TvPlayerScene.Controls)
+            input.length.buffered(360_000)
+            state.observe(input.observed(PlayerFact.Progress(295_500, 300_000)))
+            assertNull(state.duration)
+            var command: PlayerCommand? = null
+            state.skip(MediaSkipMillis) { command = it }
+            assertEquals(PlayerCommand.Seek(if (reopens) 300_000 else 305_500), command)
+        }
+    }
+
+    @Test fun aStepAheadPastTheLengthStaysWhereItIs() {
+        val state = state()
+        state.observe(PlayerFact.Progress(310_000, 300_000))
+        state.step(1)
+        assertEquals(310_000, state.scrub)
+    }
+
     @Test fun mediaKeysClampToTheMediaLength() {
         val state = TvPlayerState(PlaybackInput("lease", "https://media.example/movie.mp4",
             positionMillis = 295_000, durationMillis = 300_000), emptyList(), TvPlayerScene.Controls)

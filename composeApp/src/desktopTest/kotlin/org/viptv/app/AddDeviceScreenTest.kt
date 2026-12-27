@@ -32,7 +32,7 @@ class AddDeviceScreenTest {
 
     @Test fun aSignedInPhoneOpensTheNativeAddDeviceScreenFromAddADevice() {
         val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine { error("The screen makes no request until a code is entered") }) { configureTransport() }, browserMode = false)
-        val scene = ImageComposeScene(822, 1720, Density(2f)) { Fixture(remote) }
+        val scene = uiScene(822, 1720, Density(2f)) { Fixture(remote) }
         val probe = Probe(scene)
         try {
             probe.frames(12)
@@ -50,7 +50,7 @@ class AddDeviceScreenTest {
     }
 
     @Test fun localModeShowsTheServerNeededNoteAndChangeConnection() {
-        val scene = ImageComposeScene(822, 1720, Density(2f)) {
+        val scene = uiScene(822, 1720, Density(2f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AddDeviceScreen(null, compact = true) } }
         }
         val probe = Probe(scene)
@@ -68,7 +68,7 @@ class AddDeviceScreenTest {
             asked += request.url.encodedPath
             respond(pending, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }) { configureTransport() }, browserMode = false)
-        val scene = ImageComposeScene(822, 1720, Density(2f)) {
+        val scene = uiScene(822, 1720, Density(2f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AddDeviceScreen(remote, compact = true, linkedCode = "00428701") } }
         }
         val probe = Probe(scene)
@@ -90,7 +90,7 @@ class AddDeviceScreenTest {
 
     private class Probe(val scene: ImageComposeScene) {
         private var frame = 0L
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
