@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.*
@@ -53,7 +52,7 @@ class ExternalScreenPickerUiTest {
         var screen by mutableStateOf<ExternalScreen?>(null)
         var sources by mutableStateOf(false)
         private var millis = 0L
-        val scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density)) { ViptvTheme {
+        val scene = uiScene((width * density).toInt(), (height * density).toInt(), Density(density)) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 PlayerScreen(null, false, {}, {}, {}, title = card(title), phone = false, canvasColor = Palette.background, externalScreen = screen,
                     screenPicker = picker, sourcesOpen = sources,
@@ -61,8 +60,8 @@ class ExternalScreenPickerUiTest {
             }
         } }
 
-        fun frame() { scene.render(millis * 1_000_000L).close(); millis += 16 }
-        suspend fun advance(by: Long) { val target = millis + by; while (millis <= target) { frame(); delay(1) } }
+        fun frame() { scene.renderFrame(millis * 1_000_000L); millis += 16 }
+        suspend fun advance(by: Long) { val target = millis + by; while (millis <= target) frame() }
         private fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         private fun tagged(tag: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
         val button get() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("AirPlay") == true }

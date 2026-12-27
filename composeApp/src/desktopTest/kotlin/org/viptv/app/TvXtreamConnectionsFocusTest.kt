@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.XtreamConnection
@@ -42,7 +41,7 @@ class TvXtreamConnectionsFocusTest {
         XtreamConnection(1, "Living room", XtreamScopes(true, true, true, true), true, XtreamRefresh("succeeded", null)),
         XtreamConnection(2, "Bedroom", XtreamScopes(true, true, false, false), true, XtreamRefresh("failed", "The provider catalog could not be refreshed.")))
 
-    private fun scene() = ImageComposeScene(1920, 1080, Density(1f)) {
+    private fun scene() = uiScene(1920, 1080) {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, null,
@@ -148,7 +147,7 @@ class TvXtreamConnectionsFocusTest {
         } finally { scene.close() }
     }
 
-    private suspend fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(clock++ * 16_666_667L).close(); delay(4) }
+    private suspend fun frames(scene: ImageComposeScene) = repeat(16) { scene.renderFrame(clock++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun text(node: SemanticsNode): String = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         .ifEmpty { node.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() }

@@ -2,8 +2,6 @@ package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
 import org.viptv.app.preview.PreviewTvSettings
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.ViptvTheme
@@ -21,9 +19,9 @@ class TvSettingsVisualTest {
 
     @Test fun captureSourcesSection() = runBlocking {
         for (variant in listOf("Sources")) {
-            val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) { PreviewTvSettings(variant) { _: Screen -> } } }
+            val scene = uiScene(1920, 1080) { ViptvTheme(true) { PreviewTvSettings(variant) { _: Screen -> } } }
             try {
-                repeat(10) { scene.render(it * 16_666_667L).close(); delay(4) }
+                repeat(10) { scene.renderFrame(it * 16_666_667L) }
                 System.getenv("VIPTV_SETTINGS_CAPTURE_DIR")?.let { path ->
                     File(path).mkdirs()
                     scene.render(4_000_000_000L).use { image ->

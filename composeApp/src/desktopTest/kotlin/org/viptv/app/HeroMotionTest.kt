@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -34,7 +33,7 @@ import coil3.asImage
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
 import coil3.request.SuccessResult
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.LocalReducedMotion
@@ -70,7 +69,7 @@ class HeroMotionTest {
         private var frame = 0L
 
         fun frames(count: Int = 1) = repeat(count) {
-            scene.render(frame++ * 16_666_667L).close()
+            scene.renderFrame(frame++ * 16_666_667L)
         }
 
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
@@ -134,7 +133,7 @@ class HeroMotionTest {
         HeroCarousel(card.value, index.value, 3, HeroProgress()) {}
 
     private fun desktopShell(card: MutableState<Card>, index: MutableState<Int>, reduced: Boolean = false): Shell =
-        Shell(ImageComposeScene(1440, 1000, Density(1f)) {
+        Shell(uiScene(1440, 1000) {
             CompositionLocalProvider(LocalReducedMotion provides reduced) {
                 ViptvTheme(pointer = true) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -148,7 +147,7 @@ class HeroMotionTest {
         })
 
     private fun phoneShell(card: MutableState<Card>, index: MutableState<Int>): Shell =
-        Shell(ImageComposeScene(393, 852, Density(1f)) {
+        Shell(uiScene(393, 852) {
             ViptvTheme(pointer = false) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     Column {
@@ -160,7 +159,7 @@ class HeroMotionTest {
         })
 
     private fun tabletShell(card: MutableState<Card>, index: MutableState<Int>): Shell =
-        Shell(ImageComposeScene(1024, 900, Density(1f)) {
+        Shell(uiScene(1024, 900) {
             ViptvTheme(pointer = false) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     Column {
@@ -172,7 +171,7 @@ class HeroMotionTest {
         })
 
     private fun indicatorsShell(selected: MutableState<Int>, animated: Boolean): Shell =
-        Shell(ImageComposeScene(400, 120, Density(1f)) {
+        Shell(uiScene(400, 120) {
             ViptvTheme(pointer = false) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     HeroIndicators(3, selected.value, HeroProgress(), Modifier, 1f, animated)
@@ -186,7 +185,7 @@ class HeroMotionTest {
         val loader = ImageLoader.Builder(context).components {
             add(Interceptor { chain ->
                 val url = chain.request.data.toString()
-                if (hold != null && url.contains(hold)) delay(10_000)
+                if (hold != null && url.contains(hold)) awaitCancellation()
                 val art = Bitmap().apply { allocN32Pixels(64, 36); erase(COLOURS[url] ?: OtherArt) }
                 SuccessResult(art.asImage(), chain.request, DataSource.MEMORY)
             })

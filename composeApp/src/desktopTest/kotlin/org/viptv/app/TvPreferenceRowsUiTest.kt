@@ -14,7 +14,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.components.TvAction
@@ -167,13 +166,13 @@ class TvPreferenceRowsUiTest {
 
     private var focusManager: FocusManager? = null
     private fun tvSettings(section: String, current: () -> TvSettingsPreferences = { TvSettingsPreferences() },
-        change: (TvSettingsPreferences, String) -> Unit) = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        change: (TvSettingsPreferences, String) -> Unit) = uiScene(1920, 1080) { ViptvTheme(true) {
         focusManager = LocalFocusManager.current
         SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, television = true,
             initialSection = section, tvPreferences = current(), changeTvPreferences = change)
     } }
     private var clock = 0L
-    private suspend fun frames(scene: ImageComposeScene, @Suppress("UNUSED_PARAMETER") start: Int = 0) = repeat(16) { scene.render(clock++ * 16_666_667L).close(); delay(4) }
+    private suspend fun frames(scene: ImageComposeScene, @Suppress("UNUSED_PARAMETER") start: Int = 0) = repeat(16) { scene.renderFrame(clock++ * 16_666_667L); }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun unmerged(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

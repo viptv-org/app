@@ -3,7 +3,6 @@ package org.viptv.app
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -70,7 +69,7 @@ class PullToRefreshUiTest {
         }
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
-        val scene = ImageComposeScene(width, height, Density(density)) {
+        val scene = uiScene(width, height, Density(density)) {
             // Coil's default loader may already exist in this JVM, where setSafe refuses a later factory.
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
@@ -86,7 +85,7 @@ class PullToRefreshUiTest {
             try { appLoader?.shutdown() } finally { previousLoader?.let { SingletonImageLoader.setUnsafe(it) } }
         }
 
-        suspend fun frames(count: Int = 16) = repeat(count) { scene.render(time.addAndGet(16_666_667L)).close(); delay(4) }
+        suspend fun frames(count: Int = 16) = repeat(count) { scene.renderFrame(time.addAndGet(16_666_667L)); yield() }
         suspend fun pull(distance: Float) {
             val start = Offset(center, height * 0.3f)
             var at = start
