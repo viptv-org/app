@@ -187,7 +187,7 @@ private fun RetryApp.hold(opens: String) {
 }
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-private fun RetryApp.openTitleMenu(title: String) {
+internal fun RetryApp.openTitleMenu(title: String) {
     reach(title)
     when {
         // The menu takes the key's release here, while Android also ends the press on the card behind it.
@@ -201,6 +201,12 @@ private fun RetryApp.openTitleMenu(title: String) {
         }
         else -> { tap("More actions"); until("the title menu") { control(CANCEL_LABEL) != null } }
     }
+    frames(20)
+}
+
+internal fun RetryApp.openHistoryMenu() {
+    if (surface.television) { control(SECOND_CARD)?.let(::focus); reach(FIRST_CARD); hold(CANCEL_LABEL) }
+    else tap("History actions")
     frames(20)
 }
 
@@ -330,10 +336,17 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     RefusedWrite("Undo on My List", "undoMyListRemoval", "PUT /api/profiles/1/library", "My List", undoTarget(MY_LIST_ROW, firstCard),
         answers = membership, leaves = true, asTheServerHasIt = { control(FIRST_CARD) == null },
         open = { list(Screen.Library); removeFirstCard(REMOVE_LIBRARY_LABEL) }) { tap(NOTICE_UNDO_LABEL) },
-    RefusedWrite("Watched from a title's menu", "toggleWatched", CORRECTION, FIRST_CARD, watchedTarget(firstCard),
+    RefusedWrite("Watched from a title's menu", "correctPlace", CORRECTION, FIRST_CARD, watchedTarget(firstCard),
         answers = mapOf(CORRECTION to """{"watched":true}"""), onTv = Retries.OnItsOwn, menu = { openTitleMenu(FIRST_CARD) }, menuSpot = MARK_WATCHED_LABEL,
         asTheServerHasIt = { state.home!!.rows.none { row -> row.cards.any { it.isFinished() } } },
         open = { list(Screen.Home) }) { openTitleMenu(FIRST_CARD); tap(MARK_WATCHED_LABEL) },
+    historyWrite("Watched from History", """{"watched":true,"position":6000.0,"duration":6000.0}""") { openHistoryMenu(); tap(MARK_WATCHED_LABEL) },
+    historyWrite("A place set in History", """{"resume_active":true,"position":1200.0,"duration":6000.0}""") {
+        openHistoryMenu()
+        tap("Resume at…")
+        type("1200")
+        tap("Save position")
+    },
     playerWrite("An audio language in the player", "rememberAudioLanguage", "Spanish", preferenceTarget(AUDIO_LANGUAGE_TARGET)) { tap("Spanish") },
     playerWrite("A subtitle setting in the player", "savePlaybackPreferences", "Large", preferenceTarget(PLAYER_SETTINGS_TARGET),
         onTv = Retries.OnItsOwn, open = { if (surface.television) { tap("Size"); until("the sizes") { control("Large") != null } } }) { tap("Large") },
@@ -342,6 +355,10 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
 private fun leavingContinueWatching(name: String, open: RetryApp.() -> Unit) = RefusedWrite(name, "removeFromContinueWatching", VISIBILITY, FIRST_CARD, continueTarget(firstCard),
     answers = mapOf(VISIBILITY to hiddenFromContinue), onTv = Retries.OnItsOwn, menu = { openTitleMenu(FIRST_CARD) }, leaves = true,
     asTheServerHasIt = { control(FIRST_CARD) != null }, open = open) { leaveList(REMOVE_CONTINUE_LABEL) }
+
+private fun historyWrite(name: String, saved: String, press: RetryApp.() -> Unit) = RefusedWrite(name, "correctPlace", CORRECTION, FIRST_CARD, watchedTarget(firstCard),
+    answers = mapOf(CORRECTION to saved), asTheServerHasIt = { state.history.all { it.position == 600.0 && !it.watched } },
+    open = { list(Screen.History) }, press = press)
 
 private fun playerWrite(name: String, by: String, spot: String, target: MutationTarget, onTv: Retries = Retries.ByHand, open: RetryApp.() -> Unit = {}, press: RetryApp.() -> Unit) =
     RefusedWrite(name, by, "PUT $PREFERENCES", spot, target, answers = mapOf("PUT $PREFERENCES" to PLAYER_PREFERENCES), onTv = onTv, player = true,

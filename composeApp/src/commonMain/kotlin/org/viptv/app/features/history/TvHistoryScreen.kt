@@ -45,6 +45,7 @@ import com.composables.icons.lucide.X
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.LocalMenuMetrics
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.LocalTitleMenuPresence
 import org.viptv.app.components.MenuFailure
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PopoverMenu
@@ -282,17 +283,23 @@ private fun TvHistoryRowMenu(
     val mark = remember { FocusRequester() }
     val target = watchedTarget(entry.entry.card)
     val pending = LocalPendingMutation.current.isPending(target)
-    PopoverMenu(expanded, onDismiss, paneTitle = "History actions", scale = scale, television = true) {
-        PopoverMenuItem("View details", Lucide.Info, requester = first, onClick = { onDismiss(); onOpen() })
+    val presence = LocalTitleMenuPresence.current
+    val dismiss = { presence.closed(listOf(target)); onDismiss() }
+    if (expanded) DisposableEffect(target) {
+        presence.opened(listOf(target))
+        onDispose { presence.closed(listOf(target)) }
+    }
+    PopoverMenu(expanded, dismiss, paneTitle = "History actions", scale = scale, television = true) {
+        PopoverMenuItem("View details", Lucide.Info, requester = first, onClick = { dismiss(); onOpen() })
         PopoverMenuDivider()
         Box(Modifier.focusRequester(mark)) {
             PopoverMenuItem(if (pending) "Saving…" else if (entry.watched) "Mark unwatched" else "Mark watched",
                 if (entry.watched) Lucide.Circle else Lucide.CircleCheck,
-                onClick = { onDismiss(); if (!pending) onToggleWatched() })
+                onClick = { dismiss(); if (!pending) onToggleWatched() })
         }
         MenuFailure(target, mark, Modifier.padding(horizontal = LocalMenuMetrics.current.outerPadding))
-        if (entry.duration > 0.0) PopoverMenuItem("Resume at…", Lucide.History, enabled = !pending, onClick = { onDismiss(); onResumeAt() })
+        if (entry.duration > 0.0) PopoverMenuItem("Resume at…", Lucide.History, enabled = !pending, onClick = { dismiss(); onResumeAt() })
         PopoverMenuDivider()
-        PopoverMenuItem("Cancel", Lucide.X, onClick = onDismiss)
+        PopoverMenuItem("Cancel", Lucide.X, onClick = dismiss)
     }
 }

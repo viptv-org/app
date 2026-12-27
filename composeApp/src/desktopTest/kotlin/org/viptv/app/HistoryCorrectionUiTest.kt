@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -17,9 +18,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.features.history.HistoryScreen
+import org.viptv.app.state.PendingMutations
+import org.viptv.app.state.watchedTarget
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
@@ -133,20 +138,19 @@ class HistoryCorrectionUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun localModeStatesCorrectionsAreUnavailableAndKeepsClearHistory() {
-        val entries = mutableStateOf(listOf(inProgress()))
+    @Test fun aRowBeingSavedSaysSoInItsMenuAndOffersNoSecondChange() {
+        val row = inProgress()
+        val saving = PendingMutationUi(PendingMutations().starting(watchedTarget(row.entry.card)))
         val scene = page {
-            HistoryScreen(entries.value, busy = false, error = null, open = {}, clear = {}, localMode = true)
+            CompositionLocalProvider(LocalPendingMutation provides saving) {
+                HistoryScreen(listOf(row), busy = false, error = null, open = {}, clear = {})
+            }
         }
         try {
             frames(scene)
-            assertTrue(visible(scene, "Progress corrections need a server."), "local mode states the actions are unavailable")
             click(scene, "History actions")
-            assertFalse(visible(scene, "Mark watched"), "no correction action appears in local mode")
-            assertFalse(visible(scene, "Mark unwatched"), "no correction action appears in local mode")
-            click(scene, "View details")
-            click(scene, "Clear history")
-            assertTrue(visible(scene, "Clear history?"), "Clear history is still offered")
+            for (item in listOf("Saving…", "Resume at…"))
+                assertTrue(nodes(scene).any { label(it).contains(item) && it.config.contains(SemanticsProperties.Disabled) }, "$item is off while the row is saved")
         } finally { scene.close() }
     }
 }

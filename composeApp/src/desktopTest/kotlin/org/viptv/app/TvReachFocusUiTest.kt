@@ -180,16 +180,6 @@ class TvReachFocusUiTest {
             page.until("menu dismissed on Back") { !page.hasText("View details") }
             assertTrue(page.focusedText().startsWith("First Show"), "Back returns focus to the same history row, got '${page.focusedText()}'")
         }
-
-        Page {
-            TvHistoryScreen(entries, busy = false, error = null, open = {}, clear = {}, localMode = true)
-        }.use { page ->
-            page.until("first history row in local mode") { page.focusedText().startsWith("First Show") }
-            page.hold()
-            page.until("local mode history menu") { page.hasText("View details") && page.hasText("Cancel") }
-            assertFalse(page.hasText("Mark watched") || page.hasText("Mark unwatched"), "local mode offers no watch correction")
-            assertFalse(page.hasText("Resume at…"), "local mode offers no resume correction")
-        }
     }
 
     @Test fun tvLiveHoldOkTogglesFavouriteOnChannelNWithoutLosingRowPosition(): Unit = runBlocking {
