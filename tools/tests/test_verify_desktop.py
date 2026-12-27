@@ -203,6 +203,37 @@ class RunLauncherTest(unittest.TestCase):
         self.assertEqual(self.attempts(), 1)
         self.assertNotIn('WARNING:', output)
 
+    def package_with(self, version, compiler, vendor):
+        self.launcher = self.root / 'image/bin/VIPTV'
+        self.launcher.parent.mkdir(parents=True)
+        self.launcher.write_text(FAKE_LAUNCHER)
+        self.launcher.chmod(0o755)
+        jvm = self.root / 'image/lib/runtime/lib/server/libjvm.so'
+        jvm.parent.mkdir(parents=True)
+        jvm.write_bytes(
+            b'\x7fELF\0OpenJDK 64-Bit Server VM (%b) for linux-amd64 JRE (%b), built on 2026-11-17T00:00:00Z by "admin" with %b\0%b\0'
+            % (version, version, compiler, vendor))
+
+    def test_an_aborting_launcher_names_the_jdk_that_made_it(self):
+        self.package_with(b'21.0.13.1+2', b'gcc 16.2.1 20260810', b'Arch Linux')
+        _, error, output = self.run_fake('marker')
+        self.assertIn('Packaged launcher/native shutdown failed (step engine smoke', error)
+        self.assertIn('made with OpenJDK 21.0.13.1+2 (gcc 16.2.1 20260810), which is not Temurin', error)
+        self.assertIn('point JAVA_HOME at Temurin 21', error)
+        self.assertIn('pure virtual method called', output)
+
+    def test_an_aborting_temurin_launcher_is_not_sent_to_temurin(self):
+        self.package_with(b'21.0.13.1+2-LTS', b'gcc 11.3.0', b'Eclipse Adoptium')
+        _, error, _ = self.run_fake('marker')
+        self.assertIn('made with Temurin 21.0.13.1+2-LTS (gcc 11.3.0)', error)
+        self.assertNotIn('JAVA_HOME', error)
+
+    def test_another_crash_does_not_blame_the_jdk(self):
+        self.package_with(b'21.0.13.1+2', b'gcc 16.2.1 20260810', b'Arch Linux')
+        _, error, _ = self.run_fake('crash')
+        self.assertIn('exit 7', error)
+        self.assertNotIn('OpenJDK', error)
+
     def test_wrong_result_fails_once(self):
         elapsed, error, output = self.run_fake('wrong')
         self.assertIsNone(elapsed)

@@ -1,6 +1,6 @@
 """Verify a built or extracted package's launcher, JVM, checksummed mpv renderer and Rust bytes."""
 from pathlib import Path
-import argparse,hashlib,json,os,platform,plistlib,signal,subprocess,tempfile,time,zipfile
+import argparse,hashlib,json,os,platform,plistlib,re,signal,subprocess,tempfile,time,zipfile
 import array
 import wave
 
@@ -79,6 +79,18 @@ def _run_launcher_once(launcher,env,timeout):
     finally:
         stdout_file.close();stderr_file.close()
 
+JVM_BUILD = re.compile(rb'JRE \(([^)\0]+)\), built on [^\0]*? with ([^\0\n]+)')
+
+def packaging_jdk_advice(launcher,output):
+    jvm=Path(launcher).resolve().parents[1]/'lib/runtime/lib/server/libjvm.so'
+    if 'pure virtual' not in output.lower() or not jvm.is_file():return ''
+    data=jvm.read_bytes();build=JVM_BUILD.search(data)
+    if not build:return ''
+    version,compiler=(value.decode(errors='replace') for value in build.groups())
+    if b'Eclipse Adoptium' in data:return f'. The package was made with Temurin {version} ({compiler})'
+    return (f'. The package was made with OpenJDK {version} ({compiler}), which is not Temurin.'
+            ' Some distributions build a launcher that aborts like this: point JAVA_HOME at Temurin 21 and package again')
+
 def run_launcher(launcher,env,*,step,timeout,result_path,expected_result,failure_message,result_message=None,crash_markers=()):
     result_message=result_message or failure_message
     for attempt in (1,2):
@@ -96,7 +108,7 @@ def run_launcher(launcher,env,*,step,timeout,result_path,expected_result,failure
         if returncode or any(marker in stderr.lower() for marker in crash_markers):
             print(f'Packaged {step} start failed with exit code {returncode} after {elapsed:.1f}s')
             _print_output(stdout,stderr)
-            raise SystemExit(f'{failure_message} (step {step}, exit {returncode}, {elapsed:.1f}s)')
+            raise SystemExit(f'{failure_message} (step {step}, exit {returncode}, {elapsed:.1f}s)'+packaging_jdk_advice(launcher,stderr))
         try:actual=result_path.read_text().strip() if result_path.is_file() else None
         except (OSError,UnicodeDecodeError):actual=None
         if actual!=expected_result:

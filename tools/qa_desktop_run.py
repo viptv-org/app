@@ -3,6 +3,7 @@
 import argparse,hashlib,json,os,select,subprocess,time
 from pathlib import Path
 from PIL import Image
+from verify_desktop import packaging_jdk_advice
 
 parser=argparse.ArgumentParser();parser.add_argument('--launcher',type=Path,required=True);parser.add_argument('--output',type=Path,required=True);parser.add_argument('--subtitle-format',choices=['vtt','srt','ass'],default='vtt')
 parser.add_argument('--timing',action='store_true',help='Check subtitle shifts, Reset and Undo at the paused 8 s playhead')
@@ -68,7 +69,7 @@ try:
  exit_code=player.wait(timeout=10);output.close();state=json.loads(result.read_text())
  assert exit_code==0 and state.get('passed') is True,(exit_code,state)
  for marker in ['pure virtual','fatal error','terminate called','segmentation fault']:
-  assert marker not in log.read_text().lower(),marker
+  assert marker not in log.read_text().lower(),marker+packaging_jdk_advice(args.launcher,log.read_text())
  # The generated movie contains only grey/white pixels; gold pixels can only be captions.
  metrics={}
  for phase in ['caption-off','caption-on','caption-sized',*timing_phases]:
