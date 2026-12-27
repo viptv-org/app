@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -84,7 +85,7 @@ class TextOverArtworkContrastTest {
         landscape = WhiteArtwork, poster = null, badges = listOf("1080p")), number = "101", category = "News", programs = listOf(program))
 
     private class Surface(val name: String, val width: Int, val height: Int, val television: Boolean,
-        val content: @Composable () -> Unit, val copy: List<String>, val hero: List<String>)
+        val content: @Composable () -> Unit, val copy: List<String>, val hero: List<String>, val fontScale: Float = 1f)
 
     private fun surfaces(): List<Surface> = listOf(
         Surface("TV Home", 1920, 1080, television = true,
@@ -94,6 +95,12 @@ class TextOverArtworkContrastTest {
         Surface("phone Home", 393, 852, television = false,
             content = { HomeScreen(home, television = false, open = {}, retry = {}) },
             copy = listOf("The End of Oak Street") + metadata, hero = metadata),
+        Surface("phone Home at text 1.3", 393, 852, television = false,
+            content = { HomeScreen(home, television = false, open = {}, retry = {}) },
+            copy = listOf("The End of Oak Street") + metadata, hero = metadata, fontScale = 1.3f),
+        Surface("phone Home at text 2.0", 393, 852, television = false,
+            content = { HomeScreen(home, television = false, open = {}, retry = {}) },
+            copy = listOf("The End of Oak Street") + metadata, hero = metadata, fontScale = 2f),
         Surface("tablet Home", 1024, 900, television = false,
             content = { HomeScreen(home, television = false, tablet = true, open = {}, retry = {}, navigate = {}) },
             copy = listOf("The End of Oak Street") + metadata, hero = listOf("The End of Oak Street")),
@@ -166,7 +173,7 @@ class TextOverArtworkContrastTest {
     private inner class Shot(private val surface: Surface) : AutoCloseable {
         private var frame = 0L
 
-        private val scene = uiScene(surface.width, surface.height) {
+        private val scene = uiScene(surface.width, surface.height, Density(1f, surface.fontScale)) {
             ViptvTheme(surface.television, pointer = !surface.television) {
                 CompositionLocalProvider(LocalHomeGenres provides HomeGenrePicker(PreviewData.genres, {}),
                     LocalLiveClock provides LiveClock(originMillis = 0, nowMillis = 0), LocalLiveEmptyArt provides WhiteArtwork) {

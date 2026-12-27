@@ -12,6 +12,8 @@ internal object Scrim {
     val tvTopBar = Brush.verticalGradient(0f to ground(.94f), .72f to ground(.82f), 1f to Color.Transparent)
 
     val phoneHero = Brush.verticalGradient(0f to Color.Transparent, .45f to Color.Transparent, .72f to ground(.84f), 1f to ground(.98f))
+    fun phoneHeroText(top: Float, length: Float, bottom: Float) = Brush.verticalGradient(0f to Color.Transparent, length / (length + bottom - top) to ground(.7f),
+        1f to ground(.98f), startY = top - length, endY = bottom)
 
     val tabletHeroWide = Brush.horizontalGradient(0f to ground(.93f), .5f to ground(.84f), .72f to Color.Transparent)
     val tabletHeroTall = Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Transparent, .76f to ground(.84f), 1f to ground(.98f))

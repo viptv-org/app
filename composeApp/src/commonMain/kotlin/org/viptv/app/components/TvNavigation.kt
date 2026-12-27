@@ -47,6 +47,8 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.app.theme.viptvDisplayFamily
 
+internal val TvNavigationHeight = 132.dp
+
 @Composable
 internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -57,9 +59,9 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
         val initial = tabFocus?.tab ?: remember { FocusRequester() }
         val onARail = destinations.any { it.screen == selected }
         val corner = LocalTvCorner.current
-        Box(Modifier.fillMaxWidth().height(132.dp * scale).background(Scrim.tvTopBar))
+        Box(Modifier.fillMaxWidth().height(TvNavigationHeight * scale).background(Scrim.tvTopBar))
         // Up from the page lands on the selected rail: Compose's 2D search would pick the left-most icon instead.
-        Box(Modifier.fillMaxWidth().heightIn(min = 132.dp * scale).focusProperties {
+        Box(Modifier.fillMaxWidth().heightIn(min = TvNavigationHeight * scale).focusProperties {
             onEnter = {
                 when (requestedFocusDirection) {
                     FocusDirection.Right -> cancelFocusChange()
