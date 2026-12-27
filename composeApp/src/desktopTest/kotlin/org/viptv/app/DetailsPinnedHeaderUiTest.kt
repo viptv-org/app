@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -59,7 +58,7 @@ class DetailsPinnedHeaderUiTest {
 
     @Test fun theSurfaceIsClearAtTheTopAndOpaqueOnceScrolled() {
         for (scrolled in listOf(false, true)) {
-            val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+            val scene = uiScene(390, 844) { ViptvTheme(false) {
                 Box(Modifier.fillMaxSize().background(Palette.raised)) {
                     PinnedHeaderSurface(scrolled, Modifier.align(Alignment.TopStart).fillMaxWidth()) {}
                 }
@@ -129,7 +128,7 @@ class DetailsPinnedHeaderUiTest {
 
     private fun detailsScene(snapshot: DetailSnapshot = detail): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+        return uiScene(390, 844) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(snapshot, busy = false, error = null, back = {}, sources = {})
             }
@@ -138,7 +137,7 @@ class DetailsPinnedHeaderUiTest {
 
     private fun settingsScene(): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
+        return uiScene(390, 844) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 SettingsScreen(local = false, addons = emptyList(), enabledAddonIds = emptySet(), busy = false,
                     error = null, sessionNotice = null, install = {}, toggle = { _, _ -> }, remove = {}, profiles = {},
@@ -175,5 +174,5 @@ class DetailsPinnedHeaderUiTest {
     private fun hex(color: Int) = "#" + color.toUInt().toString(16).padStart(8, '0')
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 }

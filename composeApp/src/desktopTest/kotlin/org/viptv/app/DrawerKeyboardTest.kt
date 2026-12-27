@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.navigationevent.DirectNavigationEventInput
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.*
@@ -76,7 +75,7 @@ class DrawerKeyboardTest {
     @Test fun everyDrawerWithATextFieldSitsAboveTheKeyboardAndKeepsTheFocusedFieldVisible() {
         for (case in cases) {
             val keyboard = mutableIntStateOf(0)
-            val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
+            val scene = uiScene(WIDTH, HEIGHT) { ViptvTheme {
                 Phone(keyboard.intValue) { case.content() }
             } }
             try {
@@ -118,7 +117,7 @@ class DrawerKeyboardTest {
                 override fun show() {}
                 override fun hide() { hides++; keyboard.intValue = 0 }
             }
-            val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
+            val scene = uiScene(WIDTH, HEIGHT) { ViptvTheme {
                 SystemBackInput(system)
                 CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) {
                     Phone(keyboard.intValue) { case.content() }
@@ -145,7 +144,7 @@ class DrawerKeyboardTest {
     }
 
     @Test fun aDialogOpenedFromADrawerPadsForTheKeyboardOnce() {
-        val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
+        val scene = uiScene(WIDTH, HEIGHT) { ViptvTheme {
             Phone(KEYBOARD) {
                 PhoneSheet(visible = true, title = "Audio & subtitles", dismiss = {}, touch = true) {
                     androidx.compose.material3.Text("Subtitle language")
@@ -181,7 +180,7 @@ class DrawerKeyboardTest {
         nodes(scene).singleOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == title }?.boundsInWindow ?: fail("no drawer '$title'")
     private fun assertInside(what: String, inner: Rect, outer: Rect) =
         assertTrue(inner.top >= outer.top - .5f && inner.bottom <= outer.bottom + .5f, "$what $inner is outside the visible drawer $outer")
-    private fun frames(scene: ImageComposeScene, count: Int) = repeat(count) { frameTime += 16_666_667L; scene.render(frameTime).close() }
+    private fun frames(scene: ImageComposeScene, count: Int) = repeat(count) { frameTime += 16_666_667L; scene.renderFrame(frameTime) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

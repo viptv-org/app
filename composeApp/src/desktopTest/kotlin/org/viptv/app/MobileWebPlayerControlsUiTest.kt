@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.PlayerFact
@@ -113,18 +112,18 @@ class MobileWebPlayerControlsUiTest {
 
     private fun player(width: Int, height: Int, sourceLabel: String?): ImageComposeScene {
         var time = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+        val scene = uiScene(width, height) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = episode(24), phone = false,
                 preview = PlayerFact.Progress(842_000, 3_132_000), chooseSources = {},
                 tvExtras = TvPlaybackExtras(sourceLabel = sourceLabel, episodes = episodes, nextEpisode = episode(25)),
                 playEpisode = {}, controlInsets = WindowInsets(0, 0, 0, 0))
         } }
-        repeat(20) { scene.render(time).close(); time += 16_666_667L }
+        repeat(20) { scene.renderFrame(time); time += 16_666_667L }
         return scene
     }
 
     private fun frames(scene: ImageComposeScene, count: Int = 20) {
         var time = 10_000_000_000L
-        repeat(count) { scene.render(time).close(); time += 16_666_667L }
+        repeat(count) { scene.renderFrame(time); time += 16_666_667L }
     }
 }

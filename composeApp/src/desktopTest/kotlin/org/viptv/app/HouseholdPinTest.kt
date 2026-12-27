@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.HouseholdPinSettings
 import org.viptv.app.theme.ViptvTheme
@@ -97,8 +96,8 @@ class HouseholdPinTest {
     }
 
     private fun scene(content: @androidx.compose.runtime.Composable () -> Unit) =
-        ImageComposeScene(390, 844, Density(1f)) { ViptvTheme { content() } }
-    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(it * 16_666_667L).close() }
+        uiScene(390, 844) { ViptvTheme { content() } }
+    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

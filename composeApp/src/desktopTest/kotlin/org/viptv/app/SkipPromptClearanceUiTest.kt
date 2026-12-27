@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Rule
 import org.viptv.app.features.player.*
@@ -39,7 +37,7 @@ class SkipPromptClearanceUiTest {
         for (layout in layouts) for (crossing in listOf(false, true)) {
             val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
             var time = 0L
-            val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) { ViptvTheme {
+            val scene = uiScene(layout.width, layout.height) { ViptvTheme {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     PlayerScreen(null, false, {}, {}, {}, card, phone = layout.phone, canvasColor = Color.Transparent, externalFacts = facts,
                         tvExtras = TvPlaybackExtras(skips = listOf(intro), skipIntros = crossing, episodes = listOf(card)),
@@ -47,7 +45,7 @@ class SkipPromptClearanceUiTest {
                 }
             } }
             try {
-                fun frames() = repeat(16) { time += 16_666_667L; scene.render(time).close() }
+                fun frames() = repeat(16) { time += 16_666_667L; scene.renderFrame(time) }
                 fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
                 frames()
                 facts.tryEmit(PlayerFact.Progress(if (crossing) 20_000 else 40_000, 1_440_000)); facts.tryEmit(PlayerFact.Status("Playing")); frames()

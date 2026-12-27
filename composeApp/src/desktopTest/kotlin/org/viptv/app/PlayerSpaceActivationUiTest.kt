@@ -7,7 +7,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.*
@@ -39,12 +38,12 @@ class PlayerSpaceActivationUiTest {
         private val facts = kotlinx.coroutines.flow.MutableSharedFlow<PlayerFact>(replay = 1).apply {
             tryEmit(PlayerFact.Progress(768_000, 3_132_000))
         }
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+        val scene = uiScene(width, height) { ViptvTheme {
             PlayerScreen(null, true, { toggles++ }, {}, { closed++ }, title = episode(24), phone = phone, externalFacts = facts,
                 tvExtras = TvPlaybackExtras(episodes = listOf(episode(24)), nextEpisode = episode(25)), playEpisode = {},
                 chooseSources = {}, toggleFullscreen = { fullscreen++ })
         } }
-        fun frames(count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 16) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun control(value: String) = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }
             .firstOrNull { node -> texts(node).any { it == value } }
         fun focus(value: String) {

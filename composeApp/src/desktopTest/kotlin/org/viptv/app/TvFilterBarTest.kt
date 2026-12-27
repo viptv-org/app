@@ -14,7 +14,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.scene.ComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.components.FilterBar
 import org.viptv.app.components.TextSelect
 import org.viptv.app.connection.BrowseQuery
@@ -266,14 +265,14 @@ class TvFilterBarTest {
         private var frame = 0L
         private val windowInfo = ImageComposeScene::class.java.getDeclaredField("_windowInfo").apply { isAccessible = true }
         private val layer = ImageComposeScene::class.java.getDeclaredField("scene").apply { isAccessible = true }
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 focusManager = LocalFocusManager.current
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
             }
-        }.also { s -> repeat(20) { s.render(frame++ * 16_666_667L).close() } }
+        }.also { s -> repeat(20) { s.renderFrame(frame++ * 16_666_667L) } }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

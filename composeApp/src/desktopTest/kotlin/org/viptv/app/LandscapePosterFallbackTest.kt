@@ -4,10 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -93,7 +91,7 @@ class LandscapePosterFallbackTest {
 
     private suspend fun renderCenter(artWidth: Int, expected: Int, content: @Composable () -> Unit): Int {
         val width = artWidth + 80; val height = artWidth * 9 / 16 + 160
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(width, height) { ViptvTheme(true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
         try {
@@ -137,11 +135,11 @@ class LandscapePosterFallbackTest {
     }
 
     private suspend fun capture(file: File, width: Int, height: Int, content: @Composable () -> Unit) {
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(width, height) { ViptvTheme(true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
         try {
-            repeat(12) { scene.render(it * 16_666_667L).close() }
+            repeat(12) { scene.renderFrame(it * 16_666_667L) }
             scene.awaitRender(from = 12, what = "an idle composition") { !scene.hasInvalidations() }
             scene.render(2_000_000_000L).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
         } finally { scene.close() }

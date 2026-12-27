@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.features.home.HomeCatalogRow
@@ -32,7 +31,7 @@ class HomeRowPagingUiTest {
         state = RowState.READY, cards = listOf(card(1)), next_cursor = "1")
 
     @Test fun errorTileDoesNotTruncateAtPhoneWidth() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 HomeCatalogRow(row(), compact = true, television = false, Modifier,
                     focus = {}, open = {}, entrance = rememberListEntrance(true),
@@ -61,7 +60,7 @@ class HomeRowPagingUiTest {
             "'$expected' is cut vertically")
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render((it + 1) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame((it + 1) * 16_666_667L) }
     private fun unmerged(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
 }

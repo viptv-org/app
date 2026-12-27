@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -22,7 +21,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -51,12 +49,12 @@ class TvDpadPassTest {
 
     private class Tv(content: @Composable () -> Unit) : AutoCloseable {
         private var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             focusManager = LocalFocusManager.current
             ViptvTheme(true) { content() }
         }
         private var frame = 0L
-        suspend fun frames(count: Int = 6) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        suspend fun frames(count: Int = 6) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         suspend fun settle(what: String = "an idle scene", condition: () -> Boolean = { !scene.hasInvalidations() }) {
             frames(8); frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }

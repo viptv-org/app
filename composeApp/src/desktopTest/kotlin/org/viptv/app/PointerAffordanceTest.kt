@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.jetbrains.skia.Bitmap
@@ -56,7 +55,7 @@ class PointerAffordanceTest {
 
     @Test fun theHoldableModifierSetsTheHandCursorAndTheMinimumTapTarget() = onEdt {
         var captured: Modifier? = null
-        val scene = ImageComposeScene(120, 120, Density(1f)) {
+        val scene = uiScene(120, 120) {
             ViptvTheme {
                 val modifier = Modifier.pointerHoldable("Hold", RoundedCornerShape(8.dp), onHoldStart = {}, onHoldEnd = {}) {}
                 captured = modifier
@@ -64,7 +63,7 @@ class PointerAffordanceTest {
             }
         }
         try {
-            scene.render().close()
+            scene.renderFrame(0)
             assertEquals(PointerIcon.Hand, cursor(assertNotNull(captured)))
             val node = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
                 .first { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Hold" }
@@ -83,7 +82,7 @@ class PointerAffordanceTest {
             "holdable" to { Modifier.pointerHoldable("Hold", shape, onHoldStart = {}, onHoldEnd = {}) {} },
         )
         for ((what, modifier) in variants) {
-            val scene = ImageComposeScene(100, 100, Density(1f)) {
+            val scene = uiScene(100, 100) {
                 ViptvTheme { Box(Modifier.fillMaxSize().background(Palette.background)) {
                     Box(Modifier.size(80.dp).background(Palette.raised).then(modifier()))
                 } }
@@ -99,7 +98,7 @@ class PointerAffordanceTest {
 
     @Test fun aFocusedShapedControlOnTouchDrawsNoFocusLayer() = onEdt {
         val focus = androidx.compose.ui.focus.FocusRequester()
-        val scene = ImageComposeScene(100, 100, Density(1f)) {
+        val scene = uiScene(100, 100) {
             ViptvTheme { Box(Modifier.fillMaxSize().background(Palette.background)) {
                 Box(Modifier.size(80.dp).background(Palette.raised).focusRequester(focus)
                     .pointerClickable(shape = RoundedCornerShape(12.dp)) {})
@@ -118,7 +117,7 @@ class PointerAffordanceTest {
     private class Frames(val scene: ImageComposeScene) {
         var frame = 0L
         fun pixels(): Bitmap {
-            repeat(3) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(3) { scene.renderFrame(frame++ * 16_666_667L) }
             return scene.render(frame++ * 16_666_667L).use { Bitmap.makeFromImage(it) }
         }
     }
@@ -136,7 +135,7 @@ class PointerAffordanceTest {
     }
 
     @Test fun aRoundedHoveredControlKeepsItsCornersUnhighlighted() = onEdt {
-        val scene = ImageComposeScene(240, 120, Density(1f)) {
+        val scene = uiScene(240, 120) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     val pill = RoundedCornerShape(24.dp)
@@ -155,7 +154,7 @@ class PointerAffordanceTest {
     @Test fun aHoveredCalendarDayIsHighlightedAsAPillNotASquare() = onEdt {
         val days = listOf(CalendarDay("2026-10-26", "Mon", "26", "Today", "Monday 26 October"),
             CalendarDay("2026-10-27", "Tue", "27", "Monday", "Tuesday 27 October"))
-        val scene = ImageComposeScene(800, 200, Density(1f)) {
+        val scene = uiScene(800, 200) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background).padding(20.dp)) {
                     CalendarDates(days, emptyList(), selected = days[0].id, phone = false, scale = .5f) {}

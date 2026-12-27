@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.components.ListsLoading
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.features.search.SearchScreen
@@ -74,10 +73,10 @@ class SearchResultsLoadingUiTest {
     }
 
     private fun render(width: Int, height: Int, content: @Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
-        repeat(20) { scene.render(it * 16_666_667L).close() }
+        repeat(20) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 

@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -45,7 +44,7 @@ class TvTopBarUpFocusTest {
     ).filter { it.isNotBlank() }.joinToString(" ")
     private fun focused(scene: ImageComposeScene) = nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
     private suspend fun settle(scene: ImageComposeScene) {
-        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
         frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
     }
     // Desktop maps no arrow key to a focus move, so an unconsumed D-pad press has to drive the focus manager.
@@ -61,7 +60,7 @@ class TvTopBarUpFocusTest {
         settle(scene)
         assertEquals(contentLabel, focused(scene)?.let(::text), "Content did not take focus")
     }
-    private fun scene(screen: Screen) = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+    private fun scene(screen: Screen) = uiScene(1920, 1080) { ViptvTheme(true) {
         focusManager = LocalFocusManager.current
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             Column(Modifier.fillMaxSize()) {

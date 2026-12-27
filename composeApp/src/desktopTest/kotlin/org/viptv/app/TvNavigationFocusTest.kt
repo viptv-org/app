@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.components.TvNavigation
@@ -36,7 +35,7 @@ class TvNavigationFocusTest {
     private var focusManager: FocusManager? = null
     private var frame = 0L
     private suspend fun settle(scene: ImageComposeScene) {
-        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
         frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
     }
     private suspend fun press(scene: ImageComposeScene, key: Key) {
@@ -46,7 +45,7 @@ class TvNavigationFocusTest {
     }
 
     @Test fun rightFromTheLastTabReachesTheProfileMenuAndStopsThere() = onEdt {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 focusManager = LocalFocusManager.current
                 TvNavigation(Screen.Library, null) {}

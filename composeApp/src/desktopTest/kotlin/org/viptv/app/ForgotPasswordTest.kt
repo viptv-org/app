@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.entry.DesktopPasswordPanel
 import org.viptv.app.features.entry.MobilePasswordPanel
@@ -29,12 +28,12 @@ class ForgotPasswordTest {
 
     private fun verify(mobile: Boolean) {
         var opened: String? = null
-        val scene = ImageComposeScene(if (mobile) 390 else 1280, if (mobile) 844 else 800, Density(1f)) { ViptvTheme {
+        val scene = uiScene(if (mobile) 390 else 1280, if (mobile) 844 else 800) { ViptvTheme {
             if (mobile) MobilePasswordPanel("https://watch.example", false, null, { _, _, _ -> }, forgot = { opened = it })
             else DesktopPasswordPanel("https://watch.example", false, null, {}, { _, _, _ -> }, forgot = { opened = it })
         } }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val link = nodes(scene).singleOrNull { text(it) == "Forgot password?" && it.config.contains(SemanticsActions.OnClick) }
                 ?: fail("${if (mobile) "phone" else "desktop"}: no Forgot password link")
             assertTrue(link.config[SemanticsActions.OnClick].action!!.invoke())
@@ -43,12 +42,12 @@ class ForgotPasswordTest {
     }
 
     private fun verifyDisabled(mobile: Boolean) {
-        val scene = ImageComposeScene(if (mobile) 390 else 1280, if (mobile) 844 else 800, Density(1f)) { ViptvTheme {
+        val scene = uiScene(if (mobile) 390 else 1280, if (mobile) 844 else 800) { ViptvTheme {
             if (mobile) MobilePasswordPanel("", false, null, { _, _, _ -> })
             else DesktopPasswordPanel("", false, null, {}, { _, _, _ -> })
         } }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val link = nodes(scene).firstOrNull { text(it) == "Forgot password?" && it.config.contains(SemanticsActions.OnClick) }
             assertTrue(link == null, "${if (mobile) "phone" else "desktop"}: Forgot password is clickable without a server")
             assertTrue(nodes(scene).any { text(it) == "Enter your server address first." },

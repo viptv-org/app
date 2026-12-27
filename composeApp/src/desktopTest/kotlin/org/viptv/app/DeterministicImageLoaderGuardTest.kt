@@ -1,8 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import java.io.File
@@ -49,8 +47,8 @@ class DeterministicImageLoaderGuardTest {
         val context = PlatformContext.INSTANCE
         val installed = SingletonImageLoader.get(context)
         for (television in listOf(true, false)) {
-            val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme(television) { UiPreview(television = television, screen = Screen.Home) } }
-            try { repeat(3) { scene.render(it * FRAME_NANOS).close() } } finally { scene.close() }
+            val scene = uiScene(1280, 800) { ViptvTheme(television) { UiPreview(television = television, screen = Screen.Home) } }
+            try { repeat(3) { scene.renderFrame(it * FRAME_NANOS) } } finally { scene.close() }
             assertSame(installed, SingletonImageLoader.get(context), "UiPreview replaced the test's image loader (television=$television)")
         }
     }

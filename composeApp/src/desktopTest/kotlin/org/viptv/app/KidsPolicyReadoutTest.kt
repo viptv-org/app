@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.ParentProfileControls
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.settings.ParentControlsSettings
@@ -47,11 +46,11 @@ class KidsPolicyReadoutTest {
         policy = if (readable) parentKids(true, 10, "PG-13", "TV-14") else null)
 
     private fun scene(width: Int, height: Int, content: @androidx.compose.runtime.Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
 
-    private fun render(scene: ImageComposeScene) = repeat(12) { scene.render(++frame * 16_666_667L).close() }
+    private fun render(scene: ImageComposeScene) = repeat(12) { scene.renderFrame(++frame * 16_666_667L) }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
@@ -91,7 +90,7 @@ class KidsPolicyReadoutTest {
 
     @Test fun theTvProfilePageNamesTheUnreadLimitsInsteadOfPrintingDefaults() {
         val saved = mutableStateOf(0L)
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvProfileSettingsPage(locked(readable = false), false, null, saved.value, null, actions(saved), 1f,
                     FocusRequester(), FocusRequester()) { calls += "parental controls" }

@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.features.live.LiveClearSearch
@@ -65,10 +64,10 @@ class DesignCopyTest {
     private fun shows(scene: ImageComposeScene, text: String) = texts(scene).any { it.contains(text) }
 
     private fun render(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        val scene = uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
-        repeat(12) { scene.render(it * 16_666_667L).close() }
+        repeat(12) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 

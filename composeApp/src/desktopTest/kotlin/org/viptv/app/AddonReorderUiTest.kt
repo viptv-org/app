@@ -5,7 +5,6 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -46,7 +45,7 @@ class AddonReorderUiTest {
         pending: PendingMutations = PendingMutations(), content: @Composable () -> Unit) : AutoCloseable {
         var frame = 0L
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(width, height, Density(density)) {
+        val scene = uiScene(width, height, Density(density)) {
             ViptvTheme(television = television) {
                 focusManager = LocalFocusManager.current
                 CompositionLocalProvider(LocalPendingMutation provides PendingMutationUi(pending)) {
@@ -54,7 +53,7 @@ class AddonReorderUiTest {
                 }
             }
         }
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun settle() { frames(8); frame = scene.awaitRender(from = frame, what = "an idle settings scene") { !scene.hasInvalidations() } }
         private fun label(node: SemanticsNode): String =
             (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
