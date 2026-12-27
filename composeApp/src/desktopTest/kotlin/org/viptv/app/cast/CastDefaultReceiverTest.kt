@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.castReceiverAppId
+import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.castArtworkUrl
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
@@ -56,7 +57,7 @@ class CastDefaultReceiverTest {
                 override suspend fun firstFrame() { calls += "first-frame:$id" }
                 override suspend fun progress(positionMillis: Long, durationMillis: Long?, ended: Boolean) { calls += "progress:$id:$positionMillis:$ended" }
             }
-            return CastLease(id, "https://gateway.test/media/v/$id/index.m3u8", "application/x-mpegurl", target.live, null,
+            return CastLease(PlaybackInput(id, "https://gateway.test/media/v/$id/index.m3u8", mimeType = "application/x-mpegurl", live = target.live),
                 buildJsonObject { put("cast_token", "tok") }, renewSeconds = 20, art = "https://viptv.test/api/cast/artwork/$id/logo?exp=1&sig=a",
                 keepAlive = keepAlive) { calls += "release:$id" }
         }
