@@ -16,8 +16,7 @@ class RefusedWriteScanTest {
         "setSelectedProfilePin", "finishProfileSetup", "createProfile", "renameProfile",
         "deleteProfile", "setProfilePin", "configureSourceIntegration", "createXtreamConnection", "updateXtreamConnection", "replaceXtreamPassword")
     private val shownByTheXtreamTests = setOf("checkXtreamConnection", "syncXtreamConnection", "setXtreamDefaultLive", "deleteXtreamConnection")
-    private val settingsRows = setOf("updatePreferences", "savePlaybackPreferences")
-    private val silentInThePlayer = setOf("rememberTrackChoice")
+    private val settingsRows = setOf("updatePreferences")
     private val runTheWrite = setOf("mutate", "retryMutation", "profileMutation", "enqueuePreferenceWrite", "retryPreferenceMutation")
     private val changeNothing = setOf("runLiveOrganize", "loadPlayerSources", "offerPasskeyAutofill")
 
@@ -27,7 +26,7 @@ class RefusedWriteScanTest {
         starts.mapIndexed { index, start -> start.groupValues[1] to text.substring(start.range.first, starts.getOrNull(index + 1)?.range?.first ?: text.length) }
     }.groupBy({ it.first }, { it.second }).mapValues { it.value.joinToString("\n") }
 
-    private val listed = refusedWrites.map { it.by }.toSet() + keepTheirDialogOpen + shownByTheXtreamTests + settingsRows + silentInThePlayer
+    private val listed = refusedWrites.map { it.by }.toSet() + keepTheirDialogOpen + shownByTheXtreamTests + settingsRows
 
     @Test fun everyWriteHasAPlaceThatSaysWhyItWasRefused() {
         assertTrue(root.isDirectory, "run from the composeApp module: ${root.absolutePath}")

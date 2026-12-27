@@ -6,6 +6,9 @@ import org.viptv.app.components.withFrameTimeoutOrNull
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.LocalListRemoval
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.landOnItem
+import org.viptv.app.state.continueTarget
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
 import org.viptv.app.state.owner
 import androidx.compose.animation.core.animateDpAsState
@@ -90,6 +93,20 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     // Row fades read browsing/activeRow here: inside the LazyColumn item scope they recompose every visible shelf per focus move.
     val rowAlphas = remember(visibleRows) { mutableMapOf<String, androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>() }
     val rowFade = motionSpec<Float>(tween(200))
+    val mutations = LocalPendingMutation.current
+    val leaving = removal.leaving.card?.let(::continueTarget)
+    val leavingNow = leaving?.let(mutations::isPending) == true
+    val stayed = leaving?.let(mutations::failure)
+    var leftAt by remember { mutableStateOf<TimeMark?>(null) }
+    var landOn by remember { mutableStateOf<String?>(null) }
+    // A title that cannot leave comes back, and the remote with it unless the viewer moved on.
+    LaunchedEffect(leaving, leavingNow, stayed) {
+        if (leavingNow) { leftAt = lastNavigation.value; landOn = null }
+        val index = visibleRows.indexOfFirst { it.id == CONTINUE_ROW }
+        if (stayed == null || index < 0 || leftAt != lastNavigation.value) return@LaunchedEffect
+        rows.landOnItem(index)
+        landOn = removal.leaving.card?.let(::cardLookupKey)
+    }
     LaunchedEffect(browsing, activeRow, rowAlphas) {
         if (rowAlphas.isEmpty()) return@LaunchedEffect
         kotlinx.coroutines.coroutineScope {
@@ -257,6 +274,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                                     onHeightChange = { if (it > measuredShelfHeight) measuredShelfHeight = it; if (index == 0) firstShelfHeight = it },
                                     play = play, state = shelfState,
                                     seeAllFor = seeAllFor, openSeeAll = openSeeAll, logoAlpha = { shelfLogos.value },
+                                    leaving = removal.leaving.takeIf { row.id == CONTINUE_ROW }, landOn = landOn.takeIf { row.id == CONTINUE_ROW },
                                     modifier = Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true))
                             }
                         }

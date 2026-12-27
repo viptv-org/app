@@ -333,7 +333,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             pendingAudio = state.pendingAudio, audioError = state.audioError,
             offsets = rendering?.offsets, openSync = { kind -> state.showTracks = false; state.visible = false; state.sync = kind },
             discovery = rendering?.providerDiscovery?.collectAsState()?.value ?: ProviderSubtitleDiscovery.Ready,
-            retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = state.restoreTiming, restoreSettings = state.restoreTrackSettings)
+            retryDiscovery = { rendering?.retryProviderDiscovery?.invoke() }, restoreSync = state.restoreTiming, restoreSettings = state.restoreTrackSettings,
+            presses = state.presses)
         val syncing = state.sync
         if (syncing != null && rendering != null && !stopped)
             PlaybackSyncOverlay(syncing, rendering.offsets, state::dismissTiming, scale = scale, tv = true, focusMemory = state.syncFocus)
@@ -351,7 +352,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
         if (sourcesOpen) sourcePicker()
-        (state.controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { PlayerNoticePill(it, television = true, phone = false, topInset = 0.dp, scale = scale) }
+        (state.controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(state.showTracks)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { PlayerNoticePill(it, television = true, phone = false, topInset = 0.dp, scale = scale) }
     }
     }
 }

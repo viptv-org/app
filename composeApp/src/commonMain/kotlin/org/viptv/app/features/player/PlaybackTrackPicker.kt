@@ -43,6 +43,7 @@ import org.viptv.app.components.TvRingRoomScroll
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberArriveFade
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.subtitleMode
@@ -69,12 +70,13 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
     pendingAudio: Int? = null, audioError: Int? = null, retryAudio: () -> Unit = {}, subtitleSync: SubtitleSyncSession? = null,
     offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, onExternalScreen: Boolean = false,
     discovery: ProviderSubtitleDiscovery = ProviderSubtitleDiscovery.Ready, retryDiscovery: () -> Unit = {},
-    restoreSync: SyncKind? = null, restoreSettings: Boolean = false) {
+    restoreSync: SyncKind? = null, restoreSettings: Boolean = false, presses: TrackPanelPresses = remember { TrackPanelPresses() }) {
     val support = offsets?.supported?.collectAsState()?.value
     val audioTiming = offsets?.audioUi?.collectAsState()?.value
     val mutations = LocalPendingMutation.current
     val saveTarget = preferenceTarget(PLAYER_SETTINGS_TARGET)
     val saving = mutations.isPending(saveTarget)
+    val revealed = Modifier.revealedOnFailure(saveTarget)
     val timing = subtitleSync?.ui?.collectAsState()?.value
     val selectedSubtitle = tracks.subtitles.firstOrNull { it.selected }
     val groups = remember(tracks.subtitles) { providerSubtitleGroups(tracks.subtitles) }
@@ -125,7 +127,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                     SectionLabel("Subtitles", Modifier.weight(1f))
                 }
                 val audio: @Composable () -> Unit = {
-                    AudioColumn(tracks.audio, select, Modifier.fillMaxWidth(), pendingAudio, audioError, retryAudio, rowHeight, stacked)
+                    AudioColumn(tracks.audio, select, presses, Modifier.fillMaxWidth(), pendingAudio, audioError, retryAudio, rowHeight, stacked)
                 }
                 val subtitles: @Composable () -> Unit = {
                     SubtitlesColumn(tracks.subtitles, groups, select, Modifier.fillMaxWidth(), pendingSubtitle, subtitleError, retrySubtitle,
@@ -134,7 +136,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                 val appearance: @Composable () -> Unit = {
                     SectionLabel("Appearance")
                     SubtitleSettings(draft, apply, shownBox, row = !stacked, saving = saving) { dialog = it }
-                    if (mutations.failure(saveTarget) != null) SubtitleSettingFailure(saveTarget)
+                    if (mutations.failure(saveTarget) != null) SubtitleSettingFailure(saveTarget, revealed)
                     if (onExternalScreen) CaptionLookNote()
                 }
                 var audioWidth by remember { mutableFloatStateOf(0f) }
@@ -254,15 +256,18 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, fontSize = 12.sp, color = Palette.secondary, fontWeight = FontWeight.SemiBold)
 
 @Composable
-private fun AudioColumn(tracks: List<PlaybackTrack>, select: (PlayerCommand.SelectTrack) -> Unit, modifier: Modifier,
+private fun AudioColumn(tracks: List<PlaybackTrack>, select: (PlayerCommand.SelectTrack) -> Unit, presses: TrackPanelPresses, modifier: Modifier,
     pending: Int?, failure: Int?, retry: () -> Unit, rowHeight: Dp, showHeading: Boolean) {
     Column(modifier) {
         if (showHeading) SectionLabel("Audio")
         if (tracks.size <= 1) Text("Default audio", fontSize = 14.sp, lineHeight = 20.sp, color = Palette.secondary)
         else tracks.forEach { track ->
             key(track.id) {
-                PlaybackTrackRow(track.name ?: track.label, track.detail, track.selected, pending = pending == track.id,
-                    error = audioTrackErrorCopy.takeIf { failure == track.id }, retry = retry, minimumHeight = rowHeight) {
+                val unsaved = presses.unsavedAudio(track.id)
+                PlaybackTrackRow(track.name ?: track.label, track.detail, track.selected, unsaved.reveal, pending = pending == track.id,
+                    error = if (failure == track.id) audioTrackErrorCopy else unsaved.reason, retry = if (failure == track.id) retry else unsaved.retry,
+                    minimumHeight = rowHeight) {
+                    presses.audio = track.id
                     select(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, track.id))
                 }
             }

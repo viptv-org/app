@@ -269,7 +269,7 @@ class PlayerSettingsVisitTest {
         val server = Server().apply { gateway = true }
         val controller = controller(server)
         play(controller)
-        controller.rememberTrackChoice(org.viptv.app.player.PlaybackTrackKind.Audio, "ja"); runCurrent()
+        controller.rememberAudioLanguage("ja"); runCurrent()
         assertEquals("ja", server.preferences.preferences.preferred_audio_language)
         controller.openPlayerSettings(); runCurrent()
         controller.navigateBack(); runCurrent()
