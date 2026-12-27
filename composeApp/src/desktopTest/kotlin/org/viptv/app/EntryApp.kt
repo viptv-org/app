@@ -56,7 +56,7 @@ import kotlin.time.Duration.Companion.seconds
 internal const val ENTRY_SERVER = "https://watch.example"
 internal const val BUILT_IN_FEED = "https://releases.example/latest/update.json"
 
-internal class EntryApp(val saved: Boolean = false, network: DownloadNetwork? = null, val build: BuildFeeds = BuildFeeds(builtIn = BUILT_IN_FEED)) : AutoCloseable {
+internal class EntryApp(saved: Boolean = false, network: DownloadNetwork? = null, val build: BuildFeeds = BuildFeeds(builtIn = BUILT_IN_FEED)) : AutoCloseable {
     val clock = ControllerClock()
     private val fixture = LocalSetupFixture()
     val database get() = fixture.path
@@ -144,6 +144,7 @@ internal class EntryScene(val app: EntryApp, val layout: EntryLayout, images: De
     val platform = FakeUpdatePlatform(feedJson(1300))
     val updater = AppUpdater(platform, app.clock.scope) { app.feeds }
     private var focus: FocusManager? = null
+    private var systemBack: (() -> Unit)? = null
     private var frame = 0L
     private val scene = uiScene((layout.width * layout.density).toInt(), (layout.height * layout.density).toInt(), Density(layout.density)) {
         focus = LocalFocusManager.current
@@ -152,7 +153,7 @@ internal class EntryScene(val app: EntryApp, val layout: EntryLayout, images: De
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AppWithUpdates(updater, layout.television, promptAllowed = state.let { app.controller.updatePromptAllowed(updates.asked) }) {
                 App(television = layout.television, desktopChrome = layout.desktop, localDatabase = app.database,
-                    providedController = app.controller, manageControllerLifecycle = false)
+                    providedController = app.controller, manageControllerLifecycle = false, entryBackChanged = { systemBack = it })
             }
         }
     }
@@ -189,6 +190,8 @@ internal class EntryScene(val app: EntryApp, val layout: EntryLayout, images: De
         target.config[SemanticsActions.OnClick].action!!.invoke()
         frames()
     }
+
+    fun back() { checkNotNull(systemBack) { "$layout: Back leaves the app: ${texts()}" }(); frames() }
 
     fun type(text: String) {
         fun field() = nodes().first { it.config.contains(SemanticsActions.SetText) }

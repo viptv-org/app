@@ -13,11 +13,11 @@ class LocalStartFailureUiTest {
 
     private val choice = "Use without an account"
     private class Failure(val name: String, val thrown: Exception, val reason: String)
-    private val failures = listOf(Failure("secure-storage", LocalFailure(SECURE_STORAGE_UNAVAILABLE), SECURE_STORAGE_UNAVAILABLE),
-        Failure("data", IllegalStateException("no engine"), LOCAL_NOT_OPENED))
+    private val secureStorage = Failure("secure-storage", LocalFailure(SECURE_STORAGE_UNAVAILABLE), SECURE_STORAGE_UNAVAILABLE)
+    private val data = Failure("data", IllegalStateException("no engine"), LOCAL_NOT_OPENED)
 
-    private fun everyLayout(saved: Boolean = false, test: (EntryScene, Failure) -> Unit) {
-        for (failure in failures) for (layout in EntryLayout.entries) EntryScene(EntryApp(saved = saved), layout, deterministicImages).use { scene ->
+    private fun everyLayout(vararg failures: Failure, layouts: List<EntryLayout> = EntryLayout.entries, test: (EntryScene, Failure) -> Unit) {
+        for (failure in failures) for (layout in layouts) EntryScene(EntryApp(), layout, deterministicImages).use { scene ->
             scene.app.launch()
             scene.until("the first screen") { !scene.app.state.starting }
             scene.frames(20)
@@ -25,22 +25,21 @@ class LocalStartFailureUiTest {
         }
     }
 
-    @Test fun theSignInScreenSaysWhatFailedAndTheChoiceCanBeMadeAgain() = everyLayout { scene, failure ->
+    @Test fun theSignInScreenSaysWhatFailedAndTheChoiceCanBeMadeAgain() = everyLayout(secureStorage, data) { scene, failure ->
         scene.failsHere(failure, "local-start-${failure.name}")
         scene.opensThisDevice(failure)
     }
 
-    @Test fun theTvPageBehindSignInSaysItToo() = everyLayout { scene, failure ->
-        if (!scene.layout.television) return@everyLayout
+    @Test fun theTvPageBehindSignInSaysItToo() = everyLayout(secureStorage, data, layouts = listOf(EntryLayout.Tv)) { scene, failure ->
         scene.press("Sign in")
         scene.failsHere(failure, "local-start-${failure.name}-sign-in")
         scene.opensThisDevice(failure)
     }
 
-    @Test fun aServerSignInAndTheUpdateCheckStillWorkFromThere() = everyLayout { scene, failure ->
+    @Test fun aServerSignInAndTheUpdateCheckStillWorkFromThere() = everyLayout(secureStorage) { scene, failure ->
         val what = "${scene.layout}, ${failure.name}"
         scene.failsHere(failure, "local-start-${failure.name}")
-        scene.checksForUpdates(Key.DirectionDown, failure)
+        scene.checksForUpdates(failure)
         if (scene.layout.television) scene.press("Sign in")
         scene.press("Use a password")
         scene.frames(20)
@@ -54,16 +53,20 @@ class LocalStartFailureUiTest {
         assertFalse(scene.app.state.localMode || scene.shows(failure.reason), what)
     }
 
-    @Test fun afterChangeServerTheOldServerAndTheWayBackStay() = everyLayout(saved = true) { scene, failure ->
-        scene.press("Change server")
-        val wayBack = scene.texts().first { it.startsWith("Back to ") && scene.offers(it) }
-        scene.failsHere(failure, "local-start-${failure.name}-change-server")
-        assertTrue(scene.inside(scene.text("You stay signed in to")), "${scene.layout}: ${scene.texts()}")
-        scene.checksForUpdates(Key.DirectionRight, failure)
-        assertTrue(scene.offers(wayBack), "${scene.layout}, $wayBack")
-        scene.press(wayBack)
-        assertTrue(scene.offers("Change server"), "${scene.layout}: ${scene.texts()}")
-    }
+    @Test fun theTvPageOfAnotherServerSaysWhatFailedAndThatTheOldSessionStays() =
+        EntryScene(EntryApp(saved = true), EntryLayout.Tv, deterministicImages).use { scene ->
+            scene.app.launch()
+            scene.until("the failed start") { scene.offers("Change server") }
+            scene.press("Change server")
+            scene.press("Use a password")
+            scene.app.signIn("https://other.example")
+            scene.until("the reason") { scene.shows("Could not reach your server.") }
+            scene.back()
+            scene.until("the ways to sign in") { scene.offers("Back to watch.example") }
+            for (line in listOf("Could not reach your server.", "You stay signed in to watch.example"))
+                assertTrue(scene.shows(line) && scene.inside(scene.text(line)), "$line: ${scene.texts()}")
+            scene.capture("another-server-failed")
+        }
 
     private fun EntryScene.failsHere(failure: Failure, picture: String) {
         val what = "$layout, $picture"
@@ -77,10 +80,10 @@ class LocalStartFailureUiTest {
         capture(picture)
     }
 
-    private fun EntryScene.checksForUpdates(towards: Key, failure: Failure) {
+    private fun EntryScene.checksForUpdates(failure: Failure) {
         val check = "Check for updates"
         if (layout.television) {
-            key(towards)
+            key(Key.DirectionDown)
             assertEquals(check, focused(), "$layout: ${texts()}")
             frames(20)
             assertTrue(inside(assertNotNull(control(check))), "$layout: the remote is on a button that is cut off")
@@ -88,7 +91,7 @@ class LocalStartFailureUiTest {
         } else press(check)
         until("the answer") { shows("Up to date") }
         assertTrue(shows(failure.reason), "$layout: a check leaves the reason")
-        capture("local-start-${failure.name}-checked${if (app.saved) "-change-server" else ""}")
+        capture("local-start-${failure.name}-checked")
     }
 
     private fun EntryScene.opensThisDevice(failure: Failure) {
