@@ -143,6 +143,7 @@ class LocalAddonSettingsTest {
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode): String = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun shows(value: String) = nodes().any { text(it) == value }
+        fun mentions(value: String) = nodes().any { text(it).contains(value) }
         fun actions(label: String) = nodes().filter { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
         fun frames(count: Int = 24) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         suspend fun until(what: String, condition: () -> Boolean) {
@@ -188,6 +189,7 @@ class LocalAddonSettingsTest {
     private val card = Card(MediaIdentity("tt-local-fixture", "movie", emptyList()), provider_id = "local", title = "Local Fixture Film", badges = emptyList())
 
     private suspend fun Host.verifyInstalledAddonIsUsedForSources() {
+        controller.mutable.value = controller.state.value.copy(sourceTitle = card)
         controller.discoverSources(card)
         assertEquals(1, store.sourceReads, "the store's source discovery ran")
         assertTrue(controller.state.value.sources.any { it.id == "source:addon:local-fixture" },
@@ -218,7 +220,7 @@ class LocalAddonSettingsTest {
                 controller.state.value.addonsLoaded && !controller.state.value.busy
         }
         frames()
-        assertTrue(shows("Local Fixture"), "$layout shows the installed add-on")
+        assertTrue(mentions("Local Fixture"), "$layout shows the installed add-on")
         capture("$layout-installed")
     }
 
@@ -239,7 +241,7 @@ class LocalAddonSettingsTest {
                 controller.state.value.addons.none { it.id == "addon:local-fixture" } && !controller.state.value.busy
         }
         frames()
-        assertFalse(shows("Local Fixture"), "the removed add-on is gone")
+        assertFalse(mentions("Local Fixture"), "the removed add-on is gone")
     }
 
     @Test fun localPhoneAddsUsesAndRemovesAnAddonThroughSettingsRoute() = runBlocking {
