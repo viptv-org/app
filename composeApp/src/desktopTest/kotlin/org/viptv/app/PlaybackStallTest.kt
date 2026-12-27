@@ -335,7 +335,7 @@ class PlaybackStallTest {
         }
         assertEquals(1, server.opens.size)
         assertEquals(List(2) { "stall_player_gave_up" }, server.failures.map { it.getValue("operation").jsonPrimitive.content })
-        assertEquals(List(2) { "cause=StuckPlayerException" }, server.failures.map { it.getValue("detail").jsonPrimitive.content })
+        assertEquals(List(2) { "ERROR_CODE_TIMEOUT;cause=StuckPlayerException" }, server.failures.map { it.getValue("detail").jsonPrimitive.content })
     }
 
     @Test fun tryAgainRestartsTheSameStreamAtTheWantedPlace() = waiting { controller, input, server ->

@@ -41,7 +41,7 @@ private class AssPart(val track: AssTrack, val render: AssRender) {
     fun release() { render.release(); track.release() }
 }
 
-private class EmbeddedAss(val placement: AssPlacement, val track: AssTrack)
+private class EmbeddedAss(val header: ByteArray, val placement: AssPlacement, val track: AssTrack)
 
 @UnstableApi
 internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnostics: ((String) -> Unit)? = null,
@@ -86,8 +86,9 @@ internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnos
         val id = format.id ?: return
         if (closed || format.initializationData.isEmpty()) return
         val header = AssHeaderParser.parse(format, true)
+        if (embedded[id]?.header?.contentEquals(header) == true) return
         val track = handler.ass.createTrack().also { it.readBuffer(header) }
-        embedded.put(id, EmbeddedAss(AssPlacement(header.decodeToString(), MatroskaEventFormat), track))?.track?.release()
+        embedded.put(id, EmbeddedAss(header, AssPlacement(header.decodeToString(), MatroskaEventFormat), track))?.track?.release()
     }
 
     override fun event(trackId: String, startMs: Long, durationMs: Long, data: ByteArray, offset: Int, length: Int) {

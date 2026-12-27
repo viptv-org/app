@@ -1,12 +1,38 @@
 package org.viptv.app.player
 
+import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import java.util.concurrent.atomic.AtomicInteger
 import org.robolectric.shadows.MediaCodecInfoBuilder
+import org.robolectric.shadows.ShadowMediaCodec
 import org.robolectric.shadows.ShadowMediaCodecList
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
-internal fun decodeAac() = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("test.aac.decoder")
+internal fun decodeAac() = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(DECODER)
     .setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
         .setMediaFormat(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 8000, 1))
         .setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply { profile = MediaCodecInfo.CodecProfileLevel.AACObjectLC })).build())
     .build())
+
+internal class FailingDecoder {
+    private val failures = AtomicInteger()
+    @Volatile private var code = 0
+
+    init {
+        ShadowMediaCodec.addDecoder(DECODER, ShadowMediaCodec.CodecConfig(BUFFER_BYTES, BUFFER_BYTES) { encoded, decoded ->
+            if (failures.getAndUpdate { maxOf(0, it - 1) } > 0) throw error()
+            decoded.put(encoded)
+        })
+    }
+
+    fun fails(times: Int = 1, code: Int = 0) { this.code = code; failures.set(times) }
+
+    private fun error(): MediaCodec.CodecException = ReflectionHelpers.callConstructor(MediaCodec.CodecException::class.java,
+        ClassParameter.from(Int::class.javaPrimitiveType, code), ClassParameter.from(Int::class.javaPrimitiveType, 0),
+        ClassParameter.from(String::class.java, "failed"))
+}
+
+private const val DECODER = "test.aac.decoder"
+private const val BUFFER_BYTES = 4_096

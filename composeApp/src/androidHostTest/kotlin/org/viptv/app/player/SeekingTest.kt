@@ -45,6 +45,11 @@ abstract class SeekingTest {
             idleUntil { asked.isCompleted }
         }
         fun seeks(positionMillis: Long) { asks(PlayerCommand.Seek(positionMillis)); lands(positionMillis) }
+        fun playsUntil(condition: () -> Boolean) {
+            player.play()
+            idleUntil { session.progress(); condition() }
+        }
+        fun playsTo(positionMillis: Long) = playsUntil { player.currentPosition >= positionMillis }
         fun idleUntil(seconds: Int = 20, stepMillis: Long = 50, condition: () -> Boolean) {
             val deadline = System.currentTimeMillis() + seconds * 1_000
             while (!condition()) {
@@ -66,6 +71,9 @@ abstract class SeekingTest {
             assertEquals(fails, session.player.playerError != null, "${session.player.playerError}")
         } finally { session.close(); scope.cancel() }
     }
+
+    protected fun decoderRestarts() = lines.snapshot().mapNotNull { it.substringAfter("decoder_restart_ms=", "").toLongOrNull() }
+    internal fun failures() = facts.snapshot().filter { it == PlayerFact.Failed || it == PlayerFact.Stuck || it == PlayerFact.Undecodable }
 
     protected enum class Index { None, Unlisted, Listed }
 

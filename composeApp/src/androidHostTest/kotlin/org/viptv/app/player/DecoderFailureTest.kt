@@ -1,0 +1,157 @@
+package org.viptv.app.player
+
+import android.graphics.SurfaceTexture
+import android.media.MediaCodec
+import android.net.Uri
+import android.view.Surface
+import androidx.media3.common.util.UnstableApi
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+@UnstableApi
+class DecoderFailureTest : SeekingTest() {
+    @get:Rule val folder = TemporaryFolder()
+    private lateinit var decoder: FailingDecoder
+
+    @Before fun failingDecoder() { decoder = FailingDecoder() }
+
+    @Test fun aDecoderThatFailsOncePlaysOnAtTheSamePlace() {
+        for (index in listOf(Index.Listed, Index.None)) opens(film(index)) {
+            playsTo(62_000)
+            decoder.fails()
+            playsUntil { decoderRestarts().isNotEmpty() }
+            val place = decoderRestarts().single()
+            assertTrue(place in 62_000..75_000, "$place")
+            playsTo(place + 5_000)
+            assertTrue(positions().all { it >= 60_000 }, "$index: ${positions()}")
+            assertEquals(1, decoderRestarts().size, "$index")
+            assertTrue(failures().isEmpty(), "$index: ${failures()}")
+            lines.clear(); facts.clear()
+        }
+    }
+
+    @Test fun aSecondFailureAtThatPlaceIsTheDevice() = opens(film(Index.Listed), fails = true) {
+        playsTo(62_000)
+        decoder.fails(times = 100)
+        playsUntil { failures().isNotEmpty() }
+        repeat(20) { settles() }
+        assertEquals(listOf<PlayerFact>(PlayerFact.Stuck), failures())
+        assertEquals(1, decoderRestarts().size, "${decoderRestarts()}")
+        assertEquals("ERROR_CODE_DECODING_FAILED", input.failureDetail?.code)
+        assertTrue(positions().last() >= 62_000, "${positions().takeLast(5)}")
+    }
+
+    @Test fun aLaterPlaceGetsItsOwnRestart() = opens(film(Index.Listed)) {
+        playsTo(62_000)
+        repeat(2) { earlier ->
+            decoder.fails()
+            playsUntil { decoderRestarts().size == earlier + 1 }
+            playsTo(decoderRestarts().last() + 12_000)
+        }
+        assertTrue(failures().isEmpty(), "${failures()}")
+    }
+
+    @Test fun aDecoderThatNeverWorkedIsTheSource() {
+        decoder.fails(times = 100)
+        opens(film(Index.Listed), fails = true, ready = false) {
+            playsUntil { failures().isNotEmpty() }
+            repeat(20) { settles() }
+            assertEquals(listOf<PlayerFact>(PlayerFact.Undecodable), failures())
+            assertTrue(decoderRestarts().isEmpty(), "${decoderRestarts()}")
+        }
+    }
+
+    @Test fun aDecoderTakenAwayBeforeThePictureMovedStartsAgain() {
+        decoder.fails(code = MediaCodec.CodecException.ERROR_RECLAIMED)
+        opens(film(Index.Listed), ready = false) {
+            playsTo(63_000)
+            assertEquals(listOf(60_000L), decoderRestarts())
+            assertTrue(failures().isEmpty(), "${failures()}")
+        }
+    }
+
+    @Test fun aPausedFilmTakesTheDecoderBackOnlyWithPlay() = opens(film(Index.Listed)) {
+        playsTo(62_000)
+        repeat(3) { earlier ->
+            losesTheDecoderWhilePaused()
+            assertEquals(earlier, decoderRestarts().size)
+            playsTo(91_000)
+            assertEquals(List(earlier + 1) { 90_000L }, decoderRestarts())
+        }
+        assertTrue(failures().isEmpty(), "${failures()}")
+    }
+
+    @Test fun aPausedFilmTakesTheDecoderBackForAnotherPlace() = opens(film(Index.Listed)) {
+        playsTo(62_000)
+        losesTheDecoderWhilePaused()
+        seeks(30_000)
+        assertFalse(player.playWhenReady)
+        assertTrue(failures().isEmpty(), "${failures()}")
+    }
+
+    @Test fun aPausedFilmShowsItsPictureAgainWhenTheViewerComesBack() = opens(film(Index.Listed)) {
+        val texture = SurfaceTexture(0)
+        val surface = Surface(texture)
+        try {
+            player.setVideoSurface(surface)
+            playsTo(62_000)
+            player.clearVideoSurface()
+            losesTheDecoderWhilePaused()
+            player.setVideoSurface(surface)
+            lands(90_000)
+            assertFalse(player.playWhenReady)
+            assertTrue(failures().isEmpty(), "${failures()}")
+        } finally { player.clearVideoSurface(); surface.release(); texture.release() }
+    }
+
+    @Test fun aDownloadThatIsDamagedThereIsNotTheDevice() = opens(damaged(60..62), startMillis = 57_000, fails = true) {
+        playsTo(57_500)
+        decoder.fails()
+        playsUntil { failures().isNotEmpty() }
+        assertEquals(listOf<PlayerFact>(PlayerFact.Undecodable), failures())
+        assertTrue(decoderRestarts().isEmpty(), "${decoderRestarts()}")
+    }
+
+    @Test fun aDownloadThatIsDamagedFarAwayStartsAgain() = opens(damaged(100..102), startMillis = 57_000) {
+        playsTo(57_500)
+        decoder.fails()
+        playsUntil { decoderRestarts().isNotEmpty() }
+        playsTo(decoderRestarts().single() + 5_000)
+        assertTrue(failures().isEmpty(), "${failures()}")
+    }
+
+    @Test fun aLiveChannelReconnectsInstead() = opens(film(Index.Listed), startMillis = 0, live = true, fails = true) {
+        playsTo(2_000)
+        decoder.fails()
+        playsUntil { failures().isNotEmpty() }
+        assertEquals(listOf<PlayerFact>(PlayerFact.Stuck), failures())
+        assertTrue(decoderRestarts().isEmpty(), "${decoderRestarts()}")
+    }
+
+    private fun Playing.losesTheDecoderWhilePaused() {
+        player.pause()
+        decoder.fails(code = MediaCodec.CodecException.ERROR_RECLAIMED)
+        asks(PlayerCommand.Seek(90_000))
+        idleUntil { player.playerError != null }
+        repeat(5) { settles() }
+        assertEquals(90_000, player.currentPosition)
+        assertTrue(failures().isEmpty(), "${failures()}")
+    }
+
+    private fun Playing.settles() { var turns = 0; idleUntil { session.progress(); turns++ > 0 } }
+
+    private fun damaged(seconds: IntRange) = film(Index.None, filled = true, zeroedSeconds = seconds)
+
+    private fun opens(content: ByteArray, startMillis: Long = 60_000, fails: Boolean = false, live: Boolean = false, ready: Boolean = true, check: Playing.() -> Unit) =
+        opens(Uri.fromFile(folder.root.resolve("film.mkv").apply { writeBytes(content) }).toString(), startMillis, fails = fails, live = live) {
+            if (ready) ready()
+            check()
+        }
+
+    private fun positions() = facts.snapshot().filterIsInstance<PlayerFact.Progress>().map { it.positionMillis }
+}

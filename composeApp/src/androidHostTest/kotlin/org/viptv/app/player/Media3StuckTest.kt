@@ -19,7 +19,8 @@ import org.robolectric.shadows.ShadowSystemClock
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class Media3StuckTest {
-    private fun fact(cause: Throwable?, code: Int = PlaybackException.ERROR_CODE_TIMEOUT) = media3FailureFact(PlaybackException("failed", cause, code))
+    private fun fact(cause: Throwable?, code: Int = PlaybackException.ERROR_CODE_TIMEOUT, moved: Boolean = true) =
+        media3FailureFact(PlaybackException("failed", cause, code), moved)
     private fun stuck(type: Int) = StuckPlayerException(type, 10_000)
 
     @Test fun aPlayerThatGivesUpOnTheDeviceIsStuck() {
@@ -34,7 +35,15 @@ class Media3StuckTest {
             StuckPlayerException.STUCK_PLAYING_NOT_ENDING))
             assertEquals(PlayerFact.Failed, fact(stuck(type)), "$type")
         assertEquals(PlayerFact.Failed, fact(null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT))
-        assertEquals(PlayerFact.Undecodable, fact(null, PlaybackException.ERROR_CODE_DECODING_FAILED))
+    }
+
+    @Test fun aDecoderThatWorkedOrWasTakenAwayIsTheDevice() {
+        for (code in listOf(PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)) {
+            assertEquals(PlayerFact.Undecodable, fact(null, code, moved = false), "$code")
+            assertEquals(PlayerFact.Stuck, fact(null, code), "$code")
+        }
+        for (moved in listOf(false, true))
+            assertEquals(PlayerFact.Stuck, fact(null, PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED, moved), "$moved")
     }
 
     @Test fun aThreadThatHangsIsSilentUntilItAnswers() {
