@@ -70,16 +70,17 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
     val episodePicker = LocalEpisodePicker.current
+    val returning = rendering?.viewing?.takeIf { startup == null }
     val state = remember(playbackKey, rendering != null) {
         TvPlayerState(input, initialFacts, scene, title, UpNext(stillWatching)).also { state ->
-            state.sync = rendering?.returnToSync
-            state.restoreTrackSettings = rendering?.returnToTrackSettings == true
-            if (state.restoreTrackSettings && state.sync == null) state.showTracks = true
-            state.showEpisodes = rendering?.returnToEpisodePicker == true || episodePicker.awaitingPresentation
+            state.showEpisodes = episodePicker.awaitingPresentation
+            returning?.let(state::comeBack)
         }
     }
     SideEffect {
-        state.rendering = rendering; rendering?.returnToTrackSettings = false; rendering?.returnToSync = null; rendering?.returnToEpisodePicker = false
+        state.rendering = rendering
+        returning?.let(state::comeBack)
+        returning?.returned()
         if (input != null && input !== stateInput) { state.restart(); stateInput = input }
     }
     RestoreTrackChoices(rendering, state.tracks, ready = state.hasPresented) { state.send(it, previewCommand) }

@@ -215,7 +215,13 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
     updateState { now -> now.copy(sourceTitle = title, detail = previous.detail, playback = null, presentation = null,
         playbackFailure = null, openFailure = null, playerSources = false, bestMatch = null, playingSource = source)
         .withSourceList(title, rows = previous.sources, groups = previous.sourceGroups, complete = previous.sourceListComplete()) }
-    asksToOpen(rollback.position)
+    val film = oldInput.gatewayFilm
+    val position = if (film) rollback.position.coerceIn(0, lastReopenMillis(oldInput) ?: Long.MAX_VALUE) else rollback.position
+    val tracks = if (film) oldInput.tracksPlaying() else oldInput.trackChoicesForReopen()
+    val origin = parked.takeIf { film }
+    oldInput.viewing.returnToEpisodePicker = failed
+    if (film) { oldInput.revokeTiming(); presentedPlayback = null }
+    asksToOpen(position, tracks, origin)
     run {
         val ownerGeneration = generation
         fun ownsRestore() = generation == ownerGeneration && episodeSwitch.value === restoring &&
@@ -224,30 +230,34 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
         var reusedLease: RemotePlaybackLease? = null
         try {
             if (!ownsRestore()) return@run
-            val restoreLease = try { parked?.renew(); parked }
+            val restoreLease = if (film) null else try { parked?.renew(); parked }
                 catch (error: CancellationException) { if (error !is TimeoutCancellationException) throw error else null }
                 catch (_: Exception) { null }
             currentCoroutineContext().ensureActive()
             if (!ownsRestore()) return@run
             val download = oldInput.downloadId()
             val reuse = if (restoreLease != null || download != null || (parked == null && local != null)) {
-                oldInput.returnToEpisodePicker = failed
                 reusedLease = restoreLease
                 OpenedEpisodePlayback(oldInput, restoreLease, download, profile, title, ownerGeneration, restoring, reuseInput = true)
             } else null
-            openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
-                localCopy = download, openedEpisode = reuse, trackRestore = oldInput.trackChoicesForReopen())
+            suspend fun open() = openSourceNow(source, forceGateway = film, positionMillis = position, pausedAfterOpen = previous.paused,
+                localCopy = download, openedEpisode = reuse, trackRestore = tracks, managedSeek = origin?.let(::ManagedSeekReopen), viewing = oldInput.viewing)
+            if (film) retryingFullCapacity { open() } else open()
             if (generation != ownerGeneration || mutable.value.selectedProfile != profile || !sameTitle(mutable.value.sourceTitle, title)) return@run
             val restored = mutable.value.playback ?: return@run
             if (restoringEpisodeLease === reusedLease) restoringEpisodeLease = null
             episodeSwitch.value = null
-            if (failed) {
-                restored.returnToEpisodePicker = true
-                episodeSwitch.value = EpisodeSwitch(restored, rollback.replacement, profile, EpisodeSwitchPhase.Failed)
-            }
+            if (failed) episodeSwitch.value = EpisodeSwitch(restored, rollback.replacement, profile, EpisodeSwitchPhase.Failed)
         } catch (error: Exception) {
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
-            if (generation == ownerGeneration && sameTitle(mutable.value.sourceTitle, title) && !failOpen(source, error)) throw error
+            val opened = mutable.value.playingSource ?: source
+            val again = if (film && oldInput.viewing.shown) ({
+                castBypass = true
+                openSource(opened, forceGateway = true, positionMillis = position, pausedAfterOpen = previous.paused, retryFullCapacity = true,
+                    trackRestore = tracks, seekOrigin = origin, viewing = oldInput.viewing.anew().also { it.returnToEpisodePicker = false })
+            }) else null
+            if (generation == ownerGeneration && sameTitle(mutable.value.sourceTitle, title) &&
+                !failOpen(opened, error, position, previous.paused, again)) throw error
         } finally {
             if (parked != null && (restoringEpisodeLease === parked || reusedLease === parked) && remotePlayback !== parked) {
                 if (restoringEpisodeLease === parked) restoringEpisodeLease = null

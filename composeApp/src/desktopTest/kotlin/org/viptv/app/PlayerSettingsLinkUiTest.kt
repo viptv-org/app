@@ -22,6 +22,9 @@ import org.viptv.app.features.settings.SettingsRoute
 import org.viptv.app.player.*
 import org.viptv.app.state.*
 import org.viptv.app.theme.ViptvTheme
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.EpisodeCoordinates
+import org.viptv.engine.wire.MediaIdentity
 import java.io.File
 import org.junit.Rule
 import kotlin.test.*
@@ -135,7 +138,7 @@ class PlayerSettingsLinkUiTest {
                 listOf(PlaybackTrack(4, "Signs & Songs", true, "en")))
             reportTimingTracks(chosen)
             restoreCurrentTrackChoices()
-            returnToTrackSettings = true
+            viewing.returnToTrackSettings = true
         }
         val requested = mutableListOf<PlayerCommand>()
         val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
@@ -154,6 +157,41 @@ class PlayerSettingsLinkUiTest {
             scene.renderUntil { requested.size >= 2 && clickable(scene, PLAYER_SETTINGS_LINK)?.config?.getOrNull(SemanticsProperties.Focused) == true }
             assertEquals(listOf<PlayerCommand>(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, 2), PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, 4)), requested)
         } finally { scene.close() }
+    }
+
+    @Test fun whatWasOpenComesBackWithThePictureOfAFilmThatIsOpenedAgain() {
+        fun episode(number: Long) = Card(MediaIdentity("episode-$number", "series", emptyList(), EpisodeCoordinates("aired", 1, number)),
+            provider_id = "metadata", title = "Episode $number", badges = emptyList(), parent_identity = MediaIdentity("series", "series", emptyList()))
+        val panels = mapOf<String, Pair<Viewing.() -> Unit, (ImageComposeScene) -> Boolean>>(
+            "tracks" to Pair({ returnToTrackSettings = true }, { clickable(it, PLAYER_SETTINGS_LINK) != null }),
+            "timing" to Pair({ returnToTrackSettings = true; returnToSync = SyncKind.Subtitle }, { shows(it, "Subtitle sync") }),
+            "episodes" to Pair({ returnToEpisodePicker = true }, { scene -> nodes(scene).any { "Episode 2" in label(it) } }),
+        )
+        for ((layout, width, height) in listOf(Triple("phone", 844, 390), Triple("desktop", 1280, 720), Triple("tv", 1920, 1080))) {
+            for ((panel, checks) in panels) {
+                val (opens, open) = checks
+                val film = PlaybackInput("again", "https://media.example/index.m3u8").apply { viewing.opens() }
+                var input by mutableStateOf<PlaybackInput?>(null)
+                var startup by mutableStateOf<StartupProgress?>(startupProgress(null, StartupSignals(opening = true)))
+                val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television = layout == "tv") {
+                    PlayerScreen(input, false, {}, {}, {}, title = episode(1), phone = layout == "phone", television = layout == "tv",
+                        tvExtras = TvPlaybackExtras(episodes = listOf(episode(1), episode(2))), playEpisode = {}, playbackKey = "film",
+                        openSettings = {}, startup = startup, surface = { _, _, _, _, observe, _ ->
+                            LaunchedEffect(Unit) { observe(PlayerFact.Progress(50_000, 120_000)); observe(PlayerFact.Tracks(tracks)) }
+                        })
+                } }
+                try {
+                    frames(scene)
+                    input = film; startup = startupProgress(startup, StartupSignals(buffering = true)); frames(scene)
+                    assertFalse(open(scene), "$panel over the opening page on $layout")
+                    startup = null
+                    scene.renderUntil { open(scene) }
+                    frames(scene, 20)
+                    assertTrue(open(scene), "$panel on $layout")
+                    assertFalse(film.viewing.returnToTrackSettings || film.viewing.returnToEpisodePicker || film.viewing.returnToSync != null)
+                } finally { scene.close() }
+            }
+        }
     }
 
     private class Visit(width: Int, height: Int, browser: Boolean = false, television: Boolean = false, desktop: Boolean = false) : AutoCloseable {

@@ -8,7 +8,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -23,6 +25,7 @@ class PlayerSettingsVisitTest {
     }
     private val title = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "metadata", title = "Movie", badges = emptyList())
     private val source = SourceCandidate("opaque-stream", "addon:1", "Fixture")
+    private val other = SourceCandidate("other-stream", "addon:2", "Other fixture")
 
     private class Server {
         val opens = mutableListOf<JsonObject>()
@@ -33,6 +36,9 @@ class PlayerSettingsVisitTest {
         var gateway = false
         var rejectPreferences = false
         var offsetSeconds = 0.0
+        var subtitleIndex: Int? = null
+        var refused = false
+        var held: CompletableDeferred<Unit>? = null
     }
 
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -49,9 +55,17 @@ class PlayerSettingsVisitTest {
                         path == "/api/playback" && request.method == HttpMethod.Post -> {
                             server.opens += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                             val n = server.opens.size
-                            if (server.gateway) json("""{"id":"lease-$n","status":"ready","renew_after_seconds":20,
+                            val asked = server.opens.last()["position"]?.jsonPrimitive?.doubleOrNull
+                            val subtitle = server.subtitleIndex?.let { """,
+                                "selected_subtitle":{"input_index":$it,"output_index":0,"output_stream_index":0,"language":"eng"},
+                                "subtitle_tracks":[{"input_index":$it,"selected":true,"supported":true}]""" }.orEmpty()
+                            server.held?.await()
+                            if (server.refused) json("""{"error":"The gateway could not be reached."}""", HttpStatusCode.BadGateway)
+                            else if (server.gateway) json("""{"id":"lease-$n","status":"ready","renew_after_seconds":20,
                                 "delivery":{"kind":"gateway","format":"hls","url":"https://watch.example/gateway/$n/index.m3u8","position":0,
-                                "timeline_offset_seconds":${server.offsetSeconds}}}""")
+                                "mode":"remux","audio_mode":"copy","timeline_offset_seconds":${asked?.takeIf { it > 0 } ?: server.offsetSeconds},
+                                "selected_audio":{"input_index":3,"output_audio_ordinal":0,"language":"jpn"},
+                                "audio_tracks":[{"input_index":3,"selected":true}]$subtitle}}""")
                             else json("""{"id":"lease-$n","status":"ready","renew_after_seconds":20,
                                 "delivery":{"kind":"direct","url":"https://media.example/movie-$n.mp4","position":${server.opens.last()["position"]}}}""")
                         }
@@ -96,6 +110,7 @@ class PlayerSettingsVisitTest {
     private fun TestScope.play(controller: ApplicationController, positionMillis: Long = 754_000) {
         controller.playSource(source); runCurrent()
         val input = assertNotNull(controller.state.value.playback)
+        controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
         controller.observePlaybackFor(input, PlayerFact.Status("Playing"))
         controller.observePlaybackFor(input, PlayerFact.Progress(positionMillis, 1_400_000)); runCurrent()
     }
@@ -228,54 +243,126 @@ class PlayerSettingsVisitTest {
         controller.closePlayer()
     }
 
-    @Test fun aGatewayStreamReturnsAtTheSameTitlePositionWithoutReopening() = runTest {
-        val server = Server().apply { gateway = true; offsetSeconds = 600.0 }
-        val controller = controller(server)
-        play(controller, positionMillis = 801_500)
-        val input = assertNotNull(controller.state.value.playback)
-        assertEquals(600_000L, input.timelineOffsetMillis)
-        controller.openPlayerSettings(); runCurrent()
-        val current = assertNotNull(controller.state.value.preferences).preferences
-        controller.updatePreferences(current.copy(subtitle_font_scale = 1.25), "Size"); runCurrent()
-        controller.navigateBack(); runCurrent()
-        assertSame(input, controller.state.value.playback, "Size and colours are drawn by this device: no new lease")
-        assertEquals(1, server.opens.size)
-        assertEquals(201_500L, input.positionMillis)
-        assertEquals(1.25, input.preferences.subtitle_font_scale)
-        controller.closePlayer()
+    private fun ApplicationController.changesPreferences(change: ProfilePreferences.() -> ProfilePreferences) =
+        updatePreferences(assertNotNull(state.value.preferences).preferences.change(), "Setting")
+
+    private fun JsonObject.number(name: String) = get(name)?.jsonPrimitive?.doubleOrNull
+
+    @Test fun aGatewayFilmIsOpenedAgainAtItsPlaceAfterItsSettings() = runTest {
+        for (paused in listOf(false, true)) {
+            val server = Server().apply { gateway = true; offsetSeconds = 600.0 }
+            val controller = controller(server)
+            play(controller, positionMillis = 801_500)
+            val input = assertNotNull(controller.state.value.playback)
+            assertEquals(600_000L, input.timelineOffsetMillis)
+            if (paused) controller.setPlaybackPaused(true)
+            controller.openPlayerSettings(); runCurrent()
+            controller.changesPreferences { copy(subtitle_font_scale = 1.25) }; runCurrent()
+            assertSame(input, controller.state.value.playback)
+            controller.navigateBack()
+            assertEquals(Screen.Player, controller.state.value.screen)
+            assertNull(controller.state.value.playback)
+            assertNotNull(controller.state.value.startup, "the opening page covers the wait")
+            runCurrent()
+            val state = controller.state.value
+            val film = assertNotNull(state.playback)
+            assertEquals(2, server.opens.size)
+            assertEquals(801.5, server.opens[1].number("position"))
+            assertEquals(801_500L, film.titlePositionMillis)
+            assertEquals(1.25, film.preferences.subtitle_font_scale)
+            assertEquals(paused, state.paused)
+            assertTrue(film.viewing.returnToTrackSettings)
+            assertTrue(film.viewing.shown)
+            assertEquals(listOf("lease-1"), server.released)
+            controller.closePlayer()
+        }
     }
 
-    @Test fun changedProfileLanguagePreservesCurrentGatewayTracksAndPosition() = runTest {
-        val server = Server().apply { gateway = true; offsetSeconds = 600.0 }
-        val controller = controller(server)
-        play(controller, positionMillis = 801_500)
-        val input = assertNotNull(controller.state.value.playback)
-        controller.openPlayerSettings(); runCurrent()
-        val current = assertNotNull(controller.state.value.preferences).preferences
-        controller.updatePreferences(current.copy(preferred_audio_language = "ja"), "Audio language"); runCurrent()
-        controller.navigateBack(); runCurrent()
-        val state = controller.state.value
-        assertSame(input, state.playback)
-        assertEquals(1, server.opens.size)
-        assertEquals(201_500L, input.positionMillis)
-        assertEquals(current.preferred_audio_language, input.preferences.preferred_audio_language)
-        assertEquals("ja", state.preferences?.preferences?.preferred_audio_language)
-        assertFalse(state.paused)
-        assertTrue(server.released.isEmpty())
-        controller.closePlayer()
+    @Test fun theFilmOpenedAgainKeepsTheTracksThatWerePlaying() = runTest {
+        for (change in listOf("nothing", "in Settings", "in the player")) for (subtitle in listOf(null, 7)) {
+            val server = Server().apply { gateway = true; subtitleIndex = subtitle }
+            val controller = controller(server)
+            play(controller)
+            if (change == "in the player") { controller.rememberAudioLanguage("en"); runCurrent() }
+            controller.openPlayerSettings(); runCurrent()
+            if (change == "in Settings") { controller.changesPreferences { copy(preferred_audio_language = "en", subtitle_mode = "never") }; runCurrent() }
+            val chosen = controller.state.value.preferences?.preferences
+            controller.navigateBack(); runCurrent()
+            assertEquals(3.0, server.opens[1].number("audio_track"), change)
+            assertEquals(subtitle?.toDouble(), server.opens[1].number("subtitle_track"), change)
+            assertNull(server.opens[1]["subtitles_off"])
+            assertEquals(ProfilePreferences().preferred_audio_language, assertNotNull(controller.state.value.playback).preferences.preferred_audio_language)
+            assertEquals(chosen, controller.state.value.preferences?.preferences)
+            controller.closePlayer()
+        }
     }
 
-    @Test fun aTrackPickedInThePlayerDoesNotReopenAGatewayStreamOnReturn() = runTest {
-        val server = Server().apply { gateway = true }
-        val controller = controller(server)
-        play(controller)
-        controller.rememberAudioLanguage("ja"); runCurrent()
-        assertEquals("ja", server.preferences.preferences.preferred_audio_language)
-        controller.openPlayerSettings(); runCurrent()
-        controller.navigateBack(); runCurrent()
-        assertEquals(1, server.opens.size)
-        assertEquals("lease-1", controller.state.value.playback?.id)
-        controller.closePlayer()
+    @Test fun aFilmLeftForTheAddonsPageWaitsAtItsPlaceWithTheLanguagesChosenThere() = runTest {
+        for (languages in listOf(false, true)) {
+            val server = Server().apply { gateway = true }
+            val controller = controller(server)
+            play(controller, positionMillis = 801_500)
+            controller.openPlayerAddons(); runCurrent()
+            if (languages) { controller.changesPreferences { copy(preferred_audio_language = "en") }; runCurrent() }
+            controller.navigateBack(); runCurrent()
+            val state = controller.state.value
+            assertEquals(801.5, server.opens[1].number("position"))
+            assertEquals(if (languages) null else 3.0, server.opens[1].number("audio_track"))
+            assertEquals(if (languages) "en" else null, state.playback?.preferences?.preferred_audio_language)
+            assertTrue(state.paused)
+            assertFalse(controller.pausedByViewer())
+            assertFalse(assertNotNull(state.playback).viewing.returnToTrackSettings)
+            controller.closePlayer()
+        }
+    }
+
+    @Test fun aFilmThatCannotComeBackKeepsItsPlaceItsTracksAndThePanel() = runTest {
+        for (addons in listOf(false, true)) for (paused in listOf(false, true)) {
+            val server = Server().apply { gateway = true; subtitleIndex = 7 }
+            val controller = controller(server)
+            play(controller, positionMillis = 801_500)
+            if (paused) controller.setPlaybackPaused(true)
+            if (addons) controller.openPlayerAddons() else controller.openPlayerSettings()
+            runCurrent()
+            server.refused = true
+            controller.navigateBack(); runCurrent()
+            assertEquals(PlaybackFailure.NotReopened, controller.state.value.playbackFailure)
+            assertTrue(assertNotNull(controller.state.value.openFailureDescription()).endsWith("continue from 13:21."))
+            server.refused = false
+            controller.tryPlaybackAgain(); runCurrent()
+            val state = controller.state.value
+            assertEquals(listOf(801.5, 801.5), server.opens.drop(1).map { it.number("position") })
+            assertEquals(3.0, server.opens[2].number("audio_track"))
+            assertEquals(7.0, server.opens[2].number("subtitle_track"))
+            assertEquals(801_500L, state.playback?.titlePositionMillis)
+            assertEquals(!addons, state.playback?.viewing?.returnToTrackSettings)
+            assertEquals(paused, state.paused, "add-ons $addons")
+            controller.closePlayer()
+        }
+    }
+
+    @Test fun anotherSourcePickedWhileTheFilmComesBackStartsAtThePlaceOfTheFilm() = runTest {
+        for (addons in listOf(false, true)) for (paused in listOf(false, true)) {
+            val server = Server().apply { gateway = true }
+            val controller = controller(server)
+            play(controller, positionMillis = 801_500)
+            controller.updateState { it.copy(sources = listOf(source, other)) }
+            if (paused) controller.setPlaybackPaused(true)
+            if (addons) controller.openPlayerAddons() else controller.openPlayerSettings()
+            runCurrent()
+            val held = CompletableDeferred<Unit>()
+            server.held = held
+            controller.navigateBack(); runCurrent()
+            assertNull(controller.state.value.playback)
+            server.held = null
+            controller.chooseAnotherSource(); controller.pickPlayerSource(other); runCurrent()
+            val state = controller.state.value
+            assertEquals(other.id, state.playingSource?.id)
+            assertEquals(801.5, server.opens.last().number("position"))
+            assertEquals(801_500L, state.playback?.titlePositionMillis)
+            assertEquals(paused, state.paused, "add-ons $addons")
+            controller.closePlayer()
+        }
     }
 
     @Test fun anInlineSettingSavesToTheProfileWithoutReopeningThePlayer() = runTest {

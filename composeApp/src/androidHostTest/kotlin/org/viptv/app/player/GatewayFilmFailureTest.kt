@@ -6,57 +6,29 @@ import android.view.Surface
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.TextContent
-import io.ktor.http.headersOf
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.viptv.app.RecordedList
-import org.viptv.app.connection.PreferencesSnapshot
-import org.viptv.app.connection.RemoteConnection
-import org.viptv.app.connection.RemotePlaybackLease
-import org.viptv.app.connection.RemoteSessionStore
-import org.viptv.app.connection.SavedRemoteSession
-import org.viptv.app.connection.configureTransport
 import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.state.ApplicationController
-import org.viptv.app.state.ApplicationState
-import org.viptv.app.state.PlaybackLeaseOpener
-import org.viptv.app.state.Screen
 import org.viptv.app.state.observePlaybackFor
 import org.viptv.app.state.playSource
 import org.viptv.app.state.releasePlaybackSession
 import org.viptv.app.state.saveLeavingProgress
 import org.viptv.app.state.tryPlaybackAgain
-import org.viptv.engine.wire.Card
-import org.viptv.engine.wire.EpisodeCoordinates
-import org.viptv.engine.wire.MediaIdentity
-import org.viptv.engine.wire.SourceCandidate
 
 @UnstableApi
 class GatewayFilmFailureTest : SeekingTest() {
     private val served = ConcurrentHashMap<String, ByteArray>()
     private val asked = RecordedList<Long?>()
     private val saved = RecordedList<Long>()
-    private val source = SourceCandidate("stream", "addon:1", "Fixture")
-    private val episode = Card(MediaIdentity("show:1:1", "series", emptyList(), EpisodeCoordinates("aired", 1, 1)),
-        provider_id = "metadata", title = "Episode 1", badges = emptyList())
     private var dropped = 0
     private lateinit var decoder: FailingDecoder
     private lateinit var scope: CoroutineScope
@@ -96,7 +68,7 @@ class GatewayFilmFailureTest : SeekingTest() {
             var place: Long? = null
             for ((earlier, comesBack) in listOf(false, true, true, false).withIndex()) place = film {
                 assertEquals(place, asked.snapshot().last())
-                if (earlier == 0) playsPastTheFirstParts() else idleUntil { grows(); player.playbackState == Player.STATE_READY }
+                if (earlier == 0) playsPastTheFirstParts() else { player.pause(); idleUntil { grows(); player.playbackState == Player.STATE_READY } }
                 player.setVideoSurface(surface)
                 player.pause()
                 player.clearVideoSurface()
@@ -164,31 +136,13 @@ class GatewayFilmFailureTest : SeekingTest() {
         (0 until PARTS).forEach { served["$it.ts"] = TransportStreamFile.of(it * PART_SECONDS until (it + 1) * PART_SECONDS) }
         decoder = FailingDecoder()
         scope = CoroutineScope(Dispatchers.Main)
-        viewer = controller(scope, server)
-        try { viewer.playSource(source); check() } finally { viewer.releasePlaybackSession(); scope.cancel() }
-    }
-
-    private fun controller(scope: CoroutineScope, server: LocalServer): ApplicationController {
-        val store = object : RemoteSessionStore {
-            override suspend fun read(): SavedRemoteSession? = null
-            override suspend fun save(session: SavedRemoteSession) = Unit
-            override suspend fun clear() = Unit
+        viewer = gatewayViewer(scope, lines, saved) { place ->
+            asked += place
+            val from = place ?: 0
+            served["$from.m3u8"] = playlist(0 until 7)
+            server.address("$from.m3u8")
         }
-        val client = HttpClient(MockEngine { request ->
-            if (request.url.encodedPath.endsWith("/progress")) saved += Json.parseToJsonElement((request.body as TextContent).text).jsonObject.getValue("record").jsonObject.getValue("position_millis").jsonPrimitive.long
-            respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
-        return ApplicationController(scope, store, playbackDiagnostics = { lines += it }).apply {
-            connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
-            leaseOpener = PlaybackLeaseOpener { remote, _, profile, _, position, _ ->
-                asked += position
-                val from = position ?: 0
-                served["$from.m3u8"] = playlist(0 until 7)
-                RemotePlaybackLease(PlaybackInput("lease-$from", server.address("$from.m3u8"), profileId = profile, timelineOffsetMillis = from,
-                    durationMillis = 3_600_000, mimeType = "application/x-mpegURL"), 20, remote, gateway = true)
-            }
-            mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sources = listOf(source), sourceTitle = episode, preferences = PreferencesSnapshot())
-        }
+        try { viewer.playSource(gatewaySource); check() } finally { viewer.releasePlaybackSession(); scope.cancel() }
     }
 }
 

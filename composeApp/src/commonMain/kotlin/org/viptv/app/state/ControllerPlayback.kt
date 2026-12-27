@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
+import org.viptv.app.player.GatewayTracks
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.app.player.PlayerFact
@@ -16,9 +17,11 @@ import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
 
-internal class OpeningPlace(val positionMillis: Long?, val replaces: PlaybackInput?)
+internal class OpeningPlace(val positionMillis: Long?, val replaces: PlaybackInput?, val tracks: PlaybackTrackRestore?, val origin: RemotePlaybackLease?)
 
-internal fun ApplicationController.asksToOpen(positionMillis: Long?) { opening = OpeningPlace(positionMillis, mutable.value.playback) }
+internal fun ApplicationController.asksToOpen(positionMillis: Long?, tracks: PlaybackTrackRestore? = null, origin: RemotePlaybackLease? = null) {
+    opening = OpeningPlace(positionMillis, mutable.value.playback, tracks, origin)
+}
 
 fun ApplicationController.playSource(source: SourceCandidate) = playSource(source, forceGateway = false)
 
@@ -44,7 +47,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
     if (!forceGateway) gatewayFallbackCause = null
-    asksToOpen(positionMillis)
+    asksToOpen(positionMillis, trackRestore, seekOrigin)
     updateState { next ->
         val screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player
         next.copy(
@@ -69,16 +72,17 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway,
                     requestedMillis = positionMillis)) return@run
             val opened = mutable.value.playingSource ?: source
+            val paused = pausedAfterOpen && settingsPause !== viewing
             val again = if (viewing.shown) ({
                 castBypass = true
-                openSource(opened, forceGateway, positionMillis, pausedAfterOpen, choice, retryFullCapacity, localCopy, trackRestore, seekOrigin, viewing.anew())
+                openSource(opened, forceGateway, positionMillis, paused, choice, retryFullCapacity, localCopy, trackRestore, seekOrigin, viewing.anew())
             }) else null
             if (again == null && forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && catalogOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), paused = pausedAfterOpen)
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
-            if (!failOpen(opened, error, positionMillis, pausedAfterOpen, again)) throw error
+            if (!failOpen(opened, error, positionMillis, paused, again)) throw error
         }
     }
 }
@@ -97,9 +101,11 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val episodeHandoff = openedEpisode != null && !openedEpisode.reuseInput
     val reused = openedEpisode?.takeIf { it.reuseInput }
     val parked = if (episodeHandoff) episodeRollback?.previousLease else reused?.lease
+    val held = settingsPause.takeIf { it === viewing }
     val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null, retainTimingFor = reused?.input)
+    settingsPause = held
     this.sourceChoice = choice
-    asksToOpen(positionMillis)
+    asksToOpen(positionMillis, trackRestore, managedSeek?.origin)
     firstFrameSeen = false
     updateState { next ->
         next.copy(
@@ -124,24 +130,24 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val stage: (String) -> Unit = { text -> updateState { it.copy(openingStage = text) } }
     suspend fun lease(candidate: SourceCandidate) =
         leaseOpener.open(requireNotNull(remote), candidate, profile, forceGateway, positionMillis, stage)
-    var keepManagedSubtitle = false
+    var keptTracks: GatewayTracks? = null
     fun releaseFor(input: PlaybackInput, card: Card): org.viptv.app.player.PlaybackTimingRelease =
         playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     suspend fun firstAdmission(): RemotePlaybackLease {
         val operation = managedSeek ?: return lease(source)
         val origin = operation.origin ?: return lease(source)
-        val embedded = trackRestore?.embedded ?: return lease(source)
-        if (!forceGateway || positionMillis == null || title == null || releaseFor(origin.input, title) != embedded.release)
-            return lease(source)
-        val pinned = try { origin.reopenManagedSeek(requireNotNull(remote), source, profile, positionMillis, embedded, stage) }
+        if (!forceGateway || positionMillis == null || title == null) return lease(source)
+        val release = releaseFor(origin.input, title)
+        val tracks = trackRestore?.embedded?.takeIf { it.release == release }?.tracks ?: trackRestore?.gateway ?: return lease(source)
+        val pinned = try { origin.reopenManagedSeek(requireNotNull(remote), source, profile, positionMillis, tracks, stage) }
         catch (rejected: RemoteFailure) {
             if (rejected.status != 406 || rejected.code != "delivery_unsupported" || rejected.sessionExpired) throw rejected
             operation.origin = null
             return lease(source)
         } ?: return lease(source)
         pinned.input.timingRelease = releaseFor(pinned.input, title)
-        if (pinned.input.matchesManagedSeek(embedded)) {
-            keepManagedSubtitle = true
+        if (pinned.input.timingRelease == release && tracks.playsIn(pinned.input)) {
+            keptTracks = tracks
             return pinned
         }
         operation.origin = null
@@ -190,8 +196,10 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val card = requireNotNull(title)
     opened.timingRelease = playbackTimingRelease(profile, card, source, opened.authorizedTimingRelease,
         allowProviderFingerprint = lease != null)
-    val inputPreferences = if (keepManagedSubtitle) preferences.copy(subtitle_mode = "always", subtitles_enabled = true,
-        preferred_subtitle_language = opened.gatewayEmbeddedSubtitleIdentity?.language) else preferences
+    val keepManagedSubtitle = keptTracks?.subtitle != null
+    val keptPreferences = trackRestore?.preferences?.takeIf { keptTracks != null }?.let(preferences::withTracksOf) ?: preferences
+    val inputPreferences = if (keepManagedSubtitle) keptPreferences.copy(subtitle_mode = "always", subtitles_enabled = true,
+        preferred_subtitle_language = opened.gatewayEmbeddedSubtitleIdentity?.language) else keptPreferences
     val input = opened.takeIf { openedEpisode?.reuseInput == true }?.also { it.reopenAt(positionMillis, preferences) }
         ?: PlaybackInput(opened.id, opened.uri, opened.headers, startPosition, opened.profileId,
         opened.revision, timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = inputPreferences, live = opened.live,
