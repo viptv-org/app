@@ -137,6 +137,12 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('-launch-%02d.png', screenshot)
         self.assertIn('$base-home.png', screenshot)
 
+    def test_the_simulator_job_captures_the_keyboard_open_sign_in(self):
+        screenshot = (ROOT / 'scripts/ci/ios-simulator-screenshot.sh').read_text()
+        self.assertIn('ConnectHardwareKeyboard -bool NO', screenshot)
+        self.assertIn('VIPTV_IOS_SCREENSHOT=keyboard', screenshot)
+        self.assertIn('$base-keyboard.png', screenshot)
+
     def test_the_ipad_capture_runs_only_when_the_ios_shell_changed(self):
         workflow = (ROOT / '.github/workflows/ios-simulator.yml').read_text()
         self.assertIn("if: steps.ios_shell.outputs.ios == 'true'", workflow)
@@ -182,6 +188,10 @@ class IosShellChangedTest(unittest.TestCase):
 
     def test_a_merge_that_touches_the_ios_shell_runs_the_ipad_capture(self):
         self.merge_ref('iosApp/Info.plist')
+        self.assertTrue(self.runs())
+
+    def test_a_merge_that_touches_ios_source_runs_the_ipad_capture(self):
+        self.merge_ref('composeApp/src/iosMain/kotlin/org/viptv/app/MainViewController.kt')
         self.assertTrue(self.runs())
 
     def test_a_merge_that_touches_nothing_of_the_ios_shell_skips_it(self):

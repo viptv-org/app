@@ -26,6 +26,7 @@ else:
 print(device["name"], file=sys.stderr)
 print(device["udid"])
 ')
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO 2>/dev/null || true
 xcrun simctl boot "$udid" 2>/dev/null || true
 trap 'xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true; xcrun simctl shutdown "$udid" 2>/dev/null || true; kill "$launch" 2>/dev/null || true; wait "$launch" 2>/dev/null || true' EXIT
 xcrun simctl bootstatus "$udid" -b
@@ -69,6 +70,22 @@ fi
 if ! kill -0 "$launch" 2>/dev/null; then
   echo "VIPTVApp exited after launch" >&2
   cat "$log" >&2
+  exit 1
+fi
+xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true
+sleep 1
+SIMCTL_CHILD_VIPTV_IOS_SCREENSHOT=keyboard xcrun simctl launch --console "$udid" "$bundle_id" > "$base-keyboard.log" 2>&1 &
+launch=$!
+sleep 30
+xcrun simctl io "$udid" screenshot "$base-keyboard.png"
+if grep -q "Error was captured in composition" "$base-keyboard.log"; then
+  echo "The VIPTVApp composition failed for the keyboard capture" >&2
+  cat "$base-keyboard.log" >&2
+  exit 1
+fi
+if ! kill -0 "$launch" 2>/dev/null; then
+  echo "VIPTVApp exited after the keyboard launch" >&2
+  cat "$base-keyboard.log" >&2
   exit 1
 fi
 printf '%s\n' "$out"
