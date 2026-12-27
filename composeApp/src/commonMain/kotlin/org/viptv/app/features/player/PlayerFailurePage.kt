@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.*
 import org.viptv.app.components.BackControl
@@ -155,8 +154,6 @@ internal fun tvFailureStyle(scale: Float) = PlayerFailureStyle(PlayerFailureLayo
     actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = TvActionPadding * scale,
     actionShadow = 50.dp * scale, actionLift = 18.dp * scale, maxWidth = 1400.dp * scale, corner = 12.dp * scale)
 
-private val FailureHeaderHeight = 56.dp
-
 @Composable
 internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, failure: PlaybackFailure? = null,
     source: String? = null, positionMillis: Long = 0, live: Boolean = false, description: String? = null,
@@ -166,15 +163,15 @@ internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, fail
     val reveal = if (style.layout == PlayerFailureLayout.Tv) 1f else rememberArriveFade()
     val header = style.header && back != null
     Column(Modifier.fillMaxSize().alpha(reveal).background(Color.Black.copy(alpha = style.scrim)).windowInsetsPadding(insets)) {
-        if (header) Row(Modifier.fillMaxWidth().heightIn(min = FailureHeaderHeight).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (header) Row(Modifier.fillMaxWidth().heightIn(min = PlayerHeaderHeight).padding(PlayerHeaderPadding),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PlayerHeaderSpacing)) {
             BackControl(back, Modifier.then(if (primary == null && choose == null) Modifier.focusRequester(initial) else Modifier))
-            Column(Modifier.weight(1f)) {
-                title?.let { Text(it.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
+            if (title != null) Column(Modifier.weight(1f)) {
+                PlayerHeaderName(title.title)
+                title.subtitle?.let { PlayerHeaderSubtitle(it) }
+            } else Spacer(Modifier.weight(1f))
         }
-        PageMessage(restsIn = PaddingValues(bottom = if (header) FailureHeaderHeight else 0.dp), scrolls = style.layout != PlayerFailureLayout.Tv) { Column(Modifier.widthIn(max = style.maxWidth).padding(horizontal = 24.dp)
+        PageMessage(restsIn = PaddingValues(bottom = if (header) PlayerHeaderHeight else 0.dp), scrolls = style.layout != PlayerFailureLayout.Tv) { Column(Modifier.widthIn(max = style.maxWidth).padding(horizontal = 24.dp)
             .semantics { liveRegion = LiveRegionMode.Assertive },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(style.gap)) {
             FailureAlert(style)
