@@ -60,7 +60,7 @@ class ParentRequiredStateTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "2")
         try {
-            controller.saveProfileName("Renamed", "", "4821"); controller.job!!.join()
+            controller.saveProfileName("Renamed", "", "4821"); controller.finishWork()
             val sent = writes.toList()
             assertEquals("/api/parent/unlock", sent.firstOrNull()?.first, "the household unlock runs before the write")
             assertEquals("/api/profiles/2" to buildJsonObject { put("name", "Renamed") }, sent.last())
@@ -76,7 +76,7 @@ class ParentRequiredStateTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "2")
         try {
-            controller.saveProfileName("Renamed", "", ""); controller.job!!.join()
+            controller.saveProfileName("Renamed", "", ""); controller.finishWork()
             assertEquals(WriteFailure("Enter the household PIN to change this profile.", FailureKind.Refused),
                 controller.state.value.mutations.failed(profileMutationTarget(PROFILE_RENAME)))
         } finally { remote.close() }
@@ -250,7 +250,7 @@ class ParentRequiredStateTest {
             started.await()
             assertTrue(controller.state.value.mutations.isPending(profileMutationTarget(PROFILE_RENAME)),
                 "the dialog's Save draws its pending label while the write is in flight")
-            release.complete(Unit); controller.job!!.join()
+            release.complete(Unit); controller.finishWork()
             assertFalse(controller.state.value.mutations.isPending(profileMutationTarget(PROFILE_RENAME)))
             assertNull(controller.state.value.error)
         } finally { release.complete(Unit); remote.close() }

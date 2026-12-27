@@ -119,15 +119,10 @@ fun ApplicationController.setAllowNewAccounts(enabled: Boolean) {
         revert = { it.copy(serverRegistrationEnabled = before) },
         message = ::allowNewAccountsFailureMessage,
     ) {
-        val remote = requireNotNull(connection)
-        val saved = remote.updateAdminSettings(enabled)
-        if (connection === remote) {
-            updateState {
-                it.copy(
-                    serverRegistrationEnabled = saved.registrationEnabled,
-                    registrationEnabled = saved.registrationEnabled,
-                )
-            }
+        val session = sessionOwner()
+        val saved = requireNotNull(session.remote).updateAdminSettings(enabled)
+        updateSession(session) {
+            it.copy(serverRegistrationEnabled = saved.registrationEnabled, registrationEnabled = saved.registrationEnabled)
         }
     }
 }

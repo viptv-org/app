@@ -3,18 +3,17 @@ package org.viptv.app.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.viptv.app.components.ServerMessages
-import org.viptv.app.connection.LocalConnection
-import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteFailure
 
 internal class MutationRetry(
     val optimistic: (ApplicationState) -> ApplicationState,
     val revert: (ApplicationState) -> ApplicationState,
     val message: (Exception) -> String?,
-    val ownsControllerJob: Boolean,
     val changed: ChangedElsewhere?,
     val announced: Boolean,
     val announcement: ((Exception) -> String)?,
@@ -35,7 +34,6 @@ internal fun ApplicationController.mutate(
     revert: (ApplicationState) -> ApplicationState = { it },
     message: (Exception) -> String? = { notDone(COULD_NOT_SAVE, it) },
     prepare: (ApplicationState) -> Unit = {},
-    ownsControllerJob: Boolean = false,
     changed: ChangedElsewhere? = null,
     announced: Boolean = false,
     announcement: ((Exception) -> String)? = null,
@@ -50,38 +48,41 @@ internal fun ApplicationController.mutate(
             WriteFailure(message(error) ?: "$COULD_NOT_SAVE ${ServerMessages.REQUEST_REFUSED}", FailureKind.Refused))) }
         return
     }
-    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, announced, announcement, title, operation)
+    val retry = MutationRetry(optimistic, revert, message, changed, announced, announcement, title, operation)
     mutationRetries[target] = retry
-    val profile = mutable.value.selectedProfile
-    val remote = connection
-    val device = local
+    val session = sessionOwner()
+    val page = shownPage()
+    val previous = mutationJobs[target]
     val listChange = title?.let { beginListChange(target, it) }
     fun listed(saved: Boolean) { listChange?.let { endListChange(target, it, saved) } }
     updateState { optimistic(it).copy(mutations = it.mutations.starting(target)) }
-    val task = scope.launch(start = CoroutineStart.LAZY) {
+    val write = RunningWrite(target.kind, target)
+    val task = scope.launch(write, CoroutineStart.LAZY) {
         try {
+            previous?.join()
             val conflict = try { operation(); null }
                 catch (error: RemoteFailure) { changed?.takeIf { error.changedElsewhere } ?: throw error }
             listed(saved = conflict == null)
-            val open = conflict?.takeUnless { ownsMutation(profile, remote, device) && readCurrent(it.reread) }
-            if (ownsMutation(profile, remote, device)) {
-                if (open == null) {
-                    mutationRetries.remove(target)
-                    updateState { it.copy(mutations = it.mutations.settled(target), notice = it.notice?.takeUnless { notice -> notice.target == target }) }
-                } else updateState { it.copy(mutations = it.mutations.failed(target, WriteFailure(open.words, FailureKind.ChangedElsewhere))) }
-            }
-        } catch (error: CancellationException) {
-            listed(saved = true)
-            if (ownsMutation(profile, remote, device)) updateState { it.copy(mutations = it.mutations.settled(target),
-                notice = it.notice?.takeUnless { notice -> notice.target == target }) }
-            throw error
+            val open = conflict?.takeUnless { owns(session) && readCurrent(it.reread) }
+            if (open == null) {
+                if (mutationJobs[target] === currentCoroutineContext()[Job]) mutationRetries.remove(target)
+                updateSession(session) { it.settled(target) }
+            } else updateSession(session) { it.copy(mutations = it.mutations.failed(target, WriteFailure(open.words, FailureKind.ChangedElsewhere))) }
         } catch (error: Exception) {
+            val cancelled = !currentCoroutineContext().isActive
+            // A follow-up read that was replaced says nothing about the write before it.
+            if (cancelled || error is CancellationException && error !is TimeoutCancellationException) {
+                listed(saved = !cancelled)
+                updateSession(session) { (if (cancelled) revert(it) else it).settled(target) }
+                throw error
+            }
             listed(saved = false)
-            if (ownsMutation(profile, remote, device)) {
-                if (error is RemoteFailure && error.sessionExpired && device == null) expireSession(remote, null)
-                else {
-                    updateState { revert(it).copy(mutations = it.mutations.failed(target, writeFailure(error, message))) }
+            if (error is RemoteFailure && error.sessionExpired && session.local == null && owns(session)) expireSession(session.remote, null)
+            else {
+                updateSession(session) { revert(it).copy(mutations = it.mutations.failed(target, writeFailure(error, message))) }
+                if (owns(session)) {
                     if (announced) showFailureNotice(target, announcement?.invoke(error))
+                    else if (shownPage() != page) showPlayerFailure(target, announcement?.invoke(error))
                 }
             }
         } finally {
@@ -89,7 +90,7 @@ internal fun ApplicationController.mutate(
         }
     }
     mutationJobs[target] = task
-    if (ownsControllerJob) claimOperation(task)
+    writes.begin(write, task)
     task.start()
 }
 
@@ -98,7 +99,7 @@ fun ApplicationController.retryMutation(target: MutationTarget) {
     if (retryPreferenceMutation(target)) return
     val retry = mutationRetries[target] ?: return
     mutate(target, optimistic = retry.optimistic, revert = retry.revert, message = retry.message,
-        ownsControllerJob = retry.ownsControllerJob, changed = retry.changed, announced = retry.announced,
+        changed = retry.changed, announced = retry.announced,
         announcement = retry.announcement, title = retry.title, operation = retry.operation)
 }
 
@@ -115,5 +116,5 @@ internal fun <T> List<T>.withBack(before: List<T>, removed: (T) -> Boolean): Lis
 private fun writeFailure(error: Exception, message: (Exception) -> String?) =
     WriteFailure(message(error) ?: couldNot(COULD_NOT_SAVE, error), failureKind(error))
 
-private fun ApplicationController.ownsMutation(profile: String?, remote: RemoteConnection?, device: LocalConnection?): Boolean =
-    mutable.value.selectedProfile == profile && connection === remote && local === device
+private fun ApplicationState.settled(target: MutationTarget) =
+    copy(mutations = mutations.settled(target), notice = notice?.takeUnless { it.target == target })

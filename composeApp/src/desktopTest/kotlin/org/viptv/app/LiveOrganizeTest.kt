@@ -104,7 +104,7 @@ class LiveOrganizeTest {
             controller.job?.cancel()
             controller.liveGuideJob?.cancel()
             controller.liveGuideBatchJob?.cancel()
-            controller.cancelLiveFavoriteMutations()
+            controller.writes.jobs { true }.forEach { it.cancel() }
             remote.close()
         }
     }

@@ -121,10 +121,10 @@ class AccountDevicesTest {
             controller.connection = remote
             controller.mutable.value = ApplicationState(screen = Screen.Settings,
                 accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
-            controller.signOutDevice("other-family"); controller.job?.join()
+            controller.signOutDevice("other-family"); controller.finishWork()
             assertEquals(listOf("current-family"),controller.state.value.accountDevices?.devices?.map { it.id })
             assertEquals(1,requests)
-            controller.signOutDevice("current-family"); controller.job?.join()
+            controller.signOutDevice("current-family"); controller.finishWork()
             assertEquals(1,requests,"Current browser must not dispatch per-device revocation")
         } finally { scope.cancel(); remote.close() }
     }
@@ -142,10 +142,10 @@ class AccountDevicesTest {
             controller.seriesMemory = SeriesMemoryBook(memory)
             controller.mutable.value = ApplicationState(screen = Screen.Settings,
                 accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
-            controller.signOutAllDevices(); controller.job?.join()
+            controller.signOutAllDevices(); controller.finishWork()
             assertTrue(memory.remembers("1") && memory.remembers("2"))
             status = HttpStatusCode.OK
-            controller.signOutAllDevices(); controller.job?.join()
+            controller.signOutAllDevices(); controller.finishWork()
             assertNull(controller.connection)
             assertFalse(memory.remembers("1") || memory.remembers("2"))
         } finally { scope.cancel(); remote.close() }

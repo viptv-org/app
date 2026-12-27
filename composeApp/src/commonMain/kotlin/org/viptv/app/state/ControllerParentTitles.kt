@@ -76,7 +76,9 @@ fun ApplicationController.blockParentTitle(selected: org.viptv.engine.wire.Card)
             val kind = selected.identity.kind
             if (kind != "movie" && kind != "series") throw LocalFailure("Only movies and series can be blocked.")
             if (mutable.value.selectedProfile == state.profile) invalidatePolicyContent()
-            remote.saveBlockedTitle(state.profile, kind, selected.identity.id, true, selected.title, selected.poster)
+            sendPolicy(state.profile, "Could not block ${selected.title}.") {
+                remote.saveBlockedTitle(state.profile, kind, selected.identity.id, true, selected.title, selected.poster)
+            }
             val page = remote.blockedTitles(state.profile)
             state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
                 notice = "${selected.title} is blocked for ${state.profileName}.")
@@ -92,9 +94,11 @@ fun ApplicationController.unblockParentTitle(selected: BlockedTitle) {
             val stored = state.blocked.singleOrNull { it.type == selected.type && it.id == selected.id }
                 ?: throw LocalFailure("Refresh the blocked titles first.")
             if (mutable.value.selectedProfile == state.profile) invalidatePolicyContent()
-            val stillBlocked = remote.saveBlockedTitle(state.profile, stored.type, stored.id, false)
-            val page = remote.blockedTitles(state.profile)
             val title = stored.name ?: stored.id
+            val stillBlocked = sendPolicy(state.profile, "Could not unblock $title.") {
+                remote.saveBlockedTitle(state.profile, stored.type, stored.id, false)
+            }
+            val page = remote.blockedTitles(state.profile)
             state.copy(blocked = page, blockedLoaded = true, blockedNextOffset = if (page.size == 500) 500 else null,
                 notice = if (stillBlocked) "$title is still hidden by another block for ${state.profileName}."
                 else "$title is no longer blocked for ${state.profileName}.")
@@ -111,7 +115,9 @@ fun ApplicationController.approveParentTitle(rowId: String, selected: org.viptv.
             val item = row.items.singleOrNull { cardLookupKey(it.card) == cardLookupKey(selected) }
                 ?: throw LocalFailure("Search for the title again.")
             if (!item.approval_supported) throw LocalFailure(ServerMessages.human(item.message, ServerMessages.PARENT_TITLE))
-            val saved = remote.saveTitleApproval(state.profile, item.card.identity.kind, item.card.identity.id, true, row.provider_id, row.addon_id, item.card)
+            val saved = send(MutationKind.Preference, "Could not approve ${item.card.title}.") {
+                remote.saveTitleApproval(state.profile, item.card.identity.kind, item.card.identity.id, true, row.provider_id, row.addon_id, item.card)
+            }
             val page = remote.approvedTitles(state.profile)
             state.copy(approved = (page + listOfNotNull(saved)).distinctBy(::approvedTitleKey), loaded = true,
                 nextOffset = if (page.size == 500) 500 else null,
@@ -129,13 +135,20 @@ fun ApplicationController.revokeParentTitle(selected: ApprovedTitle) {
             if (stored.metadata_origin != null && stored.card == null)
                 throw LocalFailure("Refresh this approval before removing it.")
             if (mutable.value.selectedProfile == state.profile) invalidatePolicyContent()
-            remote.saveTitleApproval(state.profile, stored.card?.identity?.kind ?: stored.type, stored.card?.identity?.id ?: stored.id, false, expected = stored.card)
+            sendPolicy(state.profile, "Could not remove this approval.") {
+                remote.saveTitleApproval(state.profile, stored.card?.identity?.kind ?: stored.type, stored.card?.identity?.id ?: stored.id, false, expected = stored.card)
+            }
             val page = remote.approvedTitles(state.profile)
             state.copy(approved = page, loaded = true, nextOffset = if (page.size == 500) 500 else null,
                 notice = "Approval removed. The profile’s age restrictions apply again.")
         }
     }
 }
+
+private suspend fun <T> ApplicationController.sendPolicy(profile: String, failed: String, write: suspend () -> T): T =
+    send(MutationKind.Preference, failed) {
+        write().also { if (mutable.value.screen != Screen.Settings && mutable.value.selectedProfile == profile) requestQuiet(QuietWork.Refresh, detail = true) }
+    }
 
 private fun ParentTitlesState.withRowBlocked(kind: String, id: String, blocked: Boolean) =
     copy(rows = rows.map { row ->

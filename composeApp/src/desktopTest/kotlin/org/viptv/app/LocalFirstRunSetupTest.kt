@@ -38,7 +38,7 @@ class LocalFirstRunSetupTest {
             assertFalse(setup.canGoBack)
 
             controller.nameProfileSetup("Ann")
-            controller.finishProfileSetup(skip = true); controller.job!!.join()
+            controller.finishProfileSetup(skip = true); controller.finishWork()
 
             val engine = assertNotNull(local).engine
             assertFalse(engine.profileSetupRequired())

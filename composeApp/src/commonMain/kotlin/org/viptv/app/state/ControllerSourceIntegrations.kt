@@ -20,7 +20,9 @@ internal suspend fun ApplicationController.loadSourceIntegrations(operation: Add
 
 private suspend fun ApplicationController.readSourceIntegrations(owner: AddonOperationOwner) {
     val profile = requireNotNull(owner.profile)
-    val result = owner.device?.sourceIntegrationSchemas(profile) ?: requireNotNull(owner.remote).sourceIntegrationSchemas(profile)
+    val result = readBesideWrites(MutationKind.SourceIntegration) {
+        owner.device?.sourceIntegrationSchemas(profile) ?: requireNotNull(owner.remote).sourceIntegrationSchemas(profile)
+    }
     owner.requireCurrent(this)
     updateState { next -> next.copy(sourceIntegrations = result, sourceIntegrationsLoaded = true, sourceIntegrationError = null) }
 }
@@ -33,7 +35,7 @@ internal fun sourceIntegrationConfigureTarget(plugin: String) = MutationTarget(M
 
 fun ApplicationController.configureSourceIntegration(plugin: String, configuration: JsonObject, onSaved: () -> Unit = {}) {
     val controller = this
-    mutate(sourceIntegrationConfigureTarget(plugin), ownsControllerJob = true,
+    mutate(sourceIntegrationConfigureTarget(plugin),
         changed = ChangedElsewhere("Your sources were changed on another device. Save again to keep your changes.") {
             readSourceIntegrations(addonOperationOwner())
             false
@@ -43,6 +45,7 @@ fun ApplicationController.configureSourceIntegration(plugin: String, configurati
         val revision = mutable.value.sourceIntegrations.revision
         owner.device?.configureSourceIntegration(profile, revision, plugin, configuration)
             ?: requireNotNull(owner.remote).configureSourceIntegration(profile, revision, plugin, configuration)
+        if (savedAfterLeaving(owner)) return@mutate
         profileConfigurationChanged(owner)
         owner.requireCurrent(controller)
         onSaved()
@@ -51,7 +54,6 @@ fun ApplicationController.configureSourceIntegration(plugin: String, configurati
 
 fun ApplicationController.removeSourceIntegration(connectionId: String) = mutate(sourceIntegrationTarget(connectionId),
     message = { error -> couldNot("Could not remove this source.", error) },
-    ownsControllerJob = true,
     changed = ChangedElsewhere("Your sources were changed on another device. Retry to remove this one.") {
         val owner = addonOperationOwner()
         readSourceIntegrations(owner)
@@ -64,5 +66,6 @@ fun ApplicationController.removeSourceIntegration(connectionId: String) = mutate
     val revision = mutable.value.sourceIntegrations.revision
     owner.device?.removeSourceIntegration(profile, revision, connectionId)
         ?: requireNotNull(owner.remote).removeSourceIntegration(profile, revision, connectionId)
+    if (savedAfterLeaving(owner)) return@mutate
     profileConfigurationChanged(owner)
 }

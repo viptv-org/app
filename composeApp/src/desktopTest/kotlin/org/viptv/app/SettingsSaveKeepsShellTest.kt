@@ -81,7 +81,7 @@ class SettingsSaveKeepsShellTest {
         controller.connection = remote
         controller.mutable.value = shell(SettingsPage("Profile", subpage = true))
         try {
-            controller.saveProfileKids(parentKids(true), ""); controller.job!!.join()
+            controller.saveProfileKids(parentKids(true), ""); controller.finishWork()
             assertShellKept(controller.state.value, SettingsPage("Profile", subpage = true))
             controller.navigateBack()
             assertEquals(SettingsPage(), controller.state.value.settingsPage)
@@ -97,7 +97,7 @@ class SettingsSaveKeepsShellTest {
         controller.connection = remote
         controller.mutable.value = shell(SettingsPage("Parental controls", subpage = true))
         try {
-            controller.changeKidsPolicy("2", parentKids(true)); controller.job!!.join()
+            controller.changeKidsPolicy("2", parentKids(true)); controller.finishWork()
             assertShellKept(controller.state.value, SettingsPage("Parental controls", subpage = true))
             controller.navigateBack()
             controller.navigateBack(); controller.job!!.join()
@@ -123,7 +123,7 @@ class SettingsSaveKeepsShellTest {
             assertTrue(pending.mutations.isPending(preferenceTarget(kidsPolicyTarget("2"))), "the control that is saving lost its pending state")
             assertEquals(identity, pending.accountIdentity)
             assertEquals(listOf(Screen.Home, Screen.History), pending.navBack.map { it.screen })
-            release.complete(Unit); controller.job!!.join()
+            release.complete(Unit); controller.finishWork()
             assertShellKept(controller.state.value, SettingsPage("Profile", subpage = true))
         } finally { release.complete(Unit); remote.close() }
     }
@@ -144,11 +144,11 @@ class SettingsSaveKeepsShellTest {
             assertShellKept(refreshed.state.value, SettingsPage("Parental controls", subpage = true))
 
             val restriction = controller(SettingsPage("Parental controls", subpage = true))
-            restriction.changeKidsPolicy("2", parentKids(true)); restriction.job!!.join()
+            restriction.changeKidsPolicy("2", parentKids(true)); restriction.finishWork()
             assertShellKept(restriction.state.value, SettingsPage("Parental controls", subpage = true))
 
             val profile = controller(SettingsPage("Profile", subpage = true))
-            profile.saveProfileKids(parentKids(true), ""); profile.job!!.join()
+            profile.saveProfileKids(parentKids(true), ""); profile.finishWork()
             assertShellKept(profile.state.value, SettingsPage("Profile", subpage = true))
         } finally { remotes.forEach { it.close() } }
     }
@@ -165,7 +165,7 @@ class SettingsSaveKeepsShellTest {
         controller.connection = remote
         controller.mutable.value = shell(SettingsPage("Profile", subpage = true))
         try {
-            controller.changeKidsPolicy("2", parentKids(true)); controller.job!!.join()
+            controller.changeKidsPolicy("2", parentKids(true)); controller.finishWork()
             controller.navigateBack()
             controller.navigateBack(); controller.job!!.join()
             assertEquals(Screen.History, controller.state.value.screen)

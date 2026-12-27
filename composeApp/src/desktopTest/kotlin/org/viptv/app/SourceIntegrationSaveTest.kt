@@ -41,7 +41,7 @@ class SourceIntegrationSaveTest {
             controller.configureSourceIntegration("vsources", buildJsonObject { put("tmdb_api_key", "fixture-key") }) { saved = true }
             started.await()
             release.complete(Unit)
-            controller.job!!.join()
+            controller.finishWork()
             assertEquals(1, calls, "a repeat press while saving is dropped")
             assertTrue(saved)
             assertNull(controller.state.value.mutations.failure(target))
@@ -68,7 +68,7 @@ class SourceIntegrationSaveTest {
         var saved = 0
         try {
             controller.configureSourceIntegration("vsources", buildJsonObject { put("tmdb_api_key", "fixture-key") }) { saved++ }
-            controller.job!!.join()
+            controller.finishWork()
             assertEquals("TMDB rejected this API key. Check the key and try again.", controller.state.value.mutations.failure(target))
             assertFalse(controller.state.value.mutations.isPending(target))
             assertNull(controller.state.value.sourceIntegrationError)
@@ -105,8 +105,8 @@ class SourceIntegrationSaveTest {
         try {
             controller.configureSourceIntegration("vsources", buildJsonObject { put("tmdb_api_key", "fixture-key") }) { saved = true }
             started.await()
-            controller.run { }
-            controller.job!!.join()
+            controller.writes.jobs { true }.forEach { it.cancel() }
+            controller.finishWork()
             assertFalse(saved)
             assertFalse(controller.state.value.mutations.isPending(target))
             assertNull(controller.state.value.mutations.failure(target))
@@ -135,7 +135,7 @@ class SourceIntegrationSaveTest {
             started.await()
             controller.mutable.value = controller.state.value.copy(selectedProfile = "other")
             release.complete(Unit)
-            controller.job!!.join()
+            controller.finishWork()
             assertFalse(saved)
             assertNull(controller.state.value.mutations.failure(target))
         } finally { release.complete(Unit); fixture.close(controller) }

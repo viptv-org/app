@@ -81,23 +81,23 @@ class XtreamConnectionsTest {
             clock.act {
                 controller.createXtreamConnection("Garage", "https://garage.example:8080", "viewer", "fixture-password",
                     XtreamScopes(enabled = true, live = true, movies = false, series = false))
-                controller.job!!.join()
+                controller.finishWork()
             }
             assertEquals(listOf("Living room", "Bedroom", "Garage"), controller.state.value.xtreamConnections?.map { it.name })
 
             clock.act {
                 controller.updateXtreamConnection(1, "Living room TV", XtreamScopes(enabled = true, live = true, movies = false, series = true))
-                controller.job!!.join()
+                controller.finishWork()
             }
             assertEquals("Living room TV", controller.state.value.xtreamConnections?.first()?.name)
             assertFalse(controller.state.value.xtreamConnections!!.first().scopes.movies)
 
-            clock.act { controller.replaceXtreamPassword(2, "replacement-password"); controller.job!!.join() }
-            clock.act { controller.syncXtreamConnection(2); controller.job!!.join() }
+            clock.act { controller.replaceXtreamPassword(2, "replacement-password"); controller.finishWork() }
+            clock.act { controller.syncXtreamConnection(2); controller.finishWork() }
             assertEquals("queued", controller.state.value.xtreamConnections?.last()?.refresh?.state)
-            clock.act { controller.setXtreamDefaultLive(2); controller.job!!.join() }
+            clock.act { controller.setXtreamDefaultLive(2); controller.finishWork() }
             assertEquals(2L, controller.state.value.xtreamDefaultLive)
-            clock.act { controller.deleteXtreamConnection(1); controller.job!!.join() }
+            clock.act { controller.deleteXtreamConnection(1); controller.finishWork() }
             assertEquals(listOf("Bedroom", "Garage"), controller.state.value.xtreamConnections?.map { it.name })
             clock.settle()
 
@@ -175,7 +175,7 @@ class XtreamConnectionsTest {
             assertEquals("provider.example", listed.accountInfo?.serverHost)
             assertEquals(1, listed.accountInfo?.activeCons)
 
-            clock.act { controller.checkXtreamConnection(9); controller.job!!.join() }
+            clock.act { controller.checkXtreamConnection(9); controller.finishWork() }
             assertEquals(2, controller.state.value.xtreamConnections!!.single().accountInfo?.activeCons,
                 "POST /check replaces the connection's live account info")
             assertEquals("Connection info checked.", controller.state.value.xtreamNotice)
@@ -184,7 +184,7 @@ class XtreamConnectionsTest {
             clock.act {
                 controller.createXtreamConnection("Premium 2", "https://provider.example", "viewer", "secret",
                     XtreamScopes(filterAdult = false))
-                controller.job!!.join()
+                controller.finishWork()
             }
             val posted = log.single { it.method == HttpMethod.Post && it.path == "/api/iptv/connections" }.body!!
             assertEquals(false, posted["filter_adult"]?.jsonPrimitive?.boolean, "the toggle is sent on creation")
@@ -202,7 +202,7 @@ class XtreamConnectionsTest {
         try {
             clock.act {
                 controller.createXtreamConnection("Garage", "https://garage.example", "viewer", "wrong", XtreamScopes())
-                controller.job!!.join()
+                controller.finishWork()
             }
             assertEquals("The provider rejected this login. Check the username, password and subscription.",
                 controller.state.value.mutations.failure(xtreamFormTarget(null)))
@@ -234,7 +234,7 @@ class XtreamConnectionsTest {
             xtreamFormTarget(1) to { controller.replaceXtreamPassword(1, "fixture-password", close) })
         try {
             for ((target, save) in forms) {
-                clock.act { save(); controller.job!!.join() }
+                clock.act { save(); controller.finishWork() }
                 assertNotNull(controller.state.value.mutations.failure(target), "a refusal leaves its reason for the form")
             }
             assertTrue(sentWhenClosed.isEmpty(), "a refused form stays open")

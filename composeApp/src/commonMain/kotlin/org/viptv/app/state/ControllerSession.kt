@@ -518,6 +518,7 @@ fun ApplicationController.disconnect() {
     val prior=local
     val priorJob = job
     generation++; priorJob?.cancel(); connection = null; local = null
+    writes.jobs { true }.forEach { it.cancel() }
     updateServer = null
     localPersistenceWarning = null
     signInChallenge = null
@@ -542,6 +543,7 @@ fun ApplicationController.signOut() = run {
     releasePlaybackSession()?.join()
     val remote = connection
     val device = local
+    finishWrites(signOutTimeoutMillis)
     if (remote != null) remote.signOut(signOutTimeoutMillis)
     else if (offline && device == null) {
         try { withNativeSessionStoreLock(sessionStore) {
@@ -642,12 +644,12 @@ private fun ApplicationController.loadRowsBelow(value: Bootstrap) {
 
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
-internal fun ApplicationController.refreshSnapshot(start: ReadStart, value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
+internal fun ApplicationController.refreshSnapshot(start: ReadStart, value: Bootstrap, refreshDiscovery: Boolean = false) {
     openServer(value)
     val stay = loadedTitlesStay(value.revisions)
     startSnapshot(value)
     val access = connection?.accountAccess
-    publishHomeRead(start, value.home, value.homeWhole, stay) { next, home -> next.copy(busy = busy, profiles = value.profiles,
+    publishHomeRead(start, value.home, value.homeWhole, stay) { next, home -> next.copy(profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
         selectedProfile = value.selected ?: next.selectedProfile, home = home,
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,

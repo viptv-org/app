@@ -215,7 +215,7 @@ fun ApplicationController.removeFromContinueWatching(card: Card, announced: Bool
         revert = { it.withContinueCardRestored(undo, clearOffer = it.continueUndo === undo) },
         message = { notDone("Could not remove this title from Continue Watching.", it) },
         announced = announced,
-        announcement = if (announced) ({ error -> titledFailure("remove %s from Continue Watching", card.title, error) }) else null,
+        announcement = { error -> titledFailure("remove %s from Continue Watching", card.title, error) },
         title = ListedTitle(TitleList.ContinueWatching, card, listed = false)) {
         restoring?.join()
         forgetPendingNext(undo)
