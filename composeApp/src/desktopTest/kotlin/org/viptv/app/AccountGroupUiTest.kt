@@ -7,7 +7,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.features.settings.HouseholdPinSettings
@@ -67,7 +66,7 @@ class AccountGroupUiTest {
         } finally { scene.close() }
     }
 
-    private fun scene(identity: AccountIdentity?) = ImageComposeScene(390, 2600, Density(1f)) {
+    private fun scene(identity: AccountIdentity?) = uiScene(390, 2600) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, { }, {},
                 profile = Profile("1", "Viewer", null),
@@ -78,7 +77,7 @@ class AccountGroupUiTest {
         } }
     }
 
-    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -19,7 +18,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.TvPinScreen
 import org.viptv.app.theme.Palette
@@ -40,7 +38,7 @@ class TvPinScreenTest {
         var submitted: String? = null
         var backs = 0
         var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     TvPinScreen(profile, pin, false, error, { digit -> if (pin.length < 8) pin += digit }, { pin = pin.dropLast(1) },
@@ -62,7 +60,7 @@ class TvPinScreenTest {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             frames()
         }
-        fun frames() = repeat(24) { scene.render(++frame * 16_666_667L).close() }
+        fun frames() = repeat(24) { scene.renderFrame(++frame * 16_666_667L) }
         fun capture(name: String) {
             System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let { path ->
                 java.io.File(path).mkdirs()

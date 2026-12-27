@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.settings.*
@@ -38,7 +37,7 @@ class TvAddonSettingsFocusTest {
     private var focusManager: FocusManager? = null
     private var frame = 0L
     private suspend fun settle(scene: ImageComposeScene, what: String = "an idle scene", condition: () -> Boolean = { true }) {
-        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
         frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
     }
     private suspend fun press(scene: ImageComposeScene, key: Key) {
@@ -55,7 +54,7 @@ class TvAddonSettingsFocusTest {
     private val addons = (1..15).map {
         IntegrationConnection("addon:$it", "stremio", "7", null, name(it), true, 1, listOf(Capability.SOURCES))
     }
-    private fun scene(source: AddonLogoSource? = null, list: List<IntegrationConnection> = addons, logoPaths: Map<String, String> = emptyMap()) = ImageComposeScene(1920, 1080, Density(1f)) {
+    private fun scene(source: AddonLogoSource? = null, list: List<IntegrationConnection> = addons, logoPaths: Map<String, String> = emptyMap()) = uiScene(1920, 1080) {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             CompositionLocalProvider(LocalAddonLogos provides source) {

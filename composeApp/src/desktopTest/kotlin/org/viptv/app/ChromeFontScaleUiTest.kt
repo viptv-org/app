@@ -71,11 +71,11 @@ class ChromeFontScaleUiTest {
     }
 
     private fun scene(width: Int, height: Int, scale: Float, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f, scale)) {
+        uiScene(width, height, Density(1f, scale)) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
 
-    private fun frames(scene: ImageComposeScene) = repeat(30) { scene.render((it + 1) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(30) { scene.renderFrame((it + 1) * 16_666_667L) }
 
     private fun unmerged(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
 

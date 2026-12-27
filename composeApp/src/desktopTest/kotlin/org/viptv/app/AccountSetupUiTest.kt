@@ -7,7 +7,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.connection.Profile
@@ -120,8 +119,8 @@ class AccountSetupUiTest {
     }
 
     private fun scene(width: Int, height: Int, content: @androidx.compose.runtime.Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) { ViptvTheme(pointer = width >= 1000) { Surface(color = Palette.background) { content() } } }
-    private fun frames(s: ImageComposeScene, offset: Int = 0) = repeat(16) { s.render((offset + it) * 16_666_667L).close() }
+        uiScene(width, height) { ViptvTheme(pointer = width >= 1000) { Surface(color = Palette.background) { content() } } }
+    private fun frames(s: ImageComposeScene, offset: Int = 0) = repeat(16) { s.renderFrame((offset + it) * 16_666_667L) }
     private fun press(s: ImageComposeScene, key: Key) {
         s.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); s.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)); frames(s)
     }

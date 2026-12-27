@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.ServerIdentity
+import org.viptv.app.player.seekLanding
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -139,8 +140,8 @@ internal class CastController(
 
     fun seekBy(deltaMillis: Long) {
         val session = mutable.value.session ?: return
-        val position = ((session.positionMillis ?: 0) + deltaMillis).coerceIn(0, session.durationMillis ?: Long.MAX_VALUE)
-        seekTo(position)
+        val position = session.positionMillis ?: 0
+        seekTo(seekLanding(position + deltaMillis, position, session.durationMillis))
     }
 
     fun seekTo(positionMillis: Long) {

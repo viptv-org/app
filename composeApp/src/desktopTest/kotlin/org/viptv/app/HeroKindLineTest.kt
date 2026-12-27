@@ -7,11 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -129,13 +127,13 @@ class HeroKindLineTest {
     private inner class Details(val width: Int, val height: Int, initial: DetailSnapshot,
         val tablet: Boolean = false) : AutoCloseable {
         var detail by mutableStateOf(initial)
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(false) {
+        val scene = uiScene(width, height) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, tablet = tablet)
             }
         } }
         private var frame = 0L
-        suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
+        suspend fun frames(count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L); yield() }
         suspend fun settle(what: String, condition: () -> Boolean) {
             frames(); frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }

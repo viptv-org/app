@@ -73,7 +73,7 @@ class MatroskaSeekingTest {
         val short = film.file(cues = Cues.None, headerSeconds = 30)
         val cases = mapOf(
             "right" to Triple(whole, 600L, 2L shl 20),
-            "short by less than a minute" to Triple(film.file(cues = Cues.None, headerSeconds = 545), 545L, 2L shl 20),
+            "a few seconds short" to Triple(film.file(cues = Cues.None, headerSeconds = 595), 595L, 2L shl 20),
             "too long" to Triple(film.file(cues = Cues.None, headerSeconds = 900), 900L, 2L shl 20),
             "cut" to Triple(whole.copyOf(whole.size / 2), 600L, 2L shl 20),
             "no room to look" to Triple(short, 30L, 1L),

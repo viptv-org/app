@@ -8,7 +8,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.*
 import org.viptv.app.theme.ViptvTheme
@@ -27,7 +26,7 @@ class PreferenceSettingsUiTest {
         var error by mutableStateOf<String?>("Could not load profile preferences. Try again.")
         var busy by mutableStateOf(false)
         var retried = 0; var changed = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             SettingsScreen(false, emptyList(), emptySet(), busy, null, null, {}, { _, _ -> }, {}, {}, {}, television = true,
                 tvPreferences = preferences, changeTvPreferences = { _, _ -> changed++ }, preferencesError = error,
                 retryPreferences = { retried++; busy = true })
@@ -50,7 +49,7 @@ class PreferenceSettingsUiTest {
 
     @Test fun tvSubtitleFailureUsesItsOwnSectionAndRetryKeepsTheSafeError() {
         var retried = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, television = true,
                 initialSection = "Subtitles & audio", preferencesError = "Could not load profile preferences. Try again.", retryPreferences = { retried++ })
         } }
@@ -64,7 +63,7 @@ class PreferenceSettingsUiTest {
     @Test fun crossShowChoiceIsOffByDefaultAndItsToggleBelongsToTheDeviceProfile() {
         var profile by mutableStateOf("one")
         var saves = 0
-        val scene = ImageComposeScene(390, 1100, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 1100) { ViptvTheme {
             PhoneProfilePreferences("Playback", PreferencesSnapshot(9, original), false, null, {}, { _, _ -> saves++ }, profileId = profile)
         } }
         var frame = 0L
@@ -134,7 +133,7 @@ class PreferenceSettingsUiTest {
     @Test fun phoneControlFlipsOptimisticallyAndRevertsWhenTheSavedSnapshotGoesBack() {
         val snapshot0 = PreferencesSnapshot(9, original)
         var snapshot by mutableStateOf(snapshot0)
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             PhoneProfilePreferences("Playback", snapshot, false, null, {}, { next, _ ->
                 snapshot = PreferencesSnapshot(10, next)
             })
@@ -154,7 +153,7 @@ class PreferenceSettingsUiTest {
     }
 
     @Test fun phoneSettingsRoutesPlaybackAndSubtitlesToDistinctSections() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
                 sectionPreferences = { section, compact -> assertTrue(compact); PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, { _, _ -> }) })
         } }
@@ -169,7 +168,7 @@ class PreferenceSettingsUiTest {
     @Test fun phoneRetryAndInvalidCustomValuesCannotInventOrSubmitPreferences() {
         var snapshot by mutableStateOf<PreferencesSnapshot?>(null); var busy by mutableStateOf(false)
         var retry = 0; var saved = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             PhoneProfilePreferences("Subtitles & audio", snapshot, busy, if (snapshot == null) "Could not load profile preferences. Try again." else null,
                 { retry++; busy = true }, { _, _ -> saved++ })
         } }
@@ -188,7 +187,7 @@ class PreferenceSettingsUiTest {
     @Test fun languageDialogKeepsActionsAboveKeyboardAndScrollsChoicesInCompactViewport() {
         var updated: ProfilePreferences? = null; var cancelled = 0
         val keyboardHeight = 320
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboardHeight)) {
                 PhonePreferenceDialog(PhonePreferenceField.AudioLanguage, original, false, { updated = it }, { cancelled++ })
             }
@@ -212,10 +211,10 @@ class PreferenceSettingsUiTest {
         } finally { scene.close() }
     }
 
-    private fun phone(section: String, save: (ProfilePreferences) -> Unit) = ImageComposeScene(390, 844, Density(1f)) {
+    private fun phone(section: String, save: (ProfilePreferences) -> Unit) = uiScene(390, 844) {
         ViptvTheme { PhoneProfilePreferences(section, PreferencesSnapshot(9, original), false, null, {}, { next, _ -> save(next) }) }
     }
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.BrowseQuery
@@ -60,11 +59,11 @@ class TvChipRowDownTest {
         private var frame = 0L
         private val sceneField = ImageComposeScene::class.java.getDeclaredField("scene").apply { isAccessible = true }
         private fun composeScene() = sceneField.get(scene) as ComposeScene
-        private val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        private val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
             }
-        }.also { s -> repeat(20) { s.render(frame++ * 16_666_667L).close() } }
+        }.also { s -> repeat(20) { s.renderFrame(frame++ * 16_666_667L) } }
 
         private fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         private fun text(node: SemanticsNode): String = listOf(
@@ -73,7 +72,7 @@ class TvChipRowDownTest {
         ).filter { it.isNotBlank() }.joinToString(" ")
         fun focusedText() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::text).orEmpty()
         suspend fun settle() {
-            repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(8) { scene.renderFrame(frame++ * 16_666_667L) }
             frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
         }
 

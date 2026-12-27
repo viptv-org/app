@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -78,7 +77,7 @@ class DeviceApprovalPageTest {
 
     @Test fun signedOutBrowserCanOpenInstalledAppWithScannedCode() {
         var opened: String? = null
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             Fixture(authenticated = false, openApp = { opened = it })
         }
         val probe = Probe(scene)
@@ -91,7 +90,7 @@ class DeviceApprovalPageTest {
     }
 
     @Test fun deniedOffersAddAnotherDeviceAndReturnsToCodeEntry() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) { Fixture() }
+        val scene = uiScene(390, 844) { Fixture() }
         val probe = Probe(scene)
         try {
             probe.await("the code step") { probe.has("Enter the code on your TV") }
@@ -107,7 +106,7 @@ class DeviceApprovalPageTest {
     }
 
     @Test fun doneReadsDeviceSignedInAndOffersAddAnotherDevice() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) { Fixture() }
+        val scene = uiScene(390, 844) { Fixture() }
         val probe = Probe(scene)
         try {
             probe.await("the code step") { probe.has("Enter the code on your TV") }
@@ -124,7 +123,7 @@ class DeviceApprovalPageTest {
     @Test fun createLinkRegistersShowsTheRecoveryCodeThenApprovesTheTv() {
         var approved = 0
         var registered: String? = null
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             Fixture(onApprove = { approved++ }, authenticated = false, create = true, onRegister = { registered = it })
         }
         val probe = Probe(scene)
@@ -145,7 +144,7 @@ class DeviceApprovalPageTest {
     }
 
     @Test fun withoutTheCreateFlagThePageStaysTheApprovalPage() {
-        val scene = ImageComposeScene(390, 844, Density(1f)) { Fixture(authenticated = false) }
+        val scene = uiScene(390, 844) { Fixture(authenticated = false) }
         val probe = Probe(scene)
         try {
             probe.await("sign in") { probe.has("Sign in to continue") }
@@ -155,7 +154,7 @@ class DeviceApprovalPageTest {
 
     private class Probe(private val scene: ImageComposeScene) {
         private var frame = 0L
-        fun frames(count: Int = 6) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 6) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun label(node: SemanticsNode): String =

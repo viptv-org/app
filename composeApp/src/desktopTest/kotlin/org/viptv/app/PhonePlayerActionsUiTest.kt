@@ -4,7 +4,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.player.PlayerFact
@@ -29,7 +28,7 @@ class PhonePlayerActionsUiTest {
         var back: (() -> Unit)? = null
         val current = episode(24); val next = episode(25)
         val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = true,
                 preview = PlayerFact.Progress(842_000, 3_132_000), tvExtras = TvPlaybackExtras(episodes = listOf(current), nextEpisode = next),
                 playEpisode = { played = it }, backChanged = { back = it }, playbackKey = "current", externalFacts = facts)
@@ -56,7 +55,7 @@ class PhonePlayerActionsUiTest {
         var back: (() -> Unit)? = null
         var closed = 0
         val current = episode(80)
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, { closed++ }, title = current, phone = true,
                 tvExtras = TvPlaybackExtras(episodes = (1L..100L).map(::episode)), playEpisode = { played = it }, backChanged = { back = it })
         } }
@@ -77,7 +76,7 @@ class PhonePlayerActionsUiTest {
     @Test fun noFollowingEpisodeHidesNextAndMovieHasNoEpisodeControls() {
         var current by mutableStateOf(episode(1))
         var played = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = true, playEpisode = { played++ })
         } }
         try {
@@ -100,7 +99,7 @@ class PhonePlayerActionsUiTest {
     @Test fun failureExposesOnlyAvailableRecoveryActionsAndDispatchesEachExplicitly() {
         var retry = 0; var choose = 0; var close = 0
         var available by mutableStateOf(true)
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, { close++ }, title = episode(2), phone = true, failure = PlaybackFailure.Failed,
                 tvExtras = TvPlaybackExtras(fallbackLabel = "Fixture 1080p"), retry = if (available) ({ retry++ }) else null,
                 chooseSources = if (available) ({ choose++ }) else null)
@@ -125,7 +124,7 @@ class PhonePlayerActionsUiTest {
         var episodes by mutableStateOf(listOf(episode(2), episode(3)))
         var played = 0
         val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = true, playbackKey = key,
                 tvExtras = TvPlaybackExtras(episodes = episodes, nextEpisode = next), playEpisode = { played++ }, externalFacts = facts)
         } }
@@ -156,7 +155,7 @@ class PhonePlayerActionsUiTest {
         assertEquals(listOf(reordered), phonePlaybackEpisodes(here.copy(parent_identity = parent.copy(ids = assertions)), listOf(reordered)))
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

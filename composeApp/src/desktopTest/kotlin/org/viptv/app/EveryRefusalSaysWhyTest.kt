@@ -141,12 +141,13 @@ internal class EveryRefusalSaysWhyTest {
 
     private fun RetryApp.reads(target: MutationTarget): String {
         val reason = checkNotNull(state.mutations.failure(target))
-        val drawn = lines().filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { reason in it.text } }
-        assertTrue(drawn.isNotEmpty(), "“$reason” is nowhere on the page: ${labels()}")
+        val text = state.notice?.takeIf { it.target == target }?.text ?: reason
+        val drawn = lines().filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text } }
+        assertTrue(drawn.isNotEmpty(), "“$text” is nowhere on the page: ${labels()}")
         val height = surface.heightDp * density(surface)
         assertTrue(drawn.any { node -> node.boundsInRoot.let { it.top >= 0 && it.bottom <= height && it.height >= node.size.height - 1 && it.width >= node.size.width - 1 } },
-            "“$reason” is cut off or off the screen: ${drawn.map { it.boundsInRoot to it.size }}")
-        return reason
+            "“$text” is cut off or off the screen: ${drawn.map { it.boundsInRoot to it.size }}")
+        return text
     }
 
     private fun RetryApp.remoteOn(spot: String, at: String) {

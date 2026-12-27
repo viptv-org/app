@@ -27,7 +27,6 @@ import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.player.standInClip
-import org.viptv.app.player.unlessPassed
 import org.viptv.app.state.PlaybackProgressState
 import org.viptv.app.state.playbackProgressState
 import org.viptv.app.state.reachedRewatchThreshold
@@ -540,17 +539,16 @@ internal class DownloadEngine(
 
     fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean, atMillis: Long = clock()) {
         change(id) { record ->
-            val duration = durationMillis ?: record.durationMillis.unlessPassed(positionMillis)
-            val finished = playbackProgressState(positionMillis, duration, ended = watched) is PlaybackProgressState.Finished
-            val staysFinished = !finished && record.watchedAtMillis != null && !reachedRewatchThreshold(positionMillis, duration)
+            val finished = playbackProgressState(positionMillis, durationMillis, ended = watched) is PlaybackProgressState.Finished
+            val staysFinished = !finished && record.watchedAtMillis != null && !reachedRewatchThreshold(positionMillis, durationMillis)
             record.copy(
                 positionMillis = when {
                     staysFinished -> record.positionMillis
-                    finished && duration != null -> duration
+                    finished && durationMillis != null -> durationMillis
                     else -> positionMillis
                 },
                 positionAtMillis = atMillis,
-                durationMillis = duration,
+                durationMillis = durationMillis,
                 lastPlayedAtMillis = clock(),
                 watchedAtMillis = if (finished || staysFinished) record.watchedAtMillis ?: clock() else null,
             )
@@ -637,8 +635,13 @@ internal class DownloadEngine(
     private fun claim(next: DownloadRecord, start: DownloadRecord, job: Job): Boolean {
         var claimed = false
         change(next.id) { current ->
-            claimed = hosted && current == next && book.allows(current)
-            if (claimed) start.also { running = RunningTransfer(next.id, job) } else current
+            val ready = hosted && current == next && book.allows(current)
+            claimed = ready && allowed(book.settings.settings())
+            when {
+                claimed -> start.also { running = RunningTransfer(next.id, job) }
+                ready -> current.copy(state = DownloadState.WaitingForNetwork)
+                else -> current
+            }
         }
         return claimed
     }

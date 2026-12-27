@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.home.HERO_SUMMARY_TAG
 import org.viptv.app.features.home.HomeScreen
@@ -38,7 +37,7 @@ class HomeHeroContinueHoverTest {
 
     private class Shell(val scene: ImageComposeScene, val played: MutableList<Card>) : AutoCloseable {
         private var frame = 0L
-        fun frames(count: Int = 1) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 1) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun settle() = frames(20)
         fun nodes(merged: Boolean = true): List<SemanticsNode> =
             scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(merged) }
@@ -62,7 +61,7 @@ class HomeHeroContinueHoverTest {
     private fun shell(browser: Boolean = false): Shell {
         val played = RecordedList<Card>()
         val home = PreviewData.home.copy(hero = featured, featured = slides)
-        val scene = ImageComposeScene(1440, 1000, Density(1f)) {
+        val scene = uiScene(1440, 1000) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     HomeScreen(home, television = false, open = {}, retry = {}, busy = false,

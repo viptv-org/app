@@ -267,7 +267,7 @@ internal fun ApplicationController.downloadsOnline(): Boolean = connection != nu
 internal fun ApplicationController.localCatalogOnline(): Boolean {
     if (local == null || connection != null) return false
     val engine = downloadEngine ?: return true
-    return engine.network.value != DownloadNetwork.None && engine.validated.value
+    return engine.network.value != DownloadNetwork.None
 }
 
 internal fun ApplicationController.catalogOnline(): Boolean =
@@ -465,10 +465,11 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val engine = downloadEngine ?: return null
     val record = engine.record(id) ?: return null
     val snapshot = savableProgress() ?: return null
-    val duration = snapshot.durationOr(record.durationMillis)
+    val duration = snapshot.durationOr(record.durationMillis, input)
     val position = if (completed && duration != null) duration else snapshot.positionMillis
     if (position <= 0) return null
     val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
+    if (!watched && input.length.finishedTooEarly) showUnfinished(record.profileId, record.card, position)
     engine.played(id, position, duration, watched, progressEventAtMillis())
     if (watched || engine.record(id)?.watchedAtMillis == null) {
         val queuedWhen = if (local != null) epochMillis() else 0L
@@ -484,7 +485,7 @@ internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, ca
     val engine = downloadEngine ?: return
     val profile = input.profileId ?: return
     val record = engine.recordOf(profile, card)
-    val duration = durationMillis ?: record?.durationMillis.unlessPassed(positionMillis)
+    val duration = durationMillis ?: record?.durationMillis.unlessPassed(positionMillis, input.length)
     val watched = playbackProgressState(positionMillis, duration, ended = completed) is PlaybackProgressState.Finished
     record?.let {
         val whole = it.state == DownloadState.Completed

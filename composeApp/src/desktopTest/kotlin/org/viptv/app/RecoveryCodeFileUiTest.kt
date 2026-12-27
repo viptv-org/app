@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.LocalTextFileSaver
 import org.viptv.app.components.TextFileSaver
@@ -78,7 +77,7 @@ class RecoveryCodeFileUiTest {
     }
 
     private fun render(saver: TextFileSaver?, width: Int, content: @Composable () -> Unit): Ui {
-        val scene = ImageComposeScene(width, 1000, Density(1f)) {
+        val scene = uiScene(width, 1000) {
             CompositionLocalProvider(LocalTextFileSaver provides { saver }) {
                 ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
             }
@@ -88,7 +87,7 @@ class RecoveryCodeFileUiTest {
 
     private class Ui(val scene: ImageComposeScene) : AutoCloseable {
         private var frame = 0L
-        fun frames(count: Int = 8) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 8) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun texts(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }

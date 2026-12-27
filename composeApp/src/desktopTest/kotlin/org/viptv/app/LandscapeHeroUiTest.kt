@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.LocalPhoneScroll
@@ -134,7 +133,7 @@ class LandscapeHeroUiTest {
     private var frame = 0L
     private fun scene(width: Int, height: Int, content: @Composable () -> Unit): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(width, height, Density(1f)) {
+        return uiScene(width, height) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
     }
@@ -142,7 +141,7 @@ class LandscapeHeroUiTest {
         File(path).mkdirs()
         scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
     }
-    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

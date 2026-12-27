@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.viptv.app.features.home.HomeScreen
@@ -55,7 +54,7 @@ class PointerHoverUiTest {
     private fun hoverTags(scene: ImageComposeScene, tag: String = MEDIA_CARD_HOVER_TAG) = nodes(scene, merged = false)
         .filter { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
-    private fun scene(pointer: Boolean, browser: Boolean) = ImageComposeScene(1280, 900, Density(1f)) {
+    private fun scene(pointer: Boolean, browser: Boolean) = uiScene(1280, 900) {
         ViptvTheme(pointer = pointer) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 HomeScreen(home, television = false, retry = {}, open = {}, busy = false,
@@ -69,7 +68,7 @@ class PointerHoverUiTest {
             val where = if (browser) "web" else "desktop"
             val scene = scene(pointer = true, browser = browser)
             var frame = 0L
-            fun render() = repeat(14) { scene.render(frame++ * 16_666_667L).close() }
+            fun render() = repeat(14) { scene.renderFrame(frame++ * 16_666_667L) }
             try {
                 render()
                 assertTrue(hoverTags(scene).isEmpty(), "$where: no card is hovered before the mouse arrives")
@@ -90,7 +89,7 @@ class PointerHoverUiTest {
 
     @Test fun aFocusedHoveredCardShowsOnlyTheFocusRing() = onEdt {
         val focus = androidx.compose.ui.focus.FocusRequester()
-        val scene = ImageComposeScene(600, 600, Density(1f)) {
+        val scene = uiScene(600, 600) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background).padding(40.dp)) {
                     MediaCard(saved, width = 240, open = {}, modifier = Modifier.focusRequester(focus))
@@ -98,7 +97,7 @@ class PointerHoverUiTest {
             }
         }
         var frame = 0L
-        fun render() = repeat(14) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(14) { scene.renderFrame(frame++ * 16_666_667L) }
         try {
             render()
             scene.sendPointerEvent(PointerEventType.Move, card(scene, "Saved Show").boundsInRoot.center); render()
@@ -112,7 +111,7 @@ class PointerHoverUiTest {
     @Test fun touchLayoutsKeepNoHoverVisuals() = onEdt {
         val scene = scene(pointer = false, browser = false)
         var frame = 0L
-        fun render() = repeat(14) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(14) { scene.renderFrame(frame++ * 16_666_667L) }
         try {
             render()
             scene.sendPointerEvent(PointerEventType.Move, card(scene, "Resume Movie").boundsInRoot.center); render()

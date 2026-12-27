@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.state.AppNotice
@@ -103,7 +102,7 @@ private fun TvNotice(notice: AppNotice, act: () -> Unit, focus: TvNoticeFocus?) 
             .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             Text(notice.text, Modifier.weight(1f), fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp,
-                color = Palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                color = Palette.text, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (notice.action != null) TvAction(Modifier.heightIn(min = 64.dp * scale)
                 .onFocusChanged { focus?.focused?.value = it.isFocused },
                 scale, requester = focus?.requester,

@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.entry.DesktopSignIn
 import org.viptv.app.features.entry.MobileSignIn
@@ -29,7 +28,7 @@ class SignInAccountEntryTest {
     private fun verify(mobile: Boolean) {
         var opened: String? = null
         var count = 0
-        val scene = ImageComposeScene(if (mobile) 390 else 1280, if (mobile) 844 else 800, Density(1f)) { ViptvTheme {
+        val scene = uiScene(if (mobile) 390 else 1280, if (mobile) 844 else 800) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 if (mobile) MobileSignIn("https://watch.example", false, null, {}, { _, _, _ -> },
                     startPairing = null, openRegister = { opened = it; count++ })
@@ -38,7 +37,7 @@ class SignInAccountEntryTest {
             }
         } }
         try {
-            repeat(30) { scene.render(it * 16_666_667L).close() }
+            repeat(30) { scene.renderFrame(it * 16_666_667L) }
             val choice = nodes(scene).firstOrNull { node ->
                 node.config.contains(SemanticsActions.OnClick) && subtreeText(node).contains("Create account")
             } ?: fail("${if (mobile) "phone" else "desktop"}: no Create account entry")

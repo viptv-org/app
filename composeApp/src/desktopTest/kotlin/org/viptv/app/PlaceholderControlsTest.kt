@@ -6,7 +6,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.entry.TvPairingSession
 import org.viptv.app.features.entry.TvPairingSignIn
 import org.viptv.app.features.live.LiveChannel
@@ -26,7 +25,7 @@ class PlaceholderControlsTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     @Test fun liveShowsTheFavouriteControlOnlyWhenTheConnectionCanSaveIt() {
-        fun live(save: ((LiveChannel) -> Unit)?) = ImageComposeScene(1200, 800, Density(1f)) { ViptvTheme(false) {
+        fun live(save: ((LiveChannel) -> Unit)?) = uiScene(1200, 800) { ViptvTheme(false) {
             Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 LiveScreen(listOf(channel()), false, null, null, {}, favoriteChanged = save)
             }
@@ -49,7 +48,7 @@ class PlaceholderControlsTest {
 
     @Test fun tvPreferencesWithoutALoadedSnapshotShowRetryInsteadOfDeadRows() {
         var retries = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
                 television = true, initialSection = "Playback", tvPreferences = null, changeTvPreferences = { _, _ -> },
                 retryPreferences = { retries++ })
@@ -65,7 +64,7 @@ class PlaceholderControlsTest {
     }
 
     @Test fun tvPairingOffersNoNewCodeWithoutAChallenge() {
-        fun pairing(refresh: (() -> Unit)?, session: TvPairingSession?) = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        fun pairing(refresh: (() -> Unit)?, session: TvPairingSession?) = uiScene(1920, 1080) { ViptvTheme(true) {
             Surface(Modifier.fillMaxSize(), color = Palette.background) { TvPairingSignIn(1f, session, refresh = refresh) }
         } }
         val idle = pairing(null, null)
@@ -85,7 +84,7 @@ class PlaceholderControlsTest {
 
     private fun channel() = LiveChannel(Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = "Fixture news", badges = emptyList()),
         id = "one", connectionId = "m3u:1")
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

@@ -8,6 +8,7 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.ProviderSubtitleDiscovery
+import org.viptv.app.player.observed
 import org.viptv.app.player.possibleStandIn
 import org.viptv.app.player.isHlsPlaylist
 import org.viptv.app.crash.CrashFacts
@@ -200,7 +201,9 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.timingRelease = opened.timingRelease
     if (trackRestore != null && openedEpisode?.reuseInput != true)
         input.restoreTrackChoices(if (lease?.gateway == true) trackRestore.copy(audio = null) else trackRestore, keepManagedSubtitle)
+    if (openedEpisode?.reuseInput != true) carrySubtitlePick(input, profile, card)
     input.finishReport = finishReportFor(profile, card, positionMillis)
+    input.length = mediaLengths.of(input)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
@@ -264,6 +267,8 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     input.authorizedTimingRelease = opened.authorizedTimingRelease
     input.timingRelease = playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
+    carrySubtitlePick(input, profile, card)
+    input.length = mediaLengths.of(input)
     rememberPlaybackOffsets(input, profile, card)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
@@ -281,6 +286,12 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     loadNextEpisode()
     loadSkipTimes(input, card, lease)
     discoverPlaybackSubtitles(input, profile) { remote.subtitles(card) }
+}
+
+private fun ApplicationController.carrySubtitlePick(input: PlaybackInput, profile: String, card: Card) {
+    subtitlePicks.play(sourceMemoryKey(profile, card))
+    input.subtitlePicks = subtitlePicks
+    input.carrySubtitlePick()
 }
 
 internal fun ApplicationController.resumeDownloadedSubtitles() {
@@ -398,7 +409,7 @@ fun ApplicationController.resumePlayback() {
 }
 
 fun ApplicationController.observePlaybackFor(input: PlaybackInput?, fact: PlayerFact) {
-    if (input != null && mutable.value.playback === input) observePlayback(fact)
+    if (input != null && mutable.value.playback === input) observePlayback(input.observed(fact))
 }
 
 internal fun ApplicationController.observePlayback(fact: PlayerFact) {
@@ -476,6 +487,11 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
 }
 
 fun ApplicationController.closePlayer() {
+    subtitlePicks.end()
+    leavePlayer()
+}
+
+internal fun ApplicationController.leavePlayer() {
     val returnTo = mutable.value.playerExit()
     val live = mutable.value.playback?.live == true
     cancelDownloadGrace()

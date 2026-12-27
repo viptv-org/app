@@ -13,7 +13,6 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -75,11 +74,11 @@ class TitleMenuUiTest {
         assertTrue(requireNotNull(clickable(scene, name)) { "$name is not on screen" }
             .config[SemanticsActions.OnClick].action?.invoke() == true)
     private fun frames(scene: ImageComposeScene, count: Int = 8) = repeat(count) {
-        scene.render(it * 16_666_667L).close()
+        scene.renderFrame(it * 16_666_667L)
     }
     private fun withMenu(card: Card = movie, removal: ListRemoval? = null, actions: CardActions?,
         test: (ImageComposeScene) -> Unit) {
-        val scene = ImageComposeScene(400, 760, Density(1f)) { ViptvTheme(pointer = true) {
+        val scene = uiScene(400, 760) { ViptvTheme(pointer = true) {
             Box(Modifier.fillMaxSize()) {
                 CardMenu(card, saved = false, removal = removal, actions = actions, onDismiss = {},
                     onPlay = { actions?.play?.invoke(card) },
@@ -155,7 +154,7 @@ class TitleMenuUiTest {
 
     private fun cardScene(pointer: Boolean, actions: CardActions?, test: suspend (ImageComposeScene, () -> Offset) -> Unit) {
         val card = movie.copy(progress = 0.4)
-        val scene = ImageComposeScene(600, 700, Density(1f)) { ViptvTheme(pointer = pointer) {
+        val scene = uiScene(600, 700) { ViptvTheme(pointer = pointer) {
             Box(Modifier.fillMaxSize().padding(40.dp)) {
                 CompositionLocalProvider(LocalCardActions provides actions) {
                     MediaCard(card, width = 240, open = {})
@@ -181,7 +180,7 @@ class TitleMenuUiTest {
             scene.sendPointerEvent(PointerEventType.Press, at(), type = PointerType.Touch, timeMillis = clock)
             val pressed = TimeSource.Monotonic.markNow()
             awaitState(what = "the title menu on hold") {
-                clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.render(clock * 1_000_000L).close(); clickable(scene, CHOOSE_SOURCE_LABEL) != null
+                clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.renderFrame(clock * 1_000_000L); clickable(scene, CHOOSE_SOURCE_LABEL) != null
             }
             frames(scene, 40)
             assertNotNull(clickable(scene, CHOOSE_SOURCE_LABEL), "holding the card opens its menu")
@@ -194,7 +193,7 @@ class TitleMenuUiTest {
     @Test fun aShortTouchOpensTheTitleInstead() {
         var opened = 0
         val card = movie.copy(progress = 0.4)
-        val scene = ImageComposeScene(600, 700, Density(1f)) { ViptvTheme(pointer = false) {
+        val scene = uiScene(600, 700) { ViptvTheme(pointer = false) {
             Box(Modifier.fillMaxSize().padding(40.dp)) {
                 CompositionLocalProvider(LocalCardActions provides calls().actions) {
                     MediaCard(card, width = 240, open = { opened++ })

@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.*
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.*
@@ -24,7 +23,7 @@ class PlayerFitFillUiTest {
 
     @Test fun fitFillTogglesNameAndStateWhileKeepingEveryPhoneActionReachable() {
         for ((width, height) in listOf(320 to 568, 390 to 844)) {
-            val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+            val scene = uiScene(width, height) { ViptvTheme {
                 PlayerScreen(null, true, {}, {}, {}, title = episode(1), phone = true)
             } }
             try {
@@ -45,7 +44,7 @@ class PlayerFitFillUiTest {
     @Test fun fillPersistsAcrossSourceSwapButResetsForANewEpisode() {
         var key by mutableStateOf("source-a")
         var current by mutableStateOf(episode(1))
-        val scene = ImageComposeScene(844, 390, Density(1f)) { ViptvTheme {
+        val scene = uiScene(844, 390) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, {}, title = current, phone = true, playbackKey = key)
         } }
         try {
@@ -61,7 +60,7 @@ class PlayerFitFillUiTest {
 
     @Test fun theToggleReadsItsModeInWordsBesideFullscreenAndAfterLockOnPhone() {
         for ((width, height, phone) in listOf(Triple(1280, 900, false), Triple(1440, 900, false), Triple(390, 844, true))) {
-            val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
+            val scene = uiScene(width, height) { ViptvTheme {
                 PlayerScreen(null, true, {}, {}, {}, title = episode(1), phone = phone, toggleFullscreen = {},
                     tvExtras = TvPlaybackExtras(episodes = listOf(episode(1)), nextEpisode = episode(2)), playEpisode = {})
             } }
@@ -99,7 +98,7 @@ class PlayerFitFillUiTest {
         .filter { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.right <= bounds.left && it.boundsInRoot.width < 4000f }
         .maxByOrNull { it.boundsInRoot.right }!!.boundsInRoot
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun toggleState(scene: ImageComposeScene, label: String) = fitFill(scene, label).config.getOrNull(SemanticsProperties.ToggleableState)

@@ -4,7 +4,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.*
@@ -19,7 +18,7 @@ class PlaybackTogglePreferencesTest {
 
     @Test fun phonePlaybackTogglesSaveTheProfilePreferenceBody() {
         val saved = mutableListOf<ProfilePreferences>()
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             PhoneProfilePreferences("Playback", PreferencesSnapshot(3, ProfilePreferences()), false, null, {}, { next, _ -> saved += next })
         } }
         try {
@@ -46,7 +45,7 @@ class PlaybackTogglePreferencesTest {
 
     @Test fun desktopPlaybackTogglesSaveTheProfilePreferenceBody() {
         val saved = mutableListOf<ProfilePreferences>()
-        val scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
+        val scene = uiScene(1280, 800) { ViptvTheme {
             ProfilePreferencesSettings("Playback", PreferencesSnapshot(3, ProfilePreferences()), false, null, {}, { next, _ -> saved += next })
         } }
         try {
@@ -79,7 +78,7 @@ class PlaybackTogglePreferencesTest {
         assertEquals(state, switch(scene, label).config[SemanticsProperties.ToggleableState])
     private fun toggle(scene: ImageComposeScene, label: String) =
         assertTrue(switch(scene, label).config[SemanticsActions.OnClick].action!!.invoke())
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

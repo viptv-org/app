@@ -326,6 +326,19 @@ class CastControllerTest {
     }
 
     @Test
+    fun aSkipForwardOnTheReceiverNeverGoesBack() = runTest {
+        val (controller, sender, _) = connected()
+        controller.cast(movie, positionMillis = 60_000)
+        runCurrent()
+        sender.events.emit(CastEvent.Status(positionMillis = 620_000, durationMillis = 600_000, playing = true, volume = 0.5f, muted = false, tracks = emptyList()))
+        runCurrent()
+        controller.seekBy(10_000)
+        assertEquals(620_000, controller.state.value.session?.positionMillis)
+        controller.seekBy(-10_000)
+        assertEquals(610_000, controller.state.value.session?.positionMillis)
+    }
+
+    @Test
     fun vodControlsAnswerInTheSameFrame() = runTest {
         val (controller, sender, _) = connected()
         controller.cast(movie, positionMillis = 60_000)

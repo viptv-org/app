@@ -107,7 +107,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
     picture: PlayerPicture? = LocalPlayerSession.current?.picture,
     surface: PlaybackSurface = DevicePlaybackSurface,
-    localFailure: Boolean = false, failurePositionMillis: Long? = null) {
+    localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -143,7 +143,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var chromeTopPx by remember { mutableStateOf(Float.NaN) }
     var headerBottomPx by remember { mutableStateOf(Float.NaN) }
     var position by remember(playbackKey) { mutableStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: preview?.positionMillis ?: 0) }
-    var duration by remember(playbackKey) { mutableStateOf(input?.durationMillis ?: preview?.durationMillis) }
+    var duration by remember(playbackKey) { mutableStateOf(input?.believedMillis ?: preview?.durationMillis) }
     var buffered by remember(playbackKey) { mutableStateOf(emptyList<BufferedRange>()) }
     var tracks by remember(playbackKey) { mutableStateOf(PlaybackTracks()) }
     var seekTarget by remember(playbackKey) { mutableStateOf<Long?>(null) }
@@ -398,7 +398,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
     fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false, chosen: Boolean = !automatic) { if (chrome.showsSeek) {
-        val target = value.coerceIn(0, duration ?: Long.MAX_VALUE)
+        val target = seekLanding(value, position, rendering.seekLimit(duration))
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
         rendering?.place?.sought(target, chosen)
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }
@@ -436,7 +436,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Buffered -> buffered = fact.ranges
             is PlayerFact.Progress -> {
                 progressed = true
-                duration = fact.durationOr(duration)
+                duration = fact.durationOr(duration, rendering)
                 if (seekTarget == null || kotlin.math.abs(fact.positionMillis - seekTarget!!) <= 1500 || seekMark.elapsedNow().inWholeSeconds >= SeekAbandonSeconds) {
                     position = fact.positionMillis; seekTarget = null
                 }
@@ -468,11 +468,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val browserFullscreenHost = LocalBrowserPlayerFullscreenHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val reconnecting = liveReconnecting && !stopped
-    LaunchedEffect(rendering, tracks, progressed, playbackActive) {
-        if (progressed && (tracks.audio.isNotEmpty() || tracks.subtitles.isNotEmpty() || playbackActive)) {
-            rendering?.restoredTrackCommands(tracks)?.forEach { commands.emit(it) }
-            rendering?.restoreProviderCommand()?.let { commands.emit(it) }
-        }
+    RestoreTrackChoices(rendering, tracks, ready = progressed && (tracks.audio.isNotEmpty() || tracks.subtitles.isNotEmpty() || playbackActive)) {
+        commands.emit(it)
     }
     val controlsShown = (visible || seekHeld) && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = sourcesOpen || menuOpen || showTracks || phonePanel != null || showEnded || sync != null || stopped || startup != null
@@ -977,7 +974,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)
-                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure),
+                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure, localFailure && neverPlayed),
                         failure = if (undecodable) PlaybackFailure.Undecodable else failure,
                         source = failedSource, positionMillis = failurePositionMillis ?: position, live = isLive,
                         description = tvExtras.failureDescription,

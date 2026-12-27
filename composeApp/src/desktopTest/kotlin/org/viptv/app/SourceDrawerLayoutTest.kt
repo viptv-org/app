@@ -3,10 +3,8 @@ package org.viptv.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.features.sources.sourceDrawerWidth
@@ -31,14 +29,14 @@ class SourceDrawerLayoutTest {
 
     private fun render(width: Int, height: Int, television: Boolean = false, busy: Boolean = false, loadingMore: Boolean = false, tablet: Boolean = false,
         opening: Boolean = false, rows: List<SourceCandidate> = sources, check: (List<SemanticsNode>) -> Unit) {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                 SourcesScreen(title, rows, busy, null, {}, {}, television = television, tablet = tablet, loadingMore = loadingMore, opening = opening)
             } }
         }
         try {
             // The drawer slides in over 300 ms; measure it once it has settled.
-            repeat(30) { scene.render(it * 16_666_667L).close() }
+            repeat(30) { scene.renderFrame(it * 16_666_667L) }
             check(scene.semanticsOwners.flatMap { owner -> owner.getAllSemanticsNodes(mergingEnabled = false) })
         } finally { scene.close() }
     }

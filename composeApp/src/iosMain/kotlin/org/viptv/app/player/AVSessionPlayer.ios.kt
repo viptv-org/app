@@ -6,6 +6,7 @@ import kotlinx.cinterop.CValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import org.viptv.app.features.player.SessionPlayer
 import platform.AVFoundation.*
@@ -56,7 +57,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         )
         timeObserver = player.addPeriodicTimeObserverForInterval(CMTimeMakeWithSeconds(0.05, 600), queue = null) { time -> item?.let { tick(it, time) } }
         report(PlayerFact.Tracks(PlaybackTracks()))
-        scope.launch { input.providerSubtitles.collect { subtitles.sourcesChanged() } }
+        scope.launch { merge(input.providerSubtitles, input.automaticSubtitles).collect { subtitles.sourcesChanged() } }
         scope.launch { input.subtitleSync.requests.collect { renderSubtitles(CMTimeGetSeconds(player.currentTime())) } }
         input.monitorTimingRequests(scope)
     }

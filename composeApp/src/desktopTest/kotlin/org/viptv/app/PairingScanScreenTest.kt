@@ -29,11 +29,11 @@ class PairingScanScreenTest {
 
     @Test fun theScanScreenExplainsTheCodeAndFallsBackToTyping() {
         var dismissed = 0
-        val scene = ImageComposeScene(822, 1720, Density(2f)) {
+        val scene = uiScene(822, 1720, Density(2f)) {
             ViptvTheme { PairingScanScreen(preview = { preview -> Box(preview.background(Color(0xFF17171A))) }, allowed = true, dismiss = { dismissed++ }) }
         }
         try {
-            repeat(12) { scene.render(it * 16_666_667L).close() }
+            repeat(12) { scene.renderFrame(it * 16_666_667L) }
             assertTrue("Scan the code on your TV" in texts(scene), texts(scene).toString())
             assertTrue("Point your camera at the code the TV shows." in texts(scene))
             click(scene, "Enter the code instead")
@@ -46,11 +46,11 @@ class PairingScanScreenTest {
     }
 
     @Test fun aDeniedPermissionKeepsTheTypingFallbackAndSaysWhy() {
-        val scene = ImageComposeScene(822, 1720, Density(2f)) {
+        val scene = uiScene(822, 1720, Density(2f)) {
             ViptvTheme { PairingScanScreen(preview = { _ -> }, allowed = false, dismiss = {}) }
         }
         try {
-            repeat(12) { scene.render(it * 16_666_667L).close() }
+            repeat(12) { scene.renderFrame(it * 16_666_667L) }
             assertTrue("Enter the code on your TV instead." in texts(scene), texts(scene).toString())
             assertTrue("VIPTV needs the camera to read the code. Allow it in Settings, or type the code instead." in texts(scene))
             assertTrue("Enter the code instead" in texts(scene))

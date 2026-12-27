@@ -177,7 +177,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         val selection = player.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage(input.preferences.preferred_audio_language)
             .setPreferredTextLanguage(input.preferences.preferred_subtitle_language)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.preferences.subtitleMode != "always")
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.automaticSubtitles.value.subtitleMode != "always")
         input.preferences.max_quality_height?.takeIf { it > 0 }?.let { selection.setMaxVideoSize(Int.MAX_VALUE, it) }
         player.trackSelectionParameters = selection.build()
         if (television && input.preferences.match_frame_rate) {
@@ -362,7 +362,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (!seekable) return
         val progress = input.mediaProgress(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
         val target = (lookupTarget ?: progress.positionMillis) + deltaMillis
-        seek(progress.durationMillis?.let { target.coerceIn(0, it) } ?: target.coerceAtLeast(0))
+        seek(seekLanding(target, progress.positionMillis, input.seekLimit(progress.durationMillis)))
     }
     private suspend fun seek(titleMillis: Long) {
         input.place.sought(titleMillis, chosen = true)
@@ -405,7 +405,13 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         input.place.refused()
         input.controlFailed(command.control, cause.controlCause(), command.failureObserver(::emit))
     }
+    // Media3 lands every jump past the length it has just before that length.
+    private fun landsTooEarly(mediaMillis: Long): Boolean {
+        val listed = player.duration
+        return listed != C.TIME_UNSET && mediaMillis > listed && (player.currentPosition > listed || input.length.disproves(listed))
+    }
     private fun seekLocally(command: PlayerCommand.Seek, mediaMillis: Long) {
+        if (landsTooEarly(mediaMillis)) return refuse(command)
         val places = file?.places ?: return jump(command, mediaMillis)
         lookupTarget = command.positionMillis
         lookup = scope.launch {

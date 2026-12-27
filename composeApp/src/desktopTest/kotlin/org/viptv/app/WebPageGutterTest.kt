@@ -11,7 +11,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlin.math.abs
 import org.viptv.app.components.TopNavigation
 import org.viptv.app.connection.BrowseQuery
@@ -81,7 +80,7 @@ class WebPageGutterTest {
 
     private fun scene(width: Int, height: Int, content: @Composable ColumnScope.() -> Unit): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(width, height, Density(1f)) {
+        return uiScene(width, height) {
             ViptvTheme(false, pointer = true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 Column(Modifier.fillMaxSize()) { content() }
             } }
@@ -109,7 +108,7 @@ class WebPageGutterTest {
         assertTrue(abs(expected - actual) <= 1f, "$message: expected $expected, was $actual")
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
