@@ -15,7 +15,7 @@ import kotlinx.cinterop.value
 import platform.Foundation.NSThread
 import platform.posix.*
 
-internal class FilmServer(private val film: ByteArray, @Volatile var silentFrom: Int = film.size) : AutoCloseable {
+internal class FilmServer(private val film: ByteArray, @Volatile var silentFrom: Int = film.size, private val pieceMicros: UInt = 0u) : AutoCloseable {
     private val listener = socket(AF_INET, SOCK_STREAM, 0)
     @Volatile private var closed = false
     val address: String
@@ -47,6 +47,7 @@ internal class FilmServer(private val film: ByteArray, @Volatile var silentFrom:
             val end = minOf(at + PIECE, last + 1, maxOf(silentFrom, at + 1))
             open = send(viewer, film.copyOfRange(at, end))
             at = end
+            usleep(pieceMicros)
         }
         close(viewer)
     }

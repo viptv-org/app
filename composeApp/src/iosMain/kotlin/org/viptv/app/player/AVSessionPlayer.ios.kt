@@ -156,7 +156,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
     }
 }
 
-private val AVPlayerItem.soundOnly: Boolean get() {
+internal val AVPlayerItem.soundOnly: Boolean get() {
     val kinds = tracks.filterIsInstance<AVPlayerItemTrack>().filter { it.enabled }.map { it.assetTrack?.mediaType }
     return kinds.isNotEmpty() && AVMediaTypeVideo !in kinds && presentationSize.useContents { width == 0.0 }
 }
