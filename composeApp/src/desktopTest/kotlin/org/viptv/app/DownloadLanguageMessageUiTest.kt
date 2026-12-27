@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -104,7 +103,7 @@ class DownloadLanguageMessageUiTest {
     private class Scene(layout: Layout, items: List<DownloadItem>, preferences: ProfilePreferences?) : AutoCloseable {
         private val actions = FakeDownloads(items).actions()
         private var frame = 0L
-        private val scene = ImageComposeScene(layout.width, layout.height, Density(layout.density)) { ViptvTheme(layout.television) {
+        private val scene = uiScene(layout.width, layout.height, Density(layout.density)) { ViptvTheme(layout.television) {
             CompositionLocalProvider(LocalDownloadActions provides actions, LocalDownloadIndex provides rememberDownloadIndex(actions)) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     DownloadsScreen(actions, offline = false, browse = {}, showTitle = layout.name != "phone", preferences = preferences)
@@ -114,7 +113,7 @@ class DownloadLanguageMessageUiTest {
 
         init { frames() }
 
-        private fun frames() = repeat(30) { scene.render(frame++ * 16_666_667L).close() }
+        private fun frames() = repeat(30) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         private fun merged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

@@ -14,7 +14,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import java.awt.event.MouseEvent
 import java.io.File
 import javax.swing.JPanel
@@ -33,7 +32,7 @@ class DesktopTitleBarDragTest {
 
     @Test fun unusedTitleBarPressReachesTheWindowDragHandler() {
         var dragPresses = 0
-        val scene = ImageComposeScene(800, 200) {
+        val scene = uiScene(800, 200) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitEachGesture {
@@ -47,7 +46,7 @@ class DesktopTitleBarDragTest {
             }
         }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             scene.sendPointerEvent(PointerEventType.Press, Offset(300f, 20f))
             scene.sendPointerEvent(PointerEventType.Release, Offset(300f, 20f))
             assertEquals(1, dragPresses, "The draggable parent must receive an unconsumed title-bar press")
@@ -56,7 +55,7 @@ class DesktopTitleBarDragTest {
 
     @Test fun titleBarPressBringsWindowToFrontBeforeDragStartsAndBeforeRelease() {
         val events = mutableListOf<String>()
-        val scene = ImageComposeScene(800, 200, Density(1f)) {
+        val scene = uiScene(800, 200) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitEachGesture {
@@ -72,7 +71,7 @@ class DesktopTitleBarDragTest {
             }
         }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             scene.sendPointerEvent(PointerEventType.Press, Offset(300f, 20f), button = PointerButton.Primary)
             assertEquals(
                 listOf("front", "drag"),
@@ -89,7 +88,7 @@ class DesktopTitleBarDragTest {
         var frontCalls = 0
         var dragPresses = 0
         var doubleClicks = 0
-        val scene = ImageComposeScene(800, 200, Density(1f)) {
+        val scene = uiScene(800, 200) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitEachGesture {
@@ -105,7 +104,7 @@ class DesktopTitleBarDragTest {
             }
         }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             val point = Offset(300f, 20f)
             val source = JPanel()
             scene.sendPointerEvent(PointerEventType.Press, point, button = PointerButton.Primary)
@@ -133,7 +132,7 @@ class DesktopTitleBarDragTest {
         var dragPresses = 0
         var closes = 0
         var backs = 0
-        val scene = ImageComposeScene(1280, 200, Density(1f)) {
+        val scene = uiScene(1280, 200) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {
                     awaitEachGesture {
@@ -159,7 +158,7 @@ class DesktopTitleBarDragTest {
             }
         }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             val closeCenter = nodeCenter(scene, "Close")
             scene.sendPointerEvent(PointerEventType.Press, closeCenter, button = PointerButton.Primary)
             scene.sendPointerEvent(PointerEventType.Release, closeCenter, button = PointerButton.Primary)
@@ -184,7 +183,7 @@ class DesktopTitleBarDragTest {
 
     @Test fun secondaryPressOnTitleBarDoesNotTriggerDragBringToFront() {
         var frontCalls = 0
-        val scene = ImageComposeScene(800, 200, Density(1f)) {
+        val scene = uiScene(800, 200) {
             ViptvTheme(pointer = true) {
                 DesktopDragPressRegion(onDragPress = { frontCalls++ }) {
                     DesktopTitleBar(ApplicationState(screen = Screen.Connect), false,
@@ -193,7 +192,7 @@ class DesktopTitleBarDragTest {
             }
         }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             scene.sendPointerEvent(PointerEventType.Press, Offset(300f, 20f), button = PointerButton.Secondary)
             scene.sendPointerEvent(PointerEventType.Release, Offset(300f, 20f), button = PointerButton.Secondary)
             assertEquals(0, frontCalls)

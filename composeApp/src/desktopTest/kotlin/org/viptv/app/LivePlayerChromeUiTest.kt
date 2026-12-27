@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -60,7 +59,7 @@ class LivePlayerChromeUiTest {
         var paused by mutableStateOf(false)
         var toggles = 0
         private var time = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 Box(Modifier.fillMaxSize()) {
                     TvPlayerScreen(
@@ -84,7 +83,7 @@ class LivePlayerChromeUiTest {
             }
         }
 
-        fun frames(count: Int = 30) = repeat(count) { time += 16_666_667L; scene.render(time).close() }
+        fun frames(count: Int = 30) = repeat(count) { time += 16_666_667L; scene.renderFrame(time) }
         fun press(key: Key) {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
@@ -138,14 +137,14 @@ class LivePlayerChromeUiTest {
     }
 
     @Test fun vodDesktopPlayerKeepsSeekScrubberSpeedAndPause() {
-        val scene = ImageComposeScene(1280, 720, Density(1f)) {
+        val scene = uiScene(1280, 720) {
             ViptvTheme(television = false, pointer = true) {
                 PlayerScreen(null, false, {}, {}, {}, title = episode, preview = PlayerFact.Progress(842_000, 3_132_000),
                     phone = false, tvExtras = TvPlaybackExtras(episodes = listOf(episode)), playEpisode = { })
             }
         }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val text = texts(scene)
             val desc = descriptions(scene)
             assertTrue("Back 10 seconds" in desc, "VOD keeps -10: $desc")

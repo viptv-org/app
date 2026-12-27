@@ -18,7 +18,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.toSize
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.ApprovedTitle
@@ -49,7 +48,7 @@ class TvParentalControlsFocusTest {
     @Test fun tvParentalRowsTakeFocusAndDpadReachesEveryControl() {
         val snapshot = parentFixture(kids = true, leavePin = true)
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
@@ -78,7 +77,7 @@ class TvParentalControlsFocusTest {
     @Test fun tvRestrictionsDialogOffersTheServerRatingLimitsAndTheUnratedToggle() {
         val snapshot = parentFixture(kids = true, leavePin = true)
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
@@ -107,7 +106,7 @@ class TvParentalControlsFocusTest {
         val snapshot = parentFixture(kids = true)
         val titles = mutableStateOf<ParentTitlesState?>(null)
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null, notice = null,
                     install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
@@ -158,7 +157,7 @@ class TvParentalControlsFocusTest {
         assertTrue(focused.any { it.contains(label) }, "focus is on $label, not $focused")
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int) = repeat(20) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int) = repeat(20) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

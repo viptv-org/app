@@ -22,7 +22,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -153,7 +152,7 @@ class ScrollEdgeFadeUiTest {
         sceneAt(WIDTH, HEIGHT, barsFade, bottomBar, content)
 
     private fun sceneAt(width: Int, height: Int, barsFade: Boolean, bottomBar: Boolean = false, content: @Composable BoxScope.() -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 CompositionLocalProvider(LocalBarsFadeContent provides barsFade, LocalBottomBarFades provides bottomBar) {
                     Box(Modifier.fillMaxSize(), content = content)
@@ -191,7 +190,7 @@ class ScrollEdgeFadeUiTest {
     private fun hex(color: Int) = "#" + color.toUInt().toString(16).padStart(8, '0')
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 

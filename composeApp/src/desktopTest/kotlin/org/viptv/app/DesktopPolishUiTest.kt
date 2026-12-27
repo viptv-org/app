@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.SideNavigation
@@ -44,7 +43,7 @@ class DesktopPolishUiTest {
 
     @Test fun desktopProfilesWrapMultipleProfilesWithoutHorizontalOverflow() {
         val eight = (1..8).map { Profile("$it", "Member $it", avatar = null, locked = it == 3) }
-        val scene = ImageComposeScene(1024, 768, Density(1f)) {
+        val scene = uiScene(1024, 768) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     ProfilesScreen(
@@ -56,7 +55,7 @@ class DesktopPolishUiTest {
             }
         }
         try {
-            repeat(20) { scene.render(it * 16_666_667L).close() }
+            repeat(20) { scene.renderFrame(it * 16_666_667L) }
             val all = nodes(scene)
             val tiles = eight.map { p ->
                 all.single { it.config.contains(SemanticsActions.OnClick) && textOf(it).contains(p.name) }
@@ -71,7 +70,7 @@ class DesktopPolishUiTest {
     }
 
     @Test fun searchFilterPillFocusRingStaysInsideItsBoundsAndIsNeverClipped() {
-        val scene = ImageComposeScene(1024, 600, Density(1f)) {
+        val scene = uiScene(1024, 600) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     SearchScreen(
@@ -82,7 +81,7 @@ class DesktopPolishUiTest {
             }
         }
         try {
-            repeat(15) { scene.render(it * 16_666_667L).close() }
+            repeat(15) { scene.renderFrame(it * 16_666_667L) }
             val moviesTab = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && textOf(it) == "Movies" }
             assertTrue(moviesTab.config[SemanticsActions.RequestFocus].action!!.invoke(), "Movies tab takes focus")
             val bitmap = scene.render(300_000_000L).use { Bitmap.makeFromImage(it) }
@@ -98,7 +97,7 @@ class DesktopPolishUiTest {
     }
 
     @Test fun sideNavigationFocusRingStaysInsideBounds() {
-        val scene = ImageComposeScene(200, 700, Density(1f)) {
+        val scene = uiScene(200, 700) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     SideNavigation(Screen.Home) {}
@@ -106,7 +105,7 @@ class DesktopPolishUiTest {
             }
         }
         try {
-            repeat(15) { scene.render(it * 16_666_667L).close() }
+            repeat(15) { scene.renderFrame(it * 16_666_667L) }
             val live = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && textOf(it).contains("Live") }
             assertTrue(live.config[SemanticsActions.RequestFocus].action!!.invoke(), "Live rail item takes focus")
             val bitmap = scene.render(300_000_000L).use { Bitmap.makeFromImage(it) }
@@ -123,7 +122,7 @@ class DesktopPolishUiTest {
     @Test fun sideNavigationAddonsButtonCallsOpenAddons() {
         var addonsOpened = 0
         var navigated: Screen? = null
-        val scene = ImageComposeScene(200, 700, Density(1f)) {
+        val scene = uiScene(200, 700) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     SideNavigation(Screen.Home, openAddons = { addonsOpened++ }) { navigated = it }
@@ -131,7 +130,7 @@ class DesktopPolishUiTest {
             }
         }
         try {
-            repeat(10) { scene.render(it * 16_666_667L).close() }
+            repeat(10) { scene.renderFrame(it * 16_666_667L) }
             val addons = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && textOf(it).contains("Add-ons") }
             assertTrue(addons.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(1, addonsOpened, "Add-ons rail action opens Add-ons directly")
@@ -140,14 +139,14 @@ class DesktopPolishUiTest {
     }
 
     @Test fun desktopTitleBarHidesUnwiredCastAndRemoteButtons() {
-        val scene = ImageComposeScene(1280, 100, Density(1f)) {
+        val scene = uiScene(1280, 100) {
             ViptvTheme(pointer = true) {
                 DesktopTitleBar(ApplicationState(screen = Screen.Home), mac = false,
                     navigate = {}, search = {}, menu = {}, minimize = {}, maximize = {}, close = {}, Modifier)
             }
         }
         try {
-            repeat(10) { scene.render(it * 16_666_667L).close() }
+            repeat(10) { scene.renderFrame(it * 16_666_667L) }
             val labels = nodes(scene).map(::textOf)
             assertTrue(labels.none { it.contains("Watch on TV") }, "unwired Watch on TV button is hidden: $labels")
             assertTrue(labels.none { it.contains("TV remote") }, "unwired TV remote button is hidden: $labels")
@@ -156,7 +155,7 @@ class DesktopPolishUiTest {
 
     @Test fun desktopHeroKeepsTitleVisibleWhenLogoUrlIsBlank() {
         val card = PreviewData.hero.copy(logo = "")
-        val scene = ImageComposeScene(1280, 700, Density(1f)) {
+        val scene = uiScene(1280, 700) {
             ViptvTheme(pointer = true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     DesktopHero(card, {}, {})
@@ -164,7 +163,7 @@ class DesktopPolishUiTest {
             }
         }
         try {
-            repeat(15) { scene.render(it * 16_666_667L).close() }
+            repeat(15) { scene.renderFrame(it * 16_666_667L) }
             assertTrue(nodes(scene).any { textOf(it).contains(card.title) }, "blank logo falls back to the title text")
         } finally { scene.close() }
     }

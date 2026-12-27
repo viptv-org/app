@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.components.FocusLazyVerticalGrid
@@ -100,7 +99,7 @@ class PhoneBottomBarTest {
 
     private fun animePage(scroll: PhoneScroll, colored: Boolean): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(390, 844, Density(1f)) {
+        return uiScene(390, 844) {
             ViptvTheme(false) {
                 val clearance = 80.dp
                 CompositionLocalProvider(LocalPhoneScroll provides scroll,
@@ -147,7 +146,7 @@ class PhoneBottomBarTest {
     private fun isLight(color: Int) = ((color shr 16) and 0xFF) > 200 && ((color shr 8) and 0xFF) > 200 && (color and 0xFF) > 200
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 }

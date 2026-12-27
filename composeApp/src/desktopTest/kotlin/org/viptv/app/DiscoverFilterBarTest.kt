@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -14,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.DiscoveryCatalog
@@ -220,13 +218,13 @@ class DiscoverFilterBarTest {
         content: @Composable () -> Unit,
     ) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television, pointer = pointer) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
             }
-        }.also { s -> repeat(20) { s.render(frame++ * 16_666_667L).close() } }
+        }.also { s -> repeat(20) { s.renderFrame(frame++ * 16_666_667L) } }
 
-        private fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        private fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun text(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

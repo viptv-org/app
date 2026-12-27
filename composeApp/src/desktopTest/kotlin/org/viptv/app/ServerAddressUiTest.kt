@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR
 import org.viptv.app.features.entry.DesktopPasswordPanel
@@ -38,16 +37,16 @@ class ServerAddressUiTest {
     }
     private fun addressField(scene: ImageComposeScene) = assertNotNull(addressFieldOrNull(scene), "no HTTPS server address field")
     private fun render(width: Int, height: Int, television: Boolean = false, content: @Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) { content() } }
+        val scene = uiScene(width, height) { ViptvTheme(television) { content() } }
         return scene
     }
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
     private fun type(node: SemanticsNode, value: String) =
         assertTrue(node.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)), "cannot type into the field")
     private fun capture(scene: ImageComposeScene, name: String) {
         val dir = System.getenv("VIPTV_ADDRESS_CAPTURE_DIR") ?: return
         File(dir).mkdirs()
-        repeat(15) { scene.render(it * 100_000_000L).close() }
+        repeat(15) { scene.renderFrame(it * 100_000_000L) }
         scene.render(1_600_000_000L).use { image -> image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) } }
     }
     private fun click(scene: ImageComposeScene, label: String) =

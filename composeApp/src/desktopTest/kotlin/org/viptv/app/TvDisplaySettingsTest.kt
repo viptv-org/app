@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.skia.Bitmap
@@ -45,7 +44,7 @@ class TvDisplaySettingsTest {
     @Test fun accentChoiceRecolorsTheAccentToken() {
         assertEquals(Color(0xFFD4D4D8), accentColor(TvDisplayPreferences()), "Silver is the default")
         assertEquals(Color(0xFFFF8B5C), accentColor(TvDisplayPreferences(accent = 0xFFFF8B5C)), "Coral maps to the chosen colour")
-        val scene = ImageComposeScene(20, 20, Density(1f)) {
+        val scene = uiScene(20, 20) {
             CompositionLocalProvider(LocalAccent provides Color(0xFFFF0000)) {
                 ViptvTheme { AccentSwatch() }
             }
@@ -78,7 +77,7 @@ class TvDisplaySettingsTest {
     @Test fun aStoredDisplayChangeReachesEveryReaderWithoutARestart() {
         val store = MemoryStore(encodeTvDisplay(TvDisplayPreferences()))
         val display = TvDisplayState(decodeTvDisplay(store.raw), store)
-        val scene = ImageComposeScene(100, 100, Density(1f)) {
+        val scene = uiScene(100, 100) {
             CompositionLocalProvider(
                 LocalAccent provides accentColor(display.value),
                 LocalShowRatings provides showRatings(display.value),
@@ -110,7 +109,7 @@ class TvDisplaySettingsTest {
     }
 
     private fun textHeight(scale: Float): Float {
-        val scene = ImageComposeScene(1200, 400, Density(1f)) {
+        val scene = uiScene(1200, 400) {
             CompositionLocalProvider(LocalTvTextScale provides scale) {
                 ViptvTheme(true) { Text("Measure", fontSize = 100.sp) }
             }
@@ -126,7 +125,7 @@ class TvDisplaySettingsTest {
 
     private fun render(scene: ImageComposeScene, frames: Int = 3) {
         var time = clocks[scene] ?: 0L
-        repeat(frames) { time += 16_666_667L; scene.render(time).close() }
+        repeat(frames) { time += 16_666_667L; scene.renderFrame(time) }
         clocks[scene] = time
     }
     private val clocks = mutableMapOf<ImageComposeScene, Long>()

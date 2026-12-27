@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingMutationUi
@@ -276,10 +275,10 @@ class PhoneAddonSettingsUiTest {
         } finally { scene.close() }
     }
 
-    private fun scene(width: Int = 390, height: Int = 844, content: @Composable () -> Unit) = ImageComposeScene(width, height, Density(1f)) {
+    private fun scene(width: Int = 390, height: Int = 844, content: @Composable () -> Unit) = uiScene(width, height) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background, content = content) }
     }
-    private suspend fun frames(scene: ImageComposeScene, count: Int = 24) = repeat(count) { frameTime += 16_666_667L; check(EventQueue.isDispatchThread()); scene.render(frameTime).close(); delay(4) }
+    private fun frames(scene: ImageComposeScene, count: Int = 24) = repeat(count) { frameTime += 16_666_667L; check(EventQueue.isDispatchThread()); scene.renderFrame(frameTime) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

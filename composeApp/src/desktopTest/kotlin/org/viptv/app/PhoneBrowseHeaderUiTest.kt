@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.components.HomeGenrePicker
 import org.viptv.app.components.LocalHomeGenres
 import org.viptv.app.components.LocalPhoneScroll
@@ -97,7 +96,7 @@ class PhoneBrowseHeaderUiTest {
 
     private fun scene(screen: Screen, browse: Boolean): ImageComposeScene {
         frame = 0
-        return ImageComposeScene(390, 844, Density(1f)) {
+        return uiScene(390, 844) {
             ViptvTheme(false) {
                 CompositionLocalProvider(LocalPhoneScroll provides PhoneScroll(), LocalHomeGenres provides genres) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) {
@@ -140,7 +139,7 @@ class PhoneBrowseHeaderUiTest {
     }
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

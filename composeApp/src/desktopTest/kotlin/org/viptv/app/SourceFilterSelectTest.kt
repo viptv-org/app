@@ -3,11 +3,9 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.interimSourceGroups
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.features.sources.sourceProviderOptions
@@ -97,13 +95,13 @@ class SourceFilterSelectTest {
     private class Picker(sources: List<SourceCandidate>, pointer: Boolean, television: Boolean = false, width: Int = 1440, height: Int = 900,
         groups: org.viptv.app.connection.SourceGroups = org.viptv.app.connection.SourceGroups()) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television, pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SourcesScreen(null, sources, false, null, {}, {}, television = television, groups = groups)
             } }
-        }.also { s -> repeat(20) { s.render(frame++ * 16_666_667L).close() } }
+        }.also { s -> repeat(20) { s.renderFrame(frame++ * 16_666_667L) } }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::flatten)
         fun text(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

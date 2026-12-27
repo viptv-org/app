@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.LIST_END_COPY
 import org.viptv.app.components.LIST_LOAD_MORE_COPY
@@ -41,7 +40,7 @@ class LivePagingFooterUiTest {
 
     @Test fun appendedPageShowsLoadingCopyOnPhoneDesktopAndTv() {
         for ((width, height, television) in listOf(Triple(390, 844, false), Triple(1280, 800, false), Triple(1920, 1080, true))) {
-            val scene = ImageComposeScene(width, height, Density(1f)) { Host(television, busy = true, more = {}, pageError = null) }
+            val scene = uiScene(width, height) { Host(television, busy = true, more = {}, pageError = null) }
             try {
                 frames(scene)
                 assertTrue(nodes(scene).any { text(it) == "Loading more channels…" },
@@ -52,7 +51,7 @@ class LivePagingFooterUiTest {
 
     @Test fun completedListShowsTheEndCopyOnPhoneDesktopAndTv() {
         for ((width, height, television) in listOf(Triple(390, 844, false), Triple(1280, 800, false), Triple(1920, 1080, true))) {
-            val scene = ImageComposeScene(width, height, Density(1f)) { Host(television, busy = false, more = null, pageError = null) }
+            val scene = uiScene(width, height) { Host(television, busy = false, more = null, pageError = null) }
             try {
                 frames(scene)
                 assertTrue(nodes(scene).any { text(it) == LIST_END_COPY },
@@ -63,7 +62,7 @@ class LivePagingFooterUiTest {
 
     @Test fun failedPageShowsRetryCopyOnPhoneDesktopAndTv() {
         for ((width, height, television) in listOf(Triple(390, 844, false), Triple(1280, 800, false), Triple(1920, 1080, true))) {
-            val scene = ImageComposeScene(width, height, Density(1f)) { Host(television, busy = false, more = {}, pageError = "oops") }
+            val scene = uiScene(width, height) { Host(television, busy = false, more = {}, pageError = "oops") }
             try {
                 frames(scene)
                 val texts = nodes(scene).map(::text)
@@ -75,7 +74,7 @@ class LivePagingFooterUiTest {
         }
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(20) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

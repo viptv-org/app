@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -431,7 +430,7 @@ class TvRemoteSheetUiTest {
     @Test fun theHeaderTipPointsAtTheRemoteAndDismisses() {
         var dismissed = 0
         var opened = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 RemoteHeaderButton("Living Room", showTip = true, dismissTip = { dismissed++ }, open = { opened++ })
             } }
@@ -452,7 +451,7 @@ class TvRemoteSheetUiTest {
         "Menu" to "MENU", "Home" to "HOME", "Back" to "BACK", "Volume down" to "VOL_DOWN", "Volume up" to "VOL_UP")
 
     private fun scene(width: Int, height: Int, pointer: Boolean = false, content: @Composable (kotlinx.coroutines.CoroutineScope) -> Unit): ImageComposeScene =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 content(scope)
@@ -461,7 +460,7 @@ class TvRemoteSheetUiTest {
 
     private class Probe(val scene: ImageComposeScene) {
         private var frame = 0L
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }

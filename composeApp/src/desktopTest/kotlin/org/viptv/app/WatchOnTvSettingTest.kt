@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import coil3.PlatformContext
 import org.viptv.app.features.settings.DeviceRecordStore
 import org.viptv.app.features.settings.VizioTv
@@ -133,12 +132,12 @@ class WatchOnTvSettingTest {
     }
 
     private fun scene(watchOnTv: Boolean, value: String = "Off"): ImageComposeScene =
-        ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        uiScene(390, 844) { ViptvTheme {
             PhoneSettingsFixture(null, 0, false, null, {}, {}, {}, {}, watchOnTv = watchOnTv, watchOnTvValue = value,
                 openWatchOnTv = {})
         } }
 
-    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.renderFrame(it * 16_666_667L) }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
