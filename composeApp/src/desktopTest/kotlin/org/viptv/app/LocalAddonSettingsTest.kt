@@ -305,7 +305,7 @@ class LocalAddonSettingsTest {
     @Test fun theFirstAddonOnTvTakesTheFocusHoweverLateTheListComes() {
         val lost = listOf(Duration.ZERO, FRAME, 1.seconds).mapNotNull { late ->
             Host(1920, 1080, television = true, listComesAfter = late).use { host ->
-                host.installFromForm("tv", television = true)
+                host.installFromForm("tv-list-after-$late", television = true)
                 host.focused().takeUnless { it.size == 1 && "Local Fixture" in it.single() }?.let { "$late: $it" }
             }
         }
