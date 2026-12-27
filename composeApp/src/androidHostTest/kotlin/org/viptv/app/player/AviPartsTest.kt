@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.viptv.app.RecordedList
 import org.viptv.app.downloads.AviFile
 import org.viptv.app.downloads.aviIndex
 
@@ -135,7 +136,7 @@ class AviPartsTest : SeekingTest() {
 private class Read(private val film: ByteArray, parts: Boolean = true) : ExtractorOutput {
     data class Sample(val track: Int, val timeUs: Long, val keyframe: Boolean)
 
-    private val samples = mutableListOf<Sample>()
+    private val samples = RecordedList<Sample>()
     lateinit var places: SeekMap
     private val extractor: Extractor = AviExtractor().let { plain ->
         if (parts) AviPlaces(startUs = 0).over(plain) { length, tracks -> runBlocking { aviIndex({ at, count -> film.copyOfRange(at.toInt(), minOf(at + count, length).toInt()) }, length, tracks) } } else plain
@@ -159,7 +160,7 @@ private class Read(private val film: ByteArray, parts: Boolean = true) : Extract
             }, next.position, film.size.toLong())
             var result = Extractor.RESULT_CONTINUE
             while (result == Extractor.RESULT_CONTINUE) result = extractor.read(input, next)
-            if (result == Extractor.RESULT_END_OF_INPUT) return samples.toList()
+            if (result == Extractor.RESULT_END_OF_INPUT) return samples.snapshot()
         }
     }
 
