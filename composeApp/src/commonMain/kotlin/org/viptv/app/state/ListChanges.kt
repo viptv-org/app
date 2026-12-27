@@ -4,6 +4,7 @@ import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MY_LIST_ROW
+import org.viptv.app.features.library.sameList
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
@@ -17,35 +18,46 @@ internal data class ListedTitle(val list: TitleList, val card: Card, val listed:
     val asShown get() = listed == null
 }
 
-internal class ListChange(val title: ListedTitle, private val remote: RemoteConnection?, private val local: LocalConnection?,
-    private val profile: String?, val pending: Boolean = true) {
-    fun madeOn(remote: RemoteConnection?, local: LocalConnection?, profile: String?) =
-        this.remote === remote && this.local === local && this.profile == profile
-    fun settled(title: ListedTitle) = ListChange(title, remote, local, profile, pending = false)
+internal data class ListOwner(val remote: RemoteConnection?, val local: LocalConnection?, val profile: String?)
+
+internal class ListChange(val title: ListedTitle, val owner: ListOwner, val pending: Boolean = true) {
+    fun settled(title: ListedTitle) = ListChange(title, owner, pending = false)
 }
 
-internal class ReadStart(private val known: Map<MutationTarget, ListChange>) {
+internal class HistoryClear(val owner: ListOwner)
+
+internal class ReadStart(private val known: Map<MutationTarget, ListChange>, private val cleared: HistoryClear?) {
     fun misses(target: MutationTarget, change: ListChange) = change.pending || known[target] !== change
+    fun misses(clear: HistoryClear) = clear !== cleared
 }
 
-internal fun ApplicationController.readStart() = ReadStart(listChanges.toMap())
+internal fun ApplicationController.readStart() = ReadStart(listChanges.toMap(), historyClear)
 
 // Take readStart() before the request leaves: a later start counts the viewer's change as already read.
 internal fun ApplicationController.publishRead(start: ReadStart, read: (ApplicationState) -> ApplicationState) =
     updateState { shown -> withNewerChanges(start, shown, read(shown)) }
 
 internal fun ApplicationController.withNewerChanges(start: ReadStart, shown: ApplicationState, read: ApplicationState): ApplicationState {
-    val newer = listChanges.filter { (target, change) -> start.misses(target, change) && change.madeOn(connection, local, read.selectedProfile) }
-    val titles = newer.values.map { it.title }
-    return if (titles.isEmpty()) read else titles.fold(read.keeping(titles, shown)) { state, title -> title.marks(state) }
+    val owner = ListOwner(connection, local, read.selectedProfile)
+    val cleared = historyClear?.takeIf { it.owner == owner && start.misses(it) }
+    val titles = listChanges.filter { (target, change) -> change.owner == owner && start.misses(target, change) }.values.map { it.title }
+    val kept = if (cleared == null) read else read.withHistoryOf(shown)
+    return if (titles.isEmpty()) kept else titles.fold(kept.keeping(titles, shown)) { state, title -> title.marks(state) }
+}
+
+internal fun ApplicationController.publishHistoryClear() {
+    val owner = ListOwner(connection, local, mutable.value.selectedProfile)
+    historyClear = HistoryClear(owner)
+    listChanges.values.removeAll { it.owner == owner && it.title.asShown && !it.pending }
+    updateState { it.withHistoryOf(ApplicationState()) }
 }
 
 internal fun ApplicationController.beginListChange(target: MutationTarget, title: ListedTitle): ListChange {
-    val profile = mutable.value.selectedProfile
+    val owner = ListOwner(connection, local, mutable.value.selectedProfile)
     if (!title.asShown) listChanges.values.removeAll {
-        !it.title.asShown && it.madeOn(connection, local, profile) && it.title.list == title.list && sameListed(it.title.card, title.card)
+        !it.title.asShown && it.owner == owner && it.title.list == title.list && sameListed(it.title.card, title.card)
     }
-    return ListChange(title, connection, local, profile).also { listChanges[target] = it }
+    return ListChange(title, owner).also { listChanges[target] = it }
 }
 
 internal fun ApplicationController.endListChange(target: MutationTarget, change: ListChange, saved: Boolean) {
@@ -83,9 +95,21 @@ private fun ApplicationState.keepingContinueWatching(titles: List<ListedTitle>, 
         })
 }
 
+private fun ApplicationState.withHistoryOf(shown: ApplicationState): ApplicationState {
+    val row = shown.home.cardsOf(TitleList.ContinueWatching)
+    val page = shown.continueWatching?.takeIf { it.profile == selectedProfile }
+    return copy(history = shown.history,
+        home = home?.keepingRow(TitleList.ContinueWatching, shown.home) { row ?: page?.cards.orEmpty() },
+        continueWatchingRead = continueWatchingRead?.let { read ->
+            read.copy(list = read.list?.copy(cards = page?.cards ?: row.orEmpty(), next = page?.next))
+        })
+}
+
 private fun ApplicationState.keepingMyList(titles: List<ListedTitle>, shown: ApplicationState): ApplicationState = copy(
     library = library.keepingCards(titles, shown.library),
-    libraryPage = libraryPage?.let { it.copy(cards = it.cards.keepingCards(titles, shown.libraryPage?.cards)) },
+    libraryPage = libraryPage?.let { page ->
+        page.copy(cards = page.cards.keepingCards(titles, shown.libraryPage?.takeIf { it.query.sameList(page.query) }?.cards))
+    },
     home = home?.keepingRow(TitleList.MyList, shown.home) { it.keepingCards(titles, shown.home.cardsOf(TitleList.MyList) ?: shown.library) },
     // A press on the star asks these for the host's answer while it is pending, so a first read is taken as it is.
     favoriteKeys = shown.favoriteKeys?.let { keys -> favoriteKeys?.toList()?.keeping(titles, keys.toList()) { (kind, id) -> MediaIdentity(id, kind, emptyList()) }?.toSet() }

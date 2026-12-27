@@ -21,7 +21,6 @@ import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.features.home.CANCEL_LABEL
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MARK_WATCHED_LABEL
-import org.viptv.app.features.home.MY_LIST_ROW
 import org.viptv.app.features.continuewatching.REMOVE_CONTINUE_LABEL
 import org.viptv.app.features.library.REMOVE_LIBRARY_LABEL
 import org.viptv.app.features.settings.TvSettingsSection
@@ -333,7 +332,7 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     RefusedWrite("Undo on Continue Watching", "undoRemoveFromContinueWatching", VISIBILITY, "Continue Watching", undoTarget(CONTINUE_ROW, firstCard),
         answers = mapOf(VISIBILITY to hiddenFromContinue), leaves = true, asTheServerHasIt = { control(FIRST_CARD) == null },
         open = { list(Screen.ContinueWatching); removeFirstCard(REMOVE_CONTINUE_LABEL) }) { tap(NOTICE_UNDO_LABEL) },
-    RefusedWrite("Undo on My List", "undoMyListRemoval", "PUT /api/profiles/1/library", "My List", undoTarget(MY_LIST_ROW, firstCard),
+    RefusedWrite("Undo on My List", "undoMyListRemoval", "PUT /api/profiles/1/library", "My List", saveTarget(firstCard),
         answers = membership, leaves = true, asTheServerHasIt = { control(FIRST_CARD) == null },
         open = { list(Screen.Library); removeFirstCard(REMOVE_LIBRARY_LABEL) }) { tap(NOTICE_UNDO_LABEL) },
     RefusedWrite("Watched from a title's menu", "correctPlace", CORRECTION, FIRST_CARD, watchedTarget(firstCard),

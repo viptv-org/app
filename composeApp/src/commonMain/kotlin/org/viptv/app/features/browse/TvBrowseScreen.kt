@@ -28,6 +28,7 @@ import org.viptv.app.components.listPageState
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.TvPageSideInset
 import org.viptv.app.components.TvRequestedFocus
+import org.viptv.app.components.tvRingReach
 import org.viptv.app.features.home.TvCatalogCard
 import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListEndFooter
@@ -86,7 +87,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         CompositionLocalProvider(LocalTvScale provides scale) {
-            Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, top = 8.dp * scale)) {
+            Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, top = tvRingReach(scale), bottom = tvRingReach(scale))) {
                 if (controls != null) {
                     val catalogOpen = remember { mutableStateOf(false) }
                     Box(Modifier.then(tabPage.topControls()).focusGroup().focusRequester(chromeFocus).focusProperties { onEnter = { chromeFocus.requestFocus() } }) {

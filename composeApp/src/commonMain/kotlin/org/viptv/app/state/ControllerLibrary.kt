@@ -116,7 +116,7 @@ internal suspend fun ApplicationController.loadLibrary() {
 fun ApplicationController.clearHistory() = run {
     val profile=requireNotNull(mutable.value.selectedProfile)
     if (local != null) requireNotNull(local).clearHistory(profile) else requireNotNull(connection).clearHistory(profile)
-    updateState { next -> next.copy(history=emptyList()) }
+    publishHistoryClear()
     val start = readStart()
     val updated=local?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     publishHomeRead(start, updated.home, updated.homeWhole, stay = true)

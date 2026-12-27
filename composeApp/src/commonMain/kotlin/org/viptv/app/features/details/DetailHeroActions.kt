@@ -221,7 +221,7 @@ internal fun DetailHeroPlayButton(
                         actions.playLabel,
                         fontSize = labelSize,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

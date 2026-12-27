@@ -135,7 +135,8 @@ internal class TvTextAndRingRoomTest {
         private const val LEADING = 6f
         private val TIME = Regex("[−-]?\\d+:\\d{2}(:\\d{2})?")
 
-        private fun texts(node: SemanticsNode): List<SemanticsNode> = node.children.filterNot { it.isControl() }.flatMap { listOf(it) + texts(it) }
+        private fun texts(node: SemanticsNode): List<SemanticsNode> = node.children
+            .filterNot { it.isControl() || it.config.contains(SemanticsProperties.Heading) }.flatMap { listOf(it) + texts(it) }
 
         // A card's or profile's caption stands under its picture: the control has no edge there and its ring goes round the picture.
         private fun isCaption(lines: Rect, box: Rect) = lines.top - box.top >= box.width / 2
@@ -143,6 +144,7 @@ internal class TvTextAndRingRoomTest {
         // The first row of a day takes its heading into its own box, so the ring starts below the box's top edge.
         private fun underHeading(scene: TvPageScene, control: SemanticsNode): Boolean {
             val own = TvPageScene.flatten(control)
+            if (own.any { it.config.contains(SemanticsProperties.Heading) }) return true
             val firstLine = own.mapNotNull { it.lines()?.top }.minOrNull() ?: return false
             val inside = own.map { it.id }.toSet()
             return scene.nodes().any { node ->

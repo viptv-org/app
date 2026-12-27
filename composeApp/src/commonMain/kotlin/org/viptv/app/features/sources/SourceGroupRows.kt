@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.SourceGroups
+import org.viptv.app.connection.failsHardFilter
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.state.sourceListKey
@@ -34,6 +35,10 @@ internal fun SourceCandidate.matchesSourceKey(key: String?): Boolean =
 internal data class SourceListRow(val source: SourceCandidate, val header: String? = null, val bestMatch: Boolean = false, val didntStart: Boolean = false,
     val download: SourceRowDownload? = null, val key: String = source.sourceListKey())
 
+internal fun SourceGroups.forDownload(ranked: List<SourceCandidate>, blocked: Map<String, String?>): SourceGroups =
+    if (bestMatchId == null || blocked[bestMatchId] == null) this
+    else copy(bestMatchId = ranked.firstOrNull { blocked[it.id] == null && !it.failsHardFilter() }?.id)
+
 internal fun sourceListRows(visible: List<SourceCandidate>, groups: SourceGroups, failed: List<String> = emptyList(),
     downloaded: Map<String, DownloadItem> = emptyMap(), blocked: Map<String, String?> = emptyMap()): List<SourceListRow> {
     val first = visible.firstOrNull { downloaded[it.id]?.state == DownloadState.Completed }
@@ -52,12 +57,11 @@ internal fun sourceListRows(visible: List<SourceCandidate>, groups: SourceGroups
 
 private fun groupedRows(visible: List<SourceCandidate>, groups: SourceGroups, failed: List<String>): List<SourceListRow> {
     val members = groups.bestMatches.toSet()
-    val best = visible.filter { it.id in members }
-    if (best.isEmpty()) return visible.map { SourceListRow(it, didntStart = it.id in failed) }
-    val rest = visible.filter { it.id !in members }
-    return best.mapIndexed { index, source ->
-        SourceListRow(source, BEST_MATCHES_HEADER.takeIf { index == 0 }, source.id == groups.bestMatchId, source.id in failed)
-    } + rest.mapIndexed { index, source -> SourceListRow(source, ALL_SOURCES_HEADER.takeIf { index == 0 }, didntStart = source.id in failed) }
+    val (best, rest) = visible.partition { it.id in members }
+    fun rows(sources: List<SourceCandidate>, header: String?) = sources.mapIndexed { index, source ->
+        SourceListRow(source, header.takeIf { index == 0 }, source.id == groups.bestMatchId, source.id in failed)
+    }
+    return if (best.isEmpty()) rows(rest, header = null) else rows(best, BEST_MATCHES_HEADER) + rows(rest, ALL_SOURCES_HEADER)
 }
 
 @Composable
