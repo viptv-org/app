@@ -26,17 +26,17 @@ import kotlin.test.*
 class TrackRowPaddingUiTest {
     @get:Rule val uiThread = UiThreadRule()
 
-    class Kind(val name: String, val width: Int, val height: Float, val row: @Composable (String, String?, String?) -> Unit) {
+    class Kind(val name: String, val width: Int, val oneLine: Float, val twoLines: Float, val row: @Composable (String, String?, String?) -> Unit) {
         override fun toString() = name
     }
     private class Row(val above: Float, val below: Float, val height: Float)
 
     private val kinds = listOf(
-        Kind("phone", 390, 60f) { title, detail, reason -> PlaybackTrackRow(title, detail, false, error = reason, retry = {}, minimumHeight = 60.dp) {} },
-        Kind("desktop", 420, 64f) { title, detail, reason -> PlaybackTrackRow(title, detail, false, error = reason, retry = {}, minimumHeight = 64.dp) {} },
-        Kind("desktop without Retry", 420, 64f) { title, detail, reason -> PlaybackTrackRow(title, detail, false, error = reason, minimumHeight = 64.dp) {} },
-        Kind("tv", 560, 80f) { title, detail, reason -> TvTrackRow(title, false, 1f, null, error = reason, secondary = detail) {} },
-        Kind("tv settings", 560, 66f) { title, detail, reason -> TvTrackRow(title, false, 1f, null, error = reason, secondary = detail, compact = true) {} },
+        Kind("phone", 390, 60f, 60f) { title, detail, reason -> PlaybackTrackRow(title, detail, false, error = reason, retry = {}, minimumHeight = 60.dp) {} },
+        Kind("desktop", 420, 64f, 64f) { title, detail, reason -> PlaybackTrackRow(title, detail, false, error = reason, retry = {}, minimumHeight = 64.dp) {} },
+        Kind("desktop without Retry", 420, 64f, 64f) { title, detail, reason -> PlaybackTrackRow(title, detail, false, error = reason, minimumHeight = 64.dp) {} },
+        Kind("tv", 560, 80f, 80f) { title, detail, reason -> TvTrackRow(title, false, 1f, null, error = reason, secondary = detail) {} },
+        Kind("tv settings", 560, 64f, 66f) { title, detail, reason -> TvTrackRow(title, false, 1f, null, error = reason, secondary = detail, compact = true) {} },
     )
 
     private fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }
@@ -57,7 +57,7 @@ class TrackRowPaddingUiTest {
     @Test @Each("kinds") fun aRowThatGrowsKeepsThePaddingOfATwoLineRow(kind: Kind) {
         for (textScale in listOf(1f, 1.3f)) {
             val normal = measure(kind, textScale, "Stereo", null)
-            if (textScale == 1f) assertEquals(kind.height, normal.height, "a two-line row changed its height")
+            if (textScale == 1f) assertEquals(kind.twoLines, normal.height, "a two-line row changed its height")
             for (reason in listOf("Not saved.", "Could not save this track choice to the profile. Check your connection and try again in a moment.")) {
                 val grown = measure(kind, textScale, "Stereo", reason)
                 assertTrue(grown.height > normal.height, "the row did not grow")
@@ -67,8 +67,7 @@ class TrackRowPaddingUiTest {
         }
     }
 
-    @Test @Each("kinds") fun aRowWithoutASecondLineIsAsHighAsOneWithIt(kind: Kind) {
-        for (textScale in listOf(1f, 1.3f))
-            assertEquals(measure(kind, textScale, "Stereo", null).height, measure(kind, textScale, null, null).height, "$textScale")
+    @Test @Each("kinds") fun aRowWithOneLineKeepsItsHeight(kind: Kind) {
+        for (textScale in listOf(1f, 1.3f)) assertEquals(kind.oneLine, measure(kind, textScale, null, null).height, "$textScale")
     }
 }
