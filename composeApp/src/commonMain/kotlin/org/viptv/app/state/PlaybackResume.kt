@@ -12,6 +12,9 @@ import org.viptv.engine.wire.ContinuationEntry
 import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.HomeBrowseAction
+import org.viptv.engine.wire.HomeBrowseTarget
+import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.RowState
@@ -104,6 +107,8 @@ internal fun HomeSnapshot.withPlacesOfUnknownLength(page: ContinuationPage): Hom
 internal fun HomeSnapshot.withContinueRow(page: ContinuationPage?): HomeSnapshot {
     if (page == null) return this
     val cards = page.entries.take(HOME_CONTINUE_ROW_CAP).map { it.shownCard() }
+    if (rows.none { it.id == CONTINUE_ROW }) return if (cards.isEmpty()) this else copy(rows = listOf(HomeRow(id = CONTINUE_ROW, title = "Continue Watching",
+        provider_id = "library", state = RowState.READY, browse = HomeBrowseAction(HomeBrowseTarget.CONTINUE), cards = cards)) + rows)
     return copy(rows = rows.map { row ->
         if (row.id != CONTINUE_ROW) row else row.copy(cards = cards, state = if (cards.isEmpty()) RowState.EMPTY else RowState.READY) })
 }
@@ -138,7 +143,7 @@ private fun isAfterEpisode(candidate: Card, anchor: Card): Boolean {
 
 private val imdbIdPattern = Regex("^tt\\d{1,16}$")
 
-private fun MediaIdentity.imdbId(): String? =
+internal fun MediaIdentity.imdbId(): String? =
     id.takeIf(imdbIdPattern::matches)
         ?: ids.firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
 

@@ -204,15 +204,15 @@ internal fun RetryApp.openTitleMenu(title: String) {
     frames(20)
 }
 
-internal fun RetryApp.openHistoryMenu() {
-    if (surface.television) { control(SECOND_CARD)?.let(::focus); reach(FIRST_CARD); hold(CANCEL_LABEL) }
+internal fun RetryApp.openHistoryMenu(title: String = FIRST_CARD) {
+    if (surface.television) { control(SECOND_CARD)?.let(::focus); reach(title); hold(CANCEL_LABEL) }
     else tap("History actions")
     frames(20)
 }
 
-internal fun RetryApp.list(screen: Screen) {
+internal fun RetryApp.list(screen: Screen, title: String = FIRST_CARD) {
     controller.navigate(screen)
-    until(FIRST_CARD) { !state.busy && control(FIRST_CARD) != null }
+    until(title) { !state.busy && control(title) != null }
     frames(30)
 }
 

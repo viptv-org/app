@@ -60,9 +60,10 @@ fun ApplicationController.saveProfileKids(policy: KidsPolicy, pin: String, actio
     if (mutable.value.selectedProfile == id) invalidatePolicyContent()
     val written = remote.saveKidsPolicy(id, policy)
     val approvals = if (policy.enabled) remote.approvalCount(id) else null
+    val start = readStart()
     val snapshot = remote.bootstrapWholeHome()
     if (connection === remote && generation == owner) {
-        refreshSnapshot(snapshot)
+        refreshSnapshot(start, snapshot)
         updateState { next -> next.copy(profileApprovals = approvals,
             parentControls = next.parentControls + (id to (next.parentControls[id] ?: ParentProfileControls()).copy(policy = written)),
             profilePageSaved = next.profilePageSaved + 1) }

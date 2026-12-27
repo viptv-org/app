@@ -24,16 +24,18 @@ fun ApplicationController.refresh() = run {
     progressJob?.join()
     val profile = mutable.value.selectedProfile
     val device = local
+    val start = readStart()
     val result = device?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     val refreshed = if (profile != null && result.selected == profile && device != null)
         result.copy(home = device.refreshHome(profile), continuation = continuationShown(device, profile)) else result
     currentCoroutineContext().ensureActive()
     if (refreshed.selected != profile) accept(refreshed, busy = true)
-    else if (mutable.value.screen == Screen.Home) refreshSnapshot(refreshed, busy = true, refreshDiscovery = true)
+    else if (mutable.value.screen == Screen.Home) refreshSnapshot(start, refreshed, busy = true, refreshDiscovery = true)
     else {
-        val home = homeReadAgain(refreshed.home, refreshed.homeWhole, loadedTitlesStay(refreshed.revisions))
-        updateState { it.copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap()) }
-        adoptContinuation(refreshed.continuation)
+        publishHomeRead(start, refreshed.home, refreshed.homeWhole, loadedTitlesStay(refreshed.revisions)) { state, home ->
+            state.copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap())
+        }
+        adoptContinuation(start, refreshed.continuation)
         freshness.homeBuilt(refreshed.revisions)
         mutable.value.screen.let { if (mutable.value.outdated(it)) reloadInPlace(it) }
     }
@@ -317,6 +319,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     val device = local
     val remote = connection
     var deferredRecs = false
+    val start = readStart()
     val read = try {
         readCurrentPage(navigation) { underCurrentRules {
             val onDevice = device?.detail(profile, card)
@@ -335,7 +338,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     }
     val pendingSeason = mutable.value.pendingDetailSeason
     ShowBackgrounds.learn(read.detail.item)
-    updateState { it.copy(detail = read.detail.withCardPresentation(card).withOpenedProgress(card),
+    publishRead(start) { it.copy(detail = read.detail.withCardPresentation(card).withOpenedProgress(card),
         detailFocus = pendingSeason?.let { season -> DetailFocus(season) } ?: focus ?: read.focus
             ?: card.identity.episode?.let { coordinates -> DetailFocus(coordinates.season, coordinates.episode) },
         pendingDetailSeason = null, detailShell = false, detailFailures = read.detail.failures) }

@@ -1,42 +1,29 @@
 package org.viptv.app
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.http.HttpHeaders
-import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import org.viptv.app.CorrectionStore.Companion.PROFILE
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.LocalConnection
-import org.viptv.app.connection.NativeLocalConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
-import org.viptv.app.connection.configureTransport
 import org.viptv.app.features.home.CONTINUE_ROW
-import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.FailureKind
+import org.viptv.app.state.QuietWork
 import org.viptv.app.state.Screen
 import org.viptv.app.state.accept
 import org.viptv.app.state.correctHistory
 import org.viptv.app.state.disconnect
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.navigate
+import org.viptv.app.state.open
 import org.viptv.app.state.removeFromContinueWatching
+import org.viptv.app.state.requestQuiet
 import org.viptv.app.state.retryMutation
 import org.viptv.app.state.toggleWatched
 import org.viptv.app.state.watchedTarget
 import org.viptv.engine.wire.Card
-import org.viptv.engine.wire.DetailSnapshot
-import org.viptv.engine.wire.MediaIdentity
-import uniffi.viptv_core.SecretStore
-import java.nio.file.Files
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -45,62 +32,37 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LocalCorrectionTest {
-    private class Vault : SecretStore {
-        private val values = ConcurrentHashMap<String, String>()
-        override fun get(key: String) = values[key]
-        override fun put(key: String, value: String) { values[key] = value }
-        override fun remove(key: String) { values.remove(key) }
-    }
-
     private object NoSession : RemoteSessionStore {
         override suspend fun read(): SavedRemoteSession? = null
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
     }
 
-    private class Device : AutoCloseable {
+    private class Device(vararg places: Pair<Int, Long>) : AutoCloseable {
         val clock = ControllerClock()
+        val store = CorrectionStore(*places)
         var broken = false
-        var addons: CompletableDeferred<Unit>? = null
-        private val directory = Files.createTempDirectory("viptv-local-correction-")
-        private val secrets = Vault()
-        private val path = storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets)
-        private var native = connection()
+        private var held: CompletableDeferred<Unit>? = null
+        private var native = store.connection()
         lateinit var controller: ApplicationController private set
-        lateinit var episodes: List<Card> private set
 
         val state get() = controller.state.value
         val continuing get() = assertNotNull(state.home).rows.find { it.id == CONTINUE_ROW }?.cards.orEmpty()
 
-        private fun connection() = NativeLocalConnection(path, secrets, HttpClient(MockEngine {
-            respond("""{"meta":{"id":"show","type":"series","name":"Paper Lanterns","videos":[
-                {"id":"show:1:1","title":"First Light","season":1,"episode":1,"released":"2020-01-06T00:00:00.000Z"},
-                {"id":"show:1:2","title":"The Long Way Round","season":1,"episode":2,"released":"2020-01-13T00:00:00.000Z"},
-                {"id":"show:1:3","title":"Low Tide","season":1,"episode":3,"released":"2020-01-20T00:00:00.000Z"}]}}""",
-                headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() })
+        init { start() }
 
-        fun watch(vararg places: Pair<Int, Long>) = runBlocking {
-            val opened = native.detail(PROFILE, installed(), 0)
-            episodes = opened.episodes
-            val input = PlaybackInput("fixture", "https://media.example/fixture", profileId = PROFILE,
-                revision = assertNotNull(native.profileConfiguration(PROFILE)).scope.revision)
-            for ((number, position) in places) native.recordProgress(input, episodes[number - 1].copy(title = opened.item.title), position, LENGTH)
+        // A held read answers with what the store had when the read began.
+        private suspend fun <T> late(read: suspend () -> T): T {
+            val release = held
+            return read().also { release?.await() }
         }
 
-        private fun installed(): Card {
-            val provider = Json.parseToJsonElement(native.engine.installAddon(PROFILE, "https://shows.example/manifest.json",
-                """{"id":"shows.example","name":"Shows","version":"1","resources":["meta"],"types":["series"]}""")).jsonObject.getValue("id").jsonPrimitive.content
-            val plan = Json.parseToJsonElement(native.engine.planDetail(PROFILE, "series", "tt1234567", provider)).jsonObject.getValue("operation").jsonPrimitive.content
-            val item = native.json.decodeFromString<DetailSnapshot>(native.engine.projectDetail(plan,
-                """{"meta":{"id":"tt1234567","type":"series","name":"Paper Lanterns"}}""", 0u)).item
-            return item.copy(identity = MediaIdentity("show", "series", emptyList()))
-        }
-
-        fun start() {
+        private fun start() {
             val waiting = clock.waitingFor(native)
             val device = object : LocalConnection by waiting {
-                override suspend fun refreshHome(profile: String) = run { addons?.await(); waiting.refreshHome(profile) }
+                override suspend fun refreshHome(profile: String) = late { waiting.refreshHome(profile) }
+                override suspend fun history(profile: String) = late { waiting.history(profile) }
+                override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = late { waiting.detailPage(profile, card, offset, limit) }
                 override suspend fun correctProgress(profile: String, display: HistoryDisplay, correction: HistoryCorrection) =
                     run { check(!broken) { "the store is closed" }; waiting.correctProgress(profile, display, correction) }
                 override fun close() = Unit
@@ -115,8 +77,17 @@ class LocalCorrectionTest {
             controller.disconnect()
             clock.settle()
             native.close()
-            native = connection()
+            native = store.connection()
             start()
+        }
+
+        fun hold() { held = CompletableDeferred() }
+
+        fun release(again: Boolean) {
+            val waiting = assertNotNull(held)
+            held = if (again) CompletableDeferred() else null
+            waiting.complete(Unit)
+            clock.settle()
         }
 
         fun open(screen: Screen) { controller.navigate(screen); clock.settle() }
@@ -124,19 +95,15 @@ class LocalCorrectionTest {
         fun history(): List<HistoryDisplay> { open(Screen.Home); open(Screen.History); return state.history }
 
         override fun close() {
-            addons?.complete(Unit)
+            held?.complete(Unit)
             controller.disconnect()
             clock.close()
             native.close()
-            directory.toFile().deleteRecursively()
+            store.close()
         }
     }
 
-    private fun onDevice(vararg places: Pair<Int, Long>, test: Device.() -> Unit) = Device().use { device ->
-        device.watch(*places)
-        device.start()
-        device.test()
-    }
+    private fun onDevice(vararg places: Pair<Int, Long>, test: Device.() -> Unit) = Device(*places).use(test)
 
     private fun Device.stands(what: String, vararg expected: Pair<String, Double?>) {
         for (moment in listOf("at once", "after a restart")) {
@@ -213,7 +180,7 @@ class LocalCorrectionTest {
     }
 
     @Test fun continueWatchingMovesOnBeforeASlowAddonAnswers() = onDevice(1 to 400_000L) {
-        addons = CompletableDeferred()
+        hold()
         controller.toggleWatched(continuing.single())
         clock.settle()
         assertEquals(listOf("show:1:2"), continuing.map { it.identity.id })
@@ -229,8 +196,73 @@ class LocalCorrectionTest {
         }
     }
 
-    private companion object {
-        const val PROFILE = "default"
-        const val LENGTH = 1_000_000L
+    @Test fun aRefreshThatBeganBeforeACorrectionDoesNotUndoIt() {
+        for ((correction, expected) in listOf(HistoryCorrection.Watched to ("show:1:2" to null), HistoryCorrection.Unwatched to ("show:1:1" to 0.0),
+            HistoryCorrection.Position(600) to ("show:1:1" to 0.6))) onDevice(1 to 400_000L) {
+            val row = history().single()
+            open(Screen.Home)
+            hold()
+            controller.requestQuiet(QuietWork.Refresh)
+            clock.settle()
+            controller.correctHistory(row, correction)
+            clock.settle()
+            fun shows(at: String) {
+                assertEquals(listOf(expected), continuing.map { it.identity.id to it.progress }, "Home, $correction, $at")
+                assertEquals(listOf(expected), state.continueWatching?.cards?.map { it.identity.id to it.progress }, "the page, $correction, $at")
+            }
+            shows("while the refresh waits")
+            release(again = true)
+            shows("after the older refresh")
+            release(again = false)
+            shows("after the next refresh")
+        }
+    }
+
+    @Test fun aHistoryReadThatBeganBeforeACorrectionDoesNotUndoIt() = onDevice(1 to 400_000L) {
+        val row = history().single()
+        hold()
+        controller.requestQuiet(QuietWork.Refresh)
+        clock.settle()
+        release(again = true)
+        controller.correctHistory(row, HistoryCorrection.Watched)
+        clock.settle()
+        release(again = true)
+        assertEquals(listOf(true to 1_000.0), state.history.map { it.watched to it.position })
+        release(again = false)
+        assertEquals(listOf(true to 1_000.0), history().map { it.watched to it.position })
+    }
+
+    @Test fun aTitlePageReadThatBeganBeforeACorrectionDoesNotUndoIt() = onDevice(1 to 400_000L) {
+        controller.open(store.series)
+        clock.settle()
+        fun watched() = assertNotNull(state.detail).episodes.filter { it.isFinished() }.map { it.identity.id }
+        val episode = assertNotNull(state.detail).episodes.single { it.identity.id == "show:1:1" }
+        assertEquals(emptyList(), watched())
+        hold()
+        controller.requestQuiet(QuietWork.Refresh, detail = true)
+        clock.settle()
+        release(again = true)
+        controller.toggleWatched(episode)
+        clock.settle()
+        release(again = true)
+        assertEquals(listOf("show:1:1"), watched())
+        release(again = false)
+        assertEquals(listOf("show:1:1"), watched())
+    }
+
+    @Test fun aRefreshDuringARefusedChangeLeavesNothingOfItBehind() = onDevice(1 to 400_000L) {
+        val row = history().single()
+        open(Screen.Home)
+        val before = continuing.map { it.identity.id to it.progress }
+        hold()
+        controller.requestQuiet(QuietWork.Refresh)
+        clock.settle()
+        broken = true
+        controller.correctHistory(row, HistoryCorrection.Watched)
+        clock.settle()
+        assertEquals(before, continuing.map { it.identity.id to it.progress })
+        release(again = false)
+        assertEquals(before, continuing.map { it.identity.id to it.progress })
+        assertFalse(continuing.any { it.isFinished() })
     }
 }

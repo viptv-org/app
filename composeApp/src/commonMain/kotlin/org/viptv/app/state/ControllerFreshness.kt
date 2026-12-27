@@ -11,7 +11,7 @@ import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
 
-enum class QuietWork { Check, RefreshExceptList, Refresh }
+enum class QuietWork { Check, RefreshExceptHistory, Refresh }
 
 internal data class QuietOwner(val remote: RemoteConnection?, val local: LocalConnection?, val profile: String)
 
@@ -95,7 +95,7 @@ internal fun ApplicationController.requestQuiet(work: QuietWork, detail: Boolean
         var next: QuietWork? = work
         var withDetail = detail
         while (next != null && current(owner)) {
-            quietly(owner) { if (next == QuietWork.Check) checkRevisions(owner) else refreshQuietly(owner, null, withDetail, list = next == QuietWork.Refresh) }
+            quietly(owner) { if (next == QuietWork.Check) checkRevisions(owner) else refreshQuietly(owner, null, withDetail, history = next == QuietWork.Refresh) }
             if (current(owner)) followDownloadLimits()
             if (current(owner)) quietly(owner) { queueDueNextEpisodes(owner) }
             next = quietPending; withDetail = quietDetail
@@ -118,6 +118,7 @@ private suspend fun ApplicationController.quietly(owner: QuietOwner, work: suspe
 
 private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
     val remote = owner.remote ?: return freshness.unsupported()
+    val start = readStart()
     if (remote.v4Supported) {
         val syncResult = try {
             remote.syncV4(owner.profile, freshness.heldRevisions())
@@ -128,11 +129,11 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
         when (syncResult) {
             is V4SyncResult.Unchanged -> return
             is V4SyncResult.LibraryDelta -> {
-                applyV4LibraryDelta(owner, syncResult)
+                applyV4LibraryDelta(owner, start, syncResult)
                 return
             }
             is V4SyncResult.FullDelta -> {
-                applyV4FullDelta(owner, syncResult, detail = false)
+                applyV4FullDelta(owner, start, syncResult, detail = false)
                 return
             }
         }
@@ -147,8 +148,8 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
 private fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState = copy(
     profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement, preferences = changed ?: preferences)
 
-private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, delta: V4SyncResult.LibraryDelta, list: Boolean = true) {
-    updateState { state ->
+private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, start: ReadStart, delta: V4SyncResult.LibraryDelta, history: Boolean = true) {
+    publishRead(start) { state ->
         val home = state.home?.let { snapshot ->
             val updatedRows = snapshot.rows.map { row ->
                 when (row.id) {
@@ -169,6 +170,7 @@ private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner,
     }
     val revLong = mutable.value.home?.revision ?: 0L
     updateLibrary(
+        start,
         delta.favoritesCards,
         membership = org.viptv.engine.wire.LibraryMembershipSnapshot(
             identities = delta.savedIds,
@@ -177,17 +179,17 @@ private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner,
         ),
     )
     freshness.homeBuilt(delta.revisions)
-    if (list) reloadVisibleLibrary(owner)
+    reloadVisibleLibrary(owner, history)
     if (mutable.value.screen in DETAIL_SCREENS) reloadDetailQuietly(owner)
 }
 
-private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, delta: V4SyncResult.FullDelta, detail: Boolean, list: Boolean = true) {
+private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, start: ReadStart, delta: V4SyncResult.FullDelta, detail: Boolean, history: Boolean = true) {
     val libraryMoved = freshness.libraryChanged(delta.revisions)
     val addonsMoved = freshness.addonsChanged(delta.revisions)
     val configurationMoved = freshness.configurationChanged(delta.revisions)
     val stay = loadedTitlesStay(delta.revisions)
     val home = delta.home?.home
-    if (delta.home != null) publishHome(home, stay, delta.home.rowsBelow == null)
+    if (delta.home != null) publishHome(start, home, stay, delta.home.rowsBelow == null)
     updateState { state ->
         state.withSettings(delta.preferences, delta.profileManagement).copy(
             discoveryMediaTypes = delta.discoverySummary?.mediaTypes?.takeIf { it.isNotEmpty() } ?: state.discoveryMediaTypes,
@@ -198,6 +200,7 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, de
     if (favCards != null && delta.savedIds != null) {
         val revLong = home.revision
         updateLibrary(
+            start,
             favCards,
             membership = org.viptv.engine.wire.LibraryMembershipSnapshot(
                 identities = delta.savedIds,
@@ -207,36 +210,33 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, de
         )
     }
     freshness.homeBuilt(delta.revisions)
-    reloadOnDisplay(owner, libraryMoved, stay, detail, list)
+    reloadOnDisplay(owner, libraryMoved, stay, detail, history)
     if (addonsMoved || configurationMoved) reloadAddonsQuietly(owner)
 }
 
-private suspend fun ApplicationController.reloadOnDisplay(owner: QuietOwner, libraryMoved: Boolean, stay: Boolean, detail: Boolean, list: Boolean) {
-    if (!stay) reloadListOnDisplay(owner) else if (libraryMoved && list) reloadVisibleLibrary(owner)
+private suspend fun ApplicationController.reloadOnDisplay(owner: QuietOwner, libraryMoved: Boolean, stay: Boolean, detail: Boolean, history: Boolean) {
+    if (!stay) reloadListOnDisplay(owner) else if (libraryMoved) reloadVisibleLibrary(owner, history)
     if (detail || ((libraryMoved || !stay) && mutable.value.screen in DETAIL_SCREENS)) reloadDetailQuietly(owner, stay)
 }
 
-private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, observed: Revisions?, detail: Boolean, list: Boolean = true) {
+private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, observed: Revisions?, detail: Boolean, history: Boolean = true) {
     progressJob?.join()
     val libraryMoved = observed?.let(freshness::libraryChanged) ?: true
     val addonsMoved = observed?.let(freshness::addonsChanged) ?: false
     val configurationMoved = observed?.let(freshness::configurationChanged) ?: false
     if (addonsMoved || configurationMoved) addonOperation?.join()
     val device = owner.local
+    val start = readStart()
     var stay = true
     if (device != null) {
-        val continuing = continuationShown(device, owner.profile)
-        if (!current(owner)) return
-        adoptContinuation(continuing)
-        updateState { state -> withUnsentFinishes(state.copy(home = state.home?.withContinueRow(continuing))) }
         val home = device.refreshHome(owner.profile)
         val continuation = continuationShown(device, owner.profile)
         val membership = device.libraryMembership(owner.profile)
         val cards = device.library(owner.profile)
         if (!current(owner)) return
-        publishHome(home, keepLoaded = true)
-        adoptContinuation(continuation)
-        updateLibrary(cards, membership = membership)
+        publishHome(start, home, keepLoaded = true)
+        adoptContinuation(start, continuation)
+        updateLibrary(start, cards, membership = membership)
         freshness.homeBuilt(null)
     } else {
         val remote = requireNotNull(owner.remote)
@@ -247,12 +247,12 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
                     return
                 }
                 is V4SyncResult.LibraryDelta -> {
-                    applyV4LibraryDelta(owner, syncResult, list)
+                    applyV4LibraryDelta(owner, start, syncResult, history)
                     if (detail && mutable.value.screen !in DETAIL_SCREENS) reloadDetailQuietly(owner)
                     return
                 }
                 is V4SyncResult.FullDelta -> {
-                    applyV4FullDelta(owner, syncResult, detail = detail, list = list)
+                    applyV4FullDelta(owner, start, syncResult, detail = detail, history = history)
                     return
                 }
             }
@@ -260,16 +260,16 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
         val result = remote.bootstrapWholeHome()
         if (!current(owner) || result.selected != owner.profile) return
         stay = loadedTitlesStay(result.revisions ?: observed)
-        publishHome(result.home, stay, result.homeWhole)
-        adoptContinuation(result.continuation)
+        publishHome(start, result.home, stay, result.homeWhole)
+        adoptContinuation(start, result.continuation)
         updateState { state ->
             state.copy(profiles = result.profiles, profileManagement = result.profileManagement ?: state.profileManagement,
                 preferences = result.preferences ?: state.preferences, policyRefreshNeeded = false)
         }
-        result.library?.let { updateLibrary(it, membership = result.libraryMembership) }
+        result.library?.let { updateLibrary(start, it, membership = result.libraryMembership) }
         freshness.homeBuilt(result.revisions ?: observed)
     }
-    reloadOnDisplay(owner, libraryMoved, stay, detail, list)
+    reloadOnDisplay(owner, libraryMoved, stay, detail, history)
     if (addonsMoved || configurationMoved) reloadAddonsQuietly(owner)
 }
 
@@ -281,22 +281,26 @@ internal fun HomeSnapshot.keepingRowsOf(shown: HomeSnapshot?): HomeSnapshot {
     return copy(rows = rows + shown.rows.filterNot { it.id in read })
 }
 
-internal fun ApplicationController.homeReadAgain(home: HomeSnapshot?, whole: Boolean, stay: Boolean): HomeSnapshot? {
+private fun ApplicationController.homeReadAgain(home: HomeSnapshot?, whole: Boolean, stay: Boolean): HomeSnapshot? {
     if (home == null) return null
     homeRowsBelow?.cancel(); homeRowsBelow = null
     freshness.homeRead(whole)
     return if (stay && !whole) home.keepingRowsOf(mutable.value.home) else home
 }
 
-private fun ApplicationController.publishHome(fresh: HomeSnapshot?, keepLoaded: Boolean, whole: Boolean = true) {
-    val read = homeReadAgain(fresh, whole, keepLoaded)
-    updateState { state ->
-        val merged = mergeHome(state.home, read, keepLoaded) ?: return@updateState state
+internal fun ApplicationController.publishHomeRead(start: ReadStart, home: HomeSnapshot?, whole: Boolean, stay: Boolean,
+    publish: (ApplicationState, HomeSnapshot?) -> ApplicationState = { state, read -> state.copy(home = read) }) {
+    val read = homeReadAgain(home, whole, stay)
+    publishRead(start) { publish(it, read) }
+}
+
+private fun ApplicationController.publishHome(start: ReadStart, fresh: HomeSnapshot?, keepLoaded: Boolean, whole: Boolean = true) =
+    publishHomeRead(start, fresh, whole, keepLoaded) { state, read ->
+        val merged = mergeHome(state.home, read, keepLoaded) ?: return@publishHomeRead state
         val ids = merged.rows.mapTo(mutableSetOf()) { it.id }
         withUnsentFinishes(state.copy(home = merged, homeRowBusy = state.homeRowBusy intersect ids,
             homeRowErrors = state.homeRowErrors.filterKeys { it in ids }))
     }
-}
 
 internal fun mergeHome(current: HomeSnapshot?, fresh: HomeSnapshot?, keepLoaded: Boolean): HomeSnapshot? {
     if (current == null || fresh == null || current.scope.owner() != fresh.scope.owner()) return fresh
@@ -324,13 +328,14 @@ private fun artworkOf(card: Card, shown: Card?): Card {
     return card.copy(landscape = landscape, poster = poster, logo = logo)
 }
 
-private suspend fun ApplicationController.reloadVisibleLibrary(owner: QuietOwner) {
+private suspend fun ApplicationController.reloadVisibleLibrary(owner: QuietOwner, history: Boolean) {
     when (mutable.value.screen) {
         Screen.Library -> if (mutable.value.libraryPage != null && current(owner)) loadLibraryPage(refresh = true)
         Screen.ContinueWatching -> reloadVisibleContinueWatching(owner)
-        Screen.History -> {
-            val history = owner.local?.history(owner.profile) ?: requireNotNull(owner.remote).history(owner.profile)
-            if (current(owner) && mutable.value.screen == Screen.History) updateState { it.copy(history = history).answering(Screen.History) }
+        Screen.History -> if (history) {
+            val start = readStart()
+            val rows = owner.local?.history(owner.profile) ?: requireNotNull(owner.remote).history(owner.profile)
+            if (current(owner) && mutable.value.screen == Screen.History) publishRead(start) { it.copy(history = rows).answering(Screen.History) }
         }
         else -> Unit
     }
@@ -362,6 +367,7 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner,
     val offset = season?.offset?.toInt()?.coerceIn(0, 10_000) ?: 0
     val limit = (season?.episode_count?.toInt() ?: 24).coerceIn(1, 96)
     val key = cardLookupKey(shown.item)
+    val start = readStart()
     val fresh = try {
         owner.local?.detailPage(owner.profile, shown.item, offset, limit)
             ?: requireNotNull(owner.remote).detail(shown.item, offset, limit)
@@ -378,9 +384,9 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner,
     val shownNow = mutable.value.detail ?: return
     if (cardLookupKey(shownNow.item) != key || cardLookupKey(fresh.item) != key) return
     val updated = fresh.episodes.associateBy(::cardLookupKey)
-    updateState { state ->
-        val loaded = state.detail ?: return@updateState state
-        if (cardLookupKey(loaded.item) != key) return@updateState state
+    publishRead(start) { state ->
+        val loaded = state.detail ?: return@publishRead state
+        if (cardLookupKey(loaded.item) != key) return@publishRead state
         // A sparse refresh must not blank the art the page already shows.
         val progress = when {
             fresh.item.isFinished() -> null

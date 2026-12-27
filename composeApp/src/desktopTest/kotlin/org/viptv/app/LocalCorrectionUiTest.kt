@@ -6,11 +6,13 @@ import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.ProgressCorrection
+import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.home.MARK_UNWATCHED_LABEL
 import org.viptv.app.features.home.MARK_WATCHED_LABEL
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.FailureKind
 import org.viptv.app.state.Screen
+import org.viptv.app.state.accept
 import org.viptv.app.state.isFinished
 import org.viptv.app.state.watchedTarget
 import org.viptv.engine.wire.HistoryEntry
@@ -26,6 +28,7 @@ internal class LocalCorrectionUiTest {
     @get:Rule val images = DeterministicImageLoaderRule()
 
     private val layouts = settingsLayouts
+    private val reopened = listOf(Surfaces.phone, Surfaces.tv)
     private val captures = System.getenv("VIPTV_RETRY_RENDERS") != null
 
     private class Device(app: RetryApp, fixture: LocalSetupFixture) : LocalConnection by app.clock.waitingFor(fixture.native) {
@@ -74,11 +77,11 @@ internal class LocalCorrectionUiTest {
 
     @Test @Each("layouts") fun historyMarksATitleAndSetsItsPlaceWithoutAnAccount(surface: TestSurface) = app(surface) { device ->
         list(Screen.History)
-        assertFalse(says("need a server"), "$surface: ${labels()}")
         capture("local-history")
+        assertFalse(says("need a server"), "$surface: ${labels()}")
         openHistoryMenu()
-        until("both corrections") { control(MARK_WATCHED_LABEL) != null && control("Resume at…") != null }
         capture("local-history-menu")
+        until("both corrections") { control(MARK_WATCHED_LABEL) != null && control("Resume at…") != null }
         tap(MARK_WATCHED_LABEL)
         assertTrue(state.history.first().watched, "$surface: the row waits for the store")
         saved()
@@ -104,5 +107,46 @@ internal class LocalCorrectionUiTest {
         pressAgain()
         saved()
         assertTrue(state.history.first().watched)
+    }
+
+    private fun reopen(surface: TestSurface, store: CorrectionStore, check: RetryApp.() -> Unit) {
+        val native = store.connection()
+        try {
+            RetryApp(surface, images, density = 1f).use { app ->
+                app.controller.connection = null
+                app.controller.local = app.clock.waitingFor(native)
+                app.controller.accept(app.clock.act { app.controller.local!!.bootstrap(CorrectionStore.PROFILE) })
+                app.clock.settle()
+                app.check()
+            }
+        } finally { native.close() }
+    }
+
+    private fun RetryApp.continuesWith(episode: String) {
+        list(Screen.Home, CorrectionStore.SHOW)
+        assertTrue(says(episode), "$surface: ${labels()}")
+        assertEquals(listOf(episode), state.home!!.rows.single { it.id == CONTINUE_ROW }.cards.map { "S1 E${it.identity.episode!!.episode}" })
+    }
+
+    @Test @Each("reopened") fun aMarkIsStillThereTheNextTimeTheAppOpens(surface: TestSurface) = CorrectionStore(1 to 400_000L).use { store ->
+        reopen(surface, store) {
+            continuesWith("S1 E1")
+            openTitleMenu(CorrectionStore.SHOW)
+            tap(MARK_WATCHED_LABEL)
+            saved()
+            continuesWith("S1 E2")
+        }
+        reopen(surface, store) {
+            continuesWith("S1 E2")
+            list(Screen.History, CorrectionStore.SHOW)
+            openHistoryMenu(CorrectionStore.SHOW)
+            tap(MARK_UNWATCHED_LABEL)
+            saved()
+        }
+        reopen(surface, store) {
+            continuesWith("S1 E1")
+            list(Screen.History, CorrectionStore.SHOW)
+            assertEquals(listOf(false to 0.0), state.history.map { it.watched to it.position })
+        }
     }
 }
