@@ -8,7 +8,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -207,12 +206,12 @@ class DesktopFullscreenTest {
     }
 
     private fun playerScene(fullscreen: Boolean, toggleFullscreen: (() -> Unit)?, close: () -> Unit = {}) =
-        ImageComposeScene(1280, 720, Density(1f)) { ViptvTheme {
+        uiScene(1280, 720) { ViptvTheme {
             PlayerScreen(null, true, {}, {}, close, title = episode(1), phone = false,
                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen)
         } }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
 
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
 

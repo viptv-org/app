@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -119,7 +118,7 @@ class SourceOpenFailureTest {
             val focused = nodes.filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
             assertTrue(focused.any { TRY_ANOTHER_SOURCE in subtree(it) }, "focus stays on the picker, on the failure's action: ${focused.map(::subtree)}")
             tryAnother(nodes)
-            scene.render(0).close()
+            scene.renderFrame(0)
             assertEquals(listOf("b"), chosen, "the next source that has not failed opens")
         }
     }
@@ -138,14 +137,14 @@ class SourceOpenFailureTest {
 
     private fun render(state: ApplicationState, width: Int, height: Int, television: Boolean, chosen: MutableList<String>,
         check: (List<SemanticsNode>, ImageComposeScene) -> Unit) {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             ViptvTheme(television) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                 SourcesScreen(state.sourceTitle, state.sources, state.busy, state.error, { chosen += it.id }, {}, television = television,
                     failed = state.failedSources(), opening = state.openingSource != null, openFailure = state.openFailure)
             } }
         }
         try {
-            repeat(30) { scene.render(it * 16_666_667L).close() }
+            repeat(30) { scene.renderFrame(it * 16_666_667L) }
             check(scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }, scene)
         } finally { scene.close() }
     }

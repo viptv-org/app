@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.downloads.LocalDownloadActions
 import org.viptv.app.features.settings.SettingsGroup
@@ -132,7 +131,7 @@ class SettingsGroupsLayoutTest {
         }
     }
 
-    private fun scene(layout: Layout, changeServer: () -> Unit = {}) = ImageComposeScene(layout.width, sceneHeight, Density(1f)) {
+    private fun scene(layout: Layout, changeServer: () -> Unit = {}) = uiScene(layout.width, sceneHeight) {
         val downloads = if (layout.downloads) FakeDownloads().actions() else null
         ViptvTheme(layout.kind == Kind.Tv) { CompositionLocalProvider(LocalDownloadActions provides downloads) {
             Surface(Modifier.fillMaxSize(), color = Palette.background) {
@@ -174,7 +173,7 @@ class SettingsGroupsLayoutTest {
 
     private fun render(scene: ImageComposeScene): List<SemanticsNode> {
         var frame = 0L
-        repeat(12) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(12) { scene.renderFrame(frame++ * 16_666_667L) }
         return scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     }
 

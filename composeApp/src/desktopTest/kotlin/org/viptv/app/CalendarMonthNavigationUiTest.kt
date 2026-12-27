@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.calendar.CalendarDay
 import org.viptv.app.features.calendar.CalendarEntry
@@ -168,7 +167,7 @@ class CalendarMonthNavigationUiTest {
 
     private fun scene(width: Int, height: Int, month: androidx.compose.runtime.MutableIntState, shown: List<CalendarEntry> = entries,
         away: List<CalendarDay> = days) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(false) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     val shownDays = if (month.intValue == 0) days else away
@@ -188,14 +187,14 @@ class CalendarMonthNavigationUiTest {
     }
 
     private var clock = 0L
-    private fun frames(s: ImageComposeScene, count: Int = 20) = repeat(count) { s.render(clock++ * 16_666_667L).close() }
+    private fun frames(s: ImageComposeScene, count: Int = 20) = repeat(count) { s.renderFrame(clock++ * 16_666_667L) }
     private fun drag(s: ImageComposeScene, from: Offset, to: Offset) {
         var time = clock * 16L + 1_000L
         s.sendPointerEvent(PointerEventType.Press, from, type = PointerType.Touch, timeMillis = time)
         for (step in 1..20) {
             time += 16
             s.sendPointerEvent(PointerEventType.Move, from + (to - from) * (step / 20f), type = PointerType.Touch, timeMillis = time)
-            s.render(clock++ * 16_666_667L).close()
+            s.renderFrame(clock++ * 16_666_667L)
         }
         time += 300
         s.sendPointerEvent(PointerEventType.Move, to, type = PointerType.Touch, timeMillis = time)

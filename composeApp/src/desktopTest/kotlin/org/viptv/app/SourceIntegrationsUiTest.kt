@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.fillMaxSize
 import org.junit.Rule
 import org.viptv.app.connection.SourceCredentialField
@@ -53,14 +52,14 @@ class SourceIntegrationsUiTest {
         SourceIntegrationSchema("viptv_sources", "VIPTV Sources", "Needs configuration", runtime_enabled = true),
     ), revision = 2)
 
-    private fun scene() = ImageComposeScene(430, 2600, Density(1f)) {
+    private fun scene() = uiScene(430, 2600) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             SourceIntegrationSettings(snapshot, true, false, null, true, listOf(connection), null, {}, { _, _, _ -> }, {}, profileName = "Parent",
                 xtreamDefaultLive = connection.id)
         } }
     }
 
-    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
 
@@ -89,7 +88,7 @@ class SourceIntegrationsUiTest {
     private class FormScene(snapshot: SourceIntegrationSnapshot, configure: (String, JsonObject, () -> Unit) -> Unit,
         configurePending: () -> Boolean = { false }, configureError: () -> String? = { null }) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(430, 1000, Density(1f)) {
+        val scene = uiScene(430, 1000) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 val target = sourceIntegrationConfigureTarget("vsources")
                 val running = PendingMutations().let { if (configurePending()) it.starting(target) else configureError()?.let { reason -> it.unanswered(target, reason) } ?: it }
@@ -98,7 +97,7 @@ class SourceIntegrationsUiTest {
                 }
             } }
         }
-        fun advance() = repeat(16) { scene.render(frame++ * 16_666_667L).close() }
+        fun advance() = repeat(16) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun textField() = nodes().firstOrNull { it.config.contains(SemanticsActions.SetText) }
