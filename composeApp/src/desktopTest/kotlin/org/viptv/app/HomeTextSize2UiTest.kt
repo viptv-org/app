@@ -133,6 +133,7 @@ internal class HomeTextSize2UiTest {
     }
 
     @Test fun tvHeroKeepsItsTitleAndReasonClearOfTheNavigationAndTheFirstShelfHeadingOnScreen() {
+        val failures = mutableListOf<String>()
         for (scale in listOf(1f, 1.3f, 2f)) for (offline in listOf(false, true)) for (failed in listOf(false, true)) {
             val layout = layouts.first { it.tv && it.tvScale == scale }
             val scene = Scene(layout, failure = failed, offline = offline)
@@ -142,30 +143,39 @@ internal class HomeTextSize2UiTest {
                 val ns = nodes(scene)
                 val at = "${layout.name} failure=$failed offline=$offline"
                 val screenW = layout.w * layout.density; val screenH = layout.h * layout.density
-                val reason = text(ns, failure.reason)
+                fun check(ok: Boolean, message: String) { if (!ok) failures += message }
                 if (failed) {
-                    assertNotNull(reason, "$at: the reason is drawn")
-                    val l = layout(reason)
-                    val r = reason.boundsInRoot
-                    assertTrue(!l.hasVisualOverflow && l.multiParagraph.height <= l.size.height + 1f, "$at: the reason is cut: $l")
-                    assertTrue(r.right <= screenW + .5f && r.bottom <= screenH + .5f && r.left >= 0f && r.top >= 0f, "$at: the reason is on screen: $r")
-                    assertTrue(r.top >= 132f * layout.density * 960 / 1920 - 1f, "$at: the reason is under the top navigation: $r")
+                    val reason = text(ns, failure.reason)
+                    if (reason == null) failures += "$at: the reason is drawn"
+                    else {
+                        val l = layout(reason)
+                        val r = reason.boundsInRoot
+                        check(!l.hasVisualOverflow && l.multiParagraph.height <= l.size.height + 1f, "$at: the reason is cut: $l")
+                        check(r.right <= screenW + .5f && r.bottom <= screenH + .5f && r.left >= 0f && r.top >= 0f, "$at: the reason is on screen: $r")
+                        check(r.top >= 132f * layout.density * 960 / 1920 - 1f, "$at: the reason is under the top navigation: $r")
+                    }
                 }
                 val hero = text(ns, PreviewData.hero.title)
-                assertNotNull(hero, "$at: the hero title is drawn")
-                val hr = hero.boundsInRoot
-                val hl = layout(hero)
-                assertTrue(!hl.hasVisualOverflow && hl.multiParagraph.height <= hl.size.height + 1f, "$at: the hero title is cut: $hl")
-                assertTrue(hr.top >= 132f * layout.density * 960 / 1920 - 1f, "$at: the hero title is under the top navigation: $hr")
+                if (hero == null) failures += "$at: the hero title is drawn"
+                else {
+                    val hr = hero.boundsInRoot
+                    val hl = layout(hero)
+                    check(!hl.hasVisualOverflow && hl.multiParagraph.height <= hl.size.height + 1f, "$at: the hero title is cut: $hl")
+                    check(hr.top >= 132f * layout.density * 960 / 1920 - 1f, "$at: the hero title is under the top navigation: $hr")
+                }
                 val heading = text(ns, PreviewTvHome.home.rows.first().title)
-                assertNotNull(heading, "$at: the first shelf heading is drawn")
-                val hb = heading.boundsInRoot
-                assertTrue(hb.top >= 0f && hb.bottom <= screenH + .5f, "$at: the first shelf heading is on screen: $hb of $screenH")
+                if (heading == null) failures += "$at: the first shelf heading is drawn"
+                else {
+                    val hb = heading.boundsInRoot
+                    check(hb.top >= 0f && hb.bottom <= screenH + .5f, "$at: the first shelf heading is on screen: $hb of $screenH")
+                }
             } finally { scene.close() }
         }
+        assertEquals(emptyList(), failures, "TV Home at text 1.0/1.3/2.0")
     }
 
     @Test fun phoneHeroGrowsForTheFailureLineInsteadOfCuttingIt() {
+        val failures = mutableListOf<String>()
         for (layout in layouts.filter { !it.tv }) {
             val scene = Scene(layout, failure = true, offline = false)
             try {
@@ -173,16 +183,24 @@ internal class HomeTextSize2UiTest {
                 captureScene(scene, layout.name, "phone-failure")
                 val ns = nodes(scene)
                 val at = layout.name
-                val reason = assertNotNull(text(ns, failure.reason), "$at: the reason is drawn")
-                val l = layout(reason)
-                assertTrue(!l.hasVisualOverflow && l.multiParagraph.height <= l.size.height + 1f, "$at: the reason is cut: $l")
-                val r = reason.boundsInRoot
-                val screenH = layout.h * layout.density
-                assertTrue(r.bottom <= screenH + .5f && r.top >= 0f, "$at: the reason is on screen: $r")
-                val heading = assertNotNull(text(ns, PreviewData.home.rows.first().title), "$at: the first shelf heading is drawn")
-                val hb = heading.boundsInRoot
-                assertTrue(hb.bottom <= screenH + .5f, "$at: the first shelf heading is on screen: $hb of $screenH")
+                fun check(ok: Boolean, message: String) { if (!ok) failures += message }
+                val reason = text(ns, failure.reason)
+                if (reason == null) failures += "$at: the reason is drawn"
+                else {
+                    val l = layout(reason)
+                    check(!l.hasVisualOverflow && l.multiParagraph.height <= l.size.height + 1f, "$at: the reason is cut: $l")
+                    val r = reason.boundsInRoot
+                    val screenH = layout.h * layout.density
+                    check(r.bottom <= screenH + .5f && r.top >= 0f, "$at: the reason is on screen: $r")
+                }
+                val heading = text(ns, PreviewData.home.rows.first().title)
+                if (heading == null) failures += "$at: the first shelf heading is drawn"
+                else {
+                    val hb = heading.boundsInRoot
+                    check(hb.bottom <= layout.h * layout.density + .5f, "$at: the first shelf heading is on screen: $hb of ${layout.h * layout.density}")
+                }
             } finally { scene.close() }
         }
+        assertEquals(emptyList(), failures, "Phone Home at text 1.0/1.3/2.0")
     }
 }
