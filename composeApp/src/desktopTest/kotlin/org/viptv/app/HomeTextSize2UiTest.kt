@@ -124,6 +124,8 @@ internal class HomeTextSize2UiTest {
         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
         return results.single()
     }
+    private fun whole(text: TextLayoutResult) =
+        !text.overflowsWidth() && !text.multiParagraph.didExceedMaxLines && text.multiParagraph.height <= text.size.height + 1f
     private fun captureScene(scene: ImageComposeScene, surface: String, name: String) {
         val dir = System.getenv("VIPTV_HOME_TEXT2_RENDER_DIR")?.let(::File)?.also { it.mkdirs() } ?: return
         scene.render(1_000_000_000L).use { image ->
@@ -150,7 +152,7 @@ internal class HomeTextSize2UiTest {
                     else {
                         val l = layout(reason)
                         val r = reason.boundsInRoot
-                        check(!l.hasVisualOverflow && l.multiParagraph.height <= l.size.height + 1f, "$at: the reason is cut: $l")
+                        check(whole(l), "$at: the reason is cut: $l")
                         check(r.right <= screenW + .5f && r.bottom <= screenH + .5f && r.left >= 0f && r.top >= 0f, "$at: the reason is on screen: $r")
                         check(r.top >= 132f * layout.density * 960 / 1920 - 1f, "$at: the reason is under the top navigation: $r")
                     }
@@ -160,7 +162,7 @@ internal class HomeTextSize2UiTest {
                 else {
                     val hr = hero.boundsInRoot
                     val hl = layout(hero)
-                    check(!hl.hasVisualOverflow && hl.multiParagraph.height <= hl.size.height + 1f, "$at: the hero title is cut: $hl")
+                    check(whole(hl), "$at: the hero title is cut: $hl")
                     check(hr.top >= 132f * layout.density * 960 / 1920 - 1f, "$at: the hero title is under the top navigation: $hr")
                 }
                 val heading = text(ns, PreviewTvHome.home.rows.first().title)
@@ -188,7 +190,7 @@ internal class HomeTextSize2UiTest {
                 if (reason == null) failures += "$at: the reason is drawn"
                 else {
                     val l = layout(reason)
-                    check(!l.hasVisualOverflow && l.multiParagraph.height <= l.size.height + 1f, "$at: the reason is cut: $l")
+                    check(whole(l), "$at: the reason is cut: $l")
                     val r = reason.boundsInRoot
                     val screenH = layout.h * layout.density
                     check(r.bottom <= screenH + .5f && r.top >= 0f, "$at: the reason is on screen: $r")
