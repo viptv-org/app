@@ -86,13 +86,16 @@ class TvCardFailureToastTest {
     }
 
     private fun RetryApp.shelfSnapshot(): List<Pair<String, Rect>> {
-        val snapshot = lines().filter { node ->
+        val nodes = lines().filter { node ->
             node.layoutInfo.isPlaced &&
                 !generateSequence(node) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == TOAST_TAG }
-        }.mapNotNull { node ->
+        }
+        val headingTop = nodes.filter { node -> label(node) == "Popular" || label(node) == "Continue Watching" }
+            .minOfOrNull { it.boundsInRoot.top } ?: 0f
+        val snapshot = nodes.mapNotNull { node ->
             val label = label(node)
             val shelf = label.contains("Harbor Lights") || label == "Movie" || label == "Popular" || label == "Continue Watching"
-            if (!shelf) return@mapNotNull null
+            if (!shelf || node.boundsInRoot.top < headingTop - .5f) return@mapNotNull null
             if (!node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty()) return@mapNotNull null
             label to node.boundsInRoot
         }
@@ -150,18 +153,19 @@ class TvCardFailureToastTest {
     @Test fun theToastNamesTheCardWhenTheRemoteMovedOnBeforeTheAnswer() = app(surface(1f)) {
         server.unreachable = { it.startsWith(RETRY_LIBRARY) }
         list(Screen.Home)
-        val before = shelfSnapshot()
         openTitleMenu(FIRST_CARD)
+        var moved: List<Pair<String, Rect>> = emptyList()
         held {
             tap("Add to My List")
             until("the write to run") { state.mutations.isPending(saveTarget(firstCard)) }
             reach("Harbor Lights 2")
             until("the second card focused") { focused().singleOrNull()?.contains("Harbor Lights 2") == true }
+            moved = shelfSnapshot()
         }
         failure(saveTarget(firstCard))
         assertEquals("Could not add $FIRST_CARD to My List. Try again.", toastText())
         assertTrue(focused().singleOrNull()?.contains("Harbor Lights 2") == true, "the remote stays on the second card: ${focused()}")
-        assertEquals(before, shelfSnapshot(), "the shelf does not move")
+        assertEquals(moved, shelfSnapshot(), "the failure does not move the shelf")
     }
 
     @Test fun withTheOfflineBannerUpTheToastDoesNotOverlapIt() = app(surface(1f)) {
