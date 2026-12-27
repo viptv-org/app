@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
@@ -155,10 +156,18 @@ internal class UnknownLengthResumeUiTest {
             }
         }
 
+        private fun settles() = repeat(40) { scene.renderFrame(frame++ * FRAME_NANOS) }
+
         fun captured(name: String) {
-            if (System.getenv(CAPTURE_DIR) == null) return
-            repeat(40) { scene.renderFrame(frame++ * FRAME_NANOS) }
+            settles()
             scene.capture(CAPTURE_DIR, surface, name, frame++ * FRAME_NANOS)
+        }
+
+        fun returnsToTheTop() {
+            settles()
+            nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+                .forEach { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action?.invoke(0) }
+            settles()
         }
 
         override fun close() {
@@ -186,11 +195,14 @@ internal class UnknownLengthResumeUiTest {
         app.captured("continue-watching")
         app.showsNoLength("the Continue Watching page")
 
-        for ((card, resume, name) in listOf(Triple(film, "Resume", "movie"), Triple(third, "Resume S1 E3", "series"))) {
+        for ((card, resume, loaded) in listOf(Triple(film, "Resume", "A lighthouse keeper"), Triple(third, "Resume S1 E3", "Crossing 3"))) {
+            val name = card.title
             app.does { open(card) }
             fun offers(label: String) = app.labels().any { it == label || it.startsWith("$label ") }
-            app.until("$name details") { (offers(resume) || offers(resume.replace("Resume", "Play"))) && app.labels().none { measured.title in it } }
-            app.captured(name)
+            app.until("$name's page") { app.labels().any { loaded in it } && app.labels().none { measured.title in it } }
+            app.returnsToTheTop()
+            app.until("$name's button") { offers(resume) || offers(resume.replace("Resume", "Play")) }
+            app.captured(card.identity.kind)
             assertTrue(offers(resume), "$name: ${app.labels()}")
             assertEquals(emptyList(), app.labels().filter { TIME_LEFT in it || it == "Almost done" }, name)
             assertEquals(emptyList(), app.bars(), name)
