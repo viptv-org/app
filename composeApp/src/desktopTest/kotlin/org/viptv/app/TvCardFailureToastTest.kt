@@ -170,7 +170,7 @@ class TvCardFailureToastTest {
     }
 
     @Test fun withTheOfflineBannerUpTheToastDoesNotOverlapIt() = app(surface(1f)) {
-        server.failing = { it.startsWith(RETRY_LIBRARY) }
+        server.unreachable = { it.startsWith(RETRY_LIBRARY) }
         list(Screen.Home)
         controller.mutable.value = state.copy(backendUnreachableSince = 1_760_000_000_000L, backendRetrySeconds = 20)
         frames(20)
@@ -279,7 +279,7 @@ class TvCardFailureToastTest {
         val surface = surface(1f)
         val app = RetryApp(surface, images, density = surface.density)
         try {
-            app.server.failing = { it.startsWith(RETRY_LIBRARY) }
+            app.server.unreachable = { it.startsWith(RETRY_LIBRARY) }
             app.list(Screen.Home)
             app.controller.mutable.value = app.state.copy(backendUnreachableSince = 1_760_000_000_000L, backendRetrySeconds = 20)
             app.frames(20)
