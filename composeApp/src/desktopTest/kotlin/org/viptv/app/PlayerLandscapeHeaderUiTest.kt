@@ -5,6 +5,7 @@ package org.viptv.app
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
@@ -73,7 +74,9 @@ internal class PlayerLandscapeHeaderUiTest {
                 if (title == null) failures += "$at: the title is drawn"
                 if (subtitle == null) failures += "$at: the subtitle is drawn"
                 val controls = listOf("Back 10 seconds", "Play", "Pause", "Forward 10 seconds").mapNotNull { name ->
-                    ns.firstOrNull { node -> label(node) == name }?.let { name to it.boundsInRoot }
+                    val node = ns.firstOrNull { node -> label(node) == name } ?: return@mapNotNull null
+                    val control = generateSequence(node) { it.parent }.firstOrNull { it.config.contains(SemanticsActions.OnClick) } ?: node
+                    name to control.boundsInRoot
                 }
                 check(controls.isNotEmpty(), "$at: the transport controls are drawn")
                 val header = listOfNotNull(title, subtitle).map { it to it.boundsInRoot }
