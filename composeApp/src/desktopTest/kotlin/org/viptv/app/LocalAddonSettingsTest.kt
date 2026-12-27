@@ -74,7 +74,12 @@ class LocalAddonSettingsTest {
                 return installed.toList()
             }
             override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) { installAddon(profile, manifestUrl) }
-            override suspend fun removeAddon(id: String) { installed.removeAll { it.id == id }; enabled -= id }
+            override suspend fun removeAddon(id: String) {
+                val kept = installed.filterNot { it.id == id }
+                installed.clear()
+                installed.addAll(kept)
+                enabled -= id
+            }
             override suspend fun setAddonEnabled(profile: String, id: String, enabled: Boolean) {
                 if (enabled) this@FakeLocalAddons.enabled += id else this@FakeLocalAddons.enabled -= id
             }
