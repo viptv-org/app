@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 import org.viptv.app.components.ShowBackgroundMemory
 import org.viptv.app.components.showKinds
+import org.viptv.app.state.PROGRESS_OF_UNKNOWN_LENGTH
 import org.viptv.app.state.Revisions
 import org.viptv.engine.wire.*
 
@@ -97,6 +98,7 @@ internal fun hydrateV4CardJson(
         }
     }
     if ("badges" !in raw) put("badges", JsonArray(emptyList()))
+    if ("resume_ms" in raw && "progress" !in raw) put("progress", PROGRESS_OF_UNKNOWN_LENGTH)
     if ("parent_identity" !in raw && parentFallback != null) {
         put("parent_identity", hydrateV4IdentityJson(parentFallback))
     }

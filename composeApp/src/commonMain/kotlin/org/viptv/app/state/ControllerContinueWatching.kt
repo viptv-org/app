@@ -85,7 +85,7 @@ private suspend fun ApplicationController.reloadContinueWatching(remote: RemoteC
 }
 
 internal fun ContinueWatchingList?.refreshedBy(profile: String, page: ContinuationPage, limit: Int): ContinueWatchingList {
-    val fresh = ContinueWatchingList(profile, page.entries.map { it.card }.distinctBy(::cardLookupKey), page.next_cursor)
+    val fresh = ContinueWatchingList(profile, page.entries.map { it.shownCard() }.distinctBy(::cardLookupKey), page.next_cursor)
     if (this == null || this.profile != profile || cards.size <= limit || page.next_cursor == null) return fresh
     return fresh.copy(cards = (fresh.cards + cards.drop(limit)).distinctBy(::cardLookupKey), next = next)
 }
@@ -134,7 +134,7 @@ fun ApplicationController.continueWatchingMore() {
         try {
             val page = readCurrentPage(navigation) { remote.continueWatching(profile, offset, CONTINUE_PAGE) } ?: return@runPage
             val shown = mutable.value.continueWatching?.takeIf { it.profile == profile && it.next == cursor } ?: return@runPage
-            val merged = (shown.cards + page.entries.map { it.card }).distinctBy(::cardLookupKey)
+            val merged = (shown.cards + page.entries.map { it.shownCard() }).distinctBy(::cardLookupKey)
             val next = page.next_cursor?.takeIf { merged.size > shown.cards.size && it != cursor }
             updateState { current -> withUnsentFinishes(current.copy(continueWatchingRead = ContinueWatchingRead(
                 current.continueChecked, shown.copy(cards = merged, next = next)),
@@ -187,7 +187,7 @@ internal fun ApplicationState.withContinueCardRestored(undo: ContinueUndo, clear
         notice = if (clearOffer) null else notice)
 }
 
-fun ApplicationController.removeFromContinueWatching(card: Card) {
+fun ApplicationController.removeFromContinueWatching(card: Card, announced: Boolean = false) {
     val remote = connection ?: return
     val undo = mutable.value.continueRemoval(card) ?: return
     val restoring = mutationJobs[undoTarget(CONTINUE_ROW, card)]
@@ -195,7 +195,9 @@ fun ApplicationController.removeFromContinueWatching(card: Card) {
         optimistic = { it.withoutContinueCard(undo).withRemovalNotice(REMOVED_FROM_CONTINUE, ++noticeSerial, continueWatching = undo) },
         // The card comes back even when a later removal owns the offer by now.
         revert = { it.withContinueCardRestored(undo, clearOffer = it.continueUndo === undo) },
-        message = { notDone("Could not remove this title from Continue Watching.", it) }) {
+        message = { notDone("Could not remove this title from Continue Watching.", it) },
+        announced = announced,
+        announcement = if (announced) ({ error -> titledFailure("remove %s from Continue Watching", card.title, error) }) else null) {
         restoring?.join()
         forgetPendingNext(undo)
         try {

@@ -11,6 +11,7 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.durationOr
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.HistoryEntry
 import org.viptv.engine.wire.RowState
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
@@ -143,7 +144,8 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     if (input.live || input.playsAnotherTitle(mutable.value.sourceTitle)) return null
     val observed = savableProgress() ?: return null
     val finished = completed || leavingInEndCredits()
-    val duration = observed.durationOr(input.durationMillis)?.takeIf { it > 0 }
+    val duration = observed.durationOr(input.durationMillis, input)?.takeIf { it > 0 }
+    if (finished) input.length.finished(duration, before = mutable.value.sourceTitle?.isFinished() == true)
     val unchanged = sentProgress(input, mutable.value.sourceTitle, if (finished && duration != null) duration else observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null
     if (input.downloadId() != null && !downloadsOnline()) {
@@ -198,8 +200,10 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite, ne
                 if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis ?: write.positionMillis.takeIf { write.completed })
                 else {
                     val remote = requireNotNull(write.remote)
+                    val takenBack = !write.completed && write.input.length.finishedTooEarly && takeBackFinish(write, remote)
                     if (!write.completed) sendProgressQueuedBefore(write, remote)
-                    remote.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed, eventAtMillis = write.atMillis)
+                    remote.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed,
+                        eventAtMillis = if (takenBack) SERVER_TIME else write.atMillis)
                 }
             }
             progressWritten = sentProgress(write.input, write.card, write.positionMillis)
@@ -210,6 +214,22 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite, ne
     }
     catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }
     catch (error: Exception) { error }
+}
+
+// The server drops a save that is older than a correction, and this device's clock may be behind the server's.
+private const val SERVER_TIME = 0L
+
+private suspend fun ApplicationController.takeBackFinish(write: ProgressWrite, remote: RemoteConnection): Boolean {
+    val profile = write.input.profileId ?: return false
+    remote.correctProgress(profile, HistoryDisplay(HistoryEntry(write.card, 0L), ""), HistoryCorrection.Unwatched)
+    write.input.length.finishTakenBack()
+    showUnfinished(profile, write.card, write.positionMillis)
+    return true
+}
+
+internal fun ApplicationController.showUnfinished(profile: String, card: Card, positionMillis: Long) {
+    downloadEngine?.markUnfinished(profile, card, positionMillis)
+    updateState { it.withoutWatched(card) }
 }
 
 internal fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
@@ -243,7 +263,7 @@ internal fun Card.continuedBy(next: Card): Card = copy(
     provider_id = next.provider_id,
     parent_identity = next.parent_identity ?: parent_identity,
     subtitle = next.identity.episode?.caption(),
-    progress = next.resumableFraction(),
+    progress = next.resumeProgress(),
     badges = next.badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) },
     metadata_origin = next.metadata_origin ?: metadata_origin,
     direct_play = next.direct_play,
@@ -334,7 +354,7 @@ private fun ApplicationController.latestPosition(write: ProgressWrite): Progress
     if (mutable.value.playback !== write.input) return write
     val snapshot = savableProgress() ?: return write
     val position = if (write.completed && snapshot.durationMillis != null) snapshot.durationMillis else snapshot.positionMillis
-    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationOr(write.durationMillis), atMillis = progressEventAtMillis())
+    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationOr(write.durationMillis, write.input), atMillis = progressEventAtMillis())
 }
 
 internal suspend fun ApplicationController.correctProgress(remote: RemoteConnection, profile: String, display: HistoryDisplay,

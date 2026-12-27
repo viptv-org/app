@@ -39,9 +39,11 @@ import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerState
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
+import org.viptv.app.player.BufferedRange
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.believedMillis
 import org.viptv.app.player.mediaProgress
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
@@ -55,6 +57,7 @@ import org.viptv.app.state.dismissPlayerNotice
 import org.viptv.app.state.downloadTitle
 import org.viptv.app.state.incompleteDescription
 import org.viptv.app.state.observePlayback
+import org.viptv.app.state.observePlaybackFor
 import org.viptv.app.state.playDownload
 import org.viptv.app.state.playEpisode
 import org.viptv.app.state.playSource
@@ -99,17 +102,24 @@ class SavedPlaceTest {
         Failed("""{"error":"boom"}""", HttpStatusCode.InternalServerError),
         Limited("""{"error":"later"}""", HttpStatusCode.TooManyRequests),
         Silent(null),
+        Written(null),
+        Nothing("""{"position_seconds":0.0,"reason":"not_resumable"}"""),
+        NothingSinceEarlier("""{"position_seconds":0.0,"reason":"not_resumable","saved_at_millis":${SAVED_AT - 1}}"""),
+        NothingSinceLater("""{"position_seconds":0.0,"reason":"not_resumable","saved_at_millis":${SAVED_AT + 1}}"""),
     }
 
     private class Server(var resume: Answer, private val network: StateFlow<DownloadNetwork>) {
         var progress = HttpStatusCode.OK
         val writes = EngineRequests<Pair<Long, Boolean>>()
 
+        fun place() = if (resume == Answer.Written) writes.snapshot().lastOrNull()?.first ?: 0L else HALF
+
         suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData = with(scope) {
             if (network.value == DownloadNetwork.None) throw IOException("no connection")
             val sent = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             val path = request.url.encodedPath
             val (body, status) = when {
+                path == "/api/resume" && resume == Answer.Written -> """{"position_seconds":${place() / 1000.0},"reason":"found"}""" to HttpStatusCode.OK
                 path == "/api/resume" -> (resume.body ?: awaitCancellation()) to resume.status
                 path == "/api/profiles/12/progress" && request.method == HttpMethod.Put -> {
                     val payload = Json.parseToJsonElement(sent).jsonObject
@@ -135,6 +145,7 @@ class SavedPlaceTest {
         val server = Server(resume, network)
         val files = Files()
         val opened = EngineRequests<Long?>()
+        var length: Long? = LENGTH
         private val client = clock.server { request -> server.answer(this, request) }
         lateinit var engine: DownloadEngine
         lateinit var controller: ApplicationController
@@ -159,8 +170,8 @@ class SavedPlaceTest {
                 it.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> PreparedNextSource(stream, RankedSources(listOf(stream), bestMatchFullyMatches = true)) }
                 it.leaseOpener = PlaybackLeaseOpener { remote, _, profile, _, position, _ ->
                     opened += position
-                    RemotePlaybackLease(PlaybackInput("stream-${opened.size}", "https://cdn.test/stream", positionMillis = position ?: HALF, profileId = profile,
-                        durationMillis = LENGTH), 3_600, remote, gateway = false)
+                    RemotePlaybackLease(PlaybackInput("stream-${opened.size}", "https://cdn.test/stream", positionMillis = position ?: server.place(), profileId = profile,
+                        durationMillis = length), 3_600, remote, gateway = false)
                 }
                 it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
             }
@@ -182,7 +193,7 @@ class SavedPlaceTest {
             playSource(stream)
         }
 
-        fun plays(vararg positions: Long) = positions.forEach { position -> does { observePlayback(PlayerFact.Progress(position, LENGTH)) } }
+        fun plays(vararg positions: Long) = positions.forEach { position -> does { observePlayback(PlayerFact.Progress(position, length)) } }
 
         fun leaves() {
             does { closePlayer() }
@@ -286,6 +297,40 @@ class SavedPlaceTest {
         assertNull(unfinished.watchedAtMillis)
     }
 
+    private class Way(val name: String, val network: DownloadNetwork, val open: Device.() -> PlaybackInput)
+
+    private val ways = listOf(
+        Way("a stream", DownloadNetwork.Unmetered) { streams() },
+        Way("a download online", DownloadNetwork.Unmetered) { opens { playDownload(id) } },
+        Way("a download offline", DownloadNetwork.None) { opens { playDownload(id) } },
+    )
+
+    @Test fun aPlaceSavedWithoutALengthOpensThereAgain() {
+        for (watched in ways) for (again in ways) device(Answer.Written, watched.network, record().copy(durationMillis = null)) {
+            length = null
+            watched.open(this)
+            plays(0, 500, 300_000)
+            leaves()
+            network.value = again.network
+            clock.pass(5.seconds)
+            assertEquals(300_000, again.open(this).positionMillis, "${watched.name}, then ${again.name}")
+        }
+    }
+
+    @Test fun onlyANewerAnswerWithoutAPlaceClearsTheDownloadsOwn() {
+        val answers = mapOf(Answer.NothingSinceEarlier to 300_000L, Answer.NothingSinceLater to 0L, Answer.Nothing to 0L)
+        val saved = record(positionMillis = 300_000).copy(durationMillis = null, positionAtMillis = SAVED_AT)
+        for ((answer, expected) in answers) device(answer, records = arrayOf(saved)) {
+            length = null
+            assertEquals(expected, opens { playDownload(id) }.positionMillis, "$answer")
+            leaves()
+            assertEquals(expected, place(), "$answer")
+            network.value = DownloadNetwork.None
+            clock.pass(1.seconds)
+            assertEquals(expected, opens { playDownload(id) }.positionMillis, "$answer, then offline")
+        }
+    }
+
     @Test fun aNewDownloadLearnsThePlaceTheAccountHas() = device(records = emptyArray()) {
         does { downloadTitle(first) }
         clock.pass(1.seconds)
@@ -365,6 +410,31 @@ class SavedPlaceTest {
         playsOn(again, far + 500, far + 1_000)
         does { observePlayback(PlayerFact.Status("Ended")) }
         clock.until("the finish") { engine.record(id)!!.watchedAtMillis != null }
+    }
+
+    @Test fun aDisprovedLengthStaysDisprovedWhenTheTitleOpensAgain() = device(records = emptyArray()) {
+        val input = streams()
+        assertEquals(LENGTH, input.believedMillis)
+        does { observePlaybackFor(input, PlayerFact.Buffered(listOf(BufferedRange(0, LENGTH + 60_000)))) }
+        leaves()
+        assertNull(streams().believedMillis)
+    }
+
+    @Test fun aDownloadFinishedByAWrongLengthIsUnfinishedAgainWhenItGoesOn() {
+        for (kind in listOf(DownloadNetwork.None, DownloadNetwork.Unmetered)) device(kind = kind, records = arrayOf(record())) {
+            val input = opens { playDownload(id) }
+            plays(LENGTH - 2_000, LENGTH - 1_000)
+            clock.until("the finish") { engine.record(id)!!.watchedAtMillis != null }
+            does {
+                observePlaybackFor(input, PlayerFact.Buffered(listOf(BufferedRange(0, LENGTH + 60_000))))
+                observePlaybackFor(input, PlayerFact.Progress(LENGTH + 5_000, LENGTH))
+            }
+            leaves()
+            assertNull(engine.record(id)!!.watchedAtMillis, "$kind")
+            assertEquals(LENGTH + 5_000, place(), "$kind")
+            assertNull(engine.record(id)!!.durationMillis, "$kind")
+            if (kind == DownloadNetwork.Unmetered) assertEquals(LENGTH + 5_000 to false, server.writes.snapshot().last())
+        }
     }
 
     @Test fun aFileThatCanNoLongerBeReadStreamsFromTheViewersPlace() {
@@ -626,6 +696,7 @@ class SavedPlaceTest {
         const val LENGTH = 1_440_000L
         const val HALF = 720_000L
         const val CUT = 750_000L
+        const val SAVED_AT = FakeDownloads.NOW - 60_000
         val show = MediaIdentity("show", "series", emptyList())
         val before = episode(1)
         val first = episode(2)
