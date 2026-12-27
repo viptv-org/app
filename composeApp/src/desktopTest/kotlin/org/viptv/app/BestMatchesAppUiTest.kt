@@ -2,7 +2,6 @@ package org.viptv.app
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
@@ -32,23 +31,24 @@ class BestMatchesAppUiTest {
 
     private fun picker(television: Boolean, width: Int, height: Int, name: String) = runBlocking {
         val release = CompletableDeferred<Unit>()
-        val client = HttpClient(MockEngine { request ->
+        val clock = ControllerClock()
+        val client = clock.server { request ->
             val path = request.url.encodedPath
             val body = when {
                 path == "/api/streams" -> """{"id":"job"}"""
                 path.endsWith("/source-ranking") -> rank((request.body as TextContent).text)
                 path == "/api/streams/job" && request.url.parameters["after"] == "0" -> batch(FIRST, done = false)
                 path == "/api/streams/job" -> { release.await(); batch(SECOND, done = true) }
-                else -> return@MockEngine respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
+                else -> return@server respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
             }
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
+        }
         val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = clock.scope
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
         controller.connection = remote
@@ -58,17 +58,17 @@ class BestMatchesAppUiTest {
         val density = if (capture != null && !television) 2f else 1f
         var previousLoader: ImageLoader? = null
         var appLoader: ImageLoader? = null
-        val scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
+        val scene = uiScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             App(television = television, providedController = controller, manageControllerLifecycle = false)
             appLoader = SingletonImageLoader.get(context)
         }
         var frame = 0L
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun until(what: String, condition: () -> Boolean) {
-            frame = scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition)
+            frame = scene.renderUntil(clock, timeout = 10.seconds, from = frame, what = { what }, condition = condition)
         }
         fun headings() = nodes().filter { it.config.contains(SemanticsProperties.Heading) }.map(::text)
         fun save(variant: String) {
@@ -98,7 +98,7 @@ class BestMatchesAppUiTest {
             save("after")
         } finally {
             release.complete(Unit)
-            scene.close(); scope.cancel(); remote.close()
+            scene.close(); clock.close(); remote.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }

@@ -3,9 +3,7 @@ package org.viptv.app
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.SettingsRoute
@@ -28,16 +26,17 @@ class SettingsBackTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private class Harness(browser: Boolean, start: ApplicationState, height: Int = 844) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, NoSavedSession).also { it.mutable.value = start }
         var systemBack: (() -> Unit)? = null
-        val scene = ImageComposeScene(390, height, Density(1f)) {
+        val scene = uiScene(390, height) {
             val state by controller.state.collectAsState()
             ViptvTheme { if (state.screen == Screen.Settings) SettingsRoute(state, controller, browser, television = false, compact = true,
                 entryBackChanged = { systemBack = it }) }
         }
         private var frame = 0L
-        fun render() = repeat(12) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(12) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun labelled(node: SemanticsNode, value: String) =
@@ -51,7 +50,7 @@ class SettingsBackTest {
             render()
         }
         fun atSettingsList() = controller.state.value.screen == Screen.Settings && shows("Settings") && shows("Switch profile")
-        override fun close() { scene.close(); scope.cancel() }
+        override fun close() { scene.close(); clock.close() }
     }
 
     private fun settings(navBack: List<BackEntry> = listOf(BackEntry(Screen.Home)), localMode: Boolean = true,
@@ -127,7 +126,8 @@ class SettingsBackTest {
     }
 
     @Test fun wideSectionsAreNotSubPagesAndAPageLastsOneVisit() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, NoSavedSession)
         controller.mutable.value = settings(navBack = listOf(BackEntry(Screen.Search))).copy(settingsPage = SettingsPage("Devices"))
         controller.navigateBack()
@@ -136,7 +136,7 @@ class SettingsBackTest {
         controller.mutable.value = controller.state.value.copy(screen = Screen.Search, settingsPage = SettingsPage("Add-ons", subpage = true))
         controller.navigate(Screen.Settings)
         assertNull(controller.state.value.settingsPage, "Settings must open at its entry section, not a stale sub-page")
-        scope.cancel()
+        clock.close()
     }
 
     @Test fun backFromANestedPageReturnsToTheSectionThatOpenedIt() {

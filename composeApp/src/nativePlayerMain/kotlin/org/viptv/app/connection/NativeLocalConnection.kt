@@ -186,6 +186,7 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     override suspend fun subtitles(profile: String, card: Card): org.viptv.engine.wire.SubtitleSnapshot = fetchLocalSubtitles(profile, card)
 
     override suspend fun subtitleContent(id: String, input: PlaybackInput): ByteArray = fetchLocalSubtitleContent(id, input)
+    override suspend fun subtitleFile(profile: String, id: String): ByteArray = fetchLocalSubtitleFile(profile, id)
 
     override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources = withContext(Dispatchers.IO) {
         if (sources.size > SOURCE_RANKING_BATCH_SIZE) return@withContext rankSourcesBatched(sources) { rankSources(profile, it, context) }
@@ -194,6 +195,7 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
         rankedSourcesResponse(response, sources)
     }
     override suspend fun openSource(id: String): PlaybackInput = fetchLocalOpenSource(id)
+    override suspend fun downloadSource(id: String): PlaybackInput = fetchLocalOpenSource(id, playing = false)
 
     override suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) = withContext(Dispatchers.IO) {
         val profile = input.profileId ?: throw LocalFailure("No profile owns this playback session.")

@@ -6,9 +6,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.compose.LocalPlatformContext
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.*
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteSessionStore
@@ -29,12 +27,13 @@ class BackArrowsUiTest {
     private val profiles = listOf(Profile("1", "Ana", null), Profile("2", "Ben", null, locked = true))
 
     private class Shell(start: ApplicationState, store: RemoteSessionStore) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, store).also { it.mutable.value = start }
         var routeBack: (() -> Unit)? = null
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             // Coil's default loader may already exist in this JVM, where setSafe refuses a later factory.
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
@@ -42,7 +41,7 @@ class BackArrowsUiTest {
             appLoader = SingletonImageLoader.get(context)
         }
         private var frame = 0L
-        fun render() = repeat(12) { scene.render(frame++ * 16_666_667L).close() }
+        fun render() = repeat(12) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun clickBack() {
             frame = scene.clickWhenReady(what = "a back arrow on ${controller.state.value.screen}", from = frame) {
@@ -58,7 +57,7 @@ class BackArrowsUiTest {
             routeBack?.invoke() ?: controller.navigateSystemBack(); render()
         }
         override fun close() {
-            scene.close(); scope.cancel()
+            scene.close(); clock.close()
             appLoader?.shutdown(); previousLoader?.let { SingletonImageLoader.setUnsafe(it) }
         }
     }

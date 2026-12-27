@@ -203,6 +203,7 @@ data class ApplicationState(
     val sourcesForDownload: Boolean = false,
     val sourcesForCast: Boolean = false,
     val downloadableSources: Map<String, String?> = emptyMap(),
+    val streamedSources: Set<String> = emptySet(),
     val downloadedSources: Map<String, String> = emptyMap(),
     val pickerDownload: String? = null,
     val findingSources: Boolean = false,

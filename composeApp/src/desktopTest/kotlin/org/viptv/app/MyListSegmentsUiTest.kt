@@ -19,7 +19,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import coil3.annotation.DelicateCoilApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +66,7 @@ class MyListSegmentsUiTest {
     private fun tap(scene: ImageComposeScene, text: String) =
         assertTrue(requireNotNull(clickable(scene, text)) { "$text is not on screen" }.config[SemanticsActions.OnClick].action?.invoke() == true)
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 10) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun selected(scene: ImageComposeScene, text: String) = nodes(scene).any {
         it.config.getOrNull(SemanticsProperties.Selected) == true && (label(it) == text || subtree(it).contains(text))
     }
@@ -87,7 +86,7 @@ class MyListSegmentsUiTest {
         ContinueWatchingSection(page, play = play, more = null, retry = {}, remove = remove, home = {})
 
     private fun scene(width: Int, height: Int, television: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             ViptvTheme(television = television) { Box(Modifier.fillMaxSize().background(Palette.background)) { content() } }
         }
 
@@ -160,7 +159,8 @@ class MyListSegmentsUiTest {
 
     @Test fun theContinueWatchingRouteOpensOnTheSecondSegment(): Unit = runBlocking {
         ListRemovalHost().use { host ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val clock = ControllerClock()
+            val scope = clock.scope
             val controller = ApplicationController(scope, host.sessionStore)
             try {
                 controller.connection = host.remote
@@ -171,14 +171,14 @@ class MyListSegmentsUiTest {
                     ContinueWatchingRoute(state, controller, television = false)
                 }
                 try {
-                    renderUntil(scene) { controller.state.value.continueWatching != null }
+                    renderUntil(scene, clock) { controller.state.value.continueWatching != null }
                     assertTrue(selected(scene, "Continue Watching"), "See all lands on My List's second segment")
                     assertNotNull(clickable(scene, "Show 01"), "the in-progress list is already there")
                     tap(scene, "My List")
-                    renderUntil(scene) { controller.state.value.libraryPage != null }
+                    renderUntil(scene, clock) { controller.state.value.libraryPage != null }
                     assertNotNull(clickable(scene, "Show 01"), "the saved titles load for the first segment")
                 } finally { scene.close() }
-            } finally { scope.cancel() }
+            } finally { clock.close() }
         }
     }
 
@@ -187,7 +187,7 @@ class MyListSegmentsUiTest {
         val manyResumed = (1..12).map(::resumeCard)
         var segment by mutableStateOf(MyListSegment.Saved)
         var focusManager: FocusManager? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) { Column(Modifier.fillMaxSize().background(Palette.background)) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) { Column(Modifier.fillMaxSize().background(Palette.background)) {
             focusManager = LocalFocusManager.current
             LibraryScreen(many, available = true, television = true, open = {}, history = {}, home = {},
                 segment = segment, selectSegment = { segment = it }, remove = {},
@@ -245,12 +245,7 @@ class MyListSegmentsUiTest {
     }
 }
 
-private fun renderUntil(scene: ImageComposeScene, condition: () -> Boolean) {
-    val deadline = System.nanoTime() + 10_000_000_000L
-    var frame = 0L
-    while (!condition()) {
-        check(System.nanoTime() < deadline) { "timed out waiting for the page" }
-        scene.render(frame++ * 16_666_667L).close()
-    }
-    repeat(10) { scene.render(frame++ * 16_666_667L).close() }
+private fun renderUntil(scene: ImageComposeScene, clock: ControllerClock, condition: () -> Boolean) {
+    var frame = scene.renderUntil(clock, what = { "the page" }, condition = condition)
+    repeat(10) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
 }

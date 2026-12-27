@@ -1,12 +1,10 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -46,8 +44,9 @@ class BrowseBackRestoreRenderTest {
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        private val client = HttpClient(MockEngine { request ->
+        private val clock = ControllerClock()
+        private val scope = clock.scope
+        private val client = clock.server { request ->
             val path = request.url.encodedPath
             val body = when {
                 path == "/api/discovery-controls" ->
@@ -61,10 +60,10 @@ class BrowseBackRestoreRenderTest {
                 else -> """{}"""
             }
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
-        private val scene = ImageComposeScene(390, 844, Density(1f)) {
+        private val scene = uiScene(390, 844) {
             App(providedController = controller, manageControllerLifecycle = false)
         }
         private var frame = 0L
@@ -75,13 +74,13 @@ class BrowseBackRestoreRenderTest {
                 selectedProfile = "12")
         }
 
-        fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 20) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
 
         fun until(what: String, condition: () -> Boolean) {
-            frame = scene.renderUntil(from = frame, what = "$what (screen=${controller.state.value.screen})", condition = condition)
+            frame = scene.renderUntil(clock, from = frame, what = { "$what (screen=${controller.state.value.screen})" }, condition = condition)
         }
 
         private fun scroller() = nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
@@ -110,7 +109,7 @@ class BrowseBackRestoreRenderTest {
         override fun close() {
             scene.close()
             controller.disconnect()
-            scope.cancel()
+            clock.close()
             remote.close()
         }
     }

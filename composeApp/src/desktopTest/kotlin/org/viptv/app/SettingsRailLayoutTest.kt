@@ -3,13 +3,11 @@ package org.viptv.app
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,13 +43,14 @@ class SettingsRailLayoutTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Harness(width: Int, height: Int, desktop: Boolean) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val clock = ControllerClock()
+        val scope = clock.scope
         val controller = ApplicationController(scope, NoRailSession).also {
             it.mutable.value = ApplicationState(screen = Screen.Settings, navBack = listOf(BackEntry(Screen.Home)),
                 selectedProfile = "1", localMode = true)
         }
         var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             val state by controller.state.collectAsState()
             ViptvTheme {
                 if (state.screen == Screen.Settings) SettingsRoute(state, controller, browser = false, television = false, desktop = desktop)
@@ -64,14 +63,14 @@ class SettingsRailLayoutTest {
         fun clickable(label: String) = nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
             ?: nodes().firstOrNull { text(it).contains(label) && it.config.contains(SemanticsActions.OnClick) }
             ?: fail("no clickable '$label'")
-        fun frames() = repeat(24) { scene.render(++frame * 16_666_667L).close() }
+        fun frames() = repeat(24) { clock.settle(); scene.renderFrame(++frame * 16_666_667L); clock.settle() }
         fun capture(name: String) {
             System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let { path ->
                 java.io.File(path).mkdirs()
                 scene.render(1_000_000_000L).use { image -> image.encodeToData()!!.use { java.io.File(path, "$name.png").writeBytes(it.bytes) } }
             }
         }
-        override fun close() { scene.close(); scope.cancel() }
+        override fun close() { scene.close(); clock.close() }
     }
 
     private fun closeTo(actual: Float, expected: Float, what: String) =

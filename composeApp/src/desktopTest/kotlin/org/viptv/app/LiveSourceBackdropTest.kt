@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -71,14 +70,15 @@ class LiveSourceBackdropTest {
         browser: Boolean,
         state: ApplicationState,
     ) : AutoCloseable {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        private val client = HttpClient(MockEngine { request ->
+        private val clock = ControllerClock()
+        private val scope = clock.scope
+        private val client = clock.server { request ->
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             when (request.url.encodedPath) {
                 "/api/profiles/12/live/one/sources" -> respond(liveSources, headers = json)
                 else -> respond("{}", HttpStatusCode.NotFound, headers = json)
             }
-        }) { configureTransport() }
+        }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
         private var frame = 0L
@@ -87,33 +87,27 @@ class LiveSourceBackdropTest {
         init {
             controller.connection = remote
             controller.mutable.value = state
-            scene = ImageComposeScene(width, height, Density(1f)) {
+            scene = uiScene(width, height) {
                 App(television = television, browser = browser, providedController = controller, manageControllerLifecycle = false)
             }
         }
 
         val state get() = controller.state.value
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { clock.settle(); scene.renderFrame(frame++ * 16_666_667L); clock.settle() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun text(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
         fun shows(text: String) = nodes().any { this.text(it).contains(text) }
         fun pane(name: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == name }
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) {
-                    "timed out waiting for $what: screen=${state.screen} return=${state.sourceReturnScreen} " +
-                        "sources=${state.sources.size} finding=${state.findingSources} texts=${nodes().map(::text).filter { it.isNotBlank() }.take(30)}"
-                }
-                frames(2)
-            }
+            frame = scene.renderUntil(clock, from = frame, what = { "$what: screen=${state.screen} return=${state.sourceReturnScreen} " +
+                "sources=${state.sources.size} finding=${state.findingSources} texts=${nodes().map(::text).filter { it.isNotBlank() }.take(30)}" }, condition = condition)
         }
 
         override fun close() {
             scene.close()
             controller.job?.cancel()
-            scope.cancel()
+            clock.close()
             remote.close()
         }
     }

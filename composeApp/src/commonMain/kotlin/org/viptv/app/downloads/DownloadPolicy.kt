@@ -77,10 +77,13 @@ private fun sameRank(a: SourceCandidate, b: SourceCandidate): Boolean =
 
 internal fun sameRelease(stale: SourceCandidate, rows: List<SourceCandidate>): SourceCandidate? =
     stale.source_fingerprint?.let { wanted -> rows.firstOrNull { it.source_fingerprint == wanted } }
-        ?: rows.firstOrNull {
-            it.provider_id == stale.provider_id && it.label == stale.label &&
-                it.presentation?.size_bytes != null && it.presentation?.size_bytes == stale.presentation?.size_bytes
-        }
+        ?: rows.firstOrNull { it.provider_id == stale.provider_id && it.label == stale.label && sameFile(it, stale) }
+
+private fun sameFile(a: SourceCandidate, b: SourceCandidate): Boolean {
+    val sizes = setOf(a.presentation?.size_bytes, b.presentation?.size_bytes)
+    if (sizes != setOf(null)) return sizes.size == 1
+    return a.source_fingerprint == null && b.source_fingerprint == null && a.detail == b.detail
+}
 
 internal const val DOWNLOAD_SOURCE_LIMIT = 3
 internal const val DOWNLOAD_NOT_READY = "$FALLBACK_REASON_NOT_READY."
@@ -92,7 +95,7 @@ internal fun downloadChoices(ranked: RankedSources, record: DownloadRecord, maxQ
         .let { if (record.replaces == null) it else replacementCandidates(it, record, languages) }
     if (candidates.isNotEmpty()) return downloadOrder(candidates, record.source, record.release, avoided).sortedBy(record::unfit)
     val notReady = record.rejected.isNotEmpty() || ranked.rows.any { it.delivery != "torrent" && it.debrid_cached == false }
-    throw DownloadUnavailable(if (notReady) DOWNLOAD_NOT_READY else "No source for this title can be downloaded at this quality.")
+    throw DownloadUnavailable(if (notReady) record.rejectedFor.takeIf { record.rejected.isNotEmpty() } ?: DOWNLOAD_NOT_READY else "No source for this title can be downloaded at this quality.")
 }
 
 internal fun DownloadRecord.expectedTitle(records: List<DownloadRecord>): ExpectedTitle {
@@ -110,11 +113,13 @@ internal fun DownloadRecord.expectedTitle(records: List<DownloadRecord>): Expect
 }
 
 internal const val DOWNLOAD_NEEDS_CONVERSION = "Needs the server to convert it, so it can't be saved to this device."
+internal const val DOWNLOAD_ONLY_STREAMS = "Only streams, so it can't be saved to this device."
 internal const val DOWNLOAD_TORRENT_ONLY = "Torrent sources can't be saved to this device."
+internal val DOWNLOAD_BLOCKS = setOf(DOWNLOAD_NEEDS_CONVERSION, DOWNLOAD_ONLY_STREAMS, DOWNLOAD_TORRENT_ONLY)
 
-internal fun downloadBlockReason(source: SourceCandidate): String? = when {
+internal fun downloadBlockReason(source: SourceCandidate, unsupported: String = DOWNLOAD_NEEDS_CONVERSION): String? = when {
     source.delivery == "torrent" -> DOWNLOAD_TORRENT_ONLY
-    source.presentation?.delivery_format?.lowercase() in STREAMED_FORMATS -> DOWNLOAD_NEEDS_CONVERSION
+    source.presentation?.delivery_format?.lowercase() in STREAMED_FORMATS -> unsupported
     else -> null
 }
 
