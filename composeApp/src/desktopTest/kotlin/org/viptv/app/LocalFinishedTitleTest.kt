@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.NativeLocalConnection
 import org.viptv.app.connection.configureTransport
+import org.viptv.app.features.history.watchState
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.isResuming
@@ -90,6 +91,19 @@ class LocalFinishedTitleTest {
             assertTrue(card.isResuming(), read)
             assertNull(card.resumableFraction(), read)
             assertEquals("S1 E3", card.subtitle, read)
+        }
+    }
+
+    @Test
+    fun localHistorySaysWhetherATitleIsInProgressWithAndWithoutALength() = onDevice { input ->
+        for ((position, duration, state) in listOf(
+            Triple(300_000L, null, "In progress"),
+            Triple(600_000L, 1_420_000L, "In progress"),
+            Triple(1_330_000L, 1_420_000L, "Watched"),
+            Triple(600_000L, 1_420_000L, "Watched · Rewatch in progress"),
+        )) {
+            recordProgress(input, episode(3), position, duration)
+            assertEquals(state, history(PROFILE).single().watchState(), "$position of $duration")
         }
     }
 
