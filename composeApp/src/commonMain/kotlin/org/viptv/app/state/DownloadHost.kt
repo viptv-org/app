@@ -10,7 +10,7 @@ import org.viptv.engine.wire.SubtitleSnapshot
 
 internal interface DownloadHost {
     val unsupported: String
-    suspend fun sources(card: Card, context: RankingContext): List<SourceCandidate>
+    suspend fun discoverSources(card: Card, context: RankingContext): List<SourceCandidate>
     suspend fun rank(sources: List<SourceCandidate>, context: RankingContext): RankedSources
     suspend fun admit(source: SourceCandidate): DownloadDelivery
     suspend fun subtitles(card: Card): SubtitleSnapshot
@@ -19,7 +19,7 @@ internal interface DownloadHost {
 
 internal data class ServerDownloads(private val remote: RemoteConnection, private val profile: String) : DownloadHost {
     override val unsupported get() = DOWNLOAD_NEEDS_CONVERSION
-    override suspend fun sources(card: Card, context: RankingContext) = remote.sources(card, SourceReuseContext(), context.device).candidates
+    override suspend fun discoverSources(card: Card, context: RankingContext) = remote.sources(card, SourceReuseContext(), context.device).candidates
     override suspend fun rank(sources: List<SourceCandidate>, context: RankingContext) = remote.rankSources(profile, sources, context)
     override suspend fun admit(source: SourceCandidate) = remote.admitDownload(source)
     override suspend fun subtitles(card: Card) = remote.subtitles(card)
@@ -28,7 +28,7 @@ internal data class ServerDownloads(private val remote: RemoteConnection, privat
 
 internal data class DeviceDownloads(private val device: LocalConnection, private val profile: String) : DownloadHost {
     override val unsupported get() = DOWNLOAD_ONLY_STREAMS
-    override suspend fun sources(card: Card, context: RankingContext) = device.discoverSources(profile, card, context).candidates
+    override suspend fun discoverSources(card: Card, context: RankingContext) = device.discoverSources(profile, card, context).candidates
     override suspend fun rank(sources: List<SourceCandidate>, context: RankingContext) = device.rankSources(profile, sources, context)
     override suspend fun admit(source: SourceCandidate): DownloadDelivery {
         val opened = device.downloadSource(source.id)

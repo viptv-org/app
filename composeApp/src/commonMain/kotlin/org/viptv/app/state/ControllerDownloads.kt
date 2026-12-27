@@ -782,7 +782,7 @@ internal class HostDownloadResolver(private val controller: ApplicationControlle
         val profile = record.profileId
         val host = controller.downloadHost(profile) ?: throw IllegalStateException("offline")
         val context = controller.rankingContext(profile, record.card)
-        val sources = try { host.sources(record.card, context) }
+        val sources = try { host.discoverSources(record.card, context) }
             catch (error: RemoteFailure) {
                 if (error.refusesTitle) controller.downloadRefused(record)
                 throw error
