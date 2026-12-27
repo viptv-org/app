@@ -4,14 +4,14 @@ import java.io.File
 import kotlin.test.*
 
 class LocalFunctionReferenceScanTest {
-    private val root = File("src/commonMain/kotlin/org/viptv/app/features/player")
+    private val roots = File("src").listFiles { folder -> folder.name.endsWith("Main") }.orEmpty().sorted()
 
-    @Test fun thePlayerNeverHandsOnAReferenceToALocalFunction() {
-        assertTrue(root.isDirectory, "run from composeApp: ${File(".").absolutePath}")
-        val found = root.walkTopDown().filter { it.extension == "kt" }.sorted()
-            .flatMap { file -> handedOn(file.readText()).map { "${file.name}: $it" } }.toList()
+    @Test fun noComposableHandsOnAReferenceToALocalFunction() {
+        assertTrue(roots.map { it.name }.containsAll(listOf("commonMain", "androidMain", "wasmJsMain")), "run from composeApp: ${File(".").absolutePath}")
+        val found = roots.flatMap { root -> root.walkTopDown().filter { it.extension == "kt" }.sorted() }
+            .flatMap { file -> handedOn(file.readText()).map { "${file.name}: $it" } }
         assertEquals(emptyList(), found,
-            "two references to one local function are equal whatever playback they carry, so the control that gets one keeps the first playback: pass { seek(it) }")
+            "two references to one local function are equal whatever values they carry, so the control that gets one keeps the first values: pass { submit() }")
     }
 
     @Test fun theScanSeesEveryWayAReferenceIsHandedOn() {
@@ -30,18 +30,33 @@ class LocalFunctionReferenceScanTest {
             "of a function outside" to "Bar(position, ::seekTo)",
             "in a comment" to "Bar(position) // ::seek",
         )) assertEquals(emptyList(), handedOn(player(call)), way)
+        for ((way, before) in mapOf(
+            "after a one-line function" to "fun half(whole: Int) = whole / 2\n\n",
+            "after a class" to "class Commands {\n    fun send(to: Long) {}\n}\n\n",
+            "with a second annotation" to "@OptIn(ExperimentalFoundationApi::class)\n",
+        )) assertEquals(listOf("::seek"), handedOn(before + player("Bar(position, ::seek)")), way)
+        for ((way, source) in mapOf(
+            "outside a composable" to "fun open(commands: Commands) {\n    fun seek(to: Long) { commands.send(to) }\n    commands.each(::seek)\n}\n",
+            "to a member" to "class Seeking {\n    fun seek(to: Long) {}\n    @Composable fun Bar() { Timeline(::seek) }\n}\n",
+        )) assertEquals(emptyList(), handedOn(source), way)
     }
 
     private fun player(call: String) = "@Composable\nfun Player(commands: Commands) {\n    fun seek(to: Long) { commands.send(to) }\n    $call\n}\n"
 
-    private fun handedOn(source: String): List<String> = topLevelFunction.findAll(maskedSource(source)).flatMap { function ->
-        val local = localFunction.findAll(function.value).map { it.groupValues[1] }.toSet()
-        reference.findAll(function.value).filter { it.groupValues[1] in local && !calledAtOnce.containsMatchIn(function.value.substring(0, it.range.first)) }
+    private fun handedOn(source: String): List<String> = composables(maskedSource(source)).flatMap { function ->
+        val local = localFunction.findAll(function).map { it.groupValues[1] }.toSet()
+        reference.findAll(function).filter { it.groupValues[1] in local && !calledAtOnce.containsMatchIn(function.substring(0, it.range.first)) }
             .map { it.value }
-    }.toList()
+    }
 
-    private val topLevelFunction = Regex("""(?m)^(?:\w+ )*fun [\s\S]*?^\}""")
+    private fun composables(source: String): List<String> = source.split(closingLine).mapNotNull { piece ->
+        val last = declaration.findAll(piece).lastOrNull() ?: return@mapNotNull null
+        piece.substring(last.range.first).takeIf { last.groupValues[1] == "fun" && "@Composable" in it }
+    }
+
+    private val closingLine = Regex("""(?m)^\}""")
+    private val declaration = Regex("""(?m)^(?:@.+\n)*(?:@[\w.]+(?:\([^)\n]*\))? )*(?:\w+ )*(fun|class|interface|object) """)
     private val localFunction = Regex("""(?m)^\s+(?:@\w+ )*(?:\w+ )*fun (?:<[^>]*> )?(?:[\w.]+\.)?(\w+)\(""")
     private val reference = Regex("""(?<![\w)\]>?}])::(\w+)""")
-    private val calledAtOnce = Regex("""\.(?:let|also|forEach|map|filter|collect)\(\s*$""")
+    private val calledAtOnce = Regex("""\.(?:let|also|forEach|map|filter|maxOfOrNull|collect)\(\s*$""")
 }

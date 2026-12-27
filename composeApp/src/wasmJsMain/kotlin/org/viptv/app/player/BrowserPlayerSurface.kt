@@ -227,7 +227,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             lifetime.active = false; lifetime.playRequest++
             listeners.clear()
             gatewayTiming?.select(null)
-            BrowserPictureInPictureVideo.detach(video, ::releaseVideo)
+            BrowserPictureInPictureVideo.detach(video) { releaseVideo() }
         }
     }
     LaunchedEffect(hlsController, input, audioLanguage, automatic) {
