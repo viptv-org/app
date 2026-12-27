@@ -39,9 +39,11 @@ import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerState
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
+import org.viptv.app.player.BufferedRange
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.believedMillis
 import org.viptv.app.player.mediaProgress
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
@@ -55,6 +57,7 @@ import org.viptv.app.state.dismissPlayerNotice
 import org.viptv.app.state.downloadTitle
 import org.viptv.app.state.incompleteDescription
 import org.viptv.app.state.observePlayback
+import org.viptv.app.state.observePlaybackFor
 import org.viptv.app.state.playDownload
 import org.viptv.app.state.playEpisode
 import org.viptv.app.state.playSource
@@ -365,6 +368,31 @@ class SavedPlaceTest {
         playsOn(again, far + 500, far + 1_000)
         does { observePlayback(PlayerFact.Status("Ended")) }
         clock.until("the finish") { engine.record(id)!!.watchedAtMillis != null }
+    }
+
+    @Test fun aDisprovedLengthStaysDisprovedWhenTheTitleOpensAgain() = device(records = emptyArray()) {
+        val input = streams()
+        assertEquals(LENGTH, input.believedMillis)
+        does { observePlaybackFor(input, PlayerFact.Buffered(listOf(BufferedRange(0, LENGTH + 60_000)))) }
+        leaves()
+        assertNull(streams().believedMillis)
+    }
+
+    @Test fun aDownloadFinishedByAWrongLengthIsUnfinishedAgainWhenItGoesOn() {
+        for (kind in listOf(DownloadNetwork.None, DownloadNetwork.Unmetered)) device(kind = kind, records = arrayOf(record())) {
+            val input = opens { playDownload(id) }
+            plays(LENGTH - 2_000, LENGTH - 1_000)
+            clock.until("the finish") { engine.record(id)!!.watchedAtMillis != null }
+            does {
+                observePlaybackFor(input, PlayerFact.Buffered(listOf(BufferedRange(0, LENGTH + 60_000))))
+                observePlaybackFor(input, PlayerFact.Progress(LENGTH + 5_000, LENGTH))
+            }
+            leaves()
+            assertNull(engine.record(id)!!.watchedAtMillis, "$kind")
+            assertEquals(LENGTH + 5_000, place(), "$kind")
+            assertNull(engine.record(id)!!.durationMillis, "$kind")
+            if (kind == DownloadNetwork.Unmetered) assertEquals(LENGTH + 5_000 to false, server.writes.snapshot().last())
+        }
     }
 
     @Test fun aFileThatCanNoLongerBeReadStreamsFromTheViewersPlace() {

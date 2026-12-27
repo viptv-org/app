@@ -27,7 +27,6 @@ import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.player.standInClip
-import org.viptv.app.player.unlessPassed
 import org.viptv.app.state.PlaybackProgressState
 import org.viptv.app.state.playbackProgressState
 import org.viptv.app.state.reachedRewatchThreshold
@@ -540,17 +539,16 @@ internal class DownloadEngine(
 
     fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean, atMillis: Long = clock()) {
         change(id) { record ->
-            val duration = durationMillis ?: record.durationMillis.unlessPassed(positionMillis)
-            val finished = playbackProgressState(positionMillis, duration, ended = watched) is PlaybackProgressState.Finished
-            val staysFinished = !finished && record.watchedAtMillis != null && !reachedRewatchThreshold(positionMillis, duration)
+            val finished = playbackProgressState(positionMillis, durationMillis, ended = watched) is PlaybackProgressState.Finished
+            val staysFinished = !finished && record.watchedAtMillis != null && !reachedRewatchThreshold(positionMillis, durationMillis)
             record.copy(
                 positionMillis = when {
                     staysFinished -> record.positionMillis
-                    finished && duration != null -> duration
+                    finished && durationMillis != null -> durationMillis
                     else -> positionMillis
                 },
                 positionAtMillis = atMillis,
-                durationMillis = duration,
+                durationMillis = durationMillis,
                 lastPlayedAtMillis = clock(),
                 watchedAtMillis = if (finished || staysFinished) record.watchedAtMillis ?: clock() else null,
             )
