@@ -22,10 +22,11 @@ private data class HistoryItem(
     val resume_active: Boolean = false,
     val completion_only: Boolean = false,
     val watch_date_known: Boolean = true,
+    val episode_title: String? = null,
 )
 
 private fun HistoryItem.display(): HistoryDisplay =
-    HistoryDisplay(HistoryEntry(card, updated_at_millis, completed_at_millis), historyDayLabel(updated_at_millis),
+    HistoryDisplay(HistoryEntry(card, updated_at_millis, completed_at_millis, episode_title = episode_title), historyDayLabel(updated_at_millis),
         position, duration, watched, resume_active, completion_only, watch_date_known)
 
 internal suspend fun RemoteConnection.history(profile: String): List<HistoryDisplay> {
@@ -52,7 +53,7 @@ internal suspend fun RemoteConnection.correctProgress(profile: String, display: 
     val body = buildJsonObject {
         put("id", card.identity.id)
         put("type", card.identity.kind)
-        put("name", card.title)
+        put("name", display.entry.episode_title ?: card.title)
         card.poster?.let { put("poster", it) }
         put("duration", display.duration)
         card.identity.episode?.let { episode ->

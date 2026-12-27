@@ -35,6 +35,7 @@ import org.viptv.app.components.CardPicture
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LogoOrName
 import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.caption
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.rememberCardLogo
 import org.viptv.app.components.rememberPictureChoice
@@ -69,7 +70,6 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.PENDING_PLAYBACK_LABEL
 import org.viptv.app.components.isPlayPending
-import org.viptv.app.connection.seasonNumber
 
 @Composable
 internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier: Modifier = Modifier,
@@ -206,9 +206,7 @@ private data class TvCardStates(
                 metaLabel = (returning ?: other)?.takeIf { it != label } ?: nextEpisode?.caughtUpNextCaption(),
                 certification = card.metadata?.certification?.takeIf { it.isNotBlank() },
                 metaText = card.subtitle?.takeIf { it.isNotBlank() }
-                    ?: card.identity.episode?.let { episode ->
-                        "S${episode.seasonNumber()} E${episode.episode}"
-                    }
+                    ?: card.identity.episode?.caption()
                     ?: card.metadataParts(includeRating).take(3).takeIf { it.isNotEmpty() }?.joinToString(" · "),
             )
         }

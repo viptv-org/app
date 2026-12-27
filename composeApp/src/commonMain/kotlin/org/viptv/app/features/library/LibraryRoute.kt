@@ -39,5 +39,5 @@ internal fun LibraryRoute(state: ApplicationState, controller: ApplicationContro
         segment = segment, selectSegment = { segment = it },
         continueWatching = ContinueWatchingSection(continuePage, controller::continueTitle,
             if (list?.next != null) controller::continueWatchingMore else null, controller::retryContinueWatching,
-            if (state.localMode) null else { card -> controller.removeFromContinueWatching(card, announced = television) }, { controller.navigate(Screen.Home) }))
+            { card -> controller.removeFromContinueWatching(card, announced = television) }, { controller.navigate(Screen.Home) }))
 }
