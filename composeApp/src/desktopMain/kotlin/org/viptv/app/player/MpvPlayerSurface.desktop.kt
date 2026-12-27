@@ -18,6 +18,8 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+private const val SOURCE_CUT = "source_cut"
+
 @Composable
 internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, modifier: Modifier, observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {
     key(input) {
@@ -253,8 +255,12 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
             }
         }
         val selectedProvider = providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key
+        LaunchedEffect(state.error) {
+            if (state.error == MPV_SOURCE_CUT) reportNativePlaybackFailure(playbackFailureSummary(input, SOURCE_CUT, "The source stopped before its end"))
+        }
         LaunchedEffect(state, candidates, embeddedSubtitles, selectedProvider) {
             if (opened) latestObserve(input.mediaProgress(state.positionMs, state.durationMs))
+            if (state.error == MPV_SOURCE_CUT) input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
             if (state.error != null) latestObserve(PlayerFact.Failed)
             else if (opened && transport.accept(state.status)) latestObserve(PlayerFact.Status(state.status))
             if (opened && state.buffering) latestObserve(PlayerFact.Working(state.cacheAheadMs ?: 0, decoded = null, fed = false))
