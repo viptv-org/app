@@ -65,6 +65,11 @@ class WindowInAListClosesTest {
         override fun toString() = "$shown closed by $closedBy${if (newList) ", new list" else ""}"
     }
 
+    data class PageEnd(val shown: Shown, val justClosed: Boolean) {
+        override fun toString() = "$shown ${if (justClosed) "just closed" else "still open"}"
+    }
+
+    private val pageEnds = Shown.entries.flatMap { shown -> listOf(false, true).map { PageEnd(shown, it) } }
     private val withANewList = Shown.entries.flatMap { shown -> ClosedBy.entries.map { Case(shown, it, newList = true) } }
     private val cases = Shown.entries.flatMap { shown -> ClosedBy.entries.flatMap { by -> listOf(true, false).map { Case(shown, by, it) } } }
 
@@ -74,6 +79,26 @@ class WindowInAListClosesTest {
     }
 
     @Test @Each("withANewList") fun theNextFrameComesFirst(case: Case) = closes(case) {}
+
+    @Test @Each("pageEnds") fun thePageClosesWithItsWindow(end: PageEnd) {
+        val page = Page(Case(end.shown, ClosedBy.AWrite, newList = true))
+        with(page) {
+            try {
+                frame = scene.renderUntil(from = frame, what = "the open window") { windowPixels() > 0 }
+                assertTrue(panels.open > 0, "the window's content is running")
+                if (end.justClosed) {
+                    close()
+                    windowPixels()
+                    assertTrue(closed, "the card no longer shows the window")
+                }
+            } finally {
+                scene.close()
+            }
+            repeat(EVENT_TURNS) { pumpSceneEvents() }
+            assertEquals(0, scene.semanticsOwners.size, "the window's layer is gone with the page")
+            assertEquals(0, panels.open, "nothing in the window is left running")
+        }
+    }
 
     private fun closes(case: Case, beforeTheNextFrame: Page.() -> Unit) = Page(case).run {
         try {
@@ -108,6 +133,7 @@ class WindowInAListClosesTest {
         var closed = false
         var keys = 0
         var presses = 0
+        val panels = Panels()
         private var cards by mutableStateOf(listOf("a", "b", "c"))
         private var open by mutableStateOf(true)
         private val focus = FocusRequester()
@@ -120,7 +146,7 @@ class WindowInAListClosesTest {
                         Box(Modifier.size(100.dp)) {
                             if (card == "a" && open) {
                                 DisposableEffect(Unit) { onDispose { closed = true } }
-                                case.shown.window()
+                                CompositionLocalProvider(LocalPanels provides panels) { case.shown.window() }
                             }
                         }
                     } } } }
@@ -154,7 +180,15 @@ class WindowInAListClosesTest {
     }
 }
 
-@Composable private fun Panel() = Box(Modifier.size(60.dp).background(WINDOW))
+private class Panels { var open = 0 }
+
+private val LocalPanels = staticCompositionLocalOf { Panels() }
+
+@Composable private fun Panel() {
+    val panels = LocalPanels.current
+    DisposableEffect(panels) { panels.open++; onDispose { panels.open-- } }
+    Box(Modifier.size(60.dp).background(WINDOW))
+}
 
 private object OnTheCard : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
