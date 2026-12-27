@@ -50,7 +50,7 @@ internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, s
             Box(Modifier.fillMaxSize().background(Scrim.phoneHero))
         }
         Column(Modifier.fillMaxWidth().heightIn(min = 470.dp).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom) {
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
             HeroCopyFade(card, Modifier.fillMaxWidth(), Alignment.BottomCenter) { shown ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -97,7 +97,7 @@ internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, s
                     MutationFailure(saveTarget(shown), Modifier.fillMaxWidth())
                 }
             }
-            carousel?.let { Spacer(Modifier.height(12.dp)); HeroIndicators(it.count, it.index, it.progress) }
+            carousel?.let { HeroIndicators(it.count, it.index, it.progress) }
         }
     }
 }
