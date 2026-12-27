@@ -59,6 +59,7 @@ class FileKindsTest : SeekingTest() {
         seeks(20_000)
         seeks(115_000)
         endsWhereTheFilmDoes()
+        assertEquals(listOf(60_000L), startedAt())
     }
 
     private fun Playing.skips(byMillis: Long, to: Long) {
