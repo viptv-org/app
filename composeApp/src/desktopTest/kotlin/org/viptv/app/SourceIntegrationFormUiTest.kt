@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.*
@@ -33,7 +32,7 @@ class SourceIntegrationFormUiTest {
             listOf(SourceCredentialField("key", "API key", required = true, secret = true)),
             provider_choices = (1..20).map { SourceProviderChoice("provider-$it", "Provider $it") })
         var saved: JsonObject? = null
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = 320)) {
                 SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
             }
@@ -65,7 +64,7 @@ class SourceIntegrationFormUiTest {
         var error by mutableStateOf<String?>(null)
         var saves = 0
         var saved: JsonObject? = null
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             SourceIntegrationForm(schema, busy, error, {}, save = { saved = it; saves++; busy = true })
         } }
         try {
@@ -98,7 +97,7 @@ class SourceIntegrationFormUiTest {
         val schema = SourceIntegrationSchema("fixture", "Fixture source", "NeedsConfiguration", true,
             listOf(SourceCredentialField("key", "API key", required = true, secret = true)))
         lateinit var focus: FocusManager
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = uiScene(1920, 1080) { ViptvTheme(true) {
             focus = LocalFocusManager.current
             TvSourceIntegrationPage(schema, false, null, {}, {}, 1f)
         } }
@@ -125,7 +124,7 @@ class SourceIntegrationFormUiTest {
             connection_id = "vsources:7", provider_choices = (1..20).map { SourceProviderChoice("provider-$it", "Provider $it") },
             saved_provider_count = 2, saved_providers = listOf("provider-3", "provider-1"))
         var saved: JsonObject? = null
-        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 844) { ViptvTheme {
             SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
         } }
         try {
@@ -148,7 +147,7 @@ class SourceIntegrationFormUiTest {
         val choices = providerChoices()
         val schema = vsourcesSchema(choices, connection_id = "vsources:7")
         var saved: JsonObject? = null
-        val scene = ImageComposeScene(390, 1000, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 1000) { ViptvTheme {
             SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
         } }
         try {
@@ -173,7 +172,7 @@ class SourceIntegrationFormUiTest {
         val choices = providerChoices()
         val schema = vsourcesSchema(choices, connection_id = "vsources:7")
         var saved: JsonObject? = null
-        val scene = ImageComposeScene(390, 1000, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 1000) { ViptvTheme {
             SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
         } }
         try {
@@ -198,7 +197,7 @@ class SourceIntegrationFormUiTest {
         val choices = providerChoices()
         val schema = vsourcesSchema(choices, connection_id = "vsources:7")
         var saved: JsonObject? = null
-        val scene = ImageComposeScene(390, 1000, Density(1f)) { ViptvTheme {
+        val scene = uiScene(390, 1000) { ViptvTheme {
             SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
         } }
         try {
@@ -232,7 +231,7 @@ class SourceIntegrationFormUiTest {
         scene.clickWhenReady(what = "checkbox $index") { checkboxes(scene).getOrNull(index) }
     }
 
-    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.renderFrame((start + it) * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

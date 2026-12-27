@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -118,7 +117,7 @@ class TvEpisodeShelfTitleTest {
         val context = PlatformContext.INSTANCE
         val previous: ImageLoader? = runCatching { SingletonImageLoader.get(context) }.getOrNull()
         val card = logo.card()
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     ConfigureImageLoading { report -> if ("error=" in report) logo.failures.incrementAndGet() }

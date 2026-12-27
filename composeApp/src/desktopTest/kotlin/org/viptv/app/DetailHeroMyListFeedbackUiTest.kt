@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -13,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -72,7 +70,7 @@ class DetailHeroMyListFeedbackUiTest {
     private inner class Page(val name: String, width: Int, height: Int, television: Boolean = false,
         tablet: Boolean = false, browser: Boolean = false, ui: PendingMutationUi) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        val scene = uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 CompositionLocalProvider(LocalPendingMutation provides ui) {
                     DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, television = television,
@@ -82,7 +80,7 @@ class DetailHeroMyListFeedbackUiTest {
         } }
 
         suspend fun settle(what: String, condition: () -> Boolean) {
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            repeat(12) { scene.renderFrame(frame++ * 16_666_667L); yield() }
             frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }
 

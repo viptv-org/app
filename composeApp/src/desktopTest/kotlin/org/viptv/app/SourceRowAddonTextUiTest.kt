@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.test.*
@@ -98,7 +97,7 @@ class SourceRowAddonTextUiTest {
         val source = SourceCandidate("scroll", "addon:torrentio", "Torrentio\n2160p",
             detail = "Line one of the release\nLine two of the release\nLine three of the release\nLine four of the release",
             quality_height = 2160, presentation = SourcePresentation(provider_name = "Torrentio"))
-        val scene = ImageComposeScene(390, 200, Density(1f)) {
+        val scene = uiScene(390, 200) {
             ViptvTheme(false) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                 Column(Modifier.width(390.dp)) { SourceRow(source, television = false, choose = {}) }
             } }
@@ -107,11 +106,11 @@ class SourceRowAddonTextUiTest {
             .first { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == source.detail } }.positionInRoot.y
         try {
             var frame = 0L
-            repeat(4) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(4) { scene.renderFrame(frame++ * 16_666_667L) }
             val atRest = textTop()
             scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 .first { it.config.contains(SemanticsActions.RequestFocus) }.config[SemanticsActions.RequestFocus].action!!.invoke()
-            repeat(180) { scene.render(frame++ * 16_666_667L).close() }
+            repeat(180) { scene.renderFrame(frame++ * 16_666_667L) }
             assertTrue(textTop() < atRest, "a focused row moves its text up inside the stationary window: ${textTop()} vs $atRest")
         } finally { scene.close() }
     }
@@ -154,7 +153,7 @@ class SourceRowAddonTextUiTest {
             presentation = SourcePresentation(provider_name = "Torrentio", size_bytes = 2_576_980_377L))
         for (television in listOf(false, true)) {
             val width = if (television) 1200 else 390
-            val scene = ImageComposeScene(width, 500, Density(1f)) {
+            val scene = uiScene(width, 500) {
                 ViptvTheme(television) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                     Column(Modifier.width(width.dp)) {
                         if (television) {
@@ -168,7 +167,7 @@ class SourceRowAddonTextUiTest {
                 } }
             }
             try {
-                repeat(4) { scene.render(it * 16_666_667L).close() }
+                repeat(4) { scene.renderFrame(it * 16_666_667L) }
                 val texts = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                     .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
                 assertEquals(1, texts.sumOf { Regex("18\\.4 GB").findAll(it).count() }, "TV $television: the stats-line size is not repeated")
@@ -191,7 +190,7 @@ class SourceRowAddonTextUiTest {
         fun render(): List<String> {
             val scene = scene()
             try {
-                repeat(4) { scene.render(it * 16_666_667L).close() }
+                repeat(4) { scene.renderFrame(it * 16_666_667L) }
                 val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
                 val heights = nodes.filter { it.config.contains(SemanticsActions.OnClick) }.map { it.boundsInRoot.height }.distinct()
                 assertEquals(1, heights.size, "$name rows must share one height: $heights")
@@ -203,7 +202,7 @@ class SourceRowAddonTextUiTest {
             val dir = System.getenv("VIPTV_SOURCE_TEXT_CAPTURE_DIR")?.let(::File) ?: return
             val scene = scene()
             try {
-                repeat(4) { scene.render(it * 16_666_667L).close() }
+                repeat(4) { scene.renderFrame(it * 16_666_667L) }
                 dir.mkdirs()
                 scene.render(4 * 16_666_667L).use { image ->
                     image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) }
@@ -213,7 +212,7 @@ class SourceRowAddonTextUiTest {
 
         private fun scene(): ImageComposeScene {
             val sources = rows.map { it.candidate }
-            return ImageComposeScene(rowWidth, 2400, Density(1f)) {
+            return uiScene(rowWidth, 2400) {
                 ViptvTheme(television) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         Column(Modifier.width(rowWidth.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

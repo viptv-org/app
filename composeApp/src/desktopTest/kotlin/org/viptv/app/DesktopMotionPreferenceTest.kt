@@ -3,7 +3,6 @@ package org.viptv.app
 import org.viptv.app.features.settings.rememberDesktopMotion
 import org.viptv.app.features.settings.rememberSystemReducedMotion
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import org.junit.Rule
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -17,7 +16,7 @@ class DesktopMotionPreferenceTest {
     @Test fun aPreferenceCreatedDuringCompositionPublishesAnImmediateResult() {
         repeat(10) {
             var observed = true
-            val scene = ImageComposeScene(100, 100) {
+            val scene = uiScene(100, 100) {
                 observed = rememberSystemReducedMotion { rememberDesktopMotion { false } }
             }
             try {
@@ -30,7 +29,7 @@ class DesktopMotionPreferenceTest {
         val release = CountDownLatch(1)
         val queried = CountDownLatch(1)
         var observed = false
-        val scene = ImageComposeScene(100, 100) {
+        val scene = uiScene(100, 100) {
             observed = rememberSystemReducedMotion {
                 rememberDesktopMotion {
                     queried.countDown()
@@ -40,7 +39,7 @@ class DesktopMotionPreferenceTest {
             }
         }
         try {
-            scene.render(0).close()
+            scene.renderFrame(0)
             assertTrue(queried.await(5, TimeUnit.SECONDS))
             assertTrue(observed, "The first composition must not wait for the system query")
             release.countDown()

@@ -2,10 +2,8 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.InputSurface
 import org.viptv.app.components.LocalActivationKeys
@@ -33,13 +31,13 @@ class DesktopActivationKeysTest {
 
     private fun provided(television: Boolean, activationKeys: Boolean = true): Boolean {
         var seen = false
-        val scene = ImageComposeScene(320, 200, Density(1f)) {
+        val scene = uiScene(320, 200) {
             ViptvTheme(television = television, activationKeys = activationKeys) {
                 seen = LocalActivationKeys.current
                 Box(Modifier)
             }
         }
-        try { scene.render(0).close() } finally { scene.close() }
+        try { scene.renderFrame(0) } finally { scene.close() }
         return seen
     }
 }

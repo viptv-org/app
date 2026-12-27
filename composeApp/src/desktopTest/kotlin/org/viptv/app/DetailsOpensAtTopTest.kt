@@ -7,13 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -55,7 +53,7 @@ class DetailsOpensAtTopTest {
         var detail by mutableStateOf<DetailSnapshot?>(null)
         var busy by mutableStateOf(true)
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) {
+        val scene = uiScene(width, height) { ViptvTheme(television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 DetailsScreen(detail, busy, error = null, back = {}, sources = {}, television = television,
                     continuing = if (progressed) listOf(continued) else emptyList())
@@ -63,7 +61,7 @@ class DetailsOpensAtTopTest {
         } }
         fun arrive() { busy = false; detail = this@DetailsOpensAtTopTest.detail }
         suspend fun settle() {
-            repeat(10) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            repeat(10) { scene.renderFrame(frame++ * 16_666_667L); yield() }
             frame = scene.awaitRender(from = frame, what = "an idle composition") { !scene.hasInvalidations() }
         }
         fun exact(text: String) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }

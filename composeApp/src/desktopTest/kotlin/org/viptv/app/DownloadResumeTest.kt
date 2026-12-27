@@ -21,9 +21,10 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
+import org.viptv.app.connection.SavedPlace
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.configureTransport
-import org.viptv.app.connection.savedPosition
+import org.viptv.app.connection.savedPlace
 import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
@@ -252,17 +253,19 @@ class DownloadResumeTest {
         assertEquals(Screen.Home, controller.state.value.screen, "Back from Details leaves Details")
     }
 
-    @Test fun savedPositionParsesContractAndRejectsUnknownReason() = scenario {
+    @Test fun savedPlaceParsesContractAndRejectsUnknownReason() = scenario {
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":41.0,"reason":"found"}"""
-        assertEquals(41_000L, remote.savedPosition(episode))
+        assertEquals(SavedPlace(41_000), remote.savedPlace(episode))
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"not_resumable"}"""
-        assertEquals(0L, remote.savedPosition(episode))
+        assertEquals(SavedPlace(0), remote.savedPlace(episode))
+        resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"not_resumable","saved_at_millis":1700}"""
+        assertEquals(SavedPlace(0, savedAtMillis = 1_700), remote.savedPlace(episode))
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"key_mismatch"}"""
-        assertNull(remote.savedPosition(episode))
+        assertNull(remote.savedPlace(episode))
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"no_record"}"""
-        assertNull(remote.savedPosition(episode))
+        assertNull(remote.savedPlace(episode))
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":10.0,"reason":"unexpected"}"""
-        assertNull(remote.savedPosition(episode))
+        assertNull(remote.savedPlace(episode))
     }
 
     private companion object {

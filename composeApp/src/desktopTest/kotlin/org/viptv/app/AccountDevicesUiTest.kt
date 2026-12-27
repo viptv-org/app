@@ -9,7 +9,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.AccountDevices
 import org.viptv.app.features.settings.AccountDevicesScreen
@@ -27,7 +26,7 @@ class AccountDevicesUiTest {
 
     @Test fun devicesLoadOnceAndCurrentBrowserHasNoPerDeviceSignOut() {
         var loads = 0
-        val scene = ImageComposeScene(760, 700, Density(1f)) {
+        val scene = uiScene(760, 700) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AccountDevicesScreen(snapshot, false, null, { loads++ }, DeviceCommands()) } }
         }
         try {
@@ -42,7 +41,7 @@ class AccountDevicesUiTest {
     }
 
     @Test fun compactDeviceListKeepsActionsInsideTheViewport() {
-        val scene = ImageComposeScene(390, 720, Density(1f)) {
+        val scene = uiScene(390, 720) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AccountDevicesScreen(snapshot, false, null, {}, DeviceCommands(), compact = true) } }
         }
         try {
@@ -57,7 +56,7 @@ class AccountDevicesUiTest {
     @Test fun failedLoadKeepsOneErrorLineAndRetryRecoversTheList() {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null)
         var loaded by mutableStateOf<AccountDevices?>(null); var loads = 0
-        val scene = ImageComposeScene(760, 700, Density(1f)) {
+        val scene = uiScene(760, 700) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 AccountDevicesScreen(loaded, busy, error, { loads++; busy = true; error = null }, DeviceCommands())
             } }
@@ -77,7 +76,7 @@ class AccountDevicesUiTest {
     }
 
     @Test fun aFailureThatCannotSucceedKeepsItsReasonAndOffersNoRetry() {
-        val scene = ImageComposeScene(760, 700, Density(1f)) {
+        val scene = uiScene(760, 700) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 AccountDevicesScreen(null, false, "Update the server to manage devices here.", {}, DeviceCommands(), retryable = false)
             } }
@@ -92,7 +91,7 @@ class AccountDevicesUiTest {
     @Test fun signOutRequiresConfirmationAndCancelDoesNotPublishAMutation() {
         val signedOut = mutableListOf<String>()
         var all = 0
-        val scene = ImageComposeScene(760, 700, Density(1f)) {
+        val scene = uiScene(760, 700) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 AccountDevicesScreen(snapshot, false, null, {}, DeviceCommands(signOut = signedOut::add, signOutAll = { all++ }))
             } }
@@ -113,7 +112,7 @@ class AccountDevicesUiTest {
 
     private class Probe(val scene: ImageComposeScene) {
         private var frame = 0L
-        fun frames(count: Int) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = if (node.config.contains(SemanticsProperties.Text)) node.config[SemanticsProperties.Text].joinToString(" ") { it.text } else ""

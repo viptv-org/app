@@ -7,7 +7,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.SearchResultRow
 import org.viptv.app.features.search.SearchScreen
 import org.viptv.app.theme.Palette
@@ -28,7 +27,7 @@ class GroupedSearchUiTest {
         val firstRow = SearchResultRow("addon:1", "First provider", "stremio", addon_id = 1, cards = listOf(first))
         val rows = mutableStateOf(listOf(firstRow))
         var opened: Card? = null
-        val scene = ImageComposeScene(1440, 1100, Density(1f)) {
+        val scene = uiScene(1440, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("same", emptyList(), emptyList(), false, null, true, {}, { opened = it },
@@ -56,7 +55,7 @@ class GroupedSearchUiTest {
 
     @Test fun channelsScopeWithNoChannelMatchShowsTheChannelsEmptyState() {
         val movie = Card(MediaIdentity("only-title", "movie", emptyList()), provider_id = "stremio", title = "Only copy", badges = emptyList())
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("spider", emptyList(), emptyList(), false, null, false, {}, {},
@@ -77,7 +76,7 @@ class GroupedSearchUiTest {
 
     @Test fun titleScopeWithNoMatchKeepsTheTitleEmptyStateCopy() {
         val channel = Card(MediaIdentity("only-channel", "channel", emptyList()), provider_id = "stremio", title = "Only channel", badges = emptyList())
-        val scene = ImageComposeScene(1440, 1100, Density(1f)) {
+        val scene = uiScene(1440, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("spider", emptyList(), emptyList(), false, null, true, {}, {},
@@ -95,7 +94,7 @@ class GroupedSearchUiTest {
     }
 
     @Test fun anEmptySearchShowsTheDesignEmptyStateCopy() {
-        val scene = ImageComposeScene(1440, 1100, Density(1f)) {
+        val scene = uiScene(1440, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("spider", emptyList(), emptyList(), false, null, true, {}, {}, editQuery = {})
@@ -117,7 +116,7 @@ class GroupedSearchUiTest {
             SearchResultRow("simkl:movie", "Movies", "simkl", state = "Failed"),
             SearchResultRow("addon:1", "Cinemeta", "stremio", addon_id = 1, cards = listOf(result)),
             SearchResultRow("simkl:tv", "TV Shows", "simkl", state = "Failed"))
-        val scene = ImageComposeScene(600, 1100, Density(1f)) {
+        val scene = uiScene(600, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("dune", emptyList(), emptyList(), false, null, false, {}, {},
@@ -137,7 +136,7 @@ class GroupedSearchUiTest {
 
     @Test fun aFailedSearchOffersTheRetryThatIssuesTheSameQueryAgain() {
         var retried = 0
-        val scene = ImageComposeScene(600, 1100, Density(1f)) {
+        val scene = uiScene(600, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("dune", emptyList(), emptyList(), false, "Your server took too long to answer this search. Try again.", false, {}, {},
@@ -158,7 +157,7 @@ class GroupedSearchUiTest {
     @Test fun aQueryWhereEveryProviderFailedShowsOneFailureLineAndNoProviderBlocks() {
         val rows = listOf("Movies Search", "Series Search", "People Search Movies", "People Search Series")
             .map { SearchResultRow(it.lowercase().replace(' ', '-'), it, "stremio", state = "Failed") }
-        val scene = ImageComposeScene(600, 1100, Density(1f)) {
+        val scene = uiScene(600, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("zzzqx", emptyList(), emptyList(), false, null, false, {}, {},
@@ -178,7 +177,7 @@ class GroupedSearchUiTest {
     @Test fun providersThatOnlyCameBackEmptyStillSayNoMatchingTitles() {
         val rows = listOf(SearchResultRow("addon:1", "First provider", "stremio", addon_id = 1, state = "Empty"),
             SearchResultRow("addon:2", "Second provider", "stremio", addon_id = 2, state = "Empty"))
-        val scene = ImageComposeScene(600, 1100, Density(1f)) {
+        val scene = uiScene(600, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("zzzqx", emptyList(), emptyList(), false, null, false, {}, {},
@@ -199,7 +198,7 @@ class GroupedSearchUiTest {
             SearchResultRow("movies-search", "Movies Search", "stremio", state = "Empty"),
             SearchResultRow("tv-shows", "TV Shows", "stremio", state = "Failed",
                 message = "This add-on needs valid credentials to search."))
-        val scene = ImageComposeScene(600, 1100, Density(1f)) {
+        val scene = uiScene(600, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("zzzqx", emptyList(), emptyList(), false, null, false, {}, {},
@@ -221,7 +220,7 @@ class GroupedSearchUiTest {
         val rows = listOf(
             SearchResultRow("addon:1", "Cinemeta", "stremio", addon_id = 1, cards = listOf(result)),
             SearchResultRow("simkl:tv", "TV Shows", "simkl", state = "Failed"))
-        val scene = ImageComposeScene(600, 1100, Density(1f)) {
+        val scene = uiScene(600, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("dog", emptyList(), emptyList(), false, null, false, {}, {},
@@ -242,7 +241,7 @@ class GroupedSearchUiTest {
 
     @Test fun idleSearchShowsRecentAndTrendingSearches() {
         var queried: String? = null
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("", emptyList(), emptyList(), false, null, false, { queried = it }, {}, editQuery = {},
@@ -266,7 +265,7 @@ class GroupedSearchUiTest {
     }
 
     @Test fun idleDesktopSearchAlsoShowsRecentAndTrending() {
-        val scene = ImageComposeScene(1440, 1100, Density(1f)) {
+        val scene = uiScene(1440, 1100) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("", emptyList(), emptyList(), false, null, true, {}, {}, editQuery = {},
@@ -286,7 +285,7 @@ class GroupedSearchUiTest {
 
     @Test fun idleSearchRecentHeaderOffersClear() {
         var cleared = 0
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("", emptyList(), emptyList(), false, null, false, {}, {}, editQuery = {},
@@ -308,7 +307,7 @@ class GroupedSearchUiTest {
         val rows = listOf(
             SearchResultRow("addon:1", "Cinemeta", "stremio", addon_id = 1, cards = listOf(result)),
             SearchResultRow("simkl:tv", "TV Shows", "simkl", state = "Failed"))
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("dog", emptyList(), emptyList(), false, null, false, {}, {},
@@ -330,7 +329,7 @@ class GroupedSearchUiTest {
         var retried = 0
         val rows = listOf("Movies Search", "Series Search")
             .map { SearchResultRow(it.lowercase().replace(' ', '-'), it, "stremio", state = "Failed") }
-        val scene = ImageComposeScene(390, 844, Density(1f)) {
+        val scene = uiScene(390, 844) {
             ViptvTheme {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("zzzqx", emptyList(), emptyList(), false, null, false, {}, {},
@@ -368,7 +367,7 @@ class GroupedSearchUiTest {
             Quad("web", 1440, false, true),
             Quad("phone", 390, false, false),
         )) {
-            val scene = ImageComposeScene(width, 1600, Density(1f)) {
+            val scene = uiScene(width, 1600) {
                 ViptvTheme(pointer = desktop || browser) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) {
                         SearchScreen("sev", emptyList(), addons, false, null, desktop, {}, {},
@@ -396,7 +395,7 @@ class GroupedSearchUiTest {
             IntegrationConnection("addon:1", "stremio", "account", name = "Cinemeta", enabled = true, revision = 1, capabilities = emptyList()),
         )
         for ((label, desktop, browser) in listOf(Triple("desktop", true, false), Triple("web", false, true))) {
-            val scene = ImageComposeScene(1440, 900, Density(1f)) {
+            val scene = uiScene(1440, 900) {
                 ViptvTheme(pointer = true) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) {
                         SearchScreen("dune", cards, addons, false, null, desktop, {}, {},
@@ -436,7 +435,7 @@ class GroupedSearchUiTest {
             SearchResultRow("addon:1:series:popular", "Popular Series", "stremio", addon_id = 1, cards = listOf(series)),
         )
         val filters = mutableStateOf(emptySet<String>())
-        val scene = ImageComposeScene(1440, 1000, Density(1f)) {
+        val scene = uiScene(1440, 1000) {
             ViptvTheme(pointer = true) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     SearchScreen("dune", emptyList(), addons, false, null, true, {}, {},
@@ -464,7 +463,7 @@ class GroupedSearchUiTest {
     private data class Quad(val label: String, val width: Int, val desktop: Boolean, val browser: Boolean)
 
     private fun frames(scene: ImageComposeScene, start: Int) = repeat(20) {
-        scene.render((start + it) * 16_666_667L).close()
+        scene.renderFrame((start + it) * 16_666_667L)
     }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

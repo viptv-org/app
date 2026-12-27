@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
@@ -61,14 +60,14 @@ class BrowseGridAndSkeletonTest {
     }
 
     private fun render(width: Int, height: Int, reducedMotion: Boolean = true, content: @Composable () -> Unit): ImageComposeScene {
-        val scene = ImageComposeScene(width, height, Density(1f)) {
+        val scene = uiScene(width, height) {
             CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
                 ViptvTheme(false) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
                 }
             }
         }
-        repeat(16) { scene.render(it * 16_666_667L).close() }
+        repeat(16) { scene.renderFrame(it * 16_666_667L) }
         return scene
     }
 

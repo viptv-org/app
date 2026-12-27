@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.*
 import org.viptv.app.connection.Profile
@@ -86,7 +85,7 @@ class RemoteHeaderPagesUiTest {
         frame = 0
         val headerRemote: @Composable () -> Unit =
             { RemoteHeaderButton("Living Room", showTip = showTip, dismissTip = {}, open = {}) }
-        return ImageComposeScene(width, height, Density(1f)) {
+        return uiScene(width, height) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { Column {
                 CompositionLocalProvider(LocalHeaderRemote provides headerRemote) { content() }
             } } }
@@ -96,7 +95,7 @@ class RemoteHeaderPagesUiTest {
         nodes(scene).any { description(it) == listOf(remoteLabel) && it.config.contains(SemanticsActions.OnClick) }
     private fun descriptions(scene: ImageComposeScene) = nodes(scene).flatMap(::description)
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> {
-        repeat(12) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(12) { scene.renderFrame(frame++ * 16_666_667L) }
         return scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

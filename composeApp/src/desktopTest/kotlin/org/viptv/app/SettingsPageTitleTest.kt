@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.LocalBarsFadeContent
@@ -35,11 +34,11 @@ class SettingsPageTitleTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun frames(scene: ImageComposeScene, count: Int = 16) =
-        repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
 
     // The fade and the header both read their colour from the page background, so name the provider explicitly.
     private fun scene(width: Int = 390, height: Int = 844, content: @Composable () -> Unit) =
-        ImageComposeScene(width, height, Density(1f)) {
+        uiScene(width, height) {
             CompositionLocalProvider(LocalBarsFadeContent provides true) {
                 ViptvTheme { content() }
             }

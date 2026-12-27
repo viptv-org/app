@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.details.PhoneDetailHero
 import org.viptv.app.theme.Palette
@@ -44,7 +43,7 @@ class DetailsSheetSemanticsTest {
         } finally { saved.close() }
     }
 
-    private fun scene(content: @Composable () -> Unit) = ImageComposeScene(390, 844, Density(1f)) {
+    private fun scene(content: @Composable () -> Unit) = uiScene(390, 844) {
         ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         }
@@ -67,7 +66,7 @@ class DetailsSheetSemanticsTest {
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
 
     private fun frames(scene: ImageComposeScene, count: Int = 20) =
-        repeat(count) { scene.render(it * 16_666_667L).close() }
+        repeat(count) { scene.renderFrame(it * 16_666_667L) }
 
     private companion object {
         fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

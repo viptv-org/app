@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.ProfilesScreen
 import org.viptv.app.theme.Palette
@@ -64,7 +63,7 @@ class AddProfileTilesUiTest {
     private class Picker(val name: String, val width: Int, val height: Int, val compact: Boolean, val desktop: Boolean,
         val television: Boolean) {
         fun render(profiles: List<Profile>, local: Boolean): ImageComposeScene {
-            val scene = ImageComposeScene(width, height, Density(1f)) {
+            val scene = uiScene(width, height) {
                 ViptvTheme(television = television, pointer = !television) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -75,7 +74,7 @@ class AddProfileTilesUiTest {
                     }
                 }
             }
-            repeat(24) { scene.render(it * 16_666_667L).close() }
+            repeat(24) { scene.renderFrame(it * 16_666_667L) }
             return scene
         }
 

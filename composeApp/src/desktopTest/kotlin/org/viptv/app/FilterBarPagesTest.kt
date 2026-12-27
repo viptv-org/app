@@ -3,7 +3,6 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
@@ -223,11 +222,11 @@ class FilterBarPagesTest {
 
     private class Page(width: Int, height: Int, density: Float = 1f, pointer: Boolean, content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L
-        val scene = ImageComposeScene(width, height, Density(density)) {
+        val scene = uiScene(width, height, Density(density)) {
             ViptvTheme(false, pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
-        }.also { s -> repeat(30) { s.render(frame++ * 16_666_667L).close() } }
+        }.also { s -> repeat(30) { s.renderFrame(frame++ * 16_666_667L) } }
 
-        fun frames(count: Int = 30) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 30) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun flatten(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::flatten)
         fun text(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }

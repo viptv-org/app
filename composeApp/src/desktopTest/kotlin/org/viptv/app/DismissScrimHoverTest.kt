@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -26,7 +25,7 @@ class DismissScrimHoverTest {
     @Test fun pointerMovementDoesNotRepaintTheBackdropAndClickStillDismisses() {
         for (explicitInteraction in listOf(false, true)) {
             var dismisses = 0
-            val scene = ImageComposeScene(200, 200) { ViptvTheme(pointer = true) {
+            val scene = uiScene(200, 200) { ViptvTheme(pointer = true) {
                 val interaction = remember { MutableInteractionSource() }
                 Box(Modifier.fillMaxSize().background(Color(0xFF282828)).then(
                     if (explicitInteraction) Modifier.dismissScrim(interaction) { dismisses++ }
@@ -34,7 +33,7 @@ class DismissScrimHoverTest {
             } }
             var frame = 0L
             fun pixel(): Int {
-                repeat(20) { scene.render(frame++ * 16_666_667L).close() }
+                repeat(20) { scene.renderFrame(frame++ * 16_666_667L) }
                 return scene.render(frame++ * 16_666_667L).use { image -> Bitmap.makeFromImage(image).use { it.getColor(100, 100) } }
             }
             try {

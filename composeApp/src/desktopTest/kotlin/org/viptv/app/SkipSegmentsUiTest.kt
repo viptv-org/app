@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -14,7 +13,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.features.player.*
 import org.viptv.app.player.PlayerCommand
@@ -261,7 +259,7 @@ class SkipSegmentsUiTest {
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
         private var back: (() -> Unit)? = null
         private var time = 0L
-        val scene = ImageComposeScene(if (television) 1920 else 844, if (television) 1080 else 390, Density(1f)) { ViptvTheme(television = television) {
+        val scene = uiScene(if (television) 1920 else 844, if (television) 1080 else 390) { ViptvTheme(television = television) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 if (television) TvPlayerScreen(null, paused, { toggles++ }, {}, {}, episode(24),
                     TvPlaybackExtras(skips = skips, skipIntros = skipIntros, skipCredits = skipCredits, episodes = listOf(episode(24)), nextEpisode = next),
@@ -279,7 +277,7 @@ class SkipSegmentsUiTest {
             facts.tryEmit(PlayerFact.Status("Playing"))
             frames()
         }
-        fun frames() { repeat(16) { time += 16_666_667L; scene.render(time).close() } }
+        fun frames() { repeat(16) { time += 16_666_667L; scene.renderFrame(time) } }
         fun facts(vararg values: PlayerFact) { values.forEach { assertTrue(facts.tryEmit(it)) }; frames() }
         fun focus(value: String) { action(value).config[SemanticsActions.RequestFocus].action!!.invoke(); frames() }
         fun keyDown(key: Key) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)) }

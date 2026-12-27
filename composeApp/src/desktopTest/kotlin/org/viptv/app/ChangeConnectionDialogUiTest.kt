@@ -6,7 +6,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.theme.Palette
@@ -22,7 +21,7 @@ class ChangeConnectionDialogUiTest {
 
     @Test fun theLocalModeRowOpensTheChangeConnectionDialog() {
         var leaves = 0
-        val scene = ImageComposeScene(390, 2600, Density(1f)) {
+        val scene = uiScene(390, 2600) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SettingsScreen(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, { leaves++ })
             } }
@@ -42,7 +41,7 @@ class ChangeConnectionDialogUiTest {
 
     @Test fun theTvLocalModeRowOpensTheSameDialogWithTvWords() {
         var leaves = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = uiScene(1920, 1080) {
             ViptvTheme(true) {
                 TvSettingsFixture(true, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, { leaves++ }, null,
                     initialSection = TvSettingsSection.Account)
@@ -67,7 +66,7 @@ class ChangeConnectionDialogUiTest {
         scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
     }
 
-    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(it * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.renderFrame(it * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()

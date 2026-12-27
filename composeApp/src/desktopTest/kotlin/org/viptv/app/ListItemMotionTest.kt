@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.components.ListEntrance
 import org.viptv.app.components.PullRefreshIndicator
@@ -28,13 +27,13 @@ class ListItemMotionTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private fun entrance(hasContent: State<Boolean>, sink: (ListEntrance) -> Unit): ImageComposeScene =
-        ImageComposeScene(100, 100, Density(1f)) {
+        uiScene(100, 100) {
             ViptvTheme(false, pointer = true) { sink(rememberListEntrance(hasContent.value)) }
         }
 
     private fun render(scene: ImageComposeScene, frames: Int = 2) {
         var time = 0L
-        repeat(frames) { scene.render(time).close(); time += 16_666_667L }
+        repeat(frames) { scene.renderFrame(time); time += 16_666_667L }
     }
 
     @Test fun aFirstLoadAnimatesOnceContentArrives() {
@@ -61,14 +60,14 @@ class ListItemMotionTest {
     }
 
     @Test fun thePullIndicatorHoldsAStillArcUnderReduceMotion() {
-        val reduced = ImageComposeScene(240, 240, Density(1f)) {
+        val reduced = uiScene(240, 240) {
             ViptvTheme(false, pointer = true) {
                 Box(Modifier.fillMaxSize()) {
                     PullRefreshIndicator(rememberPullToRefreshState(), refreshing = true, reduced = true, Modifier)
                 }
             }
         }
-        val spinning = ImageComposeScene(240, 240, Density(1f)) {
+        val spinning = uiScene(240, 240) {
             ViptvTheme(false, pointer = true) {
                 Box(Modifier.fillMaxSize()) {
                     PullRefreshIndicator(rememberPullToRefreshState(), refreshing = true, reduced = false, Modifier)

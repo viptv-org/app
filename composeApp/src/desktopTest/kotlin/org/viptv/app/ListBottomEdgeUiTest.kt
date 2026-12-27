@@ -14,7 +14,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.viptv.app.components.BottomNavigation
@@ -66,7 +65,7 @@ class ListBottomEdgeUiTest {
         for (case in cases()) {
             var barTop = 0f
             frame = 0
-            val scene = ImageComposeScene(case.width, case.height, Density(1f)) {
+            val scene = uiScene(case.width, case.height) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     Box(Modifier.fillMaxSize()) {
                         CompositionLocalProvider(LocalBottomBarFades provides case.bar,
@@ -115,7 +114,7 @@ class ListBottomEdgeUiTest {
         assertTrue(abs(expected - actual) <= 1f, "$message: expected $expected, was $actual")
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene, count: Int = 20) = repeat(count) { scene.renderFrame(frame++ * 16_666_667L) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
 }

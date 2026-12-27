@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import com.sun.net.httpserver.HttpServer
-import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
@@ -13,10 +12,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.viptv.app.downloads.MatroskaFile
-import org.viptv.app.downloads.MatroskaFile.element
-import org.viptv.app.downloads.MatroskaFile.hex
-import org.viptv.app.downloads.MatroskaFile.number
 import org.viptv.app.guardrails.RealPlayerTest
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.mpv.MpvLength
@@ -33,10 +28,10 @@ class MpvLengthTest {
         assertEquals(setOf<Long?>(120_000), known())
     }
 
-    @Test fun aLengthTheLastPacketsCorrectComesThroughOnce() = watching(headerSeconds = 100, heldAtSecond = 112) { known, release ->
-        assertEquals(setOf<Long?>(100_000), known())
+    @Test fun aLengthTheLastPacketsCorrectComesThroughOnce() = watching(headerSeconds = 110, heldAtSecond = 115) { known, release ->
+        assertEquals(setOf<Long?>(110_000), known())
         release()
-        assertEquals(setOf<Long?>(100_000, 120_000), known())
+        assertEquals(setOf<Long?>(110_000, 120_000), known())
     }
 
     @Test fun aLengthThatOnlyFollowsTheReadingIsUnknownUntilTheRealEnd() {
@@ -69,6 +64,16 @@ class MpvLengthTest {
         assertEquals(3000.0, length.of(duration = 3000.0, readTo = 2990.0, atEnd = true))
     }
 
+    @Test fun theReadingIsKnownEvenWhenASparseSubtitleHoldsItBack() {
+        val length = MpvLength()
+        length.of(duration = 100.0, readTo = 20.0, atEnd = false)
+        assertEquals(20.0, length.reading)
+        length.of(duration = 130.0, readTo = 20.0, atEnd = false)
+        assertEquals(130.0, length.reading)
+        length.of(duration = 130.0, readTo = 135.0, atEnd = false)
+        assertEquals(135.0, length.reading)
+    }
+
     private fun watching(headerSeconds: Int?, heldAtSecond: Int, check: suspend (known: () -> Set<Long?>, release: suspend () -> Unit) -> Unit) = runBlocking {
         MpvLocale.requireNumericCLocale()
         val opened = CountDownLatch(1)
@@ -77,7 +82,7 @@ class MpvLengthTest {
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply { executor = threads }
         server.createContext("/") { exchange ->
             exchange.use {
-                val film = film(headerSeconds)
+                val film = soundFilm(headerSeconds, seconds = 121)
                 it.sendResponseHeaders(200, film.sumOf { part -> part.size }.toLong())
                 runCatching {
                     film.forEachIndexed { second, part ->
@@ -123,17 +128,5 @@ class MpvLengthTest {
             property("speed", "$speed")
             state.first { it.speed == speed }
         } while (!reached)
-    }
-
-    private fun film(headerSeconds: Int?): List<ByteArray> {
-        val length = headerSeconds?.let { element("4489", number((it * 1_000f).toRawBits(), 4)) } ?: ByteArray(0)
-        val sound = MatroskaFile.entry(2, extra = element("D7", number(1, 1)) + element("73C5", number(1, 1)) + element("86", "A_PCM/INT/LIT".encodeToByteArray()) +
-            element("E1", element("B5", number(8_000f.toRawBits(), 4)) + element("9F", number(1, 1)) + element("6264", number(16, 1))))
-        val opening = ByteArrayOutputStream().apply {
-            write(MatroskaFile.EBML); write(MatroskaFile.segment(element("1549A966", element("2AD7B1", number(1_000_000, 3)) + length) + MatroskaFile.tracks(sound)))
-        }.toByteArray()
-        return listOf(opening) + (0..120).map { second ->
-            element("1F43B675", element("E7", number(second * 1_000, 4)) + element("A3", hex("81") + number(0, 2) + hex("80") + ByteArray(16_000)))
-        }
     }
 }
