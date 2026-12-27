@@ -24,13 +24,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.runner.RunWith
+import org.viptv.app.connection.Bootstrap
+import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.LocalFailure
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.QuietWork
 import org.viptv.app.state.Screen
+import org.viptv.app.state.clearHistory
 import org.viptv.app.state.continueWatching
 import org.viptv.app.state.isSaved
 import org.viptv.app.state.loadLibraryPage
@@ -46,6 +50,7 @@ import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.ContinuationEntry
 import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.ContinuationStatus
+import org.viptv.engine.wire.HistoryEntry
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.LibraryMembershipSnapshot
@@ -67,12 +72,14 @@ internal class ListChangesDuringRefreshTest {
     private val hosts = Host.entries
     private val cases = Titles.entries.flatMap { titles -> hosts.map { Case(it, titles) } }
 
-    private enum class Call { Refresh, Page, Write }
+    private enum class Call { Refresh, Page, History, Write }
     private class Hold { var reached = false; val release = CompletableDeferred<Unit>() }
 
     private class Shelf {
         var continuing = (1..4).map(ListRemovalHost::continueCard)
         var saved = (1..4).map(ListRemovalHost::libraryCard)
+        var watched = continuing
+        var watchedAfterTheClear = emptyList<Card>()
         var refuses = false
         private var revision = 1
         private val holds = mutableMapOf<Call, Hold>()
@@ -97,6 +104,12 @@ internal class ListChangesDuringRefreshTest {
             revision++
         }
 
+        fun clearHistory() {
+            continuing = watchedAfterTheClear
+            watched = watchedAfterTheClear
+            revision++
+        }
+
         val revisions get() = mapOf("library" to "$revision", "configuration" to "1", "addons" to "1", "policy" to "1", "preferences" to "1", "profiles" to "1")
         val home get() = HomeSnapshot(ListRemovalHost.scope, 1, rows = listOf(
             HomeRow(id = "continue", title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = continuing),
@@ -109,7 +122,10 @@ internal class ListChangesDuringRefreshTest {
 
     private class Device(private val shelf: Shelf, native: LocalConnection) : LocalConnection by native {
         private suspend fun write(change: () -> Unit) { if (!shelf.write(change)) throw LocalFailure("The device is full.") }
+        override suspend fun bootstrap(profile: String?) = Bootstrap(listOf(Profile("1", "Viewer", null)), "1", shelf.home, continuation = shelf.continuation)
         override suspend fun refreshHome(profile: String) = shelf.home
+        override suspend fun history(profile: String) = shelf.answer(Call.History, shelf.watched).map { HistoryDisplay(HistoryEntry(it, WATCHED_AT), "Today") }
+        override suspend fun clearHistory(profile: String) = write { shelf.clearHistory() }
         override suspend fun continuation(profile: String, offset: Int, limit: Int) = shelf.answer(Call.Page, shelf.continuation)
         override suspend fun libraryMembership(profile: String) = shelf.membership
         override suspend fun library(profile: String) = shelf.answer(Call.Refresh, shelf.saved)
@@ -133,6 +149,10 @@ internal class ListChangesDuringRefreshTest {
             else { put("continue_cards", Json.encodeToJsonElement(shelf.continuing)); put("favorites_cards", Json.encodeToJsonElement(shelf.saved)) }
         }
 
+        private fun history() = JsonArray(shelf.watched.map { card ->
+            buildJsonObject { put("card", Json.encodeToJsonElement(card)); put("updated_at_millis", WATCHED_AT) }
+        })
+
         private fun bootstrap() = buildJsonObject {
             put("identity", buildJsonObject {
                 put("profiles", buildJsonArray { add(buildJsonObject { put("id", "1"); put("name", "Viewer") }) })
@@ -151,6 +171,9 @@ internal class ListChangesDuringRefreshTest {
             return when {
                 path == "/api/v4/profiles/1/sync" -> json(shelf.answer(Call.Refresh, "${sync()}"))
                 path == "/api/bootstrap" -> json(shelf.answer(Call.Refresh, "${bootstrap()}"))
+                path == "/api/v4/profiles/1/history" -> json(shelf.answer(Call.History, "${buildJsonObject { put("entries", history()) }}"))
+                path == "/api/profiles/1/history" -> if (request.method == HttpMethod.Delete) written { shelf.clearHistory() }
+                    else json(shelf.answer(Call.History, "${history()}"))
                 path == "/api/profiles/1/continue" -> json(shelf.answer(Call.Page, Json.encodeToString(shelf.continuation)))
                 path == "/api/profiles/1/library/membership" -> json(Json.encodeToString(shelf.membership))
                 path == "/api/profiles/1/continue/visibility" -> {
@@ -185,11 +208,15 @@ internal class ListChangesDuringRefreshTest {
             if (case.host == Host.Device) controller.local = Device(shelf, fixture.local)
             else controller.connection = Server(shelf, case.host).let { server ->
                 RemoteConnection("https://watch.example", fixture.store, clock.server { request -> with(server) { reply(request) } }, browserMode = false)
-            }.also { it.v4Supported = case.host != Host.OlderServer }
+            }
+            speakItsProtocol()
             controller.mutable.value = ApplicationState(screen = if (case.titles == Titles.MyList) Screen.Library else Screen.ContinueWatching, selectedProfile = "1", home = shelf.home)
             refresh()
             readPage()
         }
+
+        // The fake server has only the older start-up read, which the app also reads again after a clear.
+        private fun speakItsProtocol() { controller.connection?.v4Supported = case.host != Host.OlderServer }
 
         fun refresh() { controller.requestQuiet(QuietWork.Refresh); clock.settle() }
         fun readPage() {
@@ -204,6 +231,8 @@ internal class ListChangesDuringRefreshTest {
             else controller.removeFromContinueWatching(ListRemovalHost.continueCard(number))
             clock.settle()
         }
+        fun clearHistory() { controller.clearHistory(); clock.settle(); speakItsProtocol() }
+        fun openHistory() { controller.mutable.value = state.copy(screen = Screen.History) }
         fun undo() { controller.undoRemoval(); clock.settle() }
         fun toggle(card: Card) { controller.toggleFavorite(card); clock.settle() }
         fun elsewhere(number: Int, listed: Boolean) =
@@ -222,6 +251,9 @@ internal class ListChangesDuringRefreshTest {
             val titles = numbers.map { "Show %02d".format(it) }
             for ((place, cards) in mapOf("the row on Home" to row) + lists) assertEquals(titles, cards?.map { it.title }, "$place $at")
         }
+
+        fun historyShows(vararg numbers: Int, at: String) =
+            assertEquals(numbers.map { "Show %02d".format(it) }, state.history.map { it.entry.card.title }, "the history $at")
 
         fun agreesAfterARefresh(vararg numbers: Int) { refresh(); shows(*numbers, at = "after the next refresh") }
     }
@@ -341,5 +373,58 @@ internal class ListChangesDuringRefreshTest {
         agreesAfterARefresh(1, 2, 3, 4)
     }
 
-    private companion object { const val SPARE = 5 }
+    @Test @Each("hosts") fun aClearedHistoryStaysAwayWhenAnOlderReadArrives(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val read = held(Call.Refresh) { refresh() }
+        val page = held(Call.Page) { readPage() }
+        clearHistory()
+        shows(at = "after the clear")
+        release(read)
+        shows(at = "after the older read")
+        release(page)
+        shows(at = "after the older page")
+        agreesAfterARefresh()
+    }
+
+    @Test @Each("hosts") fun theHistoryPageStaysEmptyWhenAnOlderReadArrives(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        openHistory()
+        elsewhere(2, listed = false)
+        refresh()
+        historyShows(1, 2, 3, 4, at = "at first")
+        elsewhere(2, listed = true)
+        val read = held(Call.History) { refresh() }
+        clearHistory()
+        historyShows(at = "after the clear")
+        release(read)
+        historyShows(at = "after the older read")
+        shows(at = "after the older read")
+    }
+
+    @Test @Each("hosts") fun aTitleWatchedAfterTheClearStaysWhenAnOlderReadArrives(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val read = held(Call.Refresh) { refresh() }
+        shelf.watchedAfterTheClear = listOf(ListRemovalHost.continueCard(3))
+        clearHistory(); readPage()
+        shows(3, at = "after the clear")
+        release(read)
+        shows(3, at = "after the older read")
+        elsewhere(2, listed = true)
+        refresh(); readPage()
+        shows(2, 3, at = "after a read that began after the clear")
+    }
+
+    @Test @Each("hosts") fun aFailedClearLeavesTheListsAsTheyAre(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val read = held(Call.Refresh) { refresh() }
+        shelf.refuses = true
+        clearHistory()
+        shows(1, 2, 3, 4, at = "after the failed clear")
+        release(read)
+        shows(1, 2, 3, 4, at = "after the older read")
+        elsewhere(2, listed = false)
+        refresh(); readPage()
+        shows(1, 3, 4, at = "after the next read")
+    }
+
+    private companion object {
+        const val SPARE = 5
+        const val WATCHED_AT = 1_780_000_000_000L
+    }
 }

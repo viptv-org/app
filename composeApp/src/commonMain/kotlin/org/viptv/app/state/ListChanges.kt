@@ -15,32 +15,42 @@ internal enum class TitleList { ContinueWatching, MyList }
 
 internal data class ListedTitle(val list: TitleList, val card: Card, val listed: Boolean)
 
-internal class ListChange(val title: ListedTitle, private val remote: RemoteConnection?, private val local: LocalConnection?,
-    private val profile: String?, val pending: Boolean = true) {
-    fun madeOn(remote: RemoteConnection?, local: LocalConnection?, profile: String?) =
-        this.remote === remote && this.local === local && this.profile == profile
-    fun settled(title: ListedTitle) = ListChange(title, remote, local, profile, pending = false)
+internal data class ListOwner(val remote: RemoteConnection?, val local: LocalConnection?, val profile: String?)
+
+internal class ListChange(val title: ListedTitle, val owner: ListOwner, val pending: Boolean = true) {
+    fun settled(title: ListedTitle) = ListChange(title, owner, pending = false)
 }
 
-internal class ReadStart(private val known: Map<MutationTarget, ListChange>) {
+internal class HistoryClear(val owner: ListOwner)
+
+internal class ReadStart(private val known: Map<MutationTarget, ListChange>, private val cleared: HistoryClear?) {
     fun misses(target: MutationTarget, change: ListChange) = change.pending || known[target] !== change
+    fun misses(clear: HistoryClear) = clear !== cleared
 }
 
-internal fun ApplicationController.readStart() = ReadStart(listChanges.toMap())
+internal fun ApplicationController.readStart() = ReadStart(listChanges.toMap(), historyClear)
 
 // Take readStart() before the request leaves: a later start counts the viewer's change as already read.
 internal fun ApplicationController.publishRead(start: ReadStart, read: (ApplicationState) -> ApplicationState) =
     updateState { shown -> withNewerChanges(start, shown, read(shown)) }
 
 internal fun ApplicationController.withNewerChanges(start: ReadStart, shown: ApplicationState, read: ApplicationState): ApplicationState {
-    val newer = listChanges.filter { (target, change) -> start.misses(target, change) && change.madeOn(connection, local, read.selectedProfile) }
-    return if (newer.isEmpty()) read else read.keeping(newer.values.map { it.title }, shown)
+    val owner = ListOwner(connection, local, read.selectedProfile)
+    val cleared = historyClear?.takeIf { it.owner == owner && start.misses(it) }
+    val newer = listChanges.filter { (target, change) -> change.owner == owner && start.misses(target, change) }
+    val kept = if (cleared == null) read else read.withHistoryOf(shown)
+    return if (newer.isEmpty()) kept else kept.keeping(newer.values.map { it.title }, shown)
+}
+
+internal fun ApplicationController.publishHistoryClear() {
+    historyClear = HistoryClear(ListOwner(connection, local, mutable.value.selectedProfile))
+    updateState { it.withHistoryOf(ApplicationState()) }
 }
 
 internal fun ApplicationController.beginListChange(target: MutationTarget, title: ListedTitle): ListChange {
-    val profile = mutable.value.selectedProfile
-    listChanges.values.removeAll { it.madeOn(connection, local, profile) && it.title.list == title.list && sameListed(it.title.card, title.card) }
-    return ListChange(title, connection, local, profile).also { listChanges[target] = it }
+    val owner = ListOwner(connection, local, mutable.value.selectedProfile)
+    listChanges.values.removeAll { it.owner == owner && it.title.list == title.list && sameListed(it.title.card, title.card) }
+    return ListChange(title, owner).also { listChanges[target] = it }
 }
 
 internal fun ApplicationController.endListChange(target: MutationTarget, change: ListChange, saved: Boolean) {
@@ -68,6 +78,16 @@ private fun ApplicationState.keepingContinueWatching(titles: List<ListedTitle>, 
     return copy(home = home?.keepingRow(TitleList.ContinueWatching, shown.home) { it.keepingCards(titles, row ?: page) },
         continueWatchingRead = continueWatchingRead?.let { read ->
             read.copy(list = read.list?.let { it.copy(cards = it.cards.keepingCards(titles, page ?: row)) })
+        })
+}
+
+private fun ApplicationState.withHistoryOf(shown: ApplicationState): ApplicationState {
+    val row = shown.home.cardsOf(TitleList.ContinueWatching)
+    val page = shown.continueWatching?.takeIf { it.profile == selectedProfile }
+    return copy(history = shown.history,
+        home = home?.keepingRow(TitleList.ContinueWatching, shown.home) { row ?: page?.cards.orEmpty() },
+        continueWatchingRead = continueWatchingRead?.let { read ->
+            read.copy(list = read.list?.copy(cards = page?.cards ?: row.orEmpty(), next = page?.next))
         })
 }
 
