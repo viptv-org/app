@@ -224,7 +224,7 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
         .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }) {
         if (heading != null) Text(heading, Modifier.align(Alignment.TopStart).padding(top = 16.dp * scale, bottom = 4.dp * scale)
-            .semantics { heading() }, style = headingStyle, maxLines = 1, softWrap = false)
+            .semantics(mergeDescendants = true) { heading() }, style = headingStyle, maxLines = 1, softWrap = false)
         Box(Modifier.fillMaxWidth().padding(top = headingSpace)) {
             Row(Modifier.pageRow().fillMaxWidth().heightIn(min = 148.dp * scale)
                 .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
