@@ -416,7 +416,7 @@ fun App(
                                     controller.navigate(list.screen, browse = list.browse)
                                 },
                                 moreRow = controller::homeRowPage, rowBusy = state.homeRowBusy, rowErrors = state.homeRowErrors,
-                                removeContinueWatching = if (state.localMode) null else { { card -> controller.removeFromContinueWatching(card, announced = television) } }) }
+                                removeContinueWatching = { card -> controller.removeFromContinueWatching(card, announced = television) }) }
                                 // Kept per profile on every layout, so Back finds the row and focus it left.
                                 routes.SaveableStateProvider("${state.selectedProfile}:home", homeContent)
                             }

@@ -453,7 +453,7 @@ internal suspend fun RemoteConnection.historyV4(profile: String): List<HistoryDi
                 val updated = obj["updated_at_millis"]?.jsonPrimitive?.longOrNull ?: 0L
                 val completed = obj["completed_at_millis"]?.jsonPrimitive?.longOrNull
                 HistoryDisplay(
-                    entry = HistoryEntry(card, updated, completed),
+                    entry = HistoryEntry(card, updated, completed, episode_title = obj["episode_title"]?.jsonPrimitive?.contentOrNull),
                     dayLabel = historyDayLabel(updated),
                     position = obj["position"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                     duration = obj["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0,

@@ -482,8 +482,12 @@ internal suspend fun openLocalConnectionOffMain(path: String, open: (String) -> 
 
 private suspend fun ApplicationController.openLocalConnection(path: String): Bootstrap {
     val owner = generation
-    local = localFactory(path)
-    val result = requireNotNull(local).bootstrap()
+    val result = try { localFactory(path).also { local = it }.bootstrap() }
+    catch (error: CancellationException) { throw error }
+    catch (error: Exception) {
+        if (generation == owner) { local?.close(); local = null }
+        throw LocalFailure((error as? LocalFailure)?.message ?: LOCAL_NOT_OPENED, LOCAL_START_FAILED)
+    }
     currentCoroutineContext().ensureActive()
     if (generation != owner) throw CancellationException("Local startup replaced")
     return result
