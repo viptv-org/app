@@ -130,7 +130,7 @@ private fun isAfterEpisode(candidate: Card, anchor: Card): Boolean {
 
 private val imdbIdPattern = Regex("^tt\\d{1,16}$")
 
-private fun MediaIdentity.imdbId(): String? =
+internal fun MediaIdentity.imdbId(): String? =
     id.takeIf(imdbIdPattern::matches)
         ?: ids.firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
 
