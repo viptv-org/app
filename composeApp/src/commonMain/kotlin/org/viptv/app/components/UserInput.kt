@@ -3,6 +3,8 @@ package org.viptv.app.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.DropdownMenu
@@ -129,7 +131,8 @@ internal fun InputAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Comp
     WindowInUse()
     TakesDialogInput {
         AlertDialog(onDismissRequest, confirmButton,
-            modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
+            modifier.closesOnBack(close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility)
+                .verticalScroll(rememberScrollState()),
             dismissButton, title = title, text = text, shape = shape, containerColor = containerColor)
     }
 }
