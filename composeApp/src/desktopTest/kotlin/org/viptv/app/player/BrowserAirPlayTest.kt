@@ -289,4 +289,146 @@ class BrowserAirPlayTest {
         assertEquals(1, chooseNativeSubtitleTrack(subtitles, AirPlaySubtitle(AirPlaySubtitleMode.Playlist, null, "English")))
         assertEquals(1, chooseNativeSubtitleTrack(subtitles, AirPlaySubtitle(AirPlaySubtitleMode.Playlist, "de")))
     }
+
+    private class FakeWebKitElement(
+        val key: String,
+        private val airPlay: BrowserAirPlay,
+    ) {
+        var input: PlaybackInput? = null
+        var engine: BrowserPlaybackEngine = BrowserPlaybackEngine.Hls
+        var currentTimeMillis = 0L
+        var paused = false
+        var readyState = 0
+        var seeking = false
+        var wireless = false
+        var lastPlaceMillis = 0L
+        val saved = mutableListOf<Long>()
+        val notices = mutableListOf<String>()
+        val loads = mutableListOf<Pair<BrowserPlaybackEngine, String>>()
+
+        fun availability(available: Boolean) { airPlay.setAvailable(available) }
+
+        fun loadHls(playback: PlaybackInput, paused: Boolean) {
+            input = playback
+            engine = BrowserPlaybackEngine.Hls
+            currentTimeMillis = 0
+            readyState = 0
+            seeking = false
+            this.paused = paused
+            loads += BrowserPlaybackEngine.Hls to playback.id
+        }
+
+        fun apply(action: AirPlayAction) {
+            when (action) {
+                is AirPlayAction.SwapToNative, is AirPlayAction.LoadNativeInput -> {
+                    val target = (action as? AirPlayAction.SwapToNative)?.input
+                        ?: (action as AirPlayAction.LoadNativeInput).input
+                    val carry = (action as? AirPlayAction.SwapToNative)?.carry
+                        ?: (action as AirPlayAction.LoadNativeInput).carry
+                    input = target
+                    engine = BrowserPlaybackEngine.Native
+                    currentTimeMillis = 0
+                    readyState = 0
+                    seeking = false
+                    paused = carry.paused
+                    loads += BrowserPlaybackEngine.Native to target.id
+                }
+                is AirPlayAction.ReturnToHls -> {
+                    loadHls(action.input, action.carry.paused)
+                    if (action.notice) notices += AIRPLAY_NOTICE_TEXT
+                }
+            }
+        }
+
+        fun carry(): AirPlayCarry = AirPlayCarry(
+            placeMillis = lastPlaceMillis, paused = paused, speed = 1.0, volume = 1f, muted = false)
+
+        fun timeUpdate(mediaMillis: Long, state: Int = 4, seekingNow: Boolean = false, pausedNow: Boolean = paused) {
+            currentTimeMillis = mediaMillis
+            readyState = state
+            seeking = seekingNow
+            paused = pausedNow
+            val fact = airPlay.progress(input!!, mediaMillis, 300_000, readyState, seeking, paused)
+            if (fact != null) {
+                lastPlaceMillis = fact.positionMillis
+                saved += fact.positionMillis
+            }
+        }
+
+        fun metadata(mediaMillis: Long) {
+            airPlay.metadata(input!!)
+            timeUpdate(mediaMillis, state = 1)
+        }
+
+        fun pickTarget() {
+            wireless = true
+            apply(assertIs<AirPlayAction.SwapToNative>(airPlay.wirelessChanged(true, input!!, carry(), paused)))
+        }
+
+        fun wirelessDrops(pausedNow: Boolean = paused) {
+            wireless = false
+            apply(assertIs<AirPlayAction.ReturnToHls>(airPlay.wirelessChanged(false, input!!, carry().copy(placeMillis = 0), pausedNow)))
+        }
+
+        fun nativeFails(pausedNow: Boolean = paused) {
+            val action = assertIs<AirPlayAction.ReturnToHls>(airPlay.nativeError(input!!, carry().copy(paused = pausedNow)))
+            apply(action)
+        }
+    }
+
+    @Test fun fakeElementEventsInWebKitOrderKeepThePlaceAndTheOneElement() {
+        var now = 0L
+        val airPlay = BrowserAirPlay { now }
+        val element = FakeWebKitElement("element-1", airPlay)
+        val first = input("film", remoteSeek = {})
+        airPlay.sourceLoaded(first, BrowserPlaybackEngine.Hls, 0, false)
+        element.loadHls(first, paused = false)
+        airPlay.setSupported(true)
+        element.availability(true)
+        assertTrue(airPlay.available)
+
+        element.timeUpdate(100_000)
+        assertEquals(listOf(100_000L), element.saved)
+
+        element.pickTarget()
+        assertEquals(BrowserAirPlayPhase.SwappingNative, airPlay.phase)
+        assertEquals(listOf(BrowserPlaybackEngine.Hls to "film", BrowserPlaybackEngine.Native to "film"), element.loads)
+        assertEquals("element-1", element.key)
+
+        element.metadata(0)
+        element.timeUpdate(0)
+        element.timeUpdate(20_000)
+        assertEquals(listOf(100_000L), element.saved, "the new native player reporting 0 or a missed place is not saved")
+
+        element.timeUpdate(100_000)
+        assertEquals(listOf(100_000L, 100_000L), element.saved)
+        assertEquals(BrowserAirPlayPhase.NativeAirPlay, airPlay.phase)
+
+        assertEquals(AirPlaySeek.Native, airPlay.seekDecision(first, 130_000, 300_000))
+        element.timeUpdate(130_000)
+        assertEquals(listOf(100_000L, 100_000L, 130_000L), element.saved)
+
+        val next = input("episode-2", positionMillis = 60_000, remoteSeek = {})
+        val loadNext = assertIs<AirPlayAction.LoadNativeInput>(airPlay.inputChanged(next, false, element.carry()))
+        element.apply(loadNext)
+        assertEquals("element-1", element.key)
+        assertEquals(BrowserPlaybackEngine.Native to "episode-2", element.loads.last())
+        element.metadata(0)
+        element.timeUpdate(0)
+        assertTrue(element.saved.last() == 130_000L)
+        element.timeUpdate(60_000)
+        assertEquals(60_000L, element.saved.last())
+
+        now = 10_000
+        element.nativeFails()
+        assertEquals(BrowserPlaybackEngine.Hls to "episode-2", element.loads.last())
+        assertEquals(listOf(AIRPLAY_NOTICE_TEXT), element.notices)
+        assertEquals(BrowserAirPlayPhase.ReturningHls, airPlay.phase)
+        element.metadata(0)
+        element.timeUpdate(0)
+        assertEquals(60_000L, element.saved.last())
+        element.timeUpdate(60_000)
+        assertEquals(60_000L, element.saved.last())
+        assertEquals(BrowserAirPlayPhase.Idle, airPlay.phase)
+    }
 }

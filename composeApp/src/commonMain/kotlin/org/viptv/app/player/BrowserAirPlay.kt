@@ -208,7 +208,7 @@ internal class BrowserAirPlay(private val nowMillis: () -> Long = { 0L }) {
         if (!active || !swappedFromHls || phase == BrowserAirPlayPhase.ReturningHls || phase == BrowserAirPlayPhase.Idle) return null
         active = false
         val place = lastGoodNativeMillis ?: carried?.placeMillis
-        val returnCarry = carry.copy(placeMillis = if (input.live) null else place, paused = nativePaused)
+        val returnCarry = carry.copy(placeMillis = if (input.live) null else place, paused = carry.paused)
         carried = returnCarry
         phase = BrowserAirPlayPhase.ReturningHls
         engine = BrowserPlaybackEngine.Hls

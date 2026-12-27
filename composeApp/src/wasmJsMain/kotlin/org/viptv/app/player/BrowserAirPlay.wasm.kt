@@ -18,13 +18,16 @@ internal external fun browserAirPlayAvailability(event: Event): Boolean
 @JsFun("""(video) => { try { video.webkitShowPlaybackTargetPicker(); } catch (_) {} }""")
 internal external fun browserAirPlayShowPicker(video: HTMLVideoElement)
 
+@JsFun("""(video, disabled) => { try { video.webkitWirelessVideoPlaybackDisabled = disabled; } catch (_) {} }""")
+internal external fun browserAirPlayDisable(video: HTMLVideoElement, disabled: Boolean)
+
 @JsFun("""(video) => {
   const ranges = video.seekable;
   if (!ranges || !ranges.length) return -1;
   const end = ranges.end(ranges.length - 1);
   return Number.isFinite(end) ? Math.round(end * 1000) : -1;
 }""")
-internal external fun browserSeekableEndMillis(video: HTMLVideoElement): Long
+internal external fun browserSeekableEndMillis(video: HTMLVideoElement): Double
 
 @JsFun("""(video) => JSON.stringify(Array.from(video.audioTracks || []).map((track, id) => ({
   id, label: track.label || null, language: track.language || null, enabled: track.enabled === true
