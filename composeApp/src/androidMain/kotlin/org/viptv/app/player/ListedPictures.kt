@@ -35,7 +35,7 @@ internal class ListedPictures {
                 is LibassMatroskaExtractor -> it
                 is MatroskaExtractor -> matroska(parsers, matroskaFlags)
                 is TsExtractor -> TsExtractor(TsExtractor.MODE_SINGLE_PMT, 0, parsers, TimestampAdjuster(0), streams(), TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES)
-                is Mp4Extractor, is FragmentedMp4Extractor -> WatchedExtractor(it) { input -> if (any) input else Boxes(input) }
+                is Mp4Extractor, is FragmentedMp4Extractor -> WatchedExtractor(it, Boxes()::watched)
                 is AviExtractor -> WatchedExtractor(it) { input -> input.also { found() } }
                 else -> it
             }
@@ -56,10 +56,16 @@ internal class ListedPictures {
         }
     }
 
-    private inner class Boxes(input: ExtractorInput) : ForwardingExtractorInput(input) {
-        override fun readFully(target: ByteArray, offset: Int, length: Int) {
-            super.readFully(target, offset, length)
-            if (target.names("hdlr", at = 4) && target.names("vide", at = 16)) found()
+    // An audiobook keeps the pictures of its chapters in a track that is switched off.
+    private inner class Boxes {
+        private var shown = true
+
+        fun watched(input: ExtractorInput): ExtractorInput = if (any) input else object : ForwardingExtractorInput(input) {
+            override fun readFully(target: ByteArray, offset: Int, length: Int) {
+                super.readFully(target, offset, length)
+                if (target.names("tkhd", at = 4)) shown = target.getOrElse(11) { 1 } % 2 != 0
+                if (shown && target.names("hdlr", at = 4) && target.names("vide", at = 16)) found()
+            }
         }
     }
 }

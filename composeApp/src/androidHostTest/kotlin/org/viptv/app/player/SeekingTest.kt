@@ -82,11 +82,11 @@ abstract class SeekingTest {
     protected enum class Index { None, Unlisted, Listed }
 
     protected fun film(index: Index, missingAtSecond: Int? = null, filled: Boolean = missingAtSecond != null,
-        headerMillis: Int? = 120_000, sized: Boolean = false, cutAtSecond: Int? = null, zeroedSeconds: IntRange? = null, seconds: Int = 120, picture: String? = null): ByteArray {
+        headerMillis: Int? = 120_000, sized: Boolean = false, cutAtSecond: Int? = null, zeroedSeconds: IntRange? = null, seconds: Int = 120, picture: String? = null, extra: ByteArray = ByteArray(0)): ByteArray {
         fun list(cuesAt: Int) = if (index != Index.Listed) ByteArray(0) else
             element("114D9B74", element("4DBB", element("53AB", hex("1C53BB6B")) + element("53AC", number(cuesAt, 4))))
         val clusters = (0 until seconds).map { cluster(it, filled) }
-        val header = header(headerMillis, picture)
+        val header = header(headerMillis, picture) + extra
         val opening = list(cuesAt = list(0).size + header.size + clusters.sumOf { it.size }) + header
         val starts = clusters.runningFold(opening.size) { at, cluster -> at + cluster.size }
         val cues = element("1C53BB6B", (0 until seconds step 5).fold(ByteArray(0)) { points, second ->
