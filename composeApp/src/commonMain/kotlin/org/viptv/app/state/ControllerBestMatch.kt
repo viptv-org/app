@@ -118,7 +118,7 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val session = mutable.value.bestMatch
     val playing = session?.playingId
     val failedId = playing ?: mutable.value.playingSource?.id
-    val started = firstFrameSeen && origin != PlaybackFailureOrigin.StandIn
+    val started = (firstFrameSeen || input?.viewing?.shown == true) && origin != PlaybackFailureOrigin.StandIn
     val desktopLocal = desktopLocalPlayback(mutable.value.playingSource)
     if (session == null || playing == null || started || session.exhausted) {
         updateState { state ->
@@ -178,7 +178,7 @@ internal fun ApplicationController.armStartDeadline(input: org.viptv.app.player.
     startDeadlineJob?.cancel()
     startDeadlineJob = null
     val liveDirect = directLiveStartup(source, input)
-    if ((mutable.value.bestMatch == null && !liveDirect) || source.delivery == "torrent") return
+    if ((mutable.value.bestMatch == null && !liveDirect) || input.viewing.shown || source.delivery == "torrent") return
     startDeadlineJob = scope.launch {
         delay(if (liveDirect) liveDirectStartMillis else startDeadlineMillis)
         if (mutable.value.playback === input && !firstFrameSeen && (liveDirect || !startHeldByDevice())) startFailed(PlaybackFailureOrigin.StartTimeout, input)

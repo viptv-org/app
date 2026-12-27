@@ -24,7 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import org.viptv.app.connection.subtitleMode
 import org.viptv.engine.wire.SubtitleCandidate
 
@@ -119,8 +118,6 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var seeking = false
     private var jump: Jump? = null
     private var playedFrom: Long? = null
-    private var moved = false
-    private val restartedAt = mutableListOf<Long>()
     private var restartWaits = false
     private var closed = false
     private var opened = false
@@ -171,7 +168,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
                 player.prepare()
                 return
             }
-            val fact = media3FailureFact(error, moved && file?.end?.damagedAt(player.currentPosition) != true)
+            val fact = media3FailureFact(error, input.viewing.moved && file?.end?.damagedAt(player.currentPosition) != true)
             if (fact == PlayerFact.Stuck && (media3DecodeFailure(error) || media3SoundOutputFailure(error)) && restarts()) return
             input.failureDetail = detail
             emit(fact)
@@ -293,28 +290,30 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (!presented) startup()
     }
     private fun noteMovement() {
-        val position = player.currentPosition
+        val position = titlePositionMillis()
         val from = playedFrom ?: position.takeIf { player.isPlaying }?.also { playedFrom = it } ?: return
         // Media3 estimates the position between updates, so it runs a little ahead before anything has played.
-        if (position - from >= MOVED_MS && (presented || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO))) moved = true
+        if (position - from >= MOVED_MS && (presented || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO))) input.viewing.moved = true
     }
     private fun restarts(): Boolean {
-        // The gateway drops the parts it has served: prepared again, its playlist counts from the first one left.
-        if (input.live || input.remoteSeek != null) return false
+        if (input.live) return false
         // Another app may hold the decoder while this one is paused or behind it.
         if (!player.playWhenReady) { restartWaits = true; return true }
-        val place = player.currentPosition
-        if (restartedAt.any { abs(it - place) < SAME_PLACE_MS }) return false
-        restartedAt += place
-        note("device_restart_ms=$place")
-        player.prepare()
+        if (!input.viewing.restartsAt(titlePositionMillis())) return false
+        restart()
         return true
     }
     private fun restartNow() {
         if (!restartWaits || closed) return
         restartWaits = false
-        note("device_restart_ms=${player.currentPosition}")
-        player.prepare()
+        restart()
+    }
+    private fun restart() {
+        note("device_restart_ms=${titlePositionMillis()}")
+        // The gateway drops the parts it has served: prepared again, its playlist counts from the first one left.
+        val reopen = input.remoteRestart ?: return player.prepare()
+        reportPlace()
+        reopen(!player.playWhenReady)
     }
     private val sourceEnd get() = if (input.live) null else (file?.end ?: streamSeeking.end)?.reached
     private fun atTheCut(): Boolean {
@@ -619,7 +618,6 @@ private const val LIVE_EDGE_RECOVERY_LIMIT = 3
 private const val LIVE_TARGET_OFFSET_MS = 20_000L
 private const val MEDIA3_START_BUFFER_MS = 2_500f
 private const val LAST_PICTURE_MS = 1_000L
-private const val SAME_PLACE_MS = 10_000L
 private const val MOVED_MS = 1_000L
 private const val LONGEST_PAST_THE_LENGTH_MS = 12 * 60 * 60 * 1_000
 private const val MEDIA3_FED_MS = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS

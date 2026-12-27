@@ -30,6 +30,12 @@ class PlaybackTimelineTest {
         assertEquals(720_000L, input.mediaSeekPosition(2_400_000, windowOffsetMillis = 1_080_000))
         assertEquals(0L, input.mediaSeekPosition(1_000, windowOffsetMillis = 1_080_000))
     }
+    @Test fun aPictureFromAPartThePlaylistHasDroppedKeepsItsPlace() {
+        val input = PlaybackInput("lease", "https://media.example/index.m3u8", timelineOffsetMillis = 600_000, durationMillis = 2_700_000)
+        assertEquals(PlayerFact.Progress(642_700, 2_700_000), input.mediaProgress(-37_300, 60_000, windowOffsetMillis = 80_000))
+        assertEquals(600_000L, input.mediaProgress(-80_010, 60_000, windowOffsetMillis = 80_000).positionMillis)
+        assertEquals(0L, PlaybackInput("channel", "https://media.example/index.m3u8", live = true).mediaProgress(-37_300, null).positionMillis)
+    }
     @Test fun aLengthThePositionHasLeftBehindIsUnknown() {
         val input = PlaybackInput("direct", "https://media.example/film.mkv")
         assertEquals(PlayerFact.Progress(2_430_000, 2_400_000), input.mediaProgress(2_430_000, 2_400_000))
