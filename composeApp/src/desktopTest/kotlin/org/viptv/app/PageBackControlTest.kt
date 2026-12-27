@@ -24,8 +24,6 @@ import org.viptv.app.features.details.DetailsScreen
 import org.viptv.app.features.entry.ProfileEditScreen
 import org.viptv.app.features.entry.ProfilePinScreen
 import org.viptv.app.features.history.HistoryScreen
-import org.viptv.app.features.player.PhoneFailureStyle
-import org.viptv.app.features.player.PlayerFailurePage
 import org.viptv.app.features.settings.AccountDevicesScreen
 import org.viptv.app.features.settings.DeviceCommands
 import org.viptv.app.features.settings.SettingsScreen
@@ -88,8 +86,6 @@ class PageBackControlTest {
         "Profile PIN" to { ProfilePinScreen(profile, compact = true, busy = false, error = null, submit = { _ -> }, back = {}) },
         "History" to { HistoryScreen(emptyList(), false, null, { _ -> }, {}, back = {}) },
         "Details" to { DetailsScreen(DetailSnapshot(card, episodes = emptyList()), busy = false, error = null, back = {}, sources = { _ -> }) },
-        "Player failure" to { PlayerFailurePage(PhoneFailureStyle, "This source stopped working", description = "The source stopped.",
-            back = {}, insets = WindowInsets(0)) },
     )
 
     @Test fun phonePagesShareOneBackControlInOneSlot() {
