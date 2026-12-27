@@ -70,7 +70,8 @@ internal class ControllerClock : AutoCloseable {
     }
 
     fun waitingFor(device: LocalConnection): LocalConnection = Proxy.newProxyInstance(
-        LocalConnection::class.java.classLoader, arrayOf(LocalConnection::class.java)) { _, method, arguments ->
+        LocalConnection::class.java.classLoader, arrayOf(LocalConnection::class.java)) { proxy, method, arguments ->
+        if (method.name == "equals") return@newProxyInstance proxy === arguments[0]
         val passed = arguments.orEmpty().toList()
         val caller = passed.lastOrNull() as? Continuation<*>
         if (caller == null || caller.context[ContinuationInterceptor] !== dispatcher) call(method, device, passed)
