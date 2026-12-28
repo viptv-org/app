@@ -365,8 +365,7 @@ class NextEpisodePreparationTest {
         controller.leaseOpener = PlaybackLeaseOpener { connection, source, profile, forceGateway, position, stage ->
             asked += source.id to forceGateway
             if (source.id != nextSource.id) return@PlaybackLeaseOpener open.open(connection, source, profile, forceGateway, position, stage)
-            connection.rememberPlaybackRoute(source.id, PlaybackRoute.NativeTorrent)
-            throw RemoteFailure(502, NATIVE_TORRENT_UNAVAILABLE, code = NATIVE_TORRENT_FAILURE)
+            throw NativeTorrentFailure()
         }
         val backup = row("backup")
         controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource(listOf(nextSource, backup)) }

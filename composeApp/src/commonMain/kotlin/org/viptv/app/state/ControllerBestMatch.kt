@@ -102,10 +102,11 @@ internal fun ApplicationController.startBestMatch(ranked: RankedSources, target:
 }
 
 internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, input: PlaybackInput?, dolbyVision: Boolean = false,
-    operation: String? = null, status: Int? = null, detail: String? = null) {
+    operation: String? = null, status: Int? = null, detail: String? = null, nativeRetry: NativeTorrentRetry? = null) {
     if (input != null && declaredFailure?.input === input) return
-    if (recoverLive(origin, input, operation, status)) return
-    if (!declarePlaybackFailure(origin, input, operation, status, detail)) return
+    val native = nativeRetry ?: input?.let(::nativeTorrentRetry)
+    if (native == null && recoverLive(origin, input, operation, status)) return
+    if (!declarePlaybackFailure(origin, input, operation, status, detail, nativeRetry = native)) return
     if (!firstFrameSeen && input != null && rollbackEpisodeSwitch(input)) return
     if (origin == PlaybackFailureOrigin.DeviceStall) {
         updateState { it.copy(playbackFailure = origin.failure, paused = true) }
@@ -120,7 +121,7 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val failedId = playing ?: mutable.value.playingSource?.id
     val started = (firstFrameSeen || input?.viewing?.shown == true) && origin != PlaybackFailureOrigin.StandIn
     val desktopLocal = desktopLocalPlayback(mutable.value.playingSource)
-    val deviceOnly = deviceOnlyPlayback(mutable.value.playingSource)
+    val deviceOnly = desktopLocal || native != null
     if (session == null || playing == null || started || session.exhausted) {
         updateState { state ->
             val failed = if (failedId != null) (state.failedOpens + failedId).distinct() else state.failedOpens

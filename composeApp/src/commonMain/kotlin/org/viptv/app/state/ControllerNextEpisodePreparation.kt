@@ -182,13 +182,14 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
     updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), presentation = null, findingSources = false) }
     settled?.join()
     val profile = requireNotNull(mutable.value.selectedProfile)
+    var refused: Exception? = null
     val promoted = try {
         withTimeoutOrNull(NEXT_EPISODE_PROMOTE_TIMEOUT_MILLIS) { lease.promote(outgoingId) }
     } catch (error: CancellationException) { throw error }
-    catch (_: Exception) { null }
+    catch (error: Exception) { refused = error; null }
     closePlaybackQuietly(outgoing)
     if (promoted == null) {
-        fallbackPreparedHandoff(source, session)
+        fallbackPreparedHandoff(source, session, NativeTorrentRetry(positionMillis = null).takeIf { refused is NativeTorrentFailure })
         return
     }
     if (mutable.value.viewerMovedOn(profile, card)) {
@@ -198,13 +199,15 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
     adoptPromotedPlayback(promoted, source, card, profile)
 }
 
-private suspend fun ApplicationController.fallbackPreparedHandoff(source: SourceCandidate, session: BestMatchSession) {
+private suspend fun ApplicationController.fallbackPreparedHandoff(source: SourceCandidate, session: BestMatchSession, nativeRetry: NativeTorrentRetry? = null) {
     updateState { it.copy(bestMatch = session,
         fallbackNotice = null, audioNotice = null, playingSource = source, openingSource = source) }
-    try { openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None) }
+    try { openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None, nativeRetry = nativeRetry) }
     catch (error: CancellationException) { throw error }
     catch (error: Exception) {
-        if (!deviceOnlyPlayback(source) || !failOpen(source, error)) throw error
+        currentCoroutineContext().ensureActive()
+        val staysHere = nativeRetry != null || error is NativeTorrentFailure || desktopLocalPlayback(source)
+        if (!staysHere || !failOpen(source, error, nativeRetry = nativeRetry)) throw error
     }
 }
 

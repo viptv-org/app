@@ -47,7 +47,7 @@ data class Bootstrap(val profiles: List<Profile>, val selected: String?, val hom
     val homeWhole: Boolean get() = rowsBelow == null
 }
 data class ProfileSetupNeed(val name: String, val profileId: String? = null)
-class RemoteFailure(val status: Int, message: String, val code: String? = null, val body: String? = null,
+open class RemoteFailure(val status: Int, message: String, val code: String? = null, val body: String? = null,
     val sessionExpired: Boolean = false, val detail: String? = null) : Exception(message)
 internal val RemoteFailure.metadataNotFound: Boolean get() = status == 404 && code == "metadata_not_found"
 internal val RemoteFailure.updateRequired: Boolean get() = isClientUpdateRequired(status, code)

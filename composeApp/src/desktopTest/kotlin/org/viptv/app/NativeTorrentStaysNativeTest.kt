@@ -11,7 +11,9 @@ import org.viptv.app.NativeTorrentApp.Companion.torrent
 import org.viptv.app.NativeTorrentApp.Open
 import org.viptv.app.NativeTorrentApp.Runtime
 import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.connection.DeviceCapability
 import org.viptv.app.connection.NATIVE_TORRENT_FAILURE
+import org.viptv.app.connection.NativeTorrentFailure
 import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.interimSourceGroups
@@ -81,10 +83,10 @@ class NativeTorrentStaysNativeTest {
         device.assertOnlyThisDevice()
     }
 
-    @Test fun aTorrentOnALiveChannelIsNotRecoveredThroughTheGateway() = NativeTorrentApp().use { device ->
+    @Test @Each("failing") fun aTorrentOnALiveChannelIsNotRecoveredThroughTheGateway(moment: Failing) = NativeTorrentApp().use { device ->
         device.app.livePlaybackChannel = "news"
-        device.runtime = Runtime.Fails
-        device.open()
+        device.failsWhile(moment)
+        device.clock.pass(1.minutes)
         device.assertItsOwnFailure()
         assertFalse(device.state.liveReconnecting)
         assertEquals(listOf(Open(torrent.id, "native_torrent", null)), device.opens.snapshot())
@@ -266,6 +268,15 @@ class NativeTorrentStaysNativeTest {
         device.runtime = Runtime.Works
         device.retry()
         assertTrue(device.playing().localTorrent)
+    }
+
+    @Test fun theAppsOwnOpenerReopensATorrentOnThisDeviceOnly() = NativeTorrentApp().use { device ->
+        val opener = ApplicationController(device.clock.scope, device.store).apply { capability = { DeviceCapability() } }.leaseOpener
+        val refused = device.clock.act {
+            runCatching { opener.reopenNative(assertNotNull(device.app.connection), torrent, "profile", null) { } }.exceptionOrNull()
+        }
+        assertIs<NativeTorrentFailure>(refused, "$refused")
+        assertEquals(0, device.opens.size)
     }
 
     @Test fun aServerWithoutNativeTorrentsStillStartsThemItself() = NativeTorrentApp().use { device ->

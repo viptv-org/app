@@ -222,6 +222,7 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
             mutable.value.screen == Screen.Player && mutable.value.selectedProfile == profile &&
             mutable.value.playback == null && sameTitle(mutable.value.sourceTitle, title)
         var reusedLease: RemotePlaybackLease? = null
+        val native = NativeTorrentRetry(rollback.position, oldInput.trackChoicesForRetry()).takeIf { playsNativeTorrent(oldInput, source) }
         try {
             if (!ownsRestore()) return@run
             val restoreLease = try { parked?.renew(); parked }
@@ -236,7 +237,7 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
                 OpenedEpisodePlayback(oldInput, restoreLease, download, profile, title, ownerGeneration, restoring, reuseInput = true)
             } else null
             openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
-                localCopy = download, openedEpisode = reuse, trackRestore = oldInput.trackChoicesForReopen())
+                localCopy = download, openedEpisode = reuse, trackRestore = native?.tracks ?: oldInput.trackChoicesForReopen(), nativeRetry = native)
             if (generation != ownerGeneration || mutable.value.selectedProfile != profile || !sameTitle(mutable.value.sourceTitle, title)) return@run
             val restored = mutable.value.playback ?: return@run
             if (restoringEpisodeLease === reusedLease) restoringEpisodeLease = null
@@ -247,7 +248,7 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
             }
         } catch (error: Exception) {
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
-            if (generation == ownerGeneration && sameTitle(mutable.value.sourceTitle, title) && !failOpen(source, error)) throw error
+            if (generation == ownerGeneration && sameTitle(mutable.value.sourceTitle, title) && !failOpen(source, error, nativeRetry = native)) throw error
         } finally {
             if (parked != null && (restoringEpisodeLease === parked || reusedLease === parked) && remotePlayback !== parked) {
                 if (restoringEpisodeLease === parked) restoringEpisodeLease = null

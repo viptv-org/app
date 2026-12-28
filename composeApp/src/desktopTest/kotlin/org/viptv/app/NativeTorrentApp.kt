@@ -32,7 +32,7 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
     var releaseTakes = Duration.ZERO
     private var acquired = 0
 
-    private val store = object : RemoteSessionStore {
+    val store = object : RemoteSessionStore {
         override suspend fun read(): SavedRemoteSession? = null
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
@@ -91,8 +91,14 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
         connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
         clockMillis = { clock.now.inWholeMilliseconds }
         capability = { DeviceCapability() }
-        leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
-            connection.openPlayback(candidate, profile, facts, forceGateway, position, torrents = torrents, stage = stage)
+        leaseOpener = object : PlaybackLeaseOpener {
+            override suspend fun open(remote: RemoteConnection, source: SourceCandidate, profile: String, forceGateway: Boolean,
+                positionMillis: Long?, stage: (String) -> Unit) =
+                remote.openPlayback(source, profile, facts, forceGateway, positionMillis, torrents = torrents, stage = stage)
+
+            override suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
+                stage: (String) -> Unit) =
+                remote.openPlayback(source, profile, facts, positionMillis = positionMillis, torrents = torrents, nativeOnly = true, stage = stage)
         }
         mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sourceTitle = film, preferences = PreferencesSnapshot(
             preferences = ProfilePreferences(source_selection = "best", remembered_source_reuse = false)))

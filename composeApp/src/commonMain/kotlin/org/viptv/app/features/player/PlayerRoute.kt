@@ -90,7 +90,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         state.sourceTitle?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
     val retriesItself = state.playbackFailure?.usesDedicatedRetry == false
     val localFailure = retriesItself && controller.desktopLocalPlayback(state.playingSource)
-    val torrentFailure = retriesItself && controller.nativeTorrentPlayback(state.playingSource)
+    val torrentFailure = retriesItself && controller.failedNativeTorrent != null
     val retrySource = if (localFailure || torrentFailure) state.playingSource else fallback ?: state.playingSource?.takeIf { isLive }
     val retry = retrySource?.let { { controller.retrySource(it) } }
     val hasRelated = state.sourceTitle?.let { card ->

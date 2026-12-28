@@ -11,11 +11,18 @@ internal fun interface PlaybackLeaseOpener {
     suspend fun open(remote: RemoteConnection, source: SourceCandidate, profile: String, forceGateway: Boolean,
         positionMillis: Long?, stage: (String) -> Unit): RemotePlaybackLease
 
-    companion object {
-        val Server = PlaybackLeaseOpener { remote, source, profile, forceGateway, positionMillis, stage ->
-            remote.openPlayback(source, profile, forceGateway = forceGateway, positionMillis = positionMillis, stage = stage)
-        }
-    }
+    suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
+        stage: (String) -> Unit): RemotePlaybackLease = throw NativeTorrentFailure(detail = "reopen:unsupported")
+}
+
+internal class ServerPlaybackLeases(private val capability: suspend () -> DeviceCapability) : PlaybackLeaseOpener {
+    override suspend fun open(remote: RemoteConnection, source: SourceCandidate, profile: String, forceGateway: Boolean,
+        positionMillis: Long?, stage: (String) -> Unit) =
+        remote.openPlayback(source, profile, forceGateway = forceGateway, positionMillis = positionMillis, capability = capability, stage = stage)
+
+    override suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
+        stage: (String) -> Unit) =
+        remote.openPlayback(source, profile, positionMillis = positionMillis, capability = capability, nativeOnly = true, stage = stage)
 }
 
 private const val RENEW_RETRY_MILLIS = 40_000L
@@ -62,14 +69,14 @@ private suspend fun ApplicationController.awaitLeaseNeeded() {
 
 private fun ApplicationController.awaitsViewer(input: PlaybackInput): Boolean = !input.live && declaredFailure?.input === input
 
-private suspend fun retryTransient(budgetMillis: Long, final: (Exception) -> Boolean = { false }, block: suspend () -> Unit): Exception? {
+private suspend fun retryTransient(budgetMillis: Long, isTerminal: (Exception) -> Boolean = { false }, block: suspend () -> Unit): Exception? {
     var wait = FIRST_RETRY_MILLIS
     var spent = 0L
     while (true) {
         val failure = try { block(); return null }
             catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }
             catch (error: Exception) { error }
-        if (final(failure) || !failure.transientFailure() || spent + wait > budgetMillis) return failure
+        if (isTerminal(failure) || !failure.transientFailure() || spent + wait > budgetMillis) return failure
         delay(wait); spent += wait; wait = (wait * 2).coerceAtMost(MAX_RETRY_MILLIS)
     }
 }
@@ -82,24 +89,28 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
         if (!awaitsViewer(input)) break
         mutable.first { !awaitsViewer(input) }
     }
-    val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
+    val native = nativeTorrentRetry(input)
+    val desktopLocal = desktopLocalPlayback(source)
+    val position = if (native != null) native.positionMillis else if (input.live) null else placeToReopen() ?: input.titlePositionMillis
     val paused = mutable.value.paused && resumeAfterRenewal !== input
     resumeAfterRenewal = null
     if (!completionSeen) saveProgress(false)
     val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
     presentedPlayback = null
-    val tracks = tracksToReopen(input)
+    val tracks = if (native != null) native.tracks else input.providerTrackToReopen()
     // Opening releases the old lease, which cancels this renewal.
     run {
-        val failure = retryTransient(REACQUIRE_RETRY_MILLIS, final = { it.failureOperation() == NATIVE_TORRENT_FAILURE }) {
+        val failure = retryTransient(REACQUIRE_RETRY_MILLIS, isTerminal = { it is NativeTorrentFailure }) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing,
+                nativeRetry = native)
         } ?: return@run
+        currentCoroutineContext().ensureActive()
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()
-        if (deviceOnlyPlayback(source)) {
+        if (desktopLocal || native != null) {
             if (input.viewing.shown) clearBestMatchSession()
-            failOpen(mutable.value.playingSource ?: source, failure, position, paused, tracks = tracks)
+            failOpen(mutable.value.playingSource ?: source, failure, position, paused, nativeRetry = native)
             return@run
         }
         val gone = failure is RemoteFailure && failure.status in listOf(404, 410)

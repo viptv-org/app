@@ -5,12 +5,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.viptv.app.connection.NativeTorrentFailure
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.playbackTime
 import org.viptv.app.player.PlaybackInput
-import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.app.player.PlayerFact
 import org.viptv.engine.wire.SourceCandidate
 
@@ -33,18 +33,19 @@ internal data class PlaybackFailureRecord(val origin: PlaybackFailureOrigin, val
     val positionMillis: Long?, val firstFrameSeen: Boolean, val playbackId: String?, val detail: String? = null)
 
 internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val input: PlaybackInput?, val positionMillis: Long?, val paused: Boolean,
-    val again: (() -> Unit)? = null, val tracks: PlaybackTrackRestore? = null)
+    val again: (() -> Unit)? = null, val nativeRetry: NativeTorrentRetry? = null)
 
 internal const val PLAYBACK_FAILURES_PATH = "/api/playback-failures"
 
 internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailureOrigin, input: PlaybackInput?,
     operation: String? = null, status: Int? = null, detail: String? = null, paused: Boolean = pausedByViewer(), again: (() -> Unit)? = null,
-    tracks: PlaybackTrackRestore? = null): Boolean {
+    nativeRetry: NativeTorrentRetry? = null): Boolean {
     if (input != null && mutable.value.playback !== input) return false
+    if (nativeRetry != null) cancelLiveRecovery()
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
     val record = playbackFailureRecord(origin, input, operation, status).let { if (detail != null) it.copy(detail = detail) else it }
-    declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis, paused, again, tracks)
+    declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis, paused, again, nativeRetry)
     if (input?.live == false) leaseWake.value++
     reportPlaybackFailure(record)
     return true
@@ -66,27 +67,27 @@ internal fun ApplicationController.playbackFailureRecord(origin: PlaybackFailure
 }
 
 @androidx.compose.runtime.Immutable
-data class OpenFailure(val sourceId: String, val message: String, val positionMillis: Long? = null, val paused: Boolean = false,
-    val nativeTorrent: Boolean = false)
+data class OpenFailure(val sourceId: String, val message: String, val positionMillis: Long? = null, val paused: Boolean = false)
 
 internal const val OPEN_FAILURE_HEADLINE = "Couldn’t open this source"
 internal const val OPEN_FAILURE_FALLBACK = "The server could not open this source."
 internal const val TRY_ANOTHER_SOURCE = "Try another source"
 
 internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exception, positionMillis: Long? = null, paused: Boolean = false,
-    again: (() -> Unit)? = null, tracks: PlaybackTrackRestore? = null): Boolean {
+    again: (() -> Unit)? = null, nativeRetry: NativeTorrentRetry? = null): Boolean {
     if (error is RemoteFailure && error.sessionExpired) return false
-    val failure = OpenFailure(source.id, failureMessage(error) ?: OPEN_FAILURE_FALLBACK, positionMillis, paused, nativeTorrentPlayback(source))
+    val native = nativeRetry ?: NativeTorrentRetry(positionMillis).takeIf { error is NativeTorrentFailure }
+    val failure = OpenFailure(source.id, failureMessage(error) ?: OPEN_FAILURE_FALLBACK, positionMillis, paused)
     val status = (error as? RemoteFailure)?.status
     val detail = (error as? RemoteFailure)?.detail
     val bestMatchAttempt = again == null && mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen
     updateState { it.copy(openFailure = failure, failedOpens = if (again == null) (it.failedOpens + source.id).distinct() else it.failedOpens,
         openingSource = null, pendingAction = null) }
-    if (bestMatchAttempt) startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error.failureOperation(), status = status, detail = detail)
+    if (bestMatchAttempt) startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error.failureOperation(), status = status, detail = detail, nativeRetry = native)
     else {
         sourceChoice = SourceChoice.None
         val origin = if (again == null) PlaybackFailureOrigin.OpenFailed else PlaybackFailureOrigin.ReopenFailed
-        if (declarePlaybackFailure(origin, null, error.failureOperation(), status, detail, again = again, tracks = tracks))
+        if (declarePlaybackFailure(origin, null, error.failureOperation(), status, detail, again = again, nativeRetry = native))
             updateState { it.copy(playbackFailure = origin.failure) }
     }
     return true
