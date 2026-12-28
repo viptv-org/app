@@ -13,6 +13,7 @@ import org.viptv.app.NativeTorrentApp.Runtime
 import org.viptv.app.connection.ClientPlatform
 import org.viptv.app.connection.NATIVE_TORRENT_FAILURE
 import org.viptv.app.connection.RankedSources
+import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.interimSourceGroups
 import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlaybackTrack
@@ -20,6 +21,7 @@ import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.player.PlaybackTracks
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.state.*
+import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.*
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -240,14 +242,14 @@ class NativeTorrentStaysNativeTest {
         val lost = device.playing()
         lost.reportTimingTracks(PlaybackTracks(audio = listOf(main.copy(selected = false), commentary.copy(selected = true))))
         device.shows(lost, LATER)
-        device.leaseLost = true
+        device.leaseFailure = RemoteFailure(410, "This playback has ended.")
         device.runtime = Runtime.Fails
         device.clock.pass(2.minutes)
         device.assertItsOwnFailure()
         assertNull(device.state.fallbackNotice)
         assertEquals(LATER, device.state.openFailure?.positionMillis)
         assertEquals(2, device.acquisitions)
-        device.leaseLost = false
+        device.leaseFailure = null
         device.runtime = Runtime.Works
         device.retry()
         val again = device.playing()
@@ -255,6 +257,33 @@ class NativeTorrentStaysNativeTest {
         assertEquals(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, commentary.id),
             again.restoredTrackCommands(PlaybackTracks(audio = listOf(main, commentary))).first())
         device.assertOnlyThisDevice()
+    }
+
+    private fun NativeTorrentApp.losesItsLease(vararg found: SourceCandidate) {
+        shows(assertNotNull(open()), LATER)
+        foundAgain = found.toList()
+        leaseFailure = RemoteFailure(404, "This playback is unavailable.", code = "playback_not_found")
+        clock.pass(2.minutes)
+        leaseFailure = null
+    }
+
+    @Test fun aLostTorrentFoundAgainIsNotHandedToTheGateway() = NativeTorrentApp().use { device ->
+        val again = torrent.copy(id = "sintel-again")
+        device.negotiatesOnce = true
+        device.losesItsLease(again)
+        device.assertItsOwnFailure(again.id)
+        assertEquals(1, device.opens.size)
+        device.negotiatesOnce = false
+        device.retry()
+        assertTrue(device.playing().localTorrent)
+        assertEquals(Open(again.id, "native_torrent", LATER), device.opens.snapshot().last())
+        device.assertOnlyThisDevice()
+    }
+
+    @Test fun aLostTorrentIsNotReplacedByAnotherRelease() = NativeTorrentApp().use { device ->
+        device.losesItsLease(torrent.copy(id = "sintel-remux", label = "Sintel 2160p", source_fingerprint = "another-file"))
+        device.assertItsOwnFailure()
+        assertEquals(1, device.opens.size)
     }
 
     @Test @Each("asked") fun anotherSourceStartsWhereTheFailedTorrentWasAskedFor(asked: Asked) {

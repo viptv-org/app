@@ -204,7 +204,7 @@ private suspend fun ApplicationController.fallbackPreparedHandoff(source: Source
     try { openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None) }
     catch (error: CancellationException) { throw error }
     catch (error: Exception) {
-        if (!desktopLocalPlayback(source) || !failOpen(source, error)) throw error
+        if (!deviceOnlyPlayback(source) || !failOpen(source, error)) throw error
     }
 }
 

@@ -61,13 +61,12 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         }
         catch (error: Exception) {
             if (error is CancellationException) {
-                if (error !is TimeoutCancellationException || !desktopLocalPlayback(source)) throw error
+                if (error !is TimeoutCancellationException || !deviceOnlyPlayback(source)) throw error
                 currentCoroutineContext().ensureActive()
             }
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true &&
-                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway,
-                    requestedMillis = positionMillis)) return@run
+                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
             val opened = mutable.value.playingSource ?: source
             val again = if (viewing.shown) ({
                 castBypass = true
@@ -78,7 +77,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), paused = pausedAfterOpen)
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null, positionMillis)) return@run
             }
-            if (!failOpen(opened, error, positionMillis, pausedAfterOpen, again)) throw error
+            if (!failOpen(opened, error, positionMillis, pausedAfterOpen, again, trackRestore)) throw error
         }
     }
 }
@@ -154,6 +153,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     }
     suspend fun rediscover(missing: RemoteFailure?): SourceCandidate {
         val found = rediscoveredSource(source) ?: throw (missing ?: RemoteFailure(404, "This source is no longer available.", "source_not_found"))
+        if (nativeTorrentPlayback(source)) remote?.rememberPlaybackRoute(found.id, PlaybackRoute.NativeTorrent)
         source = found
         updateState { next -> next.copy(playingSource = found, openingSource = found) }
         return found
@@ -362,8 +362,9 @@ private fun ApplicationController.discoverPlaybackSubtitles(input: PlaybackInput
 
 fun ApplicationController.retrySource(source: SourceCandidate) {
     val state = mutable.value
-    if (state.playbackFailure != null && state.playingSource?.id == source.id && desktopLocalPlayback(source)) {
+    if (state.playbackFailure != null && state.playingSource?.id == source.id && deviceOnlyPlayback(source)) {
         val current = state.sources.matchingSourceKey(source) ?: source
+        if (nativeTorrentPlayback(source)) connection?.rememberPlaybackRoute(current.id, PlaybackRoute.NativeTorrent)
         val input = state.playback
         val download = input?.downloadId()
         if (download == null && rejectOfflinePlayerAction()) return
@@ -372,13 +373,13 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
         val failedOpen = state.openFailure
         val position = when {
             input?.live == true || state.sourceTitle?.isLiveCard() == true -> null
-            input != null -> placeToReopen() ?: input.titlePositionMillis
+            input != null -> placeToReopen() ?: input.chosenPositionMillis ?: input.titlePositionMillis
             else -> failedOpen?.positionMillis
         }
+        val tracks = if (input != null) tracksToReopen(input) else declaredFailure?.tracks
         cancelSeekReopen()
         cancelLiveRecovery()
         clearBestMatchSession()
-        val tracks = input?.trackChoicesForReopen()?.takeIf { it.provider != null }?.copy(audio = null)
         openSource(current, forceGateway = false, positionMillis = position, pausedAfterOpen = pausedByViewer(),
             localCopy = download, trackRestore = tracks)
         return
@@ -391,6 +392,20 @@ internal fun ApplicationController.desktopLocalPlayback(source: SourceCandidate?
     if (local != null || !playbackPlatform.isNativeDesktop) return false
     return source?.id?.let { connection?.playbackRoute(it) }?.let { it == PlaybackRoute.DesktopLocal }
         ?: (remotePlayback == null && connection?.browserSession != true)
+}
+
+internal fun ApplicationController.nativeTorrentPlayback(source: SourceCandidate?): Boolean =
+    remotePlayback?.input?.localTorrent?.let { it && !desktopLocalPlayback(source) }
+        ?: (source != null && (connection?.playbackRoute(source.id) == PlaybackRoute.NativeTorrent ||
+            mutable.value.openFailure?.let { it.nativeTorrent && it.sourceId == source.id } == true))
+
+internal fun ApplicationController.deviceOnlyPlayback(source: SourceCandidate?): Boolean = desktopLocalPlayback(source) || nativeTorrentPlayback(source)
+
+internal fun ApplicationController.tracksToReopen(input: PlaybackInput): PlaybackTrackRestore? {
+    val choices = input.trackChoicesForReopen()
+    val unverifiedProvider = choices.provider == null && choices.subtitle?.fromProvider == true
+    if (nativeTorrentPlayback(mutable.value.playingSource) && input.viewing.shown && choices.audio != null && !unverifiedProvider) return choices
+    return choices.takeIf { it.provider != null }?.copy(audio = null)
 }
 
 fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.paused)

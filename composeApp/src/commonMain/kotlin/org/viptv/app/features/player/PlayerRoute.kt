@@ -88,9 +88,10 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
         state.sourceTitle?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
-    val localFailure = state.playbackFailure?.usesDedicatedRetry == false &&
-        controller.desktopLocalPlayback(state.playingSource)
-    val retrySource = if (localFailure) state.playingSource else fallback ?: state.playingSource?.takeIf { isLive }
+    val retriesItself = state.playbackFailure?.usesDedicatedRetry == false
+    val localFailure = retriesItself && controller.desktopLocalPlayback(state.playingSource)
+    val torrentFailure = retriesItself && controller.nativeTorrentPlayback(state.playingSource)
+    val retrySource = if (localFailure || torrentFailure) state.playingSource else fallback ?: state.playingSource?.takeIf { isLive }
     val retry = retrySource?.let { { controller.retrySource(it) } }
     val hasRelated = state.sourceTitle?.let { card ->
         detail?.takeIf { detailMatchesPlayback(it, card) }?.recommendations?.isNotEmpty() == true
@@ -121,9 +122,9 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         tvExtras = TvPlaybackExtras(sourceLabel = state.playingSource?.providerLabel(),
             sourceQuality = state.playingSource?.qualityLabel(), episodes = playing.episodes,
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
-            nextEpisode = playing.next.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
+            nextEpisode = playing.next.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label.takeUnless { torrentFailure },
             failureDescription = state.openFailureDescription() ?: state.standInDescription() ?: controller.incompleteDescription(state)),
-        chooseSources = if (state.sourceTitle?.direct_play == true && !isLive && !localFailure) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
+        chooseSources = if (state.sourceTitle?.direct_play == true && !isLive && !localFailure && !torrentFailure) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = retry, tryAgain = controller::tryPlaybackAgain, waitNotice = state.waitNotice?.text, backChanged = backChanged,
         playbackKey = playerScreenKey(current.key, state.playbackFailure),
         trackChosen = { kind, language ->

@@ -2,7 +2,6 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.viptv.app.connection.NATIVE_TORRENT_FAILURE
 import org.viptv.app.connection.PlaybackRoute
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.isFinalRefusal
@@ -34,7 +33,7 @@ private fun backupMayFollow(origin: PlaybackFailureOrigin, operation: String?, o
     origin != PlaybackFailureOrigin.DeviceStall || openedAgain && operation !in playerHangOperations
 
 internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null, detail: String? = null, forceGateway: Boolean = false, requestedMillis: Long? = null): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null, forceGateway: Boolean = false): Boolean {
     val state = mutable.value
     val source = state.playingSource ?: return false
     val desktopLocal = desktopLocalPlayback(source)
@@ -42,21 +41,19 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     val isLiveChannel = livePlaybackChannel != null && (input == null || input.live)
     val isLive = isLiveChannel || input?.live == true || recovering != null ||
         (input == null && state.sourceTitle?.isLiveCard() == true)
-    if (unrecoverableAuthOrMissing(origin, status) ||
+    if (nativeTorrentPlayback(source) || unrecoverableAuthOrMissing(origin, status) ||
         desktopLocal && (origin == PlaybackFailureOrigin.Undecodable || permanentOpenFailure(origin, status))) {
         cancelLiveRecovery()
         return false
     }
-    val liveDirect = !desktopLocal && directLiveStartup(source, input)
-    if (!desktopLocal && (liveDirect || nativeTorrentFallbackDue(input, operation))) {
-        if (liveDirect) liveGatewayFallback.add(source.id)
+    if (!desktopLocal && directLiveStartup(source, input)) {
+        liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
         cancelPlaybackStall()
         val record = playbackFailureRecord(origin, input, operation, status)
         reportPlaybackFailure(if (detail != null) record.copy(detail = detail) else record)
         gatewayFallbackCause = GatewayFallbackCause(source.id, origin.failure)
-        openSource(source, forceGateway = true, positionMillis = requestedMillis ?: input?.chosenPositionMillis, pausedAfterOpen = state.paused,
-            choice = SourceChoice.None)
+        openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
         return true
     }
     val backups = !desktopLocal && isLiveChannel && state.sources.size > 1 &&
@@ -130,11 +127,6 @@ internal fun ApplicationController.failBehindMissingGateway(source: SourceCandid
     updateState { it.copy(playbackFailure = cause.failure, openFailure = null, openingSource = null, pendingAction = null,
         failedOpens = (it.failedOpens + source.id).distinct()) }
     return true
-}
-
-internal fun ApplicationController.nativeTorrentFallbackDue(input: PlaybackInput?, operation: String?): Boolean {
-    if (firstFrameSeen) return false
-    return input?.localTorrent ?: (operation == NATIVE_TORRENT_FAILURE)
 }
 
 internal fun ApplicationController.directLiveStartup(source: SourceCandidate, input: PlaybackInput?): Boolean {

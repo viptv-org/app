@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 internal expect fun localTorrents(): LocalTorrents?
 
 internal const val NATIVE_TORRENT_FAILURE = "native_torrent"
+internal const val NATIVE_TORRENT_UNAVAILABLE = "This torrent could not be played on this device."
 
 internal interface LocalTorrents {
     val capability: JsonObject

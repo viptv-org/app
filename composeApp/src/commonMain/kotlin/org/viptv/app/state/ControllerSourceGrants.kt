@@ -52,7 +52,7 @@ internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandi
     val (outcome, ranked) = sourcesAgain(remote, profile, card)
     if (mutable.value.viewerMovedOn(profile, card)) return null
     updateState { it.replacingSourceIds(ranked.rows).withSourceList(card, ranked.rows, ranked.groups, producersLabelled(outcome.producers)) }
-    return if (desktopLocalPlayback(stale)) ranked.rows.matchingSourceKey(stale)
+    return if (deviceOnlyPlayback(stale)) ranked.rows.matchingSourceKey(stale)
     else ranked.equivalentOf(stale)
 }
 

@@ -356,6 +356,31 @@ class NextEpisodePreparationTest {
         controller.closePlayer()
     }
 
+    @Test fun aNextTorrentThatCannotStartMovesOnToTheNextSource() = runTest {
+        val server = PlaybackServer().also { it.failPromote = true }
+        val controller = controller(server = server)
+        controller.remotePlayback = controller.playingLease()
+        val open = controller.leaseOpener
+        val asked = mutableListOf<Pair<String, Boolean>>()
+        controller.leaseOpener = PlaybackLeaseOpener { connection, source, profile, forceGateway, position, stage ->
+            asked += source.id to forceGateway
+            if (source.id != nextSource.id) return@PlaybackLeaseOpener open.open(connection, source, profile, forceGateway, position, stage)
+            connection.rememberPlaybackRoute(source.id, PlaybackRoute.NativeTorrent)
+            throw RemoteFailure(502, NATIVE_TORRENT_UNAVAILABLE, code = NATIVE_TORRENT_FAILURE)
+        }
+        val backup = row("backup")
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource(listOf(nextSource, backup)) }
+        controller.progress(1_300_000); runCurrent()
+        controller.playEpisode(episode(2)); runCurrent()
+        assertEquals(backup, controller.state.value.fallbackNotice?.next)
+        assertNull(controller.state.value.error)
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(backup, controller.state.value.playingSource)
+        assertNotNull(controller.state.value.playback)
+        assertEquals(listOf(nextSource.id to false, backup.id to false), asked)
+        controller.closePlayer()
+    }
+
     @Test fun aReleasedPreparationFallsBackToAFreshStart() = runTest {
         val server = PlaybackServer()
         val controller = controller(server = server)

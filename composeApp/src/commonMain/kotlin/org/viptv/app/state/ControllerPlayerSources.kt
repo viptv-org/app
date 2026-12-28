@@ -13,8 +13,8 @@ fun ApplicationController.chooseAnotherSource() {
     val state = mutable.value
     if (state.screen != Screen.Player) return
     val title = state.sourceTitle ?: return
-    val desktopFailure = state.playbackFailure != null && desktopLocalPlayback(state.playingSource)
-    if (title.direct_play && !desktopFailure && state.playback?.live != true && playerChannel(state) == null) return
+    val deviceFailure = state.playbackFailure != null && deviceOnlyPlayback(state.playingSource)
+    if (title.direct_play && !deviceFailure && state.playback?.live != true && playerChannel(state) == null) return
     if (!state.findingSources && !state.sourceListComplete() && rejectOfflinePlayerAction()) return
     updateState { it.copy(playerSources = true, error = null, errorCode = null) }
     if (state.findingSources || state.sourceListComplete()) return
@@ -48,8 +48,9 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if (rejectOfflinePlayerAction()) return
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
-    val failedPosition = state.openFailure?.positionMillis.takeIf { state.playbackFailure == PlaybackFailure.NotReopened || desktopLocalPlayback(playing) }
-    val position = if (live) null else failedPosition ?: placeToReopen() ?: refusedPlayback()?.chosenPositionMillis
+    val failedPosition = state.openFailure?.positionMillis.takeIf { state.playbackFailure == PlaybackFailure.NotReopened || deviceOnlyPlayback(playing) }
+    val torrentPosition = state.playback?.takeIf { state.playbackFailure != null && nativeTorrentPlayback(playing) }?.chosenPositionMillis
+    val position = if (live) null else failedPosition ?: placeToReopen() ?: refusedPlayback()?.chosenPositionMillis ?: torrentPosition
     if (!live && !completionSeen && lastProgress != null) saveProgress(false)
     cancelSeekReopen()
     cancelLiveRecovery()

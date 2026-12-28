@@ -120,12 +120,13 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val failedId = playing ?: mutable.value.playingSource?.id
     val started = (firstFrameSeen || input?.viewing?.shown == true) && origin != PlaybackFailureOrigin.StandIn
     val desktopLocal = desktopLocalPlayback(mutable.value.playingSource)
+    val deviceOnly = deviceOnlyPlayback(mutable.value.playingSource)
     if (session == null || playing == null || started || session.exhausted) {
         updateState { state ->
             val failed = if (failedId != null) (state.failedOpens + failedId).distinct() else state.failedOpens
             state.copy(playbackFailure = cause, failedOpens = failed, paused = state.paused || !desktopLocal && input != null,
-                openingSource = state.openingSource.takeUnless { desktopLocal },
-                pendingAction = state.pendingAction.takeUnless { desktopLocal })
+                openingSource = state.openingSource.takeUnless { deviceOnly },
+                pendingAction = state.pendingAction.takeUnless { deviceOnly })
         }
         return
     }

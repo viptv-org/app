@@ -23,8 +23,10 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
     val reports = EngineRequests<JsonObject>()
     var runtime = Runtime.Works
     var negotiates = true
+    var negotiatesOnce = false
     var serverPicksNative = true
-    var leaseLost = false
+    var leaseFailure: RemoteFailure? = null
+    var foundAgain = emptyList<SourceCandidate>()
     private var acquired = 0
 
     private val store = object : RemoteSessionStore {
@@ -37,7 +39,7 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
     }
     private val torrents = object : LocalTorrents {
         override val capability = buildJsonObject { put("version", 2); put("network_policy", NATIVE_TORRENT_POLICY) }
-        override suspend fun negotiate(remote: RemoteConnection) = negotiates
+        override suspend fun negotiate(remote: RemoteConnection) = negotiates && !(negotiatesOnce && acquired > 0)
         override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit): LocalTorrentPlayback {
             acquired++
             when (runtime) {
@@ -48,7 +50,7 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
             return object : LocalTorrentPlayback {
                 override val mediaUrl = "http://127.0.0.1:40123/media/$id"
                 override val positionSeconds = startSeconds(request)
-                override suspend fun renew(stats: JsonObject?) { if (leaseLost) throw RemoteFailure(410, "This playback has ended.") }
+                override suspend fun renew(stats: JsonObject?) { leaseFailure?.let { throw it } }
                 override suspend fun firstFrame() = Unit
                 override suspend fun close() = Unit
             }
@@ -74,6 +76,10 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
                     "url":"https://media.example/${opens.size}.mp4","format":"mp4","position":${startSeconds(body)}}}""")
             }
             path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> { closed += path.removePrefix("/api/playback/"); json("{}") }
+            path == "/api/streams" -> json("""{"id":"job"}""")
+            path == "/api/streams/job" -> json("""{"done":true,"events":[{"seq":1,"source":"${torrent.provider_id}","streams":[${foundAgain.joinToString(",") {
+                """{"id":"${it.id}","name":"${it.label}","source_fingerprint":"${it.source_fingerprint}","source_binge_group":"${it.binge_group}"}""" }}]}]}""")
+            path.endsWith("/source-ranking") -> json("""{"streams":[${foundAgain.joinToString(",") { """{"id":"${it.id}"}""" }}]}""")
             path == PLAYBACK_FAILURES_PATH -> { reports += Json.parseToJsonElement((request.body as TextContent).text).jsonObject; json("{}") }
             else -> json("{}")
         }
@@ -119,7 +125,7 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
         const val LATER = 1_500_000L
         const val LENGTH = 2_400_000L
         val film = Card(MediaIdentity("movie", "tt1727587", emptyList()), provider_id = "addon", title = "Sintel", badges = emptyList())
-        val torrent = SourceCandidate("sintel", "addon:1", "Sintel 1080p", delivery = "torrent")
+        val torrent = SourceCandidate("sintel", "addon:1", "Sintel 1080p", delivery = "torrent", source_fingerprint = "sintel-file", binge_group = "sintel")
         val direct = SourceCandidate("direct", "addon:2", "Sintel 720p", delivery = "direct")
         val otherTorrent = SourceCandidate("other", "addon:3", "Sintel 480p", delivery = "torrent")
 
