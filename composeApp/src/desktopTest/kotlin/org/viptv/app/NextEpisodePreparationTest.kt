@@ -357,53 +357,55 @@ class NextEpisodePreparationTest {
         controller.closePlayer()
     }
 
-    @Test fun aNextTorrentThatCannotStartMovesOnToTheNextSource() = runTest {
+    @Test fun aNextTorrentThatCannotStartWaitsForRetry() = runTest {
         val server = PlaybackServer().also { it.failPromote = true }
         val controller = controller(server = server)
         controller.remotePlayback = controller.playingLease()
-        val open = controller.leaseOpener
-        val asked = mutableListOf<Pair<String, Boolean>>()
-        controller.leaseOpener = PlaybackLeaseOpener { connection, source, profile, forceGateway, position, stage ->
-            asked += source.id to forceGateway
-            if (source.id != nextSource.id) return@PlaybackLeaseOpener open.open(connection, source, profile, forceGateway, position, stage)
-            throw NativeTorrentFailure()
-        }
-        val backup = row("backup")
-        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource(listOf(nextSource, backup)) }
+        val asked = EngineRequests<String>()
+        controller.leaseOpener = PlaybackLeaseOpener { _, source, _, _, _, _ -> asked += source.id; throw NativeTorrentFailure() }
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource(listOf(nextSource, row("backup"))) }
         controller.progress(1_300_000); runCurrent()
-        controller.playEpisode(episode(2)); runCurrent()
-        assertEquals(backup, controller.state.value.fallbackNotice?.next)
-        assertNull(controller.state.value.error)
-        advanceTimeBy(3_000); runCurrent()
-        assertEquals(backup, controller.state.value.playingSource)
-        assertNotNull(controller.state.value.playback)
-        assertEquals(listOf(nextSource.id to false, backup.id to false), asked)
+        controller.playEpisode(episode(2)); advanceTimeBy(300_000); runCurrent()
+        assertEquals(listOf(nextSource.id), asked.snapshot())
+        assertNull(controller.state.value.fallbackNotice)
+        assertNotNull(controller.state.value.playbackFailure)
+        assertEquals(nextSource, controller.state.value.playingSource)
+        assertEquals(Screen.Player, controller.state.value.screen)
         controller.closePlayer()
     }
 
-    @Test fun aPreparedTorrentThatCannotStartStaysOnThisDevice() = runTest {
+    @Test fun aPreparedTorrentThatCannotStartIsAdmittedOnceUntilRetry() = runTest {
         val server = PlaybackServer().also { it.preparedKind = "native_torrent" }
         val controller = controller(server = server)
         controller.remotePlayback = controller.playingLease()
+        var acquired = 0
         controller.nextEpisodeDeliveryPreparer = serverPreparer(server, object : LocalTorrents {
             override val capability = buildJsonObject { }
             override suspend fun negotiate(remote: RemoteConnection) = true
-            override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit) =
+            override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit): LocalTorrentPlayback {
+                acquired++
                 throw RemoteFailure(502, "This torrent could not be played on this device.")
+            }
         })
         val reopened = EngineRequests<String>()
         controller.leaseOpener = object : PlaybackLeaseOpener by controller.leaseOpener {
             override suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
                 stage: (String) -> Unit): RemotePlaybackLease { reopened += source.id; throw NativeTorrentFailure() }
         }
-        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource() }
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource(listOf(nextSource, row("backup"))) }
         controller.progress(1_300_000); runCurrent()
-        controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
+        controller.playEpisode(episode(2)); advanceTimeBy(300_000); runCurrent()
         assertEquals(1, server.promotes)
+        assertEquals(1, acquired)
+        assertEquals(emptyList(), reopened.snapshot())
+        assertEquals(0, server.opens)
+        assertNull(controller.state.value.fallbackNotice)
+        assertEquals(Screen.Player, controller.state.value.screen)
+        assertEquals(nextSource, controller.state.value.playingSource)
+        assertTrue("delete:prep-1" in server.events)
+        controller.retrySource(nextSource); advanceTimeBy(300_000); runCurrent()
         assertEquals(listOf(nextSource.id), reopened.snapshot())
         assertEquals(0, server.opens)
-        assertEquals(Screen.Sources, controller.state.value.screen)
-        assertEquals(listOf(nextSource.id), controller.state.value.failedOpens)
         controller.closePlayer()
     }
 

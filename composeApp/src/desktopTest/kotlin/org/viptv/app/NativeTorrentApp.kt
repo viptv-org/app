@@ -18,15 +18,25 @@ import kotlin.time.Duration
 internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.AndroidPhone, private val accountHasGateway: Boolean = true) : AutoCloseable {
     data class Open(val source: String, val delivery: String, val placeMillis: Long?)
     enum class Runtime { Works, Fails, Hangs }
+    enum class Promotion { Native, Gateway, Direct, Failed, Refused, NeverReady }
 
     val clock = ControllerClock()
     val opens = EngineRequests<Open>()
+    val refused = EngineRequests<Open>()
+    val prepared = EngineRequests<Open>()
+    val promoted = EngineRequests<String>()
     val closed = EngineRequests<String>()
     val reports = EngineRequests<JsonObject>()
     var runtime = Runtime.Works
+    var runtimeFailure = RemoteFailure(502, FAILURE, code = NATIVE_TORRENT_FAILURE, detail = "worker_open:TimeoutException")
     var negotiates = true
-    var negotiatesOnce = false
     var serverPicksNative = true
+    var serverAnswers = true
+    var refusesTorrents = false
+    var gone = emptySet<String>()
+    var preparedPlan = "native_torrent"
+    var promotion = Promotion.Native
+    var preparedHeartbeat = """{"plan":{"kind":"native_torrent"}}""" to HttpStatusCode.OK
     var leaseFailure: RemoteFailure? = null
     var foundAgain = emptyList<SourceCandidate>()
     var releaseTakes = Duration.ZERO
@@ -42,12 +52,12 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
     }
     private val torrents = object : LocalTorrents {
         override val capability = buildJsonObject { put("version", 2); put("network_policy", NATIVE_TORRENT_POLICY) }
-        override suspend fun negotiate(remote: RemoteConnection) = negotiates && !(negotiatesOnce && acquired > 0)
+        override suspend fun negotiate(remote: RemoteConnection) = negotiates
         override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit): LocalTorrentPlayback {
             acquired++
             when (runtime) {
                 Runtime.Works -> Unit
-                Runtime.Fails -> throw RemoteFailure(502, FAILURE, code = NATIVE_TORRENT_FAILURE, detail = "worker_open:TimeoutException")
+                Runtime.Fails -> throw runtimeFailure
                 Runtime.Hangs -> awaitCancellation()
             }
             return object : LocalTorrentPlayback {
@@ -73,10 +83,37 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
                     else -> "gateway"
                 }
                 val leftToTheServer = body.getValue("resume").jsonPrimitive.boolean
-                opens += Open(source, delivery, (startSeconds(body) * 1000).toLong().takeUnless { leftToTheServer })
+                val asked = Open(source, delivery, (startSeconds(body) * 1000).toLong().takeUnless { leftToTheServer })
+                if (body["prepare"] != null) {
+                    prepared += asked
+                    return@server json("""{"id":"prepared-${prepared.size}","status":"prepared","delivery":null,"renew_after_seconds":20,"plan":{"kind":"$preparedPlan"}}""")
+                }
+                if (source in gone) return@server json("""{"code":"source_not_found","error":"This source is no longer available."}""", HttpStatusCode.NotFound)
+                if (refusesTorrents && source != direct.id) {
+                    refused += asked
+                    return@server json("""{"code":"source_format_unsupported","error":"$REFUSAL"}""", HttpStatusCode.UnprocessableEntity)
+                }
+                opens += asked
+                if (!serverAnswers) awaitCancellation()
                 if (delivery == "gateway" && !accountHasGateway) json("""{"code":"gateway_required","error":"$GATEWAY_REQUIRED_MESSAGE"}""", HttpStatusCode.Conflict)
                 else json("""{"id":"lease-${opens.size}","status":"ready","renew_after_seconds":20,"delivery":{"kind":"$delivery",
                     "url":"https://media.example/${opens.size}.mp4","format":"mp4","position":${startSeconds(body)}}}""")
+            }
+            path.endsWith("/promote") -> {
+                val id = path.removePrefix("/api/playback/").removeSuffix("/promote")
+                promoted += id
+                when (promotion) {
+                    Promotion.Refused -> json("""{"error":"The server could not start this source."}""", HttpStatusCode.BadGateway)
+                    Promotion.Failed -> json("""{"id":"$id","status":"failed","error_code":"source_unavailable"}""")
+                    else -> json("""{"id":"$id","status":"starting","delivery":null}""")
+                }
+            }
+            path.startsWith("/api/playback/prepared-") && path.endsWith("/heartbeat") -> preparedHeartbeat.let { (body, status) -> json(body, status) }
+            path.startsWith("/api/playback/prepared-") && request.method == HttpMethod.Get -> {
+                val id = path.removePrefix("/api/playback/")
+                val kind = when (promotion) { Promotion.Gateway -> "gateway"; Promotion.Direct -> "direct"; else -> "native_torrent" }
+                if (promotion == Promotion.NeverReady) json("""{"id":"$id","status":"starting","delivery":null}""")
+                else json("""{"id":"$id","status":"ready","renew_after_seconds":20,"delivery":{"kind":"$kind","url":"https://media.example/$id.mp4","format":"mp4","position":0}}""")
             }
             path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> { delay(releaseTakes); closed += path.removePrefix("/api/playback/"); json("{}") }
             path == "/api/streams" -> json("""{"id":"job"}""")
@@ -99,6 +136,9 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
             override suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
                 stage: (String) -> Unit) =
                 remote.openPlayback(source, profile, facts, positionMillis = positionMillis, torrents = torrents, nativeOnly = true, stage = stage)
+        }
+        nextEpisodeDeliveryPreparer = NextEpisodeDeliveryPreparer { remote, source, profile ->
+            requireNotNull(remote).preparePlayback(source, profile, facts, torrents = torrents)
         }
         mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sourceTitle = film, preferences = PreferencesSnapshot(
             preferences = ProfilePreferences(source_selection = "best", remembered_source_reuse = false)))
@@ -131,6 +171,7 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
 
     companion object {
         const val FAILURE = "This torrent could not be played on this device."
+        const val REFUSAL = "This source format is not supported."
         const val GATEWAY_REQUIRED_MESSAGE = "This source requires a playback gateway."
         const val SAVED = 720_000L
         const val LATER = 1_500_000L
@@ -139,6 +180,13 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
         val torrent = SourceCandidate("sintel", "addon:1", "Sintel 1080p", delivery = "torrent", source_fingerprint = "sintel-file", binge_group = "sintel")
         val direct = SourceCandidate("direct", "addon:2", "Sintel 720p", delivery = "direct")
         val otherTorrent = SourceCandidate("other", "addon:3", "Sintel 480p", delivery = "torrent")
+
+        private val series = film.copy(identity = MediaIdentity("series", "tt1", emptyList()), title = "Series")
+        val episodes = (1L..2L).map { number ->
+            series.copy(identity = MediaIdentity("episode-$number", "series", emptyList(), EpisodeCoordinates("aired", 1, number)),
+                parent_identity = series.identity, direct_play = true)
+        }
+        val seasonDetail = DetailSnapshot(series, episodes = episodes)
 
         fun startSeconds(asked: JsonObject): Double =
             if (asked.getValue("resume").jsonPrimitive.boolean) SAVED / 1000.0 else asked.getValue("position").jsonPrimitive.double
