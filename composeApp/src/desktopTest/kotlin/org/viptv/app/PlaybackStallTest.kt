@@ -20,6 +20,7 @@ import org.viptv.app.player.bufferedWork
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackStallTest {
@@ -143,16 +144,12 @@ class PlaybackStallTest {
         assertNull(controller.state.value.playbackFailure)
     }
 
-    @Test fun aTorrentKeepsItsOwnStartupBudget() = runTest {
-        val server = Server()
-        val controller = controller(server)
-        controller.mutable.value = controller.state.value.copy(sources = listOf(source.copy(delivery = "torrent")))
-        controller.playSource(source.copy(delivery = "torrent")); runCurrent()
-        val input = assertNotNull(controller.state.value.playback)
-        controller.observePlaybackFor(input, PlayerFact.Status("Buffering"))
-        advanceTimeBy(3 * PLAYBACK_STALL_WINDOW_MILLIS); runCurrent()
-        assertNull(controller.state.value.playbackFailure)
-        controller.closePlayer()
+    @Test fun aTorrentKeepsItsOwnStartupBudget() = NativeTorrentApp().use { device ->
+        val input = assertNotNull(device.open())
+        device.clock.act { device.app.observePlaybackFor(input, PlayerFact.Status("Buffering")) }
+        device.clock.pass((3 * PLAYBACK_STALL_WINDOW_MILLIS).milliseconds)
+        assertNull(device.state.playbackFailure)
+        assertSame(input, device.state.playback)
     }
 
     @Test fun retryAfterAStallSavesThePositionAndReopensTheSameSource() = runTest {
