@@ -16,6 +16,7 @@ import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.interimSourceGroups
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrack
 import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.player.PlaybackTracks
@@ -51,23 +52,24 @@ class NativeTorrentStaysNativeTest {
     private fun NativeTorrentApp.assertOnlyThisDevice() =
         assertEquals(emptyList(), opens.snapshot().filter { it.delivery == "gateway" })
 
-    @Test @Each("failing") fun aFailedTorrentShowsItsOwnFailureAndOpensNothingElse(moment: Failing) {
-        for (platform in listOf(ClientPlatform.AndroidPhone, ClientPlatform.AndroidTv)) NativeTorrentApp(platform).use { device ->
-            device.failsWhile(moment)
-            device.assertItsOwnFailure()
-            device.clock.pass(2.minutes)
-            device.assertItsOwnFailure()
-            assertEquals(listOf(Open(torrent.id, "native_torrent", null)), device.opens.snapshot(), "$platform")
-            assertEquals(1, device.acquisitions, "$platform")
-            val report = device.reports.snapshot().single()
-            assertEquals(if (moment == Failing.Opening) "open_failed" else "renderer", report.getValue("cause").jsonPrimitive.content)
-            if (moment == Failing.Opening) {
-                assertEquals(FAILURE, device.state.openFailure?.message)
-                assertEquals(NATIVE_TORRENT_FAILURE, report.getValue("operation").jsonPrimitive.content)
-                assertEquals("worker_open:TimeoutException", report.getValue("detail").jsonPrimitive.content)
-                assertEquals(listOf("lease-1"), device.closed.snapshot())
-            }
-        }
+    data class FailingOn(val moment: Failing, val platform: ClientPlatform) { override fun toString() = "$moment on $platform" }
+    private val failingEverywhere = listOf(ClientPlatform.AndroidPhone, ClientPlatform.AndroidTv).flatMap { platform -> failing.map { FailingOn(it, platform) } }
+
+    @Test @Each("failingEverywhere") fun aFailedTorrentShowsItsOwnFailureAndOpensNothingElse(case: FailingOn) = NativeTorrentApp(case.platform).use { device ->
+        val opening = case.moment == Failing.Opening
+        device.failsWhile(case.moment)
+        device.assertItsOwnFailure()
+        device.clock.pass(2.minutes)
+        device.assertItsOwnFailure()
+        assertEquals(listOf(Open(torrent.id, "native_torrent", null)), device.opens.snapshot())
+        assertEquals(1, device.acquisitions)
+        val report = device.reports.snapshot().single()
+        assertEquals(if (opening) "open_failed" else "renderer", report.getValue("cause").jsonPrimitive.content)
+        if (!opening) return@use
+        assertEquals(FAILURE, device.state.openFailure?.message)
+        assertEquals(NATIVE_TORRENT_FAILURE, report.getValue("operation").jsonPrimitive.content)
+        assertEquals("worker_open:TimeoutException", report.getValue("detail").jsonPrimitive.content)
+        assertEquals(listOf("lease-1"), device.closed.snapshot())
     }
 
     @Test fun aRuntimeThatNeverAnswersEndsInTheFailure() = NativeTorrentApp().use { device ->
@@ -89,36 +91,37 @@ class NativeTorrentStaysNativeTest {
     }
 
     enum class Asked(val placeMillis: Long) { WhereItWasLeft(SAVED), FromTheBeginning(0), AtAPlace(LATER) }
-    private val asked = Asked.entries
+    data class FailedAfter(val asked: Asked, val opened: Boolean) { override fun toString() = "$asked, ${if (opened) "opened" else "not opened"}" }
+    private val asked = Asked.entries.flatMap { listOf(FailedAfter(it, opened = false), FailedAfter(it, opened = true)) }
 
-    private fun NativeTorrentApp.asksFor(asked: Asked) = clock.act {
-        when (asked) {
-            Asked.WhereItWasLeft -> app.playSource(torrent)
-            Asked.FromTheBeginning -> { app.updateState { it.copy(sourcesStartOver = true) }; app.playSource(torrent) }
-            Asked.AtAPlace -> app.openSource(torrent, forceGateway = false, positionMillis = LATER)
+    private fun NativeTorrentApp.failsAfter(case: FailedAfter) {
+        if (!case.opened) runtime = Runtime.Fails
+        clock.act {
+            when (case.asked) {
+                Asked.WhereItWasLeft -> app.playSource(torrent)
+                Asked.FromTheBeginning -> { app.updateState { it.copy(sourcesStartOver = true) }; app.playSource(torrent) }
+                Asked.AtAPlace -> app.openSource(torrent, forceGateway = false, positionMillis = LATER)
+            }
         }
+        if (case.opened) fails(playing())
     }
 
-    @Test @Each("asked") fun retryStartsTheSameTorrentWhereItWasAskedFor(asked: Asked) {
-        for (opened in listOf(false, true)) NativeTorrentApp().use { device ->
-            if (!opened) device.runtime = Runtime.Fails
-            device.asksFor(asked)
-            if (opened) device.fails(device.playing())
-            repeat(2) {
-                device.runtime = Runtime.Fails
-                device.retry()
-                device.assertItsOwnFailure()
-            }
-            device.runtime = Runtime.Works
+    @Test @Each("asked") fun retryStartsTheSameTorrentWhereItWasAskedFor(case: FailedAfter) = NativeTorrentApp().use { device ->
+        device.failsAfter(case)
+        repeat(2) {
+            device.runtime = Runtime.Fails
             device.retry()
-            val again = device.playing()
-            assertTrue(again.localTorrent)
-            assertEquals(asked.placeMillis, again.positionMillis, "opened: $opened")
-            assertNull(device.state.playbackFailure)
-            assertNull(device.state.openFailure)
-            assertEquals(4, device.opens.size)
-            assertTrue(device.opens.snapshot().all { it.source == torrent.id && it.delivery == "native_torrent" })
+            device.assertItsOwnFailure()
         }
+        device.runtime = Runtime.Works
+        device.retry()
+        val again = device.playing()
+        assertTrue(again.localTorrent)
+        assertEquals(case.asked.placeMillis, again.positionMillis)
+        assertNull(device.state.playbackFailure)
+        assertNull(device.state.openFailure)
+        assertEquals(4, device.opens.size)
+        assertTrue(device.opens.snapshot().all { it.source == torrent.id && it.delivery == "native_torrent" })
     }
 
     @Test fun retryKeepsASkipMadeBeforeTheFirstPicture() = NativeTorrentApp().use { device ->
@@ -154,6 +157,76 @@ class NativeTorrentStaysNativeTest {
         device.assertOnlyThisDevice()
     }
     private val paused = listOf(false, true)
+
+    private val offered = PlaybackTracks(audio = listOf(main, commentary), subtitles = listOf(captions))
+    private val picked = listOf(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, commentary.id), PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, captions.id))
+
+    private fun PlaybackInput.picks(confirmed: Boolean) {
+        reportTimingTracks(offered)
+        viewerChoseTrack(PlaybackTrackKind.Audio, commentary.id)
+        if (confirmed) reportTimingTracks(offered.copy(audio = listOf(main.copy(selected = false), commentary.copy(selected = true))))
+        viewerChoseTrack(PlaybackTrackKind.Subtitle, captions.id)
+        if (confirmed) reportTimingTracks(PlaybackTracks(listOf(main.copy(selected = false), commentary.copy(selected = true)), listOf(captions.copy(selected = true))))
+    }
+    private val confirmed = listOf(true, false)
+
+    @Test @Each("confirmed") fun retryKeepsTheTracksPickedBeforeTheFirstPicture(confirmed: Boolean) = NativeTorrentApp().use { device ->
+        val input = assertNotNull(device.open())
+        input.picks(confirmed)
+        device.fails(input)
+        device.runtime = Runtime.Fails
+        device.retry()
+        device.assertItsOwnFailure()
+        device.runtime = Runtime.Works
+        device.retry()
+        assertEquals(picked, device.playing().restoredTrackCommands(offered))
+        device.assertOnlyThisDevice()
+    }
+
+    @Test fun retryKeepsThePickedTracksWhenItAlsoShowsNothing() = NativeTorrentApp().use { device ->
+        val input = assertNotNull(device.open())
+        input.picks(confirmed = true)
+        device.fails(input)
+        device.retry()
+        device.fails(device.playing())
+        device.retry()
+        val restarted = device.playing()
+        restarted.reportTimingTracks(offered)
+        assertEquals(picked, restarted.restoredTrackCommands(offered))
+        device.fails(restarted)
+        device.retry()
+        assertEquals(picked, device.playing().restoredTrackCommands(offered))
+    }
+
+    @Test fun retryKeepsSubtitlesTurnedOffBeforeTheFirstPicture() = NativeTorrentApp().use { device ->
+        val input = assertNotNull(device.open())
+        input.reportTimingTracks(offered.copy(subtitles = listOf(captions.copy(selected = true))))
+        input.viewerChoseTrack(PlaybackTrackKind.Subtitle, null)
+        device.fails(input)
+        device.retry()
+        assertEquals(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, null), device.playing().restoredTrackCommands(offered).last())
+    }
+
+    @Test fun retryLeavesSubtitlesNobodyPickedToTheProfile() = NativeTorrentApp().use { device ->
+        val input = assertNotNull(device.open())
+        input.reportTimingTracks(offered)
+        device.fails(input)
+        device.retry()
+        val again = device.playing()
+        assertFalse(again.suppressAutomaticProvider)
+        assertEquals(input.automaticSubtitles.value, again.automaticSubtitles.value)
+        assertTrue(again.restoredTrackCommands(offered).none { it.kind == PlaybackTrackKind.Subtitle })
+    }
+
+    @Test fun retryForgetsATrackThePlayerRefused() = NativeTorrentApp().use { device ->
+        val input = assertNotNull(device.open())
+        input.reportTimingTracks(offered)
+        input.viewerChoseTrack(PlaybackTrackKind.Audio, commentary.id)
+        input.viewerTrackChoiceRefused()
+        device.fails(input)
+        device.retry()
+        assertEquals(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, main.id), device.playing().restoredTrackCommands(offered).first())
+    }
 
     @Test @Each("failing") fun retryNeedsNoGatewayOnTheAccount(moment: Failing) = NativeTorrentApp(accountHasGateway = false).use { device ->
         device.failsWhile(moment)
@@ -199,6 +272,65 @@ class NativeTorrentStaysNativeTest {
         device.negotiates = false
         assertFalse(assertNotNull(device.open()).localTorrent)
         assertEquals(listOf(Open(torrent.id, "gateway", null)), device.opens.snapshot())
+    }
+
+    enum class Ended { WhileOpening, WhileItWasReleased, WhilePlaying, AfterFailingToOpen, AfterFailing, AfterARetry }
+    private val ended = Ended.entries
+
+    private fun NativeTorrentApp.ends(ended: Ended) {
+        when (ended) {
+            Ended.WhileOpening -> { runtime = Runtime.Hangs; open() }
+            Ended.WhileItWasReleased -> { runtime = Runtime.Fails; releaseTakes = 2.seconds; open() }
+            Ended.WhilePlaying -> shows(assertNotNull(open()), LATER)
+            Ended.AfterFailingToOpen -> failsWhile(Failing.Opening)
+            Ended.AfterFailing -> failsWhile(Failing.AfterTheFirstFrame)
+            Ended.AfterARetry -> { failsWhile(Failing.BeforeTheFirstFrame); retry() }
+        }
+        leave()
+        clock.pass(10.seconds)
+    }
+
+    @Test @Each("ended") fun closingLeavesNothingOfTheTorrentBehind(ended: Ended) = NativeTorrentApp().use { device ->
+        device.ends(ended)
+        assertEquals(Screen.Sources, device.state.screen)
+        assertNull(device.state.playbackFailure)
+        assertNull(device.state.openFailure)
+        assertNull(device.app.declaredFailure)
+        assertNull(device.app.remotePlayback)
+        assertEquals(List(device.opens.size) { "lease-${it + 1}" }, device.closed.snapshot())
+    }
+
+    @Test @Each("ended") fun aLaterStartOfTheSameTorrentIsDeliveredTheServersWay(ended: Ended) = NativeTorrentApp().use { device ->
+        device.ends(ended)
+        device.negotiates = false
+        assertFalse(assertNotNull(device.open()).localTorrent)
+        assertEquals(Open(torrent.id, "gateway", null), device.opens.snapshot().last())
+        assertNull(device.state.playbackFailure)
+    }
+
+    @Test @Each("ended") fun aLaterStartTheServerSendsThroughTheGatewayIsPlayed(ended: Ended) = NativeTorrentApp().use { device ->
+        device.ends(ended)
+        device.serverPicksNative = false
+        assertFalse(assertNotNull(device.open()).localTorrent)
+        assertEquals(Open(torrent.id, "gateway", null), device.opens.snapshot().last())
+    }
+
+    @Test fun aTorrentPickedAgainAfterAnotherSourcePlayedIsDeliveredTheServersWay() = NativeTorrentApp().use { device ->
+        device.failsWhile(Failing.Opening)
+        device.negotiates = false
+        device.clock.act { device.app.chooseAnotherSource(); device.app.pickPlayerSource(direct) }
+        device.shows(device.playing(), LATER)
+        device.clock.act { device.app.chooseAnotherSource(); device.app.pickPlayerSource(torrent) }
+        assertFalse(device.playing().localTorrent)
+        assertEquals(listOf("native_torrent", "direct", "gateway"), device.opens.snapshot().map { it.delivery })
+    }
+
+    @Test @Each("failing") fun theFailedTorrentPickedAgainFromItsFailureStaysOnThisDevice(moment: Failing) = NativeTorrentApp().use { device ->
+        device.failsWhile(moment)
+        device.negotiates = false
+        device.clock.act { device.app.chooseAnotherSource(); device.app.pickPlayerSource(torrent) }
+        device.assertItsOwnFailure()
+        assertEquals(1, device.opens.size)
     }
 
     private fun NativeTorrentApp.startsBestMatch() = clock.act {
@@ -286,18 +418,14 @@ class NativeTorrentStaysNativeTest {
         assertEquals(1, device.opens.size)
     }
 
-    @Test @Each("asked") fun anotherSourceStartsWhereTheFailedTorrentWasAskedFor(asked: Asked) {
-        for (opened in listOf(false, true)) NativeTorrentApp().use { device ->
-            if (!opened) device.runtime = Runtime.Fails
-            device.asksFor(asked)
-            if (opened) device.fails(device.playing())
-            device.clock.act { device.app.chooseAnotherSource() }
-            assertTrue(device.state.playerSources)
-            assertEquals(torrent.id, device.state.playingSource?.id)
-            device.clock.act { device.app.pickPlayerSource(direct) }
-            assertEquals(asked.placeMillis, device.playing().positionMillis, "opened: $opened")
-            assertEquals(listOf(torrent.id to "native_torrent", direct.id to "direct"), device.opens.snapshot().map { it.source to it.delivery })
-        }
+    @Test @Each("asked") fun anotherSourceStartsWhereTheFailedTorrentWasAskedFor(case: FailedAfter) = NativeTorrentApp().use { device ->
+        device.failsAfter(case)
+        device.clock.act { device.app.chooseAnotherSource() }
+        assertTrue(device.state.playerSources)
+        assertEquals(torrent.id, device.state.playingSource?.id)
+        device.clock.act { device.app.pickPlayerSource(direct) }
+        assertEquals(case.asked.placeMillis, device.playing().positionMillis)
+        assertEquals(listOf(torrent.id to "native_torrent", direct.id to "direct"), device.opens.snapshot().map { it.source to it.delivery })
     }
 
     @Test fun anotherSourceContinuesPausedFromTheFailedTorrentsPlace() = NativeTorrentApp().use { device ->
@@ -313,7 +441,7 @@ class NativeTorrentStaysNativeTest {
     @Test fun backReturnsToTheSourceListTheTorrentWasPickedFrom() = NativeTorrentApp().use { device ->
         device.runtime = Runtime.Fails
         device.open()
-        device.clock.act { device.app.closePlayer() }
+        device.leave()
         assertEquals(Screen.Sources, device.state.screen)
         assertTrue(torrent.id in device.state.sources.map { it.id })
         assertEquals(torrent.id, device.state.playingSource?.id)

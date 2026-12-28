@@ -4,6 +4,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
@@ -12,6 +13,7 @@ import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
+import kotlin.time.Duration
 
 internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.AndroidPhone, private val accountHasGateway: Boolean = true) : AutoCloseable {
     data class Open(val source: String, val delivery: String, val placeMillis: Long?)
@@ -27,6 +29,7 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
     var serverPicksNative = true
     var leaseFailure: RemoteFailure? = null
     var foundAgain = emptyList<SourceCandidate>()
+    var releaseTakes = Duration.ZERO
     private var acquired = 0
 
     private val store = object : RemoteSessionStore {
@@ -75,7 +78,7 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
                 else json("""{"id":"lease-${opens.size}","status":"ready","renew_after_seconds":20,"delivery":{"kind":"$delivery",
                     "url":"https://media.example/${opens.size}.mp4","format":"mp4","position":${startSeconds(body)}}}""")
             }
-            path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> { closed += path.removePrefix("/api/playback/"); json("{}") }
+            path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> { delay(releaseTakes); closed += path.removePrefix("/api/playback/"); json("{}") }
             path == "/api/streams" -> json("""{"id":"job"}""")
             path == "/api/streams/job" -> json("""{"done":true,"events":[{"seq":1,"source":"${torrent.provider_id}","streams":[${foundAgain.joinToString(",") {
                 """{"id":"${it.id}","name":"${it.label}","source_fingerprint":"${it.source_fingerprint}","source_binge_group":"${it.binge_group}"}""" }}]}]}""")
@@ -110,6 +113,8 @@ internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.Androi
     }
 
     fun fails(input: PlaybackInput) = clock.act { app.observePlaybackFor(input, PlayerFact.Failed) }
+
+    fun leave() = clock.act { app.closePlayer() }
 
     fun retry() = clock.act { app.retrySource(assertNotNull(state.playingSource)) }
 

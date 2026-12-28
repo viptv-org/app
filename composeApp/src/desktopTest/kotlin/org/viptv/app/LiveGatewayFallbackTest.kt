@@ -118,6 +118,18 @@ class LiveGatewayFallbackTest {
         controller.closePlayer()
     }
 
+    @Test fun aFailedDirectOpenKeepsTheAskedPositionThroughTheGateway() = runTest {
+        val server = Server().apply { directFails = true }
+        val controller = controller(server)
+        controller.openSource(news, forceGateway = false, positionMillis = 90_000); runCurrent()
+        assertEquals(listOf("open:direct", "open:gateway"), server.requests)
+        for (admission in server.admissions.snapshot()) {
+            assertEquals(90.0, admission.getValue("position").jsonPrimitive.double)
+            assertFalse(admission.getValue("resume").jsonPrimitive.boolean)
+        }
+        controller.closePlayer()
+    }
+
     @Test fun aDirectStreamWithoutAFirstFrameReleasesItsLeaseAndReopensThroughTheGateway() = runTest {
         val server = Server()
         val observed = Observed()
