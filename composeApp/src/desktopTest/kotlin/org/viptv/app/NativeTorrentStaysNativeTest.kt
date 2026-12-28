@@ -24,6 +24,9 @@ import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.player.PlaybackTracks
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.state.*
+import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.EpisodeCoordinates
+import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.*
 import kotlin.time.Duration.Companion.minutes
@@ -420,6 +423,37 @@ class NativeTorrentStaysNativeTest {
         device.retry()
         assertTrue(device.playing().localTorrent)
         assertEquals(Open(again.id, "native_torrent", LATER), device.opens.snapshot().last())
+        device.assertOnlyThisDevice()
+    }
+
+    @Test fun goingBackToATorrentAfterAnEpisodeThatShowedNothingStaysOnThisDevice() = NativeTorrentApp().use { device ->
+        val series = NativeTorrentApp.film.copy(identity = MediaIdentity("series", "tt1", emptyList()), title = "Series")
+        val (first, second) = (1L..2L).map { number ->
+            series.copy(identity = MediaIdentity("episode-$number", "series", emptyList(), EpisodeCoordinates("aired", 1, number)),
+                parent_identity = series.identity, direct_play = true)
+        }
+        device.app.updateState { it.copy(sourceTitle = first, detail = DetailSnapshot(series, episodes = listOf(first, second)))
+            .withSourceList(first, rows = listOf(torrent), complete = true) }
+        val left = assertNotNull(device.open())
+        left.picks(confirmed = true)
+        device.shows(left, LATER)
+        device.foundAgain = listOf(otherTorrent)
+        device.clock.act { device.app.choosePlayerEpisode(second) }
+        val next = device.playing()
+        assertEquals(otherTorrent.id, device.state.playingSource?.id)
+        device.leaseFailure = RemoteFailure(410, "This playback has ended.")
+        device.negotiates = false
+        device.fails(next)
+        device.assertItsOwnFailure()
+        assertEquals(first, device.state.sourceTitle)
+        assertEquals(2, device.opens.size)
+        device.leaseFailure = null
+        device.negotiates = true
+        device.retry()
+        val again = device.playing()
+        assertTrue(again.localTorrent)
+        assertEquals(LATER, again.positionMillis)
+        assertEquals(picked, again.restoredTrackCommands(offered))
         device.assertOnlyThisDevice()
     }
 

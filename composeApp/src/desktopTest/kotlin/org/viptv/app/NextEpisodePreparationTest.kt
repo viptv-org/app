@@ -59,15 +59,16 @@ class NextEpisodePreparationTest {
         var replaced = mutableListOf<String>()
         var failPromote = false
         var preparedReleased = false
+        var preparedKind = "direct"
     }
 
-    private fun serverPreparer(server: PlaybackServer) = NextEpisodeDeliveryPreparer { remote, source, profile ->
+    private fun serverPreparer(server: PlaybackServer, torrents: LocalTorrents? = null) = NextEpisodeDeliveryPreparer { remote, source, profile ->
         server.prepares++
         PreparedPlaybackLease("prep-${server.prepares}", 20, requireNotNull(remote), profile,
             PlaybackAdmission(buildJsonObject {
                 put("request_id", "req-${server.prepares}"); put("stream_id", source.id)
                 put("force_gateway", false); put("position", 0.0); put("resume", true)
-            }, null, true))
+            }, torrents, true))
     }
 
     private fun TestScope.controller(initial: ApplicationState = state(), server: PlaybackServer = PlaybackServer(), local: LocalConnection? = null, prepareDelivery: Boolean = true): ApplicationController {
@@ -101,7 +102,7 @@ class NextEpisodePreparationTest {
                         request.method == HttpMethod.Get && path.startsWith("/api/playback/") && !path.removePrefix("/api/playback/").contains('/') -> {
                             val id = path.removePrefix("/api/playback/")
                             json("""{"id":"$id","status":"ready","renew_after_seconds":20,
-                                "delivery":{"kind":"direct","url":"https://media.example/$id.mp4","position":0}}""")
+                                "delivery":{"kind":"${server.preparedKind}","url":"https://media.example/$id.mp4","position":0}}""")
                         }
                         request.method == HttpMethod.Delete && path.startsWith("/api/playback/") -> {
                             server.events += "delete:${path.removePrefix("/api/playback/")}"
@@ -377,6 +378,32 @@ class NextEpisodePreparationTest {
         assertEquals(backup, controller.state.value.playingSource)
         assertNotNull(controller.state.value.playback)
         assertEquals(listOf(nextSource.id to false, backup.id to false), asked)
+        controller.closePlayer()
+    }
+
+    @Test fun aPreparedTorrentThatCannotStartStaysOnThisDevice() = runTest {
+        val server = PlaybackServer().also { it.preparedKind = "native_torrent" }
+        val controller = controller(server = server)
+        controller.remotePlayback = controller.playingLease()
+        controller.nextEpisodeDeliveryPreparer = serverPreparer(server, object : LocalTorrents {
+            override val capability = buildJsonObject { }
+            override suspend fun negotiate(remote: RemoteConnection) = true
+            override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit) =
+                throw RemoteFailure(502, "This torrent could not be played on this device.")
+        })
+        val reopened = EngineRequests<String>()
+        controller.leaseOpener = object : PlaybackLeaseOpener by controller.leaseOpener {
+            override suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
+                stage: (String) -> Unit): RemotePlaybackLease { reopened += source.id; throw NativeTorrentFailure() }
+        }
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource() }
+        controller.progress(1_300_000); runCurrent()
+        controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
+        assertEquals(1, server.promotes)
+        assertEquals(listOf(nextSource.id), reopened.snapshot())
+        assertEquals(0, server.opens)
+        assertEquals(Screen.Sources, controller.state.value.screen)
+        assertEquals(listOf(nextSource.id), controller.state.value.failedOpens)
         controller.closePlayer()
     }
 
