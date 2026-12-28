@@ -6,7 +6,6 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal const val NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS = 45_000L
-internal const val NEXT_EPISODE_PROMOTE_TIMEOUT_MILLIS = 60_000L
 internal const val NEXT_EPISODE_DISCOVERY_BUDGET_MILLIS = 30_000L
 private const val NEXT_EPISODE_HEARTBEAT_RETRY_MILLIS = 60_000L
 private const val NEXT_EPISODE_HEARTBEAT_MAX_RETRY_MILLIS = 15_000L
@@ -108,7 +107,7 @@ internal fun ApplicationController.keepPreparedPlaybackLease(lease: PreparedPlay
             delay(interval)
             if (nextEpisodePreparedLease !== lease) return@launch
             if (!renewPreparedQuietly(lease)) {
-                if (nextEpisodePreparedLease === lease) nextEpisodePreparedLease = null
+                if (nextEpisodePreparedLease === lease && !lease.nativeOnly) nextEpisodePreparedLease = null
                 return@launch
             }
         }
@@ -122,7 +121,7 @@ private suspend fun ApplicationController.renewPreparedQuietly(lease: PreparedPl
         val failure = try { lease.renew(); return true }
             catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }
             catch (error: Exception) { error }
-        if (!failure.transientFailure() || spent + wait > NEXT_EPISODE_HEARTBEAT_RETRY_MILLIS) return false
+        if (failure is NativeTorrentFailure || !failure.transientFailure() || spent + wait > NEXT_EPISODE_HEARTBEAT_RETRY_MILLIS) return false
         delay(wait); spent += wait; wait = (wait * 2).coerceAtMost(NEXT_EPISODE_HEARTBEAT_MAX_RETRY_MILLIS)
     }
 }
@@ -182,13 +181,20 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
     updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), presentation = null, findingSources = false) }
     settled?.join()
     val profile = requireNotNull(mutable.value.selectedProfile)
-    val promoted = try {
-        withTimeoutOrNull(NEXT_EPISODE_PROMOTE_TIMEOUT_MILLIS) { lease.promote(outgoingId) }
-    } catch (error: CancellationException) { throw error }
-    catch (_: Exception) { null }
+    var refused: Exception? = null
+    val promoted = try { lease.promote(outgoingId) }
+    catch (error: Exception) {
+        if (error is CancellationException && error !is TimeoutCancellationException) throw error
+        refused = error; null
+    }
     closePlaybackQuietly(outgoing)
     if (promoted == null) {
-        fallbackPreparedHandoff(source, session)
+        val failure = refused
+        if (!lease.nativeOnly && failure !is NativeTorrentFailure) { fallbackPreparedHandoff(source, session); return }
+        currentCoroutineContext().ensureActive()
+        if (mutable.value.viewerMovedOn(profile, card)) return
+        firstFrameSeen = false
+        if (failure != null && !failOpen(source, failure)) throw failure
         return
     }
     if (mutable.value.viewerMovedOn(profile, card)) {
@@ -204,7 +210,9 @@ private suspend fun ApplicationController.fallbackPreparedHandoff(source: Source
     try { openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None) }
     catch (error: CancellationException) { throw error }
     catch (error: Exception) {
-        if (!desktopLocalPlayback(source) || !failOpen(source, error)) throw error
+        currentCoroutineContext().ensureActive()
+        val staysHere = error is NativeTorrentFailure || desktopLocalPlayback(source)
+        if (!staysHere || !failOpen(source, error)) throw error
     }
 }
 

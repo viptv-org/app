@@ -78,4 +78,5 @@ internal data class PlaybackTrackRestore(
     val subtitle: PlaybackTrack?,
     val provider: ProviderReopenIntent?,
     val embedded: EmbeddedReopenIntent? = null,
+    val subtitlesDecided: Boolean = true,
 )

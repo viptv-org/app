@@ -129,9 +129,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackRenewal: Job? = null
     internal var seekReopenSettle: Job? = null
     internal var seekReopenOpen: Job? = null
-    internal var leaseOpener: PlaybackLeaseOpener = PlaybackLeaseOpener { remote, source, profile, forceGateway, positionMillis, stage ->
-        remote.openPlayback(source, profile, forceGateway = forceGateway, positionMillis = positionMillis, capability = { capability() }, stage = stage)
-    }
+    internal var leaseOpener: PlaybackLeaseOpener = ServerPlaybackLeases { capability() }
     internal var resumeAfterRenewal: org.viptv.app.player.PlaybackInput? = null
     internal val inFront = MutableStateFlow(true)
     internal var viewerPresent by androidx.compose.runtime.mutableStateOf(true)

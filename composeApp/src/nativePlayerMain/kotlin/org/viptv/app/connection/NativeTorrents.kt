@@ -299,15 +299,14 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
             Json.parseToJsonElement(normalize("torrentRuntime", buildJsonObject {
                 put("operation", "failure"); put("stage", stage); put("reason", reason)
             }.toString(), "")).jsonObject.getValue("message").jsonPrimitive.content
-        } catch (_: Exception) { UNAVAILABLE }, code = NATIVE_TORRENT_FAILURE, detail = "$stage:$reason")
+        } catch (_: Exception) { NATIVE_TORRENT_UNAVAILABLE }, code = NATIVE_TORRENT_FAILURE, detail = "$stage:$reason")
 
         private fun expired(reason: String) = failure("buffering", "authority_expired").let {
-            RemoteFailure(502, it.message ?: UNAVAILABLE, code = NATIVE_TORRENT_FAILURE, detail = "grant:$reason")
+            RemoteFailure(502, it.message ?: NATIVE_TORRENT_UNAVAILABLE, code = NATIVE_TORRENT_FAILURE, detail = "grant:$reason")
         }
 
-        private const val UNAVAILABLE = "This torrent could not be played on this device."
         private fun unavailable(stage: String, reason: String) =
-            RemoteFailure(502, UNAVAILABLE, code = NATIVE_TORRENT_FAILURE, detail = "$stage:$reason")
+            RemoteFailure(502, NATIVE_TORRENT_UNAVAILABLE, code = NATIVE_TORRENT_FAILURE, detail = "$stage:$reason")
         private fun unavailable(stage: String, cause: Throwable) = unavailable(stage, cause.reason())
         private fun Throwable.reason(): String = (this as? RemoteFailure)?.detail ?: message?.takeIf(String::isNotBlank) ?: this::class.simpleName ?: "error"
         private fun JsonObject?.reason(): String = this?.get("error")?.jsonPrimitive?.contentOrNull ?: "not_ok"

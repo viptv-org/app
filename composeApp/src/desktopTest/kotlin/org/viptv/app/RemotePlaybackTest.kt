@@ -220,6 +220,34 @@ class RemotePlaybackTest {
         connection.close()
     }
 
+    private val labelledTorrent = SourceCandidate("opaque-torrent", "addon:1", "Fixture", delivery = "torrent")
+
+    @Test fun anAndroidTorrentIsNeverRequestedWithoutItsRuntime() = runBlocking {
+        val calls = EngineRequests<String>()
+        val client = HttpClient(MockEngine { request -> calls += request.url.encodedPath; respond("{}") }) { configureTransport() }
+        val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
+        for (platform in listOf("android", "android_tv")) for (torrents in listOf(null, FakeTorrents(supported = false))) for (forced in listOf(false, true)) {
+            val facts = JsonObject(androidFacts + ("platform" to JsonPrimitive(platform)))
+            val case = "$platform, runtime ${torrents != null}, forced $forced"
+            assertFailsWith<NativeTorrentFailure>(case) { connection.openPlayback(labelledTorrent, "profile", facts, forceGateway = forced, torrents = torrents) }
+            assertFailsWith<NativeTorrentFailure>(case) { connection.preparePlayback(labelledTorrent, "profile", facts, forceGateway = forced, torrents = torrents) }
+            assertEquals(emptyList(), calls.snapshot(), case)
+        }
+        connection.close()
+    }
+
+    @Test fun aBrowserAndACastReceiverStillPlayTorrentsThroughTheGateway() = runBlocking {
+        val client = HttpClient(MockEngine {
+            respond("""{"id":"lease","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/index.m3u8"}}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { configureTransport() }
+        val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
+        val receiver = JsonObject(androidFacts + ("kind" to JsonPrimitive("cast_receiver")))
+        assertTrue(connection.openPlayback(labelledTorrent, "profile", facts, torrents = null).gateway)
+        assertTrue(connection.openPlayback(labelledTorrent, "profile", receiver, forceGateway = true, torrents = null).gateway)
+        connection.close()
+    }
+
     @Test fun failedLocalAcquisitionReleasesTheLease() = runBlocking {
         val calls = EngineRequests<String>()
         val client = HttpClient(MockEngine { request ->

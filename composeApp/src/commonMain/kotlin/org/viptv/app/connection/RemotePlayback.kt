@@ -184,6 +184,7 @@ internal class PreparedPlaybackLease(
     private val admission: PlaybackAdmission,
 ) {
     private val path = "/api/playback/${id.encodeURLPathPart()}"
+    val nativeOnly: Boolean get() = admission.nativeOnly
     suspend fun renew() {
         val response = remote.call("$path/heartbeat", HttpMethod.Post)
         remote.checkPlaybackRenewal(path, admission, response)
@@ -205,14 +206,21 @@ internal suspend fun <T> RemoteConnection.withHeartbeatStats(stats: JsonObject?,
 
 internal enum class PlaybackRoute { DesktopLocal, Direct, Gateway }
 
-internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean, val desktopLocal: Boolean = false) {
+internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean, val desktopLocal: Boolean = false,
+    val nativeOnly: Boolean = false) {
     private fun supportsLocalKind(kind: String?): Boolean = kind == "direct" && canPlayDirect ||
         kind == "native_torrent" && native != null
 
+    fun asPlanned(response: JsonObject): PlaybackAdmission =
+        if (desktopLocal || (response["plan"] as? JsonObject)?.stringField("kind") != "native_torrent") this
+        else PlaybackAdmission(request, native, canPlayDirect, nativeOnly = true)
+
     fun checkLocalDelivery(response: JsonObject, requirePlan: Boolean = false) {
-        if (!desktopLocal) return
         val plan = response["plan"] as? JsonObject
         val delivery = response["delivery"] as? JsonObject
+        if (nativeOnly) listOfNotNull(plan, delivery).map { it.stringField("kind") }.firstOrNull { it != "native_torrent" }
+            ?.let { throw NativeTorrentFailure(detail = "delivery:$it") }
+        if (!desktopLocal) return
         val ready = response.stringField("status") == "ready"
         if ((requirePlan || plan != null) && !supportsLocalKind(plan?.stringField("kind")) ||
             (ready || delivery != null) && !supportsLocalKind(delivery?.stringField("kind"))) {
@@ -232,12 +240,15 @@ private val JsonObject.castReceiver: Boolean get() = stringField("kind") == "cas
 private val JsonObject.androidTvPlayback: Boolean
     get() = stringField("platform") == ANDROID_TV_PLAYBACK_PLATFORM && !castReceiver
 
+private val JsonObject.androidPlayback: Boolean
+    get() = stringField("platform") in listOf("android", ANDROID_TV_PLAYBACK_PLATFORM) && !castReceiver
+
 private val JsonObject.desktopLocalPlayback: Boolean
     get() = stringField("platform") == "desktop" && !castReceiver
 
 private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject?, forceGateway: Boolean, positionMillis: Long?,
     torrents: LocalTorrents?, capability: suspend () -> DeviceCapability = ::deviceCapability,
-    managedSeekTracks: EmbeddedReopenIntent? = null): PlaybackAdmission {
+    managedSeekTracks: EmbeddedReopenIntent? = null, nativeOnly: Boolean = false): PlaybackAdmission {
     val requestId = kotlin.uuid.Uuid.random().toString()
     val resolvedFacts = clientFacts ?: enrichPlaybackClientFacts(playbackClientFacts(), capability())
     val negotiatedFacts = if (requiredAudioIndexSupported) resolvedFacts
@@ -246,9 +257,12 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     val desktopLocal = resolvedFacts.desktopLocalPlayback
     if (desktopLocal && listOf("video_codecs", "audio_codecs").any { (resolvedFacts[it] as? JsonArray)?.isEmpty() == true })
         throw desktopDeliveryUnsupported()
-    val gateway = !desktopLocal && (forceGateway || !canPlayDirect)
-    val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
+    val staysNative = nativeOnly || source.delivery == "torrent" && resolvedFacts.androidPlayback
+    val gateway = !desktopLocal && !staysNative && (forceGateway || !canPlayDirect)
+    val native = try { torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) } }
+        catch (error: Exception) { throw if (staysNative) error.asNativeTorrentFailure("negotiate", admitted = false) else error }
     val tvNetworkInspection = resolvedFacts.androidTvPlayback && (native == null || source.delivery != "torrent")
+    if (staysNative && native == null) throw NativeTorrentFailure(detail = "negotiate:unavailable", admitted = false)
     if (!resolvedFacts.castReceiver) rememberPlaybackRoute(source.id, when {
         desktopLocal -> PlaybackRoute.DesktopLocal
         gateway || tvNetworkInspection -> PlaybackRoute.Gateway
@@ -266,13 +280,13 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
         put("force_gateway", gateway)
         put("position", (positionMillis ?: 0).coerceAtLeast(0) / 1000.0); put("resume", positionMillis == null)
     }
-    return PlaybackAdmission(request, native, canPlayDirect, desktopLocal)
+    return PlaybackAdmission(request, native, canPlayDirect, desktopLocal, staysNative)
 }
 
 internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject? = null, forceGateway: Boolean = false, positionMillis: Long? = null,
     torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability,
-    managedSeekTracks: EmbeddedReopenIntent? = null, stage: (String) -> Unit = {}): RemotePlaybackLease {
-    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability, managedSeekTracks)
+    managedSeekTracks: EmbeddedReopenIntent? = null, nativeOnly: Boolean = false, stage: (String) -> Unit = {}): RemotePlaybackLease {
+    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability, managedSeekTracks, nativeOnly)
     val requestId = admission.request.getValue("request_id").jsonPrimitive.content
     var playbackId: String? = null
     try {
@@ -284,7 +298,8 @@ internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, prof
         }
     } catch (error: Exception) {
         cancelPlayback(playbackCancellationPath(playbackId, requestId))
-        throw error
+        val refused = playbackId == null && (error as? RemoteFailure)?.code != null
+        throw if (admission.nativeOnly) error.asNativeTorrentFailure("open", admitted = !refused) else error
     }
 }
 
@@ -303,7 +318,7 @@ internal suspend fun RemoteConnection.preparePlayback(source: SourceCandidate, p
         if (response.getValue("status").jsonPrimitive.content != "prepared")
             throw RemoteFailure(502, "This source could not prepare the next episode.")
         admission.checkLocalDelivery(response, requirePlan = true)
-        return PreparedPlaybackLease(id, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, profile, admission)
+        return PreparedPlaybackLease(id, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, profile, admission.asPlanned(response))
     } catch (error: Exception) {
         cancelPlayback(playbackCancellationPath(playbackId, request.getValue("request_id").jsonPrimitive.content))
         throw error
@@ -314,12 +329,14 @@ private suspend fun RemoteConnection.promotePreparedPlayback(id: String, profile
     val body = replaces?.let { buildJsonObject { put("replaces", it) } }
     val path = "/api/playback/${id.encodeURLPathPart()}"
     try {
-        val response = call("$path/promote", HttpMethod.Post, body).jsonObject
-        val ready = awaitReadyPlayback(id, response, admission)
-        return playbackLease(id, profile, admission, ready) { }
+        return withTimeout(if (admission.nativeOnly) 150_000 else 60_000) {
+            val response = call("$path/promote", HttpMethod.Post, body).jsonObject
+            val ready = awaitReadyPlayback(id, response, admission)
+            playbackLease(id, profile, admission, ready) { }
+        }
     } catch (error: Exception) {
         cancelPlayback(path)
-        throw error
+        throw if (admission.nativeOnly) error.asNativeTorrentFailure("promote") else error
     }
 }
 
@@ -353,6 +370,7 @@ private suspend fun RemoteConnection.awaitReadyPlayback(id: String, first: JsonO
                 val code = response.stringField("error_code")
                 throw when {
                     admission.desktopLocal -> RemoteFailure(502, DESKTOP_PLAYBACK_UNAVAILABLE, code)
+                    admission.nativeOnly -> NativeTorrentFailure(detail = "lease:failed")
                     admission.request["subtitle_track"] != null && code == "delivery_unsupported" ->
                         RemoteFailure(406, "This source could not use the selected tracks.", code)
                     else -> RemoteFailure(502, "This source could not play through the server gateway.")
@@ -369,11 +387,24 @@ private fun JsonObject.withCastAdmission(admitted: JsonObject): JsonObject {
     return if (missing.isEmpty()) this else JsonObject(this + missing.associateWith { admitted.getValue(it) })
 }
 
+private suspend fun acquiringNativeTorrent(acquire: suspend () -> LocalTorrentPlayback): LocalTorrentPlayback =
+    try { acquire() } catch (error: Exception) { throw error.asNativeTorrentFailure("acquire") }
+
+private fun Exception.asNativeTorrentFailure(step: String, admitted: Boolean = true): Exception = when (this) {
+    is NativeTorrentFailure -> this
+    is TimeoutCancellationException -> NativeTorrentFailure(detail = "$step:timeout", admitted = admitted)
+    is CancellationException -> this
+    is RemoteFailure -> if (sessionExpired) this
+        else NativeTorrentFailure(status, message ?: NATIVE_TORRENT_UNAVAILABLE, code ?: NATIVE_TORRENT_FAILURE, body, detail, admitted)
+    else -> NativeTorrentFailure(detail = "$step:${this::class.simpleName}", admitted = admitted)
+}
+
 private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: String, admission: PlaybackAdmission, response: JsonObject, stage: (String) -> Unit): RemotePlaybackLease {
     val delivery = response.getValue("delivery").jsonObject
     val kind = delivery.getValue("kind").jsonPrimitive.content
     if (kind == "native_torrent" && admission.native != null) {
-        val local = admission.native.acquire(this, playbackId, admission.request, stage)
+        val local = if (admission.desktopLocal) admission.native.acquire(this, playbackId, admission.request, stage)
+            else acquiringNativeTorrent { admission.native.acquire(this, playbackId, admission.request, stage) }
         val input = PlaybackInput(playbackId, local.mediaUrl, positionMillis = (local.positionSeconds * 1000).toLong(), profileId = profile, localTorrent = true)
         input.selectedAudioLanguage = delivery.selectedAudioLanguage()
         input.authorizedTimingRelease = delivery.authorizedTimingRelease()

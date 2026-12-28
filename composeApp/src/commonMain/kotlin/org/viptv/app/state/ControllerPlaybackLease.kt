@@ -11,11 +11,18 @@ internal fun interface PlaybackLeaseOpener {
     suspend fun open(remote: RemoteConnection, source: SourceCandidate, profile: String, forceGateway: Boolean,
         positionMillis: Long?, stage: (String) -> Unit): RemotePlaybackLease
 
-    companion object {
-        val Server = PlaybackLeaseOpener { remote, source, profile, forceGateway, positionMillis, stage ->
-            remote.openPlayback(source, profile, forceGateway = forceGateway, positionMillis = positionMillis, stage = stage)
-        }
-    }
+    suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
+        stage: (String) -> Unit): RemotePlaybackLease = throw NativeTorrentFailure(detail = "reopen:unsupported")
+}
+
+internal class ServerPlaybackLeases(private val capability: suspend () -> DeviceCapability) : PlaybackLeaseOpener {
+    override suspend fun open(remote: RemoteConnection, source: SourceCandidate, profile: String, forceGateway: Boolean,
+        positionMillis: Long?, stage: (String) -> Unit) =
+        remote.openPlayback(source, profile, forceGateway = forceGateway, positionMillis = positionMillis, capability = capability, stage = stage)
+
+    override suspend fun reopenNative(remote: RemoteConnection, source: SourceCandidate, profile: String, positionMillis: Long?,
+        stage: (String) -> Unit) =
+        remote.openPlayback(source, profile, positionMillis = positionMillis, capability = capability, nativeOnly = true, stage = stage)
 }
 
 private const val RENEW_RETRY_MILLIS = 40_000L
@@ -82,20 +89,23 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
         if (!awaitsViewer(input)) break
         mutable.first { !awaitsViewer(input) }
     }
+    val native = nativeTorrentRetry(input)
+    val desktopLocal = desktopLocalPlayback(source)
     val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
     val paused = mutable.value.paused && resumeAfterRenewal !== input
-    val desktopLocal = desktopLocalPlayback(source)
     resumeAfterRenewal = null
     if (!completionSeen) saveProgress(false)
     val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
     presentedPlayback = null
-    val tracks = input.trackChoicesForReopen().takeIf { it.provider != null }?.copy(audio = null)
+    if (native != null) { nativeTorrentLost(source, native, paused, lost); return }
+    val tracks = input.providerTrackToReopen()
     // Opening releases the old lease, which cancels this renewal.
     run {
         val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
             openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing)
         } ?: return@run
+        currentCoroutineContext().ensureActive()
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()
         if (desktopLocal) {
@@ -107,6 +117,14 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
             if (gone) "The server playback session ended and this source is no longer available. Choose the source again."
             else "The server playback session ended and could not be reopened. Check the connection and choose the source again.") }
     }
+}
+
+private fun ApplicationController.nativeTorrentLost(source: SourceCandidate, retry: NativeTorrentRetry, paused: Boolean, lost: Exception) = run {
+    if (lost is RemoteFailure && lost.status == 401) throw lost
+    releaseRemotePlayback()
+    clearBestMatchSession()
+    updateState { it.copy(playback = null, playbackSegments = PlaybackSegments(), presentation = null) }
+    failOpen(mutable.value.playingSource ?: source, lost, retry.positionMillis, paused, nativeRetry = retry)
 }
 
 private suspend fun ApplicationController.freshLiveCandidate(source: SourceCandidate): SourceCandidate? {

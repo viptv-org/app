@@ -2,7 +2,6 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.viptv.app.connection.NATIVE_TORRENT_FAILURE
 import org.viptv.app.connection.PlaybackRoute
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.isFinalRefusal
@@ -47,9 +46,8 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         cancelLiveRecovery()
         return false
     }
-    val liveDirect = !desktopLocal && directLiveStartup(source, input)
-    if (!desktopLocal && (liveDirect || nativeTorrentFallbackDue(input, operation))) {
-        if (liveDirect) liveGatewayFallback.add(source.id)
+    if (!desktopLocal && directLiveStartup(source, input)) {
+        liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
         cancelPlaybackStall()
         val record = playbackFailureRecord(origin, input, operation, status)
@@ -130,11 +128,6 @@ internal fun ApplicationController.failBehindMissingGateway(source: SourceCandid
     updateState { it.copy(playbackFailure = cause.failure, openFailure = null, openingSource = null, pendingAction = null,
         failedOpens = (it.failedOpens + source.id).distinct()) }
     return true
-}
-
-internal fun ApplicationController.nativeTorrentFallbackDue(input: PlaybackInput?, operation: String?): Boolean {
-    if (firstFrameSeen) return false
-    return input?.localTorrent ?: (operation == NATIVE_TORRENT_FAILURE)
 }
 
 internal fun ApplicationController.directLiveStartup(source: SourceCandidate, input: PlaybackInput?): Boolean {

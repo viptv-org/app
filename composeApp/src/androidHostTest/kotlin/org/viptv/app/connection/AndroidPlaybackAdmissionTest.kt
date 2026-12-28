@@ -28,6 +28,7 @@ import org.viptv.app.cast.defaultMediaReceiverFacts
 import org.viptv.app.version.BuildVersion
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -159,6 +160,17 @@ class AndroidPlaybackAdmissionTest {
             assertTrue(lease.input.localTorrent)
             assertFalse(lease.gateway)
             lease.close()
+        }
+    }
+
+    @Test fun aTorrentWithoutItsRuntimeIsNeverRequested() = runBlocking {
+        for (platform in listOf(ClientPlatform.AndroidPhone, ClientPlatform.AndroidTv)) PlaybackServer(platform = platform).use { server ->
+            server.remote.bootstrap()
+            val failure = assertFailsWith<NativeTorrentFailure> {
+                server.remote.openPlayback(httpSource.copy(delivery = "torrent"), "1", torrents = null, capability = { DeviceCapability() })
+            }
+            assertFalse(failure.admitted)
+            assertTrue(server.admissions.snapshot().isEmpty())
         }
     }
 
