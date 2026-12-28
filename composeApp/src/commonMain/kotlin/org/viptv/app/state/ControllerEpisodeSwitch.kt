@@ -236,6 +236,11 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
                 reusedLease = restoreLease
                 OpenedEpisodePlayback(oldInput, restoreLease, download, profile, title, ownerGeneration, restoring, reuseInput = true)
             } else null
+            if (native != null && reuse == null) {
+                releaseRemotePlayback()
+                firstFrameSeen = false
+                throw NativeTorrentFailure(detail = "renew:lost")
+            }
             openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
                 localCopy = download, openedEpisode = reuse, trackRestore = native?.tracks ?: oldInput.trackChoicesForReopen(), nativeRetry = native)
             if (generation != ownerGeneration || mutable.value.selectedProfile != profile || !sameTitle(mutable.value.sourceTitle, title)) return@run
@@ -248,7 +253,8 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
             }
         } catch (error: Exception) {
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
-            if (generation == ownerGeneration && sameTitle(mutable.value.sourceTitle, title) && !failOpen(source, error, nativeRetry = native)) throw error
+            if (generation == ownerGeneration && sameTitle(mutable.value.sourceTitle, title) &&
+                !failOpen(source, error, native?.positionMillis, paused = native != null && previous.paused, nativeRetry = native)) throw error
         } finally {
             if (parked != null && (restoringEpisodeLease === parked || reusedLease === parked) && remotePlayback !== parked) {
                 if (restoringEpisodeLease === parked) restoringEpisodeLease = null

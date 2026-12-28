@@ -169,7 +169,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         if (resolveAgain) lease(rediscover(null))
         else try { firstAdmission() }
         catch (stale: RemoteFailure) {
-            if (!stale.expiredSourceGrant()) throw stale
+            if (!stale.expiredSourceGrant() || stale is NativeTorrentFailure && stale.admitted) throw stale
             lease(rediscover(stale))
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null

@@ -69,14 +69,14 @@ private suspend fun ApplicationController.awaitLeaseNeeded() {
 
 private fun ApplicationController.awaitsViewer(input: PlaybackInput): Boolean = !input.live && declaredFailure?.input === input
 
-private suspend fun retryTransient(budgetMillis: Long, isTerminal: (Exception) -> Boolean = { false }, block: suspend () -> Unit): Exception? {
+private suspend fun retryTransient(budgetMillis: Long, block: suspend () -> Unit): Exception? {
     var wait = FIRST_RETRY_MILLIS
     var spent = 0L
     while (true) {
         val failure = try { block(); return null }
             catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }
             catch (error: Exception) { error }
-        if (isTerminal(failure) || !failure.transientFailure() || spent + wait > budgetMillis) return failure
+        if (!failure.transientFailure() || spent + wait > budgetMillis) return failure
         delay(wait); spent += wait; wait = (wait * 2).coerceAtMost(MAX_RETRY_MILLIS)
     }
 }
@@ -91,26 +91,25 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     }
     val native = nativeTorrentRetry(input)
     val desktopLocal = desktopLocalPlayback(source)
-    val position = if (native != null) native.positionMillis else if (input.live) null else placeToReopen() ?: input.titlePositionMillis
+    val position = if (input.live) null else placeToReopen() ?: input.titlePositionMillis
     val paused = mutable.value.paused && resumeAfterRenewal !== input
     resumeAfterRenewal = null
     if (!completionSeen) saveProgress(false)
     val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
     presentedPlayback = null
-    val tracks = if (native != null) native.tracks else input.providerTrackToReopen()
+    if (native != null) { nativeTorrentLost(source, native, paused, lost); return }
+    val tracks = input.providerTrackToReopen()
     // Opening releases the old lease, which cancels this renewal.
     run {
-        val failure = retryTransient(REACQUIRE_RETRY_MILLIS, isTerminal = { it is NativeTorrentFailure }) {
+        val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing,
-                nativeRetry = native)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing)
         } ?: return@run
         currentCoroutineContext().ensureActive()
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()
-        if (desktopLocal || native != null) {
-            if (input.viewing.shown) clearBestMatchSession()
-            failOpen(mutable.value.playingSource ?: source, failure, position, paused, nativeRetry = native)
+        if (desktopLocal) {
+            failOpen(mutable.value.playingSource ?: source, failure, position, paused)
             return@run
         }
         val gone = failure is RemoteFailure && failure.status in listOf(404, 410)
@@ -118,6 +117,14 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
             if (gone) "The server playback session ended and this source is no longer available. Choose the source again."
             else "The server playback session ended and could not be reopened. Check the connection and choose the source again.") }
     }
+}
+
+private fun ApplicationController.nativeTorrentLost(source: SourceCandidate, retry: NativeTorrentRetry, paused: Boolean, lost: Exception) = run {
+    if (lost is RemoteFailure && lost.status == 401) throw lost
+    releaseRemotePlayback()
+    clearBestMatchSession()
+    updateState { it.copy(playback = null, playbackSegments = PlaybackSegments(), presentation = null) }
+    failOpen(mutable.value.playingSource ?: source, lost, retry.positionMillis, paused, nativeRetry = retry)
 }
 
 private suspend fun ApplicationController.freshLiveCandidate(source: SourceCandidate): SourceCandidate? {

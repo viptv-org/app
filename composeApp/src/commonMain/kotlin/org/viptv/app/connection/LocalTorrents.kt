@@ -8,7 +8,7 @@ internal const val NATIVE_TORRENT_FAILURE = "native_torrent"
 internal const val NATIVE_TORRENT_UNAVAILABLE = "This torrent could not be played on this device."
 
 internal class NativeTorrentFailure(status: Int = 502, message: String = NATIVE_TORRENT_UNAVAILABLE, code: String = NATIVE_TORRENT_FAILURE,
-    body: String? = null, detail: String? = null) : RemoteFailure(status, message, code, body, detail = detail)
+    body: String? = null, detail: String? = null, val admitted: Boolean = true) : RemoteFailure(status, message, code, body, detail = detail)
 
 internal interface LocalTorrents {
     val capability: JsonObject

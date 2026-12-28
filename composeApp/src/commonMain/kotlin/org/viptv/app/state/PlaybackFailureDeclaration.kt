@@ -76,6 +76,7 @@ internal const val TRY_ANOTHER_SOURCE = "Try another source"
 internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exception, positionMillis: Long? = null, paused: Boolean = false,
     again: (() -> Unit)? = null, nativeRetry: NativeTorrentRetry? = null): Boolean {
     if (error is RemoteFailure && error.sessionExpired) return false
+    if (error is NativeTorrentFailure && error.admitted) clearBestMatchSession()
     val native = nativeRetry ?: NativeTorrentRetry(positionMillis).takeIf { error is NativeTorrentFailure }
     val failure = OpenFailure(source.id, failureMessage(error) ?: OPEN_FAILURE_FALLBACK, positionMillis, paused)
     val status = (error as? RemoteFailure)?.status

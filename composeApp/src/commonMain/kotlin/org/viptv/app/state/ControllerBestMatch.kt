@@ -108,6 +108,7 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     if (native == null && recoverLive(origin, input, operation, status)) return
     if (!declarePlaybackFailure(origin, input, operation, status, detail, nativeRetry = native)) return
     if (!firstFrameSeen && input != null && rollbackEpisodeSwitch(input)) return
+    if (native != null && input != null) clearBestMatchSession()
     if (origin == PlaybackFailureOrigin.DeviceStall) {
         updateState { it.copy(playbackFailure = origin.failure, paused = true) }
         return
