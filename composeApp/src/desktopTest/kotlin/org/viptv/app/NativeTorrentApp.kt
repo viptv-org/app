@@ -1,0 +1,129 @@
+package org.viptv.app
+
+import io.ktor.client.engine.mock.*
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.serialization.json.*
+import org.viptv.app.connection.*
+import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
+import org.viptv.app.state.*
+import org.viptv.engine.wire.*
+import kotlin.test.*
+
+internal class NativeTorrentApp(platform: ClientPlatform = ClientPlatform.AndroidPhone, private val accountHasGateway: Boolean = true) : AutoCloseable {
+    data class Open(val source: String, val delivery: String, val placeMillis: Long?)
+    enum class Runtime { Works, Fails, Hangs }
+
+    val clock = ControllerClock()
+    val opens = EngineRequests<Open>()
+    val closed = EngineRequests<String>()
+    val reports = EngineRequests<JsonObject>()
+    var runtime = Runtime.Works
+    var negotiates = true
+    var serverPicksNative = true
+    var leaseLost = false
+    private var acquired = 0
+
+    private val store = object : RemoteSessionStore {
+        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun save(session: SavedRemoteSession) = Unit
+        override suspend fun clear() = Unit
+    }
+    private val facts = buildJsonObject {
+        put("platform", if (platform == ClientPlatform.AndroidTv) "android_tv" else "android"); put("can_play_direct", true)
+    }
+    private val torrents = object : LocalTorrents {
+        override val capability = buildJsonObject { put("version", 2); put("network_policy", NATIVE_TORRENT_POLICY) }
+        override suspend fun negotiate(remote: RemoteConnection) = negotiates
+        override suspend fun acquire(remote: RemoteConnection, id: String, request: JsonObject, stage: (String) -> Unit): LocalTorrentPlayback {
+            acquired++
+            when (runtime) {
+                Runtime.Works -> Unit
+                Runtime.Fails -> throw RemoteFailure(502, FAILURE, code = NATIVE_TORRENT_FAILURE, detail = "worker_open:TimeoutException")
+                Runtime.Hangs -> awaitCancellation()
+            }
+            return object : LocalTorrentPlayback {
+                override val mediaUrl = "http://127.0.0.1:40123/media/$id"
+                override val positionSeconds = startSeconds(request)
+                override suspend fun renew(stats: JsonObject?) { if (leaseLost) throw RemoteFailure(410, "This playback has ended.") }
+                override suspend fun firstFrame() = Unit
+                override suspend fun close() = Unit
+            }
+        }
+    }
+    private val client = clock.server { request ->
+        val path = request.url.encodedPath
+        fun json(body: String, status: HttpStatusCode = HttpStatusCode.OK) = respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        when {
+            path == "/api/playback" && request.method == HttpMethod.Post -> {
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                val source = body.getValue("stream_id").jsonPrimitive.content
+                val delivery = when {
+                    body.getValue("force_gateway").jsonPrimitive.boolean -> "gateway"
+                    serverPicksNative && body.getValue("client").jsonObject["native_torrent"] != null -> "native_torrent"
+                    source == direct.id -> "direct"
+                    else -> "gateway"
+                }
+                val leftToTheServer = body.getValue("resume").jsonPrimitive.boolean
+                opens += Open(source, delivery, (startSeconds(body) * 1000).toLong().takeUnless { leftToTheServer })
+                if (delivery == "gateway" && !accountHasGateway) json("""{"code":"gateway_required","error":"$GATEWAY_REQUIRED_MESSAGE"}""", HttpStatusCode.Conflict)
+                else json("""{"id":"lease-${opens.size}","status":"ready","renew_after_seconds":20,"delivery":{"kind":"$delivery",
+                    "url":"https://media.example/${opens.size}.mp4","format":"mp4","position":${startSeconds(body)}}}""")
+            }
+            path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> { closed += path.removePrefix("/api/playback/"); json("{}") }
+            path == PLAYBACK_FAILURES_PATH -> { reports += Json.parseToJsonElement((request.body as TextContent).text).jsonObject; json("{}") }
+            else -> json("{}")
+        }
+    }
+    val app = ApplicationController(clock.scope, store, playbackPlatform = platform).apply {
+        connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        clockMillis = { clock.now.inWholeMilliseconds }
+        capability = { DeviceCapability() }
+        leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
+            connection.openPlayback(candidate, profile, facts, forceGateway, position, torrents = torrents, stage = stage)
+        }
+        mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sourceTitle = film, preferences = PreferencesSnapshot(
+            preferences = ProfilePreferences(source_selection = "best", remembered_source_reuse = false)))
+            .withSourceList(film, rows = listOf(torrent, direct, otherTorrent), complete = true)
+    }
+    val state get() = app.state.value
+    val acquisitions get() = acquired
+
+    fun open(source: SourceCandidate = torrent): PlaybackInput? { clock.act { app.playSource(source) }; return state.playback }
+
+    fun playing(): PlaybackInput = assertNotNull(state.playback, "nothing is playing: ${state.openFailure?.message ?: state.error}")
+
+    fun shows(input: PlaybackInput, positionMillis: Long) = clock.act {
+        app.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
+        app.observePlaybackFor(input, PlayerFact.Status("Playing"))
+        app.observePlaybackFor(input, PlayerFact.Progress(positionMillis - 1_000, LENGTH))
+        app.observePlaybackFor(input, PlayerFact.Progress(positionMillis, LENGTH))
+    }
+
+    fun fails(input: PlaybackInput) = clock.act { app.observePlaybackFor(input, PlayerFact.Failed) }
+
+    fun retry() = clock.act { app.retrySource(assertNotNull(state.playingSource)) }
+
+    override fun close() {
+        clock.act { app.closePlayer() }
+        clock.close()
+    }
+
+    companion object {
+        const val FAILURE = "This torrent could not be played on this device."
+        const val GATEWAY_REQUIRED_MESSAGE = "This source requires a playback gateway."
+        const val SAVED = 720_000L
+        const val LATER = 1_500_000L
+        const val LENGTH = 2_400_000L
+        val film = Card(MediaIdentity("movie", "tt1727587", emptyList()), provider_id = "addon", title = "Sintel", badges = emptyList())
+        val torrent = SourceCandidate("sintel", "addon:1", "Sintel 1080p", delivery = "torrent")
+        val direct = SourceCandidate("direct", "addon:2", "Sintel 720p", delivery = "direct")
+        val otherTorrent = SourceCandidate("other", "addon:3", "Sintel 480p", delivery = "torrent")
+
+        fun startSeconds(asked: JsonObject): Double =
+            if (asked.getValue("resume").jsonPrimitive.boolean) SAVED / 1000.0 else asked.getValue("position").jsonPrimitive.double
+    }
+}

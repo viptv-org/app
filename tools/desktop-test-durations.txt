@@ -432,7 +432,7 @@
 0.465 org.viptv.app.NativePublicMetadataDelegationTest
 0.542 org.viptv.app.NativeSearchRecoveryTest
 1.141 org.viptv.app.NativeSourceRankingTest
-0.171 org.viptv.app.NativeTorrentGatewayFallbackTest
+0.171 org.viptv.app.NativeTorrentStaysNativeTest
 0.341 org.viptv.app.NativeTorrentsTest
 18.426 org.viptv.app.NavigationSkeletonUiTest
 0.192 org.viptv.app.NextEpisodeControllerTest
