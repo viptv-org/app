@@ -1,11 +1,23 @@
 package org.viptv.app.features.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
@@ -18,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TitleLogo
+import org.viptv.app.components.motionSpec
 import org.viptv.app.components.TvMediaMetadata
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -28,6 +41,35 @@ import kotlin.math.roundToInt
 internal const val TV_BROWSE_SUMMARY_TAG = "tv-browse-summary"
 
 private const val LogoMinScale = 0.6f
+
+// Reuse both layouts across moves instead of creating a subcomposition and
+// measuring a new tree for every title. Only the current card is accessible.
+@Composable
+internal fun TvBrowseSummarySwap(card: Card, scale: Float, maxBottom: Dp) {
+    val slots = remember { listOf(mutableStateOf<Card?>(card), mutableStateOf<Card?>(null)) }
+    val blend = remember { Animatable(0f) }
+    var front by remember { mutableIntStateOf(0) }
+    val spec = motionSpec<Float>(tween(160))
+    LaunchedEffect(card, spec) {
+        if (slots[front].value?.identity != card.identity) front = 1 - front
+        slots[front].value = card
+        if (blend.value != front.toFloat()) blend.animateTo(front.toFloat(), spec)
+    }
+    Box(Modifier.fillMaxWidth()) {
+        slots.forEachIndexed { index, slot ->
+            val title = slot.value ?: return@forEachIndexed
+            val order = if (front == index) Modifier.zIndex(1f) else Modifier.clearAndSetSemantics { }
+            Box(order.graphicsLayer {
+                // Title, metadata and description occupy disjoint line boxes.
+                // Their fades need no screen-sized intermediate surface.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                alpha = if (index == 0) 1f - blend.value else blend.value
+            }) {
+                TvBrowseSummary(title, scale, maxBottom)
+            }
+        }
+    }
+}
 
 @Composable
 internal fun TvBrowseSummary(card: Card, scale: Float, maxBottom: Dp) {

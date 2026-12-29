@@ -28,19 +28,33 @@ internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignm
         LegacyBufferedArtwork(url, modifier, alignment, priority, onReady, onError)
         return
     }
-    val size = rememberConstraintsSizeResolver()
-    val context = LocalPlatformContext.current
-    val request = remember(context, url, size, priority) { ImageRequest.Builder(context).data(url).size(size).priority(priority).build() }
-    val incoming = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
-    val status by incoming.state.collectAsState()
-    val state = status
-    LaunchedEffect(url, state) {
+    TvBufferedArtwork(url, modifier, alignment, priority, onReady, onError)
+}
+
+@Composable
+internal fun TvBufferedArtwork(url: String?, modifier: Modifier, alignment: Alignment = Alignment.Center,
+    priority: ImagePriority = ImagePriority.Hero, onReady: (String?) -> Unit = {},
+    onError: (String, Throwable?) -> Unit = { _, _ -> }, prepared: LoadedArtwork? = null) {
+    val supplied = prepared?.takeIf { it.url == url }
+    var first: Painter? = null
+    var frame = modifier
+    val image = if (supplied != null) supplied else {
+        val size = rememberConstraintsSizeResolver()
+        val context = LocalPlatformContext.current
+        val request = remember(context, url, size, priority) { ImageRequest.Builder(context).data(url).size(size).priority(priority).build() }
+        val incoming = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
+        first = incoming
+        frame = modifier.then(size)
+        val state by incoming.state.collectAsState()
         val error = state as? AsyncImagePainter.State.Error
-        if (error != null && url != null && error.result.request.data == url) onError(url, error.result.throwable)
+        if (error != null && url != null && error.result.request.data == url) {
+            LaunchedEffect(url, error) { onError(url, error.result.throwable) }
+        }
+        val ready = (state as? AsyncImagePainter.State.Success)?.takeIf { it.result.request.data == url }
+        if (ready != null && url != null) LoadedArtwork(url, ready.painter) else null
     }
-    val ready = (state as? AsyncImagePainter.State.Success)?.takeIf { it.result.request.data == url }
-    ArtworkDissolve(if (ready != null && url != null) LoadedArtwork(url, ready.painter) else null,
-        modifier.then(size), alignment, onReady, first = incoming)
+    // Keep the same dissolve state through cache hits, timeouts and fallbacks.
+    ArtworkDissolve(image, frame, alignment, onReady, first = first)
 }
 
 @Composable
