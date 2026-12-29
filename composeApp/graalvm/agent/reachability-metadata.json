@@ -159,7 +159,25 @@
       ]
     },
     {
+      "type": "com.sun.crypto.provider.TlsKeyMaterialGenerator",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "com.sun.crypto.provider.TlsMasterSecretGenerator",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.TlsPrfGenerator$V12",
       "methods": [
         {
           "name": "<init>",
@@ -3342,6 +3360,12 @@
         {
           "name": "len"
         }
+      ],
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
       ]
     },
     {
@@ -3365,7 +3389,18 @@
       ]
     },
     {
-      "type": "uniffi.viptv_core.UniffiCallbackInterfaceSecretStoreMethod0"
+      "type": "uniffi.viptv_core.UniffiCallbackInterfaceSecretStoreMethod0",
+      "methods": [
+        {
+          "name": "callback",
+          "parameterTypes": [
+            "long",
+            "uniffi.viptv_core.RustBuffer$ByValue",
+            "uniffi.viptv_core.RustBuffer",
+            "uniffi.viptv_core.UniffiRustCallStatus"
+          ]
+        }
+      ]
     },
     {
       "type": "uniffi.viptv_core.UniffiCallbackInterfaceSecretStoreMethod1",
