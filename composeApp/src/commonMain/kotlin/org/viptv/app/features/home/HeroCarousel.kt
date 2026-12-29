@@ -64,7 +64,7 @@ private suspend fun awaitArtworkWait() {
 /** A slide's eight-second interval starts once its artwork has decoded, failed, or waited [HeroArtworkWaitMillis]. */
 @Composable
 internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false, covered: Boolean = false,
-    kept: MutableState<String?>? = null): HeroCarousel {
+    kept: MutableState<String?>? = null, deferPrefetch: Boolean = false): HeroCarousel {
     var shown by kept ?: rememberSaveable(scopeKey) { mutableStateOf<String?>(null) }
     var epoch by remember(scopeKey) { mutableIntStateOf(0) }
     if (parkAfterPass) {
@@ -90,10 +90,10 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
             else shown = cardLookupKey(cards[(active + 1) % cards.size])
         }
     }
-    LaunchedEffect(key, running, ready, cards.size) {
+    LaunchedEffect(key, running, ready, cards.size, deferPrefetch) {
         if (running && ready && cards.size > 1) {
             if (parkAfterPass && active == cards.lastIndex) return@LaunchedEffect
-            if (parkAfterPass) delay(SlideMillis - 3000L)
+            if (parkAfterPass || deferPrefetch) delay(SlideMillis - 3000L)
             val next = cards[(active + 1) % cards.size]
             withTimeoutOrNull(6000) { coroutineScope {
                 listOfNotNull(
@@ -103,7 +103,7 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
             } }
         }
     }
-    return HeroCarousel(card, active, cards.size, progress, cards, artworkSettled = ready && running,
+    return HeroCarousel(card, active, cards.size, progress, cards, artworkSettled = ready && !covered && (enabled || !parkAfterPass),
         select = { index -> cards.getOrNull(index)?.let { shown = cardLookupKey(it) } }) {
         if (it == artwork) ready = true
     }

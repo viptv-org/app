@@ -58,6 +58,8 @@ import org.viptv.app.components.pressScale
 import org.viptv.app.components.responseSpec
 import org.viptv.app.components.WatchedBadge
 import org.viptv.app.components.cardChip
+import org.viptv.app.components.insetFocusOutline
+import org.viptv.app.features.details.remainingMinutesLabel
 import org.viptv.app.components.caughtUpCaption
 import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.LocalNextEpisodes
@@ -104,9 +106,11 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
     select: ((Card) -> Unit)? = null,
     onHover: (Boolean) -> Unit = {},
     scale: Float = 1f,
-    searchQuery: String? = null) {
+    searchQuery: String? = null,
+    progressCard: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val accent = Palette.accent
+    val remaining = if (progressCard && (card.metadata?.runtime_minutes ?: 0) > 0) remainingMinutesLabel(card) else null
     val actions = LocalCardActions.current
     val removal = LocalListRemoval.current
     val menu = actions != null || removal != null
@@ -158,8 +162,13 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 else ArtWatchedBadge(Modifier.matchParentSize())
             }
             if (hoverFade > 0f) CardHoverPlay(Modifier.matchParentSize().graphicsLayer { alpha = hoverFade })
-            // Touch has no context menu, so the menu gets a target of its own.
-            if (LocalCardOverflow.current && menu) {
+            if (remaining != null) {
+                Text(remaining, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 11.dp)
+                    .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .78f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp), color = Color.White,
+                    fontSize = (if (width < 220) 11 else 12).sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (LocalCardOverflow.current && menu && !(progressCard && showLabels)) {
                 var at by remember { mutableStateOf(IntOffset.Zero) }
                 val more = remember { MutableInteractionSource() }
                 Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)
@@ -193,10 +202,33 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             val title = remember(card.title, searchQuery) {
                 searchQuery?.takeIf { it.isNotBlank() }?.let { searchMatchHighlight(card.title, it) } ?: AnnotatedString(card.title)
             }
-            Text(title, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val captions = @Composable {
+                Text(title, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp,
+                    lineHeight = (18 * labelScale).sp,
+                    fontWeight = if (progressCard) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if (progressCard && menu) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { captions() }
+                    var buttonFocused by remember { mutableStateOf(false) }
+                    var buttonAt by remember { mutableStateOf(IntOffset.Zero) }
+                    Box(Modifier.size(44.dp).onGloballyPositioned { button ->
+                        val base = button.parentLayoutCoordinates?.parentLayoutCoordinates ?: return@onGloballyPositioned
+                        val offset = base.localPositionOf(button, Offset.Zero)
+                        buttonAt = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+                    }.onFocusChanged { buttonFocused = it.isFocused }
+                        .insetFocusOutline(buttonFocused, 22.dp)
+                        .pointerClickable(role = Role.Button, onClickLabel = "More actions", shape = CircleShape) {
+                            menuAt = buttonAt
+                            menuOpen = true
+                        }, contentAlignment = Alignment.Center) {
+                        Icon(Lucide.Ellipsis, "More actions", Modifier.size(19.dp), tint = Palette.secondary)
+                    }
+                }
+            } else captions()
         }
         if (!television) TitleFailures(card, removal, Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = true)
         if (menu) {

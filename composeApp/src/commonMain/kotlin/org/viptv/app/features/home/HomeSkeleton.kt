@@ -24,14 +24,14 @@ import org.viptv.app.components.cutOffBelow
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 
 @Composable
-internal fun HomeSkeleton(compact: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, viewportHeight: Dp? = null) {
+internal fun HomeSkeleton(compact: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, viewportHeight: Dp? = null, progressCards: Boolean = false) {
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "Loading Home" }.cutOffBelow(),
         verticalArrangement = Arrangement.spacedBy(24.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             when {
                 !tablet && maxWidth >= DesktopBreakpoints.heroStackMax && viewportHeight != null -> {
                     val scale = (maxWidth / 1920.dp).coerceIn(.60f, 1f)
-                    Column(Modifier.height(widePremiereHeight(maxWidth, viewportHeight)).padding(start = gutter, bottom = 32.dp * scale),
+                    Column(Modifier.height(horizonHeight(maxWidth, viewportHeight)).padding(start = gutter, bottom = 32.dp * scale),
                         verticalArrangement = Arrangement.spacedBy(20.dp * scale, Alignment.Bottom)) {
                         Block(Modifier.size(520.dp * scale, 140.dp * scale))
                         Block(Modifier.size(480.dp * scale, 24.dp * scale))
@@ -47,10 +47,10 @@ internal fun HomeSkeleton(compact: Boolean, tablet: Boolean, browser: Boolean, g
                     DesktopHeroSkeleton(browser, gutter, viewportHeight)
                 }
                 tablet -> TabletHeroSkeleton(gutter, viewportHeight)
-                else -> Box(Modifier.padding(top = if (browser) 0.dp else 12.dp)) { PhoneHeroSkeleton(gutter) }
+                else -> PhoneHeroSkeleton(gutter)
             }
         }
-        SkeletonShelf(portrait = false, compact = compact, tablet = tablet, browser = browser, gutter = gutter)
+        SkeletonShelf(portrait = false, compact = compact, tablet = tablet, browser = browser, gutter = gutter, progressCards = progressCards)
         SkeletonShelf(portrait = true, compact = compact, tablet = tablet, browser = browser, gutter = gutter)
         SkeletonShelf(portrait = true, compact = compact, tablet = tablet, browser = browser, gutter = gutter)
     }
@@ -66,15 +66,17 @@ private fun Block(modifier: Modifier, radius: Dp = 8.dp, raised: Boolean = false
 
 @Composable
 private fun PhoneHeroSkeleton(gutter: Dp) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = gutter).height(470.dp)) {
-        Block(Modifier.fillMaxSize(), radius = 16.dp)
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Block(Modifier.width(150.dp).height(24.dp), radius = 4.dp)
-            Block(Modifier.width(220.dp).height(12.dp), radius = 4.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Block(Modifier.weight(1f).height(46.dp), radius = 12.dp)
-                Block(Modifier.weight(1f).height(46.dp), radius = 12.dp)
+    Box(Modifier.fillMaxWidth().height(438.dp)) {
+        Block(Modifier.fillMaxWidth().fillMaxHeight(.75f), radius = 0.dp)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = gutter, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Block(Modifier.width(200.dp).height(35.dp), radius = 4.dp, raised = true)
+            Block(Modifier.width(220.dp).height(13.dp), radius = 4.dp, raised = true)
+            Block(Modifier.fillMaxWidth().height(38.dp), radius = 4.dp, raised = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Block(Modifier.weight(1.07f).height(46.dp), radius = 23.dp)
+                Block(Modifier.weight(1f).height(46.dp), radius = 23.dp)
+                Block(Modifier.size(46.dp), radius = 23.dp)
             }
         }
     }
@@ -131,13 +133,15 @@ private fun DesktopHeroSkeleton(browser: Boolean, gutter: Dp, viewportHeight: Dp
 }
 
 @Composable
-private fun SkeletonShelf(portrait: Boolean, compact: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp) {
-    ShelfSkeleton(homeCardWidth(portrait, compact, tablet, browser).dp, homeCardGap(tablet),
+private fun SkeletonShelf(portrait: Boolean, compact: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, progressCards: Boolean = false) {
+    ShelfSkeleton(homeCardWidth(portrait, compact, tablet, browser, progressCards).dp, homeCardGap(tablet, compact, progressCards),
         fontSize = if (tablet) 20.sp else 18.sp, lineHeight = if (tablet) 26.sp else 24.sp, inset = gutter,
         ratio = if (portrait) 2f / 3 else 16f / 9, headingHeight = if (compact && !portrait) 0.dp else TapTargetMinimum)
 }
 
-internal fun homeCardWidth(portrait: Boolean, compact: Boolean, tablet: Boolean, browser: Boolean): Int = when {
+internal fun homeCardWidth(portrait: Boolean, compact: Boolean, tablet: Boolean, browser: Boolean,
+    progressCards: Boolean = false): Int = when {
+    !portrait && progressCards -> if (compact) 196 else 280
     compact -> if (portrait) 112 else 240
     tablet -> if (portrait) 164 else 300
     portrait -> 176
@@ -145,4 +149,8 @@ internal fun homeCardWidth(portrait: Boolean, compact: Boolean, tablet: Boolean,
     else -> 280
 }
 
-internal fun homeCardGap(tablet: Boolean): Dp = if (tablet) 14.dp else 12.dp
+internal fun homeCardGap(tablet: Boolean, compact: Boolean = false, progressCards: Boolean = false): Dp = when {
+    tablet -> 14.dp
+    progressCards -> if (compact) 11.dp else 16.dp
+    else -> 12.dp
+}

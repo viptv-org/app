@@ -42,7 +42,7 @@ private val CopyShade = Brush.horizontalGradient(.23f to Ground, .34f to Ground.
     .42f to Ground.copy(alpha = .67f), .54f to Ground.copy(alpha = .18f), .66f to Color.Transparent)
 private val ShelfShade = Brush.verticalGradient(0f to Ground, .135f to Color.Transparent,
     .44f to Color.Transparent, .73f to Ground.copy(alpha = .80f), .83f to Ground)
-private val WideShade = Brush.verticalGradient(0f to Ground, .13f to Color.Transparent,
+private val WideShade = Brush.verticalGradient(0f to Ground.copy(alpha = .5f), .16f to Color.Transparent,
     .59f to Color.Transparent, 1f to Ground)
 
 @Composable
@@ -52,9 +52,13 @@ internal fun PremiereArtwork(card: Card?, modifier: Modifier, television: Boolea
         val url = card?.landscape?.takeIf { it.isNotBlank() } ?: card?.poster?.takeIf { it.isNotBlank() }
         var failed by remember(url) { mutableStateOf(false) }
         if (url == null || failed) HeroArtworkFallback(Modifier.matchParentSize())
-        else BufferedArtwork(url, Modifier.offset(390.dp * scale, 26.dp * scale)
-            .size(1760.dp * scale, 990.dp * scale), BiasAlignment(0f, -1f),
-            onReady = onReady, onError = { source, _ -> failed = true; onReady(source) })
+        else {
+            val frame = if (television) Modifier.offset(390.dp * scale, 26.dp * scale)
+                .size(1760.dp * scale, 990.dp * scale)
+            else Modifier.offset(x = 345.dp * scale).fillMaxWidth(.82f).fillMaxHeight()
+            BufferedArtwork(url, frame, BiasAlignment(0f, -1f),
+                onReady = onReady, onError = { source, _ -> failed = true; onReady(source) })
+        }
         Box(Modifier.matchParentSize().background(CopyShade).background(if (television) ShelfShade else WideShade))
     }
 }
@@ -104,7 +108,7 @@ internal fun PremierePreviews(carousel: HeroCarousel, scale: Float, modifier: Mo
 }
 
 @Composable
-private fun PremiereThumbnail(card: Card, width: Int, height: Int, scale: Float) {
+internal fun PremiereThumbnail(card: Card, width: Int, height: Int, scale: Float) {
     val context = LocalPlatformContext.current
     val url = card.landscape?.takeIf(String::isNotBlank) ?: card.poster
     var failed by remember(url) { mutableStateOf(false) }

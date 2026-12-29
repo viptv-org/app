@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -22,7 +23,7 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun HeroIndicators(count: Int, selected: Int, progress: HeroProgress, modifier: Modifier = Modifier, scale: Float = 1f,
-    animated: Boolean = true) {
+    animated: Boolean = true, activeColor: Color = Palette.text) {
     if (count < 2) return
     val dot = 6.dp * scale
     val pill = 18.dp * scale
@@ -50,8 +51,9 @@ internal fun HeroIndicators(count: Int, selected: Int, progress: HeroProgress, m
             }
             Canvas(Modifier.width(width).height(height)) {
                 val radius = CornerRadius(size.height / 2)
-                drawRoundRect(Palette.text.copy(alpha = .4f), cornerRadius = radius)
-                if (index == selected) drawRoundRect(Palette.text,
+                val track = if (index == selected) activeColor else Palette.text
+                drawRoundRect(track.copy(alpha = .4f), cornerRadius = radius)
+                if (index == selected) drawRoundRect(activeColor,
                     size = Size(size.width * progress.fraction.coerceIn(0f, 1f), size.height), cornerRadius = radius)
             }
         }

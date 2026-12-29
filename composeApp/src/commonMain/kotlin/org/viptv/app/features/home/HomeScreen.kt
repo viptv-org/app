@@ -42,11 +42,13 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             HomeStatus(home, error, busy, retry, navigate, Modifier, compact = compact)
             return@BoxWithConstraints
         }
-        val carousel = rememberHeroCarousel(home?.featured.orEmpty().ifEmpty { listOfNotNull(home?.hero) }, heroRotates, home?.scope?.owner(), covered = heroCovered, kept = heroShown)
         val scale = if (television) maxWidth / 1920.dp else 1f
         val gutter = pageGutter(television, tablet, browser, maxWidth)
         val viewportHeight = maxHeight
-        val premiere = !tablet && maxWidth >= DesktopBreakpoints.heroStackMax
+        val phone = compact && !desktopChrome && !tablet
+        val horizon = !tablet && maxWidth >= DesktopBreakpoints.heroStackMax
+        val carousel = rememberHeroCarousel(home?.featured.orEmpty().ifEmpty { listOfNotNull(home?.hero) },
+            heroRotates, home?.scope?.owner(), covered = heroCovered, kept = heroShown, deferPrefetch = phone || horizon)
         // Without a content type that changes with it, a resize draws the hero and the rows at the old size for one frame.
         val pageSize = maxWidth to maxHeight
         var focused by remember(home?.scope?.owner()) { mutableStateOf<Card?>(null) }
@@ -56,18 +58,21 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             }
             val hero = carousel.card
             if (hero != null) item(key = "hero", contentType = pageSize) {
-                if (premiere) {
-                    WidePremiere(hero, carousel, viewportHeight, gutter, open, play, save, saved)
+                if (horizon) {
+                    HorizonHero(hero, carousel, viewportHeight, gutter, open, play, save, saved)
+                } else if (phone) {
+                    PhoneHero(hero, play, save, saved(hero), carousel, open)
                 } else Box(Modifier.fillMaxWidth()) {
-                    if (!television && !tablet && !(compact && !desktopChrome)) hero.landscape?.let { HomeBackdrop(it) }
-                    Box(Modifier.padding(start = if (television || tablet) 0.dp else gutter, end = if (television || tablet) 0.dp else gutter, top = if (television || tablet || browser) 0.dp else 12.dp)) {
-                        Hero(hero, compact && !desktopChrome, television, open, play, tablet, navigate, browser, save, saved(hero),
+                    if (!tablet) hero.landscape?.let { HomeBackdrop(it) }
+                    Box(Modifier.padding(horizontal = if (tablet) 0.dp else gutter)
+                        .padding(top = if (tablet || browser) 0.dp else 12.dp)) {
+                        Hero(hero, false, television, open, play, tablet, navigate, browser, save, saved(hero),
                             carousel, viewportHeight = viewportHeight, label = "Featured")
                     }
                 }
             }
             if (pageState == ListPageState.Loading) item(key = "skeleton") {
-                HomeSkeleton(compact, tablet, browser, gutter, viewportHeight)
+                HomeSkeleton(compact, tablet, browser, gutter, viewportHeight, progressCards = phone || horizon)
             }
             if (home != null) {
                 val visibleRows = home.rows.filter {
@@ -79,7 +84,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                             { focused = it }, open, scale, tablet, browser, play, gutter = gutter, seeAllFor = seeAllFor, openSeeAll = openSeeAll,
                             entrance = entrance,
                             more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
-                            leaving = removal.leaving.takeIf { row.id == CONTINUE_ROW })
+                            leaving = removal.leaving.takeIf { row.id == CONTINUE_ROW }, progressCards = phone || horizon)
                     }
                 }
             }
