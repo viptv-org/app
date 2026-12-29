@@ -25,9 +25,13 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
         val scale = maxWidth / 1920.dp
         var lastPortrait by remember { mutableStateOf<Card?>(null) }
         var lastLandscape by remember { mutableStateOf<Card?>(null) }
-        SideEffect { if (portrait) lastPortrait = card else lastLandscape = card }
-        val portraitCard = if (portrait) card else lastPortrait
-        val landscapeCard = if (portrait) lastLandscape else card
+        SideEffect {
+            if (browsing) {
+                if (portrait) lastPortrait = card else lastLandscape = card
+            }
+        }
+        val portraitCard = if (browsing && portrait) card else lastPortrait
+        val landscapeCard = if (browsing && !portrait) card else lastLandscape
         val format = animateFloatAsState(if (portrait) 1f else 0f, motionSpec(tween(180)), label = "Artwork format")
         val motion = animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(220, easing = CubicBezierEasing(.2f, 0f, 0f, 1f))), label = "Hero artwork departure")
         Box(Modifier.fillMaxSize().graphicsLayer {
@@ -38,22 +42,23 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             Box(Modifier.fillMaxSize().background(Scrim.tvHeroWide))
             Box(Modifier.fillMaxSize().background(Scrim.tvHeroTall))
         }
+        val departing by remember { derivedStateOf { motion.value > 0f } }
+        if (!browsing && !departing) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = motion.value; clip = true; compositingStrategy = CompositingStrategy.Auto
         }.drawWithContent { if (motion.value > 0f) drawContent() }.background(Palette.background)) {
-            // Keep both format planes mounted and retain their last artwork, so the dissolve never exposes the background or recreates painters.
-            Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (format.value < 1f) drawContent() }) {
+            if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (format.value < 1f) drawContent() }) {
                 val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
                 BufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f),
                     org.viptv.app.images.ImagePriority.Visible, onError = focusedArt::fail)
                 Box(Modifier.offset(760.dp * scale, 0.dp).size(560.dp * scale, 620.dp * scale)
                     .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
             }
-            Box(Modifier.fillMaxWidth().height(620.dp * scale).graphicsLayer { alpha = format.value; clip = true }
+            if (portraitCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).graphicsLayer { alpha = format.value; clip = true }
                 .drawWithContent { if (format.value > 0f) drawContent() }.background(Palette.background)) {
-                SoftArtwork(portraitCard?.poster, Modifier.fillMaxWidth().height(620.dp * scale)
+                SoftArtwork(portraitCard.poster, Modifier.fillMaxWidth().height(620.dp * scale)
                     .graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }, 70.dp * scale, .45f)
-                BufferedArtwork(portraitCard?.poster, Modifier.offset(1520.dp * scale, 96.dp * scale).size(280.dp * scale, 420.dp * scale).clip(RoundedCornerShape(12.dp * scale)))
+                BufferedArtwork(portraitCard.poster, Modifier.offset(1520.dp * scale, 96.dp * scale).size(280.dp * scale, 420.dp * scale).clip(RoundedCornerShape(12.dp * scale)))
             }
         Box(Modifier.offset(0.dp, 380.dp * scale).fillMaxWidth().height(240.dp * scale)
             .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.background))))

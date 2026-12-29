@@ -21,17 +21,17 @@ import org.viptv.app.images.isBlankLogo
 import org.viptv.app.images.rememberLogoRequest
 
 @Stable
-internal class FallbackImage(private val model: Any?, val painter: AsyncImagePainter?, private val state: State<AsyncImagePainter.State>) {
+internal class FallbackImage(private val model: Any?, val painter: AsyncImagePainter?, private val state: State<AsyncImagePainter.State>?) {
     val loaded: Boolean
         get() {
-            val success = state.value as? AsyncImagePainter.State.Success ?: return false
+            val success = state?.value as? AsyncImagePainter.State.Success ?: return false
             return painter != null && success.result.request.data == data
         }
 
     val failed: Boolean
         get() {
             if (painter == null) return true
-            val error = state.value as? AsyncImagePainter.State.Error ?: return false
+            val error = state?.value as? AsyncImagePainter.State.Error ?: return false
             return error.result.request.data == data
         }
 
@@ -39,25 +39,28 @@ internal class FallbackImage(private val model: Any?, val painter: AsyncImagePai
 
     val gone: Boolean
         get() {
-            val error = state.value as? AsyncImagePainter.State.Error ?: return false
+            val error = state?.value as? AsyncImagePainter.State.Error ?: return false
             return painter != null && error.result.request.data == data && error.result.throwable.isGoneArtwork()
         }
 
     private val data: Any? get() = (model as? ImageRequest)?.data ?: model
 }
 
+private val NoImage = FallbackImage(null, null, null)
+
 @Composable
 internal fun rememberFallbackImage(model: Any?, contentScale: ContentScale = ContentScale.Fit): FallbackImage {
+    if (model == null) return NoImage
     val painter = rememberAsyncImagePainter(model, contentScale = contentScale)
     val state = painter.state.collectAsState()
-    return FallbackImage(model, painter.takeIf { model != null }, state)
+    return remember(model, painter, state) { FallbackImage(model, painter, state) }
 }
 
 @Composable
 internal fun rememberCardLogo(url: String?): FallbackImage {
     val address = remember(url) { url?.takeIf { it.isNotBlank() && !GoneArtwork.contains(it) } }
-    val request = rememberLogoRequest(address, ImagePriority.Visible)
-    val logo = rememberFallbackImage(request.takeIf { address != null })
+    if (address == null) return NoImage
+    val logo = rememberFallbackImage(rememberLogoRequest(address, ImagePriority.Visible))
     val gone = logo.gone
     LaunchedEffect(address, gone) { if (gone) GoneArtwork.record(address) }
     return logo

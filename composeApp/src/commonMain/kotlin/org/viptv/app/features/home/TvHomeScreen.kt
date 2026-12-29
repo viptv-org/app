@@ -84,7 +84,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     var initialShelfFocusClaimed by remember(home?.scope?.profile_id) { mutableStateOf(false) }
     var navigationAttached by remember { mutableStateOf(false) }
     val input = LocalInputModeManager.current
-    val rows = rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f))
+    val rows = rememberPageListState()
     val shelfStates = remember(home?.scope?.profile_id) { mutableMapOf<String, LazyListState>() }
     val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(rows)
     val visibleRows = remember(home?.rows) {

@@ -45,9 +45,8 @@ internal fun TitleLogo(
     val normalizedLogo = logo?.takeIf { it.isNotBlank() }
     val cachedPainter = remember(context, loader, normalizedLogo) { cachedLogoPainter(context, normalizedLogo) }
     val request = if (normalizedLogo != null && cachedPainter == null) rememberLogoRequest(normalizedLogo) else null
-    val asyncPainter = rememberAsyncImagePainter(request)
-    val state by asyncPainter.state.collectAsState()
-    val loadedPainter = cachedPainter ?: (state as? AsyncImagePainter.State.Success)?.painter
+    val asyncPainter = if (request == null) null else rememberAsyncImagePainter(request)
+    val loadedPainter = cachedPainter ?: (asyncPainter?.state?.collectAsState()?.value as? AsyncImagePainter.State.Success)?.painter
     val activePainter: Painter? = loadedPainter?.takeUnless { it.isBlankLogo }
     val ready = normalizedLogo != null && activePainter != null
     val intrinsic = activePainter?.intrinsicSize ?: Size.Unspecified
@@ -57,10 +56,11 @@ internal fun TitleLogo(
     val logoAlpha by animateFloatAsState(if (ready) 1f else 0f, spec, label = "TitleLogo logo")
     Box(modifier.testTag(TITLE_LOGO_TAG), contentAlignment = contentAlignment) {
         Box(Modifier.graphicsLayer { alpha = textAlpha }) { titleContent() }
-        if (normalizedLogo != null) {
+        val painter = loadedPainter ?: asyncPainter
+        if (painter != null) {
             val sized = if (logoKeepsItsShape && logoRatio != null) logoModifier.aspectRatio(logoRatio) else logoModifier
             val drawn = if (logoAlpha >= 1f) sized else sized.graphicsLayer { alpha = logoAlpha }
-            Image(loadedPainter ?: asyncPainter, title, drawn, contentScale = contentScale, alignment = logoAlignment)
+            Image(painter, title, drawn, contentScale = contentScale, alignment = logoAlignment)
         }
     }
 }
