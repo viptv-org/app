@@ -162,7 +162,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                         val key = collection.keys[index]
                         MediaCard(card, width = 0, portrait = true, showLabels = true,
                             open = { restore.mark(key, index); open(it) },
-                            modifier = collection.card(index).fillMaxWidth().listItemEntrance(index, entrance.animate),
+                            modifier = collection.card(index).fillMaxWidth().listItemEntrance(index, entrance),
                             showFocusOutline = !compact || !browser)
                     }
                     if (footerFailed) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {

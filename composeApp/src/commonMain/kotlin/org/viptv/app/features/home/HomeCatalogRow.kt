@@ -87,7 +87,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
         request(row.id)
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (television) 16.dp * scale else 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance.animate), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance), verticalAlignment = Alignment.CenterVertically) {
             Text(row.title, Modifier.weight(1f), fontSize = (if (television) 30 * scale else if (tablet) 20f else 18f).sp, lineHeight = (if (television) 36 * scale else if (tablet) 26f else 24f).sp, letterSpacing = (if (television) -0.3f * scale else if (tablet) -0.2f else -0.18f).sp, fontWeight = FontWeight.SemiBold)
             if (endCard != null && !television) {
                 var seeAllFocused by remember { mutableStateOf(false) }
@@ -114,7 +114,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
                     Box(Modifier.bringIntoViewRequester(bringIntoView)
                         .then(leaving?.place(card) ?: Modifier)
-                        .listItemEntrance(index, entrance.animate)) {
+                        .listItemEntrance(index, entrance)) {
                         MediaCard(card, width, portrait = portrait,
                             onFocus = {
                                 if (!television) scope.launch { bringIntoView.bringIntoView() }

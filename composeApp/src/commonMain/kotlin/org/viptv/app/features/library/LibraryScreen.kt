@@ -195,7 +195,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                             val key = collection.keys[index]
                             MediaCard(card, if (phone) 112 else 176, portrait = true, showLabels = !phone,
                                 open = { restore.mark(key, index); open(it) },
-                                modifier = collection.card(index).listItemEntrance(index, entrance.animate)
+                                modifier = collection.card(index).listItemEntrance(index, entrance)
                                     .then(leaving.place(card)))
                         } else {
                             val activate = section?.play ?: {}
