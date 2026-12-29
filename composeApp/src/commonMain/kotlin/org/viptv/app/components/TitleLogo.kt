@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -52,14 +53,14 @@ internal fun TitleLogo(
     val intrinsic = activePainter?.intrinsicSize ?: Size.Unspecified
     val logoRatio = intrinsic.takeIf { it.width.isFinite() && it.width > 0f && it.height.isFinite() && it.height > 0f }?.let { it.width / it.height }
     val spec = motionSpec<Float>(tween(Motion.arrive, easing = Motion.standard))
-    val textAlpha by animateFloatAsState(if (ready) 0f else 1f, spec, label = "TitleLogo text")
-    val logoAlpha by animateFloatAsState(if (ready) 1f else 0f, spec, label = "TitleLogo logo")
+    val logoAlpha = animateFloatAsState(if (ready) 1f else 0f, spec, label = "TitleLogo logo")
+    val opaque by remember(logoAlpha) { derivedStateOf { logoAlpha.value >= 1f } }
     Box(modifier.testTag(TITLE_LOGO_TAG), contentAlignment = contentAlignment) {
-        Box(Modifier.graphicsLayer { alpha = textAlpha }) { titleContent() }
+        Box(Modifier.graphicsLayer { alpha = 1f - logoAlpha.value }) { titleContent() }
         val painter = loadedPainter ?: asyncPainter
         if (painter != null) {
             val sized = if (logoKeepsItsShape && logoRatio != null) logoModifier.aspectRatio(logoRatio) else logoModifier
-            val drawn = if (logoAlpha >= 1f) sized else sized.graphicsLayer { alpha = logoAlpha }
+            val drawn = if (opaque) sized else sized.graphicsLayer { alpha = logoAlpha.value }
             Image(painter, title, drawn, contentScale = contentScale, alignment = logoAlignment)
         }
     }

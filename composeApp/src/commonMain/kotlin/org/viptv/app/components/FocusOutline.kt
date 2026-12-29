@@ -13,8 +13,7 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun FocusOutline(focused: Boolean, radius: Dp, width: Dp, modifier: Modifier) {
-    val focusVisible = isKeyboardFocusVisible()
-    val shown = focused && focusVisible
+    val shown = focused && isKeyboardFocusVisible()
     val opacity = animateFloatAsState(if (shown) 1f else 0f, responseSpec(), label = "Card focus outline")
     Canvas(modifier) {
         val alpha = opacity.value

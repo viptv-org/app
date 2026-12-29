@@ -127,8 +127,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
         val over = hovered.value
         LaunchedEffect(over) { onHover(over) }
     }
-    val keyboardFocus = isKeyboardFocusVisible()
-    val focusVisible = focused && keyboardFocus
+    val focusVisible = focused && isKeyboardFocusVisible()
     var menuAt by remember { mutableStateOf<IntOffset?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf<MutationTarget?>(null) }

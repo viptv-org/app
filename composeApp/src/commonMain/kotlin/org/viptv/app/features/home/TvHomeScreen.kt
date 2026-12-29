@@ -114,7 +114,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             visibleRows.forEachIndexed { index, row ->
                 val alpha = rowAlphas[row.id] ?: return@forEachIndexed
                 val target = if (browsing && index < activeRow) 0f else 1f
-                launch { alpha.animateTo(target, rowFade) }
+                if (alpha.value != target) launch { alpha.animateTo(target, rowFade) }
             }
         }
     }

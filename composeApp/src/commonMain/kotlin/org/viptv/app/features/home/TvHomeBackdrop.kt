@@ -33,18 +33,23 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
         val landscapeCard = if (browsing && !portrait) card else lastLandscape
         val format = animateFloatAsState(if (portrait) 1f else 0f, motionSpec(tween(180)), label = "Artwork format")
         val motion = animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(220, easing = CubicBezierEasing(.2f, 0f, 0f, 1f))), label = "Hero artwork departure")
+        // Pixels move in the graphics layers. Invalidate the artwork drawing
+        // only when it becomes visible or completely covered.
+        val heroVisible by remember(motion) { derivedStateOf { motion.value < 1f } }
+        val browseVisible by remember(motion) { derivedStateOf { motion.value > 0f } }
+        val landscapeVisible by remember(format) { derivedStateOf { format.value < 1f } }
+        val portraitVisible by remember(format) { derivedStateOf { format.value > 0f } }
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = 1f; translationY = -12.dp.toPx() * scale * motion.value
             clip = true; compositingStrategy = CompositingStrategy.Auto
-        }.drawWithContent { if (motion.value < 1f) drawContent() }) {
+        }.drawWithContent { if (heroVisible) drawContent() }) {
             PremiereArtwork(hero, Modifier.fillMaxSize(), television = true, onReady = heroReady)
         }
-        val departing by remember { derivedStateOf { motion.value > 0f } }
-        if (!browsing && !departing) return@BoxWithConstraints
+        if (!browsing && !browseVisible) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = motion.value; clip = true; compositingStrategy = CompositingStrategy.Auto
-        }.drawWithContent { if (motion.value > 0f) drawContent() }.background(Palette.background)) {
-            if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (format.value < 1f) drawContent() }) {
+        }.drawWithContent { if (browseVisible) drawContent() }.background(Palette.background)) {
+            if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (landscapeVisible) drawContent() }) {
                 val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
                 BufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f),
                     org.viptv.app.images.ImagePriority.Visible, onError = focusedArt::fail)
@@ -52,7 +57,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                     .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
             }
             if (portraitCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).graphicsLayer { alpha = format.value; clip = true }
-                .drawWithContent { if (format.value > 0f) drawContent() }.background(Palette.background)) {
+                .drawWithContent { if (portraitVisible) drawContent() }.background(Palette.background)) {
                 SoftArtwork(portraitCard.poster, Modifier.fillMaxWidth().height(620.dp * scale)
                     .graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }, 70.dp * scale, .45f)
                 BufferedArtwork(portraitCard.poster, Modifier.offset(1520.dp * scale, 96.dp * scale).size(280.dp * scale, 420.dp * scale).clip(RoundedCornerShape(12.dp * scale)))

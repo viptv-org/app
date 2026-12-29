@@ -79,7 +79,9 @@ internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignmen
 @Composable
 private fun LegacyBufferedArtwork(url: String?, modifier: Modifier, alignment: Alignment, priority: ImagePriority, onReady: (String?) -> Unit = {}, onError: (String, Throwable?) -> Unit = { _, _ -> }) {
     val size = rememberConstraintsSizeResolver()
-    val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).priority(priority).build(), contentScale = ContentScale.Crop)
+    val context = LocalPlatformContext.current
+    val request = remember(context, url, size, priority) { ImageRequest.Builder(context).data(url).size(size).priority(priority).build() }
+    val incoming = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
     val status by incoming.state.collectAsState()
     val state = status
     var shown by remember { mutableStateOf<LoadedArtwork?>(null) }
@@ -98,20 +100,20 @@ private fun LegacyBufferedArtwork(url: String?, modifier: Modifier, alignment: A
             onReady(url)
         }
     }
-    LaunchedEffect(shown) {
-        if (shown != null) { fade.animateTo(1f, reveal); outgoing = null }
+    if (outgoing != null) LaunchedEffect(shown) {
+        fade.animateTo(1f, reveal)
+        outgoing = null
     }
     Box(modifier.then(size)) {
         // A true crossfade sends the outgoing plane out as the incoming one arrives: holding it at full alpha stacks both images and flashes.
         // Once the dissolve is over the settled image carries no layer: the hero redraws every scroll frame.
-        val alpha = fade.value
         outgoing?.let { Image(it.painter, null, Modifier.fillMaxSize().graphicsLayer {
-            this.alpha = 1f - alpha; compositingStrategy = CompositingStrategy.ModulateAlpha
+            alpha = 1f - fade.value; compositingStrategy = CompositingStrategy.ModulateAlpha
         }, contentScale = ContentScale.Crop, alignment = alignment) }
         shown?.let { Image(it.painter, null,
-            if (alpha >= 1f) Modifier.fillMaxSize()
+            if (outgoing == null) Modifier.fillMaxSize()
             else Modifier.fillMaxSize().graphicsLayer {
-                this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha
+                alpha = fade.value; compositingStrategy = CompositingStrategy.ModulateAlpha
             }, contentScale = ContentScale.Crop, alignment = alignment) }
     }
 }

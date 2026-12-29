@@ -2,7 +2,6 @@ package org.viptv.app.features.home
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
@@ -28,17 +27,17 @@ internal fun TvHomeVisibility(visible: Boolean, scale: Float, offset: Int,
     LaunchedEffect(visible) {
         if (visible) {
             mounted = true
-            opacity.animateTo(1f, fade)
+            if (opacity.value != 1f) opacity.animateTo(1f, fade)
         } else {
-            opacity.animateTo(0f, fade)
+            if (opacity.value != 0f) opacity.animateTo(0f, fade)
             mounted = false
         }
     }
-    val position = animateFloatAsState(if (visible) 0f else pixels.toFloat(), fade, label = "Billboard departure")
+    val drawing by remember { derivedStateOf { opacity.value > 0f } }
     if (retain || mounted || visible) {
-        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity.value; translationY = position.value }
+        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity.value; translationY = pixels * (1f - alpha) }
             // A retained but hidden plane is skipped in the draw phase: alpha 0 leaves every pixel untouched, so the draw is pixel-identical.
-            .drawWithContent { if (opacity.value > 0f) drawContent() }
+            .drawWithContent { if (drawing) drawContent() }
             // A visible plane installs no focus boundary: focusProperties on this non-focusable container dead-ends Up from the hero button.
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics { }.focusProperties { canFocus = false })) { content() }
     }
