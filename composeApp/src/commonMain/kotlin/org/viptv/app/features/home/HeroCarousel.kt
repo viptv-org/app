@@ -90,10 +90,12 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
     }
     LaunchedEffect(key, running, ready, cards.size) {
         if (running && ready && cards.size > 1) {
+            if (parkAfterPass && active == cards.lastIndex) return@LaunchedEffect
+            if (parkAfterPass) delay(SlideMillis - 3000L)
             val next = cards[(active + 1) % cards.size]
             withTimeoutOrNull(6000) { coroutineScope {
                 listOfNotNull(
-                    (next.landscape ?: next.poster)?.let { ImageRequest.Builder(context).data(it).size(1920, 1080).priority(ImagePriority.Prefetch).build() },
+                    (next.landscape ?: next.poster)?.let { ImageRequest.Builder(context).data(it).size(1920, 1080).precision(coil3.size.Precision.INEXACT).priority(ImagePriority.Prefetch).build() },
                     next.logo?.let { logoRequest(context, it, ImagePriority.Prefetch) },
                 ).map { request -> async { SingletonImageLoader.get(context).execute(request) } }.awaitAll()
             } }

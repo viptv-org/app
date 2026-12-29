@@ -44,11 +44,13 @@ internal fun rememberTvBillboardSelection(
     LaunchedEffect(card, browsingNow, portraitNow) {
         if (!browsingNow) return@LaunchedEffect
         val card = card ?: return@LaunchedEffect
+        // A held D-pad passes over many cards before the billboard can change.
+        if (settleMillis() > SelectionSettleMillis) delay(120)
         withTimeoutOrNull(1200) {
             coroutineScope {
                 listOfNotNull(
                     card.artFor(if (portraitNow) PictureFrame.Poster else PictureFrame.Backdrop).firstOrNull()?.url?.let {
-                        ImageRequest.Builder(context).data(it).size(if (portraitNow) 280 else 1160, if (portraitNow) 420 else 620).build()
+                        ImageRequest.Builder(context).data(it).size(if (portraitNow) 280 else 1160, if (portraitNow) 420 else 620).scale(coil3.size.Scale.FILL).build()
                     },
                     card.logo?.takeUnless(GoneArtwork::contains)?.let { org.viptv.app.images.logoRequest(context, it) },
                     if (portraitNow) softArtwork(card)?.let { ImageRequest.Builder(context).data(it).size(480, 155).build() } else null,

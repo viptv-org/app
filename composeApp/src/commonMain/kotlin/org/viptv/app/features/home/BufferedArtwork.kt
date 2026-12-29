@@ -29,7 +29,9 @@ internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignm
         return
     }
     val size = rememberConstraintsSizeResolver()
-    val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).priority(priority).build(), contentScale = ContentScale.Crop)
+    val context = LocalPlatformContext.current
+    val request = remember(context, url, size, priority) { ImageRequest.Builder(context).data(url).size(size).priority(priority).build() }
+    val incoming = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
     val status by incoming.state.collectAsState()
     val state = status
     LaunchedEffect(url, state) {
@@ -57,7 +59,7 @@ internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignmen
                 fade.snapTo(if (outgoing == null) 1f else 0f)
                 shown = ready
                 readyCallback(ready.url)
-                fade.animateTo(1f, dissolve)
+                if (outgoing != null) fade.animateTo(1f, dissolve)
                 outgoing = null
             }
         }
