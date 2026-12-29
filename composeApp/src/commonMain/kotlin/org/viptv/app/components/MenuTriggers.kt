@@ -13,8 +13,8 @@ import kotlinx.coroutines.coroutineScope
 
 @Composable
 internal fun Modifier.secondaryClickMenu(enabled: Boolean, onMenu: (IntOffset) -> Unit): Modifier {
-    val current = rememberUpdatedState(onMenu)
     if (!enabled) return this
+    val current = rememberUpdatedState(onMenu)
     return pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
@@ -31,8 +31,8 @@ internal fun Modifier.secondaryClickMenu(enabled: Boolean, onMenu: (IntOffset) -
 // Inner to the click, so the hold sees the press first and consumes the release it belongs to.
 @Composable
 internal fun Modifier.holdMenu(enabled: Boolean, onHold: (IntOffset) -> Unit): Modifier {
-    val current = rememberUpdatedState(onHold)
     if (!enabled) return this
+    val current = rememberUpdatedState(onHold)
     return pointerInput(Unit) {
         val slop = viewConfiguration.touchSlop
         val timeout = viewConfiguration.longPressTimeoutMillis

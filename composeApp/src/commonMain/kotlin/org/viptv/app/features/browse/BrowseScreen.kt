@@ -165,7 +165,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                 }, Modifier.bodyMessage(bars, PaddingValues(bottom = inset)), layout = pageStateLayout(television = false, compact = compact))
                 else if (pageState == ListPageState.Loading) PosterSkeleton(phone = compact,
                     gap = if (compact) 10.dp else 14.dp, verticalGap = if (compact) 14.dp else 20.dp, rows = 3, tile = 172.dp)
-                else LazyVerticalGrid(columns,
+                else LazyVerticalGrid(columns, posterGrid = true,
                     state = grid, horizontalArrangement = Arrangement.spacedBy(gap),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 20.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)) {

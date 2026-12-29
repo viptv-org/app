@@ -193,7 +193,7 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
         val grid = rememberPageGridState()
         val anchored = restore.anchor(visible.size) { searchCardKey(visible[it]) }
         PageRestore(grid, restore, target = { restore.anchor(visible.size) { searchCardKey(visible[it]) } })
-        LazyVerticalGrid(GridCells.Fixed(3), modifier = Modifier.weight(1f), state = grid, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + bottomMargin)) {
+        LazyVerticalGrid(GridCells.Fixed(3), posterGrid = true, modifier = Modifier.weight(1f), state = grid, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + bottomMargin)) {
             gridItemsIndexed(visible, key = { _, card -> searchCardKey(card) }) { index, card ->
                 val key = searchCardKey(card)
                 MediaCard(card, width = 112, portrait = true, showLabels = true,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.LazyRow as FoundationLazyRow
 import androidx.compose.foundation.lazy.LazyColumn as FoundationLazyColumn
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid as FoundationLazyVerticalGrid
@@ -229,6 +230,7 @@ internal fun FocusLazyVerticalGrid(
     entry: FocusRequester? = null,
     cardIndices: IntRange? = null,
     gridFocus: TvGridFocus? = null,
+    posterGrid: Boolean = false,
     tvScale: Float = LocalTvScale.current,
     content: LazyGridScope.() -> Unit,
 ) {
@@ -247,8 +249,13 @@ internal fun FocusLazyVerticalGrid(
             val anchored = entered.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
+            // A fixed distance keeps about one poster row ready for a quick reversal.
+            val window = if (posterGrid && LocalCardOverflow.current)
+                remember { LazyLayoutCacheWindow(220.dp, 180.dp) }
+            else LazyGridDefaults.cacheWindow(state)
             FoundationLazyVerticalGrid(columns, anchored,
-                state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
+                state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled,
+                cacheWindow = window, content = content)
         }
     }
 }

@@ -24,14 +24,13 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -133,9 +132,11 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
     var menuOpen by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf<MutationTarget?>(null) }
     val activate = select ?: actions?.play ?: open
-    Column(modifier.bringIntoViewRequester(rememberFailureReveal(pressed)).width(width.dp)
+    val reveal = if (pressed != null) Modifier.bringIntoViewRequester(rememberFailureReveal(pressed)) else Modifier
+    val hold = if (television && menu) Modifier.tvHold(onHold = { menuOpen = true }) else Modifier
+    Column(modifier.then(reveal).width(width.dp)
         .secondaryClickMenu(desktop || removal != null) { menuAt = it; menuOpen = true }
-        .tvHold(enabled = television && menu, onHold = { menuOpen = true })
+        .then(hold)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(card) }
         .titleNewTabClick(card)
         .pointerClickable(interactionSource = press, indication = null) { (select ?: open)(card) }
@@ -169,10 +170,13 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 var at by remember { mutableStateOf(IntOffset.Zero) }
                 val more = remember { MutableInteractionSource() }
                 Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                    .onGloballyPositioned { at = IntOffset(it.positionInParent().x.roundToInt(), it.positionInParent().y.roundToInt()) }
-                    .size(44.dp).pressScale(more, Motion.button).clip(CircleShape).background(HoverFill.cardScrim)
+                    .onPlaced {
+                        val offset = it.positionInParent()
+                        at = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+                    }
+                    .size(44.dp).pressScale(more, Motion.button).background(HoverFill.cardScrim, CircleShape)
                     .pointerClickable(interactionSource = more, indication = null, role = Role.Button,
-                        onClickLabel = "More actions", shape = CircleShape) { menuAt = at; menuOpen = true },
+                        onClickLabel = "More actions") { menuAt = at; menuOpen = true },
                     contentAlignment = Alignment.Center) {
                     Icon(Lucide.Ellipsis, "More actions", Modifier.size(20.dp), tint = Palette.text)
                 }
@@ -194,18 +198,28 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             if (desktop && hovered != null) CardHover(hovered, Modifier.matchParentSize(), hidden = focusVisible && showFocusOutline) {
                 CardHoverRing(cornerRadius, it)
             }
-            if (showFocusOutline) org.viptv.app.components.FocusOutline(focused, cornerRadius, focusWidth, Modifier.matchParentSize())
+            if (showFocusOutline) {
+                // Touch scrolling does not need a focus animation on every poster.
+                // Retain the outline after its first keyboard focus for fade-out.
+                val keyboardUsed = remember { mutableStateOf(false) }
+                if (focusVisible && !keyboardUsed.value) SideEffect { keyboardUsed.value = true }
+                if (desktop || television || focusVisible || keyboardUsed.value)
+                    org.viptv.app.components.FocusOutline(focused, cornerRadius, focusWidth, Modifier.matchParentSize())
+            }
         }
         if (showLabels) {
             Spacer(Modifier.height(9.dp * gapScale))
-            val title = remember(card.title, searchQuery) {
-                searchQuery?.takeIf { it.isNotBlank() }?.let { searchMatchHighlight(card.title, it) } ?: AnnotatedString(card.title)
-            }
             val captions = @Composable {
-                Text(title, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp,
-                    lineHeight = (18 * labelScale).sp,
-                    fontWeight = if (progressCard) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val label = Modifier.fillMaxWidth().readsInFull(focused)
+                val weight = if (progressCard) FontWeight.SemiBold else FontWeight.Medium
+                if (searchQuery.isNullOrBlank()) {
+                    Text(card.title, label, fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
+                        fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    val highlighted = remember(card.title, searchQuery) { searchMatchHighlight(card.title, searchQuery) }
+                    Text(highlighted, label, fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
+                        fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
@@ -214,8 +228,8 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { captions() }
                     var buttonFocused by remember { mutableStateOf(false) }
                     var buttonAt by remember { mutableStateOf(IntOffset.Zero) }
-                    Box(Modifier.size(44.dp).onGloballyPositioned { button ->
-                        val base = button.parentLayoutCoordinates?.parentLayoutCoordinates ?: return@onGloballyPositioned
+                    Box(Modifier.size(44.dp).onPlaced { button ->
+                        val base = button.parentLayoutCoordinates?.parentLayoutCoordinates ?: return@onPlaced
                         val offset = base.localPositionOf(button, Offset.Zero)
                         buttonAt = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
                     }.onFocusChanged { buttonFocused = it.isFocused }

@@ -51,7 +51,6 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             heroRotates, home?.scope?.owner(), covered = heroCovered, kept = heroShown, deferPrefetch = phone || horizon)
         // Without a content type that changes with it, a resize draws the hero and the rows at the old size for one frame.
         val pageSize = maxWidth to maxHeight
-        var focused by remember(home?.scope?.owner()) { mutableStateOf<Card?>(null) }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
             if (busy && home != null) item(key = "refreshing") {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent)
@@ -81,7 +80,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                 items(visibleRows, key = { it.id }, contentType = { (if (it.id == CONTINUE_ROW) "continue" else "catalog") to pageSize }) { row ->
                     CompositionLocalProvider(LocalListRemoval provides if (row.id == CONTINUE_ROW) removal.offer else LocalListRemoval.current) {
                         HomeCatalogRow(row, compact, television, Modifier,
-                            { focused = it }, open, scale, tablet, browser, play, gutter = gutter, seeAllFor = seeAllFor, openSeeAll = openSeeAll,
+                            {}, open, scale, tablet, browser, play, gutter = gutter, seeAllFor = seeAllFor, openSeeAll = openSeeAll,
                             entrance = entrance,
                             more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
                             leaving = removal.leaving.takeIf { row.id == CONTINUE_ROW }, progressCards = phone || horizon)
