@@ -3,7 +3,6 @@ package org.viptv.app.features.home
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
@@ -21,7 +20,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -279,19 +280,23 @@ private fun CardHover(hovered: State<Boolean>, modifier: Modifier, hidden: Boole
         opacity.animateTo(if (show) 1f else 0f, spec)
         visible = show
     }
-    content(modifier.graphicsLayer { alpha = opacity.value })
+    // Leave the input frame free of overlay layout while opacity is still zero.
+    if (visible) content(modifier.graphicsLayer { alpha = opacity.value })
 }
 
 @Composable
 private fun CardHoverPlay(modifier: Modifier) {
-    Box(modifier.background(Color.Black.copy(alpha = .28f)).testTag(MEDIA_CARD_HOVER_TAG), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = .58f))
-                .border(1.dp, Color.White.copy(alpha = .32f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(18.dp), tint = Palette.text)
+    val play = painterResource(Res.drawable.ic_play_zip)
+    val tint = remember { ColorFilter.tint(Palette.text) }
+    Canvas(modifier.testTag(MEDIA_CARD_HOVER_TAG)) {
+        drawRect(Color.Black.copy(alpha = .28f))
+        val radius = 48.dp.roundToPx() / 2f
+        val stroke = 1.dp.roundToPx().coerceAtLeast(1).toFloat()
+        drawCircle(Color.Black.copy(alpha = .58f), radius)
+        drawCircle(Color.White.copy(alpha = .32f), radius - stroke / 2f, style = Stroke(stroke))
+        val icon = 18.dp.roundToPx().toFloat()
+        translate((size.width - icon) / 2f, (size.height - icon) / 2f) {
+            with(play) { draw(Size(icon, icon), colorFilter = tint) }
         }
     }
 }
