@@ -4,6 +4,7 @@ import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.DesktopBreakpoints
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.rememberListEntrance
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.pageGutter
 import org.viptv.app.state.RowSeeAll
 import org.viptv.app.state.owner
@@ -51,11 +52,13 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             heroRotates, home?.scope?.owner(), covered = heroCovered, kept = heroShown, deferPrefetch = phone || horizon)
         // Without a content type that changes with it, a resize draws the hero and the rows at the old size for one frame.
         val pageSize = maxWidth to maxHeight
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+        val shelves = rememberPageListState()
+        val hero = carousel.card
+        if (phone) KeepStartOnHeroArrival(shelves, hero != null)
+        LazyColumn(state = shelves, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
             if (busy && home != null) item(key = "refreshing") {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent)
             }
-            val hero = carousel.card
             if (hero != null) item(key = "hero", contentType = pageSize) {
                 if (horizon) {
                     HorizonHero(hero, carousel, viewportHeight, gutter, open, play, save, saved)
