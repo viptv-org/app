@@ -242,6 +242,18 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                 if (event.type == KeyEventType.KeyDown && event.key.isDirectional()) {
                     rapidNavigation.value = lastNavigation.value?.elapsedNow()?.inWholeMilliseconds?.let { it < 400 } == true
                     lastNavigation.value = TimeSource.Monotonic.markNow()
+                    // A neighbouring shelf already has a placed entry and a
+                    // saved column. Fall back to focus search for unloaded rows.
+                    if (browsing && activeRow >= 0) {
+                        val row = when (event.key) {
+                            Key.DirectionUp -> activeRow - 1
+                            Key.DirectionDown -> activeRow + 1
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        if (rows.layoutInfo.visibleItemsInfo.any { it.index == row } &&
+                            visibleRows.getOrNull(row)?.state == RowState.READY &&
+                            rowEntries.getOrNull(row)?.requestPlacedFocus() == true) return@onPreviewKeyEvent true
+                    }
                 }
                 false
             }) {
