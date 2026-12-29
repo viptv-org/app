@@ -250,9 +250,15 @@ internal fun FocusLazyVerticalGrid(
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
             // A fixed distance keeps about one poster row ready for a quick reversal.
-            val window = if (posterGrid && LocalCardOverflow.current)
-                remember { LazyLayoutCacheWindow(220.dp, 180.dp) }
-            else LazyGridDefaults.cacheWindow(state)
+            val window = when {
+                posterGrid && LocalCardOverflow.current -> remember { LazyLayoutCacheWindow(220.dp, 180.dp) }
+                // The first movement must not be responsible for composing
+                // a whole line of seven cards on the display thread.
+                gridFocus != null && cardIndices != null -> remember(tvScale) {
+                    LazyLayoutCacheWindow(540.dp * tvScale, 460.dp * tvScale)
+                }
+                else -> LazyGridDefaults.cacheWindow(state)
+            }
             FoundationLazyVerticalGrid(columns, anchored,
                 state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled,
                 cacheWindow = window, content = content)
