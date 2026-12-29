@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,7 +23,7 @@ internal fun Card.hasTvMediaMetadata(includeRating: Boolean, subtitleParts: List
 
 @Composable
 internal fun TvMediaMetadata(card: Card, scale: Float, lineHeight: Float = 30f, subtitleParts: List<String>? = null,
-    starColor: Color = Palette.body) {
+    starColor: Color = Color.Unspecified) {
     val parts = subtitleParts ?: card.metadataParts(includeRating = LocalShowRatings.current)
     val badges = card.presentationBadges()
     if (parts.isEmpty() && badges.isEmpty()) return
@@ -30,14 +31,24 @@ internal fun TvMediaMetadata(card: Card, scale: Float, lineHeight: Float = 30f, 
         if (parts.isNotEmpty()) {
             val fixedLines = LocalTextStyle.current.copy(lineHeightStyle = LineHeightStyle(
                 LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None, LineHeightStyle.Mode.Fixed))
-            if (parts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
+            if (starColor != Color.Unspecified) {
+                // Let long genres wrap without squeezing the rating into a column.
+                val label = buildAnnotatedString {
+                    parts.forEachIndexed { index, part ->
+                        if (index > 0) withStyle(SpanStyle(color = Color(0xFF8F8D89))) { append("\u00a0·  ") }
+                        if (part.startsWith("★")) {
+                            withStyle(SpanStyle(color = starColor)) { append("★") }
+                            append("\u00a0")
+                            append(part.drop(1).trimStart())
+                        } else append(part)
+                    }
+                }
+                Text(label, fontSize = (24 * scale).sp, lineHeight = (lineHeight * scale).sp,
+                    fontWeight = FontWeight.Medium, color = Palette.body, style = fixedLines)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
                 parts.forEachIndexed { index, part ->
                     if (index > 0) Text("·", color = Color(0xFF8F8D89), fontSize = (24 * scale).sp, lineHeight = (lineHeight * scale).sp, style = fixedLines)
-                    val label = buildAnnotatedString {
-                        append(part)
-                        if (part.startsWith("★")) addStyle(SpanStyle(color = starColor), 0, 1)
-                    }
-                    Text(label, fontSize = (24 * scale).sp, lineHeight = (lineHeight * scale).sp, fontWeight = FontWeight.Medium, color = Palette.body, style = fixedLines)
+                    Text(part, fontSize = (24 * scale).sp, lineHeight = (lineHeight * scale).sp, fontWeight = FontWeight.Medium, color = Palette.body, style = fixedLines)
                 }
             }
             if (badges.isNotEmpty()) Spacer(Modifier.width(6.dp * scale))
