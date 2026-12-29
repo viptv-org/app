@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.ceil
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -101,6 +103,16 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
         val width = maxWidth
         val compact = width < 640.dp
         val gutter = pageGutter(television = false, tablet = false, browser = false, maxWidth = width)
+        // Resolve the artwork size once per grid. A BoxWithConstraints inside
+        // every poster would create another subcomposition on each scroll.
+        val columns = if (compact) GridCells.Fixed(3) else GridCells.Adaptive(172.dp)
+        val gap = if (compact) 10.dp else 14.dp
+        val density = LocalDensity.current
+        val cardWidth = remember(columns, density, constraints.maxWidth, gutter, gap) {
+            val available = (constraints.maxWidth - 2 * with(density) { gutter.roundToPx() }).coerceAtLeast(0)
+            val widths = with(columns) { density.calculateCrossAxisCellSizes(available, with(density) { gap.roundToPx() }) }
+            ceil((widths.maxOrNull() ?: 0) / density.density).toInt().coerceAtLeast(1)
+        }
         val catalogOpen = remember { mutableStateOf(false) }
         val facets = remember(controls, query, screen) { browseFacets(controls, query, screen == Screen.Discover) }
         val applied = remember(facets, query) { appliedChips(facets, query) }
@@ -153,14 +165,14 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                 }, Modifier.bodyMessage(bars, PaddingValues(bottom = inset)), layout = pageStateLayout(television = false, compact = compact))
                 else if (pageState == ListPageState.Loading) PosterSkeleton(phone = compact,
                     gap = if (compact) 10.dp else 14.dp, verticalGap = if (compact) 14.dp else 20.dp, rows = 3, tile = 172.dp)
-                else LazyVerticalGrid(if (compact) GridCells.Fixed(3) else GridCells.Adaptive(172.dp),
-                    state = grid, horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+                else LazyVerticalGrid(columns,
+                    state = grid, horizontalArrangement = Arrangement.spacedBy(gap),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 20.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)) {
                     collection.header(this, cards, open, heading = label)
                     itemsIndexed(cards, key = { index, _ -> collection.keys[index] }) { index, card ->
                         val key = collection.keys[index]
-                        MediaCard(card, width = 0, portrait = true, showLabels = true,
+                        MediaCard(card, width = cardWidth, portrait = true, showLabels = true,
                             open = { restore.mark(key, index); open(it) },
                             modifier = collection.card(index).fillMaxWidth().listItemEntrance(index, entrance),
                             showFocusOutline = !compact || !browser)
