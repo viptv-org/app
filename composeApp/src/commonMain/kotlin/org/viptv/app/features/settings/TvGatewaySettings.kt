@@ -98,7 +98,7 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
                         leading = Lucide.Network,
                         activate = { if (gateway.can_manage && !enabling) setEnabled(gateway.id, !gateway.enabled) })
                     Column(Modifier.revealedOnFailure(checkTarget), verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-                    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, requester = checkRow, ring = false,
+                    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, requester = checkRow,
                         enabled = !busy && !checking, keepFocus = true, onFocusedChanged = { checkFocused = it }, activate = { check(gateway.id) },
                         background = androidx.compose.ui.graphics.Color(0xFF191919),
                         arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale)) { tint ->

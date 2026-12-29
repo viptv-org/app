@@ -36,7 +36,6 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusScroll
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerToggleable
-import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.connection.RecoveryKit
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
@@ -148,7 +147,6 @@ private fun TvRecoveryCheckbox(checked: Boolean, enabled: Boolean, scale: Float,
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).focusRequester(requester)
         .focusProperties { down?.let { this.down = it } }
         .onFocusLook { focused = it }
-        .tvFocusOutline(focused && enabled, radius, scale)
         .clip(shape)
         .background(if (focused && enabled) Palette.text else Color.White.copy(alpha = .08f))
         .pointerToggleable(checked, enabled = enabled, role = Role.Checkbox, shape = shape, onValueChange = onChange)

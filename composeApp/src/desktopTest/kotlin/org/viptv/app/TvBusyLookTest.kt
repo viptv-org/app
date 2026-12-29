@@ -42,7 +42,6 @@ class TvBusyLookTest {
 
     private val controls = listOf(
         Control("button") { Action(it) },
-        Control("button without an outline") { Action(it, ring = false) },
         Control("round button") { Action(it, round = true, width = 72) },
         Control("tab") { Action(it, selected = true) },
         Control("row without a fill") { Action(it, background = Color.Transparent) },
@@ -50,9 +49,9 @@ class TvBusyLookTest {
         Control("field") { TvTextField("Living room", {}, 1f, Modifier.width(400.dp), placeholder = "Name", enabled = it, keepFocus = true) },
     )
 
-    @Composable private fun Action(enabled: Boolean, ring: Boolean = true, round: Boolean = false, width: Int = 300,
+    @Composable private fun Action(enabled: Boolean, round: Boolean = false, width: Int = 300,
         selected: Boolean? = null, background: Color = Palette.text.copy(alpha = .16f)) =
-        TvAction(Modifier.size(width.dp, 72.dp), 1f, round = round, ring = ring, selected = selected, background = background,
+        TvAction(Modifier.size(width.dp, 72.dp), 1f, round = round, selected = selected, background = background,
             cornerRadius = if (round) 36.dp else 12.dp, enabled = enabled, keepFocus = true, activate = {}) { Text("Save", color = it) }
 
     private inner class Shown(control: Control) : AutoCloseable {

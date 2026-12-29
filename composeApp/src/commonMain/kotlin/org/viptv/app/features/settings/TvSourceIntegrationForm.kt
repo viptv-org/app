@@ -343,13 +343,13 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
             if (changeable) {
                 if (configured) {
                     TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, primary = true,
-                        requester = requester, left = left, ring = false, enabled = enabled && !removing, keepFocus = true, activate = configure) { tint ->
+                        requester = requester, left = left, enabled = enabled && !removing, keepFocus = true, activate = configure) { tint ->
                         Icon(Lucide.Pencil, null, Modifier.size(24.dp * scale), tint = tint)
                         Spacer(Modifier.width(12.dp * scale))
                         Text("Replace", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
                     }
                     remove?.let { onRemove ->
-                        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, requester = removeButton, left = left, ring = false,
+                        TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 210.dp * scale), scale, requester = removeButton, left = left,
                             enabled = enabled && !removing, keepFocus = true, activate = onRemove) { _ ->
                             val danger = tvSurfaceInk().danger
                             if (removing) MutationSpinner(24.dp, color = danger, strokeWidth = 3.dp, scale = scale)
@@ -360,7 +360,7 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
                     }
                 } else {
                     TvAction(Modifier.heightIn(min = 60.dp * scale).widthIn(min = 240.dp * scale), scale, requester = requester,
-                        left = left, ring = false, enabled = enabled, keepFocus = true, activate = configure) { tint ->
+                        left = left, enabled = enabled, keepFocus = true, activate = configure) { tint ->
                         Icon(Lucide.SlidersHorizontal, null, Modifier.size(24.dp * scale), tint = tint)
                         Spacer(Modifier.width(12.dp * scale))
                         Text("Configure", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
