@@ -38,10 +38,12 @@ internal fun rememberTvBillboardSelection(
     settleMillis: () -> Long = { SelectionSettleMillis },
     startSettled: Boolean = false,
     pixelScale: Float = 1f,
+    preview: Card? = null,
+    previewPortrait: Boolean = false,
 ): TvBillboardSelection? {
     val context = LocalPlatformContext.current
     val raw = focused.value
-    val card = raw?.let(resolve)
+    val card = (raw ?: preview)?.let(resolve)
     LaunchedEffect(raw?.identity) {
         if (raw != null && (raw.logo.isNullOrBlank() || raw.description.isNullOrBlank())) {
             while (quietForMillis()?.let { it < settleMillis() } == true) delay(QuietPollMillis)
@@ -49,11 +51,15 @@ internal fun rememberTvBillboardSelection(
         }
     }
     val browsingNow = browsing()
-    val portraitNow = portrait()
+    val portraitNow = if (browsingNow) portrait() else previewPortrait
     var selected by remember { mutableStateOf(card?.takeIf { startSettled && browsingNow }?.let { TvBillboardSelection(it, portraitNow) }) }
     LaunchedEffect(card, browsingNow, portraitNow, pixelScale) {
-        if (!browsingNow) return@LaunchedEffect
+        // A first downward press should not have to build the summary. Warm
+        // only the entry card, and only after the hero artwork has arrived.
+        if (!browsingNow && (preview == null || selected != null)) return@LaunchedEffect
         val card = card ?: return@LaunchedEffect
+        val shown = selected
+        if (shown?.card == card && shown.portrait == portraitNow && shown.artwork != null) return@LaunchedEffect
         // A held D-pad passes over many cards before the billboard can change.
         if (settleMillis() > SelectionSettleMillis) delay(120)
         val loader = SingletonImageLoader.get(context)

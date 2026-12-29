@@ -248,6 +248,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                 TvShelfBillboard(
                     focused, browsing, portraitSelection, carousel, scale, listTop, softPlane, summaryCards, enrichSummary,
                     quietForMillis, rapidNavigation, restoreBrowsing,
+                    first = visibleRows.getOrNull(firstReadyRow),
                     moving = { rows.isScrollInProgress || shelfStates.values.any { it.isScrollInProgress } },
                 )
                 carousel.card?.let { hero ->
@@ -328,15 +329,17 @@ private fun TvShelfBillboard(
     focused: State<Card?>, browsing: Boolean, portrait: () -> Boolean, carousel: HeroCarousel,
     scale: Float, listTop: Dp, softPlane: (Card) -> String?, summaries: Map<String, Card>,
     enrich: (Card) -> Unit, quietForMillis: () -> Long?, rapid: State<Boolean>,
-    restored: Boolean, moving: () -> Boolean,
+    restored: Boolean, first: HomeRow?, moving: () -> Boolean,
 ) {
     val artworkScale = (LocalDensity.current.density * scale).coerceAtLeast(1f)
     val selection = rememberTvBillboardSelection(focused, { browsing }, portrait, quietForMillis,
         softArtwork = softPlane, motionBusy = moving, resolve = { summaries[it.identity.id] ?: it }, enrich = enrich,
-        settleMillis = { if (rapid.value) 350L else 120L }, startSettled = restored, pixelScale = artworkScale)
+        settleMillis = { if (rapid.value) 350L else 120L }, startSettled = restored, pixelScale = artworkScale,
+        preview = if (!browsing && carousel.artworkSettled) first?.cards?.firstOrNull() else null,
+        previewPortrait = first?.id != CONTINUE_ROW)
     val card = selection?.card ?: carousel.card
     TvHomeBackdrop(card, browsing, portrait = selection?.portrait ?: false, hero = carousel.card, heroReady = carousel.artworkReady, prepared = selection)
-    if (card != null) TvHomeVisibility(browsing && selection != null, scale, 0, 220) {
+    if (card != null) TvHomeVisibility(browsing && selection != null, scale, 0, 220, retain = selection != null) {
         TvBrowseSummarySwap(card, scale, maxBottom = listTop - 24.dp * scale)
     }
 }

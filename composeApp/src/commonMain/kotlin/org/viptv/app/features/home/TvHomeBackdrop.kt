@@ -29,8 +29,8 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                 if (portrait) lastPortrait = card else lastLandscape = card
             }
         }
-        val portraitCard = if (browsing && portrait) card else lastPortrait
-        val landscapeCard = if (browsing && !portrait) card else lastLandscape
+        val portraitCard = if (portrait && (browsing || prepared != null)) card else lastPortrait
+        val landscapeCard = if (!portrait && (browsing || prepared != null)) card else lastLandscape
         val format = animateFloatAsState(if (portrait) 1f else 0f, motionSpec(tween(180)), label = "Artwork format")
         val motion = animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(220, easing = CubicBezierEasing(.2f, 0f, 0f, 1f))), label = "Hero artwork departure")
         // Pixels move in the graphics layers. Invalidate the artwork drawing
@@ -40,16 +40,13 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
         val landscapeVisible by remember(format) { derivedStateOf { format.value < 1f } }
         val portraitVisible by remember(format) { derivedStateOf { format.value > 0f } }
         Box(Modifier.fillMaxSize().graphicsLayer {
-            // Flatten the full-size photo and gradients once. During the slide
-            // the compositor only translates the retained result.
             alpha = if (heroVisible) 1f else 0f
             translationY = -12.dp.toPx() * scale * motion.value
             clip = true
-            compositingStrategy = CompositingStrategy.Offscreen
         }) {
             PremiereArtwork(hero, Modifier.fillMaxSize(), television = true, onReady = heroReady)
         }
-        if (!browsing && !browseVisible) return@BoxWithConstraints
+        if (!browsing && !browseVisible && prepared == null) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = motion.value; clip = true; compositingStrategy = CompositingStrategy.Auto
         }.drawWithContent { if (browseVisible) drawContent() }.background(Palette.background)) {

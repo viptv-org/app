@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,17 +35,18 @@ internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignm
 @Composable
 internal fun TvBufferedArtwork(url: String?, modifier: Modifier, alignment: Alignment = Alignment.Center,
     priority: ImagePriority = ImagePriority.Hero, onReady: (String?) -> Unit = {},
-    onError: (String, Throwable?) -> Unit = { _, _ -> }, prepared: LoadedArtwork? = null) {
+    onError: (String, Throwable?) -> Unit = { _, _ -> }, prepared: LoadedArtwork? = null,
+    decorate: (@Composable BoxScope.(Painter, Modifier) -> Unit)? = null) {
     val supplied = prepared?.takeIf { it.url == url }
     var first: Painter? = null
-    var frame = modifier
+    var imageSize: Modifier = Modifier
     val image = if (supplied != null) supplied else {
         val size = rememberConstraintsSizeResolver()
         val context = LocalPlatformContext.current
         val request = remember(context, url, size, priority) { ImageRequest.Builder(context).data(url).size(size).priority(priority).build() }
         val incoming = rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
         first = incoming
-        frame = modifier.then(size)
+        imageSize = size
         val state by incoming.state.collectAsState()
         val error = state as? AsyncImagePainter.State.Error
         if (error != null && url != null && error.result.request.data == url) {
@@ -54,11 +56,15 @@ internal fun TvBufferedArtwork(url: String?, modifier: Modifier, alignment: Alig
         if (ready != null && url != null) LoadedArtwork(url, ready.painter) else null
     }
     // Keep the same dissolve state through cache hits, timeouts and fallbacks.
-    ArtworkDissolve(image, frame, alignment, onReady, first = first)
+    if (decorate == null) ArtworkDissolve(image, modifier.then(imageSize), alignment, onReady, first = first, decorate = null)
+    else ArtworkDissolve(image, modifier, alignment, onReady, first = first) { painter ->
+        decorate(painter, imageSize)
+    }
 }
 
 @Composable
-internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignment: Alignment = Alignment.Center, onReady: (String?) -> Unit = {}, first: Painter? = null) {
+internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignment: Alignment = Alignment.Center, onReady: (String?) -> Unit = {}, first: Painter? = null,
+    decorate: (@Composable BoxScope.(Painter) -> Unit)? = null) {
     var shown by remember { mutableStateOf<LoadedArtwork?>(null) }
     var outgoing by remember { mutableStateOf<LoadedArtwork?>(null) }
     val fade = remember { Animatable(1f) }
@@ -79,14 +85,27 @@ internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignmen
         }
     }
     Box(modifier) {
-        if (shown == null && first != null) Image(first, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = alignment)
-        // Keep the opaque base beneath the incoming image: fading both layers exposes the dark background mid-transition.
-        outgoing?.let { Image(it.painter, null, Modifier.fillMaxSize().graphicsLayer {
-            alpha = 1f; compositingStrategy = CompositingStrategy.ModulateAlpha
-        }, contentScale = ContentScale.Crop, alignment = alignment) }
-        shown?.let { Image(it.painter, null, Modifier.fillMaxSize().graphicsLayer {
-            alpha = fade.value; compositingStrategy = CompositingStrategy.ModulateAlpha
-        }, contentScale = ContentScale.Crop, alignment = alignment) }
+        if (shown == null && first != null) {
+            if (decorate != null) decorate(first)
+            else Image(first, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = alignment)
+        }
+        // Keep the opaque base beneath the incoming image. Keying each plane
+        // keeps its existing texture when it changes from incoming to outgoing.
+        val old = outgoing
+        val current = shown
+        repeat(if (old != null) 2 else 1) { index ->
+            val leaving = old != null && index == 0
+            val frame = (if (leaving) old else current) ?: return@repeat
+            key(frame.url) {
+                val layer = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = if (leaving) 1f else fade.value
+                    compositingStrategy = if (decorate != null) CompositingStrategy.Offscreen
+                        else CompositingStrategy.ModulateAlpha
+                }
+                if (decorate != null) Box(layer) { decorate(frame.painter) }
+                else Image(frame.painter, null, layer, contentScale = ContentScale.Crop, alignment = alignment)
+            }
+        }
     }
 }
 
