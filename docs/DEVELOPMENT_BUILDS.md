@@ -42,3 +42,30 @@ append `--info --console=plain` and look for `FROM-CACHE`, `UP-TO-DATE`, and
 The Android release workflow builds every shipped ABI. Its job summary records
 compiler, engine, and torrent cache results. Exact native outputs are verified
 before packaging. Compare the `cold` scenario with a later `none` or `kotlin` run.
+
+## GraalVM Native Image on Linux x64
+
+For an opt-in desktop executable, keep Gradle on JDK 21 and point `GRAALVM_HOME`
+at a [GraalVM 25 JDK](https://www.graalvm.org/downloads/) with Native Image.
+Install GCC, zlib development headers and the usual desktop prerequisites,
+including [libmpv](DESKTOP_MPV_RUNTIME.md). Use the pinned Rust toolchain.
+
+```sh
+RUSTUP_TOOLCHAIN=1.98.0 flock /tmp/viptv-heavy-build.lock bash tools/build_desktop_native_image.sh
+composeApp/build/native-image/viptv
+```
+
+Gradle prepares the desktop jar and exits before Native Image runs.
+`VIPTV_NATIVE_IMAGE_HEAP` defaults to `5600m` and `VIPTV_NATIVE_IMAGE_THREADS` to
+`4`. Allow additional memory for the compiler and linker. Keep the whole
+`composeApp/build/native-image` directory together. AWT uses the adjacent
+libraries and Skiko loads `lib/libjawt.so`. The executable shares the desktop
+app's data and cache paths. It has no jpackage update channel.
+
+After changing native dependencies or reflective calls, run the build script
+with `--trace`, exercise the affected screens, then close the window normally.
+Review changes to `composeApp/graalvm/agent/reachability-metadata.json` for
+machine-specific paths and private data. Keep native library and Compose
+resource globs in `composeApp/graalvm/payload` so builds work from an empty
+cache. Rebuild and check the native executable with a fresh profile, artwork,
+search and direct playback.

@@ -435,6 +435,15 @@ tasks.matching { it.name == "packageDeb" || it.name == "packageMsi" }.configureE
     }
 }
 
+tasks.register<Sync>("prepareDesktopNativeImage") {
+    group = "distribution"
+    description = "Stages the full desktop app and GraalVM reachability metadata for Native Image."
+    into(layout.buildDirectory.dir("native-image-input"))
+    from(tasks.matching { it.name == "packageUberJarForCurrentOS" }) { rename { "viptv.jar" } }
+    from(tasks.named("writeBuildVersion"))
+    from("graalvm") { into("META-INF/native-image/org.viptv") }
+}
+
 val iosSimulatorXcframework by tasks.registering(Exec::class) {
     dependsOn("linkDebugFrameworkIosSimulatorArm64", "assembleIosSimulatorArm64MainResources")
     workingDir(rootProject.projectDir)
