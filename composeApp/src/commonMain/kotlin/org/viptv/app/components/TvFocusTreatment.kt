@@ -1,8 +1,6 @@
 package org.viptv.app.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.RippleConfiguration
@@ -35,7 +33,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.viptv.app.theme.Palette
 
 internal fun tvControlAlpha(enabled: Boolean, focused: Boolean): Float = when { enabled -> 1f; focused -> .6f; else -> .38f }
 
@@ -175,15 +172,5 @@ private class InsetFocusOutlineNode(
         drawRoundRect(Color.White, Offset(w / 2f, w / 2f),
             Size((size.width - w).coerceAtLeast(0f), (size.height - w).coerceAtLeast(0f)),
             CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
-    }
-}
-
-@Composable
-internal fun TvFocusSurface(focused: Boolean, radius: Dp, scale: Float, modifier: Modifier = Modifier,
-    unfocused: Color = Palette.text.copy(alpha = .06f), content: @Composable () -> Unit) {
-    Box(modifier
-        .tvFocusOutline(focused, radius, scale)
-        .background(if (focused) Palette.text else unfocused, androidx.compose.foundation.shape.RoundedCornerShape(radius))) {
-        content()
     }
 }

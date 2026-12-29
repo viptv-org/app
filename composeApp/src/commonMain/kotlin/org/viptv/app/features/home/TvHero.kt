@@ -69,7 +69,7 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
             val playModifier = Modifier.anchor("play", 0).widthIn(min = 220.dp * scale).heightIn(min = 72.dp * scale)
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel }
                 .tvHold(enabled = chooseSource != null, onHold = { chooseSource?.invoke(presented) })
-            TvAction(playModifier, scale, ring = false,
+            TvAction(playModifier, scale,
                 primary = true, requester = first, activate = { play(presented) }, contentPadding = PaddingValues(horizontal = 28.dp * scale)) {
                 if (presented.isPlayPending()) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = it)
                 else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(24.dp * scale), it)
@@ -82,13 +82,13 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
             // One control through every state, so the remote stays on it.
             TvAction(Modifier.anchor("save", 1).then(if (retry) Modifier.heightIn(min = 72.dp * scale) else Modifier.size(72.dp * scale))
                 .focusProperties { if (down != null) this.down = down }.then(if (retry) Modifier else Modifier.saveActionName(presentedSaved)),
-                scale, round = !retry, ring = false, activate = { if (retry) mutations.retry(target) else save(presented) },
+                scale, round = !retry, activate = { if (retry) mutations.retry(target) else save(presented) },
                 contentPadding = PaddingValues(horizontal = if (retry) TvRetryPadding * scale else 0.dp)) {
                 if (retry) TvRetryLabel(it, scale)
                 else if (mutations.isPending(target)) MutationSpinner(30.dp, scale = scale, strokeWidth = 3.dp)
                 else Icon(if (presentedSaved) Lucide.Check else Lucide.Plus, null, Modifier.size(30.dp * scale), it)
             }
-            TvAction(Modifier.anchor("info", 2).size(72.dp * scale).focusProperties { if (down != null) this.down = down }, scale, round = true, ring = false,
+            TvAction(Modifier.anchor("info", 2).size(72.dp * scale).focusProperties { if (down != null) this.down = down }, scale, round = true,
                 requester = info, activate = { infoOpened = true; open(presented) }) { Icon(Lucide.Info, "More info", Modifier.size(30.dp * scale), it) }
         }
         MutationFailure(saveTarget(presented), Modifier.padding(top = 10.dp * scale).width(1100.dp * scale), scale = scale * 1.7f, retry = false)

@@ -146,7 +146,17 @@ class DesktopDirectPlayHttpTest {
         }
     }
 
-    @Test fun desktopReleasesAnUnexpectedGatewayDeliveryOnActiveLeaseRenewal() = runBlocking {
+    private val nativeHosts = listOf("desktop", "android_tv", "android", "ios")
+    private fun directClient(platform: String) = buildJsonObject {
+        put("platform", platform)
+        put("can_play_direct", true)
+    }
+
+    @Test fun nativeClientsReleaseUnexpectedGatewayDeliveryOnActiveLeaseRenewal() = runBlocking {
+        for (platform in nativeHosts) rejectGatewayRenewal(platform)
+    }
+
+    private suspend fun rejectGatewayRenewal(platform: String) {
         val requests = EngineRequests<String>()
         val client = HttpClient(MockEngine { request ->
             val call = "${request.method.value} ${request.url.encodedPath}"
@@ -163,7 +173,7 @@ class DesktopDirectPlayHttpTest {
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         try {
             val source = SourceCandidate("http", "addon:1", "HTTP source", delivery = "direct")
-            val lease = remote.openPlayback(source, "1", torrents = null, capability = { DeviceCapability() })
+            val lease = remote.openPlayback(source, "1", directClient(platform), torrents = null)
             assertEquals("delivery_unsupported", assertFailsWith<RemoteFailure> { lease.renew() }.code)
             assertEquals(listOf("POST /api/playback", "POST /api/playback/lease/heartbeat", "DELETE /api/playback/lease"), requests)
         } finally {
@@ -171,9 +181,9 @@ class DesktopDirectPlayHttpTest {
         }
     }
 
-    @Test fun desktopReleasesUnexpectedGatewayPlansDuringPrepareRenewAndPromote() = runBlocking {
+    @Test fun nativeClientsReleaseUnexpectedGatewayPlansDuringPrepareRenewAndPromote() = runBlocking {
         val source = SourceCandidate("next", "addon:1", "Next episode", delivery = "direct")
-        for (phase in listOf("prepare", "renew", "promote")) {
+        for (platform in nativeHosts) for (phase in listOf("prepare", "renew", "promote")) {
             val requests = EngineRequests<String>()
             val client = HttpClient(MockEngine { request ->
                 val call = "${request.method.value} ${request.url.encodedPath}"
@@ -197,7 +207,7 @@ class DesktopDirectPlayHttpTest {
             val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
             try {
                 val failure = assertFailsWith<RemoteFailure>(phase) {
-                    val prepared = remote.preparePlayback(source, "1", torrents = null, capability = { DeviceCapability() })
+                    val prepared = remote.preparePlayback(source, "1", directClient(platform), torrents = null)
                     when (phase) {
                         "renew" -> prepared.renew()
                         "promote" -> prepared.promote("current")

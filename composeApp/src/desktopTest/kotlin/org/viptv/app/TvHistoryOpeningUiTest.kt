@@ -29,6 +29,9 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.viptv.app.TvPageScene.Companion.box
+import org.viptv.app.TvPageScene.Companion.flatten
+import org.viptv.app.components.PAGE_ROW_TAG
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.features.history.TvHistoryScreen
 import org.viptv.app.guardrails.TestTimeout
@@ -90,23 +93,25 @@ class TvHistoryOpeningUiTest {
         return minOf(color shr 16 and 0xff, color shr 8 and 0xff, color and 0xff) >= 250
     }
 
-    private fun ringGaps(picture: Bitmap, rect: Rect): List<String> {
-        val x = rect.center.x.roundToInt()
-        val y = rect.center.y.roundToInt()
-        val left = rect.left.roundToInt(); val right = rect.right.roundToInt()
-        val top = rect.top.roundToInt(); val bottom = rect.bottom.roundToInt()
-        val gaps = mutableListOf<String>()
-        if ((1..12).none { white(picture, left - it, y) }) gaps += "left"
-        if ((1..12).none { white(picture, right + it, y) }) gaps += "right"
-        if ((1..12).none { white(picture, x, top - it) }) gaps += "top"
-        if ((1..12).none { white(picture, x, bottom + it) }) gaps += "bottom"
-        return gaps
+    private fun checkFill(scene: ImageComposeScene, picture: Bitmap, rect: Rect, scale: Float) {
+        val focused = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
+            .single { it.config.getOrNull(SemanticsProperties.Focused) == true }
+        val row = flatten(focused).single { it.config.getOrNull(SemanticsProperties.TestTag) == PAGE_ROW_TAG }.box()
+        val x = row.center.x.roundToInt()
+        val y = row.center.y.roundToInt()
+        val left = row.left.roundToInt(); val right = row.right.roundToInt() - 1
+        val top = row.top.roundToInt(); val bottom = row.bottom.roundToInt() - 1
+        assertTrue(rect == Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()),
+            "@${scale}x: the focused row at $row must show its entire fill, saw $rect")
+        assertTrue((1..12).none { white(picture, left - it, y) || white(picture, right + it, y) ||
+            white(picture, x, top - it) || white(picture, x, bottom + it) },
+            "@${scale}x: a second focus outline surrounds the row at $rect")
     }
 
     private fun heading(scene: ImageComposeScene, text: String): SemanticsNode? =
         nodes(scene).firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
 
-    @Test fun thePageOpensWithTheDayHeadingTheFirstRowAndItsWholeRing() {
+    @Test fun thePageOpensWithTheDayHeadingTheFirstRowAndItsWholeFill() {
         val failures = mutableListOf<String>()
         for (scale in listOf(1f, 1.3f, 2f)) {
             val surface = surface(scale)
@@ -137,8 +142,7 @@ class TvHistoryOpeningUiTest {
                 val rect = rowBounds(shot)
                 if (rect == null) failures += "@${scale}x: no focused row on screen"
                 else {
-                    val gaps = ringGaps(shot, rect)
-                    if (gaps.isNotEmpty()) failures += "@${scale}x: the first row's ring is cut on ${gaps.joinToString(", ")} ($rect)"
+                    checkFill(scene, shot, rect, scale)
                     if (today != null && today.boundsInRoot.bottom > rect.top + 1f)
                         failures += "@${scale}x: the day heading at ${today.boundsInRoot} is not above the first row at $rect"
                 }
@@ -147,7 +151,7 @@ class TvHistoryOpeningUiTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
-    @Test fun comingBackToARowFurtherDownKeepsItAndItsWholeRing() {
+    @Test fun comingBackToARowFurtherDownKeepsItAndItsWholeFill() {
         val failures = mutableListOf<String>()
         for (scale in listOf(1f, 1.3f, 2f)) {
             val surface = surface(scale)
@@ -198,8 +202,7 @@ class TvHistoryOpeningUiTest {
                 val rect = rowBounds(shot)
                 if (rect == null) failures += "@${scale}x: the returned row is not on screen"
                 else {
-                    val gaps = ringGaps(shot, rect)
-                    if (gaps.isNotEmpty()) failures += "@${scale}x: the returned row's ring is cut on ${gaps.joinToString(", ")} ($rect)"
+                    checkFill(scene, shot, rect, scale)
                 }
             } finally { scene.close() }
         }

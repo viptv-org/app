@@ -133,7 +133,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                         var focused by remember { mutableStateOf(false) }
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 112.dp * scale).focusProperties { left = sidebar }
                             .semantics { if (!canManage) disabled() },
-                            scale, requester = requester, ring = false, enabled = !state.saving, keepFocus = true, background = Color(0xFF191919),
+                            scale, requester = requester, enabled = !state.saving, keepFocus = true, background = Color(0xFF191919),
                             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
                             onFocusedChanged = { focused = it }, activate = { if (canManage) openForm(row) }) { tint ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
@@ -203,7 +203,7 @@ private fun TvVodMatchFilters(state: VodMatchesState, scale: Float, searchChip: 
 private fun TvVodMatchChip(label: String, icon: ImageVector?, selected: Boolean, scale: Float,
     requester: FocusRequester?, left: FocusRequester? = null, activate: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(Modifier.heightIn(min = 56.dp * scale), scale, requester = requester, left = left, ring = false, cornerRadius = 28.dp * scale,
+    TvAction(Modifier.heightIn(min = 56.dp * scale), scale, requester = requester, left = left, cornerRadius = 28.dp * scale,
         background = if (selected) Palette.text.copy(alpha = 0.22f) else Color(0xFF191919),
         contentPadding = PaddingValues(horizontal = 22.dp * scale), onFocusedChanged = { focused = it }, activate = activate) { tint ->
         if (icon != null) { Icon(icon, null, Modifier.size(22.dp * scale), tint); Spacer(Modifier.width(10.dp * scale)) }

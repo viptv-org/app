@@ -196,7 +196,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                             .then(if (target) targetFocus.requestFocusWhenPlaced().targetRing(scale)
                                 else if (index == 0) Modifier.focusRequester(initial) else Modifier)
                             .then(if (addon.id == moved) Modifier.focusRequester(movedFocus) else Modifier)
-                            .semantics { if (profileChanges) { role = Role.Switch; toggleableState = if (addon.id in enabled) ToggleableState.On else ToggleableState.Off } }, scale, ring = false, enabled = !busy && !pending, keepFocus = true,
+                            .semantics { if (profileChanges) { role = Role.Switch; toggleableState = if (addon.id in enabled) ToggleableState.On else ToggleableState.Off } }, scale, enabled = !busy && !pending, keepFocus = true,
                             onFocusedChanged = { focused = it; if (it) focusedRow = addon.id else if (focusedRow == addon.id) focusedRow = null },
                             background = Color(0xFF191919), arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale, vertical = 14.dp * scale),
                             activate = { if (profileChanges && addon.enabled && addon.capabilities.isNotEmpty()) switch(addon.id, addon.id !in enabled) }) { tint ->
@@ -240,7 +240,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                             down = FocusRequester.Cancel
                             if (addons.isEmpty()) { if (!failedEmpty) up = FocusRequester.Cancel } else if (shown.isEmpty()) up = chipAbove()
                         }
-                        .then(if (shown.isEmpty() && !loading && !failedEmpty) Modifier.focusRequester(initial) else Modifier), scale, ring = false,
+                        .then(if (shown.isEmpty() && !loading && !failedEmpty) Modifier.focusRequester(initial) else Modifier), scale,
                         enabled = !busy, keepFocus = true, onFocusedChanged = { onAdd = it && addons.isEmpty() }, activate = { install() }, arrangement = Arrangement.Start,
                         contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
                         Box(Modifier.size(60.dp * scale).background(it.copy(alpha = 0.1f), RoundedCornerShape(14.dp * scale)), contentAlignment = Alignment.Center) {
@@ -329,7 +329,7 @@ private fun TvAddonFilterChips(modifier: Modifier, state: LazyListState, total: 
 
 @Composable
 private fun TvAddonFilterChip(label: String, icon: ImageVector?, selected: Boolean, scale: Float, requester: FocusRequester, left: FocusRequester? = null, activate: () -> Unit) {
-    TvAction(Modifier.heightIn(min = 56.dp * scale), scale, requester = requester, left = left, ring = false, cornerRadius = 28.dp * scale,
+    TvAction(Modifier.heightIn(min = 56.dp * scale), scale, requester = requester, left = left, cornerRadius = 28.dp * scale,
         background = if (selected) Palette.text.copy(alpha = 0.22f) else Color(0xFF191919),
         contentPadding = PaddingValues(horizontal = 22.dp * scale), activate = activate) { tint ->
         if (icon != null) { Icon(icon, null, Modifier.size(22.dp * scale), tint); Spacer(Modifier.width(10.dp * scale)) }

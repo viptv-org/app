@@ -2,6 +2,8 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.connection.GATEWAY_REQUIRED
 import org.viptv.app.connection.PlaybackRoute
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.isFinalRefusal
@@ -46,7 +48,8 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         cancelLiveRecovery()
         return false
     }
-    if (!desktopLocal && directLiveStartup(source, input)) {
+    val web = playbackPlatform == ClientPlatform.Web
+    if (web && directLiveStartup(source, input)) {
         liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
         cancelPlaybackStall()
@@ -93,7 +96,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         }
         return false
     }
-    val useGateway = !desktopLocal && (forceGateway || source.id in liveGatewayFallback || recovering?.forceGateway == true)
+    val useGateway = web && (forceGateway || source.id in liveGatewayFallback || recovering?.forceGateway == true)
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
     reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))
@@ -114,8 +117,6 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
 }
 
 internal class GatewayFallbackCause(val sourceId: String, val failure: PlaybackFailure)
-
-internal const val GATEWAY_REQUIRED = "gateway_required"
 
 internal fun ApplicationController.failBehindMissingGateway(source: SourceCandidate, error: Exception): Boolean {
     val cause = gatewayFallbackCause?.takeIf { it.sourceId == source.id } ?: return false
