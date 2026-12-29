@@ -57,15 +57,17 @@ composeApp/build/native-image/viptv
 
 Gradle prepares the desktop jar and exits before Native Image runs.
 `VIPTV_NATIVE_IMAGE_HEAP` defaults to `5600m` and `VIPTV_NATIVE_IMAGE_THREADS` to
-`4`. Allow additional memory for the compiler and linker. Keep the whole
+`4`. Allow about 8 GiB for the compiler and linker. Keep the whole
 `composeApp/build/native-image` directory together. AWT uses the adjacent
 libraries and Skiko loads `lib/libjawt.so`. The executable shares the desktop
 app's data and cache paths. It has no jpackage update channel.
 
 After changing native dependencies or reflective calls, run the build script
 with `--trace`, exercise the affected screens, then close the window normally.
-Review changes to `composeApp/graalvm/agent/reachability-metadata.json` for
-machine-specific paths and private data. Keep native library and Compose
+The tracing agent merges its findings into a private copy of
+`reachability-metadata.json` under `composeApp/build/native-image-trace.*`.
+Review it for machine-specific paths and private data before copying it into
+`composeApp/graalvm/agent`. Keep native library and Compose
 resource globs in `composeApp/graalvm/payload` so builds work from an empty
 cache. Rebuild and check the native executable with a fresh profile, artwork,
 search and direct playback.
