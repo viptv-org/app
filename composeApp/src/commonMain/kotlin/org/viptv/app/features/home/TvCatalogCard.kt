@@ -112,7 +112,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         }) {
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9)
-            .focusLift(look.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
+            .then(if (showFocus) Modifier.focusLift(look, 12.dp * scale) else Modifier).clip(shape).background(Palette.surface)) {
             val logoPlace = Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
             CardPicture(card, card.title, frame = pictureFrame, choice = picture) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1C), shape)) {
