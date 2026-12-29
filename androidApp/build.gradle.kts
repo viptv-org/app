@@ -125,6 +125,10 @@ android {
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/torrentRuntime/assets").get().asFile)
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/subtitleLicenses").get().asFile)
 }
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) {
+    it.packaging.dex.useLegacyPackaging.set(false)
+}
+
 dependencies {
     // Diagnostic semantics inspection must compile against the shared app's UI
     // version, rather than activity-compose's minimum Compose 1.0 API surface.
