@@ -168,7 +168,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
                     items(searchFilterOptions, key = { it }) { tab ->
                         val active = if (tab == "All") filters.isEmpty() else tab in filters
-                        TvAction(Modifier.heightIn(min = 56.dp * scale), scale, selected = active, ring = false,
+                        TvAction(Modifier.heightIn(min = 56.dp * scale), scale, selected = active,
                             cornerRadius = 28.dp * scale,
                             background = if (active) Palette.text.copy(alpha = .22f) else Color(0xFF191919),
                             contentPadding = PaddingValues(horizontal = 22.dp * scale),
@@ -185,7 +185,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     suggestions.forEach { suggestion ->
                         var focused by remember { mutableStateOf(false) }
-                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusLook { focused = it }, scale, ring = false, cornerRadius = 28.dp * scale,
+                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusLook { focused = it }, scale, cornerRadius = 28.dp * scale,
                             background = Color.White.copy(alpha = .09f), contentPadding = PaddingValues(horizontal = 22.dp * scale),
                             activate = { query(suggestion) }) { tint ->
                             Icon(Lucide.Search, null, Modifier.size(22.dp * scale), tint)

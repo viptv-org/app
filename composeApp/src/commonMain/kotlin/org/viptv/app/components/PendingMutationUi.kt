@@ -148,11 +148,11 @@ internal fun rememberFailureReveal(target: MutationTarget?, view: BringIntoViewR
 
 /** Runs a failed TV write again, and is not there when that cannot help. */
 @Composable
-internal fun TvRetryAction(target: MutationTarget, scale: Float, modifier: Modifier = Modifier, ring: Boolean = false,
+internal fun TvRetryAction(target: MutationTarget, scale: Float, modifier: Modifier = Modifier,
     left: FocusRequester? = null, onRetry: (() -> Unit)? = null) {
     val mutations = LocalPendingMutation.current
     if (!mutations.canRetry(target)) return
-    TvAction(modifier, scale, ring = ring, left = left, activate = { if (onRetry != null) onRetry() else mutations.retry(target) },
+    TvAction(modifier, scale, left = left, activate = { if (onRetry != null) onRetry() else mutations.retry(target) },
         contentPadding = PaddingValues(horizontal = TvRetryPadding * scale), arrangement = Arrangement.Start) { tint -> TvRetryLabel(tint, scale) }
 }
 

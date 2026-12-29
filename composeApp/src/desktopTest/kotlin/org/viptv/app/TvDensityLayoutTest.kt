@@ -48,15 +48,15 @@ internal class TvDensityLayoutTest {
         assertTrue(problems.isEmpty(), "${problems.size} controls of $page change with the density:\n${problems.joinToString("\n")}")
     }
 
-    @Test fun theFocusRingFollowsThePillOfEveryFilterChip() {
+    @Test fun focusFillsOnlyThePillOfEveryFilterChip() {
         val labels = listOf(TvStatePages.SELECT_CHIP, TvStatePages.TEXT_CHIP, TvStatePages.TOGGLE_CHIP, TvStatePages.ACTION_CHIP)
         val problems = listOf(ONE, ONE_AND_A_HALF, Surfaces.tv).flatMap { surface ->
-            labels.mapNotNull { label -> looseRing(surface, label)?.let { "$label at density ${surface.density}: $it" } }
+            labels.mapNotNull { label -> badFill(surface, label)?.let { "$label at density ${surface.density}: $it" } }
         }
         assertEquals(emptyList(), problems)
     }
 
-    private fun looseRing(surface: TestSurface, label: String): String? = TvPageScene(deterministicImages, surface, chips).use { laid ->
+    private fun badFill(surface: TestSurface, label: String): String? = TvPageScene(deterministicImages, surface, chips).use { laid ->
         val chip = laid.control(label)
         assertTrue(chip.config[SemanticsActions.RequestFocus].action!!.invoke(), "focus $label")
         laid.settle()
@@ -66,11 +66,11 @@ internal class TvDensityLayoutTest {
         laid.pixels().use { pixels ->
             val x = at.center.x.roundToInt()
             val dark = { y: Int -> pixels.getColor(x, y) and 0xFF < LIGHT }
-            val edges = (-RING + 1..EDGE)
+            val edges = 1..EDGE
             when {
                 edges.any { dark(at.top.roundToInt() + it) } -> "a gap above the pill"
                 edges.any { dark(at.bottom.roundToInt() - 1 - it) } -> "a gap below the pill"
-                !dark(at.top.roundToInt() - RING - EDGE) || !dark(at.bottom.roundToInt() + RING + EDGE) -> "the ring is too wide"
+                !dark(at.top.roundToInt() - EDGE) || !dark(at.bottom.roundToInt() + EDGE) -> "focus extends outside the pill"
                 else -> null
             }
         }
@@ -98,7 +98,6 @@ internal class TvDensityLayoutTest {
         const val CAPTURES = "VIPTV_TV_DENSITY_CAPTURE_DIR"
         const val ROUNDING = 2f
         const val CHIP_HEIGHT = 56f
-        const val RING = 4
         const val EDGE = 2
         const val LIGHT = 0xC0
         val ONE = TestSurface("tv-1920", 1920, 1080, 1f, FormFactor.Television)

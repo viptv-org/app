@@ -143,8 +143,10 @@ class TvPlayerFocusUiTest {
             val bounds = assertNotNull(player.focused()?.boundsInRoot)
             val pixels = player.capture("tv-player-live-focus")
 
-            val ring = pixels.whiteAcross(bounds.left.toInt() - 3, bounds.left.toInt() + 2, bounds.top.toInt() + 12, bounds.bottom.toInt() - 12)
-            assertTrue(ring > 20, "the focused audio pill draws the shared white ring, saw $ring white pixels")
+            val x = bounds.center.x.toInt()
+            val y = bounds.top.toInt()
+            assertEquals(0, pixels.whiteAcross(x - 20, x + 20, y - 5, y - 1), "no second outline outside the pill")
+            assertTrue(pixels.light(x, y + 6), "the focused audio pill has a light fill")
         }
     }
 }
@@ -157,6 +159,8 @@ private fun label(node: SemanticsNode): String =
         .ifBlank { node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty() }
 
 private class Pixels(private val bitmap: Bitmap) {
+    fun light(x: Int, y: Int) = (bitmap.getColor(x, y) and 0xFF) > 200
+
     fun whiteAcross(left: Int, right: Int, top: Int, bottom: Int): Int {
         var white = 0
         for (y in top.coerceAtLeast(0)..bottom.coerceAtMost(bitmap.height - 1)) {

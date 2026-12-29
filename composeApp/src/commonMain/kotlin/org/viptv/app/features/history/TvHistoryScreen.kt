@@ -59,7 +59,6 @@ import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.claim
 import org.viptv.app.components.TvSurfaceInk
-import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.tvListItem
 import org.viptv.app.components.ListEndFooter
@@ -229,7 +228,6 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
             Row(Modifier.pageRow().fillMaxWidth().heightIn(min = 148.dp * scale)
                 .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
                 .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
-                .tvFocusOutline(focused, 16.dp * scale, scale)
                 .padding(12.dp * scale), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                 Box(Modifier.width(232.dp * scale).height(124.dp * scale).clip(RoundedCornerShape(10.dp * scale)).background(Palette.surface)) {
