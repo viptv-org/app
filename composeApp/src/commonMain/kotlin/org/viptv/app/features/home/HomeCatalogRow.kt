@@ -45,7 +45,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     play: (Card) -> Unit = open,
     gutter: Dp = 0.dp,
     seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {},
-    hover: (Card, Boolean) -> Unit = { _, _ -> }, entrance: ListEntrance,
+    hover: ((Card, Boolean) -> Unit)? = null, entrance: ListEntrance,
     more: ((String) -> Unit)? = null, appending: Boolean = false, appendError: String? = null,
     leaving: LeavingCard? = null, progressCards: Boolean = false) {
     if (row.state == RowState.EMPTY || row.state == RowState.FAILED) return
@@ -120,7 +120,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                                 if (!television) scope.launch { bringIntoView.bringIntoView() }
                                 focus(card)
                             },
-                            onHover = { if (row.id == CONTINUE_ROW) hover(card, it) },
+                            onHover = if (row.id == CONTINUE_ROW && hover != null) ({ hover(card, it) }) else null,
                             open = open, select = select, labelScale = textScale,
                             progressCard = progressCard, cornerRadius = radius,
                             focusWidth = if (television) 4.dp * scale else 3.dp,

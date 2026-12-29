@@ -1,10 +1,9 @@
 package org.viptv.app.features.home
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
@@ -53,7 +52,6 @@ import org.viptv.app.components.InputPopup
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HoverFill
-import org.viptv.app.components.pointerHovered
 import org.viptv.app.components.pressScale
 import org.viptv.app.components.responseSpec
 import org.viptv.app.components.WatchedBadge
@@ -104,7 +102,7 @@ internal val LocalCardActions = compositionLocalOf<CardActions?> { null }
 fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabels: Boolean = true, onFocus: (Card) -> Unit = {}, open: (Card) -> Unit, labelScale: Float = 1f, cornerRadius: androidx.compose.ui.unit.Dp = 8.dp, focusWidth: androidx.compose.ui.unit.Dp = 3.dp, showFocusOutline: Boolean = true, modifier: Modifier = Modifier,
     watchedBadgeSize: Dp? = null,
     select: ((Card) -> Unit)? = null,
-    onHover: (Boolean) -> Unit = {},
+    onHover: ((Boolean) -> Unit)? = null,
     scale: Float = 1f,
     searchQuery: String? = null,
     progressCard: Boolean = false) {
@@ -122,21 +120,20 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
     val desktop = LocalPointerHover.current
     val television = !desktop && !LocalCardOverflow.current
     val gapScale = if (television) scale else 1f
-    val hover = remember { MutableInteractionSource() }
     val press = remember { MutableInteractionSource() }
-    val hovered by hover.collectIsHoveredAsState()
-    val pointerHovered = hover.pointerHovered()
+    // The clickable already reports hover. Touch and remote cards never need a pointer overlay.
+    val hovered = if (desktop || onHover != null) press.collectIsHoveredAsState() else null
+    if (onHover != null && hovered != null) {
+        val over = hovered.value
+        LaunchedEffect(over) { onHover(over) }
+    }
     val keyboardFocus = isKeyboardFocusVisible()
     val focusVisible = focused && keyboardFocus
-    val hoverFade by animateFloatAsState(if (pointerHovered) 1f else 0f, responseSpec(), label = "Card hover")
-    val ringFade by animateFloatAsState(if (pointerHovered && !(focusVisible && showFocusOutline)) 1f else 0f, responseSpec(), label = "Card hover ring")
-    LaunchedEffect(hovered) { onHover(hovered) }
     var menuAt by remember { mutableStateOf<IntOffset?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf<MutationTarget?>(null) }
-    val saved = actions?.isSaved?.invoke(card) == true
     val activate = select ?: actions?.play ?: open
-    Column(modifier.bringIntoViewRequester(rememberFailureReveal(pressed)).width(width.dp).hoverable(hover)
+    Column(modifier.bringIntoViewRequester(rememberFailureReveal(pressed)).width(width.dp)
         .secondaryClickMenu(desktop || removal != null) { menuAt = it; menuOpen = true }
         .tvHold(enabled = television && menu, onHold = { menuOpen = true })
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(card) }
@@ -161,7 +158,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 if (watchedBadgeSize != null) WatchedBadge(watchedBadgeSize, Modifier.align(Alignment.TopEnd))
                 else ArtWatchedBadge(Modifier.matchParentSize())
             }
-            if (hoverFade > 0f) CardHoverPlay(Modifier.matchParentSize().graphicsLayer { alpha = hoverFade })
+            if (desktop && hovered != null) CardHover(hovered, Modifier.matchParentSize(), content = { CardHoverPlay(it) })
             if (remaining != null) {
                 Text(remaining, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 11.dp)
                     .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .78f))
@@ -194,7 +191,9 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 }
             }
             // A focused card draws only its focus outline, never the hover ring as well.
-            if (ringFade > 0f) CardHoverRing(cornerRadius, Modifier.matchParentSize().graphicsLayer { alpha = ringFade })
+            if (desktop && hovered != null) CardHover(hovered, Modifier.matchParentSize(), hidden = focusVisible && showFocusOutline) {
+                CardHoverRing(cornerRadius, it)
+            }
             if (showFocusOutline) org.viptv.app.components.FocusOutline(focused, cornerRadius, focusWidth, Modifier.matchParentSize())
         }
         if (showLabels) {
@@ -231,7 +230,8 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             } else captions()
         }
         if (!television) TitleFailures(card, removal, Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = true)
-        if (menu) {
+        if (menu && (menuOpen || menuAt != null)) {
+            val saved = actions?.isSaved?.invoke(card) == true
             val present: @Composable () -> Unit = {
                 CardMenu(card, saved, removal, actions,
                     onDismiss = { menuOpen = false },
@@ -265,6 +265,23 @@ private fun CardArtwork(card: Card, portrait: Boolean, slotW: Int, slotH: Int, l
 
 internal const val MEDIA_CARD_HOVER_TAG = "media-card-hover"
 internal const val MEDIA_CARD_HOVER_RING_TAG = "media-card-hover-ring"
+
+// Keep only the overlay alive through fade-out. Animation ticks update its
+// layer without rebuilding the artwork, text, menus or click handlers.
+@Composable
+private fun CardHover(hovered: State<Boolean>, modifier: Modifier, hidden: Boolean = false, content: @Composable (Modifier) -> Unit) {
+    val show = hovered.value && !hidden
+    var visible by remember { mutableStateOf(false) }
+    if (!show && !visible) return
+    val opacity = remember { Animatable(0f) }
+    val spec = responseSpec<Float>()
+    LaunchedEffect(show, spec) {
+        visible = true
+        opacity.animateTo(if (show) 1f else 0f, spec)
+        visible = show
+    }
+    content(modifier.graphicsLayer { alpha = opacity.value })
+}
 
 @Composable
 private fun CardHoverPlay(modifier: Modifier) {

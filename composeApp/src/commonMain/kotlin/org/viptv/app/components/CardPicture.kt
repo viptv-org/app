@@ -38,19 +38,25 @@ internal data class CardArt(val url: String, val poster: Boolean = false)
 
 internal val Card.showId: String get() = parent_identity?.id ?: identity.id
 
-internal fun Card.artFor(frame: PictureFrame): List<CardArt> {
-    val wide = listOfNotNull(landscape, ShowBackgrounds[showId]).map { CardArt(it) }
-    val tall = listOfNotNull(poster).map { CardArt(it, poster = true) }
-    return when (frame) {
-        PictureFrame.Wide, PictureFrame.Backdrop -> wide + tall
-        PictureFrame.Poster -> tall
-        PictureFrame.PosterThumbnail -> tall + wide
-    }.filter { it.url.isNotBlank() && !GoneArtwork.contains(it.url) }.distinctBy { it.url }
+internal fun Card.artFor(frame: PictureFrame): List<CardArt> = buildList {
+    fun addArt(url: String?, poster: Boolean = false) {
+        if (url.isNullOrBlank() || any { it.url == url } || GoneArtwork.contains(url)) return
+        add(CardArt(url, poster))
+    }
+    fun addWide() {
+        addArt(landscape)
+        addArt(ShowBackgrounds[showId])
+    }
+    when (frame) {
+        PictureFrame.Wide, PictureFrame.Backdrop -> { addWide(); addArt(poster, poster = true) }
+        PictureFrame.Poster -> addArt(poster, poster = true)
+        PictureFrame.PosterThumbnail -> { addArt(poster, poster = true); addWide() }
+    }
 }
 
 @Stable
 internal class PictureChoice(private val options: () -> List<CardArt>) {
-    private val tried = mutableSetOf<String>()
+    private var tried: Set<String> = emptySet()
     private var failures = 0
     private var reportedAttempt = -1
     private var reportedUrl: String? = null
@@ -94,9 +100,8 @@ internal class PictureChoice(private val options: () -> List<CardArt>) {
 @Composable
 internal fun rememberPictureChoice(card: Card?, frame: PictureFrame = PictureFrame.Wide): PictureChoice {
     val choice = remember(card?.landscape, card?.poster, card?.showId, frame) { PictureChoice { card?.artFor(frame).orEmpty() } }
-    LaunchedEffect(choice, choice.retry) {
-        val failures = choice.retry
-        if (failures == 0) return@LaunchedEffect
+    val failures = choice.retry
+    if (failures > 0) LaunchedEffect(choice, failures) {
         delay(ART_RETRY_MILLIS * failures)
         choice.again()
     }

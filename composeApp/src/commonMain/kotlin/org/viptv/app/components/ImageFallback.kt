@@ -61,8 +61,7 @@ internal fun rememberCardLogo(url: String?): FallbackImage {
     val address = remember(url) { url?.takeIf { it.isNotBlank() && !GoneArtwork.contains(it) } }
     if (address == null) return NoImage
     val logo = rememberFallbackImage(rememberLogoRequest(address, ImagePriority.Visible))
-    val gone = logo.gone
-    LaunchedEffect(address, gone) { if (gone) GoneArtwork.record(address) }
+    if (logo.gone) LaunchedEffect(address) { GoneArtwork.record(address) }
     return logo
 }
 
