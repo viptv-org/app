@@ -29,7 +29,10 @@ internal fun ComponentActivity.configurePlayerWindow(active: Boolean, television
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
     } else bars.show(WindowInsetsCompat.Type.systemBars())
-    if (television) return
+    if (television) {
+        preferNavigationRefresh(active)
+        return
+    }
     requestedOrientation = if (active) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     val fullWindow = active || behindBars
@@ -42,6 +45,25 @@ internal fun ComponentActivity.configurePlayerWindow(active: Boolean, television
         if (window.attributes.layoutInDisplayCutoutMode != mode) {
             window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = mode }
         }
+    }
+}
+
+// Advertise the UI rate only while browsing. Never request a resolution
+// change, cap a faster panel, or compete with the player's frame-rate match.
+private fun ComponentActivity.preferNavigationRefresh(playing: Boolean) {
+    val display = window.decorView.display ?: return
+    val mode = display.mode
+    val rate = if (playing || mode.refreshRate > 60.1f) 0f else {
+        display.supportedModes.asSequence()
+            .filter { it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight }
+            .map { it.refreshRate }
+            .filter { it in 59.9f..60.1f }
+            .maxOrNull() ?: 0f
+    }
+    val attributes = window.attributes
+    if (attributes.preferredRefreshRate != rate) {
+        attributes.preferredRefreshRate = rate
+        window.attributes = attributes
     }
 }
 
