@@ -187,9 +187,9 @@ class PlaybackClientFactsTest {
             ),
         )
 
-        val enriched = enrichPlaybackClientFacts(baseFacts("ios", canPlayDirect = false, width = 1179, height = 2556), capability)
+        val enriched = enrichPlaybackClientFacts(baseFacts("ios", canPlayDirect = true, width = 1179, height = 2556), capability)
         assertEquals("ios", enriched.getValue("platform").jsonPrimitive.content)
-        assertFalse(enriched.getValue("can_play_direct").jsonPrimitive.boolean)
+        assertTrue(enriched.getValue("can_play_direct").jsonPrimitive.boolean)
         assertEquals(1179, enriched.getValue("max_width").jsonPrimitive.int)
         assertEquals(2556, enriched.getValue("max_height").jsonPrimitive.int)
         assertEquals(listOf("h264", "hevc", "av1"), enriched.getValue("video_codecs").jsonArray.map { it.jsonPrimitive.content })

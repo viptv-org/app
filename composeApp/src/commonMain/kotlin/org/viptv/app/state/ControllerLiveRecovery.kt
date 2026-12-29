@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.viptv.app.connection.ClientPlatform
 import org.viptv.app.connection.PlaybackRoute
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.isFinalRefusal
@@ -46,7 +47,8 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         cancelLiveRecovery()
         return false
     }
-    if (!desktopLocal && directLiveStartup(source, input)) {
+    val web = playbackPlatform == ClientPlatform.Web
+    if (web && directLiveStartup(source, input)) {
         liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
         cancelPlaybackStall()
@@ -93,7 +95,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         }
         return false
     }
-    val useGateway = !desktopLocal && (forceGateway || source.id in liveGatewayFallback || recovering?.forceGateway == true)
+    val useGateway = web && (forceGateway || source.id in liveGatewayFallback || recovering?.forceGateway == true)
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
     reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))

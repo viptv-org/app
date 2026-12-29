@@ -236,6 +236,25 @@ class RemotePlaybackTest {
         connection.close()
     }
 
+    @Test fun aNativeHostWithoutDirectSupportOrATorrentRuntimeDoesNotAskForConversion() = runBlocking {
+        val calls = EngineRequests<String>()
+        val client = HttpClient(MockEngine { request -> calls += request.url.encodedPath; respond("{}") }) { configureTransport() }
+        val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
+        try {
+            for (platform in listOf("android", "android_tv", "ios", "desktop")) {
+                val unsupported = JsonObject(facts + ("platform" to JsonPrimitive(platform)))
+                val direct = JsonObject(androidFacts + ("platform" to JsonPrimitive(platform)))
+                assertFailsWith<RemoteFailure>(platform) {
+                    connection.openPlayback(labelledTorrent.copy(delivery = "direct"), "profile", unsupported, torrents = null)
+                }
+                assertFailsWith<RemoteFailure>(platform) {
+                    connection.openPlayback(labelledTorrent, "profile", direct, forceGateway = true, torrents = null)
+                }
+            }
+            assertTrue(calls.isEmpty())
+        } finally { connection.close() }
+    }
+
     @Test fun aBrowserAndACastReceiverStillPlayTorrentsThroughTheGateway() = runBlocking {
         val client = HttpClient(MockEngine {
             respond("""{"id":"lease","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/index.m3u8"}}""",
@@ -266,31 +285,57 @@ class RemotePlaybackTest {
         connection.close()
     }
 
-    @Test fun gatewayDeliveryOnDirectDevicePlaysThroughGateway() = runBlocking {
-        val client = HttpClient(MockEngine { request ->
-            respond(if (request.method == HttpMethod.Delete) "{}" else
-                """{"id":"lease","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/index.m3u8"}}""",
-                headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
-        val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
-        val lease = connection.openPlayback(SourceCandidate("opaque", "addon:1", "Fixture"), "profile", androidFacts, torrents = null)
-        assertTrue(lease.gateway)
-        assertFalse(lease.input.localTorrent)
-        assertEquals("https://media.example/index.m3u8", lease.input.uri)
-        connection.close()
+    @Test fun nativePlatformsNeverRequestOrPlayGatewayMedia() = runBlocking {
+        for (platform in listOf("android", "android_tv", "ios", "desktop")) {
+            val native = JsonObject(androidFacts + ("platform" to JsonPrimitive(platform)))
+            val requests = EngineRequests<String>()
+            val client = HttpClient(MockEngine { request ->
+                requests += "${request.method.value} ${request.url.encodedPath}"
+                val body = if (request.method == HttpMethod.Delete) "{}" else {
+                    val sent = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals(JsonPrimitive(false), sent["force_gateway"], platform)
+                    if (sent["stream_id"] == JsonPrimitive("movie"))
+                        """{"id":"direct","status":"ready","delivery":{"kind":"direct","url":"https://media.example/movie.mp4"}}"""
+                    else """{"id":"lease","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/live.m3u8","live":true}}"""
+                }
+                respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }) { configureTransport() }
+            val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
+            try {
+                val movie = SourceCandidate("movie", "addon:1", "Movie", delivery = "direct")
+                val lease = connection.openPlayback(movie, "profile", native, forceGateway = true, torrents = null)
+                assertFalse(lease.gateway, platform)
+                assertFalse(lease.reopensForSeek, platform)
+                lease.close()
+                val failure = assertFailsWith<RemoteFailure>(platform) {
+                    connection.openPlayback(movie.copy(id = "live"), "profile", native, torrents = null)
+                }
+                assertEquals("delivery_unsupported", failure.code, platform)
+                assertEquals(listOf("POST /api/playback", "DELETE /api/playback/direct", "POST /api/playback", "DELETE /api/playback/lease"), requests, platform)
+            } finally { connection.close() }
+        }
     }
 
-    @Test fun liveGatewayDeliveryOnDirectDevicePlaysThroughGateway() = runBlocking {
-        val client = HttpClient(MockEngine { request ->
-            respond(if (request.method == HttpMethod.Delete) "{}" else
-                """{"id":"lease","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/live.m3u8","live":true}}""",
-                headers = headersOf(HttpHeaders.ContentType, "application/json"))
-        }) { configureTransport() }
-        val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
-        val lease = connection.openPlayback(SourceCandidate("opaque-live", "addon:1", "Live"), "profile", androidFacts, torrents = null)
-        assertTrue(lease.gateway)
-        assertTrue(lease.input.live)
-        connection.close()
+    @Test fun iosReleasesSourcesThatRequireHeadersOrCleartext() = runBlocking {
+        for (delivery in listOf(""""url":"http://media.example/movie.mp4"""",
+                """"url":"https://media.example/movie.mp4","headers":{"Referer":"https://media.example"}""")) {
+            val calls = EngineRequests<String>()
+            val client = HttpClient(MockEngine { request ->
+                calls += "${request.method.value} ${request.url.encodedPath}"
+                respond(if (request.method == HttpMethod.Delete) "{}" else
+                    """{"id":"lease","status":"ready","delivery":{"kind":"direct",$delivery}}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }) { configureTransport() }
+            val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
+            try {
+                val ios = JsonObject(androidFacts + ("platform" to JsonPrimitive("ios")))
+                val failure = assertFailsWith<RemoteFailure> {
+                    connection.openPlayback(SourceCandidate("movie", "addon:1", "Movie"), "profile", ios, torrents = null)
+                }
+                assertEquals("delivery_unsupported", failure.code)
+                assertEquals(listOf("POST /api/playback", "DELETE /api/playback/lease"), calls)
+            } finally { connection.close() }
+        }
     }
 
     @Test fun cancellingStartingLeaseStopsIt() = runBlocking {
