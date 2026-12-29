@@ -13,7 +13,9 @@ import kotlinx.coroutines.*
 import org.viptv.engine.wire.Card
 
 internal data class HeroCarousel(val card: Card?, val index: Int, val count: Int,
-    val progress: HeroProgress, val artworkReady: (String?) -> Unit)
+    val progress: HeroProgress, val cards: List<Card> = emptyList(), val artworkSettled: Boolean = false,
+    val select: ((Int) -> Unit)? = null,
+    val artworkReady: (String?) -> Unit)
 
 private const val SlideMillis = 8000L
 internal const val HeroArtworkWaitMillis = 6000L
@@ -75,7 +77,7 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
     val card = cards.getOrNull(active)
     val key = card?.let(::cardLookupKey)
     LaunchedEffect(key, epoch) { if (key != null) shown = key }
-    val artwork = card?.landscape ?: card?.poster
+    val artwork = card?.landscape?.takeIf(String::isNotBlank) ?: card?.poster?.takeIf(String::isNotBlank)
     var ready by remember(scopeKey, artwork) { mutableStateOf(artwork == null) }
     LaunchedEffect(scopeKey, artwork, ready) { if (!ready) { awaitArtworkWait(); ready = true } }
     val progress = remember(scopeKey, covered) { HeroProgress() }
@@ -101,5 +103,8 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
             } }
         }
     }
-    return HeroCarousel(card, active, cards.size, progress, { if (it == artwork) ready = true })
+    return HeroCarousel(card, active, cards.size, progress, cards, artworkSettled = ready && running,
+        select = { index -> cards.getOrNull(index)?.let { shown = cardLookupKey(it) } }) {
+        if (it == artwork) ready = true
+    }
 }

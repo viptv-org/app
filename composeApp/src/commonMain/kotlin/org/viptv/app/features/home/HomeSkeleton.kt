@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.DesktopBreakpoints
 import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.components.ShelfSkeleton
@@ -26,11 +27,27 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 internal fun HomeSkeleton(compact: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, viewportHeight: Dp? = null) {
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "Loading Home" }.cutOffBelow(),
         verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Box(Modifier.fillMaxWidth().padding(top = if (tablet || browser) 0.dp else 12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             when {
-                !compact && !tablet -> DesktopHeroSkeleton(browser, gutter, viewportHeight)
+                !tablet && maxWidth >= DesktopBreakpoints.heroStackMax && viewportHeight != null -> {
+                    val scale = (maxWidth / 1920.dp).coerceIn(.60f, 1f)
+                    Column(Modifier.height(widePremiereHeight(maxWidth, viewportHeight)).padding(start = gutter, bottom = 32.dp * scale),
+                        verticalArrangement = Arrangement.spacedBy(20.dp * scale, Alignment.Bottom)) {
+                        Block(Modifier.size(520.dp * scale, 140.dp * scale))
+                        Block(Modifier.size(480.dp * scale, 24.dp * scale))
+                        Block(Modifier.size(660.dp * scale, 60.dp * scale))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Block(Modifier.size(140.dp, 44.dp), radius = 22.dp)
+                            Block(Modifier.size(116.dp, 44.dp), radius = 22.dp)
+                            Block(Modifier.size(44.dp), radius = 22.dp)
+                        }
+                    }
+                }
+                !compact && !tablet -> Box(Modifier.padding(top = if (browser) 0.dp else 12.dp)) {
+                    DesktopHeroSkeleton(browser, gutter, viewportHeight)
+                }
                 tablet -> TabletHeroSkeleton(gutter, viewportHeight)
-                else -> PhoneHeroSkeleton(gutter)
+                else -> Box(Modifier.padding(top = if (browser) 0.dp else 12.dp)) { PhoneHeroSkeleton(gutter) }
             }
         }
         SkeletonShelf(portrait = false, compact = compact, tablet = tablet, browser = browser, gutter = gutter)

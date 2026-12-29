@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.rememberPictureChoice
 import org.viptv.app.theme.Palette
-import org.viptv.app.theme.Scrim
 import org.viptv.app.components.motionSpec
 import org.viptv.engine.wire.Card
 
@@ -38,9 +37,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             alpha = 1f; translationY = -12.dp.toPx() * scale * motion.value
             clip = true; compositingStrategy = CompositingStrategy.Auto
         }.drawWithContent { if (motion.value < 1f) drawContent() }) {
-            BufferedArtwork(hero?.landscape ?: hero?.poster, Modifier.fillMaxSize(), onReady = heroReady, onError = { url, _ -> heroReady(url) })
-            Box(Modifier.fillMaxSize().background(Scrim.tvHeroWide))
-            Box(Modifier.fillMaxSize().background(Scrim.tvHeroTall))
+            PremiereArtwork(hero, Modifier.fillMaxSize(), television = true, onReady = heroReady)
         }
         val departing by remember { derivedStateOf { motion.value > 0f } }
         if (!browsing && !departing) return@BoxWithConstraints
