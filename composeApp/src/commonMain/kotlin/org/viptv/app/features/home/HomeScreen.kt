@@ -54,7 +54,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
         val pageSize = maxWidth to maxHeight
         val shelves = rememberPageListState()
         val hero = carousel.card
-        if (phone) KeepStartOnHeroArrival(shelves, hero != null)
+        if (phone || desktopChrome) KeepStartOnHeroArrival(shelves, hero != null)
         LazyColumn(state = shelves, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
             if (busy && home != null) item(key = "refreshing") {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent)
