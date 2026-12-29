@@ -66,20 +66,29 @@ internal class ErrorSlateDetector(private val runtimeMillis: Long? = null, priva
     private val samples = mutableListOf<ByteArray>()
     private var startPosition: Long? = null
     private var lastPosition = Long.MIN_VALUE
-    private var reported = false
+    private var duration: Long? = null
+    private var finished = false
 
-    val done: Boolean get() = reported || samples.size >= samplePoints.size
+    val done: Boolean get() = finished || samples.size >= samplePoints.size
 
     fun reset() {
         samples.clear()
         startPosition = null
         lastPosition = Long.MIN_VALUE
-        reported = false
+        duration = null
+        finished = false
     }
 
     // Cheap enough to ask every frame; building the sample is what costs.
     fun due(positionMillis: Long, mediaDurationMillis: Long?): Boolean {
         if (done) return false
+        if (mediaDurationMillis != null && mediaDurationMillis > 0) {
+            if (duration != null && mediaDurationMillis != duration) {
+                finished = true
+                return false
+            }
+            duration = mediaDurationMillis
+        }
         val start = startPosition
         if (start == null || positionMillis < start) {
             samples.clear()
@@ -95,11 +104,16 @@ internal class ErrorSlateDetector(private val runtimeMillis: Long? = null, priva
     // Returns true once, on the sample that completes the evidence.
     fun take(positionMillis: Long, mediaDurationMillis: Long?, gray: ByteArray, lowBitrate: Boolean): Boolean {
         if (!due(positionMillis, mediaDurationMillis)) return false
+        val contrast = gray.maxOf { it.toInt() and 0xFF } - gray.minOf { it.toInt() and 0xFF }
+        if (contrast <= SlateSampleTolerance) {
+            finished = true
+            return false
+        }
         lastPosition = positionMillis
         samples += gray
         if (samples.any { !slateSamplesMatch(it, gray) }) return false
         if (samples.size < samplePoints.size && !(samples.size >= 2 && lowBitrate)) return false
-        reported = true
+        finished = true
         return true
     }
 }
