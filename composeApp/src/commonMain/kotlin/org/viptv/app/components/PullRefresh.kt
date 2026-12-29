@@ -19,17 +19,27 @@ import kotlinx.coroutines.launch
 internal fun PullRefresh(touch: Boolean, enabled: Boolean, refresh: suspend () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     if (!touch) return content()
     val scope = rememberCoroutineScope()
-    val state = rememberPullToRefreshState()
+    val indicator = rememberPullToRefreshState()
+    // Material asks to hide the indicator before every fling. Animating
+    // zero to zero costs a frame between the last drag and the first coast.
+    val state = remember(indicator) {
+        object : PullToRefreshState by indicator {
+            override suspend fun animateToHidden() {
+                if (indicator.distanceFraction != 0f || indicator.isAnimating) indicator.animateToHidden()
+            }
+        }
+    }
     // Pulls in flight: leaving the page mid-refresh and pulling again must not end the second one early.
     var running by remember { mutableIntStateOf(0) }
     val refreshing = enabled && running > 0
     val reduced = LocalReducedMotion.current
-    Box(modifier.pullToRefresh(refreshing, state, enabled) {
+    val container = if (!enabled) modifier else modifier.pullToRefresh(refreshing, state) {
         running++
         scope.launch { try { refresh() } finally { running-- } }
-    }) {
+    }
+    Box(container) {
         content()
-        PullRefreshIndicator(state, refreshing, reduced, Modifier.align(Alignment.TopCenter))
+        if (enabled) PullRefreshIndicator(state, refreshing, reduced, Modifier.align(Alignment.TopCenter))
     }
 }
 
