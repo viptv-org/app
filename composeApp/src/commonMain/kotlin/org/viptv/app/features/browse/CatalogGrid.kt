@@ -121,6 +121,9 @@ internal class CatalogGrid(
             }
             val details = actions.summary?.invoke(card)
             fun mark() = restore.mark(COLLECTION, 0)
+            // The TV cache window premeasures this item on the way back up.
+            // Replacing its spacer on the first visible pixel would build the
+            // whole carousel in the middle of the scroll. Enrich only on screen.
             CatalogCarousel(layout, cards, index,
                 select = { selected.mark(keys[it], it); mark() },
                 play = { mark(); actions.play(it) }, save = removal?.request ?: actions.toggleSave,
@@ -128,7 +131,7 @@ internal class CatalogGrid(
                 modifier = modifier.scrollsAsOne().then(anchored),
                 heading = heading ?: "Featured", entry = collectionFocus, above = above,
                 toGrid = if (television) ({ move(before + 1, firstCard) }) else null,
-                onFocusChanged = { if (it) mark() }, selectedDetails = details, loadArtwork = visible)
+                onFocusChanged = { if (it) mark() }, selectedDetails = details, loadArtwork = television || visible)
         }
     }
 }
