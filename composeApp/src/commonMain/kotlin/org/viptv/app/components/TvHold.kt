@@ -1,6 +1,7 @@
 package org.viptv.app.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
@@ -10,7 +11,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyInputModifierNode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,6 +22,37 @@ import kotlinx.coroutines.launch
 internal const val TvHoldMillis = 700L
 
 private val TvHoldKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+// A long press can move focus into a different window while the remote is
+// still repeating OK. The press belongs to the opener until its matching up.
+internal class TvHoldRelease {
+    private var key: Key? = null
+    private var start: Long? = null
+
+    fun take(key: Key, start: Long?) {
+        this.key = key
+        this.start = start
+    }
+
+    fun consumes(event: KeyEvent): Boolean {
+        if (key == null || event.key != key) return false
+        // Android can cancel the old window's key while the same physical
+        // button keeps repeating in the popup. Wait for a new, distinct down.
+        if (start != null) {
+            val next = event.tvPressStart() ?: return true
+            if (next == start) return true
+            key = null
+            return false
+        }
+        if (event.type == KeyEventType.KeyUp) key = null
+        return true
+    }
+}
+
+internal val LocalTvHoldRelease = staticCompositionLocalOf<TvHoldRelease?> { null }
+
+// A physical down timestamp where available. Releases and repeats aren't starts.
+internal expect fun KeyEvent.tvPressStart(): Long?
 
 // A grid may attach seven controls in one frame. The timer and its scope
 // are only needed for the one control that actually receives an OK press.
@@ -34,7 +68,7 @@ private data class TvHoldElement(val enabled: Boolean, val holdMillis: Long, val
 }
 
 private class TvHoldNode(private var enabled: Boolean, private var holdMillis: Long, private var hold: () -> Unit) :
-    Modifier.Node(), FocusEventModifierNode, KeyInputModifierNode {
+    Modifier.Node(), FocusEventModifierNode, KeyInputModifierNode, CompositionLocalConsumerModifierNode {
     private var down = false
     private var held = false
     private var job: Job? = null
@@ -64,12 +98,19 @@ private class TvHoldNode(private var enabled: Boolean, private var holdMillis: L
     override fun onPreKeyEvent(event: KeyEvent): Boolean {
         if (event.key !in TvHoldKeys) return false
         if (event.type == KeyEventType.KeyDown) {
-            if (!enabled || down) return false
+            if (!enabled) return false
+            if (down) return true
+            val key = event.key
+            val start = event.tvPressStart()
             down = true
             job = coroutineScope.launch {
                 delay(holdMillis)
                 if (down && enabled) {
-                    held = true
+                    val release = currentValueOf(LocalTvHoldRelease)
+                    if (release == null) held = true else {
+                        release.take(key, start)
+                        down = false
+                    }
                     hold()
                 }
             }

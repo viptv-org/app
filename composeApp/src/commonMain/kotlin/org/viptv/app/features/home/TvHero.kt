@@ -34,15 +34,14 @@ import org.viptv.engine.wire.Card
 
 @Composable
 internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, first: FocusRequester? = null,
-    down: FocusRequester? = null, carousel: HeroCarousel? = null, focusEpoch: Int = 0, requestFocus: Boolean = false,
+    down: FocusRequester? = null, carousel: HeroCarousel? = null, focusEpoch: () -> Int = { 0 }, requestFocus: () -> Boolean = { false },
     save: (Card) -> Unit = {}, saved: Boolean = false, isSaved: (Card) -> Boolean = { saved }, chooseSource: ((Card) -> Unit)? = null,
     restore: PageRestoreState = remember { PageRestoreState() }, room: Dp = Dp.Infinity) {
     val info = remember { FocusRequester() }
     var infoOpened by rememberSaveable { mutableStateOf(false) }
     val returnToInfo = remember { infoOpened }
-    val entryEpoch = remember { focusEpoch }
     LaunchedEffect(Unit) { infoOpened = false }
-    org.viptv.app.components.TvRequestedFocus(if (returnToInfo && focusEpoch == entryEpoch) info else first, focusEpoch, requestFocus)
+    TvHeroEntry(first, info, returnToInfo, focusEpoch, requestFocus)
     var presented by remember { mutableStateOf(card) }
     val presentedSaved = isSaved(presented)
     val target = saveTarget(presented)
@@ -95,4 +94,12 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
                 Modifier.align(Alignment.BottomEnd).padding(end = 96.dp * scale, bottom = 62.dp * scale))
         }
     }
+}
+
+@Composable
+private fun TvHeroEntry(first: FocusRequester?, info: FocusRequester, returnToInfo: Boolean,
+    focusEpoch: () -> Int, requestFocus: () -> Boolean) {
+    val epoch = focusEpoch()
+    val entryEpoch = remember { epoch }
+    org.viptv.app.components.TvRequestedFocus(if (returnToInfo && epoch == entryEpoch) info else first, epoch, requestFocus())
 }

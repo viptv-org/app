@@ -63,7 +63,7 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     val endCard = seeAllFor(row).takeIf { trailing == 0 }
     val endKey = seeAllKey(row.id)
     val keys = remember(cards, endCard) { cards.map(::cardLookupKey) + listOfNotNull(endCard?.let { endKey }) }
-    val rowFocus = rememberTvRowFocus(row.id, keys, empty = cards.isEmpty())
+    val rowFocus = rememberTvRowFocus(row.id, keys, empty = cards.isEmpty(), entry = resume)
     // Only a change in the data can require re-anchoring the first card.
     FollowNewFirstCard(state, cards, Snapshot.withoutReadObservation { rowFocus.inRow })
     if (leaving != null) ShowReturnedCard(state, cards, leaving)
@@ -94,7 +94,7 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
                 RowState.READY -> {
                     itemsIndexed(cards, key = { index, _ -> keys[index] }, contentType = { _, _ -> if (portrait) "portrait" else "wide" }) { index, card ->
                         val entry = Modifier.then(if (index == 0 && first != null) Modifier.focusRequester(first).onPlaced { firstPlaced() } else Modifier)
-                            .then(rowFocus.item(index, resume))
+                            .then(rowFocus.item(index))
                             // The leading card stops at logical start: geometric search would otherwise wander to the profile avatar.
                             .then(if (index == 0) Modifier.focusProperties { if (rtl) right = FocusRequester.Cancel else left = FocusRequester.Cancel } else Modifier)
                         TvCatalogCard(card, scale, portrait, entry,
@@ -107,7 +107,7 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
                     } else items(trailing, key = { "append-$it" }, contentType = { "skeleton" }) { TvHomeSkeletonCard(scale, portrait) }
                     if (endCard != null) item(key = endKey, contentType = "see-all") {
                         TvSeeAllCard(endCard, scale, { openSeeAll(endCard) }, Modifier
-                            .then(rowFocus.item(cards.size, resume)),
+                            .then(rowFocus.item(cards.size)),
                             portrait = portrait,
                             focused = { rowFocus.focused(endKey, cards.size) },
                             onUp = up)

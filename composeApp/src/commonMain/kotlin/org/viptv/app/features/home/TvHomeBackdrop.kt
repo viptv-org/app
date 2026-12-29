@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.rememberPictureChoice
 import org.viptv.app.theme.Palette
@@ -47,9 +48,22 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             PremiereArtwork(hero, Modifier.fillMaxSize(), television = true, onReady = heroReady)
         }
         if (!browsing && !browseVisible && prepared == null) return@BoxWithConstraints
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            alpha = motion.value; clip = true; compositingStrategy = CompositingStrategy.Auto
-        }.drawWithContent { if (browseVisible) drawContent() }.background(Palette.background)) {
+        // Decode alone does not upload the first shelf image. Give the GPU
+        // one draw behind the fully opaque hero before the first transition.
+        var primed by remember { mutableStateOf(false) }
+        val formatReady by remember(format, portrait) {
+            derivedStateOf { format.value == if (portrait) 1f else 0f }
+        }
+        val prime = !primed && prepared?.artwork != null && formatReady && !browsing && !browseVisible
+        if (!primed && (prime || browsing)) LaunchedEffect(Unit) {
+            withFrameNanos { }
+            withFrameNanos { }
+            primed = true
+        }
+        Box(Modifier.fillMaxSize().zIndex(if (prime) -1f else 0f).graphicsLayer {
+            alpha = if (prime) .5f else motion.value
+            clip = true
+        }.drawWithContent { if (prime || browseVisible) drawContent() }.background(Palette.background)) {
             if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (landscapeVisible) drawContent() }) {
                 val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
                 TvBufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f),
