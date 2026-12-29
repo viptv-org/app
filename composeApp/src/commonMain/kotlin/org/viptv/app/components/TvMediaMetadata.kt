@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
@@ -19,7 +21,8 @@ internal fun Card.hasTvMediaMetadata(includeRating: Boolean, subtitleParts: List
     (subtitleParts ?: metadataParts(includeRating = includeRating)).isNotEmpty() || presentationBadges().isNotEmpty()
 
 @Composable
-internal fun TvMediaMetadata(card: Card, scale: Float, lineHeight: Float = 30f, subtitleParts: List<String>? = null) {
+internal fun TvMediaMetadata(card: Card, scale: Float, lineHeight: Float = 30f, subtitleParts: List<String>? = null,
+    starColor: Color = Palette.body) {
     val parts = subtitleParts ?: card.metadataParts(includeRating = LocalShowRatings.current)
     val badges = card.presentationBadges()
     if (parts.isEmpty() && badges.isEmpty()) return
@@ -30,7 +33,11 @@ internal fun TvMediaMetadata(card: Card, scale: Float, lineHeight: Float = 30f, 
             if (parts.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
                 parts.forEachIndexed { index, part ->
                     if (index > 0) Text("·", color = Color(0xFF8F8D89), fontSize = (24 * scale).sp, lineHeight = (lineHeight * scale).sp, style = fixedLines)
-                    Text(part, fontSize = (24 * scale).sp, lineHeight = (lineHeight * scale).sp, fontWeight = FontWeight.Medium, color = Palette.body, style = fixedLines)
+                    val label = buildAnnotatedString {
+                        append(part)
+                        if (part.startsWith("★")) addStyle(SpanStyle(color = starColor), 0, 1)
+                    }
+                    Text(label, fontSize = (24 * scale).sp, lineHeight = (lineHeight * scale).sp, fontWeight = FontWeight.Medium, color = Palette.body, style = fixedLines)
                 }
             }
             if (badges.isNotEmpty()) Spacer(Modifier.width(6.dp * scale))

@@ -19,13 +19,13 @@ import org.viptv.app.components.rememberTvLoadingShimmer
 internal fun TvHomeLoading(scale: Float) {
     val shimmer = rememberTvLoadingShimmer(scale)
     Box(Modifier.fillMaxSize().background(Palette.background).semantics { contentDescription = "Loading Home" }) {
-        TvSkeleton(Modifier.offset(96.dp * scale, 300.dp * scale).size(360.dp * scale, 150.dp * scale), 12f * scale, shimmer)
+        TvSkeleton(Modifier.offset(96.dp * scale, 288.dp * scale).size(520.dp * scale, 172.dp * scale), 12f * scale, shimmer)
         TvSkeleton(Modifier.offset(96.dp * scale, 494.dp * scale).size(520.dp * scale, 30.dp * scale), 6f * scale, shimmer)
         TvSkeleton(Modifier.offset(96.dp * scale, 548.dp * scale).size(760.dp * scale, 26.dp * scale), 6f * scale, shimmer)
         TvSkeleton(Modifier.offset(96.dp * scale, 586.dp * scale).size(600.dp * scale, 26.dp * scale), 6f * scale, shimmer)
-        TvSkeleton(Modifier.offset(96.dp * scale, 648.dp * scale).size(220.dp * scale, 72.dp * scale), 12f * scale, shimmer)
-        TvSkeleton(Modifier.offset(336.dp * scale, 648.dp * scale).size(72.dp * scale), 36f * scale, shimmer)
-        TvSkeleton(Modifier.offset(428.dp * scale, 648.dp * scale).size(72.dp * scale), 36f * scale, shimmer)
+        TvSkeleton(Modifier.offset(96.dp * scale, 662.dp * scale).size(208.dp * scale, 76.dp * scale), 38f * scale, shimmer)
+        TvSkeleton(Modifier.offset(322.dp * scale, 662.dp * scale).size(174.dp * scale, 76.dp * scale), 38f * scale, shimmer)
+        TvSkeleton(Modifier.offset(514.dp * scale, 662.dp * scale).size(76.dp * scale), 38f * scale, shimmer)
         TvSkeleton(Modifier.offset(96.dp * scale, 828.dp * scale).size(300.dp * scale, 32.dp * scale), 6f * scale, shimmer)
         org.viptv.app.components.TvFocusScroll(horizontal = true) { Row(Modifier.offset(96.dp * scale, 876.dp * scale).horizontalScroll(rememberScrollState(), enabled = false), horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             repeat(5) { TvHomeSkeletonCard(scale, false, shimmer) }

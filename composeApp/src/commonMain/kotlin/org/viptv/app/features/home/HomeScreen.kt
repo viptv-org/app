@@ -1,6 +1,7 @@
 package org.viptv.app.features.home
 
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
+import org.viptv.app.components.DesktopBreakpoints
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.components.pageGutter
@@ -45,6 +46,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
         val scale = if (television) maxWidth / 1920.dp else 1f
         val gutter = pageGutter(television, tablet, browser, maxWidth)
         val viewportHeight = maxHeight
+        val premiere = !tablet && maxWidth >= DesktopBreakpoints.heroStackMax
         // Without a content type that changes with it, a resize draws the hero and the rows at the old size for one frame.
         val pageSize = maxWidth to maxHeight
         var focused by remember(home?.scope?.owner()) { mutableStateOf<Card?>(null) }
@@ -54,7 +56,9 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             }
             val hero = carousel.card
             if (hero != null) item(key = "hero", contentType = pageSize) {
-                Box(Modifier.fillMaxWidth()) {
+                if (premiere) {
+                    WidePremiere(hero, carousel, viewportHeight, gutter, open, play, save, saved)
+                } else Box(Modifier.fillMaxWidth()) {
                     if (!television && !tablet && !(compact && !desktopChrome)) hero.landscape?.let { HomeBackdrop(it) }
                     Box(Modifier.padding(start = if (television || tablet) 0.dp else gutter, end = if (television || tablet) 0.dp else gutter, top = if (television || tablet || browser) 0.dp else 12.dp)) {
                         Hero(hero, compact && !desktopChrome, television, open, play, tablet, navigate, browser, save, saved(hero),
