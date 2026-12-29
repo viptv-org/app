@@ -27,23 +27,32 @@ private val TvHoldKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 // still repeating OK. The press belongs to the opener until its matching up.
 internal class TvHoldRelease {
     private var key: Key? = null
+    private var start: Long? = null
 
-    fun take(key: Key) { this.key = key }
+    fun take(key: Key, start: Long?) {
+        this.key = key
+        this.start = start
+    }
 
     fun consumes(event: KeyEvent): Boolean {
-        val held = key ?: return false
-        if (event.key != held) return false
-        if (event.type == KeyEventType.KeyDown && !event.startsNewTvPress()) return true
-        key = null
-        return event.type == KeyEventType.KeyUp
+        if (key == null || event.key != key) return false
+        // Android can cancel the old window's key while the same physical
+        // button keeps repeating in the popup. Wait for a new, distinct down.
+        if (start != null) {
+            val next = event.tvPressStart() ?: return true
+            if (next == start) return true
+            key = null
+            return false
+        }
+        if (event.type == KeyEventType.KeyUp) key = null
+        return true
     }
 }
 
 internal val LocalTvHoldRelease = staticCompositionLocalOf<TvHoldRelease?> { null }
 
-// A system overlay may take the release. A distinct Android key-down must
-// always work immediately, even if the previous up never reached the app.
-internal expect fun KeyEvent.startsNewTvPress(): Boolean
+// A physical down timestamp where available. Releases and repeats aren't starts.
+internal expect fun KeyEvent.tvPressStart(): Long?
 
 // A grid may attach seven controls in one frame. The timer and its scope
 // are only needed for the one control that actually receives an OK press.
@@ -92,13 +101,14 @@ private class TvHoldNode(private var enabled: Boolean, private var holdMillis: L
             if (!enabled) return false
             if (down) return true
             val key = event.key
+            val start = event.tvPressStart()
             down = true
             job = coroutineScope.launch {
                 delay(holdMillis)
                 if (down && enabled) {
                     val release = currentValueOf(LocalTvHoldRelease)
                     if (release == null) held = true else {
-                        release.take(key)
+                        release.take(key, start)
                         down = false
                     }
                     hold()
