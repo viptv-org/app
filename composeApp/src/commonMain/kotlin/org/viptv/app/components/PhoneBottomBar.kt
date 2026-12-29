@@ -24,6 +24,13 @@ import kotlin.math.roundToInt
 internal val PhoneBarHide = 24.dp
 internal val PhoneBarReveal = 48.dp
 
+// Keep the scroll threshold read out of the page composition. The cast
+// controls and bottom bar share one animation even when the user reverses.
+@Composable
+internal fun PhoneBarMotion(scroll: PhoneScroll, keyboard: Boolean, content: @Composable (State<Float>) -> Unit) {
+    content(bottomBarSlide(hidden = keyboard || scroll.barHidden))
+}
+
 @Composable
 internal fun bottomBarSlide(hidden: Boolean): State<Float> = animateFloatAsState(if (hidden) 1f else 0f,
     animationSpec = motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "bottom bar slide")
