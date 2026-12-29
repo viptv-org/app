@@ -75,7 +75,7 @@ class CastChannelSourceTest {
     }
 
     private suspend fun ApplicationCastHost.starts(source: String) =
-        admit(target, SourceCandidate(source, "iptv", source), buildJsonObject {}, null, defaultReceiver = false)
+        admit(target, SourceCandidate(source, "iptv", source), castClientFacts(null), null, defaultReceiver = false)
 
     @Test fun aSourceTheServerForgotIsFoundAgain() = runBlocking {
         assertNotNull(host(listOf("b#2", "a#2"), "ask").starts("a"))

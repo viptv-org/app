@@ -45,7 +45,7 @@ class IosPlaybackRequestTest {
         return RemoteConnection("https://watch.example", store, client, browserMode = false)
     }
 
-    @Test fun filmAndLiveChannelRequestsCarryIosFactsAndStayOnTheGateway() = runTest {
+    @Test fun filmAndLiveChannelRequestsAskForDirectPlayback() = runTest {
         withContext(Dispatchers.Default) {
             val captured = EngineRequests<Captured>()
             val connection = connection(captured)
@@ -64,13 +64,13 @@ class IosPlaybackRequestTest {
                 assertEquals(2, captured.size, "film and live each sent one playback admission")
                 val film = captured[0]
                 assertEquals("film-1", film.body["stream_id"]?.jsonPrimitive?.content)
-                assertEquals(true, film.body["force_gateway"]?.jsonPrimitive?.booleanOrNull)
+                assertEquals(false, film.body["force_gateway"]?.jsonPrimitive?.booleanOrNull)
                 assertEquals(42.0, film.body["position"]?.jsonPrimitive?.doubleOrNull)
                 assertEquals(false, film.body["resume"]?.jsonPrimitive?.booleanOrNull)
                 assertIosFacts(film)
                 val live = captured[1]
                 assertEquals("live-1", live.body["stream_id"]?.jsonPrimitive?.content)
-                assertEquals(true, live.body["force_gateway"]?.jsonPrimitive?.booleanOrNull)
+                assertEquals(false, live.body["force_gateway"]?.jsonPrimitive?.booleanOrNull)
                 assertEquals(0.0, live.body["position"]?.jsonPrimitive?.doubleOrNull)
                 assertEquals(true, live.body["resume"]?.jsonPrimitive?.booleanOrNull)
                 assertIosFacts(live)
@@ -81,7 +81,7 @@ class IosPlaybackRequestTest {
     private fun assertIosFacts(captured: Captured) {
         val client = captured.body.getValue("client").jsonObject
         assertEquals("ios", client["platform"]?.jsonPrimitive?.contentOrNull)
-        assertEquals(false, client["can_play_direct"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals(true, client["can_play_direct"]?.jsonPrimitive?.booleanOrNull)
         val containers = client["containers"]?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }
         assertEquals(listOf("hls_fmp4", "hls_ts"), containers)
         val video = client["video"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["codec"]?.jsonPrimitive?.contentOrNull }
