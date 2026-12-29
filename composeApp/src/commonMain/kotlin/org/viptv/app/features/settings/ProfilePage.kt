@@ -411,7 +411,7 @@ internal fun MaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: Str
     var movie by remember(policy) { mutableStateOf(policy.movie_rating) }
     var series by remember(policy) { mutableStateOf(policy.series_rating) }
     var unrated by remember(policy) { mutableStateOf(policy.allow_unrated) }
-    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text("Maturity limit") },
+    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() }, textScrolls = true, title = { Text("Maturity limit") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Titles above this rating are hidden for this profile", color = Palette.secondary)
             if (policy.ratings.movie.isNotEmpty())

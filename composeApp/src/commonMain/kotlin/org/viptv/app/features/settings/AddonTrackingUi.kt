@@ -381,6 +381,7 @@ internal fun AddonDetailsOverlay(
         InputAlertDialog(
             onDismissRequest = { if (!trackingPending) dismiss() },
             containerColor = Palette.surface,
+            textScrolls = true,
             modifier = Modifier.width(460.dp),
             title = { Text(addon.name) },
             text = {

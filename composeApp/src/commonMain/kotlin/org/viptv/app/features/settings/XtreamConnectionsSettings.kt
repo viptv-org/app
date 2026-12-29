@@ -175,7 +175,7 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
                     shape = RoundedCornerShape(12.dp)) { FormSaveLabel(saving.pending, xtreamFormAction(form)) }
                 TextButton(closeForm, enabled = !blocked) { Text("Cancel") }
             }
-        } else InputAlertDialog(onDismissRequest = closeForm, title = { Text(xtreamFormTitle(form)) },
+        } else InputAlertDialog(onDismissRequest = closeForm, textScrolls = true, title = { Text(xtreamFormTitle(form)) },
             text = { TvFocusScroll(horizontal = false) {
                 Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     XtreamFormFields(form, draft, blocked, saving.failure, onEscape = closeForm)
