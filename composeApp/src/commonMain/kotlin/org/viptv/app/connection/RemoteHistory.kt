@@ -12,7 +12,7 @@ import org.viptv.engine.wire.PlaybackRecord
 import org.viptv.engine.wire.HistoryEntry
 
 @Serializable
-private data class HistoryItem(
+internal data class HistoryItem(
     val card: Card,
     val updated_at_millis: Long,
     val completed_at_millis: Long? = null,
@@ -25,7 +25,7 @@ private data class HistoryItem(
     val episode_title: String? = null,
 )
 
-private fun HistoryItem.display(): HistoryDisplay =
+internal fun HistoryItem.display(): HistoryDisplay =
     HistoryDisplay(HistoryEntry(card, updated_at_millis, completed_at_millis, episode_title = episode_title), historyDayLabel(updated_at_millis),
         position, duration, watched, resume_active, completion_only, watch_date_known)
 
@@ -45,11 +45,6 @@ internal suspend fun RemoteConnection.history(profile: String): List<HistoryDisp
 
 internal suspend fun RemoteConnection.correctProgress(profile: String, display: HistoryDisplay, correction: HistoryCorrection): ProgressCorrection {
     val card = display.entry.card
-    val action = when (correction) {
-        HistoryCorrection.Watched -> "watched"
-        HistoryCorrection.Unwatched -> "unwatched"
-        is HistoryCorrection.Position -> "position"
-    }
     val body = buildJsonObject {
         put("id", card.identity.id)
         put("type", card.identity.kind)
@@ -61,7 +56,7 @@ internal suspend fun RemoteConnection.correctProgress(profile: String, display: 
             episode.season?.let { put("season", it) }
             put("episode", episode.episode)
         }
-        put("action", action)
+        put("action", correction.action)
         (correction as? HistoryCorrection.Position)?.let { put("position", it.seconds) }
     }
     val response = call("/api/profiles/${profile.encodeURLPathPart()}/progress/correct", HttpMethod.Put, body).jsonObject

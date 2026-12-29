@@ -25,10 +25,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.runner.RunWith
 import org.viptv.app.connection.Bootstrap
+import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.Profile
+import org.viptv.app.connection.ProgressCorrection
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.defaultLibraryQuery
 import org.viptv.app.state.ApplicationState
@@ -36,15 +38,20 @@ import org.viptv.app.state.QuietWork
 import org.viptv.app.state.Screen
 import org.viptv.app.state.clearHistory
 import org.viptv.app.state.continueWatching
+import org.viptv.app.state.correctHistory
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.isResuming
 import org.viptv.app.state.isSaved
 import org.viptv.app.state.libraryQuery
 import org.viptv.app.state.loadLibraryPage
 import org.viptv.app.state.readContinueWatching
+import org.viptv.app.state.readHistory
 import org.viptv.app.state.removeFromContinueWatching
 import org.viptv.app.state.removeFromMyList
 import org.viptv.app.state.requestQuiet
 import org.viptv.app.state.saveTarget
 import org.viptv.app.state.toggleFavorite
+import org.viptv.app.state.toggleWatched
 import org.viptv.app.state.undoRemoval
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.Card
@@ -52,6 +59,7 @@ import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.ContinuationEntry
 import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.ContinuationStatus
+import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.HistoryEntry
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
@@ -83,6 +91,7 @@ internal class ListChangesDuringRefreshTest {
         var saved = (1..4).map(ListRemovalHost::libraryCard)
         var watched = continuing
         var watchedAfterTheClear = emptyList<Card>()
+        var finished = emptySet<String>()
         var refuses = false
         var unreadable = false
         var writes = 0
@@ -110,9 +119,16 @@ internal class ListChangesDuringRefreshTest {
             revision++
         }
 
+        fun finish(card: Card) {
+            continuing = continuing.map { if (it.title == card.title) next(it) else it }
+            finished += card.title
+            revision++
+        }
+
         fun clearHistory() {
             continuing = watchedAfterTheClear
             watched = watchedAfterTheClear
+            finished = emptySet()
             revision++
         }
 
@@ -131,7 +147,9 @@ internal class ListChangesDuringRefreshTest {
         private suspend fun write(change: () -> Unit) { if (!shelf.write(change)) throw LocalFailure("The device is full.") }
         override suspend fun bootstrap(profile: String?) = Bootstrap(listOf(Profile("1", "Viewer", null)), "1", shelf.home, continuation = shelf.continuation)
         override suspend fun refreshHome(profile: String) = shelf.home
-        override suspend fun history(profile: String) = shelf.answer(Call.History, shelf.watched).map { HistoryDisplay(HistoryEntry(it, WATCHED_AT), "Today") }
+        override suspend fun history(profile: String) = shelf.answer(Call.History, shelf.watched.map {
+            HistoryDisplay(HistoryEntry(it, WATCHED_AT), "Today", watched = it.title in shelf.finished)
+        })
         override suspend fun clearHistory(profile: String) = write { shelf.clearHistory() }
         override suspend fun continuation(profile: String, offset: Int, limit: Int) = shelf.answer(Call.Page, shelf.continuation)
         override suspend fun libraryMembership(profile: String) = if (shelf.unreadable) throw LocalFailure("The device is busy.") else shelf.membership
@@ -139,6 +157,10 @@ internal class ListChangesDuringRefreshTest {
         override suspend fun libraryPage(profile: String, query: LibraryQuery) = shelf.answer(Call.Page, shelf.page(query.type))
         override suspend fun removeFromContinueWatching(profile: String, card: Card) = write { shelf.list(card, false, Titles.ContinueWatching) }
         override suspend fun returnToContinueWatching(profile: String, card: Card) = write { shelf.list(card, true, Titles.ContinueWatching) }
+        override suspend fun correctProgress(profile: String, display: HistoryDisplay, correction: HistoryCorrection): ProgressCorrection {
+            write { shelf.finish(display.entry.card) }
+            return ProgressCorrection(1_500.0, 1_500.0, watched = true, resumeActive = false, completionOnly = false, watchDateKnown = true)
+        }
         override suspend fun saveFavorite(profile: String, card: Card) = write { shelf.list(card, true, Titles.MyList) }
         override suspend fun removeFavorite(profile: String, card: Card) = write { shelf.list(card, false, Titles.MyList) }
     }
@@ -157,7 +179,7 @@ internal class ListChangesDuringRefreshTest {
         }
 
         private fun history() = JsonArray(shelf.watched.map { card ->
-            buildJsonObject { put("card", Json.encodeToJsonElement(card)); put("updated_at_millis", WATCHED_AT) }
+            buildJsonObject { put("card", Json.encodeToJsonElement(card)); put("updated_at_millis", WATCHED_AT); put("watched", card.title in shelf.finished) }
         })
 
         private fun bootstrap() = buildJsonObject {
@@ -188,6 +210,9 @@ internal class ListChangesDuringRefreshTest {
                     val title = Json.decodeFromJsonElement<MediaIdentity>(body.getValue(if (hidden) "parent_identity" else "identity"))
                     val card = (1..4).map(ListRemovalHost::continueCard).single { it.parent_identity == title }
                     written(Json.encodeToString(QueueVisibilityReceipt(ListRemovalHost.scope, 2, title, hidden))) { shelf.list(card, !hidden, Titles.ContinueWatching) }
+                }
+                path == "/api/profiles/1/progress/correct" -> written("""{"watched":true}""") {
+                    shelf.finish((1..4).map(ListRemovalHost::continueCard).single { it.identity.id == body!!.getValue("id").jsonPrimitive.content })
                 }
                 request.method == HttpMethod.Put -> written {
                     shelf.list(Json.decodeFromJsonElement<Card>(body!!.getValue("card")), true, Titles.MyList)
@@ -238,8 +263,18 @@ internal class ListChangesDuringRefreshTest {
             else controller.removeFromContinueWatching(ListRemovalHost.continueCard(number))
             clock.settle()
         }
+        fun mark(number: Int = 2) { controller.toggleWatched(ListRemovalHost.continueCard(number)); clock.settle() }
         fun clearHistory() { controller.clearHistory(); clock.settle(); speakItsProtocol() }
         fun openHistory() { controller.mutable.value = state.copy(screen = Screen.History) }
+        fun readHistory() { controller.scope.launch { controller.readHistory() }; clock.settle() }
+        fun markHistory() { controller.correctHistory(state.history.single { it.entry.card.title == "Show 02" }, HistoryCorrection.Watched); clock.settle() }
+        fun olderHistoryRead(): Hold {
+            openHistory()
+            elsewhere(2, listed = false)
+            refresh()
+            elsewhere(2, listed = true)
+            return held(Call.History) { refresh() }
+        }
         fun undo() { controller.undoRemoval(); clock.settle() }
         fun removeSaved(card: Card) { controller.removeFromMyList(card); clock.settle() }
         fun filterBySeries() { controller.libraryQuery(defaultLibraryQuery().copy(type = "series")); clock.settle() }
@@ -269,8 +304,20 @@ internal class ListChangesDuringRefreshTest {
             for ((place, cards) in mapOf("the row on Home" to row) + lists) assertEquals(titles, cards?.map { it.title }, "$place $at")
         }
 
+        fun showsEpisodes(at: String, numbers: IntRange = 1..4, second: (Card) -> Boolean) {
+            for ((place, cards) in mapOf("the row on Home" to state.home!!.rows.single { it.id == "continue" }.cards, "its list" to state.continueWatching?.cards)) {
+                assertEquals(numbers.map { "Show %02d".format(it) }, cards?.map { it.title }, "$place $at")
+                cards!!.forEach { card -> assertTrue(if (card.title == "Show 02") second(card) else card.unfinished(), "$place $at: ${card.title} ${card.identity.id} ${card.progress} ${card.badges}") }
+            }
+        }
+
         fun historyShows(vararg numbers: Int, at: String) =
             assertEquals(numbers.map { "Show %02d".format(it) }, state.history.map { it.entry.card.title }, "the history $at")
+
+        fun historyShowsWatched(watched: Boolean, at: String) {
+            historyShows(2, at = at)
+            assertEquals(listOf(watched), state.history.map { it.watched }, "watched in the history $at")
+        }
 
         fun agreesAfterARefresh(vararg numbers: Int) { refresh(); shows(*numbers, at = "after the next refresh") }
     }
@@ -392,6 +439,53 @@ internal class ListChangesDuringRefreshTest {
         agreesAfterARefresh(1, 2, 3, 4)
     }
 
+    private fun Card.unfinished() = identity.episode!!.episode == 2L && !isFinished() && isResuming()
+    private fun Card.movedOn() = identity.episode!!.episode == 3L && !isFinished()
+    private fun Card.marked() = isFinished() || movedOn()
+
+    @Test @Each("hosts") fun aMarkedEpisodeStaysMarkedWhenAnOlderReadArrives(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val older = held(Call.Refresh) { refresh() }
+        mark()
+        showsEpisodes("after the mark") { it.marked() }
+        val following = held(Call.Refresh) { release(older) }
+        showsEpisodes("after the older read") { it.marked() }
+        release(following)
+        showsEpisodes("after the next read") { it.movedOn() }
+    }
+
+    @Test @Each("hosts") fun anOlderPageDoesNotUndoAMark(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val page = held(Call.Page) { readPage() }
+        mark()
+        release(page)
+        showsEpisodes("after the older page") { it.marked() }
+    }
+
+    @Test @Each("hosts") fun anEpisodeStaysMarkedWhileItsMarkIsPending(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val write = held(Call.Write) { mark() }
+        refresh()
+        showsEpisodes("while the mark is pending") { it.isFinished() }
+        release(write)
+        showsEpisodes("after the mark") { it.movedOn() }
+    }
+
+    @Test @Each("hosts") fun aRefusedMarkLeavesNothingBehindWhateverArrivesFirst(host: Host) {
+        for (readArrivesFirst in listOf(true, false)) viewer(Case(host, Titles.ContinueWatching)) {
+            shelf.refuses = true
+            val read = held(Call.Refresh) { refresh() }
+            val write = held(Call.Write) { mark() }
+            if (readArrivesFirst) {
+                release(read)
+                showsEpisodes("while the mark is pending") { it.isFinished() }
+                release(write)
+            } else {
+                release(write)
+                showsEpisodes("after the refused mark") { it.unfinished() }
+                release(read)
+            }
+            showsEpisodes("after both") { it.unfinished() }
+        }
+    }
+
     @Test @Each("hosts") fun aSavedUndoStaysWhenTheListsCannotBeReadAgain(host: Host) = viewer(Case(host, Titles.MyList)) {
         remove()
         shelf.unreadable = true
@@ -480,6 +574,53 @@ internal class ListChangesDuringRefreshTest {
         shows(2, 3, at = "after a read that began after the clear")
     }
 
+    @Test @Each("hosts") fun aMarkMadeAfterAClearStaysWhenAnOlderReadArrives(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val read = held(Call.Refresh) { refresh() }
+        shelf.watchedAfterTheClear = listOf(ListRemovalHost.continueCard(2))
+        clearHistory(); readPage()
+        showsEpisodes("after the clear", 2..2) { it.unfinished() }
+        mark()
+        showsEpisodes("after the mark", 2..2) { it.marked() }
+        val following = held(Call.Refresh) { release(read) }
+        showsEpisodes("after the older read", 2..2) { it.marked() }
+        release(following)
+        showsEpisodes("after the next read", 2..2) { it.movedOn() }
+    }
+
+    @Test @Each("hosts") fun aClearMadeAfterAMarkUndoesItWhenAnOlderReadArrives(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val read = held(Call.Refresh) { refresh() }
+        mark()
+        showsEpisodes("after the mark") { it.marked() }
+        shelf.watchedAfterTheClear = listOf(ListRemovalHost.continueCard(2))
+        clearHistory(); readPage()
+        showsEpisodes("after the clear", 2..2) { it.unfinished() }
+        val following = held(Call.Refresh) { release(read) }
+        showsEpisodes("after the older read", 2..2) { it.unfinished() }
+        release(following)
+        showsEpisodes("after the next read", 2..2) { it.unfinished() }
+    }
+
+    @Test @Each("hosts") fun theHistoryPageKeepsAMarkMadeAfterAClear(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val read = olderHistoryRead()
+        shelf.watchedAfterTheClear = listOf(ListRemovalHost.continueCard(2))
+        clearHistory(); readHistory()
+        historyShowsWatched(false, at = "after the clear")
+        markHistory()
+        historyShowsWatched(true, at = "after the mark")
+        release(read)
+        historyShowsWatched(true, at = "after the older read")
+    }
+
+    @Test @Each("hosts") fun theHistoryPageForgetsAMarkMadeBeforeAClear(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
+        val read = olderHistoryRead()
+        markHistory()
+        shelf.watchedAfterTheClear = listOf(ListRemovalHost.continueCard(2))
+        clearHistory(); readHistory()
+        historyShowsWatched(false, at = "after the clear")
+        release(read)
+        historyShowsWatched(false, at = "after the older read")
+    }
+
     @Test @Each("hosts") fun aFailedClearLeavesTheListsAsTheyAre(host: Host) = viewer(Case(host, Titles.ContinueWatching)) {
         val read = held(Call.Refresh) { refresh() }
         shelf.refuses = true
@@ -496,5 +637,7 @@ internal class ListChangesDuringRefreshTest {
         val FILM = ListRemovalHost.libraryCard(2).let { it.copy(identity = it.identity.copy(kind = "movie")) }
         const val SPARE = 5
         const val WATCHED_AT = 1_780_000_000_000L
+        fun next(card: Card) = card.copy(identity = card.identity.copy(id = card.identity.id.dropLast(1) + "3", episode = EpisodeCoordinates("aired", 1, 3)),
+            subtitle = "S1 E3", progress = null)
     }
 }

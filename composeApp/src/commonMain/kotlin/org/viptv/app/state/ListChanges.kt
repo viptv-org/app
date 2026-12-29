@@ -14,7 +14,9 @@ import org.viptv.engine.wire.RowState
 
 internal enum class TitleList { ContinueWatching, MyList }
 
-internal data class ListedTitle(val list: TitleList, val card: Card, val listed: Boolean)
+internal data class ListedTitle(val list: TitleList, val card: Card, val listed: Boolean?, val marks: (ApplicationState) -> ApplicationState = { it }) {
+    val asShown get() = listed == null
+}
 
 internal data class ListOwner(val remote: RemoteConnection?, val local: LocalConnection?, val profile: String?)
 
@@ -38,24 +40,34 @@ internal fun ApplicationController.publishRead(start: ReadStart, read: (Applicat
 internal fun ApplicationController.withNewerChanges(start: ReadStart, shown: ApplicationState, read: ApplicationState): ApplicationState {
     val owner = ListOwner(connection, local, read.selectedProfile)
     val cleared = historyClear?.takeIf { it.owner == owner && start.misses(it) }
-    val newer = listChanges.filter { (target, change) -> change.owner == owner && start.misses(target, change) }
+    val titles = listChanges.filter { (target, change) -> change.owner == owner && start.misses(target, change) }.values.map { it.title }
     val kept = if (cleared == null) read else read.withHistoryOf(shown)
-    return if (newer.isEmpty()) kept else kept.keeping(newer.values.map { it.title }, shown)
+    return if (titles.isEmpty()) kept else titles.fold(kept.keeping(titles, shown)) { state, title -> title.marks(state) }
 }
 
 internal fun ApplicationController.publishHistoryClear() {
-    historyClear = HistoryClear(ListOwner(connection, local, mutable.value.selectedProfile))
+    val owner = ListOwner(connection, local, mutable.value.selectedProfile)
+    historyClear = HistoryClear(owner)
+    listChanges.values.removeAll { it.owner == owner && it.title.asShown && !it.pending }
     updateState { it.withHistoryOf(ApplicationState()) }
 }
 
 internal fun ApplicationController.beginListChange(target: MutationTarget, title: ListedTitle): ListChange {
     val owner = ListOwner(connection, local, mutable.value.selectedProfile)
-    listChanges.values.removeAll { it.owner == owner && it.title.list == title.list && sameListed(it.title.card, title.card) }
+    if (!title.asShown) listChanges.values.removeAll {
+        !it.title.asShown && it.owner == owner && it.title.list == title.list && sameListed(it.title.card, title.card)
+    }
     return ListChange(title, owner).also { listChanges[target] = it }
 }
 
 internal fun ApplicationController.endListChange(target: MutationTarget, change: ListChange, saved: Boolean) {
-    if (listChanges[target] === change) listChanges[target] = change.settled(change.title.copy(listed = change.title.listed == saved))
+    if (listChanges[target] !== change) return
+    val listed = change.title.listed
+    when {
+        saved -> listChanges[target] = change.settled(change.title)
+        listed == null -> listChanges.remove(target)
+        else -> listChanges[target] = change.settled(change.title.copy(listed = !listed))
+    }
 }
 
 // A write that re-reads its list calls this first: until then the change is pending and holds the re-read back too.
@@ -76,9 +88,10 @@ internal fun ApplicationState.keeping(titles: List<ListedTitle>, shown: Applicat
 private fun ApplicationState.keepingContinueWatching(titles: List<ListedTitle>, shown: ApplicationState): ApplicationState {
     val row = shown.home.cardsOf(TitleList.ContinueWatching)
     val page = shown.continueWatching?.takeIf { it.profile == selectedProfile }?.cards
-    return copy(home = home?.keepingRow(TitleList.ContinueWatching, shown.home) { it.keepingCards(titles, row ?: page) },
+    fun decidedBy(list: List<Card>?) = if (list == null) titles.filterNot { it.asShown } else titles
+    return copy(home = home?.keepingRow(TitleList.ContinueWatching, shown.home) { it.keepingCards(decidedBy(row), row ?: page) },
         continueWatchingRead = continueWatchingRead?.let { read ->
-            read.copy(list = read.list?.let { it.copy(cards = it.cards.keepingCards(titles, page ?: row)) })
+            read.copy(list = read.list?.let { it.copy(cards = it.cards.keepingCards(decidedBy(page), page ?: row)) })
         })
 }
 
@@ -132,7 +145,7 @@ private fun List<Card>.keepingCards(titles: List<ListedTitle>, shown: List<Card>
 private fun <T> List<T>.keeping(titles: List<ListedTitle>, shown: List<T>?, identity: (T) -> MediaIdentity): List<T> {
     fun T.isOf(title: ListedTitle) = sameListed(identity(this), title.card.listedIdentity())
     val kept = shown.orEmpty().withIndex().filter { (_, item) -> titles.any { item.isOf(it) } }
-    val settled = titles.filter { title -> !title.listed || kept.any { it.value.isOf(title) } }
+    val settled = titles.filter { title -> title.listed != true || kept.any { it.value.isOf(title) } }
     if (settled.isEmpty()) return this
     return filterNot { item -> settled.any { item.isOf(it) } }.toMutableList().apply { kept.forEach { (place, item) -> add(minOf(place, size), item) } }
 }

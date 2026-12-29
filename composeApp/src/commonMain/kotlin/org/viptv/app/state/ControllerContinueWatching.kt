@@ -43,6 +43,17 @@ internal fun ApplicationController.adoptContinuation(start: ReadStart, page: Con
     else updateState { next -> next.copy(continueNext = next.continueNext.announced(page.entries)) }
 }
 
+internal suspend fun ApplicationController.showContinuationOnDevice(profile: String) {
+    val device = local ?: return
+    val start = readStart()
+    val page = try { continuationShown(device, profile) }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { return }
+    if (local !== device || mutable.value.selectedProfile != profile) return
+    adoptContinuation(start, page)
+    publishRead(start) { state -> withUnsentFinishes(state.copy(home = state.home?.withContinueRow(page))) }
+}
+
 internal suspend fun ApplicationController.continuationShown(device: LocalConnection, profile: String): ContinuationPage? =
     device.continuation(profile, limit = continueLimit(profile))
 

@@ -90,7 +90,7 @@ internal fun HistoryDisplay.progressFraction(): Double = when {
 @Composable
 fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, open: (Card) -> Unit,
     clear: () -> Unit, back: () -> Unit = {}, correct: (HistoryDisplay, HistoryCorrection) -> Unit = { _, _ -> },
-    localMode: Boolean = false, retry: () -> Unit = {}) {
+    retry: () -> Unit = {}) {
     var confirm by remember { mutableStateOf(false) }
     val restore = rememberPageRestore("history")
     val lines = remember(history) { history.lines() }
@@ -99,7 +99,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
         val phone = maxWidth < 640.dp
         val list = rememberPageListState()
         val pageState = listPageState(history.size, busy, error)
-        val heading = 1 + (if (busy) 1 else 0) + (if (pageState == ListPageState.Failed) 1 else 0) + (if (localMode) 1 else 0) + (if (pageState == ListPageState.Empty) 1 else 0)
+        val heading = 1 + (if (busy) 1 else 0) + (if (pageState == ListPageState.Failed) 1 else 0) + (if (pageState == ListPageState.Empty) 1 else 0)
         val anchored = remember(lines, restore.lastKey) {
             lines.indexOfFirst { it is HistoryLine.Entry && cardLookupKey(it.display.entry.card) == restore.lastKey }
         }
@@ -136,7 +136,6 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
             }
             else if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             if (pageState == ListPageState.Failed) item(key = "error") { HistoryFailure(error.orEmpty(), retry) }
-            if (localMode) item(key = "server") { Text("Progress corrections need a server.", color = Palette.secondary) }
             if (pageState == ListPageState.Empty) item(key = "empty") { Text("Nothing watched yet.", color = Palette.secondary) }
             itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
                 when (line) {
@@ -145,7 +144,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
                     is HistoryLine.Entry -> {
                         val key = cardLookupKey(line.display.entry.card)
                         HistoryRow(line.display, phone, open = { restore.mark(key, index); open(it) },
-                            correct = { correct(line.display, it) }, available = !localMode,
+                            correct = { correct(line.display, it) },
                             modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance.animate))
                     }
                 }

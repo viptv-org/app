@@ -319,6 +319,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     val device = local
     val remote = connection
     var deferredRecs = false
+    val start = readStart()
     val read = try {
         readCurrentPage(navigation) { underCurrentRules {
             val onDevice = device?.detail(profile, card)
@@ -337,7 +338,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     }
     val pendingSeason = mutable.value.pendingDetailSeason
     ShowBackgrounds.learn(read.detail.item)
-    updateState { it.copy(detail = read.detail.withCardPresentation(card).withOpenedProgress(card),
+    publishRead(start) { it.copy(detail = read.detail.withCardPresentation(card).withOpenedProgress(card),
         detailFocus = pendingSeason?.let { season -> DetailFocus(season) } ?: focus ?: read.focus
             ?: card.identity.episode?.let { coordinates -> DetailFocus(coordinates.season, coordinates.episode) },
         pendingDetailSeason = null, detailShell = false, detailFailures = read.detail.failures) }

@@ -49,9 +49,7 @@ class HistoryCorrectionControllerTest {
     private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
         respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
 
-    private suspend fun ApplicationController.settleRun() {
-        while (true) { val running = job ?: return; running.join(); if (job === running) return }
-    }
+    private suspend fun ApplicationController.saved(row: HistoryDisplay) { mutationJobs[watchedTarget(row.entry.card)]?.join() }
 
     @Test fun markWatchedSendsActionWatchedOnceAndFlipsTheRow() = runBlocking<Unit> {
         val started = display("movie-1")
@@ -62,19 +60,19 @@ class HistoryCorrectionControllerTest {
                     bodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                     json(correctResponse(100.0, watched = true))
                 }
-                else -> error("Unexpected ${request.url}")
+                else -> json("""{"error":"Not here."}""", HttpStatusCode.NotFound)
             }
         }
         controller.mutable.value = controller.state.value.copy(history = listOf(started))
         try {
             controller.correctHistory(started, HistoryCorrection.Watched)
-            controller.settleRun()
+            controller.saved(started)
             assertEquals(1, bodies.size)
             assertEquals("watched", bodies[0]["action"]?.jsonPrimitive?.content)
             assertEquals("movie-1", bodies[0]["id"]?.jsonPrimitive?.content)
             assertEquals("movie", bodies[0]["type"]?.jsonPrimitive?.content)
             assertTrue(controller.state.value.history.single().watched)
-        } finally { controller.job?.cancelAndJoin(); controller.connection?.close() }
+        } finally { controller.disconnect() }
     }
 
     @Test fun markUnwatchedAndASavedPositionSendTheExpectedBodies() = runBlocking<Unit> {
@@ -90,22 +88,22 @@ class HistoryCorrectionControllerTest {
                         else -> correctResponse(24.0, watched = false, resumeActive = true)
                     })
                 }
-                else -> error("Unexpected ${request.url}")
+                else -> json("""{"error":"Not here."}""", HttpStatusCode.NotFound)
             }
         }
         controller.mutable.value = controller.state.value.copy(history = listOf(started))
         try {
             controller.correctHistory(started, HistoryCorrection.Unwatched)
-            controller.settleRun()
+            controller.saved(started)
             controller.correctHistory(started, HistoryCorrection.Position(24))
-            controller.settleRun()
+            controller.saved(started)
             assertEquals(2, bodies.size)
             assertEquals("unwatched", bodies[0]["action"]?.jsonPrimitive?.content)
             assertEquals("position", bodies[1]["action"]?.jsonPrimitive?.content)
             assertEquals(24L, bodies[1]["position"]?.jsonPrimitive?.long)
             assertEquals(24.0, controller.state.value.history.single().position)
             assertTrue(controller.state.value.history.single().resumeActive)
-        } finally { controller.job?.cancelAndJoin(); controller.connection?.close() }
+        } finally { controller.disconnect() }
     }
 
     @Test fun aCorrectionCarriesEpisodeCoordinatesInTheBody() = runBlocking<Unit> {
@@ -121,18 +119,18 @@ class HistoryCorrectionControllerTest {
                     body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                     json(correctResponse(12.0, 48.0, resumeActive = true))
                 }
-                else -> error("Unexpected ${request.url}")
+                else -> json("""{"error":"Not here."}""", HttpStatusCode.NotFound)
             }
         }
         controller.mutable.value = controller.state.value.copy(history = listOf(started))
         try {
             controller.correctHistory(started, HistoryCorrection.Position(12))
-            controller.settleRun()
+            controller.saved(started)
             assertEquals("series", body["type"]?.jsonPrimitive?.content)
             assertEquals("show", body["series_id"]?.jsonPrimitive?.content)
             assertEquals(1L, body["season"]?.jsonPrimitive?.long)
             assertEquals(2L, body["episode"]?.jsonPrimitive?.long)
-        } finally { controller.job?.cancelAndJoin(); controller.connection?.close() }
+        } finally { controller.disconnect() }
     }
 
     @Test fun anEpisodeReadFromHistoryKeepsItsOwnNameWhenItIsCorrected() = runBlocking<Unit> {
@@ -148,7 +146,7 @@ class HistoryCorrectionControllerTest {
                         body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                         json(correctResponse(48.0, 48.0, watched = true))
                     }
-                    else -> error("Unexpected ${request.url}")
+                    else -> json("""{"error":"Not here."}""", HttpStatusCode.NotFound)
                 }
             }
             try {
@@ -157,9 +155,9 @@ class HistoryCorrectionControllerTest {
                 assertEquals("Paper Lanterns", row.entry.card.title, "v4 $v4")
                 assertEquals("The Long Way Round", row.entry.episode_title, "v4 $v4")
                 controller.correctHistory(row, HistoryCorrection.Watched)
-                controller.settleRun()
+                controller.saved(row)
                 assertEquals("The Long Way Round", body["name"]?.jsonPrimitive?.content, "v4 $v4")
-            } finally { controller.job?.cancelAndJoin(); controller.connection?.close() }
+            } finally { controller.disconnect() }
         }
     }
 }

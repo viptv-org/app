@@ -55,6 +55,7 @@ interface LocalConnection : AutoCloseable {
     suspend fun reorderAddons(orderedIds: List<String>): Unit = throw LocalFailure("Add-on order is unavailable on this device.")
     suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?)
     suspend fun history(profile: String): List<HistoryDisplay>
+    suspend fun correctProgress(profile: String, display: HistoryDisplay, correction: HistoryCorrection): ProgressCorrection = throw LocalFailure("Watch progress can't be changed on this device.")
     suspend fun discoveryControls(profile: String, type: String): DiscoveryControls = throw LocalFailure("Browse is unavailable for this profile.")
     suspend fun browse(profile: String, query: BrowseQuery): CatalogPage = throw LocalFailure("Browse is unavailable for this profile.")
     suspend fun libraryPage(profile: String, query: org.viptv.engine.wire.LibraryQuery): org.viptv.engine.wire.LibrarySnapshot = throw LocalFailure("My List is unavailable on this device.")
@@ -106,6 +107,12 @@ sealed interface HistoryCorrection {
     data object Watched : HistoryCorrection
     data object Unwatched : HistoryCorrection
     data class Position(val seconds: Long) : HistoryCorrection
+}
+
+internal val HistoryCorrection.action: String get() = when (this) {
+    HistoryCorrection.Watched -> "watched"
+    HistoryCorrection.Unwatched -> "unwatched"
+    is HistoryCorrection.Position -> "position"
 }
 
 data class ProgressCorrection(

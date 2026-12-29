@@ -27,7 +27,7 @@ internal class MutationRetry(
  * a press on a target already running is dropped, and a failure puts [revert] back and keeps its reason
  * beside the control. [retryMutation] runs the same write again where that can help; a [changed] value is shown
  * first and never written over without that press. A write with no control left on screen has its failure [announced].
- * A write that puts a [title] on a list or takes it off names it, so that no older read shows it the way it was.
+ * A write that puts a [title] on a list, takes it off or moves it along names it, so that no older read shows it the way it was.
  */
 internal fun ApplicationController.mutate(
     target: MutationTarget,

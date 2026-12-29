@@ -12,8 +12,12 @@ import org.viptv.engine.wire.ContinuationEntry
 import org.viptv.engine.wire.ContinuationPage
 import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.HomeBrowseAction
+import org.viptv.engine.wire.HomeBrowseTarget
+import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.RowState
 
 internal const val FINISHED_PROGRESS_PERCENT = 90L
 internal const val FINISHED_PROGRESS_FRACTION = 0.90
@@ -98,6 +102,15 @@ internal fun ContinuationEntry.shownCard(): Card = if (status == ContinuationSta
 internal fun HomeSnapshot.withPlacesOfUnknownLength(page: ContinuationPage): HomeSnapshot {
     val shown = page.entries.associate { cardLookupKey(it.card) to it.shownCard() }
     return copy(rows = rows.map { row -> if (row.id == CONTINUE_ROW) row.copy(cards = row.cards.map { shown[cardLookupKey(it)] ?: it }) else row })
+}
+
+internal fun HomeSnapshot.withContinueRow(page: ContinuationPage?): HomeSnapshot {
+    if (page == null) return this
+    val cards = page.entries.take(HOME_CONTINUE_ROW_CAP).map { it.shownCard() }
+    if (rows.none { it.id == CONTINUE_ROW }) return if (cards.isEmpty()) this else copy(rows = listOf(HomeRow(id = CONTINUE_ROW, title = "Continue Watching",
+        provider_id = "library", state = RowState.READY, browse = HomeBrowseAction(HomeBrowseTarget.CONTINUE), cards = cards)) + rows)
+    return copy(rows = rows.map { row ->
+        if (row.id != CONTINUE_ROW) row else row.copy(cards = cards, state = if (cards.isEmpty()) RowState.EMPTY else RowState.READY) })
 }
 
 private val REGULAR_EPISODE_ORDER = compareBy<Card>(

@@ -25,7 +25,6 @@ import org.viptv.engine.wire.LiveQuery
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.withPlacesOfUnknownLength
-import org.viptv.engine.wire.HistoryEntry
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -204,9 +203,14 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     }
 
     override suspend fun history(profile: String): List<HistoryDisplay> = withContext(Dispatchers.IO) {
-        json.decodeProviderModel<List<HistoryEntry>>(engine.history(profile)).map { entry ->
-            HistoryDisplay(entry,historyDayLabel(entry.updated_at_millis))
-        }
+        json.decodeProviderModel<List<HistoryItem>>(engine.history(profile)).map { it.display() }
+    }
+
+    override suspend fun correctProgress(profile: String, display: HistoryDisplay, correction: HistoryCorrection): ProgressCorrection = withContext(Dispatchers.IO) {
+        val position = (correction as? HistoryCorrection.Position)?.seconds ?: 0
+        val row = json.decodeProviderModel<HistoryItem>(engine.correctProgress(profile, json.encodeToString(display.entry.card), correction.action,
+            (position * 1_000).toULong(), (display.duration * 1_000).toULong()))
+        ProgressCorrection(row.position, row.duration, row.watched, row.resume_active, row.completion_only, row.watch_date_known)
     }
 
     override suspend fun profileConfiguration(profile: String): ProfileConfiguration = withContext(Dispatchers.IO) {

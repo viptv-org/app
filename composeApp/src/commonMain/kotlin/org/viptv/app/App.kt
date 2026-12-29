@@ -129,11 +129,11 @@ fun App(
     val contentScreen = if (castSources) state.sourceReturnScreen else state.screen
     val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && contentScreen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
-    val cardActions = remember(controller, localMode, television) {
+    val cardActions = remember(controller, television) {
         CardActions(play = controller::continueTitle, toggleSave = { card -> controller.toggleFavorite(card, announced = television) },
             isSaved = { controller.state.value.isSaved(it) },
             chooseSource = controller::chooseSource, playFromStart = controller::playTitleFromStart,
-            markWatched = if (localMode) null else { { card -> controller.toggleWatched(card, announced = television) } })
+            markWatched = { card -> controller.toggleWatched(card, announced = television) })
     }
     val titleMenuPresence = remember(controller) {
         org.viptv.app.components.TitleMenuPresence(
@@ -465,9 +465,9 @@ fun App(
                             Screen.History -> routes.SaveableStateProvider("${state.selectedProfile}:history") {
                                 if (television) org.viptv.app.features.history.TvHistoryScreen(state.history, state.busy, state.error,
                                     controller::open, controller::clearHistory, { controller.navigate(Screen.Home) },
-                                    correct = controller::correctHistory, localMode = state.localMode, retry = controller::retryHistory)
+                                    correct = { display, correction -> controller.correctHistory(display, correction, announced = true) }, retry = controller::retryHistory)
                                 else HistoryScreen(state.history, state.busy, state.error, controller::open, controller::clearHistory, controller::navigateBack,
-                                    correct = controller::correctHistory, localMode = state.localMode, retry = controller::retryHistory)
+                                    correct = { display, correction -> controller.correctHistory(display, correction) }, retry = controller::retryHistory)
                             }
                             Screen.Settings -> org.viptv.app.features.settings.SettingsRoute(state, controller, browser, television, compact, desktop = desktopChrome,
                                 entryBackChanged = entryBackChanged)

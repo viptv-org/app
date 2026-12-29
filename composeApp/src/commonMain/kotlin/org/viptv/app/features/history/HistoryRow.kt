@@ -21,6 +21,9 @@ import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.CardPicture
 import org.viptv.app.components.DropdownMenuItem
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
+import org.viptv.app.components.revealedOnFailure
 import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.InputMenu
 import org.viptv.app.components.TextButton
@@ -31,6 +34,7 @@ import org.viptv.app.features.settings.rememberTvDialogStop
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
+import org.viptv.app.state.watchedTarget
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.artworkBesideText
 import org.viptv.app.theme.Palette
@@ -38,47 +42,50 @@ import org.viptv.engine.wire.Card
 
 @Composable
 internal fun HistoryRow(display: HistoryDisplay, phone: Boolean, open: (Card) -> Unit,
-    correct: (HistoryCorrection) -> Unit, available: Boolean, modifier: Modifier = Modifier) {
+    correct: (HistoryCorrection) -> Unit, modifier: Modifier = Modifier) {
     var menu by remember { mutableStateOf(false) }
     var resume by remember { mutableStateOf(false) }
     val card = display.entry.card
     val progress = display.progressFraction()
-    Row(modifier.fillMaxWidth().pointerClickable(shape = RectangleShape) { open(card) }.padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(if (phone) artworkBesideText(136.dp) else 160.dp).aspectRatio(16f / 9)
-            .clip(RoundedCornerShape(8.dp)).background(Palette.raised)) {
-            CardPicture(card, card.title)
-            if (progress > 0.0) LinearProgressIndicator(progress = { progress.toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                color = Palette.accent, trackColor = Palette.raised)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(card.title, Modifier.allowsTruncation("media title in watch history row"), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis)
-            display.captionLines().forEach { line ->
-                Text(line, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val target = watchedTarget(card)
+    val pending = LocalPendingMutation.current.isPending(target)
+    Column(Modifier.revealedOnFailure(target)) {
+        Row(modifier.fillMaxWidth().pointerClickable(shape = RectangleShape) { open(card) }.padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(if (phone) artworkBesideText(136.dp) else 160.dp).aspectRatio(16f / 9)
+                .clip(RoundedCornerShape(8.dp)).background(Palette.raised)) {
+                CardPicture(card, card.title)
+                if (progress > 0.0) LinearProgressIndicator(progress = { progress.toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                    color = Palette.accent, trackColor = Palette.raised)
             }
-            display.importedNote()?.let { note ->
-                Text(note, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(card.title, Modifier.allowsTruncation("media title in watch history row"), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis)
+                display.captionLines().forEach { line ->
+                    Text(line, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                display.importedNote()?.let { note ->
+                    Text(note, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-        }
-        Box {
-            AccessibleIconButton(Lucide.Ellipsis, "History actions", { menu = true }, iconSize = 18.dp, wash = null)
-            InputMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("View details") }, onClick = { menu = false; open(card) })
-                if (available) {
-                    DropdownMenuItem(text = { Text(if (display.watched) "Mark unwatched" else "Mark watched") },
-                        onClick = {
+            Box {
+                AccessibleIconButton(Lucide.Ellipsis, "History actions", { menu = true }, iconSize = 18.dp, wash = null)
+                InputMenu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("View details") }, onClick = { menu = false; open(card) })
+                    DropdownMenuItem(text = { Text(if (pending) "Saving…" else if (display.watched) "Mark unwatched" else "Mark watched") },
+                        enabled = !pending, onClick = {
                             menu = false
                             correct(if (display.watched) HistoryCorrection.Unwatched else HistoryCorrection.Watched)
                         })
-                    DropdownMenuItem(text = { Text("Resume at…") }, enabled = display.duration > 0.0,
+                    DropdownMenuItem(text = { Text("Resume at…") }, enabled = !pending && display.duration > 0.0,
                         onClick = { menu = false; resume = true })
                 }
             }
         }
+        MutationFailure(target, Modifier.fillMaxWidth().padding(bottom = 4.dp))
     }
     if (resume) ResumePositionDialog(display.position.toLong(), display.duration, onDismiss = { resume = false },
         onSave = { seconds -> resume = false; correct(HistoryCorrection.Position(seconds)) })
