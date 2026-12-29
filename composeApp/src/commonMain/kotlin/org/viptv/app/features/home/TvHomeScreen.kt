@@ -200,7 +200,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             focusWhenPlaced(rowEntries[fallback]) { rows.layoutInfo.visibleItemsInfo.any { it.index == fallback } }
         }
     }
-    DisposableEffect(browsing) { backChanged(if (browsing) ({ returnHero() }) else null); onDispose { backChanged(null) } }
+    TvShelfBack({ browsing }, backChanged) { returnHero() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         val viewport = maxWidth
@@ -253,7 +253,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                 )
                 carousel.card?.let { hero ->
                     TvHomeVisibility(!browsing, scale, -12, 220, retain = true, focusEnabled = { !browsing }) {
-                        TvHero(hero, { if (!browsing) open(it) }, { if (!browsing) play(it) }, playFocus, if (visibleRows.firstOrNull()?.cards?.isNotEmpty() == true) rowEntries.firstOrNull() else null, carousel = carousel, focusEpoch = heroFocusEpoch, requestFocus = !browsing && error == null, save = { if (!browsing) save(it) }, isSaved = saved, restore = heroRestore, room = shelfRoom - 24.dp * scale)
+                        TvHero(hero, { if (!browsing) open(it) }, { if (!browsing) play(it) }, playFocus, if (visibleRows.firstOrNull()?.cards?.isNotEmpty() == true) rowEntries.firstOrNull() else null, carousel = carousel, focusEpoch = { heroFocusEpoch }, requestFocus = { !browsing && error == null }, save = { if (!browsing) save(it) }, isSaved = saved, restore = heroRestore, room = shelfRoom - 24.dp * scale)
                     }
                 }
 
@@ -347,3 +347,11 @@ private fun TvShelfBillboard(
 private fun Key.isDirectional(): Boolean =
     this == Key.DirectionLeft || this == Key.DirectionRight || this == Key.DirectionUp || this == Key.DirectionDown
 
+@Composable
+private fun TvShelfBack(browsing: () -> Boolean, backChanged: ((() -> Unit)?) -> Unit, up: () -> Unit) {
+    val onBack by rememberUpdatedState(up)
+    if (browsing()) DisposableEffect(backChanged) {
+        backChanged { onBack() }
+        onDispose { backChanged(null) }
+    }
+}

@@ -15,6 +15,13 @@ internal class TvSectionScroll(private val state: LazyListState, private val sco
         if (!force && target == index) return
         target = index
         motion?.cancel()
+        // Leaving the first shelf often asks the list to go back to its
+        // current position. Avoid starting an extra lazy-layout pass.
+        if (after == null && !state.isScrollInProgress && state.layoutInfo.totalItemsCount > 0 &&
+            state.firstVisibleItemIndex == index && state.firstVisibleItemScrollOffset == 0) {
+            motion = null
+            return
+        }
         motion = scope.launch {
             align(index)
             after?.invoke()
