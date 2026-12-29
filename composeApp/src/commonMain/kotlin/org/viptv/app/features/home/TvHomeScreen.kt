@@ -339,7 +339,8 @@ private fun TvShelfBillboard(
         previewPortrait = first?.id != CONTINUE_ROW)
     val card = selection?.card ?: carousel.card
     TvHomeBackdrop(card, browsing, portrait = selection?.portrait ?: false, hero = carousel.card, heroReady = carousel.artworkReady, prepared = selection)
-    if (card != null) TvHomeVisibility(browsing && selection != null, scale, 0, 220, retain = selection != null) {
+    if (card != null) TvHomeVisibility(browsing && selection != null, scale, 0, 220, retain = selection != null,
+        prepareBehindHero = selection?.artwork != null) {
         TvBrowseSummarySwap(card, scale, maxBottom = listTop - 24.dp * scale)
     }
 }

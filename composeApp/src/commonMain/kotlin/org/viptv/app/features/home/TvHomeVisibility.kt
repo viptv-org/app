@@ -7,17 +7,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import org.viptv.app.components.motionSpec
 
 @Composable
 internal fun TvHomeVisibility(visible: Boolean, scale: Float, offset: Int,
-    duration: Int = 450, retain: Boolean = false, focusEnabled: () -> Boolean = { visible },
+    duration: Int = 450, retain: Boolean = false, prepareBehindHero: Boolean = false, focusEnabled: () -> Boolean = { visible },
     content: @Composable () -> Unit) {
     val pixels = with(LocalDensity.current) { (offset.dp * scale).roundToPx() }
     val easing = CubicBezierEasing(.2f, 0f, 0f, 1f)
@@ -33,21 +34,21 @@ internal fun TvHomeVisibility(visible: Boolean, scale: Float, offset: Int,
             mounted = false
         }
     }
-    val drawing by remember { derivedStateOf { opacity.value > 0f } }
     if (retain || mounted || visible) {
-        // Keep measured labels for the return trip, but leave hidden content
-        // unplaced so that neither the pointer nor focus search can find it.
-        Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
-            val panel = measurable.measure(constraints)
-            layout(panel.width, panel.height) {
-                if (visible || drawing) panel.place(0, 0)
-            }
-        }.graphicsLayer {
-            alpha = opacity.value
-            translationY = pixels * (1f - alpha)
-        }.then(if (visible) Modifier else Modifier.clearAndSetSemantics { }.focusProperties {
-            canFocus = false
+        var prepared by remember { mutableStateOf(visible) }
+        val prepare = !prepared && prepareBehindHero && !visible
+        if (!prepared && (prepare || visible)) LaunchedEffect(Unit) {
+            withFrameNanos { }
+            prepared = true
+        }
+        // Retain placements, move hidden panels outside the hit area and
+        // prevent focus entering them until they become visible again.
+        val hidden = if (visible) Modifier else Modifier.clearAndSetSemantics { }.focusProperties {
             onEnter = { if (!focusEnabled()) cancelFocusChange() }
-        })) { content() }
+        }.focusGroup()
+        Box(Modifier.fillMaxWidth().zIndex(if (prepare) -1f else 0f).graphicsLayer {
+            alpha = if (prepare) .5f else opacity.value
+            translationY = if (alpha == 0f && !visible) -size.height * 2f else pixels * (1f - alpha)
+        }.then(hidden)) { content() }
     }
 }
