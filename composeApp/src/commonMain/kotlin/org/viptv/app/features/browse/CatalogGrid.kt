@@ -33,10 +33,11 @@ internal fun rememberCatalogGrid(screen: Screen?, cards: List<Card>, grid: LazyG
         else -> null
     }
     val scope = rememberCoroutineScope()
+    val gridFocus = if (television) remember(grid, scope) { TvGridFocus(grid, scope) } else null
     val selected = rememberPageRestore(COLLECTION)
     val keys = remember(cards) { cards.map(::cardLookupKey) }
-    return remember(layout, keys, grid, restore, selected, before, television) {
-        CatalogGrid(layout, keys, grid, restore, selected, before, television, scope)
+    return remember(layout, keys, grid, restore, selected, before, gridFocus) {
+        CatalogGrid(layout, keys, grid, restore, selected, before, gridFocus, scope)
     }
 }
 
@@ -47,9 +48,10 @@ internal class CatalogGrid(
     private val restore: PageRestoreState,
     private val selected: PageRestoreState,
     private val before: Int,
-    private val television: Boolean,
+    val gridFocus: TvGridFocus?,
     private val scope: CoroutineScope,
 ) {
+    private val television get() = gridFocus != null
     val extra = if (layout == null) 0 else 1
     val cardIndices = extra until extra + keys.size
     private val collectionFocus = FocusRequester()
@@ -68,6 +70,21 @@ internal class CatalogGrid(
 
     fun landing(): Int? = if (onCollection) before else anchor?.plus(before + extra)
 
+    // The TV grid already tracks the requesters of all mounted cards. Resolve
+    // the saved key only when restoring, without moving an extra focus modifier
+    // between two grid items on every D-pad event.
+    fun requestFocus(): Boolean {
+        if (onCollection || gridFocus == null) return restore.focus.requestPlacedFocus()
+        return gridFocus.requestAt(anchor ?: return false)
+    }
+
+    suspend fun claimFocus() {
+        repeat(30) {
+            if (requestFocus()) return
+            withFrameNanos { }
+        }
+    }
+
     fun entry(gridEntry: FocusRequester) = if (layout != null && atTop) collectionFocus else gridEntry
 
     private fun move(index: Int, target: FocusRequester) {
@@ -83,7 +100,7 @@ internal class CatalogGrid(
 
     @Composable
     fun card(index: Int): Modifier {
-        val target by remember(this, index) { derivedStateOf { anchor == index } }
+        val target = !television && remember(this, index) { derivedStateOf { anchor == index } }.value
         val entry = if (layout != null && index == 0) Modifier.focusRequester(firstCard) else Modifier
         return entry.pageAnchor(restore, keys[index], index, target)
     }

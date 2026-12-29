@@ -23,7 +23,6 @@ import org.viptv.app.components.PageStateLayout
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.ListPageState
-import org.viptv.app.components.claim
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.TvPageSideInset
@@ -78,11 +77,12 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
         if (selected.isNotEmpty()) {
             restore.forget()
             grid.scrollToItem(0)
-            restore.focus.claim()
+            collection.claimFocus()
         }
     }
     val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else collection.entry(gridFocus))
-    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway, target = collection::landing)
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway,
+        requestFocus = collection::requestFocus, target = collection::landing)
     AutomaticPage(selected.size, busy, more) { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - collection.extra }
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
@@ -130,7 +130,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                         }
 
                         LazyVerticalGrid(GridCells.Fixed(7), Modifier.width(1720.dp * scale).weight(1f), state = grid,
-                            entry = gridFocus, cardIndices = collection.cardIndices,
+                            entry = gridFocus, cardIndices = collection.cardIndices, gridFocus = collection.gridFocus,
                             horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
                             verticalArrangement = Arrangement.spacedBy(36.dp * scale),
                             contentPadding = PaddingValues(bottom = 96.dp * scale)) {

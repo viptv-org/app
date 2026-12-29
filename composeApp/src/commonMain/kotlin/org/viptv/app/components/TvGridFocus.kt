@@ -46,6 +46,8 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
     }
     fun cancel() { generation++; motion?.cancel(); motion = null; pendingIndex = null; pendingSource = null }
 
+    fun requestAt(index: Int): Boolean = items[index]?.focus?.requestPlacedFocus() == true
+
     fun enter(): Boolean {
         if (state.firstVisibleItemIndex < (cardIndices?.first ?: 0)) return false
         val info = state.layoutInfo
@@ -54,7 +56,7 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
         val first = (cards.firstOrNull { (if (info.reverseLayout) -it.offset.y else it.offset.y) >= 0 } ?: cards.firstOrNull()) ?: return false
         val index = first.index - (cardIndices?.first ?: 0)
         val rowStart = index - index % columns
-        return items[rowStart]?.focus?.requestPlacedFocus() == true || items[index]?.focus?.requestPlacedFocus() == true
+        return requestAt(rowStart) || requestAt(index)
     }
 
     fun move(index: Int, key: Key): Boolean {
@@ -69,8 +71,7 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
         val target = minOf(targetRow * columns + from % columns, cardCount - 1)
         // A full-line item (the end-of-list footer) is not a card and never takes card focus.
         if (range == null && columns > 1 && info.visibleItemsInfo.firstOrNull { it.index == target }?.span == columns) { cancel(); return false }
-        fun request() = items[target]?.focus?.requestPlacedFocus() == true
-        if (request()) { cancel(); return true }
+        if (requestAt(target)) { cancel(); return true }
         val source = items[index] ?: return false
         val fromRow = index / columns
         var distance = 0
@@ -92,7 +93,7 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
                         try {
                             while (isActive) {
                                 withFrameNanos { }
-                                if (request()) break
+                                if (requestAt(target)) break
                             }
                         } finally { reveal.cancel() }
                     }

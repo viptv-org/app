@@ -228,11 +228,12 @@ internal fun FocusLazyVerticalGrid(
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
     entry: FocusRequester? = null,
     cardIndices: IntRange? = null,
+    gridFocus: TvGridFocus? = null,
     tvScale: Float = LocalTvScale.current,
     content: LazyGridScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val focus = if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
+    val focus = gridFocus ?: if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
     if (focus != null) androidx.compose.runtime.SideEffect { focus.cardIndices = cardIndices }
     val entered = if (entry == null) modifier
         else modifier.focusRequester(entry).focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) focus?.enter() } }.focusGroup()

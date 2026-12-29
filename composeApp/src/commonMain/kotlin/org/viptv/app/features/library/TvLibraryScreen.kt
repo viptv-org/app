@@ -136,17 +136,15 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
         remove?.let { ListRemoval(REMOVE_LIBRARY_LABEL, replacesSave = true) { card -> confirming = card } }
     }
     val continueRemoval = remember(section?.remove) { ContinueWatchingRemoval(section?.remove) }
-    suspend fun claim(requester: FocusRequester) {
-        repeat(30) { if (runCatching { requester.requestFocus() }.getOrDefault(false)) return; withFrameNanos { } }
-    }
-    val standIn = rememberTvStandIn(pageState, page = saved, failure = action) { if (shown.isEmpty()) action.claim() else restore.focus.claim() }
-    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway, target = {
-        if (!saved && section?.page?.loaded == false) null else collection.landing()
-    })
+    val standIn = rememberTvStandIn(pageState, page = saved, failure = action) { if (shown.isEmpty()) action.claim() else collection.claimFocus() }
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway,
+        requestFocus = collection::requestFocus, target = {
+            if (!saved && section?.page?.loaded == false) null else collection.landing()
+        })
     if (!saved) LaunchedEffect(continueCards.isEmpty(), pageState) {
-        if (continueCards.isEmpty() && pageState != ListPageState.Loading && !standIn.movedAway) claim(action)
+        if (continueCards.isEmpty() && pageState != ListPageState.Loading && !standIn.movedAway) action.claim()
     } else LaunchedEffect(shown.isEmpty(), pageState) {
-        if (shown.isEmpty() && pageState != ListPageState.Loading && !standIn.held && !standIn.movedAway) claim(segmentEntry)
+        if (shown.isEmpty() && pageState != ListPageState.Loading && !standIn.held && !standIn.movedAway) segmentEntry.claim()
     }
     val mutations = LocalPendingMutation.current
     var gone by remember { mutableStateOf<Card?>(null) }
@@ -162,7 +160,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
             restore.mark(cardLookupKey(card), index)
             withFrameNanos { }
             grid.landOnItem(index + collection.extra)
-            claim(restore.focus)
+            collection.claimFocus()
             return@LaunchedEffect
         }
         val lost = lastFocused ?: return@LaunchedEffect
@@ -171,7 +169,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
         landed = null
         if (shown.isEmpty()) return@LaunchedEffect
         lastFocused = null
-        claim(restore.focus)
+        collection.claimFocus()
         landed = lastFocused
     }
     AutomaticPage(shown.size, barBusy, moreAction) { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - collection.extra }
@@ -243,7 +241,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                     LazyVerticalGrid(GridCells.Fixed(columns), (if (saved) Modifier.width(1720.dp * scale) else Modifier.fillMaxWidth())
                         .weight(1f).onFocusChanged { gridHasRemote = it.hasFocus }.focusGroup(),
                         state = grid,
-                        entry = gridFocus, cardIndices = collection.cardIndices,
+                        entry = gridFocus, cardIndices = collection.cardIndices, gridFocus = collection.gridFocus,
                         horizontalArrangement = Arrangement.spacedBy((if (saved) 16f else CONTINUE_GAP).dp * scale),
                         verticalArrangement = Arrangement.spacedBy((if (saved) 22f else 16f).dp * scale),
                         contentPadding = PaddingValues(top = if (saved) 0.dp else 8.dp * scale, bottom = 8.dp * scale)) {
