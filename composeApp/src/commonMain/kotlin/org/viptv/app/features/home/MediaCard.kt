@@ -92,6 +92,8 @@ internal class CardActions(
     val chooseSource: ((Card) -> Unit)? = null,
     val playFromStart: ((Card) -> Unit)? = null,
     val markWatched: ((Card) -> Unit)? = null,
+    val enrichSummary: ((Card) -> Unit)? = null,
+    val summary: ((Card) -> Card?)? = null,
 )
 
 internal val LocalCardActions = compositionLocalOf<CardActions?> { null }

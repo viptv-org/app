@@ -1,7 +1,6 @@
 package org.viptv.app.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,7 +15,7 @@ import org.viptv.app.theme.Palette
 internal fun FocusOutline(focused: Boolean, radius: Dp, width: Dp, modifier: Modifier) {
     val focusVisible = isKeyboardFocusVisible()
     val shown = focused && focusVisible
-    val opacity = animateFloatAsState(if (shown) 1f else 0f, tween(120), label = "Card focus outline")
+    val opacity = animateFloatAsState(if (shown) 1f else 0f, responseSpec(), label = "Card focus outline")
     Canvas(modifier) {
         val alpha = opacity.value
         if (alpha <= 0f) return@Canvas

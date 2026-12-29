@@ -19,6 +19,7 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
     internal class Item(val focus: FocusRequester, val reveal: BringIntoViewRequester) {
         var size = IntSize.Zero
     }
+    var cardIndices: IntRange? = null
     private val items = mutableMapOf<Int, Item>()
     private val rowHeights = mutableMapOf<Int, Int>()
     private var pendingIndex: Int? = null
@@ -46,12 +47,14 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
     fun cancel() { generation++; motion?.cancel(); motion = null; pendingIndex = null; pendingSource = null }
 
     fun enter(): Boolean {
+        if (state.firstVisibleItemIndex < (cardIndices?.first ?: 0)) return false
         val info = state.layoutInfo
         val columns = info.maxSpan.coerceAtLeast(1)
         val cards = info.visibleItemsInfo.filter { columns == 1 || it.span < columns }.sortedBy { it.index }
         val first = (cards.firstOrNull { (if (info.reverseLayout) -it.offset.y else it.offset.y) >= 0 } ?: cards.firstOrNull()) ?: return false
-        val rowStart = first.index - first.index % columns
-        return listOf(rowStart, first.index).any { items[it]?.focus?.requestPlacedFocus() == true }
+        val index = first.index - (cardIndices?.first ?: 0)
+        val rowStart = index - index % columns
+        return items[rowStart]?.focus?.requestPlacedFocus() == true || items[index]?.focus?.requestPlacedFocus() == true
     }
 
     fun move(index: Int, key: Key): Boolean {
@@ -60,10 +63,12 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
         val columns = info.maxSpan.coerceAtLeast(1)
         val from = if (pendingSource == index) pendingIndex ?: index else index
         val targetRow = from / columns + if (info.reverseLayout) -delta else delta
-        if (targetRow < 0 || targetRow * columns >= info.totalItemsCount) return pendingIndex != null
-        val target = minOf(targetRow * columns + from % columns, info.totalItemsCount - 1)
+        val range = cardIndices
+        val cardCount = if (range == null) info.totalItemsCount else range.last - range.first + 1
+        if (targetRow < 0 || targetRow * columns >= cardCount) return pendingIndex != null
+        val target = minOf(targetRow * columns + from % columns, cardCount - 1)
         // A full-line item (the end-of-list footer) is not a card and never takes card focus.
-        if (columns > 1 && info.visibleItemsInfo.firstOrNull { it.index == target }?.span == columns) { cancel(); return false }
+        if (range == null && columns > 1 && info.visibleItemsInfo.firstOrNull { it.index == target }?.span == columns) { cancel(); return false }
         fun request() = items[target]?.focus?.requestPlacedFocus() == true
         if (request()) { cancel(); return true }
         val source = items[index] ?: return false

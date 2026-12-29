@@ -7,6 +7,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import org.viptv.app.features.home.BufferedArtwork
+import org.viptv.app.images.ImagePriority
+import org.viptv.app.images.sizedArtwork
+import org.viptv.app.state.saveTarget
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,14 +51,20 @@ fun CatalogCarousel(
     entry: FocusRequester? = null,
     requestFocus: Boolean = false,
     onFocusChanged: (Boolean) -> Unit = {},
+    above: FocusRequester? = null,
+    toGrid: (() -> Unit)? = null,
+    selectedDetails: Card? = null,
+    loadArtwork: Boolean = true,
 ) {
     if (cards.isEmpty()) return
     val index = selected.coerceIn(cards.indices)
     val card = cards[index]
     val start = (index - 2).coerceIn(0, (cards.size - 5).coerceAtLeast(0))
     val visible = start until minOf(start + 5, cards.size)
-    val playFocus = entry ?: remember { FocusRequester() }
-    val browse = remember { FocusRequester() }
+    val targets = remember { List(4) { FocusRequester() } }
+    val browse = targets[0]
+    val playFocus = targets[1]
+    val lastStop = rememberSaveable(layout) { mutableIntStateOf(0) }
     val vertical = layout == CatalogCarouselLayout.Lineup
     var browsing by remember { mutableStateOf(false) }
     TvRequestedFocus(playFocus, layout, requestFocus)
@@ -61,60 +73,87 @@ fun CatalogCarousel(
         select((index + delta + cards.size) % cards.size)
         return true
     }
-    val picker = Modifier.focusRequester(browse).onFocusChanged { browsing = it.isFocused }
+    val picker = Modifier.then(if (entry != null) Modifier.focusRequester(entry) else Modifier)
+        .focusRequester(browse).onFocusChanged {
+        browsing = it.isFocused
+        if (it.isFocused) lastStop.intValue = 0
+    }.focusProperties { if (above != null) up = above }
         .onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                 Key.DirectionLeft -> if (vertical) playFocus.requestPlacedFocus() else move(-1)
                 Key.DirectionRight -> move(1)
-                Key.DirectionUp -> vertical && move(-1)
-                Key.DirectionDown -> if (vertical) move(1) else playFocus.requestPlacedFocus()
+                Key.DirectionUp -> vertical && (index > 0 || entry == null) && move(-1)
+                Key.DirectionDown -> if (vertical && (index < cards.lastIndex || entry == null)) move(1)
+                    else playFocus.requestPlacedFocus()
                 else -> false
             }
         }.semantics {
             contentDescription = card.title
             stateDescription = "${index + 1} of ${cards.size}"
         }.pointerClickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = "Details") { details(card) }
-    BoxWithConstraints(modifier.fillMaxWidth().onFocusChanged { onFocusChanged(it.hasFocus) }.focusGroup()) {
-        val scale = maxWidth / 1920.dp
+    val landing = if (entry == null) Modifier else Modifier.focusProperties {
+        onEnter = { targets[lastStop.intValue].requestPlacedFocus() }
+    }
+    BoxWithConstraints(modifier.fillMaxWidth().then(landing).onFocusChanged { onFocusChanged(it.hasFocus) }.focusGroup()) {
+        val inset = if (entry == null) 96 else 0
+        val scale = maxWidth / (1728 + inset * 2).dp
+        val shown = selectedDetails ?: card
+        if (!loadArtwork) {
+            val height = when (layout) {
+                CatalogCarouselLayout.DoubleFeature -> if (cards.size == 1) 578 else 620
+                CatalogCarouselLayout.Lineup -> 684
+                CatalogCarouselLayout.Filmstrip -> 608
+            }
+            Spacer(Modifier.height(height.dp * scale))
+            return@BoxWithConstraints
+        }
         val actions = @Composable {
-            CarouselActions(layout, scale, card, isSaved(card), playFocus, browse, { move(-1) },
+            val saving = LocalPendingMutation.current.isPending(saveTarget(card))
+            CarouselActions(layout, scale, card, isSaved(card), saving, targets, lastStop, toGrid, { move(-1) },
                 { play(card) }, { save(card) }, { details(card) })
         }
         when (layout) {
-            CatalogCarouselLayout.DoubleFeature -> DoubleFeature(cards, index, scale, picker, browsing, select, actions)
-            CatalogCarouselLayout.Lineup -> Lineup(cards, index, visible, scale, heading, picker, browsing, select, actions)
-            CatalogCarouselLayout.Filmstrip -> Filmstrip(cards, index, visible, scale, picker, browsing, select, actions)
+            CatalogCarouselLayout.DoubleFeature -> DoubleFeature(cards, index, shown, scale, inset, picker, browsing, select, actions)
+            CatalogCarouselLayout.Lineup -> Lineup(cards, index, shown, visible, scale, inset, heading, picker, browsing, select, actions)
+            CatalogCarouselLayout.Filmstrip -> Filmstrip(cards, index, shown, visible, scale, inset, picker, browsing, select, actions)
         }
     }
 }
 
 @Composable
 private fun CarouselActions(layout: CatalogCarouselLayout, scale: Float, card: Card, saved: Boolean,
-    playFocus: FocusRequester, browse: FocusRequester, previous: () -> Boolean,
+    saving: Boolean, targets: List<FocusRequester>, lastStop: MutableIntState, toGrid: (() -> Unit)?, previous: () -> Boolean,
     play: () -> Unit, save: () -> Unit, details: () -> Unit) {
     val compact = layout == CatalogCarouselLayout.DoubleFeature
     val full = layout == CatalogCarouselLayout.Filmstrip
     val radius = (if (compact) 14 else 40).dp * scale
     val height = 76.dp * scale
-    val button = Modifier.height(height).focusProperties { up = browse }
+    fun button(stop: Int) = Modifier.height(height).focusRequester(targets[stop])
+        .onFocusChanged { if (it.isFocused) lastStop.intValue = stop }
+        .focusProperties { up = targets[0] }
+        .onPreviewKeyEvent {
+            if (it.type != KeyEventType.KeyDown || it.key != Key.DirectionDown || toGrid == null) false
+            else { toGrid(); true }
+        }
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-        TvAction(button.width(208.dp * scale).onPreviewKeyEvent {
+        TvAction(button(1).width(208.dp * scale).onPreviewKeyEvent {
             it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft && previous()
-        }, scale, primary = true, requester = playFocus, cornerRadius = radius, activate = play) { ink ->
+        }, scale, primary = true, enabled = !card.isPlayPending(), keepFocus = true, cornerRadius = radius, activate = play) { ink ->
             if (card.isPlayPending()) PendingActionSpinner(Modifier.size(26.dp * scale), size = 26.dp * scale, strokeWidth = 3.dp * scale, color = ink)
             else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(26.dp * scale), ink)
             Spacer(Modifier.width(12.dp * scale))
             Text("Play", color = ink, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
         }
-        TvAction(button.width(if (compact) height else 192.dp * scale).saveActionName(saved), scale,
-            contentPadding = PaddingValues(0.dp), cornerRadius = radius, activate = save) { ink ->
-            Icon(if (saved) Lucide.Check else Lucide.Plus, null, Modifier.size(30.dp * scale), ink)
+        TvAction(button(2).width(if (compact) height else 192.dp * scale).saveActionName(saved), scale,
+            contentPadding = PaddingValues(0.dp), cornerRadius = radius, activate = save, enabled = !saving, keepFocus = true) { ink ->
+            if (saving) MutationSpinner(28.dp, ink, scale = scale)
+            else Icon(if (saved) Lucide.Check else Lucide.Plus, null, Modifier.size(30.dp * scale), ink)
             if (!compact) {
                 Spacer(Modifier.width(10.dp * scale))
                 Text("My List", color = ink, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        TvAction(button.width(if (full) 192.dp * scale else height).focusProperties { right = browse },
+        TvAction(button(3).width(if (full) 192.dp * scale else height).focusProperties { right = targets[0] },
             scale, contentPadding = PaddingValues(0.dp), cornerRadius = radius, activate = details) { ink ->
             Icon(Lucide.Info, if (full) null else "Details", Modifier.size(30.dp * scale), ink)
             if (full) {
@@ -136,7 +175,8 @@ private fun CarouselTitle(card: Card, scale: Float, width: Int, height: Int, mod
 
 @Composable
 private fun CarouselCopy(card: Card, scale: Float, lines: Int) {
-    val parts = card.metadataParts(includeRating = LocalShowRatings.current)
+    val ratings = LocalShowRatings.current
+    val parts = remember(card, ratings) { card.metadataParts(includeRating = ratings) }
     if (parts.isNotEmpty()) Text(parts.joinToString("  ·  "), color = Palette.text, fontWeight = FontWeight.Medium,
         fontSize = (23 * scale).sp, lineHeight = (30 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     card.description?.takeIf(String::isNotBlank)?.let { story ->
@@ -164,29 +204,28 @@ private fun Modifier.selectablePreview(card: Card, select: () -> Unit) = focusPr
 
 private val lowerFade = Brush.verticalGradient(0f to Color.Transparent, .36f to Color.Transparent, 1f to Color(0xE50B0B0C))
 private val sideFade = Brush.horizontalGradient(0f to Palette.surface, .2f to Palette.surface, .67f to Color.Transparent)
-private val listFade = Brush.horizontalGradient(0f to Palette.background, .26f to Color(0x840B0B0C), .68f to Color.Transparent, 1f to Palette.background)
+private val listFade = Brush.horizontalGradient(0f to Palette.background, .26f to Color(0xBB0B0B0C), .68f to Color.Transparent, 1f to Palette.background)
 private val edgeFade = Brush.verticalGradient(0f to Palette.background, .18f to Color.Transparent, .35f to Color.Transparent, 1f to Palette.background)
 
 @Composable
-private fun DoubleFeature(cards: List<Card>, index: Int, scale: Float, picker: Modifier, browsing: Boolean,
+private fun DoubleFeature(cards: List<Card>, index: Int, card: Card, scale: Float, inset: Int, picker: Modifier, browsing: Boolean,
     select: (Int) -> Unit, actions: @Composable () -> Unit) {
-    val card = cards[index]
     val next = (index + 1) % cards.size
     val shape = RoundedCornerShape(28.dp * scale)
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(578.dp * scale).padding(start = 96.dp * scale,
-            end = (if (cards.size == 1) 96 else 8).dp * scale), horizontalArrangement = Arrangement.spacedBy(26.dp * scale)) {
-            Box(Modifier.weight(1f).fillMaxHeight().clip(shape).background(Palette.surface)) {
+        Row(Modifier.fillMaxWidth().height(578.dp * scale).padding(start = inset.dp * scale,
+            end = (if (cards.size == 1) inset else minOf(inset, 8)).dp * scale), horizontalArrangement = Arrangement.spacedBy(26.dp * scale)) {
+            Box(Modifier.weight(1f).fillMaxHeight().insetFocusOutline(browsing, 28.dp * scale, 4.dp * scale)
+                .clip(shape).background(Palette.surface)) {
                 Box(Modifier.matchParentSize().then(picker)) {
-                    CardPicture(card, null, Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.79f),
-                        frame = PictureFrame.Backdrop, slotWidth = 1200, slotHeight = 675)
+                    CollectionArt(card, 1152, scale, Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.79f))
                     Box(Modifier.matchParentSize().background(sideFade).background(lowerFade))
                 }
                 FeatureDetails(card, scale, false, actions)
             }
             if (cards.size > 1) Box(Modifier.width(302.dp * scale).fillMaxHeight().clip(shape)
                 .background(Palette.surface).selectablePreview(cards[next]) { select(next) }) {
-                CardPicture(cards[next], null, frame = PictureFrame.Backdrop, slotWidth = 580, slotHeight = 326)
+                CollectionArt(cards[next], 580, scale, priority = ImagePriority.Visible)
                 Box(Modifier.matchParentSize().background(lowerFade))
                 Text("UP NEXT", Modifier.padding(32.dp * scale), fontSize = (18 * scale).sp, letterSpacing = (2.5f * scale).sp,
                     color = Palette.text, fontWeight = FontWeight.Bold)
@@ -197,7 +236,7 @@ private fun DoubleFeature(cards: List<Card>, index: Int, scale: Float, picker: M
             horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             val start = (index - 4).coerceIn(0, (cards.size - 9).coerceAtLeast(0))
             for (i in start until minOf(start + 9, cards.size)) {
-                Spacer(Modifier.size((if (i == index) 54 else 24).dp * scale, (if (browsing) 8 else 5).dp * scale)
+                Spacer(Modifier.size((if (i == index) 54 else 24).dp * scale, 8.dp * scale)
                     .background(if (i == index) { if (browsing) Palette.accent else Palette.text } else Palette.tertiary.copy(.55f),
                         RoundedCornerShape(50)))
             }
@@ -206,22 +245,22 @@ private fun DoubleFeature(cards: List<Card>, index: Int, scale: Float, picker: M
 }
 
 @Composable
-private fun Lineup(cards: List<Card>, index: Int, visible: IntRange, scale: Float, heading: String,
+private fun Lineup(cards: List<Card>, index: Int, shown: Card, visible: IntRange, scale: Float, inset: Int, heading: String,
     picker: Modifier, browsing: Boolean, select: (Int) -> Unit, actions: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().height(684.dp * scale)) {
-        Box(Modifier.width(1400.dp * scale).fillMaxHeight().background(Palette.background)) {
-            CardPicture(cards[index], null, frame = PictureFrame.Backdrop, slotWidth = 1360, slotHeight = 765)
+        Box(Modifier.width((1250 + inset).dp * scale).fillMaxHeight().background(Palette.background)) {
+            CollectionArt(shown, 1280, scale)
             Box(Modifier.matchParentSize().background(listFade).background(edgeFade))
-            FeatureDetails(cards[index], scale, true, actions)
+            FeatureDetails(shown, scale, true, actions)
         }
-        Column(Modifier.align(Alignment.CenterEnd).padding(end = 96.dp * scale).width(478.dp * scale).then(picker),
+        Column(Modifier.align(Alignment.CenterEnd).padding(end = inset.dp * scale).width(478.dp * scale).then(picker),
             verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp * scale), verticalAlignment = Alignment.CenterVertically) {
                 Text(heading, Modifier.weight(1f), fontSize = (28 * scale).sp, color = Palette.text,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${(index + 1).number()} / ${cards.size.number()}", fontSize = (19 * scale).sp, color = Palette.secondary)
             }
-            for (i in visible) {
+            for (i in visible) key(i) {
                 val card = cards[i]
                 val active = i == index
                 val focus = browsing && active
@@ -251,18 +290,18 @@ private fun Lineup(cards: List<Card>, index: Int, visible: IntRange, scale: Floa
 private fun Int.number() = toString().padStart(2, '0')
 
 @Composable
-private fun Filmstrip(cards: List<Card>, index: Int, visible: IntRange, scale: Float, picker: Modifier,
+private fun Filmstrip(cards: List<Card>, index: Int, shown: Card, visible: IntRange, scale: Float, inset: Int, picker: Modifier,
     browsing: Boolean, select: (Int) -> Unit, actions: @Composable () -> Unit) {
-    Column(Modifier.padding(horizontal = 96.dp * scale)) {
+    Column(Modifier.padding(horizontal = inset.dp * scale)) {
         Row(Modifier.fillMaxWidth().height(470.dp * scale).then(picker),
             horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-            for (i in visible) {
-                val card = cards[i]
+            for (i in visible) key(if (i == index) -1 else i) {
                 val active = i == index
+                val card = if (active) shown else cards[i]
                 val tile = if (active) Modifier.weight(1f) else Modifier.width(145.dp * scale).selectablePreview(card) { select(i) }
                 Box(tile.fillMaxHeight().clip(RoundedCornerShape(20.dp * scale)).background(Palette.surface)) {
                     if (active) {
-                        CardPicture(card, null, frame = PictureFrame.Backdrop, slotWidth = 1080, slotHeight = 608)
+                        CollectionArt(card, 1080, scale)
                         Box(Modifier.matchParentSize().background(lowerFade))
                         CarouselTitle(card, scale, 580, 120, Modifier.align(Alignment.BottomStart)
                             .padding(start = 44.dp * scale, bottom = 42.dp * scale))
@@ -279,9 +318,22 @@ private fun Filmstrip(cards: List<Card>, index: Int, visible: IntRange, scale: F
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 26.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 40.dp * scale)) { CarouselCopy(cards[index], scale, 2) }
+        Row(Modifier.fillMaxWidth().padding(top = 26.dp * scale).heightIn(min = 112.dp * scale), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 40.dp * scale)) { CarouselCopy(shown, scale, 2) }
             actions()
         }
+    }
+}
+
+@Composable
+private fun CollectionArt(card: Card, width: Int, scale: Float, modifier: Modifier = Modifier.fillMaxSize(),
+    priority: ImagePriority = ImagePriority.Hero) {
+    val choice = rememberPictureChoice(card, PictureFrame.Backdrop)
+    val art = choice.art ?: return
+    val pixels = with(LocalDensity.current) { (width.dp * scale).roundToPx().coerceIn(1, width) }
+    val model = remember(art, pixels) { sizedArtwork(art.url, pixels, pixels * 9 / 16) }
+    key(choice.attempt) {
+        BufferedArtwork(model, modifier, priority = priority, onReady = { choice.ready() },
+            onError = { _, failure -> choice.fail(art.url, failure) })
     }
 }

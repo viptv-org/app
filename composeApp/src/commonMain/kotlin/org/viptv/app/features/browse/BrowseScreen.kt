@@ -94,10 +94,10 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
     val grid = rememberPageGridState()
     val entrance = rememberListEntrance(cards.isNotEmpty())
     val restore = rememberPageRestore("browse")
-    val anchored = restore.anchor(cards.size) { cardLookupKey(cards[it]) }
-    PageRestore(grid, restore, target = { restore.anchor(cards.size) { cardLookupKey(cards[it]) } })
-    AutomaticPage(cards.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val collection = rememberCatalogGrid(screen, cards, grid, restore, maxWidth)
+        PageRestore(grid, restore, target = collection::landing)
+        AutomaticPage(cards.size, busy, more) { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - collection.extra }
         val width = maxWidth
         val compact = width < 640.dp
         val gutter = pageGutter(television = false, tablet = false, browser = false, maxWidth = width)
@@ -157,11 +157,12 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                     state = grid, horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 20.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)) {
-                    itemsIndexed(cards, key = { _, card -> cardLookupKey(card) }) { index, card ->
-                        val key = cardLookupKey(card)
+                    collection.header(this, cards, open, heading = label)
+                    itemsIndexed(cards, key = { index, _ -> collection.keys[index] }) { index, card ->
+                        val key = collection.keys[index]
                         MediaCard(card, width = 0, portrait = true, showLabels = true,
                             open = { restore.mark(key, index); open(it) },
-                            modifier = Modifier.fillMaxWidth().pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance.animate),
+                            modifier = collection.card(index).fillMaxWidth().listItemEntrance(index, entrance.animate),
                             showFocusOutline = !compact || !browser)
                     }
                     if (footerFailed) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {

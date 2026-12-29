@@ -5,6 +5,7 @@ import org.viptv.app.components.PosterSkeleton
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.components.tvGridItem
 import org.viptv.app.connection.cardLookupKey
+import org.viptv.app.features.browse.rememberCatalogGrid
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.grid.*
@@ -105,24 +106,26 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     val action = remember { FocusRequester() }
     var lastFocused by remember { mutableStateOf<Card?>(null) }
     var confirming by remember { mutableStateOf<Card?>(null) }
-    val filtered = cards.filter { filter == "All" || it.identity.kind == if (filter == "Movies") "movie" else "series" }
-    val visible = when {
-        !saved -> emptyList()
-        snapshot != null -> cards
-        else -> when (sort) {
-            "A–Z" -> filtered.sortedBy { it.title.lowercase() }
-            "Z–A" -> filtered.sortedByDescending { it.title.lowercase() }
-            "Last watched" -> filtered.sortedByDescending { lastWatched[it.identity.id] ?: Long.MIN_VALUE }
-            else -> filtered
-        }
-    }.distinctBy(::cardLookupKey)
+    val visible = remember(cards, saved, snapshot, filter, sort, lastWatched) {
+        val filtered = if (snapshot != null || filter == "All") cards else cards.filter { it.identity.kind == if (filter == "Movies") "movie" else "series" }
+        when {
+            !saved -> emptyList()
+            snapshot != null -> cards
+            else -> when (sort) {
+                "A–Z" -> filtered.sortedBy { it.title.lowercase() }
+                "Z–A" -> filtered.sortedByDescending { it.title.lowercase() }
+                "Last watched" -> filtered.sortedByDescending { lastWatched[it.identity.id] ?: Long.MIN_VALUE }
+                else -> filtered
+            }
+        }.distinctBy(::cardLookupKey)
+    }
     val continueCards = remember(section?.page?.cards) { section?.page?.cards.orEmpty().distinctBy(::cardLookupKey) }
     val shown = if (saved) visible else continueCards
     val columns = if (saved) LIBRARY_COLUMNS else CONTINUE_COLUMNS
     val grid = rememberPageGridState()
     val tabPage = rememberTvTabPage(Screen.Library, segmentEntry)
     val restore = rememberPageRestore(if (saved) "library" else "continue")
-    val anchored = restore.landing(shown.size) { cardLookupKey(shown[it]) }
+    val collection = rememberCatalogGrid(Screen.Library.takeIf { saved }, shown, grid, restore)
     val empty = libraryEmptyState(snapshot, query, available)
     val pageState = if (saved) listPageState(visible.size, busy, error,
         answered = snapshot != null && (!busy || snapshot.query.sameList(query))) else section?.page?.state ?: ListPageState.Empty
@@ -138,7 +141,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     }
     val standIn = rememberTvStandIn(pageState, page = saved, failure = action) { if (shown.isEmpty()) action.claim() else restore.focus.claim() }
     PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway, target = {
-        if (!saved && section?.page?.loaded == false) null else restore.landing(shown.size) { cardLookupKey(shown[it]) }
+        if (!saved && section?.page?.loaded == false) null else collection.landing()
     })
     if (!saved) LaunchedEffect(continueCards.isEmpty(), pageState) {
         if (continueCards.isEmpty() && pageState != ListPageState.Loading && !standIn.movedAway) claim(action)
@@ -151,19 +154,19 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     var gridHasRemote by remember { mutableStateOf(false) }
     LaunchedEffect(shown) {
         gone?.let { card ->
-            val index = shown.indexOfFirst { cardLookupKey(it) == cardLookupKey(card) }
+            val index = collection.keys.indexOf(cardLookupKey(card))
             if (index < 0) return@let
             gone = null
             val moved = landed != null && !(gridHasRemote && lastFocused == landed)
             if (moved || mutations.failure(if (saved) saveTarget(card) else continueTarget(card)) == null) return@let
             restore.mark(cardLookupKey(card), index)
             withFrameNanos { }
-            if (!grid.shows(index)) grid.landOnItem(index)
+            grid.landOnItem(index + collection.extra)
             claim(restore.focus)
             return@LaunchedEffect
         }
         val lost = lastFocused ?: return@LaunchedEffect
-        if (shown.any { cardLookupKey(it) == cardLookupKey(lost) }) return@LaunchedEffect
+        if (cardLookupKey(lost) in collection.keys) return@LaunchedEffect
         gone = lost
         landed = null
         if (shown.isEmpty()) return@LaunchedEffect
@@ -171,12 +174,12 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
         claim(restore.focus)
         landed = lastFocused
     }
-    AutomaticPage(shown.size, barBusy, moreAction) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+    AutomaticPage(shown.size, barBusy, moreAction) { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - collection.extra }
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         val hasFilters = saved && (snapshot == null || snapshot.hasFilterChips(query))
         val belowFilters = if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) action
-            else gridFocus.takeIf { shown.isNotEmpty() }
+            else collection.entry(gridFocus).takeIf { shown.isNotEmpty() }
         val belowSegments = if (hasFilters) selectedFilter else belowFilters
         val aboveBody = if (hasFilters) selectedFilter else segmentEntry
         CompositionLocalProvider(LocalTvScale provides scale, LocalListRemoval provides if (saved) removal else continueRemoval.offer) {
@@ -240,23 +243,25 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                     LazyVerticalGrid(GridCells.Fixed(columns), (if (saved) Modifier.width(1720.dp * scale) else Modifier.fillMaxWidth())
                         .weight(1f).onFocusChanged { gridHasRemote = it.hasFocus }.focusGroup(),
                         state = grid,
-                        entry = gridFocus,
+                        entry = gridFocus, cardIndices = collection.cardIndices,
                         horizontalArrangement = Arrangement.spacedBy((if (saved) 16f else CONTINUE_GAP).dp * scale),
                         verticalArrangement = Arrangement.spacedBy((if (saved) 22f else 16f).dp * scale),
                         contentPadding = PaddingValues(top = if (saved) 0.dp else 8.dp * scale, bottom = 8.dp * scale)) {
-                        if (saved) itemsIndexed(visible, key = { _, card -> cardLookupKey(card) }) { index, card ->
-                            val key = cardLookupKey(card)
+                        collection.header(this, shown, open, above = aboveBody)
+                        if (saved) itemsIndexed(visible, key = { index, _ -> collection.keys[index] }) { index, card ->
+                            val key = collection.keys[index]
                             TvCatalogCard(card, scale, true, Modifier.tvGridItem(index)
-                                .pageAnchor(restore, key, index, target = anchored == index)
+                                .then(collection.card(index))
                                 .focusProperties {
                                     if (index < LIBRARY_COLUMNS) up = aboveBody
                                     if (index % LIBRARY_COLUMNS == LIBRARY_COLUMNS - 1) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }
-                                }, { lastFocused = it }, { restore.mark(key, index); open(it) })
+                                }, { lastFocused = it }, { restore.mark(key, index); open(it) },
+                                onUp = collection.returnToCollection(index, LIBRARY_COLUMNS))
                         } else {
                             val activate = section?.play ?: {}
                             itemsIndexed(continueCards, key = { _, card -> cardLookupKey(card) }, contentType = { _, _ -> "wide" }) { index, card ->
                                 TvCatalogCard(card, scale, false, Modifier.tvGridItem(index)
-                                    .pageAnchor(restore, cardLookupKey(card), index, target = anchored == index)
+                                    .then(collection.card(index))
                                     .focusProperties {
                                         if (index < CONTINUE_COLUMNS) up = segmentEntry
                                         if (index % CONTINUE_COLUMNS == CONTINUE_COLUMNS - 1) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }

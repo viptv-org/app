@@ -82,7 +82,6 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     val pending = card.isPlayPending()
     val removal = LocalListRemoval.current
     val menu = actions != null || removal != null
-    val saved = actions?.isSaved?.invoke(card) == true
     var menuOpen by remember { mutableStateOf(false) }
     val shape = remember(scale) { RoundedCornerShape(10.dp * scale) }
     val nextEpisodes = LocalNextEpisodes.current
@@ -149,7 +148,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         CardCaptions(card, states, look, scale)
         if (menu && menuOpen) {
             InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {
-                CardMenu(card, saved, removal, actions,
+                CardMenu(card, actions?.isSaved?.invoke(card) == true, removal, actions,
                     onDismiss = { menuOpen = false },
                     onPlay = { menuOpen = false; (actions?.play ?: open).invoke(card) },
                     onInfo = { menuOpen = false; info(card) },

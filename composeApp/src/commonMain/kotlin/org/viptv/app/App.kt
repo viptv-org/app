@@ -34,6 +34,7 @@ import org.viptv.app.theme.*
 import org.viptv.app.state.*
 import org.viptv.app.updates.ServerUpdateRequired
 import org.viptv.app.connection.browserOrigin
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.entry.*
 import org.viptv.app.features.home.HomeScreen
@@ -129,10 +130,14 @@ fun App(
     val contentScreen = if (castSources) state.sourceReturnScreen else state.screen
     val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && contentScreen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
+    val summaries = rememberUpdatedState(state.summaryCards)
     val cardActions = remember(controller, localMode, television) {
         CardActions(play = controller::continueTitle, toggleSave = { card -> controller.toggleFavorite(card, announced = television) },
             isSaved = { controller.state.value.isSaved(it) },
             chooseSource = controller::chooseSource, playFromStart = controller::playTitleFromStart,
+            enrichSummary = controller::enrichSummary, summary = { card ->
+                summaries.value[card.identity.id]?.takeIf { cardLookupKey(it) == cardLookupKey(card) }
+            },
             markWatched = if (localMode) null else { { card -> controller.toggleWatched(card, announced = television) } })
     }
     val titleMenuPresence = remember(controller) {
