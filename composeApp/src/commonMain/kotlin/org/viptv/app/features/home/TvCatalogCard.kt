@@ -1,7 +1,8 @@
 package org.viptv.app.features.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,14 @@ import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
 import androidx.compose.ui.graphics.graphicsLayer
 import org.viptv.app.components.focusLift
+import org.viptv.app.components.drawFocusOutline
+import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.components.Motion
+import org.viptv.app.components.MarqueeWaitMillis
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
 import org.viptv.app.components.TvCardName
@@ -77,7 +86,9 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     onUp: (() -> Unit)? = null, artworkWidth: androidx.compose.ui.unit.Dp? = null,
     info: (Card) -> Unit = open, logoAlpha: () -> Float = { 1f }) {
     val focus = remember { mutableStateOf(false) }
-    val look = remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val look = remember { CardLook(scope) }
+    val reduced = LocalReducedMotion.current
     val actions = LocalCardActions.current
     val pending = card.isPlayPending()
     val removal = LocalListRemoval.current
@@ -99,9 +110,9 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             if (onUp != null && event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
                 event.key == androidx.compose.ui.input.key.Key.DirectionUp) { onUp(); true } else false
         }
-        .onFocusLook { look.value = it }
+        .onFocusLook { look.update(it, reduced) }
         .onFocusChanged { if (focus.value != it.isFocused) { focus.value = it.isFocused; if (it.isFocused) focused(card) } }
-        .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open(card) }
+        .pointerClickable(interactionSource = null, indication = null) { open(card) }
         .clearAndSetSemantics {
             role = Role.Button
             text = AnnotatedString(description)
@@ -112,7 +123,11 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         }) {
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9)
-            .then(if (showFocus) Modifier.focusLift(look, 12.dp * scale) else Modifier).clip(shape).background(Palette.surface)) {
+            .then(if (showFocus) Modifier.focusLift(look, 12.dp * scale) else Modifier).clip(shape)
+            .drawWithContent {
+                drawContent()
+                if (showFocus && !pending) drawFocusOutline(look.opacity, 10.dp * scale, 3.dp * scale)
+            }.background(Palette.surface)) {
             val logoPlace = Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
             CardPicture(card, card.title, frame = pictureFrame, choice = picture) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1C), shape)) {
@@ -137,7 +152,9 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             }
             if (!picture.missing) logo.painter?.let { Image(it, card.title, logoPlace.graphicsLayer { alpha = logoAlpha() },
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
-            CardFocusRing(look, showFocus, scale, Modifier.matchParentSize())
+            if (showFocus && pending) androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                drawFocusOutline(look.opacity, 10.dp * scale, 3.dp * scale)
+            }
             if (!portrait && !pending) CardPlayBadge(look, showFocus, scale, Modifier.align(Alignment.Center))
             if (pending) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
@@ -238,9 +255,38 @@ private fun CardPlateName(card: Card, scale: Float, portrait: Boolean, modifier:
     }
 }
 
-@Composable
-private fun CardFocusRing(focus: State<Boolean>, showFocus: Boolean, scale: Float, modifier: Modifier) {
-    org.viptv.app.components.FocusOutline(focus.value && showFocus, 10.dp * scale, 3.dp * scale, modifier)
+// Moving the D-pad updates paint and placement immediately. Only the one
+// title that stays focused long enough needs its text layout to change.
+@Stable
+private class CardLook(private val scope: CoroutineScope) : State<Boolean> {
+    override var value by mutableStateOf(false)
+        private set
+    var opacity by mutableFloatStateOf(0f)
+        private set
+    val marquee = mutableStateOf(false)
+    private var fade: Job? = null
+    private var dwell: Job? = null
+
+    fun update(focused: Boolean, reduced: Boolean) {
+        if (value == focused) return
+        value = focused
+        fade?.cancel()
+        dwell?.cancel()
+        marquee.value = false
+        val target = if (focused) 1f else 0f
+        if (reduced) opacity = target
+        else {
+            if (opacity != target) fade = scope.launch {
+                animate(opacity, target, animationSpec = tween(Motion.response, easing = Motion.standard)) { level, _ ->
+                    opacity = level
+                }
+            }
+            if (focused) dwell = scope.launch {
+                delay(MarqueeWaitMillis)
+                marquee.value = true
+            }
+        }
+    }
 }
 
 @Composable
@@ -253,17 +299,17 @@ private fun CardPlayBadge(focus: State<Boolean>, showFocus: Boolean, scale: Floa
 }
 
 @Composable
-private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, scale: Float) {
+private fun CardCaptions(card: Card, states: TvCardStates, focus: CardLook, scale: Float) {
     val hasMeta = states.metaText != null || states.metaLabel != null || states.certification != null
-    TvCardName(card.title, focus, scale, meta = if (!hasMeta) null else ({
+    TvCardName(card.title, focus, scale, marquee = focus.marquee, meta = if (!hasMeta) null else ({
         Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             states.metaText?.let {
-                Text(it, Modifier.weight(1f, fill = false).readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                Text(it, Modifier.weight(1f, fill = false).readsInFull(focus.marquee), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
                     color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             states.metaLabel?.let {
-                Text(it, Modifier.readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                Text(it, Modifier.readsInFull(focus.marquee), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
                     color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

@@ -4,6 +4,8 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,14 +33,23 @@ private val SavedTvRowFocusSaver = listSaver<SavedTvRowFocus, String>(
 
 @Stable
 internal class TvRowFocus(
-    val resumeIndex: Int,
-    val inRow: Boolean,
+    private val anchor: State<Int>,
+    private val active: State<Boolean>,
     val modifier: Modifier,
     private val resume: FocusRequester,
-    private val placeResume: (Int) -> Modifier,
     private val record: (String, Int) -> Unit,
 ) {
-    fun item(index: Int): Modifier = placeResume(index)
+    val resumeIndex: Int get() = anchor.value
+    val inRow: Boolean get() = active.value
+
+    // Only the two cards crossing the anchor need new focus modifiers.
+    @Composable
+    fun item(index: Int, external: FocusRequester? = null): Modifier {
+        val target by remember(anchor, index) { derivedStateOf { anchor.value == index } }
+        if (!target) return Modifier
+        val entry = if (external != null) Modifier.focusRequester(external) else Modifier
+        return entry.focusRequester(resume)
+    }
 
     fun focused(key: String, index: Int) = record(key, index)
 
@@ -67,14 +78,21 @@ internal fun rememberTvRowFocus(saveKey: Any?, items: List<String>, empty: Boole
             if (resume.requestPlacedFocus()) return@LaunchedEffect
         }
     }
-    val resumeIndex = items.indexOf(saved.key).takeIf { it >= 0 } ?: saved.index.coerceIn(0, items.lastIndex.coerceAtLeast(0))
+    val active = remember(saveKey) { derivedStateOf { liveKey != null } }
+    val hasAnchor by remember(saved) { derivedStateOf { saved.key != null } }
+    val anchor = remember(saved, items) {
+        derivedStateOf {
+            val i = saved.index
+            if (i in items.indices && items[i] == saved.key) i
+            else items.indexOf(saved.key).takeIf { it >= 0 } ?: i.coerceIn(0, items.lastIndex.coerceAtLeast(0))
+        }
+    }
     return TvRowFocus(
-        resumeIndex = resumeIndex,
-        inRow = liveKey != null,
-        modifier = Modifier.focusRestorer(if (saved.key != null) resume else FocusRequester.Default).focusGroup()
+        anchor = anchor,
+        active = active,
+        modifier = Modifier.focusRestorer(if (hasAnchor) resume else FocusRequester.Default).focusGroup()
             .onFocusChanged { if (!it.hasFocus && liveKey?.let { key -> key in current.value } == true) liveKey = null },
         resume = resume,
-        placeResume = { index -> if (index == resumeIndex) Modifier.focusRequester(resume) else Modifier },
         record = { key, index -> saved.key = key; saved.index = index; liveKey = key },
     )
 }

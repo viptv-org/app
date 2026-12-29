@@ -1,5 +1,6 @@
 package org.viptv.app.features.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,17 @@ internal fun PremiereArtwork(card: Card?, modifier: Modifier, television: Boolea
             val frame = if (television) Modifier.offset(390.dp * scale, 26.dp * scale)
                 .size(1760.dp * scale, 990.dp * scale)
             else Modifier.offset(x = 345.dp * scale).fillMaxWidth(.82f).fillMaxHeight()
+            if (television) {
+                // The shade and the photo never move relative to each other.
+                // Repaint them once per slide, then fade the finished textures.
+                TvBufferedArtwork(url, Modifier.matchParentSize(), onReady = onReady,
+                    onError = { source, _ -> failed = true; onReady(source) }) { painter, size ->
+                    Box(Modifier.matchParentSize().background(Ground))
+                    Image(painter, null, frame.then(size), contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -1f))
+                    Box(Modifier.matchParentSize().background(CopyShade).background(ShelfShade))
+                }
+                return@BoxWithConstraints
+            }
             BufferedArtwork(url, frame, BiasAlignment(0f, -1f),
                 onReady = onReady, onError = { source, _ -> failed = true; onReady(source) })
         }

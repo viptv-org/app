@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalDensity
@@ -35,10 +35,19 @@ internal fun TvHomeVisibility(visible: Boolean, scale: Float, offset: Int,
     }
     val drawing by remember { derivedStateOf { opacity.value > 0f } }
     if (retain || mounted || visible) {
-        Box(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity.value; translationY = pixels * (1f - alpha) }
-            // A retained but hidden plane is skipped in the draw phase: alpha 0 leaves every pixel untouched, so the draw is pixel-identical.
-            .drawWithContent { if (drawing) drawContent() }
-            // A visible plane installs no focus boundary: focusProperties on this non-focusable container dead-ends Up from the hero button.
-            .then(if (visible) Modifier else Modifier.clearAndSetSemantics { }.focusProperties { canFocus = false })) { content() }
+        // Keep measured labels for the return trip, but leave hidden content
+        // unplaced so that neither the pointer nor focus search can find it.
+        Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
+            val panel = measurable.measure(constraints)
+            layout(panel.width, panel.height) {
+                if (visible || drawing) panel.place(0, 0)
+            }
+        }.graphicsLayer {
+            alpha = opacity.value
+            translationY = pixels * (1f - alpha)
+        }.then(if (visible) Modifier else Modifier.clearAndSetSemantics { }.focusProperties {
+            canFocus = false
+            onEnter = { if (!focusEnabled()) cancelFocusChange() }
+        })) { content() }
     }
 }
