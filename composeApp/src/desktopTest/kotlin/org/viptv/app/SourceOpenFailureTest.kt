@@ -15,6 +15,8 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Rule
 import org.viptv.app.connection.*
 import org.viptv.app.features.player.PlaybackFailure
@@ -40,9 +42,12 @@ class SourceOpenFailureTest {
         SourceCandidate(id, "addon:$id", "Torrentio 4K $id", detail = "Oak.Street.2026.2160p.WEB-DL #$id", quality_height = 2160, delivery = "direct")
     }
     private val undeliverable = "This source cannot be delivered with this device's playback capabilities."
-    private val facts = kotlinx.serialization.json.buildJsonObject { put("platform", kotlinx.serialization.json.JsonPrimitive("android")) }
 
-    private fun TestScope.controller(status: HttpStatusCode, body: String): ApplicationController {
+    private fun TestScope.controller(status: HttpStatusCode, body: String, web: Boolean = false): ApplicationController {
+        val facts = buildJsonObject {
+            put("platform", if (web) "web" else "android")
+            put("can_play_direct", !web)
+        }
         val client = HttpClient(MockEngine) {
             engine {
                 dispatcher = StandardTestDispatcher(testScheduler)
@@ -53,8 +58,9 @@ class SourceOpenFailureTest {
             }
             configureTransport()
         }
-        val controller = ApplicationController(backgroundScope, store, bestMatchNoticeMillis = 20)
-        controller.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val controller = ApplicationController(backgroundScope, store, bestMatchNoticeMillis = 20,
+            playbackPlatform = if (web) ClientPlatform.Web else ClientPlatform.AndroidPhone)
+        controller.connection = RemoteConnection("https://watch.example", store, client, browserMode = web)
         controller.leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
             connection.openPlayback(candidate, profile, facts, forceGateway, position, torrents = null, stage = stage)
         }
@@ -89,11 +95,18 @@ class SourceOpenFailureTest {
         assertVisibleFailure(undeliverable { playSource(sources.first()) }, undeliverable)
     }
 
-    @Test fun aGatewayFailureShowsItsMessage() = runTest {
-        val controller = controller(HttpStatusCode.BadGateway, """{"error":"The playback gateway is not responding."}""")
+    @Test fun aWebGatewayFailureShowsItsMessage() = runTest {
+        val controller = controller(HttpStatusCode.BadGateway, """{"error":"The playback gateway is not responding."}""", web = true)
         controller.playSource(sources.first()); settle()
         assertVisibleFailure(controller.state.value, "The playback gateway is not responding.")
         assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure)
+    }
+
+    @Test fun anOldServerAskingForAGatewayOffersAnotherLocalSource() = runTest {
+        val controller = controller(HttpStatusCode.Conflict, """{"error":"Configure a gateway.","error_code":"gateway_required"}""")
+        controller.playSource(sources.first()); settle()
+        assertVisibleFailure(controller.state.value, "Can’t play this source on this device.")
+        assertEquals("Can’t play this source on this device. Choose another source.", controller.state.value.openFailureDescription())
     }
 
     @Test fun aResumeThatCannotOpenEndsOnThePickerWithTheMessage() {

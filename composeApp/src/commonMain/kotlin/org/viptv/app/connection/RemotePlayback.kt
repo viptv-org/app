@@ -233,6 +233,7 @@ internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorre
     }
 }
 
+internal const val GATEWAY_REQUIRED = "gateway_required"
 internal const val DESKTOP_PLAYBACK_UNAVAILABLE = "Can’t play this source on this device."
 
 private fun localDeliveryUnsupported() = RemoteFailure(406, DESKTOP_PLAYBACK_UNAVAILABLE, "delivery_unsupported")
@@ -307,7 +308,9 @@ internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, prof
     } catch (error: Exception) {
         cancelPlayback(playbackCancellationPath(playbackId, requestId))
         val refused = playbackId == null && (error as? RemoteFailure)?.code != null
-        throw if (admission.nativeOnly) error.asNativeTorrentFailure("open", admitted = !refused) else error
+        val failure = if (admission.localOnly && error is RemoteFailure && !error.sessionExpired && error.code == GATEWAY_REQUIRED)
+            localDeliveryUnsupported() else error
+        throw if (admission.nativeOnly) failure.asNativeTorrentFailure("open", admitted = !refused) else failure
     }
 }
 

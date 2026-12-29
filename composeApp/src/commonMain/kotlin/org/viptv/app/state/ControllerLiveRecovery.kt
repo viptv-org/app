@@ -3,6 +3,7 @@ package org.viptv.app.state
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.connection.GATEWAY_REQUIRED
 import org.viptv.app.connection.PlaybackRoute
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.isFinalRefusal
@@ -116,8 +117,6 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
 }
 
 internal class GatewayFallbackCause(val sourceId: String, val failure: PlaybackFailure)
-
-internal const val GATEWAY_REQUIRED = "gateway_required"
 
 internal fun ApplicationController.failBehindMissingGateway(source: SourceCandidate, error: Exception): Boolean {
     val cause = gatewayFallbackCause?.takeIf { it.sourceId == source.id } ?: return false
