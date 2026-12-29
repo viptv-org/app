@@ -199,7 +199,7 @@ class PreferenceSettingsUiTest {
                 val bounds = action(scene, label).boundsInRoot
                 assertTrue(bounds.top >= 0f && bounds.bottom <= visibleBottom, "$label hidden below keyboard: $bounds")
             }
-            val body = nodes(scene).single { it.config.contains(SemanticsActions.ScrollBy) }
+            val body = nodes(scene).single { (it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f }
             assertTrue(body.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 5000f)); frames(scene, 20)
             val field = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
             assertTrue(field.boundsInRoot.height >= 48f, "Custom language field cannot be reached by scrolling")

@@ -124,7 +124,7 @@ internal fun KidsPolicyDialog(profile: ServerProfile, policy: KidsPolicy, pinCon
     val editable = !busy && enabled
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { withFrameNanos { }; first.requestFocus() }
-    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() }, title = { Text("Restrictions for ${profile.name}") },
+    InputAlertDialog(onDismissRequest = { if (!blocked) dismiss() }, textScrolls = true, title = { Text("Restrictions for ${profile.name}") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Kids restrictions")

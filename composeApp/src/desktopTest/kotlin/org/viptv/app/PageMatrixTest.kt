@@ -64,10 +64,7 @@ internal class PageMatrixTest {
 
     private data class KnownException(val issue: Int, val kinds: Set<Invariant>)
 
-    private val knownExceptions: Map<Pair<String, String>, KnownException> = mapOf(
-        ("settings-signout" to "phone-landscape-small-large-font") to KnownException(2309, setOf(Invariant.TextFits)),
-        ("player" to "phone-landscape-small-large-font") to KnownException(2310, setOf(Invariant.Overlap)),
-    )
+    private val knownExceptions: Map<Pair<String, String>, KnownException> = mapOf()
 
     @Test @Each("cells") fun everyPageDrawsItsTextWhole(cell: Cell) {
         val problems = inspect(cell.surface, captureName = cell.page.name, content = cell.page.content)

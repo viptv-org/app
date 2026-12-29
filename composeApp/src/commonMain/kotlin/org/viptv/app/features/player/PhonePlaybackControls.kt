@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
@@ -65,10 +66,14 @@ internal const val TransportBufferingTag = "transport-buffering"
 internal const val PlayerChromeTag = "player-chrome"
 
 @Composable
-internal fun CentredClearOfChrome(chromeHeight: Dp, insets: WindowInsets, modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+internal fun CentredClearOfChrome(chromeHeight: Dp, insets: WindowInsets, modifier: Modifier = Modifier,
+    headerBottom: Float = Float.NaN, content: @Composable () -> Unit) =
     Layout(content, modifier) { measurables, constraints ->
         val placeable = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val y = transportTop(constraints.maxHeight, placeable.height, chromeHeight.roundToPx(), TransportChromeGap.roundToPx())
+        val chrome = chromeHeight.roundToPx()
+        val top = transportTop(constraints.maxHeight, placeable.height, chrome, TransportChromeGap.roundToPx())
+        val header = if (fontScale > 1f && headerBottom.isFinite()) headerBottom.roundToInt() else 0
+        val y = if (top >= header) top else maxOf(header, (header + constraints.maxHeight - chrome - placeable.height) / 2)
         val left = insets.getLeft(this, layoutDirection)
         val right = constraints.maxWidth - insets.getRight(this, layoutDirection) - placeable.width
         val x = ((constraints.maxWidth - placeable.width) / 2).coerceAtMost(right).coerceAtLeast(left)

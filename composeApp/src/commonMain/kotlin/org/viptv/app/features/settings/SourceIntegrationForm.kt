@@ -33,7 +33,7 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
     var hideAdult by remember(schema.plugin_id) { mutableStateOf(true) }
     val valid = schema.canSave(values)
     InputAlertDialog(onDismissRequest = { if (!busy) dismiss() },
-        modifier = Modifier.aboveKeyboard(),
+        modifier = Modifier.aboveKeyboard(), textScrolls = true,
         title = { Text(schema.name) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
