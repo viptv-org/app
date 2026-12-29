@@ -313,7 +313,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         if (busy && home != null) androidx.compose.material3.LinearProgressIndicator(
             Modifier.fillMaxWidth().padding(horizontal = 96.dp * scale).padding(top = 146.dp * scale), color = org.viptv.app.theme.Palette.accent)
         removal.confirmation(television = true, scale = scale)
-        TvHomeVisibility(!browsing, scale, 0, 200) {
+        TvHomeVisibility(!browsing, scale, 0, 200, retain = true) {
             DisposableEffect(Unit) { onDispose { navigationAttached = false } }
             Box(Modifier.focusRequester(navigationFocus).onGloballyPositioned { navigationAttached = true }) {
                 TopNavigation(Screen.Home, true, navigate, profile)
