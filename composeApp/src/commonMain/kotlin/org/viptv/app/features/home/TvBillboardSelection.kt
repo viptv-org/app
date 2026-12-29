@@ -33,7 +33,7 @@ internal fun rememberTvBillboardSelection(
     val raw = focused.value
     val card = raw?.let(resolve)
     LaunchedEffect(raw?.identity) {
-        if (raw != null && (raw.logo == null || raw.description.isNullOrBlank())) {
+        if (raw != null && (raw.logo.isNullOrBlank() || raw.description.isNullOrBlank())) {
             while (quietForMillis()?.let { it < settleMillis() } == true) delay(QuietPollMillis)
             enrich(raw)
         }
