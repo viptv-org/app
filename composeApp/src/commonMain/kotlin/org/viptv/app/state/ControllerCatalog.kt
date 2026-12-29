@@ -9,6 +9,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.MetadataOrigin
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.features.home.CONTINUE_ROW
@@ -279,8 +280,8 @@ private suspend fun RemoteConnection.summaryDetail(card: Card): DetailSnapshot {
     try {
         return detail(card)
     } catch (failure: RemoteFailure) {
-        if (failure.status != 404 || failure.code != "metadata_not_found" ||
-            card.provider_id != "simkl" || card.metadata_origin != null) throw failure
+        if (!failure.metadataNotFound || card.provider_id != "simkl") throw failure
+        if (card.metadata_origin != null && card.metadata_origin != MetadataOrigin("simkl")) throw failure
         val title = card.parent_identity ?: card.identity
         if (!title.id.startsWith("simkl:") || title.episode != null || title.edition != null) throw failure
         val imdb = title.imdbId() ?: throw failure
