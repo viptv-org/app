@@ -22,21 +22,21 @@ class Media3PcmProbeTest {
     @Test fun analysisRequiresKnownStaticZeroOriginWithoutMillisecondTruncation() {
         val window = Timeline.Window()
         window.positionInFirstPeriodUs = 0
-        assertTrue(nativeSubtitleWindowEligible(window))
+        assertTrue(staticMediaWindow(window))
         window.positionInFirstPeriodUs = 500
         assertEquals(0L, window.positionInFirstPeriodMs)
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.positionInFirstPeriodUs = C.TIME_UNSET
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.positionInFirstPeriodUs = 0
         window.isPlaceholder = true
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.isPlaceholder = false
         window.isDynamic = true
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.isDynamic = false
         window.liveConfiguration = MediaItem.LiveConfiguration.Builder().build()
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
     }
 
     private var writes = 0

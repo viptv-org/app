@@ -51,6 +51,31 @@ class ErrorSlateDetectTest {
         assertTrue(patient.take(20_000, clip, slate(), lowBitrate = false))
     }
 
+    @Test fun aGrowingWindowCannotProveThatTheTitleIsAShortClip() {
+        for (lowBitrate in listOf(true, false)) {
+            val detector = started(runtimeMillis = 9_324_000L, duration = 12_000L)
+            for ((point, duration) in SlateSamplePoints.zip(listOf(12_000L, 35_000L, 61_000L))) {
+                assertFalse(detector.take(point, duration, slate(), lowBitrate))
+            }
+            assertTrue(detector.done)
+            assertFalse(detector.due(30_000, 61_000))
+        }
+    }
+
+    @Test fun blankCapturesAreNotEvidenceEvenAtLowBitrate() {
+        for (gray in listOf(0, 16, 255)) {
+            val blank = ByteArray(SlateSampleBytes) { (gray - it % 2).coerceAtLeast(0).toByte() }
+            val detector = started(runtimeMillis = episode)
+            for (point in SlateSamplePoints) assertFalse(detector.take(point, clip, blank, lowBitrate = true))
+            assertTrue(detector.done)
+            assertFalse(detector.due(30_000, clip))
+            detector.reset()
+            assertFalse(detector.due(0, clip))
+            assertFalse(detector.take(2_000, clip, slate(), lowBitrate = true))
+            assertTrue(detector.take(8_000, clip, slate(), lowBitrate = true))
+        }
+    }
+
     @Test fun aSlowSceneNeverReportsASlate() {
         val detector = started()
         assertFalse(detector.take(2_000, clip, talkingHead(4), lowBitrate = true))
