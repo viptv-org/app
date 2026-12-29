@@ -28,6 +28,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import org.viptv.app.images.ImagePriority
 import org.viptv.app.images.priority
@@ -146,6 +147,10 @@ internal fun CardPicture(
     }
 }
 
+// Share the limit across shelves. A single row can otherwise enqueue
+// several hardware bitmap uploads alongside the first hero frame.
+private val touchCardDecoders by lazy { Dispatchers.Default.limitedParallelism(2) }
+
 // On a reverse swipe, reuse the exact decoded tile from Coil's existing
 // bounded cache. A hit needs neither URL rewriting nor an image coroutine.
 @Composable
@@ -160,7 +165,8 @@ private fun TouchCardImage(url: String, width: Int, height: Int, description: St
     } else {
         val request = remember(context, key) {
             ImageRequest.Builder(context).data(sizedArtwork(url, width, height) ?: url)
-                .size(width, height).memoryCacheKey(key).build()
+                .size(width, height).memoryCacheKey(key)
+                .decoderCoroutineContext(touchCardDecoders).build()
         }
         AsyncImage(request, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha,
             onSuccess = { choice.ready() }, onError = { choice.fail(url, it.result.throwable) })

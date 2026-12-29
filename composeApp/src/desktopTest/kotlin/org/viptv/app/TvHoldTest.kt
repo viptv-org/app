@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
+import org.viptv.app.components.UserInputRoot
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvHold
 import org.viptv.app.features.details.TvDetailExtras
@@ -99,8 +100,10 @@ class TvHoldTest {
         val played = AtomicInteger()
         val requester = FocusRequester()
         Scene {
-            CompositionLocalProvider(LocalCardActions provides cardActions(played)) {
-                TvCatalogCard(movieCard(), 1f, true, Modifier.focusRequester(requester), focused = {}, open = { opened.incrementAndGet() })
+            UserInputRoot(report = {}) {
+                CompositionLocalProvider(LocalCardActions provides cardActions(played)) {
+                    TvCatalogCard(movieCard(), 1f, true, Modifier.focusRequester(requester), focused = {}, open = { opened.incrementAndGet() })
+                }
             }
         }.use { s ->
             s.frames()
@@ -109,8 +112,15 @@ class TvHoldTest {
             s.keyDown(Key.DirectionCenter)
             s.waitFor("the title menu to open on hold") { s.has("More info") }
             assertTrue(s.has("Choose source"), "the shared title menu offers the local actions")
+            // A physical remote keeps repeating after the popup takes focus.
+            repeat(6) { s.keyDown(Key.DirectionCenter); s.frames(3) }
+            s.keyUp(Key.DirectionCenter)
+            s.frames()
+            assertTrue(s.has("More info"), "the menu must stay open on a late release")
             assertEquals(0, opened.get(), "holding the card must not open the title")
             assertEquals(0, played.get(), "holding the card must not play the title")
+            s.ok()
+            assertEquals(1, played.get(), "the next press must activate Play exactly once")
         }
     }
 

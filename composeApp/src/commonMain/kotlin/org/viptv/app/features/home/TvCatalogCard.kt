@@ -272,19 +272,23 @@ private class CardLook(private val scope: CoroutineScope) : State<Boolean> {
         value = focused
         fade?.cancel()
         dwell?.cancel()
-        marquee.value = false
         val target = if (focused) 1f else 0f
-        if (reduced) opacity = target
-        else {
-            if (opacity != target) fade = scope.launch {
-                animate(opacity, target, animationSpec = tween(Motion.response, easing = Motion.standard)) { level, _ ->
-                    opacity = level
-                }
+        if (reduced) {
+            opacity = target
+            marquee.value = false
+            return
+        }
+        if (opacity != target) fade = scope.launch {
+            animate(opacity, target, animationSpec = tween(Motion.response, easing = Motion.standard)) { level, _ ->
+                opacity = level
             }
-            if (focused) dwell = scope.launch {
-                delay(MarqueeWaitMillis)
-                marquee.value = true
-            }
+            // The outgoing label is still highlighted during the fade. Let
+            // it finish before restoring ellipsis and remeasuring the text.
+            if (!focused) marquee.value = false
+        } else if (!focused) marquee.value = false
+        if (focused && !marquee.value) dwell = scope.launch {
+            delay(MarqueeWaitMillis)
+            marquee.value = true
         }
     }
 }

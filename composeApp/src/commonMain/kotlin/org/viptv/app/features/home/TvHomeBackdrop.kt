@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.focusLift
 import org.viptv.app.components.rememberPictureChoice
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.motionSpec
@@ -48,8 +49,9 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             PremiereArtwork(hero, Modifier.fillMaxSize(), television = true, onReady = heroReady)
         }
         if (!browsing && !browseVisible && prepared == null) return@BoxWithConstraints
-        // Decode alone does not upload the first shelf image. Give the GPU
-        // one draw behind the fully opaque hero before the first transition.
+        // Render the actual entry art and elevated card behind the opaque
+        // hero once. On first use even a decoded image needs a texture,
+        // and Android has to compile the rounded shadow shader.
         var primed by remember { mutableStateOf(false) }
         val formatReady by remember(format, portrait) {
             derivedStateOf { format.value == if (portrait) 1f else 0f }
@@ -60,25 +62,36 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             withFrameNanos { }
             primed = true
         }
-        Box(Modifier.fillMaxSize().zIndex(if (prime) -1f else 0f).graphicsLayer {
-            alpha = if (prime) .5f else motion.value
-            clip = true
-        }.drawWithContent { if (prime || browseVisible) drawContent() }.background(Palette.background)) {
-            if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (landscapeVisible) drawContent() }) {
-                val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
-                TvBufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f),
-                    org.viptv.app.images.ImagePriority.Visible, onError = focusedArt::fail, prepared = prepared?.artwork)
-                Box(Modifier.offset(760.dp * scale, 0.dp).size(560.dp * scale, 620.dp * scale)
-                    .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
+        // The lower part of the browse plane is a solid colour. Blending
+        // that directly avoids allocating a screen-sized texture for the fade.
+        val artHeight = 620.dp * scale
+        Column(Modifier.fillMaxSize().zIndex(if (prime) -1f else 0f)) {
+            Box(Modifier.fillMaxWidth().height(artHeight).graphicsLayer {
+                alpha = if (prime) .5f else motion.value
+                clip = true
+            }.drawWithContent { if (prime || browseVisible) drawContent() }.background(Palette.background)) {
+                if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(artHeight).drawWithContent { if (landscapeVisible) drawContent() }) {
+                    val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
+                    TvBufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale)
+                        .focusLift(prime, 12.dp * scale), BiasAlignment(.2f, -.5f),
+                        org.viptv.app.images.ImagePriority.Visible, onError = focusedArt::fail, prepared = prepared?.artwork)
+                    Box(Modifier.offset(760.dp * scale, 0.dp).size(560.dp * scale, 620.dp * scale)
+                        .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
+                }
+                if (portraitCard != null) Box(Modifier.fillMaxWidth().height(artHeight).graphicsLayer { alpha = format.value; clip = true }
+                    .drawWithContent { if (portraitVisible) drawContent() }.background(Palette.background)) {
+                    SoftArtwork(portraitCard.poster, Modifier.fillMaxWidth().height(artHeight)
+                        .graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }, 70.dp * scale, .45f, prepared = prepared?.soft)
+                    TvBufferedArtwork(portraitCard.poster, Modifier.offset(1520.dp * scale, 96.dp * scale).size(280.dp * scale, 420.dp * scale)
+                        .focusLift(prime, 12.dp * scale).clip(RoundedCornerShape(12.dp * scale)), prepared = prepared?.artwork)
+                }
+                Box(Modifier.offset(0.dp, 380.dp * scale).fillMaxWidth().height(240.dp * scale)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.background))))
             }
-            if (portraitCard != null) Box(Modifier.fillMaxWidth().height(620.dp * scale).graphicsLayer { alpha = format.value; clip = true }
-                .drawWithContent { if (portraitVisible) drawContent() }.background(Palette.background)) {
-                SoftArtwork(portraitCard.poster, Modifier.fillMaxWidth().height(620.dp * scale)
-                    .graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }, 70.dp * scale, .45f, prepared = prepared?.soft)
-                TvBufferedArtwork(portraitCard.poster, Modifier.offset(1520.dp * scale, 96.dp * scale).size(280.dp * scale, 420.dp * scale).clip(RoundedCornerShape(12.dp * scale)), prepared = prepared?.artwork)
-            }
-        Box(Modifier.offset(0.dp, 380.dp * scale).fillMaxWidth().height(240.dp * scale)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.background))))
+            Spacer(Modifier.fillMaxWidth().weight(1f).graphicsLayer {
+                alpha = motion.value
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }.background(Palette.background))
         }
     }
 }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -38,6 +37,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+@Composable
+internal expect fun rememberCollectionFling(): FlingBehavior
 
 @Composable
 private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom: Boolean): Modifier {
@@ -131,7 +133,7 @@ internal fun FocusLazyRow(
     reverseLayout: Boolean = false,
     horizontalArrangement: Arrangement.Horizontal = if (reverseLayout) Arrangement.End else Arrangement.Start,
     verticalAlignment: Alignment.Vertical = Alignment.Top,
-    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    flingBehavior: FlingBehavior = rememberCollectionFling(),
     userScrollEnabled: Boolean = true,
     wheelScrollsRow: Boolean = !LocalVerticalPage.current,
     tvScale: Float = LocalTvScale.current,
@@ -188,7 +190,7 @@ internal fun FocusLazyColumn(
     reverseLayout: Boolean = false,
     verticalArrangement: Arrangement.Vertical = if (reverseLayout) Arrangement.Bottom else Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    flingBehavior: FlingBehavior = rememberCollectionFling(),
     userScrollEnabled: Boolean = true,
     sections: TvSectionScroll? = null,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
@@ -224,7 +226,7 @@ internal fun FocusLazyVerticalGrid(
     reverseLayout: Boolean = false,
     verticalArrangement: Arrangement.Vertical = if (reverseLayout) Arrangement.Bottom else Arrangement.Top,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
-    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    flingBehavior: FlingBehavior = rememberCollectionFling(),
     userScrollEnabled: Boolean = true,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
     entry: FocusRequester? = null,
