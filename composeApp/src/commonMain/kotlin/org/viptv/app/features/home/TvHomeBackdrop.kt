@@ -51,8 +51,12 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
         // Decode alone does not upload the first shelf image. Give the GPU
         // one draw behind the fully opaque hero before the first transition.
         var primed by remember { mutableStateOf(false) }
-        val prime = !primed && prepared?.artwork != null && !browsing && !browseVisible
+        val formatReady by remember(format, portrait) {
+            derivedStateOf { format.value == if (portrait) 1f else 0f }
+        }
+        val prime = !primed && prepared?.artwork != null && formatReady && !browsing && !browseVisible
         if (!primed && (prime || browsing)) LaunchedEffect(Unit) {
+            withFrameNanos { }
             withFrameNanos { }
             primed = true
         }
