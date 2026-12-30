@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -17,6 +16,7 @@ import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.ScrollEdgeFadeHeight
 import org.viptv.app.components.bottomBarSlide
+import org.viptv.app.connection.ClientPlatform
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
@@ -72,25 +72,25 @@ internal class BottomBarFadeTest {
     }
 
     @OptIn(ExperimentalComposeUiApi::class)
-    @Test @Each("phones") fun theBarIsSolidAndOnlyFadesWithinItsRequestedInset(phone: NoticeLayout) {
+    @Test @Each("phones") fun onlyAndroidLeavesThePageClearUpToTheTabs(phone: NoticeLayout) {
         val tabs = phone.height - BottomBarHeight.value.toInt()
-        for (inset in listOf(0.dp, ScrollEdgeFadeHeight)) {
+        for (platform in listOf(ClientPlatform.AndroidPhone, ClientPlatform.Ios)) {
             val scene = uiScene(phone.width, phone.height) {
                 ViptvTheme(false) {
                     Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.BottomCenter) {
-                        PhoneBottomBar(Screen.Home, {}, bottomBarSlide(false), inset)
+                        PhoneBottomBar(Screen.Home, {}, bottomBarSlide(false), bottomBarFade(platform, castMiniOverlay = false))
                     }
                 }
             }
             try {
                 scene.render(0L).use { image ->
                     Bitmap.makeFromImage(image).use { shown ->
-                        assertEquals(Palette.background.toArgb(), shown.getColor(1, tabs), "$inset solid bar")
-                        if (inset == 0.dp) {
+                        assertEquals(Palette.background.toArgb(), shown.getColor(1, tabs), "$platform solid bar")
+                        if (platform == ClientPlatform.AndroidPhone) {
                             for (y in tabs - fade until tabs) assertEquals(Color.White.toArgb(), shown.getColor(1, y), "row $y")
                         } else {
                             assertEquals(Color.White.toArgb(), shown.getColor(1, tabs - fade - 1))
-                            assertTrue(Color(shown.getColor(1, tabs - 1)).red < 0.5f, "$inset fade")
+                            assertTrue(Color(shown.getColor(1, tabs - 1)).red < 0.5f, "$platform fade")
                         }
                     }
                 }
