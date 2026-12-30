@@ -2,6 +2,11 @@ name: Experimental KMP platforms
 on:
   workflow_dispatch:
     inputs:
+      desktop:
+        description: Limit this build to desktop or check macOS AWT support
+        type: choice
+        default: none
+        options: [none, release, macos-probe]
       android_only:
         description: Build only the Android release
         type: boolean
@@ -24,8 +29,27 @@ concurrency:
   group: kmp-platforms-${{ (inputs.android_only || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.android_only }}
 jobs:
+  macos-probe:
+    if: inputs.desktop == 'macos-probe'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: graalvm
+          github-token: ${{ github.token }}
+      - name: Check an AWT window on the JVM and as a native executable
+        run: |
+          cp tools/MacWindowProbe.java "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          javac MacWindowProbe.java
+          java -Djava.awt.headless=false -agentlib:native-image-agent=config-output-dir=metadata MacWindowProbe
+          native-image --no-fallback -Ob -Djava.awt.headless=false -H:ConfigurationFileDirectories=metadata -o window MacWindowProbe
+          ./window
   desktop:
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && inputs.desktop != 'macos-probe' }}
     strategy:
       fail-fast: false
       matrix:
@@ -318,6 +342,7 @@ jobs:
           path: composeApp/build/compose/binaries/main/*/*
           if-no-files-found: error
   android:
+    if: ${{ !inputs.desktop || inputs.desktop == 'none' }}
     uses: ./.github/workflows/android-release.yml
     secrets:
       ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
@@ -328,7 +353,7 @@ jobs:
       default_server: ${{ inputs.default_server || '' }}
       cache_experiment: ${{ inputs.cache_experiment || 'none' }}
   web:
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && (!inputs.desktop || inputs.desktop == 'none') }}
     runs-on: ubuntu-latest
     concurrency:
       group: kmp-web-${{ github.ref }}
