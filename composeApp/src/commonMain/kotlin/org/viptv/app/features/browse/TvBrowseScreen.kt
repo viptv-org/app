@@ -100,7 +100,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                             })
                     }
                 } else if (pageState == ListPageState.Loading) FilterBarSkeleton()
-                Spacer(Modifier.height((if (collection.extra > 0) 36 else 64).dp * scale))
+                Spacer(Modifier.height((if (collection.hasCollectionSlot) 36 else 64).dp * scale))
                 if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) {
                     val catalogState = if (pageState == ListPageState.Failed) catalogFailureState(label, error, otherCatalog = false)
                         else catalogEmptyState(label, source, catalogNoun(query.type), applied, otherCatalog = false)

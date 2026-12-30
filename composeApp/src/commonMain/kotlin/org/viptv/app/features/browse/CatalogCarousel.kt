@@ -65,7 +65,8 @@ fun CatalogCarousel(
     val browse = targets[0]
     val playFocus = targets[1]
     val lastStop = rememberSaveable(layout) { mutableIntStateOf(0) }
-    val vertical = layout == CatalogCarouselLayout.Lineup
+    // On TV keep Up and Down for the filters, actions and grid, even on a long lineup.
+    val vertical = layout == CatalogCarouselLayout.Lineup && toGrid == null
     var browsing by remember { mutableStateOf(false) }
     TvRequestedFocus(playFocus, layout, requestFocus)
     fun move(delta: Int): Boolean {

@@ -26,7 +26,7 @@ internal fun rememberCatalogGrid(screen: Screen?, cards: List<Card>, grid: LazyG
     val actions = LocalCardActions.current
     val television = LocalTvFocusAnchoring.current
     val wide = LocalPointerHover.current && width >= 960.dp
-    val layout = if ((!television && !wide) || actions == null || cards.isEmpty()) null else when (screen) {
+    val layout = if ((!television && !wide) || actions == null) null else when (screen) {
         Screen.Movies -> CatalogCarouselLayout.DoubleFeature
         Screen.Series -> CatalogCarouselLayout.Lineup
         Screen.Library -> CatalogCarouselLayout.Filmstrip
@@ -42,7 +42,7 @@ internal fun rememberCatalogGrid(screen: Screen?, cards: List<Card>, grid: LazyG
 }
 
 internal class CatalogGrid(
-    private val layout: CatalogCarouselLayout?,
+    private val availableLayout: CatalogCarouselLayout?,
     val keys: List<String>,
     private val grid: LazyGridState,
     private val restore: PageRestoreState,
@@ -52,6 +52,8 @@ internal class CatalogGrid(
     private val scope: CoroutineScope,
 ) {
     private val television get() = gridFocus != null
+    val hasCollectionSlot = availableLayout != null
+    private val layout = availableLayout.takeIf { keys.isNotEmpty() }
     val extra = if (layout == null) 0 else 1
     val cardIndices = extra until extra + keys.size
     private val collectionFocus = FocusRequester()

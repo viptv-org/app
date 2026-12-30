@@ -76,6 +76,7 @@ internal class SourceRowBadgesTest {
             assertEquals(shown.filter { it in tagLine }, tagLine, "$picker: the order on the tag line")
 
             assertTrue(scene.focus(row(SAVED)), "$picker: the row takes the focus")
+            scene.settle()
             assertEquals(shown.toSet(), texts().map { it.label() }.filter { it in shown }.toSet(), "$picker: labels of the focused row")
         }
     }
