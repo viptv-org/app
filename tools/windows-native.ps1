@@ -17,8 +17,9 @@ $skiko = Get-ChildItem unpack -Recurse -Filter 'skiko-windows-x64.dll' | Select-
 Get-ChildItem unpack -Recurse -Filter '*skiko*' | ForEach-Object { Write-Host $_.Name }
 if ($skiko) {
   Copy-Item $skiko.FullName .
+  Copy-Item "$app\icudtl.dat" .
   (Get-FileHash $skiko.FullName).Hash.ToLower() | Set-Content -NoNewline skiko-windows-x64.dll.sha256
-  jar cf "$app\skiko-runtime.jar" skiko-windows-x64.dll skiko-windows-x64.dll.sha256
+  jar cf "$app\skiko-runtime.jar" skiko-windows-x64.dll skiko-windows-x64.dll.sha256 icudtl.dat
 }
 $cp = (Get-ChildItem "$app\*.jar").FullName -join ';'
 $main = 'org.viptv.app.MainKt'
@@ -46,10 +47,10 @@ public class WindowTrace {
 }
 '@ | Set-Content WindowTrace.java
 javac -proc:none -cp "$app\*" WindowTrace.java
-java "-agentlib:native-image-agent=config-output-dir=$stage\trace\ui" --enable-native-access=ALL-UNNAMED -cp ".;$app\*" WindowTrace
+java "-Dskiko.library.path=$app" "-agentlib:native-image-agent=config-output-dir=$stage\trace\ui" --enable-native-access=ALL-UNNAMED -cp ".;$app\*" WindowTrace
 if ($LASTEXITCODE) { throw 'JVM window trace failed' }
 @'
-{"resources":[{"glob":"*.dll"},{"glob":"*.dll.sha256"},{"glob":"**/*.dll"},{"glob":"mpv-runtime/**"},{"glob":"torrent-runtime/**"},{"glob":"win32-x86-64/**"},{"glob":"windows-x86-64/**"}]}
+{"resources":[{"glob":"icudtl.dat"},{"glob":"*.dll"},{"glob":"*.dll.sha256"},{"glob":"**/*.dll"},{"glob":"mpv-runtime/**"},{"glob":"torrent-runtime/**"},{"glob":"win32-x86-64/**"},{"glob":"windows-x86-64/**"}]}
 '@ | Set-Content reachability-metadata.json
 $dirs = @($stage,"$stage\meta\agent","$stage\meta\payload","$stage\trace\ui","$stage\trace\engine","$stage\trace\mpv") -join ','
 @"
