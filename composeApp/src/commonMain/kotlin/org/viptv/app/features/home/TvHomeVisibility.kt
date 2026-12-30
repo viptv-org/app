@@ -19,7 +19,7 @@ import org.viptv.app.components.motionSpec
 @Composable
 internal fun TvHomeVisibility(visible: Boolean, scale: Float, offset: Int,
     duration: Int = 450, retain: Boolean = false, prepareBehindHero: Boolean = false, focusEnabled: () -> Boolean = { visible },
-    content: @Composable () -> Unit) {
+    fadeParts: Boolean = false, content: @Composable (Modifier) -> Unit) {
     val pixels = with(LocalDensity.current) { (offset.dp * scale).roundToPx() }
     val easing = CubicBezierEasing(.2f, 0f, 0f, 1f)
     val fade = motionSpec<Float>(tween(duration, easing = easing))
@@ -46,9 +46,14 @@ internal fun TvHomeVisibility(visible: Boolean, scale: Float, offset: Int,
         val hidden = if (visible) Modifier else Modifier.clearAndSetSemantics { }.focusProperties {
             onEnter = { if (!focusEnabled()) cancelFocusChange() }
         }.focusGroup()
+        // The hero copy and preview strip occupy separate rectangles. Fade
+        // those groups at their measured sizes instead of blending the whole
+        // transparent panel. Their shared parent still handles translation.
+        val part = if (fadeParts) Modifier.graphicsLayer { alpha = opacity.value } else Modifier
         Box(Modifier.fillMaxWidth().zIndex(if (prepare) -1f else 0f).graphicsLayer {
-            alpha = if (prepare) .5f else opacity.value
-            translationY = if (alpha == 0f && !visible) -size.height * 2f else pixels * (1f - alpha)
-        }.then(hidden)) { content() }
+            val progress = if (prepare) .5f else opacity.value
+            alpha = if (fadeParts && progress > 0f) 1f else progress
+            translationY = if (progress == 0f && !visible) -size.height * 2f else pixels * (1f - progress)
+        }.then(hidden)) { content(part) }
     }
 }

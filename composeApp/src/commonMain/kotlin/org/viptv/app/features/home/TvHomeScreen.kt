@@ -264,8 +264,12 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                     moving = { rows.isScrollInProgress || shelfStates.values.any { it.isScrollInProgress } },
                 )
                 carousel.card?.let { hero ->
-                    TvHomeVisibility(!browsing, scale, -12, 220, retain = true, focusEnabled = { !browsing }) {
-                        TvHero(hero, { if (!browsing) open(it) }, { if (!browsing) play(it) }, playFocus, if (visibleRows.firstOrNull()?.cards?.isNotEmpty() == true) rowEntries.firstOrNull() else null, carousel = carousel, focusEpoch = { heroFocusEpoch }, requestFocus = { !browsing && error == null }, save = { if (!browsing) save(it) }, isSaved = saved, restore = heroRestore, room = shelfRoom - 24.dp * scale)
+                    TvHomeVisibility(!browsing, scale, -12, 220, retain = true, focusEnabled = { !browsing }, fadeParts = true) { fade ->
+                        TvHero(hero, { if (!browsing) open(it) }, { if (!browsing) play(it) }, playFocus,
+                            if (visibleRows.firstOrNull()?.cards?.isNotEmpty() == true) rowEntries.firstOrNull() else null,
+                            carousel = carousel, focusEpoch = { heroFocusEpoch }, requestFocus = { !browsing && error == null },
+                            save = { if (!browsing) save(it) }, isSaved = saved, restore = heroRestore,
+                            room = shelfRoom - 24.dp * scale, fade = fade)
                     }
                 }
 

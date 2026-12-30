@@ -60,8 +60,13 @@ internal fun rememberTvBillboardSelection(
         val card = card ?: return@LaunchedEffect
         val shown = selected
         if (shown?.card == card && shown.portrait == portraitNow && shown.artwork != null) return@LaunchedEffect
-        // A held D-pad passes over many cards before the billboard can change.
-        if (settleMillis() > SelectionSettleMillis) delay(120)
+        // Leave the entry preview immediate. On later moves, let focus land
+        // before starting a poster, background and logo decode. Moving again
+        // cancels this effect before the images reach the GPU.
+        if (browsingNow && shown != null && shown.card.identity != card.identity) {
+            delay(minOf(settleMillis(), SelectionSettleMillis))
+            while (motionBusy()) delay(QuietPollMillis)
+        }
         val loader = SingletonImageLoader.get(context)
         val prepared = withTimeoutOrNull(1200) {
             // Build the requests outside the focus frame. Hand the successful

@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
+import coil3.decode.BlackholeDecoder
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.images.ImagePriority
@@ -18,6 +20,8 @@ internal data class HeroCarousel(val card: Card?, val index: Int, val count: Int
     val artworkReady: (String?) -> Unit)
 
 private const val SlideMillis = 8000L
+private const val PrefetchLeadMillis = 3000L
+private const val TvDecodeLeadMillis = 1500L
 internal const val HeroArtworkWaitMillis = 6000L
 
 @Stable
@@ -93,13 +97,23 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
     LaunchedEffect(key, running, ready, cards.size, deferPrefetch) {
         if (running && ready && cards.size > 1) {
             if (parkAfterPass && active == cards.lastIndex) return@LaunchedEffect
-            if (parkAfterPass || deferPrefetch) delay(SlideMillis - 3000L)
+            if (parkAfterPass || deferPrefetch) delay(SlideMillis - PrefetchLeadMillis)
             val next = cards[(active + 1) % cards.size]
             withTimeoutOrNull(6000) { coroutineScope {
-                listOfNotNull(
-                    (next.landscape ?: next.poster)?.let { ImageRequest.Builder(context).data(it).size(1920, 1080).precision(coil3.size.Precision.INEXACT).priority(ImagePriority.Prefetch).build() },
-                    next.logo?.let { logoRequest(context, it, ImagePriority.Prefetch) },
-                ).map { request -> async { SingletonImageLoader.get(context).execute(request) } }.awaitAll()
+                val loader = SingletonImageLoader.get(context)
+                next.logo?.let { launch { loader.execute(logoRequest(context, it, ImagePriority.Prefetch)) } }
+                val backdrop = next.landscape ?: next.poster ?: return@coroutineScope
+                val request = ImageRequest.Builder(context).data(backdrop).size(1920, 1080)
+                    .precision(coil3.size.Precision.INEXACT).priority(ImagePriority.Prefetch).build()
+                // Keep the network head start on TV. If focus leaves the hero
+                // before the next slide, cancel without uploading its texture.
+                if (parkAfterPass && loader.diskCache != null) {
+                    val decodeWindow = launch { delay(PrefetchLeadMillis - TvDecodeLeadMillis) }
+                    loader.execute(request.newBuilder().memoryCachePolicy(CachePolicy.READ_ONLY)
+                        .decoderFactory(BlackholeDecoder.Factory()).build())
+                    decodeWindow.join()
+                }
+                loader.execute(request)
             } }
         }
     }

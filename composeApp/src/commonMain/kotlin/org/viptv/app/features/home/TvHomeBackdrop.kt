@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.drawFocusOutline
 import org.viptv.app.components.focusLift
 import org.viptv.app.components.rememberPictureChoice
 import org.viptv.app.theme.Palette
@@ -62,6 +63,13 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             withFrameNanos { }
             primed = true
         }
+        // The stroke inside the rounded clip uses a separate shader from the
+        // shadow. Draw it only in the covered preview, before the first Down.
+        val entry = if (!prime) Modifier else Modifier.focusLift(true, 12.dp * scale)
+            .clip(RoundedCornerShape(10.dp * scale)).drawWithContent {
+                drawContent()
+                drawFocusOutline(.5f, 10.dp * scale, 3.dp * scale)
+            }
         // The lower part of the browse plane is a solid colour. Blending
         // that directly avoids allocating a screen-sized texture for the fade.
         val artHeight = 620.dp * scale
@@ -73,7 +81,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                 if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(artHeight).drawWithContent { if (landscapeVisible) drawContent() }) {
                     val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
                     TvBufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale)
-                        .focusLift(prime, 12.dp * scale), BiasAlignment(.2f, -.5f),
+                        .then(entry), BiasAlignment(.2f, -.5f),
                         org.viptv.app.images.ImagePriority.Visible, onError = focusedArt::fail, prepared = prepared?.artwork)
                     Box(Modifier.offset(760.dp * scale, 0.dp).size(560.dp * scale, 620.dp * scale)
                         .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
@@ -83,7 +91,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                     SoftArtwork(portraitCard.poster, Modifier.fillMaxWidth().height(artHeight)
                         .graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }, 70.dp * scale, .45f, prepared = prepared?.soft)
                     TvBufferedArtwork(portraitCard.poster, Modifier.offset(1520.dp * scale, 96.dp * scale).size(280.dp * scale, 420.dp * scale)
-                        .focusLift(prime, 12.dp * scale).clip(RoundedCornerShape(12.dp * scale)), prepared = prepared?.artwork)
+                        .then(if (prime) entry else Modifier.clip(RoundedCornerShape(12.dp * scale))), prepared = prepared?.artwork)
                 }
                 Box(Modifier.offset(0.dp, 380.dp * scale).fillMaxWidth().height(240.dp * scale)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.background))))
