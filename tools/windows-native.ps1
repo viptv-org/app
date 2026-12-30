@@ -13,7 +13,14 @@ $app = $cfg.Directory.FullName
 $jars = @(Get-ChildItem "$app\*.jar")
 if (!$jars.Count) { throw 'No Windows jars' }
 Write-Host "$app - $($jars.Count) jars"
-$cp = $jars.FullName -join ';'
+$skiko = Get-ChildItem unpack -Recurse -Filter 'skiko-windows-x64.dll' | Select-Object -First 1
+Get-ChildItem unpack -Recurse -Filter '*skiko*' | ForEach-Object { Write-Host $_.Name }
+if ($skiko) {
+  Copy-Item $skiko.FullName .
+  (Get-FileHash $skiko.FullName).Hash.ToLower() | Set-Content -NoNewline skiko-windows-x64.dll.sha256
+  jar cf "$app\skiko-runtime.jar" skiko-windows-x64.dll skiko-windows-x64.dll.sha256
+}
+$cp = (Get-ChildItem "$app\*.jar").FullName -join ';'
 $main = 'org.viptv.app.MainKt'
 $env:SKIKO_RENDER_API = 'SOFTWARE'
 function Trace-App($id) {
