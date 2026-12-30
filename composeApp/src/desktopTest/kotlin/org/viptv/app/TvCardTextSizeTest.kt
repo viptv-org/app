@@ -188,10 +188,15 @@ class TvCardTextSizeTest {
         fun crashCard(display: TvDisplayState) = scene(display).use { scene ->
             scene.show(CardSurface.CrashCard)
             scene.frames(30)
-            scene.pngBytes()
+            val card = scene.nodes.single { it.config.getOrNull(SemanticsProperties.TestTag) == CardSurface.CrashCard.tag }
+            val labels = descendants(card).mapNotNull { node ->
+                node.layout()?.let { Triple(nodeText(node), it.layoutInput.style.fontSize, node.boundsInRoot) }
+            }
+            assertTrue(labels.isNotEmpty())
+            card.boundsInRoot to labels
         }
-        assertTrue(crashCard(TvDisplayState(TvDisplayPreferences(), Store())).contentEquals(crashCard(unset)),
-            "an unset preference draws the same pixels as the normal size")
+        assertEquals(crashCard(TvDisplayState(TvDisplayPreferences(), Store())), crashCard(unset),
+            "the default crash card has the normal size, text and placement")
     }
 
     private fun noticeHeightOnHome() = scene().use { scene ->

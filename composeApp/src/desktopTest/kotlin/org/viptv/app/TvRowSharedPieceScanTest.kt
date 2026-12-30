@@ -18,6 +18,7 @@ class TvRowSharedPieceScanTest {
     private val bareScrollers = mapOf(
         "components/EdgeToEdge.kt" to "the touch and pointer scroll row",
         "components/TvNavigation.kt" to "pads its own ring room inside the fade",
+        "features/entry/TvProfiles.kt" to "the centered strip leaves a 40dp inset within both edge fades",
         "features/home/TvHomeLoading.kt" to "a skeleton nothing can focus",
         "features/live/PhoneLiveScreen.kt" to "phone only",
         "features/remote/TvRemoteSheet.kt" to "phone only",
@@ -30,7 +31,6 @@ class TvRowSharedPieceScanTest {
         "features/details/TvEpisodeShelf.kt" to "episodes",
         "features/details/TvRecommendationShelf.kt" to "related",
         "features/details/TvSeasonSelector.kt" to "seasons",
-        "features/entry/TvProfiles.kt" to "profiles",
         "features/home/TvHomeShelf.kt" to "continue-watching",
         "features/live/TvLiveOrganizeScreen.kt" to "organizer-tabs",
         "features/search/TvSearchLoading.kt" to null,
@@ -66,7 +66,7 @@ class TvRowSharedPieceScanTest {
         val grids = sources.filter { (path, code) -> isTv(path) && draws(code, "LazyVerticalGrid") }.keys
         assertEquals(tvGrids.keys.sorted(), grids.sorted(), "add the grid to TvFocusRingRoomTest and name its case here")
         val cases = File("src/desktopTest/kotlin/org/viptv/app/TvFocusRingRoomTest.kt").readText()
-        assertEquals(emptyList(), (tvRows.values + tvGrids.values).filterNotNull().filter { "Case(\"$it\"" !in cases })
+        assertEquals(emptyList(), (tvRows.values + tvGrids.values + "profiles").filterNotNull().filter { "Case(\"$it\"" !in cases })
     }
 
     @Test fun noRowAddsItsOwnRingRoom() {

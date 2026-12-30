@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Rule
+import org.viptv.app.components.TITLE_LOGO_TAG
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.features.home.HeroCarousel
@@ -127,7 +128,8 @@ class HomeHeroBackTest {
         }
 
         private fun shown(): List<String> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
-            .filter { it.layoutInfo.isPlaced }
+            .filter { node -> node.layoutInfo.isPlaced && generateSequence(node) { it.parent }
+                .any { it.config.getOrNull(SemanticsProperties.TestTag) == TITLE_LOGO_TAG } }
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
             .filter { text -> featured.any { it.title == text } }.distinct()
 

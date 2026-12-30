@@ -69,7 +69,7 @@ import org.viptv.app.components.Motion
 import org.viptv.app.components.MarqueeWaitMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import org.viptv.app.components.LocalMarqueeWait
 import kotlinx.coroutines.launch
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
@@ -87,7 +87,8 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     info: (Card) -> Unit = open, logoAlpha: () -> Float = { 1f }) {
     val focus = remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val look = remember { CardLook(scope) }
+    val wait = LocalMarqueeWait.current
+    val look = remember(scope, wait) { CardLook(scope, wait) }
     val reduced = LocalReducedMotion.current
     val actions = LocalCardActions.current
     val pending = card.isPlayPending()
@@ -258,7 +259,7 @@ private fun CardPlateName(card: Card, scale: Float, portrait: Boolean, modifier:
 // Moving the D-pad updates paint and placement immediately. Only the one
 // title that stays focused long enough needs its text layout to change.
 @Stable
-private class CardLook(private val scope: CoroutineScope) : State<Boolean> {
+private class CardLook(private val scope: CoroutineScope, private val wait: suspend (Long) -> Unit) : State<Boolean> {
     override var value by mutableStateOf(false)
         private set
     var opacity by mutableFloatStateOf(0f)
@@ -287,7 +288,7 @@ private class CardLook(private val scope: CoroutineScope) : State<Boolean> {
             if (!focused) marquee.value = false
         } else if (!focused) marquee.value = false
         if (focused && !marquee.value) dwell = scope.launch {
-            delay(MarqueeWaitMillis)
+            wait(MarqueeWaitMillis)
             marquee.value = true
         }
     }
