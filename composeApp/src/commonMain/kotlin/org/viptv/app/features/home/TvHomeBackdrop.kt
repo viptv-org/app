@@ -78,6 +78,11 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             Box(Modifier.fillMaxWidth().height(artHeight).graphicsLayer {
                 alpha = browseAlpha()
                 clip = true
+                // The blur, photo and shading stay still while the shelf moves.
+                // Reuse the combined artwork through the fade and scrolling,
+                // then release the layer when we return to the hero.
+                compositingStrategy = if (prime || browseVisible) CompositingStrategy.Offscreen
+                    else CompositingStrategy.Auto
             }.drawWithContent { if (prime || browseVisible) drawContent() }.background(Palette.background)) {
                 if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(artHeight).drawWithContent { if (landscapeVisible) drawContent() }) {
                     val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
