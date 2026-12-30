@@ -94,7 +94,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val liveGuideFetchedAt = mutableMapOf<String, kotlin.time.TimeMark>()
     internal var liveFavoriteVersion = 0L
     internal var liveFavoriteReadRequest = 0L
-    internal var liveFavoriteSnapshot: LiveFavoriteSnapshot? = null
+    internal var liveFavoriteAppliedRead = 0L
+    internal val liveFavoriteAttempts = mutableMapOf<String, LiveFavoriteAttempt>()
     internal var liveFavoriteScope = 0L
     internal var detailPagingJob: Job? = null
     internal var libraryHydration: Job? = null

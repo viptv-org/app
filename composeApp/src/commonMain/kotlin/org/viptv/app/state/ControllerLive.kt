@@ -262,7 +262,7 @@ internal fun ApplicationController.chooseLiveSources(channel: String, forCast: B
 
 internal fun ApplicationController.resetLiveRequests() {
     cancelLiveRecovery()
-    liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++; liveFavoriteSnapshot = null
+    liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++; liveFavoriteAppliedRead = 0L
     liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
     liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurfGuideRetries.clear(); liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null
     resetLiveRecent()

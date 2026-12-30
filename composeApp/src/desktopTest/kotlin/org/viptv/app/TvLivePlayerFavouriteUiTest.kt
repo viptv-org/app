@@ -84,12 +84,11 @@ class TvLivePlayerFavouriteUiTest {
         var favouriteReply: CompletableDeferred<Set<String>>? = null
         var pages = mapOf(0L to page)
         val writes = EngineRequests<Pair<String, Boolean>>()
-        var reply = CompletableDeferred<Unit>()
+        private val writeReplies = mutableMapOf<String, CompletableDeferred<Unit>>()
         var saved = emptySet<String>()
         val sourceReads = EngineRequests<String>()
         val alternate = SourceCandidate("alternate-A", "fixture", "Alternate A")
         var sourcesB = CompletableDeferred(listOf(SourceCandidate("source-B", "fixture", "Feed B")))
-        private val target = liveFavoriteTarget("A")
         val device = object : LocalConnection by fixture.local {
             override suspend fun liveChannels(profile: String, query: LiveQuery): LivePage {
                 pageReads += query.offset
@@ -107,7 +106,7 @@ class TvLivePlayerFavouriteUiTest {
             override suspend fun setLiveFavorite(profile: String, channel: String, saved: Boolean): Set<String> {
                 assertEquals("viewer", profile)
                 writes += channel to saved
-                reply.await()
+                writeReplies.getOrPut(channel) { CompletableDeferred() }.await()
                 this@Player.saved = if (saved) this@Player.saved + channel else this@Player.saved - channel
                 return this@Player.saved
             }
@@ -185,10 +184,12 @@ class TvLivePlayerFavouriteUiTest {
             focusOn(audio)
         }
 
-        fun settleWrite(error: Exception? = null) {
-            clock.act { if (error == null) reply.complete(Unit) else reply.completeExceptionally(error) }
-            until("the channel write to settle") { !controller.state.value.mutations.isPending(target) }
-            reply = CompletableDeferred()
+        fun settleWrite(error: Exception? = null, channel: String = "A") {
+            clock.act {
+                val reply = assertNotNull(writeReplies.remove(channel), "the write for $channel is in flight")
+                if (error == null) reply.complete(Unit) else reply.completeExceptionally(error)
+            }
+            until("the write for $channel to settle") { !controller.state.value.mutations.isPending(liveFavoriteTarget(channel)) }
         }
 
         fun fact(fact: PlayerFact) = clock.act { assertNotNull(renderer)(fact) }
@@ -434,8 +435,71 @@ class TvLivePlayerFavouriteUiTest {
         player.resume()
         player.focusStar(remove)
         player.settleWrite(RemoteFailure(504, "Request timed out"))
-        assertTrue(player.controller.state.value.isLiveFavorite("A"), "a lost write reply cannot undo a confirmed add")
+        val after = player.controller.state.value
+        assertTrue(after.isLiveFavorite("A"), "a lost write reply cannot undo a confirmed add")
+        assertNull(after.playerNotice, "a confirmed save does not show failure in the player")
+        assertFalse(liveFavoriteTarget("A") in after.mutations.entries, "the guide has no failure or retry to show")
+        assertEquals(listOf("A" to true), player.writes.toList(), "reconciliation never resends the write")
         player.focusOn(remove)
+
+        player.press(Key.Enter)
+        player.focusOn(favourite)
+        player.settleWrite()
+        player.press(Key.Enter)
+        player.focusOn(remove)
+        player.settleWrite(RemoteFailure(504, "Request timed out"))
+        player.focusOn(favourite)
+        assertTrue(player.controller.state.value.mutations.canRetry(liveFavoriteTarget("A")), "a new attempt cannot inherit an earlier confirmation")
+    }
+
+    @Test fun aHeldGuideReadConfirmsOnlyThePendingChannelAfterAnotherWriteSettles() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.press(Key.Enter)
+        player.until("the A write to reach the engine") { player.writes.toList() == listOf("A" to true) }
+        player.saved = setOf("A")
+        player.guide()
+        player.press(Key.DirectionDown)
+        player.until("B selected in the guide") { player.focused()?.let(::label)?.contains("Channel B") == true }
+        player.press(Key.Bookmark)
+        val writes = listOf("A" to true, "B" to true)
+        player.until("the B write to reach the engine") { player.writes.toList() == writes }
+
+        val heldRead = CompletableDeferred<Set<String>>()
+        player.favouriteReply = heldRead
+        val before = player.favouriteReadStarts.size
+        player.clock.act { player.controller.filterLiveFavorites() }
+        player.until("the Guide GET to be in flight during both writes") { player.favouriteReadStarts.size > before }
+        player.settleWrite(channel = "B")
+        player.clock.act { heldRead.complete(setOf("A")) }
+        player.until("the older full list to return after B has settled") { player.favouriteReads.lastOrNull() == setOf("A") && !player.controller.state.value.busy }
+        assertTrue(player.controller.state.value.isLiveFavorite("B"), "the held full list must not roll B back")
+        player.clock.act { player.controller.showPlayerNotice("Unrelated playback notice") }
+        val unrelated = assertNotNull(player.controller.state.value.playerNotice)
+
+        player.settleWrite(RemoteFailure(504, "Request timed out"))
+        val after = player.controller.state.value
+        assertEquals(setOf("A", "B"), after.liveFavorites, "only the still-pending A can be confirmed by the held list")
+        assertTrue(after.mutations.entries.isEmpty())
+        assertEquals(unrelated, after.playerNotice)
+        assertEquals(writes, player.writes.toList())
+    }
+
+    @Test fun aMatchingReadDoesNotTurnAnExplicitRefusalIntoSuccess() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.press(Key.Enter)
+        player.until("the write to reach the engine") { player.writes.toList() == listOf("A" to true) }
+        val before = player.favouriteReads.size
+        player.saved = setOf("A")
+        player.clock.act { player.controller.refreshLiveFavorites() }
+        player.until("the newer read to report A") { player.favouriteReads.size > before && player.favouriteReads.last() == setOf("A") }
+        player.settleWrite(RemoteFailure(403, "Request refused"))
+        player.focusOn(favourite)
+        val after = player.controller.state.value
+        assertEquals("Request refused", after.mutations.failure(liveFavoriteTarget("A")))
+        assertEquals("Request refused", after.playerNotice?.text)
+        assertFalse(after.mutations.canRetry(liveFavoriteTarget("A")))
     }
 
     @Test fun aReadStartedBeforeTheWriteCannotConfirmTheAdd() = Player().use { player ->
@@ -452,7 +516,10 @@ class TvLivePlayerFavouriteUiTest {
         player.until("the older read to return during the pending add") { player.favouriteReads.lastOrNull() == setOf("A") }
         player.settleWrite(RemoteFailure(504, "Request timed out"))
         player.focusOn(favourite)
-        assertFalse(player.controller.state.value.isLiveFavorite("A"))
+        val after = player.controller.state.value
+        assertFalse(after.isLiveFavorite("A"))
+        assertTrue(after.mutations.canRetry(liveFavoriteTarget("A")))
+        assertEquals(liveFavoriteTarget("A"), after.playerNotice?.target)
     }
 
     @Test fun aRefusedRemoveRestoresTheOnlyOffPageFavouriteWithoutStealingGuideFocus() = Player().use { player ->
