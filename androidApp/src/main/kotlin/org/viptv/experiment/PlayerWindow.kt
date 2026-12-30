@@ -48,16 +48,16 @@ internal fun ComponentActivity.configurePlayerWindow(active: Boolean, television
     }
 }
 
-// Advertise the UI rate only while browsing. Never request a resolution
-// change, cap a faster panel, or compete with the player's frame-rate match.
+// Ask for the fastest mode at the current resolution. During playback the
+// video surface and the player's frame-rate matcher own the display request.
 private fun ComponentActivity.preferNavigationRefresh(playing: Boolean) {
-    val display = window.decorView.display ?: return
-    val mode = display.mode
-    val rate = if (playing || mode.refreshRate > 60.1f) 0f else {
+    val rate = if (playing) 0f else {
+        val display = window.decorView.display ?: return
+        val mode = display.mode
         display.supportedModes.asSequence()
             .filter { it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight }
             .map { it.refreshRate }
-            .filter { it in 59.9f..60.1f }
+            .filter { it.isFinite() && it > 0f }
             .maxOrNull() ?: 0f
     }
     val attributes = window.attributes
