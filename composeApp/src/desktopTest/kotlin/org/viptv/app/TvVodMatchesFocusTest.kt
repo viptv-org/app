@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -7,19 +8,26 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.runBlocking
+import org.viptv.app.components.ACCESS_UNREAD
+import org.viptv.app.components.LocalUnreadAccess
+import org.viptv.app.components.UnreadAccess
+import org.viptv.app.components.UnreadPart
 import org.viptv.app.features.settings.TvSettingsSection
 import org.viptv.app.features.settings.TvVodMatchesSettings
 import org.viptv.app.preview.PreviewData
+import org.viptv.app.state.PartRead
 import org.viptv.app.state.VodMatchForm
 import org.viptv.app.state.VodMatchProvider
 import org.viptv.app.state.VodMatchRow
 import org.viptv.app.state.VodMatchesState
+import org.viptv.app.theme.LocalTvTextScale
 import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
 import kotlin.test.*
@@ -119,6 +127,61 @@ class TvVodMatchesFocusTest {
             assertTrue(text(requireNotNull(focused(scene))).contains("Search"), "an empty list starts on the search chip")
             assertTrue(nodes(scene).any { text(it) == "No unmatched titles." })
         } finally { scene.close() }
+    }
+
+    private suspend fun upFromTheFirstTitle(providers: Int, textScale: Float = 1f, scrolled: Boolean = false, error: String? = null,
+        unread: UnreadPart? = null, check: (row: SemanticsNode, name: Rect, reached: SemanticsNode) -> Unit) {
+        val state = VodMatchesState(providers = (1L..providers).map { VodMatchProvider(it, "Library $it") },
+            rows = (1..3).map { VodMatchRow("vod:1:$it", 1, "movie", "Example title $it", 1977) }, loaded = true, error = error)
+        val scene = uiScene(1920, 1080) {
+            CompositionLocalProvider(LocalTvTextScale provides textScale, LocalUnreadAccess provides UnreadAccess(sources = unread)) {
+                ViptvTheme(true) {
+                    focusManager = LocalFocusManager.current
+                    TvSettingsFixture(local = false, addons = emptyList(), enabled = emptySet(), busy = false, error = null,
+                        notice = null, install = {}, toggle = { _, _ -> }, profiles = {}, leave = {}, profile = PreviewData.profile,
+                        initialSection = TvSettingsSection.VodMatches,
+                        vodMatches = { first, sidebar, scale ->
+                            TvVodMatchesSettings(state, scale, first, sidebar, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                        })
+                }
+            }
+        }
+        suspend fun move(key: Key) { press(scene, key); settle(scene) }
+        fun reached() = requireNotNull(focused(scene)) { "nothing focused" }
+        try {
+            settle(scene)
+            if (scrolled) {
+                move(Key.DirectionUp)
+                repeat(providers + 4) { if (text(reached()) != "Series") move(Key.DirectionRight) }
+                assertEquals("Series", text(reached()), "Right walks to the last chip")
+                move(Key.DirectionDown)
+            }
+            val row = reached()
+            assertTrue(text(row).contains("Example title 1"), "the first title has focus, not ${text(row)}")
+            val name = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.first { text(it) == "Example title 1" }.boundsInRoot
+            move(Key.DirectionUp)
+            check(row, name, reached())
+        } finally { scene.close() }
+    }
+
+    @Test fun upFromTheFirstTitleReachesTheChipAboveItsName() = runBlocking<Unit> {
+        for (textScale in listOf(1f, 2f)) for (providers in listOf(1, 9))
+            upFromTheFirstTitle(providers, textScale) { _, _, chip ->
+                assertEquals("Search", text(chip), "text size $textScale, $providers providers: the first chip stands above the name")
+            }
+        for (textScale in listOf(1f, 2f))
+            upFromTheFirstTitle(9, textScale, scrolled = true) { row, name, chip ->
+                assertNotEquals("Search", text(chip), "the fixture must scroll the chips")
+                assertTrue(chip.boundsInRoot.left < name.right && chip.boundsInRoot.right > row.boundsInRoot.left,
+                    "text size $textScale: Up reaches the chip above the name, focused ${text(chip)} at ${chip.boundsInRoot}, name at $name")
+            }
+    }
+
+    @Test fun upFromTheFirstTitleStopsAtARetryBelowTheChips() = runBlocking<Unit> {
+        upFromTheFirstTitle(3, error = "Couldn't load more titles.") { _, _, control -> assertEquals("Retry", text(control)) }
+        upFromTheFirstTitle(3, unread = UnreadPart(PartRead.Failed, ACCESS_UNREAD) {}) { _, _, control ->
+            assertTrue(text(control).contains(ACCESS_UNREAD), "focused ${text(control)}")
+        }
     }
 
     private suspend fun settle(scene: ImageComposeScene) {

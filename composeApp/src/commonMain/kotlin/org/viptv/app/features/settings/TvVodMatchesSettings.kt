@@ -4,7 +4,7 @@ import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,11 +31,13 @@ import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.LocalUnreadAccess
 import org.viptv.app.components.SkeletonCard
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvChipRowFocus
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.TvUnreadPart
 import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvChipRowFocus
 import org.viptv.app.components.rememberTvStandIn
 import org.viptv.app.components.retryState
 import org.viptv.app.components.tvControlAlpha
@@ -52,7 +54,8 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
     readOnlyNote: String = vodMatchesReadOnly) {
     var searching by remember { mutableStateOf(false) }
     var wasSearching by remember { mutableStateOf(false) }
-    val searchChip = remember { FocusRequester() }
+    val chips = rememberTvChipRowFocus()
+    val searchChip = chips.chip("search")
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     var openedRow by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
@@ -92,13 +95,15 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
             TvVodMatchForm(open, state.saving, state.error, scale, changeMetadata, save, { if (!state.saving) closeForm() }, canManage)
             return@Column
         }
-        TvVodMatchFilters(state, scale, searchChip, sidebar, searching, providerChanged, typeChanged, { searching = true },
+        TvVodMatchFilters(state, scale, chips, sidebar, searching, providerChanged, typeChanged, { searching = true },
             { providerChanged(null); typeChanged(null); search("") })
         val unread = LocalUnreadAccess.current.sources
         TvUnreadPart(unread, scale, requester = if (state.rows.isEmpty()) initial else unreadFocus, left = sidebar) { landing.claim() }
         settingsGateMessage(canManage || unread != null, readOnlyNote, state.error)?.takeUnless { it.failure }?.let {
             Text(it.text, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
         }
+        val retryShown = state.error != null || standIn.waiting && !state.waiting
+        val underChips = unread?.asked != true && !retryShown
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(60.dp * scale)) {
             // Inside the list its own focus search moves through every row: the page's TvFocusColumn clamp only knows composed rows and stops Down at the last visible one.
             CompositionLocalProvider(LocalTvColumnFocus provides null) {
@@ -109,7 +114,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                         ListRowSkeleton(rows = 6, gap = 12.dp * scale, scale = scale, card = SkeletonCard(12.dp * scale,
                             PaddingValues(horizontal = 24.dp * scale), height = 112.dp * scale, color = Color(0xFF191919)), remote = standIn.placeholder)
                     } else if (state.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    if (state.error != null || standIn.waiting && !state.waiting) {
+                    if (retryShown) {
                         item(key = "error") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
                                 state.error?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
@@ -126,12 +131,13 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                                 Modifier.padding(horizontal = 24.dp * scale), color = Palette.secondary, fontSize = (22 * scale).sp)
                         }
                     }
-                    items(state.rows, key = { it.vodId }) { row ->
+                    itemsIndexed(state.rows, key = { _, row -> row.vodId }) { index, row ->
                         val requester = requesters.getOrPut(row.vodId) {
-                            if (row.vodId == state.rows.firstOrNull()?.vodId) initial else FocusRequester()
+                            if (index == 0) initial else FocusRequester()
                         }
                         var focused by remember { mutableStateOf(false) }
-                        TvAction(Modifier.fillMaxWidth().heightIn(min = 112.dp * scale).focusProperties { left = sidebar }
+                        TvAction(Modifier.fillMaxWidth().heightIn(min = 112.dp * scale)
+                            .focusProperties { left = sidebar; if (index == 0 && underChips) up = chips.aboveName() }
                             .semantics { if (!canManage) disabled() },
                             scale, requester = requester, enabled = !state.saving, keepFocus = true, background = Color(0xFF191919),
                             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
@@ -169,39 +175,40 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
 }
 
 @Composable
-private fun TvVodMatchFilters(state: VodMatchesState, scale: Float, searchChip: FocusRequester, sidebar: FocusRequester, searching: Boolean,
+private fun TvVodMatchFilters(state: VodMatchesState, scale: Float, chips: TvChipRowFocus, sidebar: FocusRequester, searching: Boolean,
     providerChanged: (Long?) -> Unit, typeChanged: (String?) -> Unit, startSearch: () -> Unit, clear: () -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
+    LazyRow(state = chips.state, horizontalArrangement = Arrangement.spacedBy(12.dp * scale), tvScale = scale) {
         item(key = "search") {
-            TvVodMatchChip("Search", Lucide.Search, searching || state.query.isNotBlank(), scale, searchChip, left = sidebar, activate = startSearch)
+            TvVodMatchChip("Search", Lucide.Search, searching || state.query.isNotBlank(), scale, chips.chip("search"), left = sidebar, activate = startSearch)
         }
         item(key = "all") {
-            TvVodMatchChip("All providers", null, state.providerId == null, scale, null) { providerChanged(null) }
+            TvVodMatchChip("All providers", null, state.providerId == null, scale, chips.chip("all")) { providerChanged(null) }
         }
         state.providers.forEach { provider ->
-            item(key = "provider:${provider.id}") {
-                TvVodMatchChip(provider.name, null, state.providerId == provider.id, scale, null) {
+            val key = "provider:${provider.id}"
+            item(key = key) {
+                TvVodMatchChip(provider.name, null, state.providerId == provider.id, scale, chips.chip(key)) {
                     providerChanged(if (state.providerId == provider.id) null else provider.id)
                 }
             }
         }
         item(key = "movies") {
-            TvVodMatchChip("Movies", null, state.type == "movie", scale, null) {
+            TvVodMatchChip("Movies", null, state.type == "movie", scale, chips.chip("movies")) {
                 typeChanged(if (state.type == "movie") null else "movie")
             }
         }
         item(key = "series") {
-            TvVodMatchChip("Series", null, state.type == "series", scale, null) {
+            TvVodMatchChip("Series", null, state.type == "series", scale, chips.chip("series")) {
                 typeChanged(if (state.type == "series") null else "series")
             }
         }
-        if (state.filtered) item(key = "clear") { TvVodMatchChip("Clear", Lucide.X, false, scale, null, activate = clear) }
+        if (state.filtered) item(key = "clear") { TvVodMatchChip("Clear", Lucide.X, false, scale, chips.chip("clear"), activate = clear) }
     }
 }
 
 @Composable
 private fun TvVodMatchChip(label: String, icon: ImageVector?, selected: Boolean, scale: Float,
-    requester: FocusRequester?, left: FocusRequester? = null, activate: () -> Unit) {
+    requester: FocusRequester, left: FocusRequester? = null, activate: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     TvAction(Modifier.heightIn(min = 56.dp * scale), scale, requester = requester, left = left, cornerRadius = 28.dp * scale,
         background = if (selected) Palette.text.copy(alpha = 0.22f) else Color(0xFF191919),
