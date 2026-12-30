@@ -1,10 +1,14 @@
 package org.viptv.app.features.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +20,8 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,8 +32,10 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.favouriteStarPainter
 import org.jetbrains.compose.resources.stringResource
+import org.viptv.app.components.LocalTvHoldRelease
 import org.viptv.app.components.TvOkKeys
 import org.viptv.app.components.isCancelledOrRepeatedTvPress
+import org.viptv.app.components.tvPressStart
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.favourite_saving_off
 import org.viptv.app.resources.favourite_saving_on
@@ -101,26 +109,51 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
     if (!live) TvPlaybackTimeline(state, extras, scale, timeline, audio, previewCommand)
 }
 
+private data class FavouritePress(val key: Key, val start: Long?, val canActivate: Boolean)
+
 @Composable
 private fun TvPlayerFavourite(favourite: TvLiveFavourite, requester: FocusRequester, sides: Pair<FocusRequester, FocusRequester>,
     audio: FocusRequester, scale: Float, focused: (Boolean) -> Unit, toggle: () -> Unit) {
-    var held by remember { mutableStateOf<Key?>(null) }
+    val release = LocalTvHoldRelease.current
+    var held by remember { mutableStateOf<FavouritePress?>(null) }
+    fun cancelPress() {
+        held?.let { release?.take(it.key, it.start) }
+        held = null
+    }
+    DisposableEffect(release) { onDispose { cancelPress() } }
     val label = favouriteActionLabel(favourite.saved)
     val saving = if (favourite.pending) stringResource(if (favourite.saved) Res.string.favourite_saving_on else Res.string.favourite_saving_off) else null
     val activate = { if (!favourite.pending) toggle() }
+    val pending by rememberUpdatedState(favourite.pending)
     TvGlassAction(Modifier.size(56.dp * scale)
         .focusProperties { left = sides.first; right = sides.second; up = FocusRequester.Cancel }
-        .onFocusChanged { focused(it.isFocused); if (!it.isFocused) held = null }
+        .onFocusChanged { focused(it.isFocused); if (!it.isFocused) cancelPress() }
         .onPreviewKeyEvent { event ->
             if (event.key !in TvOkKeys) return@onPreviewKeyEvent false
             when (event.type) {
-                KeyEventType.KeyDown -> if (!event.isCancelledOrRepeatedTvPress() && !favourite.pending && held == null) held = event.key
-                KeyEventType.KeyUp -> if (held == event.key) {
+                KeyEventType.KeyDown -> {
+                    val start = event.tvPressStart()
+                    if (!event.isCancelledOrRepeatedTvPress() && (held == null || start != null && start != held?.start))
+                        held = FavouritePress(event.key, start, !favourite.pending)
+                }
+                KeyEventType.KeyUp -> held?.takeIf { it.key == event.key }?.let { press ->
                     held = null
-                    if (!event.isCancelledOrRepeatedTvPress()) activate()
+                    if (press.canActivate && !event.isCancelledOrRepeatedTvPress()) activate()
                 }
             }
             true
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (pending) {
+                    down.consume()
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
         }
         .semantics {
             contentDescription = label
@@ -131,7 +164,7 @@ private fun TvPlayerFavourite(favourite: TvLiveFavourite, requester: FocusReques
             }
         }, scale, requester = requester, down = audio, activate = activate,
         cornerRadius = 28.dp * scale, background = Color.White.copy(alpha = .16f), contentPadding = PaddingValues(0.dp),
-        checked = favourite.saved, restingInk = if (favourite.saved) Palette.accent else Palette.text, keyPressed = held != null) {
+        checked = favourite.saved, restingInk = if (favourite.saved) Palette.accent else Palette.text, keyPressed = held?.canActivate == true) {
         Icon(favouriteStarPainter(favourite.saved), null, Modifier.size(24.dp * scale), it)
     }
 }

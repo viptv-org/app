@@ -4,18 +4,25 @@ import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
 
+internal data class LiveFavoriteSnapshot(val context: LiveContext, val request: Long, val saved: Set<String>)
+
 internal suspend fun ApplicationController.loadLiveFavorites(context: LiveContext = liveContext()) {
     val version = liveFavoriteVersion
+    val request = ++liveFavoriteReadRequest
+    fun ownsRead() = ownsLive(context, false) && request >= (liveFavoriteSnapshot?.request ?: 0)
     try {
         val saved = context.device?.liveFavorites(context.profile) ?: requireNotNull(context.remote).liveFavorites(context.profile)
-        if (ownsLive(context, false)) updateState { next -> next.copy(
-            liveFavorites = if (liveFavoriteVersion == version) next.keepPendingLiveFavorites(saved) else next.liveFavorites,
+        if (!ownsRead()) return
+        val current = liveFavoriteVersion == version
+        if (current) liveFavoriteSnapshot = LiveFavoriteSnapshot(context, request, saved)
+        updateState { next -> next.copy(
+            liveFavorites = if (current) next.keepPendingLiveFavorites(saved) else next.liveFavorites,
             liveFavoritesAvailable = true, liveFavoritesCanRetry = false, liveFavoriteError = null) }
     } catch (error: CancellationException) { throw error }
     catch (error: Exception) {
         if (error is RemoteFailure && error.status == 401) throw error
         val unsupported = error is UnsupportedOperationException || error is RemoteFailure && error.status == 404
-        if (ownsLive(context, false)) updateState { next -> next.copy(liveFavoritesAvailable = false,
+        if (ownsRead()) updateState { next -> next.copy(liveFavoritesAvailable = false,
             liveFavoritesCanRetry = !unsupported,
             liveFavoriteError = if (unsupported) "Channel favourites are unavailable for this connection." else "Could not load channel favourites.") }
     }
@@ -42,29 +49,55 @@ private fun ApplicationState.presentedLiveChannel(input: PlaybackInput?): String
 
 internal fun ApplicationController.togglePlayingFavorite(input: PlaybackInput) {
     val channel = mutable.value.playingFavoriteChannel(input) ?: return
-    val context = liveContext()
-    writeLiveFavorite(channel) { target ->
-        val now = mutable.value
-        if (ownsLive(context, false) && now.presentedLiveChannel(now.playback) == channel) showPlayerFailure(target)
-    }
+    writeLiveFavorite(channel, inPlayer = true)
 }
 
-private fun ApplicationController.writeLiveFavorite(channel: String, showFailure: ((MutationTarget) -> Unit)? = null) {
+private fun ApplicationController.writeLiveFavorite(channel: String, inPlayer: Boolean = false) {
     val context = liveContext()
-    val saved = !mutable.value.isLiveFavorite(channel)
+    val wasSaved = mutable.value.isLiveFavorite(channel)
+    val desired = !wasSaved
     val target = liveFavoriteTarget(channel)
-    mutate(target, optimistic = { it.withLiveFavorite(channel, saved) },
-        revert = { it.withLiveFavorite(channel, !saved) }, onFailure = showFailure?.let { { it(target) } }) {
-        val result = context.device?.setLiveFavorite(context.profile, channel, saved) ?: requireNotNull(context.remote).setLiveFavorite(context.profile, channel, saved)
+    var readsBeforeWrite = liveFavoriteReadRequest
+    mutate(target, optimistic = { it.withLiveFavorite(channel, desired) }, revert = { state ->
+        if (!ownsLive(context, false)) state else {
+            // Only a GET started after dispatch can confirm a write whose reply was lost.
+            val confirmed = liveFavoriteSnapshot?.takeIf { it.request > readsBeforeWrite && ownsLive(it.context, false) }
+            state.withLiveFavorite(channel, confirmed?.saved?.contains(channel) ?: wasSaved)
+        }
+    }, onFailure = {
+        val now = mutable.value
+        if (ownsLive(context, false)) {
+            if (inPlayer && now.presentedLiveChannel(now.playback) == channel) showPlayerFailure(target)
+            if (wasSaved && now.isLiveFavorite(channel)) continueFavoriteDirectory()
+        }
+    }) {
+        readsBeforeWrite = liveFavoriteReadRequest
+        val priorNotice = mutable.value.playerNotice?.takeIf { it.target == target }?.serial
+        val result = context.device?.setLiveFavorite(context.profile, channel, desired) ?: requireNotNull(context.remote).setLiveFavorite(context.profile, channel, desired)
         if (ownsLive(context, false)) {
             liveFavoriteVersion++
             updateState { next -> next.copy(
                 liveFavorites = next.liveFavorites.withLiveFavorite(channel, channel in result),
-                liveFavoriteError = null) }
-            if (ownsLive(context) && mutable.value.liveFavoritesOnly && mutable.value.liveFavorites.isNotEmpty() &&
-                mutable.value.livePage?.channels?.none { it.id in mutable.value.liveFavorites } == true && mutable.value.livePage?.next_cursor != null)
-                moreLive()
+                liveFavoriteError = null, playerNotice = next.playerNotice?.takeUnless { it.serial == priorNotice }) }
+            if (ownsLive(context)) continueFavoriteDirectory()
         }
+    }
+}
+
+private fun ApplicationController.continueFavoriteDirectory() {
+    val directory = liveContext()
+    fun needsPage(): Boolean {
+        val state = mutable.value
+        val page = state.livePage ?: return false
+        return ownsLive(directory) && state.liveFavoritesAvailable && state.liveFavoritesOnly && state.liveFavorites.isNotEmpty() &&
+            state.livePageError == null && page.next_cursor != null && page.channels.none { it.id in state.liveFavorites }
+    }
+    if (!needsPage()) return
+    val listing = job
+    val operation = generation
+    scope.launch {
+        listing?.join()
+        if (generation == operation && needsPage()) moreLive()
     }
 }
 

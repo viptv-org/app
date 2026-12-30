@@ -14,8 +14,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -45,6 +48,8 @@ import org.viptv.app.state.isLiveFavorite
 import org.viptv.app.state.liveFavoriteTarget
 import org.viptv.app.state.observePlaybackFor
 import org.viptv.app.state.playSource
+import org.viptv.app.state.refreshLiveFavorites
+import org.viptv.app.state.showPlayerNotice
 import org.viptv.app.state.togglePlayingFavorite
 import org.viptv.app.state.withSourceList
 import org.viptv.app.state.playLive
@@ -74,6 +79,10 @@ class TvLivePlayerFavouriteUiTest {
         val clock = fixture.clock
         private val page = LivePage(listOf(channel("A"), channel("B")), emptyList(), emptyList(), complete = true, availability = Availability.AVAILABLE)
         val favouriteReads = EngineRequests<Set<String>>()
+        val favouriteReadStarts = EngineRequests<String>()
+        val pageReads = EngineRequests<Long>()
+        var favouriteReply: CompletableDeferred<Set<String>>? = null
+        var pages = mapOf(0L to page)
         val writes = EngineRequests<Pair<String, Boolean>>()
         var reply = CompletableDeferred<Unit>()
         var saved = emptySet<String>()
@@ -82,8 +91,14 @@ class TvLivePlayerFavouriteUiTest {
         var sourcesB = CompletableDeferred(listOf(SourceCandidate("source-B", "fixture", "Feed B")))
         private val target = liveFavoriteTarget("A")
         val device = object : LocalConnection by fixture.local {
-            override suspend fun liveChannels(profile: String, query: LiveQuery) = page
-            override suspend fun liveFavorites(profile: String): Set<String> = saved.also { favouriteReads += it }
+            override suspend fun liveChannels(profile: String, query: LiveQuery): LivePage {
+                pageReads += query.offset
+                return assertNotNull(pages[query.offset], "unexpected channel page ${query.offset}")
+            }
+            override suspend fun liveFavorites(profile: String): Set<String> {
+                favouriteReadStarts += profile
+                return (favouriteReply?.await() ?: saved).also { favouriteReads += it }
+            }
             override suspend fun liveSources(profile: String, channel: String): List<SourceCandidate> {
                 sourceReads += channel
                 return if (channel == "B") sourcesB.await() else listOf(SourceCandidate("source-$channel", "fixture", "Feed $channel"), alternate)
@@ -276,6 +291,82 @@ class TvLivePlayerFavouriteUiTest {
         assertNull(player.node(favourite))
     }
 
+    @Test fun aHeldOkDoesNotActivateThePillThatReplacesTheStar() {
+        for (withSource in listOf(true, false)) Player(sourceVisible = withSource).use { player ->
+            val fallback = if (withSource) "Source" else audio
+            player.show()
+            player.focusStar()
+            player.down(Key.DirectionCenter)
+            player.clock.act { player.controller.mutable.value = player.controller.state.value.copy(liveFavoritesAvailable = false) }
+            player.focusOn(fallback)
+            assertTrue(player.down(Key.DirectionCenter))
+            assertTrue(player.up(Key.DirectionCenter))
+            player.focusOn(fallback)
+            assertFalse(player.controller.state.value.playerSources)
+            assertNull(player.node("Subtitles"))
+            assertEquals(emptyList(), player.writes.toList())
+            player.press(Key.DirectionCenter)
+            player.until("a fresh OK to open the focused control") {
+                if (withSource) player.controller.state.value.playerSources else player.node("Subtitles") != null
+            }
+            player.press(Key.Escape)
+            player.until("Back to close the panel") { !player.controller.state.value.playerSources && player.node("Subtitles") == null }
+        }
+    }
+
+    @Test fun backCanHideTheRowWithoutGivingItsHeldOkToThePlayerRoot() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.down(Key.DirectionCenter)
+        player.press(Key.Escape)
+        player.until("Back to hide the controls and focus the player") { player.node(audio) == null && player.focused()?.let(::label) == "" }
+        assertTrue(player.down(Key.DirectionCenter))
+        assertTrue(player.up(Key.DirectionCenter))
+        assertNull(player.node(audio))
+        assertFalse(player.controller.liveSurf.view.banner, "the repeat cannot open Live surf either")
+        player.press(Key.DirectionCenter)
+        assertTrue(player.controller.liveSurf.view.banner, "a fresh OK still opens Live surf")
+        player.press(Key.DirectionCenter)
+        player.focusOn(audio)
+        assertTrue(player.writes.isEmpty())
+    }
+
+    @Test fun aRollingLiveWindowKeepsStarFocusAndTheCurrentPressAndSave() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.down(Key.Enter)
+        player.fact(PlayerFact.Progress(11_000, 31_000))
+        player.until("a frame after the Live duration changed") { player.focused() != null }
+        player.up(Key.Enter)
+        player.focusOn(remove)
+        assertEquals(listOf("A" to true), player.writes.toList())
+        player.fact(PlayerFact.Progress(12_000, 32_000))
+        player.until("a frame after the window changed during the save") { player.focused() != null }
+        player.settleWrite()
+        assertEquals(remove, player.focused()?.let(::label))
+        assertEquals(listOf("A" to true), player.writes.toList())
+    }
+
+    @Test fun aPointerPressStartedDuringSavingStaysIgnoredAfterTheWriteSettles() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.press(Key.Enter)
+        player.focusOn(remove)
+        val center = assertNotNull(player.node(remove)).boundsInRoot.center
+        fun send(type: PointerEventType) = player.scene.sendPointerEvent(type, center, type = PointerType.Touch, timeMillis = player.frame * FRAME_NANOS / 1_000_000)
+        send(PointerEventType.Press)
+        player.settleWrite()
+        player.until("the saved star to be enabled again") { player.node(remove)?.config?.getOrNull(SemanticsProperties.StateDescription) == null }
+        send(PointerEventType.Release)
+        player.clock.settle()
+        assertEquals(listOf("A" to true), player.writes.toList())
+        assertEquals(remove, player.focused()?.let(::label))
+        send(PointerEventType.Press)
+        send(PointerEventType.Release)
+        player.focusOn(favourite)
+        assertEquals(listOf("A" to true, "A" to false), player.writes.toList())
+    }
+
     @Test fun aFailedSaveRestoresTheSameFocusedToggleAndAnnouncesTheFailure() = Player().use { player ->
         player.show()
         player.focusStar()
@@ -327,6 +418,98 @@ class TvLivePlayerFavouriteUiTest {
         player.settleWrite(RemoteFailure(504, "Request timed out"))
         player.focusOn(remove)
         assertSame(playing, player.controller.state.value.playback)
+    }
+
+    @Test fun aGuideReadCanConfirmAnAddBeforeItsWriteReplyTimesOut() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.press(Key.Enter)
+        player.until("the add request to reach the engine") { player.writes.toList() == listOf("A" to true) }
+        player.saved = setOf("A") // The engine committed the write, but its reply is still held.
+        player.guide()
+        val before = player.favouriteReads.size
+        player.clock.act { player.controller.filterLiveFavorites() }
+        player.until("a newer guide read to see the committed add") { player.favouriteReads.size > before && !player.controller.state.value.busy }
+        assertEquals(setOf("A"), player.favouriteReads.last())
+        player.resume()
+        player.focusStar(remove)
+        player.settleWrite(RemoteFailure(504, "Request timed out"))
+        assertTrue(player.controller.state.value.isLiveFavorite("A"), "a lost write reply cannot undo a confirmed add")
+        player.focusOn(remove)
+    }
+
+    @Test fun aReadStartedBeforeTheWriteCannotConfirmTheAdd() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        val old = CompletableDeferred<Set<String>>()
+        player.favouriteReply = old
+        val before = player.favouriteReadStarts.size
+        player.clock.act { player.controller.refreshLiveFavorites() }
+        player.until("the old favourite read to be in flight") { player.favouriteReadStarts.size > before }
+        player.press(Key.Enter)
+        player.until("the add request to reach the engine") { player.writes.toList() == listOf("A" to true) }
+        player.clock.act { old.complete(setOf("A")) }
+        player.until("the older read to return during the pending add") { player.favouriteReads.lastOrNull() == setOf("A") }
+        player.settleWrite(RemoteFailure(504, "Request timed out"))
+        player.focusOn(favourite)
+        assertFalse(player.controller.state.value.isLiveFavorite("A"))
+    }
+
+    @Test fun aRefusedRemoveRestoresTheOnlyOffPageFavouriteWithoutStealingGuideFocus() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.press(Key.Enter)
+        player.focusOn(remove)
+        player.settleWrite()
+        player.press(Key.Enter)
+        player.focusOn(favourite)
+        player.guide()
+        player.pages = mapOf(
+            0L to LivePage(listOf(channel("B")), emptyList(), emptyList(), next_cursor = "1", complete = false, availability = Availability.AVAILABLE),
+            1L to LivePage(listOf(channel("A")), emptyList(), emptyList(), next_cursor = "2", complete = false, availability = Availability.AVAILABLE),
+        )
+        val before = player.pageReads.size
+        player.clock.act { player.controller.filterLiveFavorites() }
+        player.until("the filtered guide to be empty during the optimistic remove") {
+            player.node("No favourite channels from this source.") != null
+        }
+        assertEquals(listOf(0L), player.pageReads.toList().drop(before))
+        val chip = assertNotNull(player.node("Favourites"))
+        assertTrue(chip.config[SemanticsActions.RequestFocus].action!!.invoke())
+        player.focusOn("Favourites")
+        player.settleWrite(RemoteFailure(403, "Request refused"))
+        player.until("the restored channel to render in the guide without another user action") {
+            !player.controller.state.value.busy && player.nodes().any { label(it).contains("Channel A") } &&
+                player.node("No favourite channels from this source.") == null
+        }
+        assertEquals(listOf(0L, 1L), player.pageReads.toList().drop(before))
+        assertEquals("Favourites", player.focused()?.let(::label))
+    }
+
+    @Test fun aSuccessfulRetryClearsOnlyTheFailureItRetried() = Player().use { player ->
+        player.show()
+        player.focusStar()
+        player.press(Key.Enter)
+        player.focusOn(remove)
+        player.settleWrite(RemoteFailure(403, "Request refused"))
+        player.focusOn(favourite)
+        val notice = assertNotNull(player.controller.state.value.playerNotice)
+        player.until("the first failure to be visible") { player.node(notice.text) != null }
+        player.press(Key.Enter)
+        player.focusOn(remove)
+        player.settleWrite()
+        assertNull(player.controller.state.value.playerNotice, "a successful retry clears its failure before the four-second timeout")
+
+        player.press(Key.Enter)
+        player.focusOn(favourite)
+        player.settleWrite(RemoteFailure(403, "Request refused"))
+        player.focusOn(remove)
+        player.press(Key.Enter)
+        player.focusOn(favourite)
+        player.clock.act { player.controller.showPlayerNotice("Unrelated playback notice") }
+        val unrelated = assertNotNull(player.controller.state.value.playerNotice)
+        player.settleWrite()
+        assertEquals(unrelated, player.controller.state.value.playerNotice)
     }
 
     @Test fun aPendingOrFailedTuneCanOnlyToggleTheStillPresentedChannel() = Player().use { player ->
