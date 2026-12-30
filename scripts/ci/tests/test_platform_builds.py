@@ -1,4 +1,5 @@
 import re
+import shlex
 import unittest
 from pathlib import Path
 
@@ -26,6 +27,13 @@ class PlatformBuildsQueueTest(unittest.TestCase):
         _, group, cancel = CONCURRENCY.search(WORKFLOW.with_name('android-release.yml').read_text()).groups()
         self.assertTrue(group.startswith('android-release-') and group.endswith('github.ref }}'), group)
         self.assertEqual('false', cancel)
+
+    def test_release_limits_both_split_and_file_compression_concurrency(self):
+        workflow = WORKFLOW.with_name('android-release.yml').read_text().replace('\\\n', ' ')
+        command, = (shlex.split(line) for line in workflow.splitlines() if ':androidApp:assembleRelease' in line)
+        self.assertIn('--max-workers=1', command)
+        jvm, = (arg.removeprefix('-Dorg.gradle.jvmargs=') for arg in command if arg.startswith('-Dorg.gradle.jvmargs='))
+        self.assertIn('-XX:ActiveProcessorCount=2', shlex.split(jvm))
 
     def test_the_names_the_installer_publisher_reads(self):
         desktop = self.jobs['desktop']
