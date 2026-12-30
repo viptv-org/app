@@ -72,7 +72,7 @@ internal class RefusedWrite(val name: String, val by: String, val ask: String, v
     fun retriesOn(surface: TestSurface) = if (surface.television) onTv else elsewhere
 }
 
-private const val INTEGRATIONS = "/api/profiles/1/integrations"
+internal const val INTEGRATIONS = "/api/profiles/1/integrations"
 private const val FIRST_ADDON = "Quiet Orbit"
 private const val NEW_ADDON = "Willow Lane"
 private val addonNames = listOf(FIRST_ADDON, "Paper Lantern")
@@ -98,22 +98,22 @@ private fun sharing(on: Boolean) = """{"tracking":true,"capability":"Tracking","
     """"consent":{"granted":$on,"stored":$on,"needs_reconsent":false,"covers_current_scope":$on,"scope_fingerprint":null,"native_overlap_opt_in":false},""" +
     """"overlap":{"provider":null,"provider_name":null,"linked":false,"opt_in":false,"dispatch_allowed":true}}"""
 
-private fun addonList(order: List<Int>, names: List<String>) = order.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (place, index) ->
-    """{"id":${index + 1},"name":"${names[index]}","enabled":true,"priority":${place + 1}${if (index == 0) ""","tracking":${sharing(false)}""" else ""}}""" }
+private fun addonList(order: List<Int>, names: List<String>, shared: Boolean = false) = order.withIndex().joinToString(",", """{"items":[""", """],"next_cursor":null}""") { (place, index) ->
+    """{"id":${index + 1},"name":"${names[index]}","enabled":true,"priority":${place + 1}${if (index == 0) ""","tracking":${sharing(shared)}""" else ""}}""" }
 
-internal fun addonAnswers(names: List<String>) = mapOf(
-    "GET $INTEGRATIONS" to names.withIndex().joinToString(",",
+internal fun addonAnswers(names: List<String>, listed: List<Int> = names.indices.toList(), shared: Boolean = false) = mapOf(
+    "GET $INTEGRATIONS" to listed.joinToString(",",
         """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":1},"mode":"Server","name":"Viewer","browsing_plugin":"stremio","assignments":[${
-            names.indices.joinToString(",") { """{"connection_id":"addon:${it + 1}","enabled":["Discovery"]}""" }}]},"connections":[""", "]}") { (index, name) ->
-        """{"id":"addon:${index + 1}","plugin_id":"stremio","account_id":"1","name":"$name","enabled":true,"revision":1,"capabilities":["Discovery"]}""" },
-    "GET $ADDONS" to addonList(names.indices.toList(), names),
+            listed.joinToString(",") { """{"connection_id":"addon:${it + 1}","enabled":["Discovery"]}""" }}]},"connections":[""", "]}") { index ->
+        """{"id":"addon:${index + 1}","plugin_id":"stremio","account_id":"1","name":"${names[index]}","enabled":true,"revision":1,"capabilities":["Discovery"]}""" },
+    "GET $ADDONS" to addonList(listed, names, shared),
     "GET $SOURCES" to """{"revision":1,"connections":[],"schemas":[{"plugin_id":"source0","name":"Harbor sources","state":"Ready","runtime_enabled":true,"connection_id":"source0"}]}""",
     "PUT $INTEGRATIONS" to "{}", "PUT $ADDONS/order" to "{}", "DELETE $ADDONS/1" to "{}", "POST $ADDONS" to """{"id":3}""",
     "GET /api/iptv/connections" to """{"items":[]}""", "GET /api/iptv/live-default" to "{}",
     "POST $ADDON_PREVIEW" to """{"name":"$NEW_ADDON","tracking":{"tracking":false}}""",
     "PUT /api/profiles/1/addons/1/tracking-consent" to """{"id":1,"profile_id":1,"state":"active","tracking":${sharing(true)}}""")
 
-private val gatewayAnswers = mapOf(
+internal val gatewayAnswers = mapOf(
     "GET $GATEWAYS" to """{"items":[{"id":"g0","name":"Harbor transcoder","endpoint":"https://gateway.example/","namespace":"home","priority":100,"enabled":true,"revision":1,"can_manage":true}],"secret_storage_configured":true}""",
     "PATCH $GATEWAYS/g0" to "{}", "GET $GATEWAYS/g0/grants" to """{"items":[{"account_id":2,"enabled":true}]}""", "PUT $GATEWAYS/g0/grants" to "{}")
 

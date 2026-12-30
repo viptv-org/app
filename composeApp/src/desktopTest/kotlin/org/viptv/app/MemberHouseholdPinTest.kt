@@ -120,7 +120,7 @@ class MemberHouseholdPinTest {
             parentSettings = parentFixture(), accountRole = "member",
             accountIdentity = AccountIdentity("1", "viewer", "Viewer", "member"), manageAccount = false)
         try {
-            controller.changeParentPin("4321", "5678"); controller.job?.join()
+            controller.changeParentPin("4321", "5678"); controller.finishWork()
             assertContains(controller.state.value.mutations.failure(preferenceTarget(PARENT_PIN_TARGET)).orEmpty(),
                 "Only the account owner can change household settings.")
         } finally { remote.close() }

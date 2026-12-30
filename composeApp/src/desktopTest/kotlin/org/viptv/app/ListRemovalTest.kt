@@ -29,7 +29,7 @@ class ListRemovalTest {
             val controller = controller(host, Screen.Library)
             controller.mutable.value = controller.state.value.copy(library = host.libraryCards, libraryPage = libraryPage(host))
             controller.removeFromMyList(libraryCard(2))
-            controller.job?.join()
+            controller.finishWork()
             assertEquals(listOf("series/tt0000002"), host.deletes.toList(), "exactly one DELETE, for that title")
             val state = controller.state.value
             assertEquals(listOf("Show 01", "Show 03"), state.libraryPage?.cards?.map { it.title })

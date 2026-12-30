@@ -32,7 +32,7 @@ class MyListNoticeTest {
             val fresh = Card(MediaIdentity("tt9000001", "movie", emptyList()), provider_id = "library",
                 title = "Fresh", badges = emptyList())
             controller.toggleFavorite(fresh)
-            controller.job?.join()
+            controller.finishWork()
 
             val notice = assertNotNull(controller.state.value.notice, "the save answers")
             assertEquals("Added to My List", notice.text)
@@ -45,7 +45,7 @@ class MyListNoticeTest {
         ListRemovalHost().use { host ->
             val controller = controller(host)
             controller.removeFromMyList(libraryCard(2))
-            controller.job?.join()
+            controller.finishWork()
 
             val notice = assertNotNull(controller.state.value.notice)
             assertEquals("Removed from My List", notice.text)
@@ -69,7 +69,7 @@ class MyListNoticeTest {
         ListRemovalHost().use { host ->
             val controller = controller(host, Screen.Details)
             controller.toggleFavorite(libraryCard(1))
-            controller.job?.join()
+            controller.finishWork()
 
             val notice = assertNotNull(controller.state.value.notice, "every trigger of the write gets the notice")
             assertEquals("Removed from My List", notice.text)
@@ -82,9 +82,9 @@ class MyListNoticeTest {
         ListRemovalHost().use { host ->
             val controller = controller(host)
             controller.removeFromMyList(libraryCard(1))
-            controller.job?.join()
+            controller.finishWork()
             controller.removeFromMyList(libraryCard(3))
-            controller.job?.join()
+            controller.finishWork()
 
             assertEquals(libraryCard(3), controller.state.value.myListUndo?.card, "one removal is offered at a time")
             assertEquals(2, host.deletes.size)
@@ -115,7 +115,7 @@ class MyListNoticeTest {
         ListRemovalHost().use { host ->
             val controller = controller(host)
             controller.removeFromMyList(libraryCard(1))
-            controller.job?.join()
+            controller.finishWork()
             assertNotNull(controller.state.value.myListUndo)
 
             controller.dismissNotice()

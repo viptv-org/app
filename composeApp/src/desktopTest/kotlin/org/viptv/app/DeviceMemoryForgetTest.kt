@@ -130,12 +130,12 @@ class DeviceMemoryForgetTest {
             controller.seriesMemory = SeriesMemoryBook(seriesMemory)
             controller.mutable.value = ApplicationState(screen = Screen.Settings,
                 accountDevices = Json.decodeFromString<AccountDevices>(accountFixture))
-            controller.signOutAllDevices(); controller.job?.join()
+            controller.signOutAllDevices(); controller.finishWork()
             assertEquals(7, left(sourceMemory, "1").size)
             assertTrue(seriesMemory.remembers("1") && seriesMemory.remembers("2"))
 
             status = HttpStatusCode.OK
-            controller.signOutAllDevices(); controller.job?.join()
+            controller.signOutAllDevices(); controller.finishWork()
             assertNull(controller.connection)
             assertEquals(emptyList(), left(sourceMemory, "1"))
             assertEquals(emptyList(), left(sourceMemory, "2"))
@@ -179,7 +179,7 @@ class DeviceMemoryForgetTest {
                         FeatureAvailability("Available"), FeatureAvailability("Unsupported"), FeatureAvailability("Available")),
                     ParentAccess(pin_configured = true, unlocked = true, restricted = false)))
             controller.deleteAccount("viewer", "fixture-password", "2468")
-            controller.job?.join()
+            controller.finishWork()
             assertEquals(emptyList(), left(memory, "1"), "still on the device after deleting the account")
             assertEquals(emptyList(), left(memory, "2"), "still on the device after deleting the account")
             assertFalse(series.remembers("1") || series.remembers("2"))
@@ -206,7 +206,7 @@ class DeviceMemoryForgetTest {
             local.engine.createProfile("other", "Other", null, null)
             controller.mutable.value = ApplicationState(screen = Screen.ProfileEdit, localMode = true, selectedProfile = "default", profileToEdit = "default",
                 profiles = listOf(Profile("default", "Default", null, true), Profile("other", "Other", null, false)))
-            controller.deleteProfile(""); controller.job!!.join()
+            controller.deleteProfile(""); controller.finishWork()
             assertEquals(listOf("other"), controller.state.value.profiles.map { it.id })
             assertEquals(7, left(store, "other").size)
             assertEquals(emptyList(), left(store, "default"), "still on the device after removing the profile")
@@ -235,7 +235,7 @@ class DeviceMemoryForgetTest {
             local.engine.createProfile("other", "Other", null, null)
             controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default",
                 profiles = listOf(Profile("default", "Default", null, true), Profile("other", "Other", null, false)))
-            controller.deleteSelectedProfile(""); controller.job!!.join()
+            controller.deleteSelectedProfile(""); controller.finishWork()
             assertEquals(listOf("other"), controller.state.value.profiles.map { it.id })
             assertEquals(7, left(store, "other").size)
             assertEquals(emptyList(), left(store, "default"), "still on the device after removing the profile")

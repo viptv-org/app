@@ -56,7 +56,7 @@ class ProfileConfigurationRefreshTest {
             sourceIntegrations = SourceIntegrationSnapshot(revision = 1), livePage = LivePage(channels = emptyList(), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE))
         try {
             controller.configureSourceIntegration("xtream", buildJsonObject { put("url", "https://provider.example") })
-            controller.job!!.join()
+            controller.finishWork()
 
             assertEquals(1L, requestedRevision, "the write uses the revision the card is showing")
             assertEquals(configuredSnapshot(), controller.state.value.sourceIntegrations, "the integration card reloads after saving")
@@ -88,7 +88,7 @@ class ProfileConfigurationRefreshTest {
             sourceIntegrations = configuredSnapshot(), livePage = LivePage(channels = listOf(channel("xtream:1", "xtream:1")), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE))
         try {
             controller.removeSourceIntegration("xtream:1")
-            controller.job!!.join()
+            controller.finishWork()
 
             assertEquals(SourceIntegrationSnapshot(revision = 3), controller.state.value.sourceIntegrations, "the integration card reloads after removal")
             assertTrue(controller.state.value.livePage?.channels?.isEmpty() ?: true, "the removed integration's channels leave the Live page")

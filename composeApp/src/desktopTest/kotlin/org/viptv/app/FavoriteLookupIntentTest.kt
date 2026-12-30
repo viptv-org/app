@@ -40,7 +40,7 @@ class FavoriteLookupIntentTest {
             favoriteKeys = setOf("movie" to "tt1"), libraryMembership = initial)
         try {
             assertFalse(controller.state.value.isSaved(preview))
-            controller.toggleFavorite(preview); controller.job!!.join()
+            controller.toggleFavorite(preview); controller.finishWork()
             assertNull(controller.state.value.error); assertEquals(1, writes)
             val shown = controller.state.value.results.single()
             assertEquals(verified.identity, shown.identity); assertEquals(preview.title, shown.title)

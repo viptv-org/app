@@ -41,11 +41,11 @@ class LocalProfileDeletionTest {
                 profiles = listOf(Profile("default", "Default", null, true), Profile("other", "Other", null, false)),
                 results = listOf(card), library = listOf(card), detail = DetailSnapshot(card, episodes = emptyList()), sourceTitle = card,
                 liveFavorites = setOf("private-channel"), preferences = PreferencesSnapshot(preferences = ProfilePreferences(preferred_audio_language = "fr")))
-            controller.deleteProfile("9999"); controller.job!!.join()
+            controller.deleteProfile("9999"); controller.finishWork()
             assertEquals("default", controller.state.value.selectedProfile); assertEquals(listOf(card), controller.state.value.results)
             assertNotNull(controller.state.value.mutations.failure(profileMutationTarget(PROFILE_DELETE)))
             assertTrue(memory.remembers("default"))
-            controller.deleteProfile("1234"); controller.job!!.join()
+            controller.deleteProfile("1234"); controller.finishWork()
             val state = controller.state.value
             assertNull(state.selectedProfile); assertEquals(Screen.Profiles, state.screen)
             assertTrue(state.results.isEmpty()); assertTrue(state.library.isEmpty()); assertTrue(state.liveFavorites.isEmpty())
@@ -76,7 +76,7 @@ class LocalProfileDeletionTest {
             local.engine.createProfile("other", "Other", null, null)
             controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default",
                 profiles = listOf(Profile("default", "Default", null, true), Profile("other", "Other", null, false)))
-            controller.deleteSelectedProfile(""); controller.job!!.join()
+            controller.deleteSelectedProfile(""); controller.finishWork()
             assertEquals(listOf("other"), controller.state.value.profiles.map { it.id })
             assertFalse(memory.remembers("default"))
             assertTrue(memory.remembers("other"))

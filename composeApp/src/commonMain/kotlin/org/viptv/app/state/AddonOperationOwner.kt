@@ -8,23 +8,31 @@ import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.RemoteConnection
 
 internal class AddonOperationOwner(
-    val generation: Long,
-    val device: LocalConnection?,
-    val remote: RemoteConnection?,
-    val profile: String?,
+    val session: SessionOwner,
+    val page: ShownPage,
     private val coroutine: Job?,
 ) {
+    val device: LocalConnection? = session.local
+    val remote: RemoteConnection? = session.remote
+    val profile: String? = session.profile
+
     suspend fun requireCurrent(controller: ApplicationController) {
         currentCoroutineContext().ensureActive()
         coroutine?.ensureActive()
-        if (controller.generation != generation || controller.local !== device || controller.connection !== remote ||
-            controller.mutable.value.selectedProfile != profile) throw CancellationException("Add-on operation was replaced.")
+        if (!controller.owns(session)) throw CancellationException("Add-on operation was replaced.")
     }
 }
 
-internal suspend fun ApplicationController.addonOperationOwner() =
-    AddonOperationOwner(generation, local, connection, mutable.value.selectedProfile, currentCoroutineContext()[Job])
+internal suspend fun ApplicationController.addonOperationOwner(session: SessionOwner = sessionOwner()) =
+    AddonOperationOwner(session, shownPage(), currentCoroutineContext()[Job])
 
-internal suspend fun ApplicationController.markAddonOperation() { addonOperation = currentCoroutineContext()[Job] }
+/** A session left while its write was on the way reads what the host has now once the viewer is back. */
+internal suspend fun ApplicationController.savedAfterLeaving(owner: AddonOperationOwner): Boolean {
+    currentCoroutineContext().ensureActive()
+    if (owns(owner.session)) return false
+    updateSession(owner.session) { it.copy(addonsLoaded = false, sourceIntegrationsLoaded = false) }
+    return true
+}
 
-internal suspend fun ApplicationController.beginAddonOperation() = addonOperationOwner().also { markAddonOperation() }
+internal suspend fun ApplicationController.beginAddonRead() =
+    addonOperationOwner().also { addonRead = currentCoroutineContext()[Job] }
