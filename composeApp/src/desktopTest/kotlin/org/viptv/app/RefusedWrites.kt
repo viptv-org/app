@@ -187,12 +187,15 @@ private fun RetryApp.hold(opens: String) {
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 private fun RetryApp.openTitleMenu(title: String) {
-    reach(title)
+    fun tile() = nodes().lastOrNull { node ->
+        node.usable() && (label(node).startsWith("$title, ") || label(node).startsWith("$title "))
+    } ?: control(title)
+    until(title) { tile() != null }
     when {
         // The menu takes the key's release here, while Android also ends the press on the card behind it.
-        surface.television -> { control(SECOND_CARD)?.let(::focus); reach(title); hold(CANCEL_LABEL) }
+        surface.television -> { control(SECOND_CARD)?.let(::focus); bringRemoteTo(title, ::tile); hold(CANCEL_LABEL) }
         surface.pointer -> {
-            val point = checkNotNull(control(title)).boundsInRoot.center
+            val point = checkNotNull(tile()).boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
             scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Mouse, buttons = PointerButtons(isSecondaryPressed = true))
             scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Mouse, buttons = PointerButtons())
