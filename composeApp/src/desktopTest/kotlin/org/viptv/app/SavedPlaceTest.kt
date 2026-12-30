@@ -39,6 +39,7 @@ import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerState
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
+import org.viptv.app.player.BrowserSourceEnd
 import org.viptv.app.player.BufferedRange
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerCommand
@@ -475,6 +476,25 @@ class SavedPlaceTest {
         does { observePlayback(PlayerFact.Failed) }
         does { tryPlaybackAgain() }
         assertEquals(HALF, input.positionMillis)
+    }
+
+    @Test fun aStreamTheBrowserEndsAtACutKeepsItsPlaceAndPlaysOnFromThere() = device {
+        val input = streams()
+        val film = BrowserSourceEnd(input)
+        fun reports(fact: PlayerFact?) { if (fact != null) does { observePlayback(fact) } }
+        film.loaded(LENGTH)
+        reports(film.progress(HALF, LENGTH, ended = false))
+        reports(film.progress(CUT, LENGTH, ended = false))
+        reports(film.progress(LENGTH, LENGTH, ended = true))
+        reports(film.paused(ended = true))
+        reports(film.ended())
+        assertEquals(PlaybackFailure.Failed, state.playbackFailure)
+        assertFalse(state.playbackEnded, "a cut offers no next episode")
+        does { tryPlaybackAgain() }
+        assertEquals(CUT, input.positionMillis)
+        assertFalse(state.paused, "nobody pressed pause")
+        leaves()
+        assertEquals(listOf(CUT to false), server.writes.snapshot().distinct(), "the place is saved, unfinished")
     }
 
     private fun Device.reachesTheCut(endMillis: Long = CUT) = does { observePlayback(PlayerFact.CutShort(endMillis)) }
