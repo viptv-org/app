@@ -6,7 +6,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -50,7 +49,7 @@ internal fun TvHomeVisibility(visible: Boolean, scale: Float, offset: Int,
         // those groups at their measured sizes instead of blending the whole
         // transparent panel. Their shared parent still handles translation.
         val part = if (fadeParts) Modifier.graphicsLayer { alpha = opacity.value } else Modifier
-        Box(Modifier.fillMaxWidth().zIndex(if (prepare) -1f else 0f).graphicsLayer {
+        Box(Modifier.zIndex(if (prepare) -1f else 0f).graphicsLayer {
             val progress = if (prepare) .5f else opacity.value
             alpha = if (fadeParts && progress > 0f) 1f else progress
             translationY = if (progress == 0f && !visible) -size.height * 2f else pixels * (1f - progress)

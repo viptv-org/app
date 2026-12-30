@@ -70,12 +70,13 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                 drawContent()
                 drawFocusOutline(.5f, 10.dp * scale, 3.dp * scale)
             }
-        // The lower part of the browse plane is a solid colour. Blending
-        // that directly avoids allocating a screen-sized texture for the fade.
+        // Prepare both halves of the fade behind the hero. Blending the
+        // solid lower half directly keeps it out of the artwork texture.
+        val browseAlpha = { if (prime) .5f else motion.value }
         val artHeight = 620.dp * scale
         Column(Modifier.fillMaxSize().zIndex(if (prime) -1f else 0f)) {
             Box(Modifier.fillMaxWidth().height(artHeight).graphicsLayer {
-                alpha = if (prime) .5f else motion.value
+                alpha = browseAlpha()
                 clip = true
             }.drawWithContent { if (prime || browseVisible) drawContent() }.background(Palette.background)) {
                 if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(artHeight).drawWithContent { if (landscapeVisible) drawContent() }) {
@@ -97,7 +98,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.background))))
             }
             Spacer(Modifier.fillMaxWidth().weight(1f).graphicsLayer {
-                alpha = motion.value
+                alpha = browseAlpha()
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }.background(Palette.background))
         }

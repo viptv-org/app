@@ -3,6 +3,7 @@ package org.viptv.app.features.home
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import coil3.SingletonImageLoader
+import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.LocalPlatformContext
 import coil3.decode.BlackholeDecoder
 import coil3.request.CachePolicy
@@ -109,8 +110,10 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
                 // before the next slide, cancel without uploading its texture.
                 if (parkAfterPass && loader.diskCache != null) {
                     val decodeWindow = launch { delay(PrefetchLeadMillis - TvDecodeLeadMillis) }
-                    loader.execute(request.newBuilder().memoryCachePolicy(CachePolicy.READ_ONLY)
-                        .decoderFactory(BlackholeDecoder.Factory()).build())
+                    @OptIn(ExperimentalCoilApi::class)
+                    val diskOnly = request.newBuilder().memoryCachePolicy(CachePolicy.READ_ONLY)
+                        .decoderFactory(BlackholeDecoder.Factory()).build()
+                    loader.execute(diskOnly)
                     decodeWindow.join()
                 }
                 loader.execute(request)
