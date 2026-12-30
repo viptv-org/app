@@ -33,7 +33,7 @@ class PlatformBuildsQueueTest(unittest.TestCase):
         command, = (shlex.split(line) for line in workflow.splitlines() if ':androidApp:assembleRelease' in line)
         self.assertIn('--max-workers=1', command)
         jvm, = (arg.removeprefix('-Dorg.gradle.jvmargs=') for arg in command if arg.startswith('-Dorg.gradle.jvmargs='))
-        self.assertIn('-Djava.util.concurrent.ForkJoinPool.common.parallelism=1', shlex.split(jvm))
+        self.assertIn('-XX:ActiveProcessorCount=2', shlex.split(jvm))
 
     def test_the_names_the_installer_publisher_reads(self):
         desktop = self.jobs['desktop']

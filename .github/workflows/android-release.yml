@@ -206,9 +206,10 @@ jobs:
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
           started=$SECONDS
-          # Each split has its own packaging worker. ApkFlinger also compresses files on the common pool.
+          # One splitter at a time. Two visible CPUs give ApkFlinger's common pool one worker
+          # from VM startup, before Gradle applies build-time system properties.
           scripts/ci/gradle-retry.sh ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=1 \
-            "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Djava.util.concurrent.ForkJoinPool.common.parallelism=1" \
+            "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -XX:ActiveProcessorCount=2" \
             -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" \
             "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-android.json" \
             -Pviptv.abiSplits=true :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain --stacktrace
