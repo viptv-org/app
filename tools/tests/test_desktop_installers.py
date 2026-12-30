@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import sys
 import tempfile
 import shutil
@@ -34,6 +35,27 @@ class DesktopInstallerFilesTest(unittest.TestCase):
             subprocess.run(["dpkg-deb", "-x", deb, root / "extracted"], check=True)
             legacy = root / "extracted/opt/viptv-experiment/bin/VIPTV-Experiment"
             self.assertEqual("VIPTV", subprocess.check_output([legacy], text=True).strip())
+
+    def test_upgrade_check_requires_two_package_files_before_contacting_docker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            existing = Path(temporary) / "native.deb"
+            existing.touch()
+            missing = Path(temporary) / "old.deb"
+            for current, previous in [(existing, missing), (missing, existing), (existing, temporary)]:
+                with self.subTest(current=current, previous=previous):
+                    result = subprocess.run([sys.executable, ROOT / "tools/verify_linux_deb.py",
+                                             "--deb", current, "--previous-deb", previous],
+                                            env={**os.environ, "PATH": temporary}, capture_output=True, text=True)
+                    self.assertEqual(2, result.returncode, result.stderr)
+                    self.assertIn("is not a package file", result.stderr)
+
+    def test_windows_packaging_rejects_an_empty_payload(self):
+        from package_desktop_installer import per_user_payload
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "payload.wxs"
+            source.write_text('<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"/>')
+            with self.assertRaisesRegex(ValueError, "no native payload"):
+                per_user_payload(source)
 
     def test_per_user_msi_owns_its_files_in_hkcu_and_removes_empty_directories(self):
         from package_desktop_installer import per_user_payload

@@ -9,13 +9,21 @@ $output = Join-Path $build 'native-image'
 New-Item -ItemType Directory "$stage/out", "$stage/trace" | Out-Null
 
 function Trace-App($id, $variable, $value, $entryPoint = $main) {
-    $before = [Environment]::GetEnvironmentVariable($variable)
+    $before = Get-Item -LiteralPath "Env:$variable" -ErrorAction SilentlyContinue
     try {
-        [Environment]::SetEnvironmentVariable($variable, $value)
+        if ($null -eq $value) {
+            Remove-Item -LiteralPath "Env:$variable" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item -LiteralPath "Env:$variable" -Value $value
+        }
         java "-agentlib:native-image-agent=config-output-dir=$stage/trace/$id" "-Djava.awt.headless=false" --enable-native-access=ALL-UNNAMED -cp ".;$jar" $entryPoint
         if ($LASTEXITCODE) { throw "Native Image tracing failed for $id ($LASTEXITCODE)" }
     } finally {
-        [Environment]::SetEnvironmentVariable($variable, $before)
+        if ($null -eq $before) {
+            Remove-Item -LiteralPath "Env:$variable" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item -LiteralPath "Env:$variable" -Value $before.Value
+        }
     }
 }
 

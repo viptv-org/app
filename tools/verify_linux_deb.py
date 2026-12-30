@@ -54,17 +54,23 @@ def run(base: list, name: str, package: Path, previous: Path | None = None) -> t
     return name, result.returncode, result.stdout
 
 
+def package_file(value):
+    path = Path(value).resolve()
+    if not path.is_file():
+        raise argparse.ArgumentTypeError(f"{path} is not a package file")
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--deb", type=Path, required=True)
-    parser.add_argument("--previous-deb", type=Path, help="Exercise the JVM to native package upgrade")
+    parser.add_argument("--deb", type=package_file, required=True)
+    parser.add_argument("--previous-deb", type=package_file, help="Exercise the JVM to native package upgrade")
     parser.add_argument("--scenario", action="append", choices=SCENARIOS)
     args = parser.parse_args()
     base = docker_command()
-    previous = args.previous_deb.resolve() if args.previous_deb else None
     failed = []
     with ThreadPoolExecutor(3) as pool:
-        for name, code, output in pool.map(lambda item: run(base, item, args.deb.resolve(), previous), args.scenario or SCENARIOS):
+        for name, code, output in pool.map(lambda item: run(base, item, args.deb, args.previous_deb), args.scenario or SCENARIOS):
             print(f"== {name}: {'passed' if code == 0 else f'failed (exit {code})'}\n{output}", flush=True)
             if code:
                 failed.append(name)

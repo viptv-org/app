@@ -21,6 +21,8 @@ def per_user_payload(source):
     wix = "{" + namespace + "}"
     payload = ET.parse(source)
     components = payload.findall(f".//{wix}Component")
+    if not components:
+        raise ValueError("WiX found no native payload components")
     for component in components:
         for file in component.findall(f"{wix}File"):
             file.attrib.pop("KeyPath", None)
