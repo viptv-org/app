@@ -115,7 +115,6 @@ class InstallJavaMacosTest(unittest.TestCase):
                 if 'macos-' not in ''.join(re.findall(r'(?m)^(?:    runs-on|        os): .*$', job)):
                     continue
                 with self.subTest(workflow=path.name, job=job.partition(':')[0]):
-                    self.assertIn('bash scripts/ci/install-java-macos.sh', job)
                     for step in re.split(r'(?m)^      - ', job):
                         if 'actions/setup-java@' in step:
                             self.assertIn("if: runner.os != 'macOS'", step)

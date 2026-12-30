@@ -1,7 +1,12 @@
-name: Experimental KMP platforms
+name: KMP platform builds
 on:
   workflow_dispatch:
     inputs:
+      desktop:
+        description: Build desktop releases or run a Mac check without packaging
+        type: choice
+        default: none
+        options: [none, release, linux, windows, macos-tests, macos-probe]
       android_only:
         description: Build only the Android release
         type: boolean
@@ -21,21 +26,80 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: kmp-platforms-${{ (inputs.android_only || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
+  group: kmp-platforms-${{ (inputs.android_only || (inputs.desktop && inputs.desktop != 'none') || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.android_only }}
 jobs:
+  macos-probe:
+    if: inputs.desktop == 'macos-probe'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check an AWT window on the JVM and as a native executable
+        run: bash tools/probe_macos_native_image.sh
+  macos-window-tests:
+    if: inputs.desktop == 'macos-tests'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.0
+      VIPTV_DESKTOP_WINDOW_TEST: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - run: bash scripts/ci/install-java-macos.sh
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Prepare desktop dependencies
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
+          echo "MACOSX_DEPLOYMENT_TARGET=$(cat tools/macos-deployment-target.txt)" >> "$GITHUB_ENV"
+          echo "MPV_KEY=$(python3 tools/build_mpv_macos.py --fingerprint)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v6
+        id: macos-mpv
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ env.MPV_KEY }}
+      - name: Install macOS mpv build tools
+        if: steps.macos-mpv.outputs.cache-hit != 'true'
+        run: brew install meson ninja pkgconf autoconf automake libtool cmake gettext
+      - name: Exercise the native title band and View menu
+        run: |
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=1 --no-daemon -Pkotlin.compiler.execution.strategy=in-process \
+            -x :composeApp:buildDesktopEngine -x :composeApp:buildDesktopTorrent :composeApp:desktopTest \
+            --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest
+          python3 - <<'PY'
+          from xml.etree.ElementTree import parse
+          for test in ("MacTitleBandWindowTest", "MacViewMenuTest"):
+              suite = parse(f"composeApp/build/test-results/desktopTest/TEST-org.viptv.app.{test}.xml").getroot()
+              if not int(suite.attrib["tests"]) or int(suite.attrib["skipped"]):
+                  raise SystemExit(f"{test} needs a macOS display")
+          PY
   desktop:
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && inputs.desktop != 'macos-probe' && inputs.desktop != 'macos-tests' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        os: [ubuntu-latest, windows-latest]
+        exclude: ${{ fromJSON(inputs.desktop == 'linux' && '[{"os":"windows-latest"}]' || inputs.desktop == 'windows' && '[{"os":"ubuntu-latest"}]' || '[]') }}
     runs-on: ${{ matrix.os }}
     concurrency:
       group: kmp-desktop-${{ matrix.os }}-${{ github.ref }}
       cancel-in-progress: false
     env:
-      APT_PACKAGES: libdbus-1-dev libmpv2 mpv patchelf
+      APT_PACKAGES: libdbus-1-dev libmpv2 mpv patchelf xvfb x11-utils zlib1g-dev
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,16 +109,39 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-java@v6
-        if: runner.os != 'macOS'
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install Java
-        if: runner.os == 'macOS'
-        run: bash scripts/ci/install-java-macos.sh
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
+      - name: Install a verified earlier JVM MSI for the upgrade test
+        if: runner.os == 'Windows' && (inputs.desktop == 'release' || inputs.desktop == 'windows')
+        shell: python {0}
+        run: |
+          import hashlib
+          import os
+          import subprocess
+          import urllib.request
+          from pathlib import Path
+
+          temporary = Path(os.environ["RUNNER_TEMP"]).resolve()
+          logs = temporary / "installer-logs"
+          logs.mkdir(exist_ok=True)
+          msi = temporary / "previous.msi"
+          urllib.request.urlretrieve(
+              "https://github.com/viptv-org/app/releases/download/prerelease-2026-12-29-2e50108/viptv-desktop-windows-x64-0.1.5401%2B2e50108.msi", msi)
+          with msi.open("rb") as download:
+              if hashlib.file_digest(download, "sha256").hexdigest() != "6bc6948c57728b81ff49a63476ff3c628d955d90f27c70824280eccd5e29d707":
+                  raise SystemExit("Wrong upgrade test fixture")
+          result = subprocess.run(["msiexec.exe", "/i", str(msi), "/qn", "/norestart", "/l*v", str(logs / "previous-install.log")])
+          if result.returncode:
+              raise SystemExit(f"Previous MSI installation failed with exit {result.returncode}")
+          app = Path(os.environ["LOCALAPPDATA"]) / "VIPTV"
+          for path in [app / "VIPTV.exe", app / "runtime/bin/server/jvm.dll"]:
+              if not path.is_file():
+                  raise SystemExit(f"Missing JVM installation file after msiexec completed: {path}")
+          print("Verified previous Windows JVM installation")
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -79,36 +166,6 @@ jobs:
         with:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
-      - name: Install macOS native build tools
-        if: runner.os == 'macOS'
-        timeout-minutes: 12
-        run: brew install meson ninja pkgconf autoconf automake libtool cmake gettext
-      - name: Compute the macOS mpv runtime key
-        if: runner.os == 'macOS'
-        id: macos-mpv-key
-        shell: bash
-        run: echo "key=$(python3 tools/build_mpv_macos.py --fingerprint)" >> "$GITHUB_OUTPUT"
-      - name: Restore the macOS mpv runtime
-        if: runner.os == 'macOS'
-        id: macos-mpv-runtime
-        uses: actions/cache/restore@v6
-        with:
-          path: build/mpv-macos
-          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
-      - name: Build the macOS mpv runtime
-        if: runner.os == 'macOS' && steps.macos-mpv-runtime.outputs.cache-hit != 'true'
-        id: macos-mpv-build
-        run: python3 tools/build_mpv_macos.py
-      - name: Save the macOS mpv runtime
-        if: runner.os == 'macOS' && steps.macos-mpv-runtime.outputs.cache-hit != 'true' && steps.macos-mpv-build.outcome == 'success' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
-        uses: actions/cache/save@v6
-        with:
-          path: build/mpv-macos
-          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
-      - name: Pin the macOS deployment target
-        if: runner.os == 'macOS'
-        shell: bash
-        run: echo "MACOSX_DEPLOYMENT_TARGET=$(cat tools/macos-deployment-target.txt)" >> "$GITHUB_ENV"
       - uses: msys2/setup-msys2@v2
         if: runner.os == 'Windows'
         with:
@@ -207,64 +264,60 @@ jobs:
           git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
-      - name: Verify and package desktop
+      - name: Test desktop and stage the current native build inputs
         shell: bash
         env:
           VIPTV_DESKTOP_WINDOW_TEST: ${{ runner.os != 'Linux' && '1' || '' }}
           VIPTV_WINDOW_SHOTS: ${{ runner.temp }}/window-shots
-        run: scripts/ci/gradle-retry.sh ./gradlew "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-{slug}.json" :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest --tests org.viptv.app.player.WindowsMediaSessionTest :composeApp:packageDistributionForCurrentOS
+        run: scripts/ci/gradle-retry.sh ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-{slug}.json" :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest --tests org.viptv.app.player.WindowsMediaSessionTest :composeApp:prepareDesktopNativeImage
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: window-shots-${{ matrix.os }}
           path: ${{ runner.temp }}/window-shots
           if-no-files-found: ignore
-      - name: Check the packaged version
-        run: python3 tools/check_packaged_version.py composeApp/build/compose/binaries/main
-      - name: Verify bundled native runtime
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: graalvm
+          github-token: ${{ github.token }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Compile Windows Native Image
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: tools/windows-native.ps1
+      - name: Compile Linux Native Image
+        if: runner.os == 'Linux'
+        run: GRAALVM_HOME="$JAVA_HOME" VIPTV_NATIVE_IMAGE_CONTAINER=baseline bash tools/build_desktop_native_image.sh --prepared
+      - name: Verify native app, engine, torrent and playback
         run: python3 tools/verify_desktop.py
+      - name: Package native installers
+        run: python3 tools/package_desktop_installer.py
+      - name: Check the packaged version
+        run: python3 tools/check_packaged_version.py composeApp/build/desktop-release
       - name: Verify Linux desktop installer
         if: runner.os == 'Linux'
-        shell: bash
         run: |
-          deb=$(find composeApp/build/compose/binaries/main/deb -name '*.deb' -print -quit)
-          command -v Xvfb >/dev/null && command -v xwininfo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils >/dev/null; }
-          python3 tools/verify_desktop_installers.py --deb "$deb" --app-image composeApp/build/compose/binaries/main/app/VIPTV --logs-dir "$RUNNER_TEMP/installer-logs" --install --window-class --json-out "$RUNNER_TEMP/installer-logs/report.json"
+          python3 tools/verify_desktop_installers.py --deb composeApp/build/desktop-release/*.deb --app-image composeApp/build/native-image --logs-dir "$RUNNER_TEMP/installer-logs" --install --window-class --json-out "$RUNNER_TEMP/installer-logs/report.json"
       - name: Install the deb in clean distributions
         if: runner.os == 'Linux'
-        run: python3 tools/verify_linux_deb.py --deb composeApp/build/compose/binaries/main/deb/*.deb
+        run: python3 tools/verify_linux_deb.py --deb composeApp/build/desktop-release/*.deb
+      - name: Verify an earlier JVM Debian install upgrades in place
+        if: runner.os == 'Linux' && (inputs.desktop == 'release' || inputs.desktop == 'linux')
+        run: |
+          previous="$RUNNER_TEMP/previous.deb"
+          curl -fsSL --retry 3 -o "$previous" 'https://github.com/viptv-org/app/releases/download/prerelease-2026-12-29-2e50108/viptv-desktop-linux-amd64-0.1.5401%2B2e50108.deb'
+          echo "424d97577c4aabbd4ef72b8f58fc1e278ea82e685cda0fa317200e25f6c766fa  $previous" | sha256sum -c -
+          python3 tools/verify_linux_deb.py --deb composeApp/build/desktop-release/*.deb --previous-deb "$previous" --scenario 'debian 13 desktop'
       - name: Play the packaged Windows runtime
         if: runner.os == 'Windows'
         shell: bash
         timeout-minutes: 12
         run: |
-          python tools/check_windows_playback.py --app composeApp/build/compose/binaries/main/app \
+          python tools/check_windows_playback.py --app composeApp/build/native-image \
             --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --mpv build/mpv-windows/tools/mpv.exe \
             --runtime build/mpv-windows/runtime --json-out "$RUNNER_TEMP/windows-playback.json"
-      - name: Time the first Windows play before and after
-        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true'
-        shell: bash
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          previous="$RUNNER_TEMP/previous-windows/app"
-          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow platform-builds.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name desktop-windows-latest --dir "$RUNNER_TEMP/previous-windows" || true
-          args=()
-          test -d "$previous" && args=(--previous-app "$previous")
-          python tools/measure_windows_first_play.py --app composeApp/build/compose/binaries/main/app \
-            "${args[@]}" --json-out "$RUNNER_TEMP/windows-first-play.json"
-          cat "$RUNNER_TEMP/windows-playback.json" "$RUNNER_TEMP/windows-first-play.json" || true
-      - name: Report Windows package sizes
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          msi=$(find composeApp/build/compose/binaries/main/msi -name '*.msi' -print -quit)
-          echo "msi $(stat -c%s "$msi") bytes ($msi)"
-          du -sk build/mpv-windows/runtime composeApp/build/compose/binaries/main/app
-          ls build/mpv-windows/runtime/*.dll | wc -l
       - uses: actions/upload-artifact@v7
         if: always() && runner.os == 'Windows'
         with:
@@ -275,37 +328,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $msi = Get-ChildItem composeApp/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName
+          $msi = Get-ChildItem composeApp/build/desktop-release -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/installer-logs" | Out-Null
           python tools/verify_desktop_installers.py --msi $msi --logs-dir "$env:RUNNER_TEMP/installer-logs" --install --json-out "$env:RUNNER_TEMP/installer-logs/report.json"
-      - name: Check macOS minimum version
-        if: runner.os == 'macOS'
-        run: python3 tools/check_macos_min_version.py
-      - name: Check the macOS runtime components
-        if: runner.os == 'macOS'
-        run: python3 tools/check_macos_runtime_components.py
-      - name: Play the packaged macOS runtime
-        if: runner.os == 'macOS'
-        run: python3 tools/check_macos_playback.py --app composeApp/build/compose/binaries/main/app
-      - name: Check macOS certificate trust
-        if: runner.os == 'macOS'
-        run: python3 tools/check_macos_certificates.py --app composeApp/build/compose/binaries/main/app
-      - name: Packaging diagnostics
-        if: failure()
-        shell: bash
-        run: |
-          python3 - <<'PYDIAG'
-          from pathlib import Path
-          for path in Path('composeApp/build/compose/logs').rglob('*-err.txt'):
-              print(str(path))
-              print(path.read_text(errors='replace'))
-          PYDIAG
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: packaging-logs-${{ matrix.os }}
-          path: composeApp/build/compose/logs
-          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -315,9 +340,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.os }}
-          path: composeApp/build/compose/binaries/main/*/*
+          path: composeApp/build/desktop-release/
+          compression-level: 0
           if-no-files-found: error
   android:
+    if: ${{ !inputs.desktop || inputs.desktop == 'none' }}
     uses: ./.github/workflows/android-release.yml
     secrets:
       ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
@@ -328,7 +355,7 @@ jobs:
       default_server: ${{ inputs.default_server || '' }}
       cache_experiment: ${{ inputs.cache_experiment || 'none' }}
   web:
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && (!inputs.desktop || inputs.desktop == 'none') }}
     runs-on: ubuntu-latest
     concurrency:
       group: kmp-web-${{ github.ref }}

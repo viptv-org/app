@@ -57,12 +57,27 @@ class PublishDesktopUpdateTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.feed.iterdir()), ['update.json', 'viptv-1311.tar.gz', 'viptv-1312.tar.gz'])
 
     def test_an_msi_needs_its_version_given(self):
-        msi = self.root / 'VIPTV-0.1.1312.msi'
+        msi = self.root / 'viptv-desktop-native-windows-x64-0.1.312+abc1234.msi'
         msi.write_bytes(b'msi')
         self.assertNotEqual(self.publish(msi, check=False).returncode, 0)
-        self.publish(msi, '--version-code', '1312', '--version-name', '0.1.1312+abc1234')
+        self.publish(msi, '--version-code', '1312', '--version-name', '0.1.312+abc1234')
         feed = json.loads((self.feed / 'update.json').read_text())
         self.assertEqual((feed['kind'], feed['url'].rsplit('/', 1)[1]), ('msi', 'viptv-1312.msi'))
+
+    def test_legacy_payloads_and_wrong_msi_versions_do_not_advance_the_feed(self):
+        image = app_image(self.root / 'previous', 1312)
+        (image / 'lib/runtime').mkdir()
+        archive = self.root / 'legacy.tar.gz'
+        with tarfile.open(archive, 'w:gz') as package:
+            package.add(image, arcname='VIPTV')
+        for artifact in (image, archive, self.root / 'VIPTV-0.1.312.msi', self.root / 'VIPTV-1.0.312.dmg',
+                         self.root / 'viptv-desktop-native-windows-x64-0.1.311+abc1234.msi'):
+            if not artifact.exists():
+                artifact.write_bytes(b'installer')
+            with self.subTest(name=artifact.name):
+                result = self.publish(artifact, '--version-code', '1312', '--version-name', '0.1.312+abc1234', check=False)
+                self.assertNotEqual(0, result.returncode)
+                self.assertFalse(self.feed.exists())
 
     def test_plain_http_is_only_for_loopback(self):
         image = app_image(self.root / 'n', 1312)

@@ -44,6 +44,7 @@ fun main() {
     }
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
     System.setProperty("sun.awt.noerasebackground", "true")
+    System.getenv("VIPTV_DESKTOP_BUILD_RESULT")?.let { org.viptv.app.updates.verifyDesktopBuild(it); return }
     SourceMemory.useDeviceStorage()
     if (System.getenv("VIPTV_MPV_SMOKE_TEST") != null) { org.viptv.app.player.mpv.verifyPackagedMpv(); return }
     if (System.getenv("VIPTV_MAC_NOW_PLAYING_SMOKE_TEST") != null) { org.viptv.app.player.verifyPackagedMacNowPlaying(); return }

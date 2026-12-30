@@ -1,13 +1,21 @@
 """Fail when a packaged desktop or web build does not carry the version of the commit it was built from."""
 import argparse
 from pathlib import Path
-import plistlib
 import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-INSTALLERS = {'.deb': 'viptv-experiment_0.1.{}_amd64.deb', '.msi': 'VIPTV-0.1.{}.msi', '.dmg': 'VIPTV-1.0.{}.dmg'}
+NATIVE_INSTALLERS = {
+    'deb': ('linux-amd64', 'linux-x64-deb', '.deb'),
+    'archive': ('linux-amd64', 'linux-x64', '.tar.gz'),
+    'msi': ('windows-x64', 'windows-x64', '.msi'),
+}
+
+
+def native_installer_name(kind, version):
+    platform, _, suffix = NATIVE_INSTALLERS[kind]
+    return f'viptv-desktop-native-{platform}-{version}{suffix}'
 
 
 def commit(root, ref='HEAD'):
@@ -26,17 +34,14 @@ def only(paths, what):
 
 
 def desktop_fields(build, count, sha):
-    """(field, packaged value, value of the commit) for the app and the installer under compose/binaries/main."""
-    config = only((build / 'app').rglob('VIPTV.cfg'), f'launcher config under {build / "app"}')
+    config = only(build.glob('VIPTV.cfg'), f'native build config under {build}')
     options = dict(re.findall(r'^java-options=-D(viptv\.version\.\w+)=(.*?)\s*$', config.read_text(encoding='utf-8'), re.M))
     yield 'viptv.version.code', options.get('viptv.version.code'), str(1000 + count)
     yield 'viptv.version.name', options.get('viptv.version.name'), f'0.1.{count}+{sha}'
-    for bundle in (build / 'app').glob('*.app'):
-        info = plistlib.loads((bundle / 'Contents/Info.plist').read_bytes())
-        for key in ('CFBundleVersion', 'CFBundleShortVersionString'):
-            yield key, info.get(key), f'1.0.{count}'
-    installer = only((path for path in build.glob('*/*') if path.suffix in INSTALLERS), f'installer under {build}')
-    yield 'installer', installer.name, INSTALLERS[installer.suffix].format(count)
+    files = sorted(p.name for p in build.iterdir() if p != config)
+    kinds = ("msi",) if any(name.endswith(".msi") for name in files) else ("deb", "archive")
+    expected = sorted(native_installer_name(kind, f'0.1.{count}+{sha}') for kind in kinds)
+    yield 'installers', files, expected
 
 
 def web_fields(build, count, sha):
@@ -55,7 +60,7 @@ def check(build, root=ROOT):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('build', type=Path, help='compose/binaries/main, or the web distribution')
+    parser.add_argument('build', type=Path, help='desktop-release, or the web distribution')
     try:
         for field, packaged, _ in check(parser.parse_args().build):
             print(f'{field} = {packaged}')
