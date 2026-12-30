@@ -15,6 +15,7 @@ import org.viptv.app.player.PlaybackErrorDetail
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.PresentationProof
+import org.viptv.app.player.TvPlaybackDiagnostics
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -59,6 +60,7 @@ class LiveRecoveryTest {
                             server.requests += "close:${path.removePrefix("/api/playback/")}"
                             json("{}")
                         }
+                        path.endsWith("/synthetic-channel/sources") -> json("""{"error":"fixture_lookup_failure"}""", HttpStatusCode.BadGateway)
                         path == PLAYBACK_FAILURES_PATH -> {
                             val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                             if (server.rejectsDetail && "detail" in body) return@addHandler json("""{"error":"invalid_playback_failure"}""", HttpStatusCode.BadRequest)
@@ -101,6 +103,42 @@ class LiveRecoveryTest {
         detail: PlaybackErrorDetail = PlaybackErrorDetail("ERROR_CODE_IO_UNSPECIFIED", detail = "cause=PlaylistStuckException")) {
         input.failureDetail = detail
         controller.observePlaybackFor(input, PlayerFact.Failed); runCurrent()
+    }
+
+    @Test fun tvDiagnosticsSeparateLiveLookupAdmissionAndPlayerStartupFailures() = runTest {
+        val lines = mutableListOf<String>()
+        val diagnostics = TvPlaybackDiagnostics(backgroundScope, lines::add)
+        val card = title.copy(identity = MediaIdentity("synthetic-channel", "channel", emptyList()))
+        fun withDiagnostics(server: Server = Server()) = controller(server).apply {
+            tvPlaybackDiagnostics = diagnostics
+            mutable.value = state.value.copy(sourceTitle = card)
+        }
+        val channel = LiveChannel("synthetic-channel", "synthetic-provider", card)
+        val lookup = withDiagnostics().apply {
+            mutable.value = state.value.copy(livePage = LivePage(channels = listOf(channel), groups = emptyList(),
+                connections = emptyList(), complete = true, availability = Availability.AVAILABLE))
+        }
+        lookup.playLive(channel.id); runCurrent()
+        assertNull(lookup.state.value.playback)
+
+        val denied = withDiagnostics(Server().apply { openStatus = HttpStatusCode.BadGateway })
+        denied.playSource(news); runCurrent()
+        assertNull(denied.state.value.playback)
+
+        val starting = withDiagnostics()
+        starting.playSource(news); runCurrent()
+        val input = assertNotNull(starting.state.value.playback)
+        fail(starting, input, PlaybackErrorDetail("fixture_failure", detail = "synthetic exception body"))
+
+        val events = Regex("tv_playback attempt=([0-9a-f]{16}) (.*)")
+        val (attempts, facts) = lines.map { assertNotNull(events.matchEntire(it)).destructured.let { (id, fact) -> id to fact } }.unzip()
+        assertEquals(3, attempts.distinct().size)
+        assertEquals(listOf(
+            "stage=live_lookup_failed delivery=unknown selected_audio=unknown decoder=unknown output=unknown",
+            "stage=live_admission_failed delivery=unknown selected_audio=unknown decoder=unknown output=unknown",
+            "stage=player_startup_failed delivery=direct selected_audio=unknown decoder=unknown output=unknown",
+        ), facts)
+        starting.closePlayer()
     }
 
     @Test fun aTransientLiveFailureReopensAFreshSessionAndResumes() = runTest {

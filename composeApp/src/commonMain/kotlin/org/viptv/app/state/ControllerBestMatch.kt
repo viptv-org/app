@@ -104,6 +104,8 @@ internal fun ApplicationController.startBestMatch(ranked: RankedSources, target:
 internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, input: PlaybackInput?, dolbyVision: Boolean = false,
     operation: String? = null, status: Int? = null, detail: String? = null, nativeRetry: NativeTorrentRetry? = null) {
     if (input != null && declaredFailure?.input === input) return
+    if (input?.live == true && mutable.value.playback === input && !firstFrameSeen)
+        input.tvPlaybackAttempt?.startupFailed()
     val native = nativeRetry ?: input?.let(::nativeTorrentRetry)
     if (native == null && recoverLive(origin, input, operation, status)) return
     if (!declarePlaybackFailure(origin, input, operation, status, detail, nativeRetry = native)) return

@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.viptv.app.connection.offMainRemoteFactory
+import org.viptv.app.player.installAndroidTvPlaybackDiagnostics
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
 import org.viptv.app.state.disconnect
@@ -22,7 +23,7 @@ import org.viptv.app.watchnext.AndroidWatchNext
 
 class ApplicationModel : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val controller = ApplicationController(scope, remoteFactory = offMainRemoteFactory)
+    val controller = ApplicationController(scope, remoteFactory = offMainRemoteFactory).apply { installAndroidTvPlaybackDiagnostics() }
     private var started = false
     private var watchNext: Job? = null
     var updater: AppUpdater? = null

@@ -31,7 +31,10 @@ import org.viptv.engine.wire.SubtitleCandidate
 internal class AndroidPlaybackSession(context: Context, private val input: PlaybackInput,
     private val scope: CoroutineScope, var observe: (PlayerFact) -> Unit) {
     private fun emit(fact: PlayerFact) {
-        if (fact == PlayerFact.Failed || fact == PlayerFact.Stuck || fact == PlayerFact.Undecodable) reportPlace()
+        if (fact == PlayerFact.Failed || fact == PlayerFact.Stuck || fact == PlayerFact.Undecodable) {
+            reportTvAudio()
+            reportPlace()
+        }
         observe(fact)
     }
 
@@ -42,6 +45,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun place(positionMillis: Long = player.currentPosition) = input.mediaProgress(positionMillis,
         player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
     private val application = context.applicationContext
+    private val tvPlaybackAttempt = input.tvPlaybackAttempt?.attachRenderer()?.also { input.tvPlaybackAttempt = it }
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
     private val subtitleDelivery = MutableStateFlow(false)
     private var subtitleTimelineEligible = false
@@ -252,6 +256,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun present(atMillis: Long) {
         if (presented) return
         presented = true
+        reportTvAudio()
         stall()
         progress()
         emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, atNanos = atMillis * 1_000_000L, exact = false))
@@ -486,10 +491,22 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     fun subtitleClearance(top: Int?) = subtitles.clearance(top)
     fun sourcesChanged(values: List<SubtitleCandidate>) { tracks.changed(); subtitles.sourcesChanged(values) }
+    private fun reportTvAudio() {
+        val diagnostic = tvPlaybackAttempt?.takeUnless { closed } ?: return
+        val current = player.currentTracks
+        val selection = when {
+            current.groups.isEmpty() -> TvAudioSelection.UNKNOWN
+            current.isTypeSelected(C.TRACK_TYPE_AUDIO) -> TvAudioSelection.SELECTED
+            else -> TvAudioSelection.NOT_SELECTED
+        }
+        diagnostic.audio(selection, decoderStarted = audioDecoder != "pending", subtitleCapture.get()?.audioOutput ?: TvAudioOutput.UNKNOWN)
+    }
+
     private var diagnosticFrames = 0
     private var diagnosticAt = android.os.SystemClock.elapsedRealtime()
     fun diagnostics() {
         if (closed) return
+        reportTvAudio()
         val hidden = cleanedSubtitles.dropped.get()
         if (hidden != reportedHiddenEvents) { reportedHiddenEvents = hidden; input.diagnostics?.invoke("subtitle_ass_hidden_events=$hidden") }
         input.diagnostics?.let { report -> player.videoDecoderCounters?.let { counters ->

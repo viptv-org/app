@@ -28,6 +28,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     stats: PlaybackStats = PlaybackStats(),
     val owner: Any? = null) {
     init { require(requiredAudioIndex == null || requiredAudioIndex >= 0) }
+    internal var tvPlaybackAttempt: TvPlaybackAttempt? = null
     internal var selectedAudioLanguage: String? = null
     internal var finishReport = org.viptv.app.state.FinishReport()
     internal var length = MediaLength()

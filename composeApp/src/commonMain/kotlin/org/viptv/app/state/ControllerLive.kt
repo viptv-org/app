@@ -203,7 +203,7 @@ fun ApplicationController.playLive(channel: String) {
     }) {
         val operation = generation
         try {
-            val sources = liveSourcesOf(connection, local, profile, channel)
+            val sources = liveTuneSources(profile, channel, onThisDevice = enterPlayer)
             if (generation != operation) return@run
             updateState { next -> next.withSourceList(card, rows = sources, complete = true) }
             val best = sources.firstOrNull()

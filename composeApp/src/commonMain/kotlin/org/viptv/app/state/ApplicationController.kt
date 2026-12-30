@@ -13,6 +13,7 @@ import org.viptv.app.components.useArtworkMemory
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.SubtitlePicks
+import org.viptv.app.player.TvPlaybackDiagnostics
 import org.viptv.app.player.subtitleRule
 import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.CrashReportStore
@@ -41,6 +42,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     downloads: org.viptv.app.downloads.Downloads? = org.viptv.app.downloads.platformDownloads(),
     internal val passwordSaver: PasswordSaver = platformPasswordSaver(),
     internal val playbackPlatform: ClientPlatform = defaultClientPlatform()) {
+    internal var tvPlaybackDiagnostics: TvPlaybackDiagnostics? = null
     internal val downloadEngine = downloads as? org.viptv.app.downloads.DownloadEngine
     internal val mutable = MutableStateFlow(ApplicationState(starting = true))
     val state = mutable.asStateFlow()
