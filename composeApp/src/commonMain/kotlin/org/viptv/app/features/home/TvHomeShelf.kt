@@ -6,7 +6,6 @@ import org.viptv.app.components.landOnItem
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.rememberTvRowFocus
 import org.viptv.app.components.FocusLazyRow as LazyRow
-import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.state.RowSeeAll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,15 +57,15 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     val portrait = row.id != "continue"
     val activate = if (row.id == CONTINUE_ROW) play else open
     val arrival = rememberTvContentArrival(row.state == RowState.READY)
-    val cards = remember(row.cards) { row.cards.distinctBy(::cardLookupKey) }
+    val (cards, cardKeys) = remember(row.cards) { homeShelfCards(row.cards, distinctTitles = false) }
     val trailing = if (appendError == null && more != null && (row.next_cursor != null || appending)) HOME_ROW_TRAILING else 0
     val endCard = seeAllFor(row).takeIf { trailing == 0 }
     val endKey = seeAllKey(row.id)
-    val keys = remember(cards, endCard) { cards.map(::cardLookupKey) + listOfNotNull(endCard?.let { endKey }) }
+    val keys = if (endCard == null) cardKeys else remember(cardKeys, endKey) { cardKeys + endKey }
     val rowFocus = rememberTvRowFocus(row.id, keys, empty = cards.isEmpty(), entry = resume)
     // Only a change in the data can require re-anchoring the first card.
-    FollowNewFirstCard(state, cards, Snapshot.withoutReadObservation { rowFocus.inRow })
-    if (leaving != null) ShowReturnedCard(state, cards, leaving)
+    FollowNewFirstCard(state, cardKeys, Snapshot.withoutReadObservation { rowFocus.inRow })
+    if (leaving != null) ShowReturnedCard(state, cardKeys, leaving)
     LaunchedEffect(landOn) {
         val index = keys.indexOf(landOn ?: return@LaunchedEffect)
         if (index < 0) return@LaunchedEffect
