@@ -94,6 +94,8 @@ def compact_apk(apk: Path, keystore: Path):
             '--ks-key-alias', os.environ['ANDROID_RELEASE_KEY_ALIAS'],
             '--ks-pass', 'env:ANDROID_RELEASE_STORE_PASSWORD',
             '--key-pass', 'env:ANDROID_RELEASE_KEY_PASSWORD',
+            # API 26+ Gradle releases have no JAR signatures. Preserve the ZIP entry list.
+            '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'true',
             '--v4-signing-enabled', 'false', '--out', str(signed), str(aligned),
         ], check=True, capture_output=True, stdin=subprocess.DEVNULL)
         verify_apk(signed)

@@ -94,6 +94,8 @@ class AndroidSigningTest(unittest.TestCase):
             subprocess.run([
                 signing.sdk_tool('apksigner'), 'sign', '--ks', str(self.keystore),
                 '--ks-key-alias', 'fixture', '--ks-pass', 'env:ANDROID_RELEASE_STORE_PASSWORD',
+                # Match the API 26 Gradle release, which has no legacy JAR entries.
+                '--v1-signing-enabled', 'false', '--v3-signing-enabled', 'false',
                 '--key-pass', 'env:ANDROID_RELEASE_KEY_PASSWORD', str(apk),
             ], check=True, capture_output=True)
         return apk
@@ -101,6 +103,9 @@ class AndroidSigningTest(unittest.TestCase):
     def test_compaction_preserves_the_signed_app_and_every_payload(self):
         payload = bytes(range(256)) * 128
         apk = self.make_apk(payload=payload)
+        with ZipFile(apk) as original:
+            entries = original.namelist()
+            self.assertNotIn('META-INF/MANIFEST.MF', entries)
         before = apk.stat().st_size
         with patch.dict(os.environ, self.credentials), patch.object(signing, 'EXPECTED_CERT_SHA256', self.fingerprint):
             signing.compact_apk(apk, self.keystore)
@@ -108,6 +113,7 @@ class AndroidSigningTest(unittest.TestCase):
         subprocess.run([signing.sdk_tool('zipalign'), '-c', '-P', '16', '4', str(apk)], check=True)
         self.assertLess(apk.stat().st_size, before)
         with ZipFile(apk) as archive:
+            self.assertEqual(archive.namelist(), entries)
             self.assertEqual(archive.read('assets/test.bin'), payload)
             self.assertEqual(archive.read('assets/stored'), b'plain')
             self.assertEqual(archive.getinfo('assets/stored').compress_type, 0)
