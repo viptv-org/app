@@ -49,6 +49,8 @@ if args.target == "android":
     output = root / "androidApp/build/generated/rustJni"
     # Drop libraries of ABIs this build no longer selects; cargo keeps their objects cached.
     shutil.rmtree(output, ignore_errors=True)
+    if pins["android-api"] >= 23:
+        build += ["--", "-Clink-arg=-Wl,--pack-dyn-relocs=android", "-Clink-arg=-Wl,--icf=safe"]
     targets = [flag for abi in abis for flag in ("-t", abi)]
     subprocess.run(["cargo", "ndk", *targets, "--platform", str(pins["android-api"]), "-o", str(output), *build], cwd=core, env=env, check=True)
     notices = root / "androidApp/build/generated/subtitleLicenses/licenses"
