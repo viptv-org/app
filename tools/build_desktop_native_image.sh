@@ -39,10 +39,12 @@ compiler=("$graal/bin/native-image")
 if [[ -n ${VIPTV_NATIVE_IMAGE_CONTAINER:-} ]]; then
     engine=(docker)
     docker info >/dev/null 2>&1 || engine=(sudo -n docker)
+    image=$VIPTV_NATIVE_IMAGE_CONTAINER
+    if [[ $image == baseline ]]; then image=$("${engine[@]}" build --quiet tools/linux-native); fi
     compiler=("${engine[@]}" run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges
         --user "$(id -u):$(id -g)" --tmpfs /tmp:exec,size=2g -e HOME=/tmp
         -v "$graal:$graal:ro" -v "$input:$input:ro" -v "$stage/bin:$stage/bin" -w "$stage/bin"
-        --entrypoint "$graal/bin/native-image" "$VIPTV_NATIVE_IMAGE_CONTAINER")
+        --entrypoint "$graal/bin/native-image" "$image")
 fi
 (
     cd "$stage/bin"

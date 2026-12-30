@@ -1,7 +1,7 @@
 # App updates
 
 The Android app (phone, tablet, Android TV, Fire TV) and the desktop app
-(Linux, Windows, macOS) update themselves from their server, or from the address
+(Linux and Windows) update themselves from their server, or from the address
 built into the app when the server gives no feed ([Which feed](#which-feed)). A
 check fetches only `update.json`. A newer build raises
 **Update available** with its size; nothing downloads until the viewer chooses
@@ -39,8 +39,8 @@ newer build without uninstalling.
 A job that packages the app needs the full history: `fetch-depth: 0` on its
 `actions/checkout`. In CI, `settings.gradle.kts` refuses to package from a
 shallow clone. `platform-builds.yml` then runs `tools/check_packaged_version.py`,
-which fails the job when the launcher options, the installer's file name, the
-macOS bundle or the web page don't carry the version of the commit;
+which checks the native build config, installer file names or web page against
+the commit.
 `tools/android_signing.py verify` does the same for the release APK.
 
 Settings › About shows the version, the update state, the last check time and
@@ -251,12 +251,14 @@ holds nothing else, so their addresses never change:
 
 - `tools/release_update_feeds.py` checks every file before anything is
   published. An APK needs the pinned release key and the version of the
-  release's tag. The deb carries that version in its launcher options, the msi
-  and the dmg in their file names. A build that fails stops the run, and the
-  published feeds stay as they were.
+  release's tag. Native installer names must match the tag. The Debian package
+  and Linux archive also carry the version in `VIPTV.cfg`. A failed check
+  leaves the published feeds unchanged.
 - The release needs a universal APK; single-ABI APKs next to it go into `apks`.
-  Installers are named by system: `linux-amd64`, `windows-x64`, `macos-arm64`,
-  `macos-x64`. Files of other clients are ignored.
+  Publish the files named `viptv-desktop-native-linux-amd64-<version>.deb`,
+  `viptv-desktop-native-linux-amd64-<version>.tar.gz` and
+  `viptv-desktop-native-windows-x64-<version>.msi` directly. Legacy desktop
+  assets do not advance the feeds.
 - An older release never replaces a newer feed, and a build that is missing from
   a release keeps the feed it had.
 - Assets added after publishing need a manual run of the workflow with the
@@ -539,10 +541,11 @@ and ABI guard tests are `tools/tests/test_publish_android_update.py` and
 
 The desktop app runs the same `AppUpdater` (prompt, About row, check limits,
 download, verification, the Updating screen) through
-`desktopMain/updates/DesktopAppUpdatePlatform.kt`. The build writes its
-version into the packaged launcher's options (`-Dviptv.version.code`,
-`-Dviptv.version.name`, `-Dviptv.update.feed` from `-Pviptv.updateFeed` and
-`-Dviptv.update.fallback` from `-Pviptv.updateFallback`).
+`desktopMain/updates/DesktopAppUpdatePlatform.kt`. Gradle writes the version and update addresses
+to `VIPTV.cfg`. Native Image embeds it for the executable. A copy in the
+package lets installed clients verify the version before swapping builds.
+`-Pviptv.updateFeed` overrides the server and `-Pviptv.updateFallback` supplies
+the fallback address.
 A run without a packaged launcher (`./gradlew run`, tests) or from a location
 it cannot update has no updater and no About row.
 
@@ -559,44 +562,33 @@ this copy's `<slug>`.
 
 | Install | Detected by | `<slug>` | `kind` | Artifact |
 |---|---|---|---|---|
-| Linux, user-owned | the launcher is `<root>/versions/<code>/bin/VIPTV` and `<root>/current` is a link | `linux-x64` | `archive` | `.tar.gz` of the `createDistributable` app image |
-| Linux, `.deb` | `/var/lib/dpkg/info/viptv-experiment.list` lists the launcher | `linux-x64-deb` | `deb` | `packageDeb` output |
-| Windows | the launcher is under `%LOCALAPPDATA%\VIPTV` (or `%ProgramFiles%`) | `windows-x64` | `msi` | `packageMsi` output |
-| macOS | the launcher is inside a `.app` bundle | `macos-arm64` / `macos-x64` | `dmg` | `packageDmg` output |
+| Linux, user-owned | the launcher is `<root>/versions/<code>/bin/VIPTV` and `<root>/current` is a link | `linux-x64` | `archive` | native `.tar.gz` |
+| Linux, `.deb` | `/var/lib/dpkg/info/viptv-experiment.list` lists the launcher | `linux-x64-deb` | `deb` | native `.deb` |
+| Windows | the launcher is under `%LOCALAPPDATA%\VIPTV` (or `%ProgramFiles%`) | `windows-x64` | `msi` | native `.msi` |
 
 `tools/publish_desktop_update.py` writes the feed and copies the artifact:
 
 ```sh
-python3 tools/publish_desktop_update.py composeApp/build/compose/binaries/main/app/VIPTV \
+python3 tools/publish_desktop_update.py composeApp/build/native-image \
     <web root>/updates/desktop/linux-x64 --base-url <server origin>/updates/desktop/linux-x64
 ```
 
-It packs an app image directory into `viptv-<code>.tar.gz` and reads the
-version from its launcher options (also from a `.tar.gz` or `.deb`); an `.msi`
-or `.dmg` needs `--version-code` and `--version-name`. Like the Android tool it
-writes the artifact before `update.json`, each through a rename, and keeps the
-two newest artifacts.
+It reads the version from the Linux directory, archive or Debian package.
+The Windows MSI requires `--version-code` and `--version-name`. The tool
+writes the artifact before `update.json` and keeps the two newest builds.
 
-The workspace batch gate publishes `linux-x64` to the dev instance after the
-Android feed (`scripts/agents/publish-desktop-update.sh`). The workspace's
-`viptv-desktop-installers.timer` publishes `windows-x64` and `macos-arm64`
-(`scripts/agents/publish-desktop-installers.sh`) from the `desktop-<os>`
-artifacts that `platform-builds.yml` builds for each push to `main`. It reads the
-job names `desktop (windows-latest)` and `desktop (macos-15)`, the artifact names,
-`VIPTV.cfg` and the installer's file name, and refuses an installer whose version
-is not its commit's. No job builds an Intel Mac installer, so `macos-x64` has no
-feed.
-
-On `main` each platform has its own queue: a build that started finishes, and a
-newer commit replaces the one still waiting behind it. A Mac build waiting for a
-runner holds back only the next Mac build.
+The workspace publishes the Linux archive from the app gate and the Windows
+MSI from `desktop-windows-latest` after its job passes on `main`. Each platform
+has its own queue. The Windows publisher verifies the Actions artifact digest,
+`VIPTV.cfg` and the installer name against the commit.
 
 ### Installers
 
-`tools/package_desktop_installer.py` rebuilds the Linux `.deb` and Windows `.msi`
-from the app image with the jpackage resources in `packaging/`:
+`tools/package_desktop_installer.py` packages the verified GraalVM Native
+Image from `composeApp/build/native-image`. See the
+[desktop build steps](DEVELOPMENT_BUILDS.md#native-desktop-releases).
 
-- **Windows MSI:** per-user install (`%LOCALAPPDATA%\VIPTV`, no admin),
+- **Windows MSI** uses a per-user install (`%LOCALAPPDATA%\VIPTV`, no admin),
   Start menu folder `VIPTV`, desktop shortcut, AppUserModelID `org.viptv.app`
   through the shortcuts' `MsiShortcutProperty` rows, and a fixed `upgradeUuid`
   (`a5a940a6-54e6-45e7-b1b0-ee0842d07620`) so upgrades replace in place and a
@@ -604,7 +596,7 @@ from the app image with the jpackage resources in `packaging/`:
   `VIPTV-Experiment` MSI is detected by its upgrade code
   (`1952dd5d-3e36-3d82-af00-5fe7099c2691`); the new installer asks for it to be
   uninstalled first instead of leaving two copies.
-- **Linux `.deb`:** `Name=VIPTV`, `Categories=AudioVideo;Video;Player;`,
+- **Linux `.deb`** sets `Name=VIPTV`, `Categories=AudioVideo;Video;Player;`,
   `StartupWMClass=org.viptv.app` (the app sets the same AWT `WM_CLASS`) and
   `Icon=org.viptv.app` installed into the hicolor theme and removed on
   uninstall. The `viptv-experiment` package name stays for upgrade detection.
@@ -675,7 +667,7 @@ hides the window and the install continues; the process exits as the handoff
 completes, or at once if `apt-get` is dismissed or fails. Window focus never
 resets an install the way returning to the app does on Android.
 
-### Windows and macOS
+### Windows and existing Mac installs
 
 - **Windows:** the verified MSI goes to a hidden PowerShell that waits for VIPTV
   to exit, runs `msiexec /i <msi> /passive /norestart` and then starts VIPTV
@@ -687,13 +679,14 @@ resets an install the way returning to the app does on Android.
   `open -n`. Otherwise the DMG is opened and the screen says **Drag VIPTV into
   Applications in the window that opened.**
 
-Both paths are covered by `DesktopInstallersTest` only; no Windows or macOS
-machine has run them.
+The Mac hand-off remains covered by `DesktopInstallersTest`. The platform
+workflow withholds new DMGs and leaves Mac feeds untouched until Native Image
+can open a macOS AWT window and the app passes packaging checks.
 
 ### Testing an upgrade locally (Linux)
 
 1. Build N with a loopback feed and install it into a scratch home:
-   `./gradlew :composeApp:createDistributable -Pviptv.updateFeed=http://127.0.0.1:8765/updates/desktop/linux-x64/update.json`,
+   `bash tools/build_desktop_native_image.sh -Pviptv.updateFeed=http://127.0.0.1:8765/updates/desktop/linux-x64/update.json`,
    publish it into a scratch dir with the tool, then
    `HOME=<tmp> XDG_DATA_HOME=<tmp>/.local/share tools/install_desktop_linux.sh <dir>/updates/desktop/linux-x64/viptv-N.tar.gz`.
 2. Make a later commit, build N+1 the same way and publish it into

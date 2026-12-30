@@ -212,7 +212,7 @@ jobs:
         run: tools/windows-native.ps1
       - name: Compile Linux Native Image
         if: runner.os == 'Linux'
-        run: GRAALVM_HOME="$JAVA_HOME" bash tools/build_desktop_native_image.sh --prepared
+        run: GRAALVM_HOME="$JAVA_HOME" VIPTV_NATIVE_IMAGE_CONTAINER=baseline bash tools/build_desktop_native_image.sh --prepared
       - name: Verify native app, engine, torrent and playback
         run: python3 tools/verify_desktop.py
       - name: Package native installers
@@ -226,6 +226,13 @@ jobs:
       - name: Install the deb in clean distributions
         if: runner.os == 'Linux'
         run: python3 tools/verify_linux_deb.py --deb composeApp/build/desktop-release/*.deb
+      - name: Verify an earlier JVM Debian install upgrades in place
+        if: runner.os == 'Linux' && (inputs.desktop == 'release' || inputs.desktop == 'linux')
+        run: |
+          previous="$RUNNER_TEMP/previous.deb"
+          curl -fsSL --retry 3 -o "$previous" 'https://github.com/viptv-org/app/releases/download/prerelease-2026-12-29-2e50108/viptv-desktop-linux-amd64-0.1.5401%2B2e50108.deb'
+          echo "424d97577c4aabbd4ef72b8f58fc1e278ea82e685cda0fa317200e25f6c766fa  $previous" | sha256sum -c -
+          python3 tools/verify_linux_deb.py --deb composeApp/build/desktop-release/*.deb --previous-deb "$previous" --scenario 'debian 13 desktop'
       - name: Play the packaged Windows runtime
         if: runner.os == 'Windows'
         shell: bash
