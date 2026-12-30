@@ -227,7 +227,9 @@ class BrowserSourceDrawerTest {
         val drawerPane get() = pane("Choose a source")
 
         fun openSourceDetails() {
-            click(SOURCE_MENU_TARGET_LABEL)
+            frame = scene.clickWhenReady("source menu in the drawer", from = frame) {
+                drawerPane?.let(::flatten)?.firstOrNull { it.config.contains(SemanticsActions.OnClick) && text(it) == SOURCE_MENU_TARGET_LABEL }
+            }
             click(SOURCE_DETAILS_LABEL)
             until("Source details") { pane(SOURCE_DETAILS_LABEL) != null }
             frames(20)

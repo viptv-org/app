@@ -35,7 +35,12 @@ internal class TvHoldRelease {
     }
 
     fun consumes(event: KeyEvent): Boolean {
-        if (key == null || event.key != key) return false
+        val pending = key ?: return false
+        if (event.key != pending) {
+            // A popup can take focus before a timestamp-less opener sees its release.
+            if (start == null && event.type == KeyEventType.KeyDown && event.key in TvHoldKeys) key = null
+            return false
+        }
         // Android can cancel the old window's key while the same physical
         // button keeps repeating in the popup. Wait for a new, distinct down.
         if (start != null) {

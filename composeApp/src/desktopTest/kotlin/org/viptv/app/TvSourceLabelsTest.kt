@@ -47,6 +47,7 @@ internal class TvSourceLabelsTest {
         TvPageScene(deterministicImages, surface, page).use { scene ->
             fun row() = scene.controls().first { row -> flatten(row).any { it.label() == labels.first() } }
             assertTrue(scene.focus(row()), "the row takes the remote")
+            scene.settle()
             val line = flatten(row()).filter { it.isText() && it.layoutInfo.isPlaced && it.label() in labels }
             assertEquals(labels, line.map { it.label() }, "$surface: the labels on the line")
             val window = checkNotNull(line.first().scrollingLine()).box()

@@ -29,6 +29,7 @@ import kotlinx.coroutines.runBlocking
 import org.viptv.app.components.UserInputRoot
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvHold
+import org.viptv.app.components.TvHoldRelease
 import org.viptv.app.features.details.TvDetailExtras
 import org.viptv.app.features.details.TvDetailHero
 import org.viptv.app.features.home.CardActions
@@ -47,6 +48,17 @@ class TvHoldTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
+
+    @Test fun aNewActivationEndsAnUnstampedHoldWhenTheOpeningWindowMissedKeyUp() {
+        val release = TvHoldRelease()
+        release.take(Key.DirectionCenter, null)
+        assertTrue(release.consumes(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown)))
+        assertFalse(release.consumes(KeyEvent(Key.DirectionRight, KeyEventType.KeyDown)))
+        assertTrue(release.consumes(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown)))
+        assertFalse(release.consumes(KeyEvent(Key.Enter, KeyEventType.KeyDown)))
+        assertFalse(release.consumes(KeyEvent(Key.Enter, KeyEventType.KeyUp)))
+        assertFalse(release.consumes(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown)))
+    }
 
     private inner class Scene(content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L

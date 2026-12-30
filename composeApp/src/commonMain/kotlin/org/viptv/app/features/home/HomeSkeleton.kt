@@ -66,7 +66,7 @@ private fun Block(modifier: Modifier, radius: Dp = 8.dp, raised: Boolean = false
 
 @Composable
 private fun PhoneHeroSkeleton(gutter: Dp) {
-    Box(Modifier.fillMaxWidth().height(438.dp)) {
+    Box(Modifier.fillMaxWidth().height(PhoneHeroMinHeight)) {
         Block(Modifier.fillMaxWidth().fillMaxHeight(.75f), radius = 0.dp)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = gutter, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
