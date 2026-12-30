@@ -97,6 +97,25 @@ class Media3PcmProbeTest {
         assertNull(probe.sinkMimeType)
     }
 
+    @Test fun diagnosticOutputDistinguishesUnknownPcmAndPassthrough() {
+        val probe = Media3PcmProbe(sink)
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
+        fun configure(mime: String, encoding: Int) {
+            probe.configure(AudioSink.AudioSinkConfig.Builder(Format.Builder().setSampleMimeType(mime)
+                .setPcmEncoding(encoding).setSampleRate(48_000).setChannelCount(2).build()).build())
+        }
+        configure(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_FLOAT)
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
+        assertTrue(probe.handleBuffer(ByteBuffer.wrap(ByteArray(4)), 0, 1))
+        assertEquals(TvAudioOutput.PCM, probe.audioOutput)
+        configure(MimeTypes.AUDIO_AC3, Format.NO_VALUE)
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
+        assertTrue(probe.handleBuffer(ByteBuffer.wrap(ByteArray(4)), 0, 1))
+        assertEquals(TvAudioOutput.PASSTHROUGH, probe.audioOutput)
+        probe.reset()
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
+    }
+
     @Test fun floatPcmIsNotAPassthroughFormat() {
         val probe = Media3PcmProbe(sink)
         probe.configure(AudioSink.AudioSinkConfig.Builder(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)

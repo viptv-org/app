@@ -37,12 +37,17 @@ internal class Media3PcmProbe(sink: AudioSink) : ForwardingAudioSink(sink) {
     val sinkMimeType: String? get() = encoded.get()
     val epoch: Long get() = generation.get()
     val gaps = AtomicLong()
+    private var sinkOutput = TvAudioOutput.UNKNOWN
+    @Volatile var audioOutput = TvAudioOutput.UNKNOWN
+        private set
     private var sampleRate = 0
     private var channels = 0
     private var outputOffsetUs = 0L
     private var copied: ByteBuffer? = null
 
     override fun configure(config: AudioSink.AudioSinkConfig) {
+        audioOutput = TvAudioOutput.UNKNOWN
+        sinkOutput = TvAudioOutput.UNKNOWN
         super.configure(config)
         invalidate()
         val format = config.format
@@ -52,6 +57,11 @@ internal class Media3PcmProbe(sink: AudioSink) : ForwardingAudioSink(sink) {
         channels = if (usable) format.channelCount else 0
         configured.set(if (usable) SubtitlePcmFormat(sampleRate, channels) else null)
         encoded.set(format.sampleMimeType?.takeIf { it != MimeTypes.AUDIO_RAW && MimeTypes.isAudio(it) })
+        sinkOutput = when {
+            format.sampleMimeType == MimeTypes.AUDIO_RAW -> TvAudioOutput.PCM
+            passthrough -> TvAudioOutput.PASSTHROUGH
+            else -> TvAudioOutput.UNKNOWN
+        }
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
@@ -59,7 +69,9 @@ internal class Media3PcmProbe(sink: AudioSink) : ForwardingAudioSink(sink) {
             copied = buffer
             if (observing.get() && sampleRate > 0 && buffer.hasRemaining()) capture(buffer, presentationTimeUs - outputOffsetUs)
         }
+        val before = buffer.position()
         val consumed = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        if (audioOutput != sinkOutput && buffer.position() > before) audioOutput = sinkOutput
         if (consumed) copied = null
         return consumed
     }
@@ -108,5 +120,9 @@ internal class Media3PcmProbe(sink: AudioSink) : ForwardingAudioSink(sink) {
     }
     override fun handleDiscontinuity() { invalidate(); super.handleDiscontinuity() }
     override fun flush() { invalidate(); super.flush() }
-    override fun reset() { invalidate(); sampleRate = 0; channels = 0; configured.set(null); encoded.set(null); super.reset() }
+    override fun reset() {
+        invalidate(); sampleRate = 0; channels = 0; configured.set(null); encoded.set(null)
+        sinkOutput = TvAudioOutput.UNKNOWN; audioOutput = TvAudioOutput.UNKNOWN
+        super.reset()
+    }
 }

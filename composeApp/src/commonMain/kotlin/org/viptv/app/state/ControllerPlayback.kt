@@ -8,6 +8,8 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.ProviderSubtitleDiscovery
+import org.viptv.app.player.TvDelivery
+import org.viptv.app.player.TvPlaybackAttempt
 import org.viptv.app.player.Viewing
 import org.viptv.app.player.observed
 import org.viptv.app.player.possibleStandIn
@@ -165,20 +167,26 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             openedEpisode.input
         } else openDownload(id, profile, positionMillis)
     }
-    val lease = if (openedEpisode != null) openedEpisode.lease else if (store == null && download == null) try {
-        if (resolveAgain) lease(rediscover(null))
-        else try { firstAdmission() }
-        catch (stale: RemoteFailure) {
-            if (!stale.expiredSourceGrant() || stale is NativeTorrentFailure && stale.admitted) throw stale
-            lease(rediscover(stale))
-        }
-    } finally { updateState { next -> next.copy(openingStage = null) } } else null
+    val diagnostic = tvPlaybackDiagnostics?.attempt()
+    val liveAdmission = diagnostic.takeIf { title?.isLiveCard() == true }
+    val lease = if (openedEpisode != null) openedEpisode.lease else if (store == null && download == null) liveAdmission.diagnoseAdmission {
+        try {
+            if (resolveAgain) lease(rediscover(null))
+            else try { firstAdmission() }
+            catch (stale: RemoteFailure) {
+                if (!stale.expiredSourceGrant() || stale is NativeTorrentFailure && stale.admitted) throw stale
+                lease(rediscover(stale))
+            }
+        } finally { updateState { next -> next.copy(openingStage = null) } }
+    } else null
     if (!admissionCurrent()) {
         endDownloadPlayback(download)
         return
     }
     val localStoreOpen = download == null && store != null
-    val opened = openedEpisode?.input ?: download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
+    val opened = liveAdmission.diagnoseAdmission {
+        openedEpisode?.input ?: download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
+    }
     val startPosition = if (localStoreOpen) positionMillis ?: opened.positionMillis else opened.positionMillis
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
     if (mutable.value.viewerMovedOn(owner, title)) {
@@ -206,7 +214,10 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             else if (store != null) store.subtitleContent(id, opened) ?: ByteArray(0)
             else requireNotNull(remote).subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } }
         })
-    if (openedEpisode?.reuseInput != true) carryViewing(input, viewing)
+    if (openedEpisode?.reuseInput != true) {
+        input.tvPlaybackAttempt = diagnostic?.apply { admitted(input.tvDelivery(lease, downloaded = download != null, localStore = localStoreOpen)) }
+        carryViewing(input, viewing)
+    }
     input.stableFileTracks = lease?.gateway != true && !input.live && !input.isHlsPlaylist()
     input.selectedAudioLanguage = opened.selectedAudioLanguage
     input.gatewaySubtitleLease = opened.gatewaySubtitleLease
@@ -279,6 +290,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         stats = opened.stats, owner = playbackKey(card, source),
         remoteSeek = if (lease.reopensForSeek) seekByReopening(source, profile, viewing) else null,
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
+    input.tvPlaybackAttempt = tvPlaybackDiagnostics?.attempt()?.apply { admitted(input.tvDelivery(lease)) }
     carryViewing(input, viewing)
     input.gatewaySubtitleLease = opened.gatewaySubtitleLease
     input.gatewayAudioIdentity = opened.gatewayAudioIdentity
@@ -307,6 +319,22 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     loadNextEpisode()
     loadSkipTimes(input, card, lease)
     discoverPlaybackSubtitles(input, profile) { remote.subtitles(card) }
+}
+
+private suspend inline fun <T> TvPlaybackAttempt?.diagnoseAdmission(open: () -> T): T = try {
+    open()
+} catch (error: Exception) {
+    if (error !is CancellationException || error is TimeoutCancellationException && currentCoroutineContext().isActive)
+        this?.admissionFailed()
+    throw error
+}
+
+private fun PlaybackInput.tvDelivery(lease: RemotePlaybackLease?, downloaded: Boolean = false, localStore: Boolean = false): TvDelivery = when {
+    downloaded || uri.startsWith("file:") -> TvDelivery.LOCAL_FILE
+    localTorrent -> TvDelivery.NATIVE_TORRENT
+    lease?.gateway == true -> TvDelivery.GATEWAY
+    lease != null || localStore -> TvDelivery.DIRECT
+    else -> TvDelivery.UNKNOWN
 }
 
 private fun ApplicationController.carrySubtitlePick(input: PlaybackInput, profile: String, card: Card) {

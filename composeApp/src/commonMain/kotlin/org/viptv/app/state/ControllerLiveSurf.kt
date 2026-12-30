@@ -66,7 +66,7 @@ internal fun ApplicationController.tuneLive(target: LiveSurfChannel) {
     cancelLiveRecovery()
     sourceMemory.rememberChannel(profile, target.id)
     run {
-        val sources = try { liveSourcesOf(connection, local, profile, target.id) }
+        val sources = try { liveTuneSources(profile, target.id) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 if ((failure as? RemoteFailure)?.sessionExpired == true) throw failure
