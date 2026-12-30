@@ -55,7 +55,7 @@ internal fun TvBrowseSummarySwap(card: Card, scale: Float, maxBottom: Dp) {
         slots[front].value = card
         if (blend.value != front.toFloat()) blend.animateTo(front.toFloat(), spec)
     }
-    Box(Modifier.fillMaxWidth()) {
+    Box {
         slots.forEachIndexed { index, slot ->
             val title = slot.value ?: return@forEachIndexed
             val order = if (front == index) Modifier.zIndex(1f) else Modifier.clearAndSetSemantics { }
@@ -74,7 +74,7 @@ internal fun TvBrowseSummarySwap(card: Card, scale: Float, maxBottom: Dp) {
 @Composable
 internal fun TvBrowseSummary(card: Card, scale: Float, maxBottom: Dp) {
     val height = maxBottom.coerceAtLeast(0.dp)
-    Box(Modifier.fillMaxWidth().height(height).clipToBounds().testTag(TV_BROWSE_SUMMARY_TAG)) {
+    Box(Modifier.heightIn(max = height).clipToBounds().testTag(TV_BROWSE_SUMMARY_TAG)) {
         if (height > 0.dp) BrowseSummaryLayout(card, scale, LocalDensity.current)
     }
 }
@@ -92,7 +92,7 @@ private fun BrowseSummaryTitle(card: Card, scale: Float, logoScale: Float) {
 @Composable
 private fun BrowseSummaryLayout(card: Card, scale: Float, density: Density) {
     val description = card.description?.ifBlank { null }
-    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+    SubcomposeLayout { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         if (width <= 0 || height <= 0) return@SubcomposeLayout layout(width, 0) {}
@@ -166,7 +166,22 @@ private fun BrowseSummaryLayout(card: Card, scale: Float, density: Density) {
             }.firstOrNull()?.measure(Constraints(maxWidth = width, maxHeight = Constraints.Infinity))
         } else null
 
-        layout(width, height) {
+        // Measure with all the available room so type sizes and wrapping
+        // stay the same. The dissolve only needs the occupied area plus
+        // margins for glyphs and badges, including at large text scales.
+        val contentWidth = maxOf(
+            if (showTitle) title?.width ?: 0 else 0,
+            if (showMeta) meta?.width ?: 0 else 0,
+            desc?.width ?: 0,
+        )
+        val bottom = maxOf(
+            if (showTitle) topInset + titleBox else 0,
+            if (showMeta) topInset + titleBox + gap + metaHeight else 0,
+            if (desc != null) descTop + desc.height else 0,
+        )
+        val fadeWidth = (contentWidth + horizontal * 2).coerceIn(constraints.minWidth, width)
+        val fadeHeight = (bottom + gap).coerceIn(constraints.minHeight, height)
+        layout(fadeWidth, fadeHeight) {
             if (showTitle) title?.placeRelative(horizontal, topInset + (titleBox - titleHeight))
             if (showMeta) meta?.placeRelative(horizontal, topInset + titleBox + gap)
             desc?.placeRelative(horizontal, descTop)

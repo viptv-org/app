@@ -138,7 +138,7 @@ internal fun CardPicture(
                         else sizedArtwork(art.url, if (framed) slotHeight * 2 / 3 else slotWidth, slotHeight) ?: art.url
                     }
                     if (framed) PosterInLandscape(model, contentDescription, choice::ready) { choice.fail(art.url, it) }
-                    else AsyncImage(model, contentDescription, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha,
+                    else AsyncImage(cardModel(model), contentDescription, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha,
                         onSuccess = { choice.ready() }, onError = { choice.fail(art.url, it.result.throwable) })
                 }
             }
@@ -149,7 +149,18 @@ internal fun CardPicture(
 
 // Share the limit across shelves. A single row can otherwise enqueue
 // several hardware bitmap uploads alongside the first hero frame.
-private val touchCardDecoders by lazy { Dispatchers.Default.limitedParallelism(2) }
+private val cardDecoders by lazy { Dispatchers.Default.limitedParallelism(2) }
+
+// TV cards use the measured constraints for sizing. Keep their original
+// URLs and cache keys while bounding concurrent uploads on a new grid row.
+@Composable
+private fun cardModel(url: String): Any {
+    if (!LocalTvFocusAnchoring.current) return url
+    val context = LocalPlatformContext.current
+    return remember(context, url) {
+        ImageRequest.Builder(context).data(url).decoderCoroutineContext(cardDecoders).build()
+    }
+}
 
 // On a reverse swipe, reuse the exact decoded tile from Coil's existing
 // bounded cache. A hit needs neither URL rewriting nor an image coroutine.
@@ -166,7 +177,7 @@ private fun TouchCardImage(url: String, width: Int, height: Int, description: St
         val request = remember(context, key) {
             ImageRequest.Builder(context).data(sizedArtwork(url, width, height) ?: url)
                 .size(width, height).memoryCacheKey(key)
-                .decoderCoroutineContext(touchCardDecoders).build()
+                .decoderCoroutineContext(cardDecoders).build()
         }
         AsyncImage(request, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha,
             onSuccess = { choice.ready() }, onError = { choice.fail(url, it.result.throwable) })
@@ -183,7 +194,7 @@ private fun PosterInLandscape(poster: String, contentDescription: String?, ready
         }
         AsyncImage(softFill, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         Box(Modifier.matchParentSize().background(SoftFillScrim))
-        AsyncImage(poster, contentDescription, Modifier.fillMaxHeight().aspectRatio(2f / 3).align(Alignment.Center),
+        AsyncImage(cardModel(poster), contentDescription, Modifier.fillMaxHeight().aspectRatio(2f / 3).align(Alignment.Center),
             contentScale = ContentScale.Crop, onSuccess = { ready() }, onError = { fail(it.result.throwable) })
     }
 }

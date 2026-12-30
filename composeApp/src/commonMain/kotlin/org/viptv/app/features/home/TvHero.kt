@@ -36,7 +36,8 @@ import org.viptv.engine.wire.Card
 internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, first: FocusRequester? = null,
     down: FocusRequester? = null, carousel: HeroCarousel? = null, focusEpoch: () -> Int = { 0 }, requestFocus: () -> Boolean = { false },
     save: (Card) -> Unit = {}, saved: Boolean = false, isSaved: (Card) -> Boolean = { saved }, chooseSource: ((Card) -> Unit)? = null,
-    restore: PageRestoreState = remember { PageRestoreState() }, room: Dp = Dp.Infinity) {
+    restore: PageRestoreState = remember { PageRestoreState() }, room: Dp = Dp.Infinity,
+    fade: Modifier = Modifier) {
     val info = remember { FocusRequester() }
     var infoOpened by rememberSaveable { mutableStateOf(false) }
     val returnToInfo = remember { infoOpened }
@@ -51,7 +52,8 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
         val height = minOf(800.dp * scale, room)
         // Bottom-anchored: a larger font must grow the copy up into the artwork, not down into the shelves below the billboard.
         Box(Modifier.fillMaxWidth().heightIn(min = height)) {
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 96.dp * scale, bottom = 62.dp * scale)
+            // Keep the margins inside the fade layer for the focused button's shadow.
+            Column(Modifier.align(Alignment.BottomStart).then(fade).padding(start = 96.dp * scale, bottom = 62.dp * scale)
                 .heightIn(max = (height - (TvNavigationHeight + 62.dp) * scale).coerceAtLeast(0.dp))) {
                 FadeThrough(card, Modifier.width(840.dp * scale).weight(1f, fill = false), contentKey = { it.identity }) {
                     SideEffect { presented = it }
@@ -91,7 +93,7 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
                 MutationFailure(target, Modifier.padding(top = 10.dp * scale).width(840.dp * scale), scale = scale * 1.7f, retry = false)
             }
             if (carousel != null) PremierePreviews(carousel, scale,
-                Modifier.align(Alignment.BottomEnd).padding(end = 96.dp * scale, bottom = 62.dp * scale))
+                Modifier.align(Alignment.BottomEnd).padding(end = 96.dp * scale, bottom = 62.dp * scale).then(fade))
         }
     }
 }
