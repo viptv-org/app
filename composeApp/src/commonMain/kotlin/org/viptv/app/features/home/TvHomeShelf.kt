@@ -27,11 +27,53 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.SingletonImageLoader
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.size.Scale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import org.viptv.app.components.PictureFrame
+import org.viptv.app.components.TvRowFocus
+import org.viptv.app.components.artFor
+import org.viptv.app.components.cardDecoders
+import org.viptv.app.images.ImagePriority
+import org.viptv.app.images.priority
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.*
 
 internal const val HOME_ROW_TRAILING = 6
+
+// Only a shelf with focus can start a prefetch. A new scroll or leaving
+// the shelf cancels the remaining requests.
+@Composable
+private fun PrepareNextPosters(cards: List<Card>, state: LazyListState, focus: TvRowFocus) {
+    val context = LocalPlatformContext.current
+    val currentFocus = rememberUpdatedState(focus)
+    LaunchedEffect(state, cards, context) {
+        snapshotFlow {
+            if (!currentFocus.value.inRow || state.isScrollInProgress) null
+            else state.layoutInfo.visibleItemsInfo.lastOrNull()?.let { it.index to it.size }
+        }.collectLatest { edge ->
+            val (last, width) = edge ?: return@collectLatest
+            if (width <= 0 || last >= cards.lastIndex) return@collectLatest
+            delay(500)
+            val loader = SingletonImageLoader.get(context)
+            val height = (width * 3 + 1) / 2
+            // Estimate the 2:3 ARGB crop at the measured width. Limit each
+            // batch to three tiles and a tenth of the current cache budget.
+            val budget = (loader.memoryCache?.maxSize ?: 0L) / 10
+            val count = (budget / (width.toLong() * height * 4)).coerceAtMost(3L).toInt()
+            for (index in last + 1..minOf(cards.lastIndex, last + count)) {
+                val url = cards[index].artFor(PictureFrame.Poster).firstOrNull()?.url ?: continue
+                loader.execute(ImageRequest.Builder(context).data(url).size(width, height)
+                    .scale(Scale.FILL).priority(ImagePriority.Prefetch)
+                    .decoderCoroutineContext(cardDecoders).build())
+            }
+        }
+    }
+}
 
 @Composable
 private fun TvRowMessageCard(scale: Float, retry: () -> Unit) {
@@ -64,6 +106,7 @@ internal fun TvHomeShelf(row: HomeRow, scale: Float, first: FocusRequester?, sho
     val endKey = seeAllKey(row.id)
     val keys = remember(cards, endCard) { cards.map(::cardLookupKey) + listOfNotNull(endCard?.let { endKey }) }
     val rowFocus = rememberTvRowFocus(row.id, keys, empty = cards.isEmpty(), entry = resume)
+    if (portrait && cards.isNotEmpty()) PrepareNextPosters(cards, state, rowFocus)
     // Only a change in the data can require re-anchoring the first card.
     FollowNewFirstCard(state, cards, Snapshot.withoutReadObservation { rowFocus.inRow })
     if (leaving != null) ShowReturnedCard(state, cards, leaving)

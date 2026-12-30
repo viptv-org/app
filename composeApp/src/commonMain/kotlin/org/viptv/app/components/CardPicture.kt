@@ -149,7 +149,7 @@ internal fun CardPicture(
 
 // Share the limit across shelves. A single row can otherwise enqueue
 // several hardware bitmap uploads alongside the first hero frame.
-private val cardDecoders by lazy { Dispatchers.Default.limitedParallelism(2) }
+internal val cardDecoders by lazy { Dispatchers.Default.limitedParallelism(2) }
 
 // TV cards use the measured constraints for sizing. Keep their original
 // URLs and cache keys while bounding concurrent uploads on a new grid row.
