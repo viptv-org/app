@@ -1,3 +1,4 @@
+import ctypes
 import hashlib
 import importlib.util
 import json
@@ -144,6 +145,32 @@ class LinuxDesktopCheckTest(unittest.TestCase):
         variant = dict(entry, isa_needed=[], architecture_variant=["amd64v3"])
         issues = check.baseline_issues("lib", variant)
         self.assertTrue(any("amd64v3" in issue for issue in issues), issues)
+
+    @unittest.skipUnless(shutil.which("jar"), "requires a JDK")
+    def test_native_engine_strips_only_the_staging_copy_and_keeps_exports(self):
+        from stage_linux_engine import stage
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "nativeResources/linux-x86-64"
+            source.mkdir(parents=True)
+            original = compile_library(source, "libviptv_core.so", "int engine(void) {return 42;}", "x86-64")
+            before = original.read_bytes()
+            resource = "linux-x86-64/libviptv_core.so"
+            archive = root / "native-image-input/viptv.jar"
+            archive.parent.mkdir()
+            with zipfile.ZipFile(archive, "w") as app:
+                app.writestr(resource, before)
+                app.writestr("other", b"unchanged")
+            stage(archive, "jar")
+            staged = archive.read_bytes()
+            stage(archive, "jar")
+            self.assertEqual(staged, archive.read_bytes())
+            self.assertEqual(before, original.read_bytes())
+            with zipfile.ZipFile(archive) as app:
+                self.assertEqual(b"unchanged", app.read("other"))
+                release = Path(app.extract(resource, root / "release"))
+            self.assertLess(release.stat().st_size, len(before))
+            self.assertEqual(42, ctypes.CDLL(str(release)).engine())
 
     def test_packaged_image_accepts_baseline_and_rejects_v3_mpv(self):
         with tempfile.TemporaryDirectory() as directory:

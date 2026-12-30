@@ -63,7 +63,7 @@ class ReleaseUpdateFeedsTest(unittest.TestCase):
         (package / 'DEBIAN/control').write_text('Package: viptv\nVersion: 1\nArchitecture: amd64\nMaintainer: t <t@example.com>\nDescription: t\n')
         (package / 'opt/viptv/lib/app').mkdir(parents=True)
         (package / 'opt/viptv/lib/app/VIPTV.cfg').write_text(f'java-options=-Dviptv.version.code={code}\njava-options=-Dviptv.version.name={name or self.name}\n')
-        path = self.assets / f'viptv-desktop-linux-amd64-{self.name}.deb'
+        path = self.assets / f'viptv-desktop-native-linux-amd64-{self.name}.deb'
         subprocess.run(['dpkg-deb', '--build', '--root-owner-group', str(package), str(path)], check=True, capture_output=True)
         return path
 
@@ -78,12 +78,37 @@ class ReleaseUpdateFeedsTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(asset.read_bytes()).hexdigest(), entry['sha256'])
         self.assertEqual(asset.stat().st_size, entry['size'])
 
+    def test_only_new_native_installers_advance_the_existing_desktop_feeds(self):
+        self.installer('windows-x64', '.msi')
+        self.installer('macos-arm64', '.dmg')
+        self.installer('linux-amd64', '.deb')
+        self.assertEqual([], self.write())
+        msi = self.installer('native-windows-x64', '.msi')
+        self.assertEqual(['update-windows-x64.json'], self.write())
+        self.assertNames(self.feed('windows-x64'), msi)
+
+    def test_archive_and_deb_keep_separate_linux_update_channels(self):
+        image = self.root / 'VIPTV'
+        (image / 'bin').mkdir(parents=True)
+        (image / 'lib/app').mkdir(parents=True)
+        launcher = image / 'bin/VIPTV'
+        launcher.write_text('#!/bin/sh\n')
+        launcher.chmod(0o755)
+        (image / 'lib/app/VIPTV.cfg').write_text(f'java-options=-Dviptv.version.code=1002\njava-options=-Dviptv.version.name={self.name}\n')
+        archive = self.installer('native-linux-amd64', '.tar.gz')
+        from publish_desktop_update import pack_image
+        pack_image(str(image), str(archive))
+        self.write()
+        self.assertNames(self.feed('linux-x64'), archive)
+        self.assertEqual('archive', self.feed('linux-x64')['kind'])
+        self.assertFalse((self.out / 'update-linux-x64-deb.json').exists())
+
     def test_every_build_of_a_release_gets_a_feed_that_names_its_own_asset(self):
         apk = self.apk('universal', UNIVERSAL)
-        msi, dmg = self.installer('windows-x64', '.msi'), self.installer('macos-arm64', '.dmg')
+        msi = self.installer('native-windows-x64', '.msi')
         (self.assets / 'SHA256SUMS.txt').write_text('sums')
-        self.assertEqual(['update-android.json', 'update-macos-arm64.json', 'update-windows-x64.json'], self.write())
-        for name, asset, kind in (('android', apk, None), ('windows-x64', msi, 'msi'), ('macos-arm64', dmg, 'dmg')):
+        self.assertEqual(['update-android.json', 'update-windows-x64.json'], self.write())
+        for name, asset, kind in (('android', apk, None), ('windows-x64', msi, 'msi')):
             feed = self.feed(name)
             self.assertEqual((1002, self.name, kind), (feed['version_code'], feed['version_name'], feed.get('kind')))
             self.assertNames(feed, asset)
@@ -117,12 +142,11 @@ class ReleaseUpdateFeedsTest(unittest.TestCase):
             'pinned release': lambda: self.apk('universal', UNIVERSAL, b'other key'),
             'no universal': lambda: self.apk('arm64-v8a', ['arm64-v8a']),
             'packages ABIs': lambda: self.apk('pair', ['arm64-v8a', 'x86_64']),
-            "doesn't carry": lambda: self.installer('macos-arm64', '.dmg', '0.1.1+abcdef0'),
-            "doesn't name its system": lambda: self.installer('windows-arm64', '.msi'),
+            "doesn't carry": lambda: self.installer('native-windows-x64', '.msi', '0.1.1+abcdef0'),
+            "doesn't name its system": lambda: self.installer('native-windows-arm64', '.msi'),
         }
         for message, add in cases.items():
             with self.subTest(message):
-                self.installer('windows-x64', '.msi')
                 added = add()
                 with self.assertRaisesRegex(ValueError, message):
                     self.write()
@@ -130,14 +154,13 @@ class ReleaseUpdateFeedsTest(unittest.TestCase):
                 added.unlink()
 
     def test_two_builds_for_one_system_are_refused(self):
-        self.installer('windows-x64', '.msi')
-        self.installer('windows-x64', '-again.msi')
+        installer = self.installer('native-windows-x64', '.msi')
         with self.assertRaisesRegex(ValueError, 'Two installers for windows-x64'):
-            self.write()
+            feeds.desktop_feeds([installer, installer], {'version_name': self.name}, BASE)
 
     def test_an_older_release_never_replaces_a_newer_feed(self):
         self.apk('universal', UNIVERSAL)
-        self.installer('windows-x64', '.msi')
+        self.installer('native-windows-x64', '.msi')
         (self.current / 'update-android.json').write_text(json.dumps({'version_code': 1003}))
         (self.current / 'update-windows-x64.json').write_text(json.dumps({'version_code': 1002}))
         self.assertEqual(['update-windows-x64.json'], self.write())

@@ -51,6 +51,21 @@ class DesktopAppUpdatePlatformTest {
         return DesktopUpdates(AppUpdater(platform, scope) { platform.buildFeeds.withServer("https://viptv.example") }, platform)
     }
 
+    @Test fun aNativeImageUsesItsEmbeddedVersionAndInstallerSpecificFeed() {
+        val build = DesktopBuild.fromNativeImage("""
+            [JavaOptions]
+            java-options=-Dviptv.version.code=6412
+            java-options=-Dviptv.version.name=0.1.5412+abcdef0
+            java-options=-Dviptv.update.fallback=https://releases.example/update-{slug}.json
+        """.trimIndent())
+        assertEquals(6412L, build.versionCode)
+        assertEquals("0.1.5412+abcdef0", build.versionName)
+        assertNull(build.feedOverride)
+        val files = installedArchiveLayout(temp.resolve("app"), build.versionCode)
+        val feeds = updates(files, build.versionCode, build.feedOverride, build.feedFallback).platform.buildFeeds
+        assertEquals(listOf("https://releases.example/update-linux-x64.json"), feeds.withServer(null).urls)
+    }
+
     @Test fun theFeedComesFromTheServersDesktopPathOrTheBuildsOverride() {
         val layout = installedArchiveLayout(temp.resolve("app"), 1300)
         fun urls(server: String?, override: String? = null) = updates(layout, feedOverride = override).platform.buildFeeds.withServer(server).urls

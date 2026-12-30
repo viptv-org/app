@@ -11,7 +11,6 @@ in --current with a higher version code is kept, so publishing an older release 
 """
 import argparse
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,16 +19,9 @@ from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from android_signing import verify_apk
 from check_apk_abis import SHIPPED_ABIS, packaged_abis, verify
-from check_packaged_version import ROOT, commit
+from check_packaged_version import NATIVE_INSTALLERS, ROOT, commit, native_installer_name
 from publish_android_update import sha256, write_atomically
-from publish_desktop_update import version_from_deb
-
-INSTALLERS = (
-    (re.compile(r"linux-amd64.*\.deb$"), "linux-x64-deb", "deb"),
-    (re.compile(r"windows-x64.*\.msi$"), "windows-x64", "msi"),
-    (re.compile(r"macos-arm64.*\.dmg$"), "macos-arm64", "dmg"),
-    (re.compile(r"macos-x64.*\.dmg$"), "macos-x64", "dmg"),
-)
+from publish_desktop_update import version_from_deb, version_from_tar
 
 
 def entry(asset, base_url):
@@ -63,20 +55,27 @@ def android_feed(apks, version, base_url, ref):
 def desktop_feeds(installers, version, base_url):
     feeds = {}
     for installer in installers:
-        found = next(((slug, kind) for pattern, slug, kind in INSTALLERS if pattern.search(installer.name)), None)
+        if not installer.name.startswith("viptv-desktop-native-") or installer.name.endswith(".sha256"):
+            continue
+        found = next(((slug, kind) for kind, (platform, slug, suffix) in NATIVE_INSTALLERS.items()
+                      if installer.name.startswith(f'viptv-desktop-native-{platform}-') and installer.name.endswith(suffix)), None)
         if not found:
-            raise ValueError(f"{installer.name} doesn't name its system: expected linux-amd64, windows-x64, macos-arm64 or macos-x64")
+            raise ValueError(f"{installer.name} doesn't name its system or native installer kind")
         slug, kind = found
         if slug in feeds:
             raise ValueError(f"Two installers for {slug}")
-        if kind == "deb":
-            packaged = version_from_deb(str(installer))
+        if installer.name != native_installer_name(kind, version["version_name"]):
+            raise ValueError(f"{installer.name} doesn't carry the release's version {version['version_name']}")
+        if kind in ("deb", "archive"):
+            if kind == "deb":
+                packaged = version_from_deb(str(installer))
+            else:
+                with installer.open("rb") as archive:
+                    packaged = version_from_tar(archive, "r:gz")
             if None in packaged:
                 raise ValueError(f"{installer.name} carries no version, so it can't be in an update feed")
             if packaged != (version["version_code"], version["version_name"]):
                 raise ValueError(f"{installer.name} is version {packaged}, not {version['version_name']}")
-        elif version["version_name"] not in installer.name:
-            raise ValueError(f"{installer.name} doesn't carry the release's version {version['version_name']}")
         feeds[slug] = {**version, **entry(installer, base_url), "kind": kind}
     return feeds
 
@@ -92,7 +91,7 @@ def write_feeds(assets, out, base_url, ref, current=None, root=ROOT):
     version = {"version_code": 1000 + count, "version_name": f"0.1.{count}+{sha}"}
     files = sorted(path for path in assets.iterdir() if path.is_file())
     apks = [path for path in files if path.suffix == ".apk"]
-    feeds = desktop_feeds([path for path in files if path.suffix in (".deb", ".msi", ".dmg")], version, base_url.rstrip("/"))
+    feeds = desktop_feeds(files, version, base_url.rstrip("/"))
     if apks:
         feeds["android"] = android_feed(apks, version, base_url.rstrip("/"), ref)
     out.mkdir(parents=True, exist_ok=True)

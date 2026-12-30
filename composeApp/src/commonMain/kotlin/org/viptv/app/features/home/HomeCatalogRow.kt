@@ -2,7 +2,6 @@ package org.viptv.app.features.home
 
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyRow as LazyRow
-import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -68,16 +67,14 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     val select = if (row.id == CONTINUE_ROW) play else null
     val showFocusOutline = television || !compact && !browser
     val width = if (television) ((if (portrait) 240 else 384) * scale).toInt() else homeCardWidth(portrait, compact, tablet, browser, progressCard)
-    val cards = remember(row.cards) {
-        row.cards.distinctBy(::cardLookupKey).distinctBy { it.title.trim().lowercase() to it.metadata?.year }
-    }
+    val (cards, keys) = remember(row.cards) { homeShelfCards(row.cards, distinctTitles = true) }
     val endCard = seeAllFor(row)
     val trailing = if (appendError == null && more != null && (row.next_cursor != null || appending)) HOME_ROW_TRAILING else 0
     val shownEnd = endCard.takeIf { trailing == 0 }
     // onFocusChanged reports a card's focus only through a focus target in the row's chain: the focusGroup below.
     var rowFocused by remember { mutableStateOf(false) }
-    FollowNewFirstCard(list, cards, rowFocused)
-    if (leaving != null) ShowReturnedCard(list, cards, leaving)
+    FollowNewFirstCard(list, keys, rowFocused)
+    if (leaving != null) ShowReturnedCard(list, keys, leaving)
     val loadPage = rememberUpdatedState(more)
     LaunchedEffect(row.id, row.next_cursor, appending, appendError, cards.size) {
         val request = loadPage.value ?: return@LaunchedEffect
@@ -109,7 +106,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
             RowState.READY -> LazyRow(Modifier.onFocusChanged { rowFocused = it.hasFocus }.focusGroup(), state = list,
                 contentPadding = PaddingValues(horizontal = gutter),
                 horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else homeCardGap(tablet, compact, progressCard))) {
-                itemsIndexed(cards, key = { _, card -> cardLookupKey(card) }) { index, card ->
+                itemsIndexed(cards, key = { index, _ -> keys[index] }) { index, card ->
                     // Every platform scrolls a focused card into view: on web the browser focus can land outside the shelf viewport.
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
                     Box(Modifier.bringIntoViewRequester(bringIntoView)
