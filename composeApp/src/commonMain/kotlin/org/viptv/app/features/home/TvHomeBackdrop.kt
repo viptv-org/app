@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.viptv.app.components.LocalReducedMotion
@@ -120,15 +121,17 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
     }
 }
 
-// Fractional translation uses different shaders from the stationary preview behind the opaque hero.
+// The wash keeps the full-width hero and fading controls in separate texture draws.
 @Composable
 private fun PrimeHeroTranslation() {
-    Row(Modifier.zIndex(-1f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-        Box(Modifier.size(8.dp).graphicsLayer { translationY = .5f; clip = true }.background(Palette.background)) {
+    val width = with(LocalDensity.current) { 64.toDp() }
+    Box(Modifier.zIndex(-1f).size(width, 8.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        Box(Modifier.matchParentSize().graphicsLayer { translationY = -.5f; clip = true }.background(Palette.background)) {
             Spacer(Modifier.matchParentSize().graphicsLayer {
                 compositingStrategy = CompositingStrategy.Offscreen
             }.background(Palette.surface))
         }
-        Spacer(Modifier.size(8.dp).graphicsLayer { translationY = .5f; alpha = .5f }.background(Palette.surface))
+        Spacer(Modifier.size(8.dp).background(Palette.background.copy(alpha = .5f))
+            .graphicsLayer { translationY = .5f; alpha = .5f }.background(Palette.surface))
     }
 }
