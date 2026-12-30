@@ -1,8 +1,12 @@
 package org.viptv.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -13,7 +17,11 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
+import org.viptv.app.components.LocalTvTabFocus
+import org.viptv.app.components.TvNavigation
+import org.viptv.app.components.TvTabFocus
 import org.viptv.app.features.live.*
+import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
@@ -31,10 +39,10 @@ class TvLiveFilterFocusTest {
         id = "one", connectionId = "m3u:1", programs = listOf(LiveProgram("p1", "Morning news", 0, 60), LiveProgram("p2", "Late film", 60, 180)))
 
     private fun screen(search: ((String) -> Unit)? = null, playing: Boolean = false, resumed: () -> Unit = {},
-        watched: (LiveChannel) -> Unit = {}): @Composable () -> Unit = {
+        watched: (LiveChannel) -> Unit = {}, spread: LiveSpread = LiveSpread.Channels): @Composable () -> Unit = {
         val channel = channel()
         TvLiveScreen(listOf(channel), 30, watched, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {},
-            searchChanged = search, playing = channel.takeIf { playing }, resume = resumed)
+            searchChanged = search, playing = channel.takeIf { playing }, resume = resumed, spread = spread)
     }
 
     @Test fun upFromTheGuideReachesGroupAndDownWalksThePanelBackToTheGuide() {
@@ -70,7 +78,7 @@ class TvLiveFilterFocusTest {
 
     @Test fun thePanelTileHoldsThePlayingPreviewWhereOkResumes() {
         var resumed = 0
-        Page(screen(playing = true, resumed = { resumed++ })).use { page ->
+        Page(screen(search = {}, playing = true, resumed = { resumed++ })).use { page ->
             page.focusGuide()
             page.press(Key.DirectionUp); page.press(Key.DirectionDown); page.press(Key.DirectionLeft)
             assertTrue(page.focusedPreview(), "Left from Watch reaches the playing preview, focused '${page.focusedControl()}'")
@@ -78,6 +86,8 @@ class TvLiveFilterFocusTest {
             assertEquals(1, resumed, "OK on the preview returns to full screen")
             page.press(Key.DirectionUp)
             assertEquals("Group: All", page.focusedControl(), "Up from the preview returns to Group")
+            page.press(Key.DirectionUp)
+            assertTrue(page.focusedSearch(), "Up from Group reaches Search in the guide over playback")
         }
     }
 
@@ -92,13 +102,61 @@ class TvLiveFilterFocusTest {
         }
     }
 
-    private class Page(content: @Composable () -> Unit) : AutoCloseable {
+    @Test fun upFromGroupReachesChannelSearchBeforeReturningToTheLiveTab() {
+        Page(screen(search = {}), liveTab = true).use { page ->
+            page.until("the Live tab") { page.focusedControl() == "Live" }
+            page.press(Key.DirectionDown)
+            assertEquals("Group: All", page.focusedControl())
+            page.press(Key.DirectionUp)
+            assertTrue(page.focusedSearch(), "Up from Group should reach Search channels, was '${page.focusedControl()}'")
+            page.press(Key.DirectionUp)
+            assertEquals("Live", page.focusedControl())
+            page.press(Key.DirectionDown)
+            page.press(Key.DirectionLeft)
+            assertTrue(page.focusedSearch())
+            page.press(Key.DirectionDown)
+            assertEquals("Group: All", page.focusedControl())
+            page.press(Key.DirectionDown)
+            assertEquals("Watch", page.focusedControl())
+            page.press(Key.DirectionUp)
+            assertEquals("Group: All", page.focusedControl())
+            page.press(Key.DirectionDown)
+            page.press(Key.DirectionDown)
+            assertEquals("Fixture news, Morning news", page.focusedGrid())
+            page.press(Key.DirectionUp)
+            assertEquals("Group: All", page.focusedControl())
+            page.press(Key.DirectionRight)
+            assertEquals("Favourites", page.focusedControl())
+            page.press(Key.DirectionUp)
+            assertEquals("Live", page.focusedControl())
+        }
+    }
+
+    @Test fun upFromGroupSkipsTheSearchSkeletonWhenTheFieldIsHidden() {
+        Page(screen(search = {}, spread = LiveSpread.Loading), liveTab = true).use { page ->
+            page.until("the Live tab") { page.focusedControl() == "Live" }
+            page.press(Key.DirectionDown)
+            assertEquals("Group: All", page.focusedControl())
+            page.press(Key.DirectionUp)
+            assertEquals("Live", page.focusedControl())
+        }
+    }
+
+    private class Page(content: @Composable () -> Unit, liveTab: Boolean = false) : AutoCloseable {
         private var focusManager: FocusManager? = null
         private var frame = 0L
+        private val tabs = TvTabFocus().apply { chose(Screen.Live) }
         private val scene = uiScene(1920, 1080) {
             ViptvTheme(television = true) {
                 focusManager = LocalFocusManager.current
-                Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
+                Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                    if (liveTab) CompositionLocalProvider(LocalTvTabFocus provides tabs) {
+                        Column(Modifier.fillMaxSize()) {
+                            TvNavigation(Screen.Live, null) {}
+                            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                        }
+                    } else content()
+                }
             }
         }.also { s -> repeat(20) { s.renderFrame(frame++ * 16_666_667L) } }
 
@@ -109,6 +167,9 @@ class TvLiveFilterFocusTest {
         fun focusedText() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::text)
         fun focusedEditor() = nodes().any {
             it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.contains(SemanticsActions.SetText) }
+        fun focusedSearch() = focused()?.let { node ->
+            node.config.contains(SemanticsActions.SetText) && "Search channels" in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        } == true
         private fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
         fun focusedControl() = focused()?.let { node -> text(node).ifEmpty { flatten(node).drop(1).map(::text).filter(String::isNotEmpty).joinToString(" ") } }
         fun focusedGrid() = focused()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")

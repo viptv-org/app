@@ -71,6 +71,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val empty = remember { FocusRequester() }; val integrationsFocus = remember { FocusRequester() }
     var watchWanted by remember { mutableStateOf(0) }
     val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
+    val searchTarget = searchField.takeIf { searchable }
     val chipsOnly = spread.showsChannelRows()
     val minute = now ?: 0
     val hasRows = visible.isNotEmpty()
@@ -111,11 +112,12 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     }
                 } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(tabPage.topControls().focusGroup(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip)
+                    if (searchable) TvLiveSearchField(draft, .55f,
+                        Modifier.width(460.dp).focusProperties { tab?.let { up = it } }, requester = searchField, down = chip)
                     else if (draft != null && spread == LiveSpread.Loading) LiveSearchSkeleton(Modifier.width(460.dp))
                     LiveFilters(controls.groupChoices, controls.chosenGroup, controls.chooseGroup, favoritesOnly, controls.favourites, controls.reset,
                         sources, selectedSource, controls.chooseSource, organize = organize, bleed = false, entry = chip,
-                        down = down, up = tab, left = searchField.takeIf { searchable })
+                        down = down, up = tab, left = searchTarget, groupUp = searchTarget.takeIf { tab != null })
                 }
                 statusNotice?.let { message -> TvLiveNotice(message, noticeRetry, busy, LiveTvControlScale) }
                 TvUnreadPart(unreadAccess, LiveTvControlScale, Modifier.focusProperties { up = chip; content?.let { this.down = it } },
