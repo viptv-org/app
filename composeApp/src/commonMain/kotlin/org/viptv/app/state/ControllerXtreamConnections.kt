@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
 
@@ -48,7 +49,16 @@ fun ApplicationController.createXtreamConnection(name: String, url: String, user
     scopes: XtreamScopes, onSaved: () -> Unit = {}) = mutate(xtreamFormTarget(null), ownsControllerJob = true) {
     val remote = xtreamRemote()
     val owner = generation
-    val created = remote.createXtreamConnection(name, url, username, password, scopes)
+    val address = url.trim { it.isWhitespace() || it == '\uFEFF' || it == '\u200B' }
+    val created = try {
+        remote.createXtreamConnection(name, address, username, password, scopes)
+    } catch (failure: RemoteFailure) {
+        // A DNS failure happens before provider login or insertion. Other failures may follow a successful write.
+        if (failure.status != 502 || failure.code != "provider_dns_unavailable") throw failure
+        delay(750)
+        if (connection !== remote || generation != owner) return@mutate
+        remote.createXtreamConnection(name, address, username, password, scopes)
+    }
     if (connection === remote && generation == owner) updateState { next ->
         next.copy(xtreamConnections = next.xtreamConnections?.let { list -> (list.filterNot { it.id == created.id } + created).sortedBy { it.id } },
             xtreamNotice = connectionAdded)
