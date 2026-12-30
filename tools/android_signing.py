@@ -7,6 +7,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from zipfile import BadZipFile, ZipFile
 from pathlib import Path
 
 EXPECTED_CERT_SHA256 = 'FBD4A7625A283F84CA956DCE0F1E6EB8F6601AB305D087EBA57D083015662DB5'
@@ -80,20 +83,53 @@ def verify_apk(apk: Path, ref: str = 'HEAD'):
     return expected
 
 
+def compact_apk(apk: Path, keystore: Path):
+    verify_apk(apk)
+    with tempfile.TemporaryDirectory(dir=apk.parent) as directory:
+        aligned = Path(directory) / 'aligned.apk'
+        signed = Path(directory) / 'signed.apk'
+        subprocess.run([sdk_tool('zipalign'), '-z', '-P', '16', '4', str(apk), str(aligned)], check=True)
+        subprocess.run([
+            sdk_tool('apksigner'), 'sign', '--ks', str(keystore),
+            '--ks-key-alias', os.environ['ANDROID_RELEASE_KEY_ALIAS'],
+            '--ks-pass', 'env:ANDROID_RELEASE_STORE_PASSWORD',
+            '--key-pass', 'env:ANDROID_RELEASE_KEY_PASSWORD',
+            '--v4-signing-enabled', 'false', '--out', str(signed), str(aligned),
+        ], check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        verify_apk(signed)
+        subprocess.run([sdk_tool('zipalign'), '-c', '-P', '16', '4', str(signed)], check=True)
+        with ZipFile(apk) as original, ZipFile(signed) as candidate:
+            if original.namelist() != candidate.namelist():
+                raise ValueError('Recompression changed the APK entry list')
+            for a, b in zip(original.infolist(), candidate.infolist()):
+                if a.compress_type != b.compress_type or original.read(a) != candidate.read(b):
+                    raise ValueError(f'Recompression changed APK payload: {a.filename}')
+        before = apk.stat().st_size
+        if signed.stat().st_size < before:
+            signed.replace(apk)
+        print(f'{apk.name}: {before} -> {apk.stat().st_size} bytes')
+
+
 def main():
     parser = argparse.ArgumentParser(description='Prepare the stable Android release key or verify a release APK')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('prepare').add_argument('keystore', type=Path)
     commands.add_parser('verify').add_argument('apk', type=Path)
+    compact = commands.add_parser('compact', help='Losslessly optimize and re-sign verified release APKs')
+    compact.add_argument('keystore', type=Path)
+    compact.add_argument('apks', type=Path, nargs='+')
     arguments = parser.parse_args()
     try:
         if arguments.command == 'prepare':
             prepare(arguments.keystore)
             print(f'Verified release certificate SHA256 {EXPECTED_CERT_SHA256}')
+        elif arguments.command == 'compact':
+            with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+                list(pool.map(lambda path: compact_apk(path, arguments.keystore), arguments.apks))
         else:
             package, code, name = verify_apk(arguments.apk)
             print(f'Verified {package} versionCode={code} versionName={name} certificateSHA256={EXPECTED_CERT_SHA256}')
-    except (ValueError, binascii.Error, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, binascii.Error, OSError, BadZipFile, subprocess.CalledProcessError) as error:
         if isinstance(error, subprocess.CalledProcessError):
             sys.exit('Android signing tool failed; check credentials, keystore and APK integrity')
         sys.exit(str(error))

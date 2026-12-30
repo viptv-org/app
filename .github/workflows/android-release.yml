@@ -208,6 +208,12 @@ jobs:
           started=$SECONDS
           scripts/ci/gradle-retry.sh ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-android.json" -Pviptv.abiSplits=true :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain --stacktrace
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
+      - name: Compress release APKs and verify identical contents
+        env:
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: python3 tools/android_signing.py compact "$RUNNER_TEMP/android-release.keystore" androidApp/build/outputs/apk/release/*.apk
       - name: Remove temporary release key
         if: always()
         run: rm -f "$RUNNER_TEMP/android-release.keystore"
