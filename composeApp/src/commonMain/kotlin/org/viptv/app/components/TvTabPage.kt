@@ -100,8 +100,11 @@ internal fun Modifier.tvTabPage(page: TvTabPage, restore: PageRestoreState, toTo
         .focusGroup()
 }
 
-internal suspend fun FocusRequester.claim(): Boolean {
+internal suspend fun FocusRequester.claim(): Boolean = claim { true }
+
+internal suspend fun FocusRequester.claim(allowed: () -> Boolean): Boolean {
     repeat(30) {
+        if (!allowed()) return false
         if (requestPlacedFocus()) return true
         withFrameNanos { }
     }
