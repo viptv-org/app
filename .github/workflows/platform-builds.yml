@@ -6,7 +6,7 @@ on:
         description: Limit this build to desktop or check macOS AWT support
         type: choice
         default: none
-        options: [none, release, macos-probe]
+        options: [none, release, linux, windows, macos-probe]
       android_only:
         description: Build only the Android release
         type: boolean
@@ -26,7 +26,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: kmp-platforms-${{ (inputs.android_only || inputs.desktop == 'release' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
+  group: kmp-platforms-${{ (inputs.android_only || (inputs.desktop && inputs.desktop != 'none') || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.android_only }}
 jobs:
   macos-probe:
@@ -43,6 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        exclude: ${{ fromJSON(inputs.desktop == 'linux' && '[{"os":"windows-latest"}]' || inputs.desktop == 'windows' && '[{"os":"ubuntu-latest"}]' || '[]') }}
     runs-on: ${{ matrix.os }}
     concurrency:
       group: kmp-desktop-${{ matrix.os }}-${{ github.ref }}
@@ -240,7 +241,7 @@ jobs:
           path: ${{ runner.temp }}/windows-*.json
           if-no-files-found: ignore
       - name: Install a verified earlier JVM MSI for the upgrade test
-        if: runner.os == 'Windows' && inputs.desktop == 'release'
+        if: runner.os == 'Windows' && (inputs.desktop == 'release' || inputs.desktop == 'windows')
         shell: pwsh
         run: |
           $msi = "$env:RUNNER_TEMP/previous.msi"

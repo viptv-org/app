@@ -1,5 +1,8 @@
 {
   "reflection": [
+    {"type": "java.awt.Desktop$Action", "jniAccessible": true, "fields": [{"name": "BROWSE"}, {"name": "MAIL"}, {"name": "OPEN"}]},
+    {"type": "java.util.ArrayList", "jniAccessible": true, "methods": [{"name": "add", "parameterTypes": ["java.lang.Object"]}, {"name": "clear", "parameterTypes": []}]},
+    {"type": "sun.awt.X11.XDesktopPeer", "jniAccessible": true, "fields": [{"name": "supportedActions"}]},
     { "type": "sun.awt.X11.XToolkit", "fields": [{ "name": "awtAppClassName" }] },
     { "type": "uniffi.viptv_core.UniffiCallbackInterfaceSecretStoreMethod2", "allDeclaredMethods": true },
     { "type": "org.jetbrains.skiko.SkiaLayer", "methods": [{ "name": "getFrameDriver$skiko", "parameterTypes": [] }] },

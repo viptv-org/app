@@ -4,23 +4,12 @@
     python3 tools/publish_desktop_update.py <artifact> <feed-dir> --base-url <origin>/updates/desktop/<slug>
         [--version-code N --version-name NAME] [--notes TEXT] [--min-supported CODE] [--keep N]
 
-<artifact> is one of:
-  - the createDistributable app image directory (composeApp/build/compose/binaries/main/app/VIPTV),
-    packed here as viptv-<code>.tar.gz (kind "archive");
-  - a .tar.gz of that directory (kind "archive");
-  - a .deb from packageDeb (kind "deb");
-  - a .msi or .dmg (kind "msi" / "dmg"), which need --version-code and --version-name.
-
-The version comes from the launcher options the build writes (-Dviptv.version.code / -Dviptv.version.name)
-unless given. The artifact is copied first and update.json written last, each through a rename, so the
-feed never names a missing file. Older viptv-* artifacts beyond the newest --keep (default 2) are removed.
-
-Serve <feed-dir> at <server origin>/updates/desktop/<slug>/: linux-x64, linux-x64-deb, windows-x64, macos-arm64, ...
+Pass a native Linux app directory, its .tar.gz archive or .deb, or a native Windows MSI
+with --version-code and --version-name. The feed keeps the two newest builds by default.
 """
 import argparse
 import glob
 import hashlib
-import io
 import json
 import os
 import re
@@ -28,11 +17,12 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 PACKAGE_DIR = "VIPTV"
 CODE = re.compile(r"-Dviptv\.version\.code=(\d+)")
 NAME = re.compile(r"-Dviptv\.version\.name=(\S+)")
-EXTENSIONS = {"archive": ".tar.gz", "deb": ".deb", "msi": ".msi", "dmg": ".dmg"}
+EXTENSIONS = {"archive": ".tar.gz", "deb": ".deb", "msi": ".msi"}
 
 
 def version_from_cfg(text):
@@ -42,6 +32,8 @@ def version_from_cfg(text):
 
 
 def version_from_image(image):
+    if os.path.exists(os.path.join(image, "lib", "runtime")):
+        return None, None
     for cfg in glob.glob(os.path.join(image, "lib", "app", "*.cfg")):
         with open(cfg, encoding="utf-8") as source:
             found = version_from_cfg(source.read())
@@ -52,7 +44,10 @@ def version_from_image(image):
 
 def version_from_tar(fileobj, mode):
     with tarfile.open(fileobj=fileobj, mode=mode) as archive:
-        for member in archive.getmembers():
+        members = archive.getmembers()
+        if any(re.search(r"(?:^|/)lib/runtime(?:/|$)", member.name) for member in members):
+            return None, None
+        for member in members:
             if member.isfile() and re.search(r"lib/app/[^/]+\.cfg$", member.name):
                 found = version_from_cfg(archive.extractfile(member).read().decode("utf-8"))
                 if found[0]:
@@ -61,14 +56,16 @@ def version_from_tar(fileobj, mode):
 
 
 def version_from_deb(path):
-    tar = subprocess.run(["dpkg-deb", "--fsys-tarfile", path], check=True, capture_output=True).stdout
-    return version_from_tar(io.BytesIO(tar), "r:")
+    with tempfile.TemporaryFile() as tar:
+        subprocess.run(["dpkg-deb", "--fsys-tarfile", path], check=True, stdout=tar)
+        tar.seek(0)
+        return version_from_tar(tar, "r:")
 
 
 def pack_image(image, target):
     if not os.access(os.path.join(image, "bin", PACKAGE_DIR), os.X_OK):
         sys.exit(f"{image} is not a {PACKAGE_DIR} app image (no executable bin/{PACKAGE_DIR})")
-    with tarfile.open(target, "w:gz") as archive:
+    with tarfile.open(target, "w:gz", compresslevel=9) as archive:
         archive.add(image, arcname=PACKAGE_DIR)
 
 
@@ -92,7 +89,7 @@ def write_atomically(path, data):
 def kind_of(artifact):
     if os.path.isdir(artifact) or artifact.endswith((".tar.gz", ".tgz")):
         return "archive"
-    for kind in ("deb", "msi", "dmg"):
+    for kind in ("deb", "msi"):
         if artifact.endswith("." + kind):
             return kind
     sys.exit(f"unknown artifact type: {artifact}")
@@ -126,11 +123,15 @@ def main():
     elif kind == "deb":
         code, name = version_from_deb(artifact)
     else:
-        code, name = None, None
-    code = args.version_code or code
-    name = args.version_name or name
+        code, name = args.version_code, args.version_name
+        if not code or not name or os.path.basename(artifact) != f"viptv-desktop-native-windows-x64-{name}.msi":
+            sys.exit("pass the verified native MSI and its --version-code and --version-name")
+        if not re.fullmatch(rf"0\.1\.{code - 1000}\+[0-9a-f]{{7,40}}", name):
+            sys.exit("the MSI version code and name do not match")
     if not code or not name:
-        sys.exit("no version in the artifact: pass --version-code and --version-name")
+        sys.exit("no native desktop version in the artifact")
+    if (args.version_code is not None and args.version_code != code) or (args.version_name and args.version_name != name):
+        sys.exit("the requested version does not match the native build")
 
     os.makedirs(args.feed_dir, exist_ok=True)
     file_name = f"viptv-{code}{EXTENSIONS[kind]}"

@@ -14,7 +14,7 @@ class PlatformBuildsQueueTest(unittest.TestCase):
 
     def test_runs_of_main_never_share_a_workflow_group(self):
         _, group, cancel = CONCURRENCY.search(self.head).groups()
-        self.assertEqual("kmp-platforms-${{ (inputs.android_only || inputs.desktop == 'release' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}", group)
+        self.assertEqual("kmp-platforms-${{ (inputs.android_only || (inputs.desktop && inputs.desktop != 'none') || github.ref == 'refs/heads/main') && github.run_id || github.ref }}", group)
         self.assertEqual("${{ github.ref != 'refs/heads/main' && !inputs.android_only }}", cancel)
 
     def test_each_platform_has_its_own_queue_and_finishes_what_it_started(self):
