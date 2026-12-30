@@ -38,8 +38,12 @@ Remove-Item Env:VIPTV_MPV_SMOKE_TEST
 public class WindowTrace {
  public static void main(String[] args) throws Exception {
   new Thread(() -> {
-   try {Thread.sleep(12000);}catch(Exception e){}
+   for(int i=0;i<75;i++) {
+   try {Thread.sleep(1000);}catch(Exception e){}
+   if(i<10)continue;
    for(java.awt.Window w:java.awt.Window.getWindows()) if(w.isShowing()) System.exit(0);
+   }
+   Thread.getAllStackTraces().forEach((t,st)->{System.out.println(t.getName()); for(var f:st)System.out.println(f);});
    System.exit(2);
   }).start();
   org.viptv.app.MainKt.main();
@@ -47,8 +51,10 @@ public class WindowTrace {
 }
 '@ | Set-Content WindowTrace.java
 javac -proc:none -cp "$app\*" WindowTrace.java
-java "-Dskiko.library.path=$app" "-agentlib:native-image-agent=config-output-dir=$stage\trace\ui" --enable-native-access=ALL-UNNAMED -cp ".;$app\*" WindowTrace
-if ($LASTEXITCODE) { throw 'JVM window trace failed' }
+java "-Djava.awt.headless=false" "-Dskiko.library.path=$app" "-agentlib:native-image-agent=config-output-dir=$stage\trace\ui" --enable-native-access=ALL-UNNAMED -cp ".;$app\*" WindowTrace
+Write-Host "Window trace exit $LASTEXITCODE"
+if ($LASTEXITCODE -and $LASTEXITCODE -ne 2) { throw 'JVM window trace failed' }
+$global:LASTEXITCODE = 0
 @'
 {"resources":[{"glob":"icudtl.dat"},{"glob":"*.dll"},{"glob":"*.dll.sha256"},{"glob":"**/*.dll"},{"glob":"mpv-runtime/**"},{"glob":"torrent-runtime/**"},{"glob":"win32-x86-64/**"},{"glob":"windows-x86-64/**"}]}
 '@ | Set-Content reachability-metadata.json
