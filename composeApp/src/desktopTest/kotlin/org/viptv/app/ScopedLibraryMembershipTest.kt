@@ -56,6 +56,18 @@ class ScopedLibraryMembershipTest {
         assertNotEquals(cardLookupKey(a), cardLookupKey(a.copy(metadata_origin = first.copy(incarnation = "c".repeat(32)))))
     }
 
+    @Test fun savedLookupKeysRetainTheirExactTextForMoviesAndEpisodes() {
+        assertEquals("""[{"id":"film","kind":"movie","ids":[]},null,null,null]""",
+            mediaLookupKey(MediaIdentity("film", "movie", emptyList()), null))
+        val ids = listOf(ExternalId("tmdb", "2"), ExternalId("imdb", "tt1"), ExternalId("tmdb", "1"), ExternalId("imdb", "tt1"))
+        val episode = MediaIdentity("series\n3", "series", ids, EpisodeCoordinates("air", 2, 3), "cut")
+        val parent = MediaIdentity("series", "series", ids.take(2))
+        val expected = """[{"id":"series\n3","kind":"series","ids":[{"namespace":"imdb","value":"tt1"},{"namespace":"tmdb","value":"1"},{"namespace":"tmdb","value":"2"}],""" +
+            """"episode":{"order":"air","season":2,"episode":3},"edition":"cut"},{"provider_id":"provider","connection_id":"one","incarnation":"two"},"a\"b",""" +
+            """{"id":"series","kind":"series","ids":[{"namespace":"imdb","value":"tt1"},{"namespace":"tmdb","value":"2"}]}]"""
+        assertEquals(expected, mediaLookupKey(episode, MetadataOrigin("provider", "one", "two"), "a\"b", parent))
+    }
+
     @Test fun legacyMembershipWireKeepsNewListsOptionalAndSelectorsOmitArtwork() {
         val old = Json.decodeFromString<LibraryMembershipSnapshot>("""{"identities":[],"revision":1,"complete":true}""")
         assertTrue(old.scoped_identities.isEmpty()); assertTrue(old.legacy_identities.isEmpty())
