@@ -1,11 +1,23 @@
 package org.viptv.app.features.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
@@ -18,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TitleLogo
+import org.viptv.app.components.motionSpec
 import org.viptv.app.components.TvMediaMetadata
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -29,10 +42,39 @@ internal const val TV_BROWSE_SUMMARY_TAG = "tv-browse-summary"
 
 private const val LogoMinScale = 0.6f
 
+// Reuse both layouts across moves instead of creating a subcomposition and
+// measuring a new tree for every title. Only the current card is accessible.
+@Composable
+internal fun TvBrowseSummarySwap(card: Card, scale: Float, maxBottom: Dp) {
+    val slots = remember { listOf(mutableStateOf<Card?>(card), mutableStateOf<Card?>(null)) }
+    val blend = remember { Animatable(0f) }
+    var front by remember { mutableIntStateOf(0) }
+    val spec = motionSpec<Float>(tween(160))
+    LaunchedEffect(card, spec) {
+        if (slots[front].value?.identity != card.identity) front = 1 - front
+        slots[front].value = card
+        if (blend.value != front.toFloat()) blend.animateTo(front.toFloat(), spec)
+    }
+    Box {
+        slots.forEachIndexed { index, slot ->
+            val title = slot.value ?: return@forEachIndexed
+            val order = if (front == index) Modifier.zIndex(1f) else Modifier.clearAndSetSemantics { }
+            Box(order.graphicsLayer {
+                // Title, metadata and description occupy disjoint line boxes.
+                // Their fades need no screen-sized intermediate surface.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                alpha = if (index == 0) 1f - blend.value else blend.value
+            }) {
+                TvBrowseSummary(title, scale, maxBottom)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun TvBrowseSummary(card: Card, scale: Float, maxBottom: Dp) {
     val height = maxBottom.coerceAtLeast(0.dp)
-    Box(Modifier.fillMaxWidth().height(height).clipToBounds().testTag(TV_BROWSE_SUMMARY_TAG)) {
+    Box(Modifier.heightIn(max = height).clipToBounds().testTag(TV_BROWSE_SUMMARY_TAG)) {
         if (height > 0.dp) BrowseSummaryLayout(card, scale, LocalDensity.current)
     }
 }
@@ -50,7 +92,7 @@ private fun BrowseSummaryTitle(card: Card, scale: Float, logoScale: Float) {
 @Composable
 private fun BrowseSummaryLayout(card: Card, scale: Float, density: Density) {
     val description = card.description?.ifBlank { null }
-    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+    SubcomposeLayout { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         if (width <= 0 || height <= 0) return@SubcomposeLayout layout(width, 0) {}
@@ -124,7 +166,22 @@ private fun BrowseSummaryLayout(card: Card, scale: Float, density: Density) {
             }.firstOrNull()?.measure(Constraints(maxWidth = width, maxHeight = Constraints.Infinity))
         } else null
 
-        layout(width, height) {
+        // Measure with all the available room so type sizes and wrapping
+        // stay the same. The dissolve only needs the occupied area plus
+        // margins for glyphs and badges, including at large text scales.
+        val contentWidth = maxOf(
+            if (showTitle) title?.width ?: 0 else 0,
+            if (showMeta) meta?.width ?: 0 else 0,
+            desc?.width ?: 0,
+        )
+        val bottom = maxOf(
+            if (showTitle) topInset + titleBox else 0,
+            if (showMeta) topInset + titleBox + gap + metaHeight else 0,
+            if (desc != null) descTop + desc.height else 0,
+        )
+        val fadeWidth = (contentWidth + horizontal * 2).coerceIn(constraints.minWidth, width)
+        val fadeHeight = (bottom + gap).coerceIn(constraints.minHeight, height)
+        layout(fadeWidth, fadeHeight) {
             if (showTitle) title?.placeRelative(horizontal, topInset + (titleBox - titleHeight))
             if (showMeta) meta?.placeRelative(horizontal, topInset + titleBox + gap)
             desc?.placeRelative(horizontal, descTop)

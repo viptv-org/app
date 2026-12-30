@@ -135,8 +135,9 @@ internal fun Modifier.revealedOnFailure(target: MutationTarget): Modifier = brin
  */
 @Composable
 internal fun rememberFailureReveal(target: MutationTarget?, view: BringIntoViewRequester = remember { BringIntoViewRequester() }): BringIntoViewRequester {
+    if (target == null) return view
     val mutations = LocalPendingMutation.current
-    val failure = target?.let(mutations::failure)
+    val failure = mutations.failure(target)
     var seen by remember(target) { mutableStateOf(failure) }
     LaunchedEffect(target, failure) {
         val arrived = failure != null && failure != seen

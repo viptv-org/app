@@ -34,6 +34,7 @@ import org.viptv.app.theme.*
 import org.viptv.app.state.*
 import org.viptv.app.updates.ServerUpdateRequired
 import org.viptv.app.connection.browserOrigin
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.entry.*
 import org.viptv.app.features.home.HomeScreen
@@ -129,10 +130,14 @@ fun App(
     val contentScreen = if (castSources) state.sourceReturnScreen else state.screen
     val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && contentScreen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
+    val summaries = rememberUpdatedState(state.summaryCards)
     val cardActions = remember(controller, localMode, television) {
         CardActions(play = controller::continueTitle, toggleSave = { card -> controller.toggleFavorite(card, announced = television) },
             isSaved = { controller.state.value.isSaved(it) },
             chooseSource = controller::chooseSource, playFromStart = controller::playTitleFromStart,
+            enrichSummary = controller::enrichSummary, summary = { card ->
+                summaries.value[card.identity.id]?.takeIf { cardLookupKey(it) == cardLookupKey(card) }
+            },
             markWatched = if (localMode) null else { { card -> controller.toggleWatched(card, announced = television) } })
     }
     val titleMenuPresence = remember(controller) {
@@ -270,7 +275,6 @@ fun App(
             SideEffect { with(density) { phoneScroll.thresholdsPx(PhoneBarHide.toPx(), PhoneBarReveal.toPx()) } }
             LaunchedEffect(state.screen, phoneScroll) { phoneScroll.reset() }
             val barHeight = if (bottomBar) bottomBarClearance() else 0.dp
-            val barSlide = bottomBarSlide(hidden = phoneScroll.barHidden || keyboard)
             val windowShort = maxHeight < org.viptv.app.components.TabletMinSide
             val castMiniOverlay = castMini != null && !browser && !tablet
             val castMiniDocked = castMini != null && tablet
@@ -510,13 +514,15 @@ fun App(
                     }
                     if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom))
                   } }
-                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = barHeight)
-                      .offset { androidx.compose.ui.unit.IntOffset(0, slidBy(barSlide.value, barHeight.toPx())) }) {
-                      org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
-                  }
-                  if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                      .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
-                      PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
+                  if (bottomBar || castMiniOverlay) PhoneBarMotion(phoneScroll, keyboard) { barSlide ->
+                      if (castMiniOverlay) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = barHeight)
+                          .offset { androidx.compose.ui.unit.IntOffset(0, slidBy(barSlide.value, barHeight.toPx())) }) {
+                          org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
+                      }
+                      if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                          .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
+                          PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
+                      }
                   }
                   notice?.let { shown ->
                       NoticeToast(shown, television, bottomBar, act = controller::runNoticeAction,

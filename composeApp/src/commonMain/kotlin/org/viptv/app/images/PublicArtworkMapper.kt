@@ -73,7 +73,7 @@ private val proxyArtworkAspect = mapOf("posters" to ArtworkAspect(2, 3), "fanart
     "episodes" to ArtworkAspect(16, 9))
 
 private fun proxiedArtworkShape(url: String): ArtworkAspect? {
-    if ('?' in url || '#' in url) return null
+    if (PROXY_ARTWORK_PATH !in url || '?' in url || '#' in url) return null
     val path = when {
         url.startsWith(PROXY_ARTWORK_PATH) -> url
         url.startsWith("https://") || url.startsWith("http://") ->

@@ -19,13 +19,14 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvCardName(title: String, focus: State<Boolean>, scale: Float, modifier: Modifier = Modifier,
-    meta: (@Composable RowScope.() -> Unit)? = null) {
+    marquee: State<Boolean>? = null, meta: (@Composable RowScope.() -> Unit)? = null) {
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp, fontWeight = FontWeight.SemiBold))
     val color = remember(focus) { ColorProducer { if (focus.value) Palette.text else Palette.body } }
     val metaRow = meta?.takeIf { LocalDensity.current.fontScale <= 1.3f }
     Box(modifier.fillMaxWidth().heightIn(min = 76.dp * scale)) {
         Column(Modifier.padding(top = 14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-            BasicText(title, Modifier.fillMaxWidth().readsInFull(focus.value),
+            val name = Modifier.fillMaxWidth()
+            BasicText(title, if (marquee == null) name.readsInFull(focus.value) else name.readsInFull(marquee),
                 style = style, overflow = TextOverflow.Ellipsis, maxLines = 1, color = color)
             metaRow?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale), content = it) }
         }

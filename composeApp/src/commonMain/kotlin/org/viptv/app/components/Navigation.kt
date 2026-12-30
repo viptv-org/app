@@ -1,5 +1,6 @@
 package org.viptv.app.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -13,7 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -27,6 +30,16 @@ import org.viptv.app.theme.Palette
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_remote_zip
+
+// A fill change only invalidates the destination's drawing, never its label or siblings.
+@Composable
+internal fun Modifier.navigationFill(target: Color, radius: Dp = 0.dp): Modifier {
+    val fill = animateColorAsState(target, responseSpec(), label = "Navigation fill")
+    return drawBehind {
+        val color = fill.value
+        if (color.alpha > 0f) drawRoundRect(color, cornerRadius = CornerRadius(radius.toPx()))
+    }
+}
 
 @Composable
 fun TopNavigation(selected: Screen, television: Boolean, navigate: (Screen) -> Unit, profile: org.viptv.app.connection.Profile? = null) {
@@ -69,11 +82,11 @@ fun TopNavigation(selected: Screen, television: Boolean, navigate: (Screen) -> U
         IconButton(onClick = { navigate(Screen.Search) }) { Icon(Lucide.Search, "Search", Modifier.size(20.dp)) }
         org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.TitleBar)
         ProfileMenuButton(profile, navigate, RoundedCornerShape(8.dp)) { open ->
-            val chevron by animateFloatAsState(if (open) 180f else 0f, tween(150), label = "Profile menu chevron")
+            val chevron = animateFloatAsState(if (open) 180f else 0f, tween(150), label = "Profile menu chevron")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (profile != null) org.viptv.app.features.entry.ProfileAvatar(profile, 28.dp, 7.dp)
                 else Icon(Lucide.UserRound, null, Modifier.size(20.dp))
-                Icon(Lucide.ChevronDown, null, Modifier.size(14.dp).rotate(chevron))
+                Icon(Lucide.ChevronDown, null, Modifier.size(14.dp).graphicsLayer { rotationZ = chevron.value })
             }
         }
     }

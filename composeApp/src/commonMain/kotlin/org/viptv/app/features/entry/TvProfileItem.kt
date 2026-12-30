@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.onFocusLook
+import org.viptv.app.components.readsInFull
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 
@@ -35,8 +36,8 @@ internal fun TvProfileItem(name: String, locked: Boolean, size: Dp, scale: Float
         Row(Modifier.padding(top = 20.dp * scale), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
             if (locked) Icon(Lucide.Lock, "Locked", Modifier.size(24.dp * scale), tint = Palette.secondary)
-            Text(name, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, color = if (focused) Palette.text else Palette.secondary,
-                fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 2,
+            Text(name, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, color = if (focused) Palette.text else Palette.secondary,
+                fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }

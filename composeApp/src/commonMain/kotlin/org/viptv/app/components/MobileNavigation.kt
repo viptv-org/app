@@ -1,6 +1,5 @@
 package org.viptv.app.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -49,11 +48,9 @@ fun BottomNavigation(selected: Screen, navigate: (Screen) -> Unit) {
             val labelStyle = tabLabelStyle(maxWidth / phoneTabDestinations.size, maxHeight)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 phoneTabDestinations.forEach { destination ->
-                    val pillFill = animateColorAsState(
-                        if (selected == destination.screen) Color.White.copy(alpha = .09f) else Color.Transparent,
-                        responseSpec(), label = "Bottom nav pill fill").value
+                    val pillFill = if (selected == destination.screen) Color.White.copy(alpha = .09f) else Color.Transparent
                     Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(28.dp))
-                        .background(pillFill)
+                        .navigationFill(pillFill)
                         .pointerClickable(shape = RoundedCornerShape(28.dp)) { navigate(destination.screen) }, horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Icon(destination.icon, destination.label, Modifier.size(TabIcon), tint = if (selected == destination.screen) Palette.text else Palette.secondary)
@@ -66,9 +63,8 @@ fun BottomNavigation(selected: Screen, navigate: (Screen) -> Unit) {
         Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFF343333))
             .border(1.dp, Color.White.copy(alpha = .1f), CircleShape).pointerClickable(role = Role.Button, shape = CircleShape) { navigate(phoneSearch.screen) },
             contentAlignment = Alignment.Center) {
-            val fill = animateColorAsState(if (selected == phoneSearch.screen) Color.White.copy(alpha = .14f) else Color.Transparent,
-                responseSpec(), label = "Search nav fill").value
-            Box(Modifier.size(52.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+            val fill = if (selected == phoneSearch.screen) Color.White.copy(alpha = .14f) else Color.Transparent
+            Box(Modifier.size(52.dp).clip(CircleShape).navigationFill(fill), contentAlignment = Alignment.Center) {
                 Icon(phoneSearch.icon, phoneSearch.label, Modifier.size(25.dp), tint = Palette.text)
             }
         }

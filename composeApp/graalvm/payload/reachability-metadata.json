@@ -1,0 +1,26 @@
+{
+  "reflection": [
+    { "type": "sun.awt.X11.XToolkit", "fields": [{ "name": "awtAppClassName" }] },
+    { "type": "uniffi.viptv_core.UniffiCallbackInterfaceSecretStoreMethod2", "allDeclaredMethods": true },
+    { "type": "org.jetbrains.skiko.SkiaLayer", "methods": [{ "name": "getFrameDriver$skiko", "parameterTypes": [] }] },
+    { "type": "org.jetbrains.skiko.renderer.FrameDriver", "fields": [{ "name": "producer" }] },
+    { "type": "org.jetbrains.skiko.renderer.FrameProducer", "fields": [{ "name": "renderer" }] },
+    { "type": "org.jetbrains.skiko.renderer.AbstractOpenGLRenderer", "fields": [{ "name": "glContext" }] },
+    { "type": "org.viptv.app.player.mpv.MpvGlxContext$ProcAddress", "allDeclaredMethods": true },
+    { "type": { "proxy": ["org.viptv.app.player.LibCClose"] } },
+    { "type": { "proxy": ["org.viptv.app.player.LibCEvents"] } },
+    { "type": { "proxy": ["org.viptv.app.player.LibDBus"] } },
+    { "type": { "proxy": ["org.viptv.app.player.mpv.MpvX11"] } },
+    { "type": { "proxy": ["org.viptv.app.player.mpv.MpvGlx"] } }
+  ],
+  "resources": [
+    { "glob": "composeResources/**" },
+    { "glob": "viptv-app-icon*.png" },
+    { "glob": "libskiko-linux-x64.so" },
+    { "glob": "libskiko-linux-x64.so.sha256" },
+    { "glob": "linux-x86-64/*" },
+    { "glob": "mpv-runtime/linux-x86-64/*" },
+    { "glob": "torrent-runtime/linux-x86-64/*" },
+    { "glob": "com/sun/jna/linux-x86-64/libjnidispatch.so" }
+  ]
+}
