@@ -35,19 +35,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: graalvm/setup-graalvm@v1
-        with:
-          java-version: '25'
-          distribution: graalvm
-          github-token: ${{ github.token }}
       - name: Check an AWT window on the JVM and as a native executable
-        run: |
-          cp tools/MacWindowProbe.java "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP"
-          javac MacWindowProbe.java
-          java -Djava.awt.headless=false -agentlib:native-image-agent=config-output-dir=metadata MacWindowProbe
-          native-image --no-fallback -Ob -Djava.awt.headless=false -H:ConfigurationFileDirectories=metadata -o window MacWindowProbe
-          ./window
+        run: bash tools/probe_macos_native_image.sh
   desktop:
     if: ${{ !inputs.android_only && inputs.desktop != 'macos-probe' }}
     strategy:
