@@ -31,6 +31,7 @@ if $trace; then
         "-agentlib:native-image-agent=config-merge-dir=$capture" -cp "$classpath" "$main"
 fi
 
+python3 tools/stage_linux_engine.py "$input/viptv.jar" "$graal/bin/jar"
 output=$PWD/composeApp/build/native-image
 stage=$(mktemp -d "$output.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT

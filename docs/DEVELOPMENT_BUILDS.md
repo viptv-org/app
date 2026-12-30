@@ -67,7 +67,9 @@ python3 tools/package_desktop_installer.py
 python3 tools/check_packaged_version.py composeApp/build/desktop-release
 ```
 
-Gradle stages the jar and exits before Native Image runs. Allow about 8 GiB
+Gradle stages the jar and exits before Native Image runs. On Linux only the
+copy of the Rust engine in that jar is stripped. Its exported symbols must
+match the original library. Allow about 8 GiB
 for the compiler and linker. `VIPTV_NATIVE_IMAGE_HEAP` defaults to `5600m`
 and `VIPTV_NATIVE_IMAGE_THREADS` to `4`. The `baseline` option builds the
 Ubuntu 22.04 compiler image in `tools/linux-native` and runs the compiler in

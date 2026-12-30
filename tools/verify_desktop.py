@@ -200,7 +200,15 @@ def main():
     if len(launchers)!=1:raise SystemExit(f'Expected one packaged launcher, found{len(launchers)}')
     launcher=launchers[0];arch='aarch64' if platform.machine().lower() in ['aarch64','arm64'] else 'x86-64';system=platform.system();prefix,library={'Linux':('linux','libviptv_core.so'),'Darwin':('darwin','libviptv_core.dylib'),'Windows':('win32','viptv_core.dll')}[system];resource=prefix+'-'+arch+'/'+library
     build_options=verify_native_build(launcher, inputs/'VIPTV.cfg')
-    sha=lambda b:hashlib.sha256(b).hexdigest();expected=root/'composeApp/build/nativeResources'/resource;expected_hash=sha(expected.read_bytes());native=[];jar_hashes={}
+    sha=lambda b:hashlib.sha256(b).hexdigest()
+    expected=root/'composeApp/build/nativeResources'/resource
+    if system == "Linux":
+        from stage_linux_engine import release_engine
+        with tempfile.TemporaryDirectory() as scratch:
+            expected_hash=sha(release_engine(expected, Path(scratch)).read_bytes())
+    else:
+        expected_hash=sha(expected.read_bytes())
+    native=[];jar_hashes={}
     mpv_prefix='mpv-runtime/'+prefix+'-'+arch+'/'
     mpv_expected=json.loads((root/'composeApp/build/mpvResources'/mpv_prefix/'manifest.json').read_text());mpv_seen=[]
     torrent_prefix='torrent-runtime/'+prefix+'-'+arch+'/'

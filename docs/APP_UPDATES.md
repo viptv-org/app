@@ -40,8 +40,7 @@ A job that packages the app needs the full history: `fetch-depth: 0` on its
 `actions/checkout`. In CI, `settings.gradle.kts` refuses to package from a
 shallow clone. `platform-builds.yml` then runs `tools/check_packaged_version.py`,
 which checks the native build config, installer file names or web page against
-the commit.
-`tools/android_signing.py verify` does the same for the release APK.
+the commit. `tools/android_signing.py verify` does the same for the release APK.
 
 Settings › About shows the version, the update state, the last check time and
 one action: **Check for updates**, **Download update** when a build is offered,
