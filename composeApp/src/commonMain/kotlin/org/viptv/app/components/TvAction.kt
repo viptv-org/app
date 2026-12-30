@@ -38,6 +38,7 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
     // A non-null selected exposes the control as a selectable Tab with a selected state, e.g. calendar day chips.
     selected: Boolean? = null,
     onFocusedChanged: ((Boolean) -> Unit)? = null,
+    checked: Boolean? = null, restingInk: Color = Palette.text, keyPressed: Boolean = false,
     arrangement: Arrangement.Horizontal = Arrangement.Center, content: @Composable RowScope.(Color) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     // Register with an enclosing TvFocusColumn so Up/Down clamp at the page edges instead of falling into the settings sidebar.
@@ -45,13 +46,17 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
     val target = requester ?: fallback
     val column = org.viptv.app.components.rememberTvColumnItem(target)
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
+    val pointerPressed by interactions.collectIsPressedAsState()
+    val pressed = pointerPressed || keyPressed
     val shape = if (round) CircleShape else RoundedCornerShape(cornerRadius)
     val shown = tvControlAlpha(enabled, focused)
     val fill by animateColorAsState(when { enabled && pressed -> Palette.body; focused -> Palette.text; else -> background }, tween(150), label = "TV action fill")
-    val ink by animateColorAsState(if (focused || enabled && pressed) Palette.background else Palette.text, tween(150), label = "TV action content")
-    val click = if (selected == null) Modifier.pointerClickable(enabled = enabled || keepFocus, interactionSource = interactions, indication = null, onClick = { if (enabled) activate() }, shape = shape)
-        else Modifier.pointerSelectable(selected, interactions, null, enabled || keepFocus, Role.Tab, shape) { if (enabled) activate() }
+    val ink by animateColorAsState(if (focused || enabled && pressed) Palette.background else restingInk, tween(150), label = "TV action content")
+    val click = when {
+        checked != null -> Modifier.pointerToggleable(checked, interactions, null, enabled || keepFocus, Role.Switch, shape) { if (enabled) activate() }
+        selected != null -> Modifier.pointerSelectable(selected, interactions, null, enabled || keepFocus, Role.Tab, shape) { if (enabled) activate() }
+        else -> Modifier.pointerClickable(enabled = enabled || keepFocus, interactionSource = interactions, indication = null, onClick = { if (enabled) activate() }, shape = shape)
+    }
     Row(modifier.then(column.position).focusRequester(target)
         .focusProperties {
             left?.let { this.left = it }

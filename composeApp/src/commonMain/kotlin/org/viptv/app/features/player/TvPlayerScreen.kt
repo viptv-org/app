@@ -33,6 +33,7 @@ import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.player.*
 import org.viptv.app.theme.LocalFitToScreen
 import org.viptv.app.state.AppNotice
+import org.viptv.app.state.MutationKind
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
@@ -197,12 +198,13 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val toggleOsd = {
         if (state.visible) { state.visible = false; state.interaction++ } else state.reveal()
     }
-    LaunchedEffect(state.visible, state.buffering, stopped, reconnecting, state.showTracks, state.showNext, state.showEpisodes, showEnded, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding, isLive, sourcesOpen) {
+    val canFocusChrome = !state.buffering || state.hasPresented
+    LaunchedEffect(state.visible, canFocusChrome, stopped, reconnecting, state.showTracks, state.showNext, state.showEpisodes, showEnded, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding, isLive, sourcesOpen) {
         if (guiding || state.sync != null || showEnded || sourcesOpen || returningToSource) Unit
         else if (state.restoreEpisodesFocus) {
             state.episodesFocus.focusWhenPlaced()
             state.restoreEpisodesFocus = false
-        } else if (state.visible && !opening && !reconnecting && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
+        } else if (state.visible && !opening && !reconnecting && canFocusChrome && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
             if (!state.focusAudio && !isLive) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
         }
         else if (!state.showTracks && !state.showNext && !stopped && !state.showEpisodes && !skipActive && !audioPromptActive) root.focusWhenPlaced()
@@ -347,7 +349,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
         if (sourcesOpen) sourcePicker()
-        (state.controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(state.showTracks)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { PlayerNoticePill(it, television = true, phone = false, topInset = 0.dp, scale = scale) }
+        val panelHidesNotice = state.showTracks || guiding && playerNotice?.target?.kind == MutationKind.LiveFavorite
+        (state.controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(panelHidesNotice)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { PlayerNoticePill(it, television = true, phone = false, topInset = 0.dp, scale = scale) }
     }
     }
 }

@@ -105,10 +105,8 @@ class LiveFavoriteFeedbackUiTest {
     }
 
     @Test fun everyLayoutNamesTheFavouriteControlTheSameWay() {
-        assertEquals("Favourite channel", favouriteActionLabel(false), "copy.md §Live")
-        assertEquals("Remove favourite channel", favouriteActionLabel(true), "copy.md §Live")
         for (saved in listOf(false, true)) {
-            val label = favouriteActionLabel(saved)
+            val label = if (saved) "Remove favourite channel" else "Favourite channel"
             val program = LiveProgram("p1", "Evening News", 0, 30)
             val row = scene(390, 200, feedback()) { LiveChannelRow(channel(saved), 15, {}, {}) }
             try {

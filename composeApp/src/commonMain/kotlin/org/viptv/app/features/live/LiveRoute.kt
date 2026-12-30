@@ -124,7 +124,9 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
             LiveScreen(channels, television, if (channels.isNotEmpty()) 0 else null, clock.nowMinute, watch,
                 groupLabels = state.livePage?.groups.orEmpty().associate { it.id to it.label }, groupChanged = controller::filterLive,
                 more = if (state.livePage?.next_cursor != null && (!state.liveFavoritesOnly || state.liveFavorites.any { id -> state.livePage.channels.none { it.id == id } })) controller::moreLive else null, busy = state.busy,
-                favoriteChanged = if (state.liveFavoritesAvailable) ({ controller.toggleLiveFavorite(it.id) }) else null,
+                favoriteChanged = if (state.liveFavoritesAvailable) ({
+                    if (player == null) controller.toggleLiveFavorite(it.id) else controller.togglePlayerGuideFavorite(it.id)
+                }) else null,
                 favoritesOnly = state.liveFavoritesOnly, favoritesFilter = if (state.liveFavoritesAvailable) controller::filterLiveFavorites else null,
                 sources = state.livePage?.connections.orEmpty().filter { it.enabled }.associate { it.id to it.name }, selectedSource = state.liveQuery.connection_id,
                 sourceChanged = controller::selectLiveConnection, spread = spread,

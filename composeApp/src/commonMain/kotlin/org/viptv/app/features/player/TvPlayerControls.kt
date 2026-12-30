@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -20,6 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.onFocusLook
+import org.viptv.app.components.favouriteStarPainter
+import org.jetbrains.compose.resources.stringResource
+import org.viptv.app.components.TvOkKeys
+import org.viptv.app.components.isCancelledOrRepeatedTvPress
+import org.viptv.app.resources.Res
+import org.viptv.app.resources.favourite_saving_off
+import org.viptv.app.resources.favourite_saving_on
+import org.viptv.app.features.live.favouriteActionLabel
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.playbackEndTime
 import org.viptv.app.player.subtitleObstacle
@@ -35,6 +47,7 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
     timeline: FocusRequester, audio: FocusRequester, source: FocusRequester, paused: Boolean, toggle: () -> Unit, previewCommand: ((PlayerCommand) -> Unit)?,
     chooseSources: (() -> Unit)?, playEpisode: ((Card) -> Unit)?) {
     val live = state.live
+    val favourite = extras.liveFavourite.takeIf { live && state.visible }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .72f),
         (280f / 1080f) to Color.Transparent, (640f / 1080f) to Color.Transparent, 1f to Color.Black.copy(alpha = .82f))))
     Column(Modifier.align(Alignment.TopStart).padding(start = 96.dp * scale, end = (if (live) 96 else 400).dp * scale, top = 64.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
@@ -53,8 +66,14 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         val showEpisodes = !live && title?.identity?.episode != null && playEpisode != null
         val showNext = !live && extras.nextEpisode != null && playEpisode != null
         val play = remember { FocusRequester() }; val episodes = state.episodesFocus; val next = remember { FocusRequester() }
+        val star = remember { FocusRequester() }
+        var starFocused by remember { mutableStateOf(false) }
+        val restoreWithoutStar = favourite == null && starFocused
+        LaunchedEffect(favourite?.input) {
+            if (restoreWithoutStar && state.visible) (if (chooseSources != null) source else audio).focusWhenPlaced()
+        }
         // Compose's geometric search prefers the full-width timeline over a neighbouring pill, so the row is chained explicitly.
-        val chain = listOfNotNull(play.takeIf { !live }, episodes.takeIf { showEpisodes }, audio, source.takeIf { chooseSources != null }, next.takeIf { showNext })
+        val chain = listOfNotNull(play.takeIf { !live }, episodes.takeIf { showEpisodes }, audio, source.takeIf { chooseSources != null }, star.takeIf { favourite != null }, next.takeIf { showNext })
         fun neighbours(own: FocusRequester): Pair<FocusRequester, FocusRequester> {
             val index = chain.indexOf(own)
             return (chain.getOrNull(index - 1) ?: FocusRequester.Cancel) to (chain.getOrNull(index + 1) ?: FocusRequester.Cancel)
@@ -64,6 +83,14 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         if (showEpisodes) TvPlayerPill("Episodes", Lucide.List, scale, belowTimeline, episodes, neighbours(episodes)) { state.showEpisodes = true }
         TvPlayerPill("Audio & subtitles", Lucide.Captions, scale, belowTimeline, audio, neighbours(audio)) { state.showTracks = true; state.interaction++ }
         if (chooseSources != null) TvPlayerPill("Source" + (extras.sourceQuality?.let { " · $it" } ?: ""), Lucide.SlidersHorizontal, scale, belowTimeline, source, neighbours(source), activate = chooseSources)
+        if (favourite != null) key(favourite.input) {
+            TvPlayerFavourite(favourite, star, neighbours(star), audio, scale, focused = { starFocused = it }) {
+                if (state.visible && !state.showTracks && !state.showEpisodes && state.sync == null) {
+                    state.interaction++
+                    favourite.toggle()
+                }
+            }
+        }
         Spacer(Modifier.weight(1f))
         if (showNext && extras.nextEpisode != null && playEpisode != null) {
             val upcoming = extras.nextEpisode
@@ -72,6 +99,41 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         }
     }
     if (!live) TvPlaybackTimeline(state, extras, scale, timeline, audio, previewCommand)
+}
+
+@Composable
+private fun TvPlayerFavourite(favourite: TvLiveFavourite, requester: FocusRequester, sides: Pair<FocusRequester, FocusRequester>,
+    audio: FocusRequester, scale: Float, focused: (Boolean) -> Unit, toggle: () -> Unit) {
+    var held by remember { mutableStateOf<Key?>(null) }
+    val label = favouriteActionLabel(favourite.saved)
+    val saving = if (favourite.pending) stringResource(if (favourite.saved) Res.string.favourite_saving_on else Res.string.favourite_saving_off) else null
+    val activate = { if (!favourite.pending) toggle() }
+    TvGlassAction(Modifier.size(56.dp * scale)
+        .focusProperties { left = sides.first; right = sides.second; up = FocusRequester.Cancel }
+        .onFocusChanged { focused(it.isFocused); if (!it.isFocused) held = null }
+        .onPreviewKeyEvent { event ->
+            if (event.key !in TvOkKeys) return@onPreviewKeyEvent false
+            when (event.type) {
+                KeyEventType.KeyDown -> if (!event.isCancelledOrRepeatedTvPress() && !favourite.pending && held == null) held = event.key
+                KeyEventType.KeyUp -> if (held == event.key) {
+                    held = null
+                    if (!event.isCancelledOrRepeatedTvPress()) activate()
+                }
+            }
+            true
+        }
+        .semantics {
+            contentDescription = label
+            if (saving != null) {
+                stateDescription = saving
+                liveRegion = LiveRegionMode.Polite
+                disabled()
+            }
+        }, scale, requester = requester, down = audio, activate = activate,
+        cornerRadius = 28.dp * scale, background = Color.White.copy(alpha = .16f), contentPadding = PaddingValues(0.dp),
+        checked = favourite.saved, restingInk = if (favourite.saved) Palette.accent else Palette.text, keyPressed = held != null) {
+        Icon(favouriteStarPainter(favourite.saved), null, Modifier.size(24.dp * scale), it)
+    }
 }
 
 @Composable

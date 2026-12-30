@@ -1,6 +1,11 @@
 package org.viptv.app.features.live
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
+import org.jetbrains.compose.resources.stringResource
+import org.viptv.app.resources.Res
+import org.viptv.app.resources.favourite_channel
+import org.viptv.app.resources.remove_favourite_channel
 import androidx.compose.ui.unit.dp
 import org.viptv.app.format.formatTimeOfDay
 import org.viptv.app.format.is24HourTime
@@ -141,7 +146,9 @@ internal fun liveFraming(program: LiveProgram, now: Int?): LiveFraming = when {
 
 internal fun liveLength(program: LiveProgram) = "${program.end - program.start} min"
 
-internal fun favouriteActionLabel(saved: Boolean) = if (saved) "Remove favourite channel" else "Favourite channel"
+@Composable
+internal fun favouriteActionLabel(saved: Boolean): String =
+    stringResource(if (saved) Res.string.remove_favourite_channel else Res.string.favourite_channel)
 
 private fun liveRemaining(program: LiveProgram, now: Int) = "${(program.end - now).coerceAtLeast(0)} min left"
 
