@@ -7,7 +7,16 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
+import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.features.home.LoadedArtwork
+import org.viptv.app.features.home.TV_HERO_PRIME_TAG
+import org.viptv.app.features.home.TvBillboardSelection
 import org.viptv.app.features.home.TvHomeBackdrop
 import org.viptv.app.features.home.TvHomeVisibility
 import org.viptv.app.theme.Palette
@@ -30,6 +39,42 @@ class TvBackdropGateVisualTest {
         title = "Backdrop Hero", subtitle = "2026", badges = emptyList())
     private val picked = Card(MediaIdentity("tt-pick", "movie", emptyList()), provider_id = "simkl",
         title = "Shelf Pick", subtitle = "2024", badges = emptyList())
+
+    @Test fun androidTvPreparesTranslationBehindTheHeroAndReleasesItBeforeNavigation() {
+        val art = LoadedArtwork("pending://shelf", ColorPainter(Color.Magenta))
+        val card = picked.copy(landscape = art.url)
+        fun checkPreview(platform: ClientPlatform, reduced: Boolean, expected: Boolean) {
+            var prepared by mutableStateOf<TvBillboardSelection?>(null)
+            val scene = uiScene(320, 180) {
+                CompositionLocalProvider(LocalReducedMotion provides reduced) {
+                    TvHomeBackdrop(card, false, hero = hero, prepared = prepared, platform = { platform })
+                }
+            }
+            fun priming() = scene.semanticsOwners.any { owner ->
+                owner.getAllSemanticsNodes(false).any { it.config.getOrNull(SemanticsProperties.TestTag) == TV_HERO_PRIME_TAG }
+            }
+            var frame = 0L
+            fun pixels() = scene.render(frame++ * 16_666_667L).use { image ->
+                image.encodeToData()!!.use { it.bytes }
+            }.also { pumpSceneEvents() }
+            try {
+                val resting = pixels()
+                assertFalse(priming())
+                prepared = TvBillboardSelection(card, portrait = false, artwork = art)
+                var seen = false
+                repeat(6) {
+                    assertContentEquals(resting, pixels(), "Hero changed during preparation on $platform at frame $frame")
+                    seen = seen || priming()
+                }
+                assertEquals(expected, seen)
+                assertFalse(priming())
+                assertFalse(scene.hasInvalidations())
+            } finally { scene.close() }
+        }
+        checkPreview(ClientPlatform.AndroidTv, reduced = false, expected = true)
+        checkPreview(ClientPlatform.AndroidTv, reduced = true, expected = false)
+        checkPreview(ClientPlatform.DesktopLinux, reduced = false, expected = false)
+    }
 
     @Test fun captureBackdropSwapFrames() = onEdt {
         val dir = System.getenv("VIPTV_BACKDROP_CAPTURE_DIR")

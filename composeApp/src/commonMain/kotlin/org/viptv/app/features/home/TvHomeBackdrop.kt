@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.viptv.app.components.LocalReducedMotion
@@ -26,8 +27,11 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.components.motionSpec
 import org.viptv.engine.wire.Card
 
+internal const val TV_HERO_PRIME_TAG = "tv-hero-translation-prime"
+
 @Composable
-internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = false, hero: Card? = card, heroReady: (String?) -> Unit = {}, prepared: TvBillboardSelection? = null) {
+internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = false, hero: Card? = card, heroReady: (String?) -> Unit = {},
+    prepared: TvBillboardSelection? = null, platform: () -> ClientPlatform = { ViptvClientIdentity.platform }) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background)) {
         val scale = maxWidth / 1920.dp
         var lastPortrait by remember { mutableStateOf<Card?>(null) }
@@ -115,7 +119,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }.then(coverHero))
         }
-        if (prime && ViptvClientIdentity.platform == ClientPlatform.AndroidTv && !LocalReducedMotion.current) {
+        if (prime && platform() == ClientPlatform.AndroidTv && !LocalReducedMotion.current) {
             PrimeHeroTranslation()
         }
     }
@@ -125,7 +129,8 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
 @Composable
 private fun PrimeHeroTranslation() {
     val width = with(LocalDensity.current) { 64.toDp() }
-    Box(Modifier.zIndex(-1f).size(width, 8.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    Box(Modifier.zIndex(-1f).size(width, 8.dp).testTag(TV_HERO_PRIME_TAG)
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         Box(Modifier.matchParentSize().graphicsLayer { translationY = -.5f; clip = true }.background(Palette.background)) {
             Spacer(Modifier.matchParentSize().graphicsLayer {
                 compositingStrategy = CompositingStrategy.Offscreen
