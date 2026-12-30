@@ -49,13 +49,10 @@ def verify_deb(package, install, logs_dir, app_image=None, check_window=False):
         subprocess.run(["dpkg-deb", "-e", str(package), str(control)], check=True)
         subprocess.run(["dpkg-deb", "-x", str(package), str(extracted)], check=True)
         control_text = (control / "control").read_text()
-        for expected in ("Package: viptv-experiment", "Section: video", "Depends:", "xdg-utils"):
+        for expected in ("Package: viptv-experiment", "Section: video", "Depends:"):
             require(expected in control_text, f"The control file is missing {expected}")
-        postinst = (control / "postinst").read_text()
-        prerm = (control / "prerm").read_text()
-        require("xdg-icon-resource install" in postinst and APP_ID in postinst, "postinst does not register the hicolor icon")
-        require("xdg-icon-resource uninstall" in prerm, "prerm does not remove the hicolor icon")
-        require("DESKTOP_COMMANDS_INSTALL" not in postinst, "postinst placeholders were not expanded")
+        icon = extracted / "usr/share/icons/hicolor/256x256/apps/org.viptv.app.png"
+        require(icon.is_file(), "The package does not install the hicolor icon")
         desktop_files = [path for path in extracted.rglob("*.desktop") if path.is_file()]
         require(len(desktop_files) == 1, f"Expected one .desktop file, found {len(desktop_files)}")
         desktop_path = desktop_files[0]
@@ -64,7 +61,8 @@ def verify_deb(package, install, logs_dir, app_image=None, check_window=False):
         verify_desktop_entry(desktop_text, executable)
         launcher = extracted / executable.lstrip("/")
         require(launcher.is_file() and os.access(launcher, os.X_OK), "The packaged launcher is missing")
-        require((launcher.parents[1] / "lib" / "VIPTV.png").is_file(), "The packaged icon is missing")
+        require((launcher.parents[1] / "lib" / "VIPTV.png").read_bytes() == icon.read_bytes(), "Wrong hicolor icon")
+        require(os.access(launcher.with_name("VIPTV-Experiment"), os.X_OK), "The legacy upgrade launcher is missing")
         report.update({
             "package_name": "viptv-experiment",
             "section": "video",
@@ -80,13 +78,15 @@ def verify_deb(package, install, logs_dir, app_image=None, check_window=False):
             if logs_dir:
                 (logs_dir / "dpkg-install.log").write_text(installed.stdout + installed.stderr)
             require(installed.returncode == 0, f"dpkg -i failed with {installed.returncode}\n{installed.stdout}\n{installed.stderr}")
+            from verify_desktop import verify_native_build
+            verify_native_build(Path(executable), Path("/opt/viptv-experiment/lib/app/VIPTV.cfg"), "linux-x64-deb")
             icons = [Path("/usr/share/icons/hicolor/256x256/apps/org.viptv.app.png"),
                      Path("/usr/local/share/icons/hicolor/256x256/apps/org.viptv.app.png")]
             applications = [path for directory in ("/usr/share/applications", "/usr/local/share/applications")
                             for path in Path(directory).glob("*VIPTV*.desktop")]
             icon = next((path for path in icons if path.is_file()), None)
             require(icon is not None, f"The hicolor icon was not installed at {[str(path) for path in icons]}")
-            require(applications, "xdg-desktop-menu did not install a desktop entry")
+            require(applications, "The package did not install a desktop entry")
             installed_desktop = applications[0].read_text()
             verify_desktop_entry(installed_desktop, executable)
             report["installed_icon"] = str(icon)
@@ -206,6 +206,27 @@ def read_msi_table_text(tool, package, table):
     return result.stdout if result.returncode == 0 else ""
 
 
+def verify_windows_window(executable, logs):
+    run_powershell(rf"""
+$ErrorActionPreference = 'Stop'
+$process = Start-Process '{executable}' -PassThru -RedirectStandardError '{logs / "window.err"}' -RedirectStandardOutput '{logs / "window.log"}'
+try {{
+    for ($i = 0; $i -lt 45; $i++) {{
+        Start-Sleep -Seconds 1
+        $process.Refresh()
+        if ($process.HasExited) {{ throw "VIPTV exited: $($process.ExitCode)" }}
+        if ($i -gt 6 -and $process.MainWindowHandle -ne 0) {{ return }}
+    }}
+    throw "No main window"
+}} finally {{
+    if (!$process.HasExited) {{
+        $process.CloseMainWindow() | Out-Null
+        if (!$process.WaitForExit(6000)) {{ $process.Kill() }}
+    }}
+}}
+""")
+
+
 def verify_msi(package, install, logs_dir):
     require(platform.system() == "Windows", "MSI verification must run on Windows")
     package = Path(package).resolve()
@@ -245,6 +266,11 @@ def verify_msi(package, install, logs_dir):
         program_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "VIPTV" / "VIPTV.exe"
         require(executable.is_file(), f"Per-user executable missing at {executable}")
         require(not program_files.exists(), f"A per-machine copy was installed at {program_files}")
+        from verify_desktop import verify_native_build
+        verify_native_build(executable, executable.parent / "app/VIPTV.cfg", "windows-x64")
+        require(not (executable.parent / "runtime").is_dir(), "A JVM distribution survived the upgrade")
+        require(not any(executable.parent.rglob("*.jar")), "A JVM application survived the upgrade")
+        verify_windows_window(executable, logs_dir)
         shortcuts = [
             Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "VIPTV" / "VIPTV.lnk",
             Path(os.environ["USERPROFILE"]) / "Desktop" / "VIPTV.lnk",

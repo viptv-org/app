@@ -1,4 +1,4 @@
-"""Verify a built or extracted package's launcher, JVM, checksummed mpv renderer and Rust bytes."""
+"""Check Native Image inputs and run the packaged native launcher, mpv renderer and Rust engine."""
 from pathlib import Path
 import argparse,hashlib,json,os,platform,plistlib,re,signal,subprocess,tempfile,time,zipfile
 import array
@@ -177,14 +177,29 @@ def verify_software_playback(launcher, root, directory):
     print("Packaged software playback kept 5.1 on a surround-capable output")
 
 
+def verify_native_build(launcher, config, expected_slug=""):
+    options = dict(re.findall(r'^java-options=-D(viptv\.[\w.]+)=(.*)$', config.read_text(), re.M))
+    expected = "\n".join([options["viptv.version.code"], options["viptv.version.name"],
+                          options.get("viptv.update.feed", ""), options.get("viptv.update.fallback", ""), expected_slug])
+    with tempfile.TemporaryDirectory(prefix="viptv-build-") as temporary:
+        result = Path(temporary) / "build.txt"
+        run_launcher(launcher, dict(os.environ, VIPTV_DESKTOP_BUILD_RESULT=str(result)), step="native version",
+                     timeout=30, result_path=result, expected_result=expected.strip(),
+                     failure_message="Native build version, feed or installed update channel is wrong")
+    print(f"Verified native {options['viptv.version.name']} ({expected_slug or 'uninstalled'})")
+    return options
+
+
 def main():
     root=Path(__file__).resolve().parents[1]
     parser=argparse.ArgumentParser();parser.add_argument('--image',type=Path);parser.add_argument('--receipt',type=Path);parser.add_argument('--allow-candidate',action='store_true');args=parser.parse_args()
-    image=(args.image or root/'composeApp/build/compose/binaries/main/app').resolve()
-    launchers=[p for p in image.rglob('*') if p.is_file() and p.name in ('VIPTV','VIPTV.exe') and p.parent.name in ('bin','MacOS','VIPTV')]
+    image=(args.image or root/'composeApp/build/native-image').resolve()
+    inputs=root/'composeApp/build/native-image-input'
+    assert not any(image.rglob('*.jar')) and not any(image.rglob('modules')), 'JVM distribution in native image'
+    launchers=[p for p in image.rglob('*') if p.is_file() and (p == image/'VIPTV.exe' or p == image/'bin/VIPTV')]
     if len(launchers)!=1:raise SystemExit(f'Expected one packaged launcher, found{len(launchers)}')
     launcher=launchers[0];arch='aarch64' if platform.machine().lower() in ['aarch64','arm64'] else 'x86-64';system=platform.system();prefix,library={'Linux':('linux','libviptv_core.so'),'Darwin':('darwin','libviptv_core.dylib'),'Windows':('win32','viptv_core.dll')}[system];resource=prefix+'-'+arch+'/'+library
-    if system=='Darwin':verify_macos_bundle(image)
+    build_options=verify_native_build(launcher, inputs/'VIPTV.cfg')
     sha=lambda b:hashlib.sha256(b).hexdigest();expected=root/'composeApp/build/nativeResources'/resource;expected_hash=sha(expected.read_bytes());native=[];jar_hashes={}
     mpv_prefix='mpv-runtime/'+prefix+'-'+arch+'/'
     mpv_expected=json.loads((root/'composeApp/build/mpvResources'/mpv_prefix/'manifest.json').read_text());mpv_seen=[]
@@ -194,7 +209,7 @@ def main():
     torrent_expected=json.loads((torrent_input/'worker.json').read_text());torrent_seen=[]
     assert not torrent_expected['qualification_only'] or args.allow_candidate,'Qualification-only worker cannot pass release package verification'
     assert args.allow_candidate or torrent_expected['revision']==(root/'TORRENT_RUNTIME_REF').read_text().strip(),'Torrent worker revision differs from pin'
-    for p in image.rglob('*.jar'):
+    for p in inputs.rglob('*.jar'):
      h=sha(p.read_bytes());jar_hashes[p.name]=h
      assert 'kiteplayer' not in p.name.lower() and 'kiteffmpeg' not in p.name.lower(),'Retired player dependency in package'
      with zipfile.ZipFile(p) as z:
@@ -209,7 +224,7 @@ def main():
         issues=manifest_problems(manifest,sizes)
         if issues:print('\n'.join(issues));raise SystemExit('Windows mpv runtime carries code the player never runs or exceeds the size budget')
        mpv_seen.append(manifest)
-      if resource in z.namelist():native.append({'jar':str(p.relative_to(image)),'jar_sha256':h,'sha256':sha(z.read(resource))})
+      if resource in z.namelist():native.append({'jar':str(p.relative_to(inputs)),'jar_sha256':h,'sha256':sha(z.read(resource))})
       if torrent_prefix+'worker.json' in z.namelist():
        manifest=json.loads(z.read(torrent_prefix+'worker.json'))
        assert manifest==torrent_expected and sha(z.read(torrent_prefix+torrent_name))==manifest['sha256'],'Packaged torrent worker differs from build input'
@@ -218,11 +233,9 @@ def main():
     assert len(mpv_seen)==1,'Expected exactly one checksummed mpv runtime'
     if system=='Linux':
      from linux_desktop_check import check_linux_image
-     issues=check_linux_image(image)
+     issues=check_linux_image(image)+check_linux_image(inputs)
      if issues:print('\n'.join(issues));raise SystemExit('Linux x86-64 glibc floor and baseline ISA check failed')
     assert len(torrent_seen)==1,'Expected exactly one packaged torrent worker'
-    releases=[p for p in image.rglob('release') if 'runtime' in p.parts];assert len(releases)==1
-    runtime={line.split('=',1)[0]:line.split('=',1)[1].strip('"') for line in releases[0].read_text().splitlines() if '=' in line};assert runtime.get('JAVA_VERSION')
     with tempfile.TemporaryDirectory(prefix='viptv-packaged-smoke-') as temporary:
      result=Path(temporary)/'result.txt';env=os.environ.copy();env.update({'VIPTV_ENGINE_SMOKE_TEST':'1','VIPTV_ENGINE_SMOKE_RESULT':str(result)})
      start=time.monotonic()
@@ -230,7 +243,7 @@ def main():
      torrent_result=Path(temporary)/'torrent-result.txt'
      torrent_env=os.environ.copy();torrent_env.update(VIPTV_TORRENT_SMOKE_TEST=str(torrent_result))
      run_launcher(launcher,torrent_env,step='torrent smoke',timeout=30,result_path=torrent_result,expected_result='verified-torrent-worker',failure_message='Packaged torrent control/cache lifecycle failed')
-     receipt={'image':str(image),'launcher_sha256':sha(launcher.read_bytes()),'bundled_java_version':runtime['JAVA_VERSION'],'bundled_java_modules':runtime.get('MODULES'),'native_resource':native[0],'current_native_input_sha256':expected_hash,'mpv_runtime':mpv_seen[0],'launcher_jvm_sqlite_smoke_passed':True,'smoke_seconds':round(time.monotonic()-start,3),'physical_device_or_user_vault_access':False,'scope':'Executed current host platform only; does not qualify unavailable Windows/macOS runners or package-manager installation.'}
+     receipt={'image':str(image),'launcher_sha256':sha(launcher.read_bytes()),'native_build':build_options,'native_resource':native[0],'current_native_input_sha256':expected_hash,'mpv_runtime':mpv_seen[0],'launcher_native_sqlite_smoke_passed':True,'smoke_seconds':round(time.monotonic()-start,3),'physical_device_or_user_vault_access':False,'scope':'Executed current host platform only; does not qualify unavailable Windows/macOS runners or package-manager installation.'}
      mpv_result=Path(temporary)/'mpv-result.txt'
      mpv_env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)}
      if system=='Linux':mpv_env['VIPTV_MPV_SMOKE_MEDIA']=f"{root/'tools/linux-mpv/fixtures/h264-aac.mp4'};{root/'tools/playback-fixtures/teletext.ts'}"
@@ -249,7 +262,7 @@ def main():
       receipt['mac_now_playing_lifecycle_passed']=True
      receipt['torrent_worker']=torrent_seen[0];receipt['torrent_worker_lifecycle_passed']=True
      if args.receipt:args.receipt.parent.mkdir(parents=True,exist_ok=True);args.receipt.write_text(json.dumps(receipt,indent=2)+'\n')
-    print('Packaged launcher, bundled JVM, checksummed mpv renderer and exact Rust/SQLite engine verified')
+    print('Native launcher, checksummed mpv renderer and Rust/SQLite engine verified')
 
 if __name__=='__main__':
     main()

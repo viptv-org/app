@@ -14,7 +14,7 @@ class PlatformBuildsQueueTest(unittest.TestCase):
 
     def test_runs_of_main_never_share_a_workflow_group(self):
         _, group, cancel = CONCURRENCY.search(self.head).groups()
-        self.assertEqual("kmp-platforms-${{ (inputs.android_only || github.ref == 'refs/heads/main') && github.run_id || github.ref }}", group)
+        self.assertEqual("kmp-platforms-${{ (inputs.android_only || inputs.desktop == 'release' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}", group)
         self.assertEqual("${{ github.ref != 'refs/heads/main' && !inputs.android_only }}", cancel)
 
     def test_each_platform_has_its_own_queue_and_finishes_what_it_started(self):
@@ -30,8 +30,8 @@ class PlatformBuildsQueueTest(unittest.TestCase):
     def test_the_names_the_installer_publisher_reads(self):
         desktop = self.jobs['desktop']
         self.assertNotRegex(desktop, r'(?m)^    name:')
-        self.assertIn('        os: [ubuntu-latest, windows-latest, macos-15]\n', desktop)
-        self.assertIn('          name: desktop-${{ matrix.os }}\n          path: composeApp/build/compose/binaries/main/*/*\n', desktop)
+        self.assertIn('        os: [ubuntu-latest, windows-latest]\n', desktop)
+        self.assertIn('          name: desktop-${{ matrix.os }}\n          path: composeApp/build/desktop-release/\n', desktop)
         self.assertLess(desktop.index('tools/check_packaged_version.py'), desktop.index('name: desktop-${{ matrix.os }}'))
 
 
