@@ -41,6 +41,8 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
+import org.viptv.app.components.LocalMarqueeWait
+import org.viptv.app.components.frameDelay
 import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.features.calendar.CalendarEntry
 import org.viptv.app.features.calendar.TvCalendarRow
@@ -410,7 +412,7 @@ class TvLongNamesUiTest {
     private fun scene(surface: Case, reduced: Boolean): ImageComposeScene = uiScene(1920, 1080, Density(2f)) {
         ViptvTheme(television = true) {
             focusManager = LocalFocusManager.current
-            CompositionLocalProvider(LocalReducedMotion provides reduced) {
+            CompositionLocalProvider(LocalReducedMotion provides reduced, LocalMarqueeWait provides ::frameDelay) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
                     Box(Modifier.fillMaxSize()) {
                         val requester = remember { FocusRequester() }
@@ -467,6 +469,9 @@ class TvLongNamesUiTest {
             }
         }
         repeat(23) { scene.renderFrame(t); t += FRAME }
+        scene.renderFrame(MARQUEE_EARLY - 3 * FRAME)
+        scene.renderFrame(MARQUEE_EARLY - 2 * FRAME)
+        scene.renderFrame(MARQUEE_EARLY - FRAME)
     }
 
     @Test fun everyTruncatedTvNameReadsInFullWhileFocused() {

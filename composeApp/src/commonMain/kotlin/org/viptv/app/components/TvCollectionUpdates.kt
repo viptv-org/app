@@ -101,7 +101,9 @@ internal fun Modifier.tvCollectionUpdates(
                 withFrameNanos { }
                 if (state.isScrollInProgress) return@collectLatest
                 val node = bounds.node?.takeIf { it.isAttached } ?: return@collectLatest
-                fun focused() = (node.focusedBlock() ?: node.focus.getFocusedRect())?.let { if (horizontal) it.left to it.width else it.top to it.height }
+                fun focused() = (node.focusedBlock()?.takeIf {
+                    (if (horizontal) it.width else it.height) <= viewport
+                } ?: node.focus.getFocusedRect())?.let { if (horizontal) it.left to it.width else it.top to it.height }
                 try {
                     if (resized && focused() != null) sections?.realign()
                     val opened = opening && !resized

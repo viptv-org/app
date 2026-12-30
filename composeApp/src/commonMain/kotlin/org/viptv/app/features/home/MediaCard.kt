@@ -71,7 +71,7 @@ import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.components.LocalCardOverflow
 import org.viptv.app.components.LocalPointerHover
-import org.viptv.app.components.isKeyboardFocusVisible
+import org.viptv.app.components.LocalKeyboardFocusVisible
 import org.viptv.app.components.newEpisodesDescription
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.holdMenu
@@ -127,7 +127,8 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
         val over = hovered.value
         LaunchedEffect(over) { onHover(over) }
     }
-    val focusVisible = focused && isKeyboardFocusVisible()
+    val keyboard = LocalKeyboardFocusVisible.current
+    val focusVisible = focused && keyboard.drawn
     var menuAt by remember { mutableStateOf<IntOffset?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf<MutationTarget?>(null) }
@@ -210,14 +211,13 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
         if (showLabels) {
             Spacer(Modifier.height(9.dp * gapScale))
             val captions = @Composable {
-                val label = Modifier.fillMaxWidth().readsInFull(focused)
                 val weight = if (progressCard) FontWeight.SemiBold else FontWeight.Medium
                 if (searchQuery.isNullOrBlank()) {
-                    Text(card.title, label, fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
+                    Text(card.title, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
                         fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     val highlighted = remember(card.title, searchQuery) { searchMatchHighlight(card.title, searchQuery) }
-                    Text(highlighted, label, fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
+                    Text(highlighted, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
                         fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
