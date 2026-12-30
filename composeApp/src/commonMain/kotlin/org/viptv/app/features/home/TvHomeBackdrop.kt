@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.*
@@ -73,17 +74,15 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
         // Prepare both halves of the fade behind the hero. Blending the
         // solid lower half directly keeps it out of the artwork texture.
         val browseAlpha = { if (prime) .5f else motion.value }
+        // Once the hero is gone the root already supplies this opaque colour.
+        // Only paint over it during a dissolve, including a format change.
+        val coverHero = Modifier.drawBehind { if (heroVisible) drawRect(Palette.background) }
         val artHeight = 620.dp * scale
         Column(Modifier.fillMaxSize().zIndex(if (prime) -1f else 0f)) {
             Box(Modifier.fillMaxWidth().height(artHeight).graphicsLayer {
                 alpha = browseAlpha()
                 clip = true
-                // The blur, photo and shading stay still while the shelf moves.
-                // Reuse the combined artwork through the fade and scrolling,
-                // then release the layer when we return to the hero.
-                compositingStrategy = if (prime || browseVisible) CompositingStrategy.Offscreen
-                    else CompositingStrategy.Auto
-            }.drawWithContent { if (prime || browseVisible) drawContent() }.background(Palette.background)) {
+            }.drawWithContent { if (prime || browseVisible) drawContent() }.then(coverHero)) {
                 if (landscapeCard != null) Box(Modifier.fillMaxWidth().height(artHeight).drawWithContent { if (landscapeVisible) drawContent() }) {
                     val focusedArt = rememberPictureChoice(landscapeCard, PictureFrame.Backdrop)
                     TvBufferedArtwork(focusedArt.art?.url, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale)
@@ -93,7 +92,12 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                         .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
                 }
                 if (portraitCard != null) Box(Modifier.fillMaxWidth().height(artHeight).graphicsLayer { alpha = format.value; clip = true }
-                    .drawWithContent { if (portraitVisible) drawContent() }.background(Palette.background)) {
+                    .drawWithContent {
+                        if (portraitVisible) {
+                            if (landscapeVisible) drawRect(Palette.background)
+                            drawContent()
+                        }
+                    }) {
                     SoftArtwork(portraitCard.poster, Modifier.fillMaxWidth().height(artHeight)
                         .graphicsLayer { scaleX = 1.2f; scaleY = 1.2f }, 70.dp * scale, .45f, prepared = prepared?.soft)
                     TvBufferedArtwork(portraitCard.poster, Modifier.offset(1520.dp * scale, 96.dp * scale).size(280.dp * scale, 420.dp * scale)
@@ -105,7 +109,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             Spacer(Modifier.fillMaxWidth().weight(1f).graphicsLayer {
                 alpha = browseAlpha()
                 compositingStrategy = CompositingStrategy.ModulateAlpha
-            }.background(Palette.background))
+            }.then(coverHero))
         }
     }
 }

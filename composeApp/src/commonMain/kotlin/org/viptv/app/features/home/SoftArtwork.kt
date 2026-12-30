@@ -26,8 +26,9 @@ internal fun SoftArtwork(url: String?, modifier: Modifier, radius: Dp, opacity: 
             scaleX = 4f; scaleY = 4f
             transformOrigin = TransformOrigin(0f, 0f)
             alpha = opacity
-            // Apply opacity to the composed quarter-size dissolve, not each bitmap, which brightens overlapping images.
-            compositingStrategy = CompositingStrategy.Auto
+            // Cache the small blended image while the shelf moves. Opacity
+            // belongs to the whole dissolve so overlapping photos stay dim.
+            compositingStrategy = CompositingStrategy.Offscreen
         }
         if (preBlurred != null) TvBufferedArtwork(preBlurred, base, priority = org.viptv.app.images.ImagePriority.Visible, prepared = prepared)
         else TvBufferedArtwork(org.viptv.app.images.runtimeBlurSource(url), base.blur(radius / 4), priority = org.viptv.app.images.ImagePriority.Visible, prepared = prepared)
