@@ -123,7 +123,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
 // Fractional translation uses different shaders from the stationary preview behind the opaque hero.
 @Composable
 private fun PrimeHeroTranslation() {
-    Row(Modifier.zIndex(-1f)) {
+    Row(Modifier.zIndex(-1f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         Box(Modifier.size(8.dp).graphicsLayer { translationY = .5f; clip = true }.background(Palette.background)) {
             Spacer(Modifier.matchParentSize().graphicsLayer {
                 compositingStrategy = CompositingStrategy.Offscreen
