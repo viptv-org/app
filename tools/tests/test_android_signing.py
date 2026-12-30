@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from zipfile import ZipFile, ZIP_DEFLATED
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location('android_signing', Path(__file__).parents[1] / 'android_signing.py')
@@ -69,7 +70,7 @@ class AndroidSigningTest(unittest.TestCase):
                 signing.prepare(destination)
             self.assertEqual(destination.read_bytes(), b'keep-existing-key')
 
-    def make_apk(self, package='org.viptv.experiment', version_code=None, version_name=None):
+    def make_apk(self, package='org.viptv.experiment', version_code=None, version_name=None, payload=None):
         root = Path(__file__).resolve().parents[2]
         count = subprocess.check_output(['git', 'rev-list', '--count', 'HEAD'], cwd=root, text=True).strip()
         commit = subprocess.check_output(['git', 'rev-parse', '--short=7', 'HEAD'], cwd=root, text=True).strip()
@@ -85,13 +86,46 @@ class AndroidSigningTest(unittest.TestCase):
         sdk = Path(os.environ.get('ANDROID_HOME', Path.home() / 'Android/Sdk'))
         android_jar = sorted((sdk / 'platforms').glob('*/android.jar'))[-1]
         subprocess.run([signing.sdk_tool('aapt2'), 'link', '-I', str(android_jar), '-o', str(apk), '--manifest', str(manifest)], check=True, capture_output=True)
+        if payload is not None:
+            with ZipFile(apk, 'a') as archive:
+                archive.writestr('assets/test.bin', payload, compress_type=ZIP_DEFLATED, compresslevel=0)
+                archive.writestr('assets/stored', b'plain')
         with patch.dict(os.environ, self.credentials):
             subprocess.run([
                 signing.sdk_tool('apksigner'), 'sign', '--ks', str(self.keystore),
                 '--ks-key-alias', 'fixture', '--ks-pass', 'env:ANDROID_RELEASE_STORE_PASSWORD',
+                # Match the API 26 Gradle release, which has no legacy JAR entries.
+                '--v1-signing-enabled', 'false', '--v3-signing-enabled', 'false',
                 '--key-pass', 'env:ANDROID_RELEASE_KEY_PASSWORD', str(apk),
             ], check=True, capture_output=True)
         return apk
+
+    def test_compaction_preserves_the_signed_app_and_every_payload(self):
+        payload = bytes(range(256)) * 128
+        apk = self.make_apk(payload=payload)
+        with ZipFile(apk) as original:
+            entries = original.namelist()
+            self.assertNotIn('META-INF/MANIFEST.MF', entries)
+        before = apk.stat().st_size
+        with patch.dict(os.environ, self.credentials), patch.object(signing, 'EXPECTED_CERT_SHA256', self.fingerprint):
+            signing.compact_apk(apk, self.keystore)
+            signing.verify_apk(apk)
+        subprocess.run([signing.sdk_tool('zipalign'), '-c', '-P', '16', '4', str(apk)], check=True)
+        self.assertLess(apk.stat().st_size, before)
+        with ZipFile(apk) as archive:
+            self.assertEqual(archive.namelist(), entries)
+            self.assertEqual(archive.read('assets/test.bin'), payload)
+            self.assertEqual(archive.read('assets/stored'), b'plain')
+            self.assertEqual(archive.getinfo('assets/stored').compress_type, 0)
+
+    def test_compaction_failure_leaves_the_verified_apk_intact(self):
+        apk = self.make_apk(payload=b'x' * 25000)
+        before = apk.read_bytes()
+        with patch.dict(os.environ, self.credentials), patch.object(signing, 'EXPECTED_CERT_SHA256', self.fingerprint):
+            with self.assertRaises(subprocess.CalledProcessError):
+                signing.compact_apk(apk, apk.parent / 'missing.jks')
+            self.assertEqual(apk.read_bytes(), before)
+            signing.verify_apk(apk)
 
     def test_apk_with_another_signer_is_rejected(self):
         apk = self.make_apk()
