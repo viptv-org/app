@@ -3,6 +3,7 @@ package org.viptv.app.features.library
 import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.connection.cardLookupKey
+import org.viptv.app.features.browse.rememberCatalogGrid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -45,6 +46,7 @@ import org.viptv.app.components.overlaysContent
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.LeavingCard
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.state.Screen
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -98,16 +100,17 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             val continueRemoval = remember(section?.remove) { ContinueWatchingRemoval(section?.remove) }
             val leaving = if (saved) unsaving else continueRemoval.leaving
             leaving.RevealOnReturn()
-            val filtered = cards.filter { filter == "All" || it.identity.kind == if (filter == "Movies") "movie" else "series" }
-            val visible = when {
-                !saved -> emptyList()
-                snapshot != null -> cards
-                else -> when (sort) { "Date added" -> filtered.sortedByDescending { it.added_at_millis ?: Long.MIN_VALUE }
-                    "A–Z" -> filtered.sortedBy { it.title.lowercase() }
-                    "Z–A" -> filtered.sortedByDescending { it.title.lowercase() }
-                    else -> filtered }
+            val gridCards = remember(cards, saved, snapshot, filter, sort) {
+                val filtered = if (snapshot != null || filter == "All") cards else cards.filter { it.identity.kind == if (filter == "Movies") "movie" else "series" }
+                when {
+                    !saved -> emptyList()
+                    snapshot != null -> cards
+                    else -> when (sort) { "Date added" -> filtered.sortedByDescending { it.added_at_millis ?: Long.MIN_VALUE }
+                        "A–Z" -> filtered.sortedBy { it.title.lowercase() }
+                        "Z–A" -> filtered.sortedByDescending { it.title.lowercase() }
+                        else -> filtered }
+                }.distinctBy(::cardLookupKey)
             }
-            val gridCards = visible.distinctBy(::cardLookupKey)
             val continueCards = remember(section?.page?.cards) { section?.page?.cards.orEmpty().distinctBy(::cardLookupKey) }
             val shown = if (saved) gridCards else continueCards
             val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current
@@ -115,12 +118,12 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             val grid = rememberPageGridState()
             val entrance = rememberListEntrance(gridCards.isNotEmpty())
             val restore = rememberPageRestore(if (saved) "library" else "continue")
-            val anchored = restore.anchor(shown.size) { cardLookupKey(shown[it]) }
+            val collection = rememberCatalogGrid(Screen.Library.takeIf { saved }, shown, grid, restore, maxWidth, cardsAfter)
             val scrolled = remember(grid) { derivedStateOf { grid.canScrollBackward } }
             val phoneScroll = LocalPhoneScroll.current
             LaunchedEffect(phoneScroll, query, filter, sort) { phoneScroll?.reset() }
             val empty = libraryEmptyState(snapshot, query, available)
-            val pageState = if (saved) listPageState(visible.size, busy, error,
+            val pageState = if (saved) listPageState(gridCards.size, busy, error,
                 answered = snapshot != null && (!busy || snapshot.query.sameList(query))) else section?.page?.state ?: ListPageState.Empty
             var pinned by remember { mutableIntStateOf(0) }
             val availableWidth = maxWidth - gutter * 2
@@ -134,7 +137,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             }
             PageRestore(grid, restore, target = {
                 if (!saved && section?.page?.loaded == false) null
-                else restore.anchor(shown.size) { cardLookupKey(shown[it]) }?.plus(cardsAfter)
+                else collection.landing()
             })
             AutomaticPage(shown.size, if (saved) busy else section?.page?.busy ?: false, if (saved) more else section?.more) {
                 val layout = grid.layoutInfo
@@ -146,7 +149,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                 val bars = LocalBottomClearance.current
                 val restsIn = PaddingValues(top = bars, bottom = if (saved) 0.dp else LocalBottomInset.current)
                 ScrollAwayHeader(modifier = Modifier.padding(start = gutter, end = gutter, top = if (phone) 8.dp else 24.dp), scrolls = message, header = {
-                    CompositionLocalProvider(LocalVerticalPage provides shown.isEmpty()) { LazyVerticalGrid(cells, state = grid,
+                    CompositionLocalProvider(LocalVerticalPage provides shown.isEmpty()) { LazyVerticalGrid(cells, state = grid, posterGrid = true,
                         modifier = if (shown.isEmpty()) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = if (shown.isEmpty()) 0.dp else 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(if (saved) { if (phone) 10.dp else 12.dp } else continueGap),
@@ -187,11 +190,12 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                                 }
                             }
                         }
-                        if (saved) itemsIndexed(gridCards, key = { _, card -> cardLookupKey(card) }, contentType = { _, _ -> LIBRARY_CARD_TYPE }) { index, card ->
-                            val key = cardLookupKey(card)
+                        collection.header(this, shown, open)
+                        if (saved) itemsIndexed(gridCards, key = { index, _ -> collection.keys[index] }, contentType = { _, _ -> LIBRARY_CARD_TYPE }) { index, card ->
+                            val key = collection.keys[index]
                             MediaCard(card, if (phone) 112 else 176, portrait = true, showLabels = !phone,
                                 open = { restore.mark(key, index); open(it) },
-                                modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance.animate)
+                                modifier = collection.card(index).listItemEntrance(index, entrance)
                                     .then(leaving.place(card)))
                         } else {
                             val activate = section?.play ?: {}
@@ -200,7 +204,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                                 MediaCard(card, continueCardWidth, portrait = false,
                                     open = { restore.mark(key, index); open(it) },
                                     select = { restore.mark(key, index); activate(it) },
-                                    modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index)
+                                    modifier = collection.card(index)
                                         .then(leaving.place(card)),
                                     showFocusOutline = !phone)
                             }

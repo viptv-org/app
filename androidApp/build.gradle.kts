@@ -17,6 +17,8 @@ val selectedAbis: List<String> = providers.gradleProperty("viptv.abis").orNull?.
     }
     shippedAbis.filter { it in requested }
 } ?: shippedAbis
+// An opt-in benchmark install keeps the normal package and its sessions intact.
+val performanceQa = providers.gradleProperty("viptv.performanceQa").orNull == "true"
 val abiSplits = providers.gradleProperty("viptv.abiSplits").orNull == "true" ||
     providers.environmentVariable("VIPTV_ANDROID_ABI_SPLITS").orNull == "true"
 // Every build gets its own version from git (docs/APP_UPDATES.md): versionCode is a base plus the
@@ -96,6 +98,10 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+            if (performanceQa) {
+                applicationIdSuffix = ".motion"
+                buildConfigField("boolean", "APP_UPDATES", "false")
+            }
         }
     }
     packaging.jniLibs.useLegacyPackaging = true
@@ -109,6 +115,7 @@ android {
             }
         }
     }
+    if (performanceQa) sourceSets["benchmarkRelease"].res.srcDir("src/performanceQa/res")
     sourceSets["qa"].apply {
         kotlin.srcDir("src/debug/kotlin")
         res.srcDir("src/debug/res")
@@ -125,6 +132,10 @@ android {
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/torrentRuntime/assets").get().asFile)
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/subtitleLicenses").get().asFile)
 }
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) {
+    it.packaging.dex.useLegacyPackaging.set(false)
+}
+
 dependencies {
     // Diagnostic semantics inspection must compile against the shared app's UI
     // version, rather than activity-compose's minimum Compose 1.0 API surface.

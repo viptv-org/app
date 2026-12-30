@@ -1,6 +1,5 @@
 package org.viptv.app.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,7 +17,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,25 +42,7 @@ fun SideNavigation(selected: Screen, openAddons: (() -> Unit)? = null, profile: 
             if (destination.screen == Screen.Library) {
                 HorizontalDivider(Modifier.width(32.dp).padding(vertical = 8.dp), color = Color.White.copy(alpha = .08f))
             }
-            val interactions = remember { MutableInteractionSource() }
-            val hovered by interactions.collectIsHoveredAsState()
-            var focused by remember { mutableStateOf(false) }
-            val fill by animateColorAsState(railFill(destination.screen == selected, hovered), responseSpec(), label = "Rail row fill")
-            Column(Modifier.width(56.dp).heightIn(min = 48.dp)
-                .onFocusChanged { focused = it.isFocused }
-                .insetFocusOutline(focused, 10.dp, width = 2.dp)
-                .background(fill, RoundedCornerShape(10.dp))
-                .pointerClickable(interactionSource = interactions, indication = null, onClickLabel = destination.label, shape = RoundedCornerShape(10.dp), hover = null) { navigate(destination.screen) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                val focusVisible = isKeyboardFocusVisible()
-                val tint = if (destination.screen == selected || hovered || (focused && focusVisible)) Palette.text else Palette.secondary
-                if (destination.screen == Screen.Live) Icon(painterResource(Res.drawable.ic_remote_zip), destination.label, Modifier.size(20.dp), tint = tint)
-                else Icon(destination.icon, destination.label, Modifier.size(20.dp), tint = tint)
-                Spacer(Modifier.height(3.dp))
-                Text(destination.label, fontSize = 10.sp, lineHeight = 12.sp, color = tint, maxLines = 1,
-                    softWrap = false, overflow = TextOverflow.Visible)
-            }
+            RailDestination(destination, destination.screen == selected, navigate)
             if (destination.screen != Screen.Calendar) Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.weight(1f))
@@ -72,6 +52,28 @@ fun SideNavigation(selected: Screen, openAddons: (() -> Unit)? = null, profile: 
             ProfileAvatar(profile, 32.dp, 8.dp)
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun RailDestination(destination: Destination, selected: Boolean, navigate: (Screen) -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val hovered by interactions.collectIsHoveredAsState()
+    var focused by remember { mutableStateOf(false) }
+    Column(Modifier.width(56.dp).heightIn(min = 48.dp)
+        .onFocusChanged { focused = it.isFocused }
+        .insetFocusOutline(focused, 10.dp, width = 2.dp)
+        .navigationFill(railFill(selected, hovered), 10.dp)
+        .pointerClickable(interactionSource = interactions, indication = null, onClickLabel = destination.label, shape = RoundedCornerShape(10.dp), hover = null) { navigate(destination.screen) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        val focusVisible = isKeyboardFocusVisible()
+        val tint = if (selected || hovered || (focused && focusVisible)) Palette.text else Palette.secondary
+        if (destination.screen == Screen.Live) Icon(painterResource(Res.drawable.ic_remote_zip), destination.label, Modifier.size(20.dp), tint = tint)
+        else Icon(destination.icon, destination.label, Modifier.size(20.dp), tint = tint)
+        Spacer(Modifier.height(3.dp))
+        Text(destination.label, fontSize = 10.sp, lineHeight = 12.sp, color = tint, maxLines = 1,
+            softWrap = false, overflow = TextOverflow.Visible)
     }
 }
 
@@ -86,11 +88,10 @@ private fun RailAction(icon: ImageVector, label: String, action: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
-    val fill by animateColorAsState(railFill(selected = false, hovered), responseSpec(), label = "Rail action fill")
     Box(Modifier.size(48.dp)
         .onFocusChanged { focused = it.isFocused }
         .insetFocusOutline(focused, 10.dp, width = 2.dp)
-        .background(fill, RoundedCornerShape(10.dp))
+        .navigationFill(railFill(selected = false, hovered), 10.dp)
         .pointerClickable(interactionSource = interactions, indication = null, onClickLabel = label, onClick = action, shape = RoundedCornerShape(10.dp), hover = null),
         contentAlignment = Alignment.Center) {
         val focusVisible = isKeyboardFocusVisible()

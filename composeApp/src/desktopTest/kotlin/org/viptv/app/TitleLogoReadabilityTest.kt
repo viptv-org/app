@@ -46,7 +46,12 @@ import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.components.TitleLogo
 import org.viptv.app.features.details.DetailsScreen
 import org.viptv.app.features.details.SharedTitlePage
+import org.viptv.app.features.browse.CatalogCarousel
+import org.viptv.app.features.browse.CatalogCarouselLayout
 import org.viptv.app.features.home.DesktopHero
+import org.viptv.app.features.home.HeroCarousel
+import org.viptv.app.features.home.HeroProgress
+import org.viptv.app.features.home.HorizonHero
 import org.viptv.app.features.home.PhoneHero
 import org.viptv.app.features.home.TabletHero
 import org.viptv.app.features.home.TvBrowseSummary
@@ -76,6 +81,12 @@ internal val surfaces = listOf(
     Surface("PhoneHero", 390, 480) { PhoneHero(it, {}, {}, false) },
     Surface("TabletHero", 1024, 700) { TabletHero(it, {}, {}, {}, {}, false) },
     Surface("DesktopHero", 1280, 700) { DesktopHero(it, {}, {}) },
+    Surface("HorizonHero", 1280, 800) { card ->
+        HorizonHero(card, HeroCarousel(card, 0, 1, HeroProgress()) {}, 800.dp, 48.dp, {}, {}, {}) { false }
+    },
+    Surface("CatalogCarousel", 1280, 700) { card ->
+        CatalogCarousel(CatalogCarouselLayout.DoubleFeature, listOf(card), 0, {}, {}, {}, {}, { false })
+    },
     Surface("TvHeroSummary", 960, 540, television = true) { TvHeroSummary(it, .5f) },
     Surface("TvBrowseSummary", 960, 540, television = true) { TvBrowseSummary(it, .5f, 254.dp) },
     Surface("PhoneDetailHero", 390, 844) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}) },

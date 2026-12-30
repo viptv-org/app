@@ -31,8 +31,6 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
     requester: FocusRequester? = null, activate: () -> Unit, contentPadding: PaddingValues = PaddingValues(horizontal = if (round) 0.dp else TvActionPadding * scale),
     enabled: Boolean = true, background: Color = Palette.text.copy(alpha = 0.16f),
     cornerRadius: Dp = 12.dp * scale,
-    // The hero's actions focus by fill alone; the ring reads as clutter there.
-    ring: Boolean = true,
     // Pins Left, e.g. to the settings sidebar so it reopens on the selected row.
     left: FocusRequester? = null,
     // A press that starts work disables the control; staying focusable keeps the D-pad from falling to an unrelated row.
@@ -60,8 +58,6 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
             column.constrain(this)
         }
         .onFocusLook { if (focused != it) { focused = it; onFocusedChanged?.invoke(it) } }
-        // Ring before the clip/layer: inside them the part outside the button bounds is clipped away.
-        .then(if (ring) Modifier.tvFocusOutline(focused, cornerRadius, scale, alpha = shown) else Modifier)
         .graphicsLayer { alpha = shown; this.shape = shape; shadowElevation = if (enabled && focused) 24.dp.toPx() * scale else 0f }
         .clip(shape).background(fill)
         .then(click)

@@ -69,14 +69,14 @@ import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.RowState
 
-// AND-TV-ROW-EDGE-001: a focused card or chip shows its whole ring at both ends of every TV row and on the first line of every TV grid.
+// AND-TV-ROW-EDGE-001: a focused card or chip shows its whole focus treatment at both ends of every TV row and on the first line of every TV grid.
 @RunWith(CaseRunner::class)
 class TvFocusRingRoomTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
 
-    private enum class Art { Portrait, Wide, Square, Channel, Chip, RingedChip, EpisodeRow }
+    private enum class Art { Portrait, Wide, Square, Channel, Chip, EpisodeRow }
 
     private class Case(val name: String, val first: String, val art: Art, val left: Float, val right: Float? = null, val top: Float? = null, val content: @Composable () -> Unit)
 
@@ -144,9 +144,9 @@ class TvFocusRingRoomTest {
             Settings(TvSettingsSection.VodMatches)
         },
         Case("addon-filters", "Search", Art.Chip, 640f) { Settings(TvSettingsSection.Addons) },
-        Case("organizer-tabs", "Mode", Art.RingedChip, 96f, content = organize()),
-        Case("browse-filters", "Catalog", Art.RingedChip, 96f) { Browse(3) },
-        Case("calendar-days", "Mon 1", Art.RingedChip, 96f, 1824f) {
+        Case("organizer-tabs", "Mode", Art.Chip, 96f, content = organize()),
+        Case("browse-filters", "Catalog", Art.Chip, 96f) { Browse(3) },
+        Case("calendar-days", "Mon 1", Art.Chip, 96f, 1824f) {
             TvCalendarScreen(month, emptyList(), {}, {}, controls = true, monthLabel = "June 2026", monthChanged = {})
         },
         Case("profiles", "Ada", Art.Square, 604f, 1316f) { Profiles(3) },
@@ -257,7 +257,7 @@ class TvFocusRingRoomTest {
         Art.Wide -> at.top + at.width * 9f / 16f
         Art.Square -> at.top + at.width
         Art.Channel -> at.top + 200f
-        Art.Chip, Art.RingedChip, Art.EpisodeRow -> at.bottom
+        Art.Chip, Art.EpisodeRow -> at.bottom
     })
 
     private class Ring(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -273,9 +273,9 @@ class TvFocusRingRoomTest {
     }
 
     // Bright pixels across each side's middle: a side cut by a clip loses the ones beyond it.
-    private fun ring(picture: Bitmap, art: Rect, bright: Int = 128, inside: Int = 6): Ring {
+    private fun ring(picture: Bitmap, art: Rect, bright: Int = 128): Ring {
         fun lit(x: Int, y: Int) = brightness(picture, x, y) >= bright
-        val reach = 1 - inside..14
+        val reach = -5..14
         val x = art.center.x.roundToInt()
         val y = art.center.y.roundToInt()
         return Ring(reach.count { lit(art.left.roundToInt() - it, y) }, reach.count { lit(x, art.top.roundToInt() - it) },
@@ -285,7 +285,7 @@ class TvFocusRingRoomTest {
     private suspend fun inspect(case: Case, suffix: String, problems: MutableList<String>) = Ui(case).use { ui ->
         fun check(end: String) {
             val at = ui.focusedPlace()
-            val ring = ring(ui.picture(), artOf(case.art, at), inside = if (case.art == Art.RingedChip) 0 else 6)
+            val ring = ring(ui.picture(), artOf(case.art, at))
             ui.capture("${case.name}$suffix-$end")
             if (!ring.whole) problems += "${case.name}$suffix $end '${ui.focusedLabel()}' is cut: $ring"
             case.top?.let { if (abs(at.top - it) > 1f) problems += "${case.name}$suffix $end moved to $at, not top $it" }
@@ -308,7 +308,7 @@ class TvFocusRingRoomTest {
 
     private val episodeCounts = listOf(1, 2, 12)
 
-    @Test @Each("episodeCounts") fun theVerticalPlayerPickerShowsTheWholeFocusRingThroughTheLastEpisode(count: Int) = onEdt {
+    @Test @Each("episodeCounts") fun theVerticalPlayerPickerShowsTheWholeFillThroughTheLastEpisode(count: Int) = onEdt {
         val picker = Case("player-episodes", "S1 E1 Part 1", Art.EpisodeRow, 1136f, 1792f) {
             TvPlayerEpisodePicker(episodes(count), .5f, null, choose = {}, close = {})
         }
@@ -316,9 +316,9 @@ class TvFocusRingRoomTest {
             for (number in 1..count) {
                 ui.reachEpisode(number)
                 val at = ui.focusedPlace()
-                val outline = ring(ui.picture(), artOf(picker.art, at), inside = 0)
+                val outline = ring(ui.picture(), artOf(picker.art, at))
                 ui.capture("player-episodes-$count-$number")
-                assertTrue(outline.whole, "Episode $number of $count at $at has a cut ring: $outline")
+                assertTrue(outline.whole, "Episode $number of $count at $at has a cut fill: $outline")
                 assertEquals(picker.left, at.left, 1f)
                 assertEquals(requireNotNull(picker.right), at.right, 1f)
                 assertTrue(at.top >= 54f && at.bottom <= 1026f, "Episode $number outside TV insets: $at")

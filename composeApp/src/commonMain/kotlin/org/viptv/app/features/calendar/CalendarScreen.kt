@@ -209,7 +209,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                             is CalendarLine.Day -> CalendarDayHeading(line.day, phone)
                             is CalendarLine.Empty -> Text(calendarEmptyDay(emptyFilter), color = Palette.secondary, fontSize = if (phone) 13.sp else 14.sp)
                             is CalendarLine.Entry -> CalendarReleaseRow(line.entry, phone, scale, watch, { focused = line.entry },
-                                { restore.mark(line.entry.id, index); choose(line.entry) }, Modifier.listItemEntrance(index, entrance.animate), now.millis)
+                                { restore.mark(line.entry.id, index); choose(line.entry) }, Modifier.listItemEntrance(index, entrance), now.millis)
                         }
                     }
                     if (agendaMode && phone) item(key = "agenda-tail") { Spacer(Modifier.height(with(LocalDensity.current) { agendaTail.toDp() })) }
@@ -219,7 +219,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                         }
                         itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
                             CalendarReleaseRow(entry, false, scale, watch, { focused = entry }, { restore.mark(entry.id, index); choose(entry) },
-                                Modifier.pageAnchor(restore, entry.id, index, target = anchored == index).listItemEntrance(index, entrance.animate), now.millis)
+                                Modifier.pageAnchor(restore, entry.id, index, target = anchored == index).listItemEntrance(index, entrance), now.millis)
                         }
                         if (visible.isEmpty() && !busy && error == null) item { Text(calendarEmptyDay(emptyFilter), color = Palette.secondary) }
                     }

@@ -1,13 +1,12 @@
 package org.viptv.app.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.viptv.app.theme.Palette
 
 internal fun tvControlAlpha(enabled: Boolean, focused: Boolean): Float = when { enabled -> 1f; focused -> .6f; else -> .38f }
 
@@ -59,28 +57,33 @@ private val FocusLiftMaxScaledWidth = 640.dp
 
 internal fun Modifier.focusLift(focused: Boolean, radius: Dp): Modifier = if (!focused) this else this then FocusLiftElement(radius)
 
-private data class FocusLiftElement(val radius: Dp) : ModifierNodeElement<FocusLiftNode>() {
-    override fun create() = FocusLiftNode(radius)
-    override fun update(node: FocusLiftNode) { node.radius = radius }
+// The focused card alone gets a layer. Focus changes only invalidate placement.
+internal fun Modifier.focusLift(focused: State<Boolean>, radius: Dp): Modifier = this then FocusLiftElement(radius, focused)
+
+private data class FocusLiftElement(val radius: Dp, val focused: State<Boolean>? = null) : ModifierNodeElement<FocusLiftNode>() {
+    override fun create() = FocusLiftNode(radius, focused)
+    override fun update(node: FocusLiftNode) { node.radius = radius; node.focused = focused }
     override fun InspectorInfo.inspectableProperties() {
         name = "focusLift"
         properties["radius"] = radius
     }
 }
 
-private class FocusLiftNode(var radius: Dp) : Modifier.Node(), LayoutModifierNode {
+private class FocusLiftNode(var radius: Dp, var focused: State<Boolean>?) : Modifier.Node(), LayoutModifierNode {
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val placeable = measurable.measure(constraints)
         val grow = if (placeable.width > FocusLiftMaxScaledWidth.toPx()) 1f else FocusLiftScale
         return layout(placeable.width, placeable.height) {
-            val pivot = coordinates?.liftPivot(grow) ?: .5f
-            placeable.placeWithLayer(0, 0) {
-                scaleX = grow
-                scaleY = grow
-                transformOrigin = TransformOrigin(pivot, .5f)
-                shadowElevation = 18.dp.toPx()
-                shape = RoundedCornerShape(radius)
-                clip = false
+            if (focused?.value == false) placeable.place(0, 0) else {
+                val pivot = coordinates?.liftPivot(grow) ?: .5f
+                placeable.placeWithLayer(0, 0) {
+                    scaleX = grow
+                    scaleY = grow
+                    transformOrigin = TransformOrigin(pivot, .5f)
+                    shadowElevation = 18.dp.toPx()
+                    shape = RoundedCornerShape(radius)
+                    clip = false
+                }
             }
         }
     }
@@ -175,15 +178,5 @@ private class InsetFocusOutlineNode(
         drawRoundRect(Color.White, Offset(w / 2f, w / 2f),
             Size((size.width - w).coerceAtLeast(0f), (size.height - w).coerceAtLeast(0f)),
             CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
-    }
-}
-
-@Composable
-internal fun TvFocusSurface(focused: Boolean, radius: Dp, scale: Float, modifier: Modifier = Modifier,
-    unfocused: Color = Palette.text.copy(alpha = .06f), content: @Composable () -> Unit) {
-    Box(modifier
-        .tvFocusOutline(focused, radius, scale)
-        .background(if (focused) Palette.text else unfocused, androidx.compose.foundation.shape.RoundedCornerShape(radius))) {
-        content()
     }
 }

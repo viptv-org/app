@@ -90,7 +90,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                     val isSelectedChannel = key == selectedChannelKey
                     val slots = liveGuideSlots(channel.programs, start, span, minimumMinutes)
                     val initial = slots.initial(now)
-                    Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.pageRow().listItemEntrance(index, entrance.animate)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.pageRow().listItemEntrance(index, entrance)) {
                         LiveGuideChannelCell(channel, if (isSelectedChannel) LiveGuideMark.Ringed else LiveGuideMark.None, width = channelWidth, onClick = {
                             restore.mark(key, index)
                             if (isSelectedChannel) watch(channel)

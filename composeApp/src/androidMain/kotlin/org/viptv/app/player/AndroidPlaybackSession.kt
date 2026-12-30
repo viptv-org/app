@@ -39,7 +39,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun reportPlace() {
         if (!closed && started && !cutShort) emit(place())
     }
-    private fun place() = input.mediaProgress(player.currentPosition,
+    private fun place(positionMillis: Long = player.currentPosition) = input.mediaProgress(positionMillis,
         player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
     private val application = context.applicationContext
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
@@ -320,11 +320,12 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (cutShort) return true
         val end = sourceEnd?.takeIf { it.cut }?.millis ?: return false
         if (player.currentPosition < end && player.playbackState != Player.STATE_ENDED) return false
-        val place = place()
+        // At a clock reset the player can end before or after the last readable sample.
+        val place = place(end)
         cutShort = true
         player.pause()
         note("${if (local) "local_file" else "stream"}_ends_ms=$end")
-        if (local) emit(PlayerFact.CutShort(input.mediaProgress(end, null, windowOffsetMillis()).positionMillis)) else {
+        if (local) emit(PlayerFact.CutShort(place.positionMillis)) else {
             input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
             emit(place)
             emit(PlayerFact.Failed)
@@ -351,8 +352,14 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         val fraction = (ahead.toFloat() / MEDIA3_START_BUFFER_MS).coerceIn(0f, 1f)
         if (fraction != lastStartup) { lastStartup = fraction; emit(PlayerFact.Startup(fraction)) }
     }
+    private fun slateWindowEligible(): Boolean {
+        val timeline = player.currentTimeline
+        return !input.live && !timeline.isEmpty && staticMediaWindow(timeline.getWindow(player.currentMediaItemIndex, window))
+    }
+
     private fun sampleSlate() {
-        if (slateFailures >= SLATE_SAMPLE_FAILURE_LIMIT || slateSampling || !player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        if (slateDetector.done || slateFailures >= SLATE_SAMPLE_FAILURE_LIMIT || slateSampling || !player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        if (!slateWindowEligible()) return
         val position = titlePositionMillis()
         val mediaDuration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
         if (!slateDetector.due(position, mediaDuration)) return
@@ -361,7 +368,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         try {
             PixelCopy.request(surfaceView, slateBitmap, { result ->
                 slateSampling = false
-                if (closed) return@request
+                if (closed || !slateWindowEligible() || player.duration != mediaDuration) return@request
                 if (result != PixelCopy.SUCCESS) { slateFailures++; return@request }
                 slateBitmap.getPixels(slatePixels, 0, SlateSampleWidth, 0, 0, SlateSampleWidth, SlateSampleHeight)
                 val format = player.videoFormat
@@ -382,7 +389,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun updateSubtitleDelivery() {
         val timeline = player.currentTimeline
         subtitleDelivery.value = subtitleTimelineEligible && !timeline.isEmpty &&
-            nativeSubtitleWindowEligible(timeline.getWindow(player.currentMediaItemIndex, window)) &&
+            staticMediaWindow(timeline.getWindow(player.currentMediaItemIndex, window)) &&
             player.playbackState == Player.STATE_READY && player.playerError == null
     }
     private fun titlePositionMillis(): Long = input.mediaProgress(player.currentPosition, null, windowOffsetMillis()).positionMillis
@@ -557,7 +564,7 @@ private val READ_ERRORS = PlaybackException.ERROR_CODE_IO_UNSPECIFIED until Play
 private class Jump(val command: PlayerCommand.Seek, val fromMillis: Long)
 
 @UnstableApi
-internal fun nativeSubtitleWindowEligible(window: Timeline.Window): Boolean = window.positionInFirstPeriodUs == 0L &&
+internal fun staticMediaWindow(window: Timeline.Window): Boolean = window.positionInFirstPeriodUs == 0L &&
     !window.isPlaceholder && !window.isDynamic && !window.isLive
 
 private const val SLATE_SAMPLE_FAILURE_LIMIT = 3

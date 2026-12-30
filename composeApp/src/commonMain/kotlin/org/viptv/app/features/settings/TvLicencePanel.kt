@@ -120,7 +120,7 @@ internal fun TvLicencePanel(works: List<LicenceWork>, notices: LicenceNotices, s
                             itemsIndexed(works, key = { _, item -> item.name }) { index, item ->
                                 TvAction(Modifier.onFocusChanged { if (it.isFocused) focusedRow = index }
                                     .fillMaxWidth().heightIn(min = (96 * scale).dp),
-                                    scale, requester = requester(index), ring = false,
+                                    scale, requester = requester(index),
                                     contentPadding = PaddingValues(horizontal = (28 * scale).dp, vertical = (12 * scale).dp), arrangement = Arrangement.Start,
                                     activate = { opened = item.name; open = item }) { ink ->
                                     Column(verticalArrangement = Arrangement.spacedBy((4 * scale).dp)) {

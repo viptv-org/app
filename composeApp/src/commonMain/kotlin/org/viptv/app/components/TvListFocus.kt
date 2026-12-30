@@ -37,9 +37,11 @@ internal class TvListFocus(private val scope: CoroutineScope, private val whenEm
         held = null
         recovery?.cancel()
         recovery = scope.launch {
-            repeat(RECOVERY_FRAMES) { frame ->
-                if (neighbour(item.index, laidOut = frame > 0)?.requestPlacedFocus() == true) return@launch
+            // During a page change the remaining neighbours are detaching too.
+            // Let disposal finish before looking for a replacement in a live list.
+            repeat(RECOVERY_FRAMES) {
                 withFrameNanos { }
+                if (neighbour(item.index)?.requestPlacedFocus() == true) return@launch
             }
         }
     }
@@ -56,9 +58,9 @@ internal class TvListFocus(private val scope: CoroutineScope, private val whenEm
         }
     }
 
-    private fun neighbour(index: Int, laidOut: Boolean): FocusRequester? {
+    private fun neighbour(index: Int): FocusRequester? {
         val next = items.filter { it.index >= index }.minByOrNull { it.index }
-        if (next != null || !laidOut) return next?.focus
+        if (next != null) return next.focus
         return items.maxByOrNull { it.index }?.focus ?: whenEmptied()
     }
 }

@@ -191,7 +191,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 LazyColumn(state = channelList, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
                     itemsIndexed(visible, key = { _, channel -> channel.key() }) { index, channel ->
                         LiveChannelRow(channel, now, { restore.mark(channel.key(), index); watch(channel) }, favoriteChanged?.let { save -> { save(channel) } },
-                            modifier = Modifier.pageAnchor(restore, channel.key(), index, target = anchored == index).listItemEntrance(index, entrance.animate))
+                            modifier = Modifier.pageAnchor(restore, channel.key(), index, target = anchored == index).listItemEntrance(index, entrance))
                     }
                     if (visible.isNotEmpty() && !busy && pageError != null) item(key = "footer") {
                         ListEndFooter(failed = true, retry = more, noun = "channels", modifier = Modifier.fillMaxWidth())

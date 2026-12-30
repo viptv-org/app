@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -57,16 +57,18 @@ internal fun ScrollEdgeFade(edge: ScrollEdge, modifier: Modifier = Modifier, fad
 }
 
 internal fun Modifier.scrollEdgeFade(edge: ScrollEdge, fade: Dp = ScrollEdgeFadeHeight, height: Dp = fade,
-    color: Color = Palette.background, beyond: Dp = 0.dp, shown: () -> Boolean = { true }): Modifier = drawWithContent {
-    drawContent()
-    if (!shown()) return@drawWithContent
+    color: Color = Palette.background, beyond: Dp = 0.dp, shown: () -> Boolean = { true }): Modifier = drawWithCache {
     val cover = height.toPx().coerceIn(0f, size.height)
     val gradient = fade.toPx().coerceIn(0f, cover)
-    if (gradient <= 0f) return@drawWithContent
-    translate(top = if (edge == ScrollEdge.Top) 0f else size.height - cover) {
-        drawRect(scrim(edge, color, gradient, cover), size = Size(size.width, cover))
-        val past = beyond.toPx()
-        if (past > 0f) drawRect(color, Offset(0f, if (edge == ScrollEdge.Top) -past else cover), Size(size.width, past))
+    val brush = if (gradient > 0f) scrim(edge, color, gradient, cover) else null
+    val top = if (edge == ScrollEdge.Top) 0f else size.height - cover
+    val past = beyond.toPx()
+    onDrawWithContent {
+        drawContent()
+        if (brush != null && shown()) translate(top = top) {
+            drawRect(brush, size = Size(size.width, cover))
+            if (past > 0f) drawRect(color, Offset(0f, if (edge == ScrollEdge.Top) -past else cover), Size(size.width, past))
+        }
     }
 }
 
@@ -76,9 +78,11 @@ internal fun DrawScope.topEdgeFade(height: Float, color: Color = Palette.backgro
 
 // Draws past the bottom of its node, so a pinned header fades the content under it without changing its own height.
 internal fun Modifier.scrollEdgeFadeBelow(fade: Dp = ScrollEdgeFadeHeight, color: Color = Palette.background,
-    shown: () -> Boolean): Modifier = drawWithContent {
-    drawContent()
-    if (!shown()) return@drawWithContent
+    shown: () -> Boolean): Modifier = drawWithCache {
     val height = fade.toPx()
-    translate(top = size.height) { drawRect(scrim(ScrollEdge.Top, color, height, height), size = Size(size.width, height)) }
+    val brush = scrim(ScrollEdge.Top, color, height, height)
+    onDrawWithContent {
+        drawContent()
+        if (shown()) translate(top = size.height) { drawRect(brush, size = Size(size.width, height)) }
+    }
 }

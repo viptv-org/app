@@ -93,9 +93,10 @@ private fun Segment(label: String, selected: Boolean, tv: Boolean, scale: Float,
     height: Dp, track: Dp, oneLine: Boolean, own: FocusRequester?, down: FocusRequester?, up: FocusRequester?, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
-    val fill by animateColorAsState(if (selected || focused) Palette.text else Color.Transparent,
+    val light = focused || selected && !tv
+    val fill by animateColorAsState(when { light -> Palette.text; selected -> Palette.surface3; else -> Color.Transparent },
         tween(120), label = "Segment fill")
-    val ink by animateColorAsState(if (selected || focused) Palette.background else Palette.secondary,
+    val ink by animateColorAsState(when { light -> Palette.background; selected -> Palette.text; else -> Palette.secondary },
         tween(120), label = "Segment ink")
     Row(place.heightIn(min = height)
         .then(if (tv && own != null) Modifier.focusRequester(own)
@@ -106,7 +107,6 @@ private fun Segment(label: String, selected: Boolean, tv: Boolean, scale: Float,
             .onFocusLook { focused = it } else Modifier)
         .pointerSelectable(selected, role = Role.Tab, shape = shape, onClick = onClick)
         .padding(vertical = track)
-        .then(if (tv) Modifier.tvFocusOutline(focused, height, scale) else Modifier)
         .clip(shape).background(fill).padding(horizontal = inset, vertical = if (tv) 8.dp * scale else 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Text(label, color = ink, fontSize = if (tv) (22 * scale).sp else SegmentLabel.fontSize, fontWeight = SegmentLabel.fontWeight,

@@ -126,6 +126,18 @@ class BufferedTimelineUiTest {
         }
     }
 
+    @Test fun tvSkipRangesStayVisibleOverPlayedAndBufferedTime() {
+        val track = tvScene(180_000, buffered = listOf(BufferedRange(0, 230_000)), skips = listOf(
+            TvSkipRange(24_000, 36_000, TvSkipKind.Recap),
+            TvSkipRange(60_000, 90_000, TvSkipKind.Intro),
+            TvSkipRange(239_990, 240_000, TvSkipKind.Credits),
+        )).rendered { frames(it); track(it, tvBase, tvBand) }
+        assertTrue(near(track.row[300], Palette.segmentRecap.toArgb()), "the recap survives the played fill")
+        assertTrue(near(track.row[600], Palette.segmentIntro.toArgb()), "the intro survives the played fill")
+        val credits = track.row.indices.filter { near(track.row[it], Palette.segmentCredits.toArgb()) }
+        assertTrue(credits.size >= 3 && credits.all { it in 1820..1823 }, "a short marker fits inside the right edge: $credits")
+    }
+
     @Test fun theBandDoesNotChangeSeeking() {
         for (buffered in listOf(emptyList<BufferedRange>(), listOf(BufferedRange(0, 120_000)))) {
             var target: Long? = null

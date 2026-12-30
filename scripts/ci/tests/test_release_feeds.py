@@ -67,7 +67,7 @@ class PublishReleaseFeedsTest(unittest.TestCase):
         self.release = self.releases / self.sha
         self.release.mkdir()
         short = subprocess.check_output(['git', 'rev-parse', '--short=7', 'HEAD'], cwd=ROOT, text=True).strip()
-        self.asset = f'viptv-desktop-windows-x64-0.1.{self.count}+{short}.msi'
+        self.asset = f'viptv-desktop-native-windows-x64-0.1.{self.count}+{short}.msi'
         (self.release / self.asset).write_bytes(b'installer')
 
     def publish(self, tag=None, work='work'):
@@ -95,7 +95,7 @@ class PublishReleaseFeedsTest(unittest.TestCase):
         self.assertNotIn('upload', (self.releases / 'calls').read_text())
 
     def test_a_release_that_fails_its_checks_publishes_nothing(self):
-        (self.release / 'viptv-desktop-windows-arm64.msi').write_bytes(b'unknown')
+        (self.release / 'viptv-desktop-native-windows-arm64.msi').write_bytes(b'unknown')
         self.assertNotEqual(0, self.publish().returncode)
         self.assertFalse((self.releases / 'update-feed').exists())
 

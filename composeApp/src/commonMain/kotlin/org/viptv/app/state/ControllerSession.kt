@@ -51,27 +51,51 @@ private fun ApplicationController.startUp(localDatabase: String?, quiet: Boolean
         resumeNavigation()
         return@run
     }
-    val savedConnection = try { sessionStore.savedConnection() }
-    catch (error: CancellationException) { throw error }
-    catch (_: Exception) {
-        currentCoroutineContext().ensureActive()
-        if (generation == operation) updateState { next -> next.copy(startupRetryable = false, error = "Your saved connection could not be read from secure storage. Choose a connection to continue.") }
-        null
+    val parent = CoroutineScope(currentCoroutineContext())
+    var pending: PendingRestore? = null
+    try {
+        // Keep the session read and first boot together while the UI thread draws the splash.
+        val saved = if (remoteFactory === offMainRemoteFactory && downloadEngine == null && !quiet) {
+            withContext(Dispatchers.Default) {
+                val saved = readStoredConnection()
+                if (saved is SavedConnection.Remote) {
+                    val remote = try { remoteFactory(saved.session.origin, sessionStore) }
+                    catch (_: IllegalArgumentException) { return@withContext saved }
+                    pending = PendingRestore(remote, parent.async(Dispatchers.Default) { restoreResult(remote) })
+                }
+                saved
+            }
+        } else readStoredConnection()
+        if (saved == null && generation == operation) updateState { next ->
+            next.copy(startupRetryable = false, error = "Your saved connection could not be read from secure storage. Choose a connection to continue.")
+        }
+        restoreDevice(saved, localDatabase, operation, quiet, storeRead, pending)
+    } finally {
+        pending?.let { if (connection !== it.remote) { it.result.cancel(); it.remote.close() } }
     }
+}
+
+private suspend fun ApplicationController.readStoredConnection(): SavedConnection? =
+    try { sessionStore.savedConnection() }
+    catch (error: CancellationException) { throw error }
+    catch (_: Exception) { currentCoroutineContext().ensureActive(); null }
+
+private suspend fun ApplicationController.restoreDevice(savedConnection: SavedConnection?, localDatabase: String?, operation: Long,
+    quiet: Boolean, storeRead: MutableStateFlow<Boolean>, pending: PendingRestore?) {
     if (savedConnection != SavedConnection.Local) readKidsLast(savedSession = savedConnection is SavedConnection.Remote)
     currentCoroutineContext().ensureActive()
-    if (generation != operation) return@run
+    if (generation != operation) return
     storeRead.value = true
     updateState { if (it.error != SAVED_SIGN_IN_SLOW) it else it.copy(starting = true, busy = true, startupRetryable = false, error = null) }
     if (savedConnection == SavedConnection.Local) {
-        if (localDatabase == null) return@run
+        if (localDatabase == null) return
         accept(openLocalConnection(localDatabase))
         syncOfflineProgress()
         resumeNavigation()
-        return@run
+        return
     }
     val saved = (savedConnection as? SavedConnection.Remote)?.session
-    if (saved == null) return@run
+    if (saved == null) return
     savedServer = saved.origin
     val connect: suspend () -> RemoteConnection? = {
         try { remoteFactory(saved.origin, sessionStore) }
@@ -83,12 +107,13 @@ private fun ApplicationController.startUp(localDatabase: String?, quiet: Boolean
         }
     }
     offlineViewer()?.let { viewer ->
-        restoreOrGoOffline(operation, connect() ?: return@run, viewer)
-        return@run
+        restoreOrGoOffline(operation, connect() ?: return, viewer)
+        return
     }
-    val restored = launchRestore(operation, connect, { remote -> remote.restoreFromStore() }, retryUnattended = true, quiet = quiet)
-    if (generation != operation) return@run
-    if (restored == null) { connection?.close(); connection = null; return@run }
+    val restored = launchRestore(operation, connect, { remote -> remote.restoreFromStore() },
+        retryUnattended = true, quiet = quiet, pending = pending)
+    if (generation != operation) return
+    if (restored == null) { connection?.close(); connection = null; return }
     accept(restored)
     resumeNavigation()
 }
@@ -97,11 +122,13 @@ internal class PendingRestore(val remote: RemoteConnection, val result: Deferred
 
 private fun ApplicationController.pendingRestore(remote: RemoteConnection): PendingRestore {
     updateServer = remote.origin
-    return PendingRestore(remote, scope.async {
-        try { Result.success(remote.restoreFromStore()) }
-        catch (error: CancellationException) { throw error }
-        catch (error: Exception) { Result.failure(error) }
-    })
+    return PendingRestore(remote, scope.async { restoreResult(remote) })
+}
+
+private suspend fun restoreResult(remote: RemoteConnection): Result<Bootstrap> {
+    return try { Result.success(remote.restoreFromStore()) }
+    catch (error: CancellationException) { throw error }
+    catch (error: Exception) { Result.failure(error) }
 }
 
 // The device refresh can't be cancelled without tearing a token rotation, so start-up stops waiting instead.
@@ -129,13 +156,14 @@ private fun ApplicationController.rejectSavedSession(failure: Exception) {
 
 private suspend fun ApplicationController.launchRestore(operation: Long, connect: suspend () -> RemoteConnection?,
     restore: suspend (RemoteConnection) -> Bootstrap?, retryDelays: List<Long> = startupRetryDelays,
-    retryUnattended: Boolean = false, quiet: Boolean = false): Bootstrap? {
+    retryUnattended: Boolean = false, quiet: Boolean = false, pending: PendingRestore? = null): Bootstrap? {
     var attempt = 0
     while (true) {
-        val remote = connect() ?: return null
+        val first = pending?.takeIf { attempt == 0 }
+        val remote = first?.remote ?: connect() ?: return null
         connection = remote
         val failure = try {
-            val restored = restore(remote)
+            val restored = first?.result?.await()?.getOrThrow() ?: restore(remote)
             currentCoroutineContext().ensureActive()
             if (generation != operation || connection !== remote) return null
             return restored

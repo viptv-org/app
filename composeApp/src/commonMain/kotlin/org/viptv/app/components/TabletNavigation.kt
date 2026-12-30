@@ -1,6 +1,5 @@
 package org.viptv.app.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -37,12 +36,10 @@ internal fun TabletNavigation(selected: Screen, profile: Profile?, navigate: (Sc
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else 24.dp)) {
                 phoneDestinations.forEach { entry ->
-                    val railFill = animateColorAsState(
-                        if (selected == entry.screen) Color.White.copy(alpha = .16f) else Color.Transparent,
-                        responseSpec(), label = "Tablet rail fill").value
+                    val railFill = if (selected == entry.screen) Color.White.copy(alpha = .16f) else Color.Transparent
                     Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).pointerClickable { navigate(entry.screen) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Box(Modifier.size(56.dp, 32.dp).background(railFill, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(56.dp, 32.dp).navigationFill(railFill, 16.dp), contentAlignment = Alignment.Center) {
                             Icon(entry.icon, if (short) entry.label else null, Modifier.size(22.dp),
                                 tint = if (selected == entry.screen) Palette.text else Palette.secondary)
                         }

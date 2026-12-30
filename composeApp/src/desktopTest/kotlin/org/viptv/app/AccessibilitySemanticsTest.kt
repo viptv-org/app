@@ -276,7 +276,11 @@ class AccessibilitySemanticsTest {
                     if (node.config.contains(SemanticsActions.SetText)) return@buildList
                     if (description.isNotEmpty() && text.isEmpty()) {
                         if (role == null) add("$where: '$description' has no role")
-                        if (placed && (node.boundsInRoot.width < 44f || node.boundsInRoot.height < 44f))
+                        val onRail = generateSequence(node.parent) { it.parent }.any {
+                            it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)?.maxValue?.invoke()?.let { end -> end > 0f } == true
+                        }
+                        val targetWidth = if (onRail) node.size.width.toFloat() else node.boundsInRoot.width
+                        if (placed && (targetWidth < 44f || node.boundsInRoot.height < 44f))
                             add("$where: '$description' is under 44dp")
                     }
                 }
