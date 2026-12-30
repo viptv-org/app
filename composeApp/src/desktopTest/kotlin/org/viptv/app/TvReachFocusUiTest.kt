@@ -40,6 +40,7 @@ import org.viptv.app.components.PAGE_STATE_TAG
 import org.viptv.app.components.PendingMutationUi
 import org.viptv.app.components.TvNavigation
 import org.viptv.app.components.TvTabFocus
+import org.viptv.app.components.UserInputRoot
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.defaultLibraryQuery
@@ -266,6 +267,89 @@ class TvReachFocusUiTest {
         }
     }
 
+    private enum class GuideRowChange { Remove, Move, MoveAndReturn }
+
+    @Test fun removingThePressedGuideRowCancelsItsHold() = assertGuideHoldCancelled(GuideRowChange.Remove)
+
+    @Test fun movingToAnotherGuideRowCancelsTheHold() = assertGuideHoldCancelled(GuideRowChange.Move)
+
+    @Test fun returningToThePressedGuideRowDoesNotReviveItsHold() = assertGuideHoldCancelled(GuideRowChange.MoveAndReturn)
+
+    private fun assertGuideHoldCancelled(change: GuideRowChange): Unit = runBlocking {
+        var channels by mutableStateOf(listOf(channel(1), channel(2, sourceCount = 3), channel(3)))
+        val watched = mutableListOf<String>()
+        Page {
+            UserInputRoot(report = {}) {
+                CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
+                    TvLiveScreen(channels, 24, watch = { watched += it.id }, favoritesFilter = {}, chooseSources = {})
+                }
+            }
+        }.use { page ->
+            val ok = Key.DirectionCenter
+            page.until("guide focus on channel 1") { page.focusedDescription()?.contains("Channel 1,") == true }
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedDescription()?.contains("Channel 2,") == true)
+            page.pressDown(ok)
+            val next = when (change) {
+                GuideRowChange.Remove -> {
+                    channels = channels.filterNot { it.id == "ch-2" }
+                    page.frames(2)
+                    1
+                }
+                GuideRowChange.Move -> {
+                    page.press(Key.DirectionDown)
+                    3
+                }
+                GuideRowChange.MoveAndReturn -> {
+                    page.press(Key.DirectionDown)
+                    assertTrue(page.focusedDescription()?.contains("Channel 3,") == true)
+                    page.press(Key.DirectionUp)
+                    2
+                }
+            }
+            assertTrue(page.focusedDescription()?.contains("Channel $next,") == true, "guide focus changes before the hold fires")
+            page.pressDown(ok)
+            page.renderThroughHold()
+            val openedActions = page.hasText("Cancel")
+            page.release(ok)
+            assertFalse(openedActions, "changing the focused row must cancel the opening hold")
+            assertEquals(emptyList(), watched, "releasing after a target change must not tune")
+            page.press(ok)
+            assertEquals(listOf("ch-$next"), watched, "a fresh press tunes the newly focused row")
+        }
+    }
+
+    @Test fun reorderingGuideRowsKeepsThePressedChannel(): Unit = runBlocking {
+        var channels by mutableStateOf(listOf(channel(1), channel(2), channel(3)))
+        val watched = mutableListOf<String>()
+        Page {
+            UserInputRoot(report = {}) {
+                CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
+                    TvLiveScreen(channels, 24, watch = { watched += it.id }, favoritesFilter = {})
+                }
+            }
+        }.use { page ->
+            val ok = Key.DirectionCenter
+            page.until("guide focus on channel 1") { page.focusedDescription()?.contains("Channel 1,") == true }
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedDescription()?.contains("Channel 2,") == true)
+            page.pressDown(ok)
+            channels = listOf(channels[1], channels[0], channels[2])
+            page.frames(2)
+            assertTrue(page.focusedDescription()?.contains("Channel 2,") == true)
+            page.renderThroughHold()
+            page.until("popup Watch has focus") { page.hasText("Cancel") && page.focusedText() == "Watch" }
+            page.pressDown(ok)
+            page.release(ok)
+            assertTrue(watched.isEmpty())
+            page.press(ok)
+            assertEquals(listOf("ch-2"), watched, "Watch acts on the pressed channel at its new position")
+            page.until("focus restored on channel 2") { !page.hasText("Cancel") && page.focusedDescription()?.contains("Channel 2,") == true }
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedDescription()?.contains("Channel 1,") == true, "the guide is now in the new order")
+        }
+    }
+
     @Test fun tvMyListFocusFlowsCleanlyBetweenNavSegmentsFiltersAndGrid() {
         val cards = (1..14).map { card("m-$it", "Movie $it") }
         val tabs = TvTabFocus().also { it.chose(Screen.Library) }
@@ -411,9 +495,13 @@ class TvReachFocusUiTest {
             frames()
         }
 
+        suspend fun renderThroughHold() {
+            repeat(45) { delay(20); frames(1) }
+        }
+
         suspend fun hold() {
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
-            repeat(45) { delay(20); frames(1) }
+            renderThroughHold()
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
             frames()
         }

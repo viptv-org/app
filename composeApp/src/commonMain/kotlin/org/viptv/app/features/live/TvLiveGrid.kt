@@ -104,6 +104,10 @@ internal fun liveGridOnNow(block: LiveGridBlock, now: Int) = now in block.begin 
 
 internal val TvGuideOk = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
+private data class TvGuideOkTarget(val button: Key, val channelKey: String, val focus: LiveGridFocus) {
+    fun matches(channelKey: String, focus: LiveGridFocus) = this.channelKey == channelKey && this.focus == focus
+}
+
 @Composable
 internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume: () -> Unit, video: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier = Modifier, short: Boolean = false) {
@@ -135,7 +139,15 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
     val top = state.firstRow(rows)
     var menuChannel by remember { mutableStateOf<LiveChannel?>(null) }
     var wasMenuOpen by remember { mutableStateOf(false) }
-    var okPressed by remember { mutableStateOf(false) }
+    var okTarget by remember { mutableStateOf<TvGuideOkTarget?>(null) }
+    fun matchingChannel(target: TvGuideOkTarget): LiveChannel? = rows.getOrNull(state.row(rows))
+        ?.takeIf { state.focused && target.matches(it.key(), state.focus) }
+    fun takeOkChannel(button: Key? = null): LiveChannel? {
+        val target = okTarget ?: return null
+        okTarget = null
+        return if (button == null || target.button == button) matchingChannel(target) else null
+    }
+    SideEffect { if (okTarget?.let(::matchingChannel) == null) okTarget = null }
     LaunchedEffect(menuChannel) {
         if (menuChannel != null) wasMenuOpen = true
         else if (wasMenuOpen) {
@@ -160,7 +172,9 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
     }
     fun moveTo(index: Int, focus: LiveGridFocus) {
         val target = index.coerceIn(0, rows.lastIndex)
-        state.key = rows[target].key(); state.focus = focus
+        val key = rows[target].key()
+        if (okTarget?.matches(key, focus) == false) okTarget = null
+        state.key = key; state.focus = focus
         state.top = liveGridTop(top, target, state.visible)
     }
     // OK activates on release so tvHold can intercept a long press without tuning the channel first.
@@ -169,15 +183,13 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val key = event.key
         if (key in TvGuideOk) {
             if (event.type == KeyEventType.KeyDown) {
-                okPressed = true
+                okTarget = rows.getOrNull(state.row(rows))?.let { TvGuideOkTarget(key, it.key(), state.focus) }
                 return true
             }
-            val fire = okPressed
-            okPressed = false
-            if (fire && event.type == KeyEventType.KeyUp) {
-                val blocks = liveGridBlocks(rows[row].programs, 0, limit)
+            if (event.type == KeyEventType.KeyUp) takeOkChannel(key)?.let { channel ->
+                val blocks = liveGridBlocks(channel.programs, 0, limit)
                 val focus = state.focus
-                activate(rows[row], if (focus.channel) null else focus.cell(blocks)?.block)
+                activate(channel, if (focus.channel) null else focus.cell(blocks)?.block)
             }
             return true
         }
@@ -212,11 +224,8 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val numberWidth = tvGuideNumberWidth(rows)
         val keyboardFocus = isKeyboardFocusVisible()
         val lit = state.focused && keyboardFocus
-        Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused; if (!it.isFocused) okPressed = false }
-            .tvHold(enabled = rows.isNotEmpty() && menuChannel == null) {
-                okPressed = false
-                rows.getOrNull(state.row(rows))?.let { menuChannel = it }
-            }
+        Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused; if (!it.isFocused) okTarget = null }
+            .tvHold(enabled = rows.isNotEmpty() && menuChannel == null) { menuChannel = takeOkChannel() }
             .onPreviewKeyEvent(::handle).getsFocusBack().focusable()
             .semantics { onClick { if (rows.isEmpty()) false else { activate(rows[row], if (state.focus.channel) null else state.focus.cell(liveGridBlocks(rows[row].programs, 0, limit))?.block); true } }
                 contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.name,
