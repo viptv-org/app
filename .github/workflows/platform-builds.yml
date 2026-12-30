@@ -1,7 +1,33 @@
-name: Windows native experiment
+name: Windows installed smoke
 on: workflow_dispatch
 permissions:
+  actions: read
   contents: read
 jobs:
-  native:
-    uses: ./.github/workflows/windows-native.yml
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: VIPTV-Windows-Native
+          run-id: 52673591477
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: |
+          (Get-FileHash .\VIPTV-Native-Windows-x64.exe).Hash
+          $setup=Start-Process .\VIPTV-Native-Windows-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($setup.ExitCode) { throw "Setup failed" }
+          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
+          $env:Path="$env:WINDIR\system32;$env:WINDIR"
+          $exe="$env:LOCALAPPDATA\Programs\VIPTV Native\VIPTV.exe"
+          $p=Start-Process $exe -PassThru
+          Start-Sleep 12
+          $p.Refresh()
+          if ($p.HasExited -or !$p.MainWindowHandle) { throw 'No window' }
+          Write-Host "Native window: $($p.MainWindowTitle)"
+          $p.CloseMainWindow() | Out-Null
+          if (!$p.WaitForExit(8000)) { $p.Kill() }
+          $env:VIPTV_MPV_SMOKE_TEST="$env:RUNNER_TEMP\result.txt"
+          $video=Start-Process $exe -Wait -PassThru
+          if ($video.ExitCode -or !(Test-Path $env:VIPTV_MPV_SMOKE_TEST)) { throw 'Player initialization failed' }
