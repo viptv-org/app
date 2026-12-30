@@ -45,7 +45,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun place(positionMillis: Long = player.currentPosition) = input.mediaProgress(positionMillis,
         player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
     private val application = context.applicationContext
-    private val tvPlaybackAttempt = input.tvPlaybackAttempt
+    private val tvPlaybackAttempt = input.tvPlaybackAttempt?.attachRenderer()?.also { input.tvPlaybackAttempt = it }
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
     private val subtitleDelivery = MutableStateFlow(false)
     private var subtitleTimelineEligible = false

@@ -35,24 +35,33 @@ internal class TvPlaybackAttempt(private val offer: (String) -> Unit) {
     private val id = Random.nextLong().toULong().toString(16).padStart(16, '0')
     private var delivery = TvDelivery.UNKNOWN
     private var lastAudio: Audio? = null
-    private var unknownOutputReports = 0
+    private val reportedSelections = mutableSetOf<TvAudioSelection>()
     private val reportedOutputs = mutableSetOf<TvAudioOutput>()
+    private var decoderReported = false
     private var failureReported = false
+    private var rendererAttached = false
 
     fun admitted(path: TvDelivery) { delivery = path }
+
+    fun attachRenderer(): TvPlaybackAttempt {
+        val attempt = if (rendererAttached || failureReported) TvPlaybackAttempt(offer).also { it.admitted(delivery) } else this
+        return attempt.also { it.rendererAttached = true }
+    }
+
     fun lookupFailed() = failure(TvPlaybackStage.LIVE_LOOKUP_FAILED)
     fun admissionFailed() = failure(TvPlaybackStage.LIVE_ADMISSION_FAILED)
     fun startupFailed() = failure(TvPlaybackStage.PLAYER_STARTUP_FAILED)
 
     fun audio(selection: TvAudioSelection, decoderStarted: Boolean, output: TvAudioOutput) {
         val audio = Audio(selection, decoderStarted, output)
-        if (audio == lastAudio) return
+        val previous = lastAudio
+        if (audio == previous) return
         lastAudio = audio
-        if (output == TvAudioOutput.UNKNOWN) {
-            if (unknownOutputReports >= 2) return
-            unknownOutputReports++
-        } else if (!reportedOutputs.add(output)) return
-        report(TvPlaybackStage.AUDIO)
+        val newSelection = selection != TvAudioSelection.UNKNOWN && reportedSelections.add(selection)
+        val newOutput = output != TvAudioOutput.UNKNOWN && reportedOutputs.add(output)
+        val newDecoder = decoderStarted && !decoderReported
+        if (newDecoder) decoderReported = true
+        if (previous == null || newSelection || newOutput || newDecoder) report(TvPlaybackStage.AUDIO)
     }
 
     private fun failure(stage: TvPlaybackStage) {
