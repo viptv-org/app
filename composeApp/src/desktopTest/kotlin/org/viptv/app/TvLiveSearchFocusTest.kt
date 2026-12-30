@@ -1,9 +1,13 @@
 package org.viptv.app
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -18,6 +22,9 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.Json
 import org.junit.Rule
+import org.viptv.app.components.LocalTvTabFocus
+import org.viptv.app.components.TvNavigation
+import org.viptv.app.components.TvTabFocus
 import org.viptv.app.connection.AccountAccess
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
@@ -63,7 +70,76 @@ class TvLiveSearchFocusTest {
         page.until("Down from the editor focusing Group") { page.groupFocused() }
     }
 
-    private class Fixture : AutoCloseable {
+    @Test fun matchingResultsRespectDownToGroupWhileTheSearchIsPending() = Fixture().use { page ->
+        page.until("the guide taking initial focus") { page.focusedGuide() }
+        assertTrue(page.editor().config[SemanticsActions.RequestFocus].action!!.invoke())
+        page.until("search focus") { page.editorFocused() }
+        assertTrue(page.type(Key.B, 'b'))
+        page.until("the first directory search waiting for its answer") {
+            page.queries.lastOrNull() == "b" && page.directoryPending() && !page.guideVisible()
+        }
+        page.down()
+        page.until("Group focus while the search is pending") { page.groupFocused() }
+        page.releaseReply()
+        page.until("the completed search putting its rows back in the guide") { page.matchLoaded() && page.guideVisible() }
+        assertTrue(page.groupFocused(), "matching rows must not take focus after Down to Group")
+    }
+
+    @Test fun openingWithCachedGuideRowsDoesNotPullFocusFromSearchBackToTheRail() = Fixture(withRail = true).use { page ->
+        val restoring = page.placeBeforeEntrySettles()
+        assertTrue(page.editor().config[SemanticsActions.RequestFocus].action!!.invoke())
+        assertTrue(page.editorFocused())
+        page.until("the guide and rail settling entry focus") { restoring.isCompleted }
+        assertTrue(page.editorFocused(), "the rail must not take focus when Search has already taken it")
+        assertTrue(page.type(Key.B, 'b'))
+        page.until("the character going to Search") { page.text() == "b" }
+    }
+
+    @Test fun openingWithCachedGuideRowsFocusesTheGuideWhenTheViewerDoesNotMove() = Fixture(withRail = true).use { page ->
+        val restoring = page.placeBeforeEntrySettles()
+        page.until("normal cached guide entry") { restoring.isCompleted }
+        assertTrue(page.focusedGuide())
+    }
+
+    @Test fun matchingResultsRespectUpToTheRailWhileTheSearchIsPending() = Fixture(withRail = true).use { page ->
+        page.until("the guide taking initial focus") { page.focusedGuide() }
+        assertTrue(page.editor().config[SemanticsActions.RequestFocus].action!!.invoke())
+        page.until("search focus") { page.editorFocused() }
+        assertTrue(page.type(Key.B, 'b'))
+        page.until("the first directory search waiting for its answer") {
+            page.queries.lastOrNull() == "b" && page.directoryPending() && !page.guideVisible()
+        }
+        page.up()
+        page.until("Up focusing the Live tab") { page.tabFocused() }
+        page.releaseReply()
+        page.until("the completed search putting its rows back in the guide") { page.matchLoaded() && page.guideVisible() }
+        assertTrue(page.tabFocused(), "matching rows must not take focus after Up to the rail")
+    }
+
+    @Test fun cachedGuideEntryDeclinesWhenTheViewerHasAlreadyReturnedToTheRail() = Fixture(withRail = true).use { page ->
+        val restoring = page.placeBeforeEntrySettles()
+        assertTrue(page.editor().config[SemanticsActions.RequestFocus].action!!.invoke())
+        assertTrue(page.editorFocused())
+        page.up()
+        assertTrue(page.tabFocused())
+        page.until("the guide declining entry focus") { restoring.isCompleted }
+        assertEquals(false, page.entryOutcome(restoring))
+        assertTrue(page.tabFocused())
+    }
+
+    @Test fun aLiveEntryRemovedBeforeSettlingDoesNotReportSuccessOnAnotherScreen() = Fixture(withRail = true).use { page ->
+        val restoring = page.placeBeforeEntrySettles()
+        assertTrue(page.editor().config[SemanticsActions.RequestFocus].action!!.invoke())
+        page.up()
+        assertTrue(page.tabFocused())
+        page.leaveLive()
+        page.until("the new screen owning focus") { restoring.isCompleted && !page.guideVisible() && page.tabFocused() }
+        assertEquals(false, page.entryOutcome(restoring))
+    }
+
+    private class Fixture(withRail: Boolean = false) : AutoCloseable {
+        private val tabs = TvTabFocus()
+        private var showingLive by mutableStateOf(true)
         private val clock = ControllerClock()
         private val release = CompletableDeferred<Unit>()
         val queries = EngineRequests<String>()
@@ -98,7 +174,12 @@ class TvLiveSearchFocusTest {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize()) {
                 ConfigureImageLoading()
                 val state by controller.state.collectAsState()
-                LiveRoute(state, controller, true)
+                CompositionLocalProvider(LocalTvTabFocus provides tabs.takeIf { withRail }) {
+                    Column {
+                        if (withRail) TvNavigation(if (showingLive) Screen.Live else Screen.Library, null) {}
+                        if (showingLive) LiveRoute(state, controller, true)
+                    }
+                }
             } }
         }
         private var frame = 0L
@@ -127,9 +208,18 @@ class TvLiveSearchFocusTest {
         fun releaseReply() { release.complete(Unit) }
         fun type(key: Key, ch: Char): Boolean = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown, codePoint = ch.code,
             nativeEvent = AwtKeyEvent(keyboard, AwtKeyEvent.KEY_TYPED, 0L, 0, AwtKeyEvent.VK_UNDEFINED, ch)))
-        fun down() {
-            assertTrue(scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown)))
-            scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
+        fun down() = press(Key.DirectionDown)
+        fun up() = press(Key.DirectionUp)
+        fun tabFocused() = tabs.tabFocused
+        fun leaveLive() { showingLive = false }
+        private fun press(key: Key) {
+            assertTrue(scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)))
+            scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        }
+        fun entryOutcome(restoring: CompletableDeferred<Boolean>) = clock.act { restoring.await() }
+        fun placeBeforeEntrySettles(): CompletableDeferred<Boolean> {
+            scene.render(frame++ * FRAME_NANOS).close()
+            return checkNotNull(tabs.restoring).also { check(!it.isCompleted) }
         }
         fun until(what: String, condition: () -> Boolean) {
             frame = scene.renderUntil(clock, from = frame, what = { what }, condition = condition)

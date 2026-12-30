@@ -65,7 +65,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val tabFocus = LocalTvTabFocus.current
     val tab = tabFocus?.tab
     var navEntry by remember { mutableStateOf(tabPage.enteredFromNav) }
-    var searchFocused by remember { mutableStateOf(false) }
+    var pageFocused by remember { mutableStateOf(false) }
+    var pageTookFocus by remember { mutableStateOf(false) }
     val searchField = remember { FocusRequester() }; val watchFocus = remember { FocusRequester() }; val tileFocus = remember { FocusRequester() }
     val previewFocus = remember { FocusRequester() }
     val unreadFocus = remember { FocusRequester() }
@@ -77,11 +78,21 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val hasRows = visible.isNotEmpty()
     // The navigation's entry focus waits on this, so it must be in place before effects run.
     val landed = remember { CompletableDeferred<Boolean>().also { if (hasRows && !navEntry) tabFocus?.restoring = it } }
-    DisposableEffect(landed) { onDispose { if (tabFocus?.restoring === landed) tabFocus.restoring = null } }
-    LaunchedEffect(hasRows) {
-        if (hasRows && !navEntry) try { landed.complete(gridFocus.claim { !searchFocused }) } finally { landed.complete(false) }
+    DisposableEffect(landed) {
+        onDispose {
+            if (tabFocus?.restoring === landed) tabFocus.restoring = null
+            landed.complete(false)
+        }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage, restore) {
+    LaunchedEffect(hasRows) {
+        if (hasRows && !navEntry) try {
+            landed.complete(gridFocus.claim { !pageTookFocus } || pageFocused)
+        } finally { landed.complete(false) }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged {
+        pageFocused = it.hasFocus
+        if (it.hasFocus) { navEntry = false; pageTookFocus = true }
+    }.tvTabPage(tabPage, restore) {
         if (grid.focused) {
             grid.top = 0; grid.fullGuide = false
             visible.firstOrNull()?.let { grid.key = it.key() }
@@ -112,8 +123,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     }
                 } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(tabPage.topControls().focusGroup(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip,
-                        onFocusChanged = { searchFocused = it })
+                    if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip)
                     else if (draft != null && spread == LiveSpread.Loading) LiveSearchSkeleton(Modifier.width(460.dp))
                     LiveFilters(controls.groupChoices, controls.chosenGroup, controls.chooseGroup, favoritesOnly, controls.favourites, controls.reset,
                         sources, selectedSource, controls.chooseSource, organize = organize, bleed = false, entry = chip,
