@@ -39,8 +39,10 @@ import org.viptv.engine.wire.Card
 
 internal val PremiereGold = Color(0xFFFFCC58)
 private val Ground = Palette.background
-private val CopyShade = Brush.horizontalGradient(.23f to Ground, .34f to Ground.copy(alpha = .82f),
-    .42f to Ground.copy(alpha = .67f), .54f to Ground.copy(alpha = .18f), .66f to Color.Transparent)
+private fun copyShade(edge: Float) = Brush.horizontalGradient(.23f to Ground, .34f to Ground.copy(alpha = .82f),
+    edge to Ground.copy(alpha = .67f), .54f to Ground.copy(alpha = .18f), .66f to Color.Transparent)
+private val CopyShade = copyShade(.42f)
+private val TvCopyShade = copyShade(.46f)
 private val ShelfShade = Brush.verticalGradient(0f to Ground, .135f to Color.Transparent,
     .44f to Color.Transparent, .73f to Ground.copy(alpha = .80f), .83f to Ground)
 private val WideShade = Brush.verticalGradient(0f to Ground.copy(alpha = .5f), .16f to Color.Transparent,
@@ -64,14 +66,15 @@ internal fun PremiereArtwork(card: Card?, modifier: Modifier, television: Boolea
                     onError = { source, _ -> failed = true; onReady(source) }) { painter, size ->
                     Box(Modifier.matchParentSize().background(Ground))
                     Image(painter, null, frame.then(size), contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -1f))
-                    Box(Modifier.matchParentSize().background(CopyShade).background(ShelfShade))
+                    Box(Modifier.matchParentSize().background(TvCopyShade).background(ShelfShade))
                 }
                 return@BoxWithConstraints
             }
             BufferedArtwork(url, frame, BiasAlignment(0f, -1f),
                 onReady = onReady, onError = { source, _ -> failed = true; onReady(source) })
         }
-        Box(Modifier.matchParentSize().background(CopyShade).background(if (television) ShelfShade else WideShade))
+        Box(Modifier.matchParentSize().background(if (television) TvCopyShade else CopyShade)
+            .background(if (television) ShelfShade else WideShade))
     }
 }
 

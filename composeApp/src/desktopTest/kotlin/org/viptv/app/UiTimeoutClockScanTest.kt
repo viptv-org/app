@@ -90,6 +90,8 @@ class UiTimeoutClockScanTest {
         "AccountDevicesScreen.kt: delay(30_000)",
         "CalendarScreen.kt: delay(CALENDAR_TICK_MILLIS)",
         "CardPicture.kt: delay(ART_RETRY_MILLIS * failures)",
+        "HeroCarousel.kt: delay(SlideMillis - PrefetchLeadMillis)",
+        "HeroCarousel.kt: delay(PrefetchLeadMillis - TvDecodeLeadMillis)",
         "LibraryRoute.kt: delay(maxOf(wait, (4000L shl attempt).coerceAtMost(30_000L)).coerceIn(2_000L, 30_000L))",
         "LiveRoute.kt: delay(15_000)",
         "MpvPlayerSurface.desktop.kt: delay(25)",
@@ -101,7 +103,7 @@ class UiTimeoutClockScanTest {
         "StremioImportScreen.kt: delay(15_000)",
         "StremioImportScreen.kt: delay(1_000)",
         "TvBillboardSelection.kt: delay(QuietPollMillis)",
-        "TvHold.kt: delay(holdMillis)",
+        "TvBillboardSelection.kt: delay(minOf(settleMillis(), SelectionSettleMillis))",
         "TvPlayerScreen.kt: delay(1000)",
         "UiPreview.kt: delay(3000)")
 }

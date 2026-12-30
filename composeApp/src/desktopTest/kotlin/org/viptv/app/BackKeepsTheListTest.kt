@@ -107,7 +107,7 @@ class BackKeepsTheListTest {
         Page("My List", setOf("LibraryScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
             LibraryScreen(shows, available = true, television = false, open = {}, history = {}, home = {})
         },
-        Page("TV My List", setOf("TvLibraryScreen.kt"), Layout.Television) {
+        Page("TV My List", setOf("TvLibraryScreen.kt", "CatalogGrid.kt"), Layout.Television) {
             LibraryScreen(shows, available = true, television = true, open = {}, history = {}, home = {})
         },
         Page("Continue Watching", setOf("LibraryScreen.kt"), Layout.Phone, Layout.SmallPhone, Layout.Tablet, Layout.Desktop) {
