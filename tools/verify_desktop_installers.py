@@ -267,7 +267,9 @@ def verify_msi(package, install, logs_dir):
         require(executable.is_file(), f"Per-user executable missing at {executable}")
         require(not program_files.exists(), f"A per-machine copy was installed at {program_files}")
         from verify_desktop import verify_native_build
-        verify_native_build(executable, executable.parent / "app/VIPTV.cfg", "windows-x64")
+        build = verify_native_build(executable, executable.parent / "app/VIPTV.cfg", "windows-x64")
+        require(properties.get("ProductVersion") == build["viptv.version.name"].split("+")[0],
+                "The Windows Installer version differs from the executable")
         require(not (executable.parent / "runtime").is_dir(), "A JVM distribution survived the upgrade")
         require(not any(executable.parent.rglob("*.jar")), "A JVM application survived the upgrade")
         verify_windows_window(executable, logs_dir)

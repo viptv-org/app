@@ -4,6 +4,7 @@ import tempfile
 import shutil
 import subprocess
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -33,6 +34,25 @@ class DesktopInstallerFilesTest(unittest.TestCase):
             subprocess.run(["dpkg-deb", "-x", deb, root / "extracted"], check=True)
             legacy = root / "extracted/opt/viptv-experiment/bin/VIPTV-Experiment"
             self.assertEqual("VIPTV", subprocess.check_output([legacy], text=True).strip())
+
+    def test_per_user_msi_owns_its_files_in_hkcu_and_removes_empty_directories(self):
+        from package_desktop_installer import per_user_payload
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "payload.wxs"
+            source.write_text("""<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+                <Fragment><DirectoryRef Id="INSTALLDIR"><Directory Id="Lib" Name="bin"/></DirectoryRef></Fragment>
+                <Fragment><ComponentGroup Id="NativePayload">
+                    <Component Id="App" Directory="INSTALLDIR"><File Source="VIPTV.exe" KeyPath="yes"/></Component>
+                    <Component Id="Jawt" Directory="Lib"><File Source="bin/jawt.dll" KeyPath="yes"/></Component>
+                </ComponentGroup></Fragment></Wix>""")
+            per_user_payload(source)
+            result = ET.parse(source)
+            keys = result.findall(".//{*}RegistryValue[@Root='HKCU'][@KeyPath='yes']")
+            self.assertEqual(2, len({key.get('Name') for key in keys}))
+            self.assertFalse(result.findall(".//{*}File[@KeyPath='yes']"))
+            folders = result.findall(".//{*}RemoveFolder[@On='uninstall']")
+            self.assertEqual({'INSTALLDIR', 'Lib'}, {folder.get('Directory') for folder in folders})
+            self.assertEqual({'VIPTV.exe', 'bin/jawt.dll'}, {file.get('Source') for file in result.findall(".//{*}File")})
 
     def test_desktop_entry_validation_rejects_missing_window_class(self):
         with self.assertRaises(SystemExit):

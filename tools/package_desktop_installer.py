@@ -6,12 +6,30 @@ import platform
 import shutil
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from audit_linux_runtime import audit
 from check_packaged_version import ROOT, commit, native_installer_name, only
 from package_linux import build_deb
 from publish_desktop_update import pack_image, version_from_cfg
+
+
+def per_user_payload(source):
+    namespace = "http://schemas.microsoft.com/wix/2006/wi"
+    ET.register_namespace("", namespace)
+    wix = "{" + namespace + "}"
+    payload = ET.parse(source)
+    components = payload.findall(f".//{wix}Component")
+    for component in components:
+        for file in component.findall(f"{wix}File"):
+            file.attrib.pop("KeyPath", None)
+        ET.SubElement(component, f"{wix}RegistryValue", Root="HKCU", Key=r"Software\VIPTV\Native",
+                      Name=component.attrib["Id"], Type="integer", Value="1", KeyPath="yes")
+    directories = ["INSTALLDIR"] + [entry.attrib["Id"] for entry in payload.findall(f".//{wix}Directory")]
+    for directory in directories:
+        ET.SubElement(components[0], f"{wix}RemoveFolder", Id=f"Remove_{directory}", Directory=directory, On="uninstall")
+    payload.write(source, xml_declaration=True, encoding="utf-8")
 
 
 def build_msi(image, output, version):
@@ -22,6 +40,7 @@ def build_msi(image, output, version):
         subprocess.run([wix / "heat.exe", "dir", image, "-gg", "-srd", "-sreg", "-scom",
                         "-dr", "INSTALLDIR", "-cg", "NativePayload", "-var", "var.NativeImage",
                         "-out", "payload.wxs"], cwd=temporary, check=True)
+        per_user_payload(Path(temporary) / "payload.wxs")
         subprocess.run([wix / "candle.exe", "-arch", "x64", f"-dVersion={version}", f"-dIcon={icon}",
                         f"-dNativeImage={image}", source, "payload.wxs"], cwd=temporary, check=True)
         subprocess.run([wix / "light.exe", "-out", output, "-spdb", "main.wixobj", "payload.wixobj"],
