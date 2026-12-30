@@ -60,7 +60,7 @@ import kotlin.test.*
 
 class TvLivePlayerFavouriteUiTest {
     @get:Rule val uiThread = UiThreadRule()
-    @get:Rule val images = DeterministicImageLoaderRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val audio = "Audio & subtitles"
     private val favourite = "Favourite channel"
