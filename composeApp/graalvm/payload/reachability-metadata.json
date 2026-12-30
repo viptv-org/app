@@ -1,5 +1,9 @@
 {
   "reflection": [
+    { "type": "java.rmi.MarshalledObject", "methods": [
+      { "name": "<init>", "parameterTypes": ["java.lang.Object"] },
+      { "name": "get", "parameterTypes": [] }
+    ] },
     {"type": "java.awt.Desktop$Action", "jniAccessible": true, "fields": [{"name": "BROWSE"}, {"name": "MAIL"}, {"name": "OPEN"}]},
     {"type": "java.util.ArrayList", "jniAccessible": true, "methods": [{"name": "add", "parameterTypes": ["java.lang.Object"]}, {"name": "clear", "parameterTypes": []}]},
     {"type": "sun.awt.X11.XDesktopPeer", "jniAccessible": true, "fields": [{"name": "supportedActions"}]},

@@ -1,5 +1,6 @@
 package org.viptv.app.updates
 
+import java.awt.datatransfer.DataFlavor
 import java.io.File
 
 internal fun desktopBuildVersionName(): String? =
@@ -11,6 +12,8 @@ internal fun desktopLauncher(): String? =
 
 internal fun verifyDesktopBuild(target: String) {
     check(System.getProperty("org.graalvm.nativeimage.imagecode") == "runtime")
+    // AWT initializes its reflective clipboard comparator even when pasting plain text.
+    check(DataFlavor.selectBestTextFlavor(arrayOf(DataFlavor.imageFlavor, DataFlavor.stringFlavor)) == DataFlavor.stringFlavor)
     val build = checkNotNull(DesktopBuild.current())
     val path = checkNotNull(desktopLauncher())
     val install = detectDesktopInstall(desktopOs(), desktopArch(), path)
