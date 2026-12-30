@@ -47,6 +47,8 @@ object ViptvClientIdentity {
     fun headerFor(url: String): String? = originKey(url)?.takeIf { it in origins.value }?.let { value }
 
     fun servesFromViptv(url: String): Boolean = originKey(url)?.let { it in origins.value } == true
+
+    internal fun servesFromViptv(url: Url): Boolean = originKey(url) in origins.value
 }
 
 internal fun clientIdentity(platform: ClientPlatform, version: String): String {
@@ -55,10 +57,12 @@ internal fun clientIdentity(platform: ClientPlatform, version: String): String {
 }
 
 private fun originKey(url: String): String? = try {
-    Url(url).let { "${it.protocol.name}://${it.host.lowercase()}:${it.port}" }
+    originKey(Url(url))
 } catch (_: Exception) {
     null
 }
+
+private fun originKey(url: Url): String = "${url.protocol.name}://${url.host.lowercase()}:${url.port}"
 
 private val ViptvClientHeader = createClientPlugin("ViptvClientHeader") {
     on(Send) { request ->

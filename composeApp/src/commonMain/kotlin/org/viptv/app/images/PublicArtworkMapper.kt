@@ -13,9 +13,11 @@ import org.viptv.app.connection.ViptvClientIdentity
 internal class PublicArtworkMapper : Mapper<String, Uri> {
     override fun map(data: String, options: Options): Uri? {
         val width = options.size.width
-        if (width is Dimension.Pixels && proxiedArtworkShape(data) != null) {
-            val height = (options.size.height as? Dimension.Pixels)?.px ?: 0
-            return fittedProxyArtwork(data, width.px, height).toUri()
+        if (width is Dimension.Pixels) {
+            proxiedArtworkShape(data)?.let { aspect ->
+                val height = (options.size.height as? Dimension.Pixels)?.px ?: 0
+                return aspect.fit(data, width.px, height).toUri()
+            }
         }
         return publicArtworkUrl(data).takeIf { it != data }?.toUri()
     }
@@ -41,16 +43,16 @@ private val publicArtworkHosts = setOf("images.metahub.space", "episodes.metahub
     "image.tmdb.org", "artworks.thetvdb.com", "assets.fanart.tv", "i.imgur.com", "simkl.in")
 
 private fun isPublicArtwork(value: String): Boolean {
-    if (!value.startsWith("https://")) return false
+    if (!value.startsWith("https://") || value.startsWith(IMAGE_SERVICE)) return false
     val url = runCatching { Url(value) }.getOrNull() ?: return false
     return url.host in publicArtworkHosts && url.port == 443 && url.user == null && url.password == null &&
         url.encodedQuery.isEmpty() && url.fragment.isEmpty()
 }
 
-internal fun sizedArtwork(url: String?, widthPx: Int, heightPx: Int): String? = when {
-    url.isNullOrBlank() -> null
-    proxiedArtworkShape(url) != null -> fittedProxyArtwork(url, widthPx, heightPx)
-    else -> serviceArtwork(url, widthPx, heightPx, blur = null) ?: url
+internal fun sizedArtwork(url: String?, widthPx: Int, heightPx: Int): String? {
+    if (url.isNullOrBlank()) return null
+    return proxiedArtworkShape(url)?.fit(url, widthPx, heightPx)
+        ?: serviceArtwork(url, widthPx, heightPx, blur = null) ?: url
 }
 
 internal fun signedOutArtwork(url: String?, widthPx: Int, heightPx: Int): String? = url
@@ -67,7 +69,13 @@ private const val RUNTIME_BLUR_WIDTH = 48
 
 private const val PROXY_ARTWORK_PATH = "/api/images/simkl/"
 
-private class ArtworkAspect(val width: Long, val height: Long)
+private class ArtworkAspect(private val width: Long, private val height: Long) {
+    fun fit(url: String, widthPx: Int, heightPx: Int): String {
+        val coverWidth = (heightPx.coerceAtLeast(0) * width + height - 1) / height
+        val requested = maxOf(widthPx.toLong(), coverWidth).coerceIn(1, 3840)
+        return "$url?w=$requested"
+    }
+}
 
 private val proxyArtworkAspect = mapOf("posters" to ArtworkAspect(2, 3), "fanart" to ArtworkAspect(16, 9),
     "episodes" to ArtworkAspect(16, 9))
@@ -77,34 +85,38 @@ private fun proxiedArtworkShape(url: String): ArtworkAspect? {
     val path = when {
         url.startsWith(PROXY_ARTWORK_PATH) -> url
         url.startsWith("https://") || url.startsWith("http://") ->
-            runCatching { Url(url) }.getOrNull()?.takeIf { ViptvClientIdentity.servesFromViptv(url) }?.encodedPath ?: return null
+            runCatching { Url(url) }.getOrNull()?.takeIf { ViptvClientIdentity.servesFromViptv(it) }?.encodedPath ?: return null
         else -> return null
     }
     if (!path.startsWith(PROXY_ARTWORK_PATH)) return null
     return proxyArtworkAspect[path.removePrefix(PROXY_ARTWORK_PATH).substringBefore('/')]
 }
 
-private fun fittedProxyArtwork(url: String, widthPx: Int, heightPx: Int): String {
-    val aspect = proxiedArtworkShape(url) ?: return url
-    val coverWidth = (heightPx.coerceAtLeast(0) * aspect.width + aspect.height - 1) / aspect.height
-    val width = maxOf(widthPx.toLong(), coverWidth).coerceIn(1, 3840)
-    return "$url?w=$width"
-}
-
 private fun serviceArtwork(url: String, widthPx: Int, heightPx: Int, blur: Int?): String? {
     val request = serviceRequest(url) ?: return null
-    // The server's own choices (blur, fit, bg, output) stay; only the size is the slot's.
-    val params = linkedMapOf("url" to largestSimklUrl(request.source))
-    params += request.params
-    params["w"] = widthPx.coerceIn(64, 3840).toString()
-    params["h"] = heightPx.coerceIn(64, 2160).toString()
-    params.remove("dpr")
-    params.getOrPut("fit") { "cover" }
-    params.getOrPut("we") { "1" }
-    params.getOrPut("output") { "webp" }
-    params.getOrPut("q") { "82" }
-    blur?.let { params.remove("blur"); params["blur"] = it.toString() }
-    return IMAGE_SERVICE + "?" + params.entries.joinToString("&") { (k, v) -> "$k=${v.encodeURLParameter()}" }
+    val width = widthPx.coerceIn(64, 3840)
+    val height = heightPx.coerceIn(64, 2160)
+    val params = request.params
+    return buildString {
+        append(IMAGE_SERVICE).append("?url=").append(largestSimklUrl(request.source).encodeURLParameter())
+        // Preserve server parameter order in Coil's cache key when replacing the slot dimensions.
+        for ((key, value) in params) {
+            if (key == "dpr" || (key == "blur" && blur != null)) continue
+            append('&').append(key).append('=')
+            when (key) {
+                "w" -> append(width)
+                "h" -> append(height)
+                else -> append(value.encodeURLParameter())
+            }
+        }
+        if ("w" !in params) append("&w=").append(width)
+        if ("h" !in params) append("&h=").append(height)
+        if ("fit" !in params) append("&fit=cover")
+        if ("we" !in params) append("&we=1")
+        if ("output" !in params) append("&output=webp")
+        if ("q" !in params) append("&q=82")
+        if (blur != null) append("&blur=").append(blur)
+    }
 }
 
 private class ServiceRequest(val source: String, val params: Map<String, String>)
@@ -127,7 +139,7 @@ private fun serviceRequest(url: String): ServiceRequest? {
     // Already on its way to the service, so any plain https source may be re-requested at the slot's size.
     val parsed = source?.takeIf { it.startsWith("https://") }?.let { runCatching { Url(it) }.getOrNull() } ?: return null
     if (parsed.user != null || parsed.password != null) return null
-    return ServiceRequest(source!!, params)
+    return ServiceRequest(source, params)
 }
 
 // Only wsrv.nl's documented parameters are the service's; every other segment belongs to the source URL.
@@ -137,6 +149,7 @@ private val serviceParameters = setOf("w", "h", "dpr", "fit", "we", "a", "fpx", 
     "default", "filename", "maxage", "encoding")
 
 private fun largestSimklUrl(url: String): String {
+    if (!url.startsWith("https://simkl.in/")) return url
     val match = simklImage.matchEntire(url) ?: return url
     val (folder, path, size, extension) = match.destructured
     val largest = when (folder) {
