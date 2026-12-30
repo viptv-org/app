@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       desktop:
-        description: Limit this build to desktop or check macOS AWT support
+        description: Build desktop releases or run a Mac check without packaging
         type: choice
         default: none
-        options: [none, release, linux, windows, macos-probe]
+        options: [none, release, linux, windows, macos-tests, macos-probe]
       android_only:
         description: Build only the Android release
         type: boolean
@@ -37,8 +37,58 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check an AWT window on the JVM and as a native executable
         run: bash tools/probe_macos_native_image.sh
+  macos-window-tests:
+    if: inputs.desktop == 'macos-tests'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.0
+      VIPTV_DESKTOP_WINDOW_TEST: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - run: bash scripts/ci/install-java-macos.sh
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Prepare desktop dependencies
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          scripts/ci/retry.sh --clean "$RUNNER_TEMP/playback-gateway" -- git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
+          echo "MACOSX_DEPLOYMENT_TARGET=$(cat tools/macos-deployment-target.txt)" >> "$GITHUB_ENV"
+          echo "MPV_KEY=$(python3 tools/build_mpv_macos.py --fingerprint)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v6
+        id: macos-mpv
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ env.MPV_KEY }}
+      - name: Install macOS mpv build tools
+        if: steps.macos-mpv.outputs.cache-hit != 'true'
+        run: brew install meson ninja pkgconf autoconf automake libtool cmake gettext
+      - name: Exercise the native title band and View menu
+        run: |
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=1 --no-daemon -Pkotlin.compiler.execution.strategy=in-process \
+            -x :composeApp:buildDesktopEngine -x :composeApp:buildDesktopTorrent :composeApp:desktopTest \
+            --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest
+          python3 - <<'PY'
+          from xml.etree.ElementTree import parse
+          for test in ("MacTitleBandWindowTest", "MacViewMenuTest"):
+              suite = parse(f"composeApp/build/test-results/desktopTest/TEST-org.viptv.app.{test}.xml").getroot()
+              if not int(suite.attrib["tests"]) or int(suite.attrib["skipped"]):
+                  raise SystemExit(f"{test} needs a macOS display")
+          PY
   desktop:
-    if: ${{ !inputs.android_only && inputs.desktop != 'macos-probe' }}
+    if: ${{ !inputs.android_only && inputs.desktop != 'macos-probe' && inputs.desktop != 'macos-tests' }}
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +115,33 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
+      - name: Install a verified earlier JVM MSI for the upgrade test
+        if: runner.os == 'Windows' && (inputs.desktop == 'release' || inputs.desktop == 'windows')
+        shell: python {0}
+        run: |
+          import hashlib
+          import os
+          import subprocess
+          import urllib.request
+          from pathlib import Path
+
+          temporary = Path(os.environ["RUNNER_TEMP"]).resolve()
+          logs = temporary / "installer-logs"
+          logs.mkdir(exist_ok=True)
+          msi = temporary / "previous.msi"
+          urllib.request.urlretrieve(
+              "https://github.com/viptv-org/app/releases/download/prerelease-2026-12-29-2e50108/viptv-desktop-windows-x64-0.1.5401%2B2e50108.msi", msi)
+          with msi.open("rb") as download:
+              if hashlib.file_digest(download, "sha256").hexdigest() != "6bc6948c57728b81ff49a63476ff3c628d955d90f27c70824280eccd5e29d707":
+                  raise SystemExit("Wrong upgrade test fixture")
+          result = subprocess.run(["msiexec.exe", "/i", str(msi), "/qn", "/norestart", "/l*v", str(logs / "previous-install.log")])
+          if result.returncode:
+              raise SystemExit(f"Previous MSI installation failed with exit {result.returncode}")
+          app = Path(os.environ["LOCALAPPDATA"]) / "VIPTV"
+          for path in [app / "VIPTV.exe", app / "runtime/bin/server/jvm.dll"]:
+              if not path.is_file():
+                  raise SystemExit(f"Missing JVM installation file after msiexec completed: {path}")
+          print("Verified previous Windows JVM installation")
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -192,7 +269,7 @@ jobs:
         env:
           VIPTV_DESKTOP_WINDOW_TEST: ${{ runner.os != 'Linux' && '1' || '' }}
           VIPTV_WINDOW_SHOTS: ${{ runner.temp }}/window-shots
-        run: scripts/ci/gradle-retry.sh ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-{slug}.json" :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest --tests org.viptv.app.player.WindowsMediaSessionTest :composeApp:prepareDesktopNativeImage
+        run: scripts/ci/gradle-retry.sh ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-{slug}.json" :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest --tests org.viptv.app.player.WindowsMediaSessionTest :composeApp:prepareDesktopNativeImage
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -247,15 +324,6 @@ jobs:
           name: windows-runtime-report
           path: ${{ runner.temp }}/windows-*.json
           if-no-files-found: ignore
-      - name: Install a verified earlier JVM MSI for the upgrade test
-        if: runner.os == 'Windows' && (inputs.desktop == 'release' || inputs.desktop == 'windows')
-        shell: pwsh
-        run: |
-          $msi = "$env:RUNNER_TEMP/previous.msi"
-          Invoke-WebRequest 'https://github.com/viptv-org/app/releases/download/prerelease-2026-12-29-2e50108/viptv-desktop-windows-x64-0.1.5401%2B2e50108.msi' -OutFile $msi
-          if ((Get-FileHash $msi).Hash -ne '6bc6948c57728b81ff49a63476ff3c628d955d90f27c70824280eccd5e29d707') { throw 'Wrong upgrade test fixture' }
-          $previous = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn" -Wait -PassThru
-          if ($previous.ExitCode -or !(Test-Path "$env:LOCALAPPDATA/VIPTV/runtime/bin/server/jvm.dll")) { throw 'Previous VIPTV installation failed' }
       - name: Verify Windows MSI installer
         if: runner.os == 'Windows'
         shell: pwsh

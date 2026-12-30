@@ -48,8 +48,9 @@ before packaging. Compare the `cold` scenario with a later `none` or `kotlin` ru
 The `KMP platform builds` workflow builds GraalVM Native Image for Linux x64
 and Windows x64. A manual run with `desktop=release` verifies both, including
 upgrades from the previous Debian package and Windows MSI, without publishing. Select `linux` or
-`windows` to build one. The `macos-probe` option checks an AWT window on
-Apple Silicon and produces no installer.
+`windows` to build one. Choose `macos-tests` to check the title band and View menu on
+the JVM, or `macos-probe` to check a native AWT window on Apple Silicon.
+Neither Mac check produces an installer.
 
 Use JDK 21 to run Gradle, a full git checkout, Rust 1.98.0 and the
 [portable mpv runtime](DESKTOP_MPV_RUNTIME.md) in `VIPTV_MPV_RUNTIME_DIR`.
