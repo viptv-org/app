@@ -1,15 +1,18 @@
 package org.viptv.app.state
 
 import org.viptv.app.connection.*
+import org.viptv.app.features.library.sameList
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.LibraryQuery
 import kotlinx.coroutines.CancellationException
+
+private const val MORE_LIBRARY = "Library page"
 
 fun ApplicationController.libraryQuery(query: LibraryQuery) {
     readList(Screen.Library, pending = { it.awaitingLibrary(query.copy(offset = 0)) }) { loadLibraryPage(query.copy(offset = 0)) }
     rememberNavigation()
 }
-fun ApplicationController.libraryMore() = runOnce("Library page") {
+fun ApplicationController.libraryMore() = runOnce(MORE_LIBRARY) {
     val offset = mutable.value.libraryPage?.next_cursor?.toLongOrNull() ?: return@runOnce
     loadLibraryPage(mutable.value.libraryQuery.copy(offset = offset), append = true)
 }
@@ -18,6 +21,9 @@ internal fun ApplicationController.ensureLibraryPage() { if (mutable.value.libra
 // A My List write re-reads the page it is showing in place: the pages already loaded stay, and the title the
 // write un-saved leaves them.
 internal suspend fun ApplicationController.reloadMyListAfterWrite(unsaved: Card? = null) {
+    // A page asked for before a title left skips the first title after its offset.
+    if (unsaved != null) pageRead(MORE_LIBRARY)?.job?.cancel()
+    while (reading(Screen.Library)) pageRead(Screen.Library.name)?.job?.join()
     if (mutable.value.screen != Screen.Library) return
     loadLibraryPage(refresh = true, removed = if (unsaved != null) 1 else 0)
     if (unsaved != null) updateState { it.withoutSavedCard(unsaved) }
@@ -39,6 +45,7 @@ internal suspend fun ApplicationController.loadLibraryPage(query: LibraryQuery =
         }
         throw e
     }
+    if (!mutable.value.libraryQuery.sameList(query)) return
     val previous = mutable.value.libraryPage
     val retainPages = refresh && previous != null && !mutable.value.outdated(Screen.Library) && previous.cards.size > query.limit && page.next_cursor != null
     // A removed row moves every later offset back by one; an opaque cursor cannot be moved, so the last loaded

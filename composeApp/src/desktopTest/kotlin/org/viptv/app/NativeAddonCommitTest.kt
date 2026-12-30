@@ -41,7 +41,7 @@ class NativeAddonCommitTest {
         controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default")
         val results = RecordedList<Boolean>()
         try {
-            controller.installAddon("https://fixture.example/manifest.json", results::add); controller.job!!.join()
+            controller.installAddon("https://fixture.example/manifest.json", results::add); controller.finishWork()
             assertEquals(listOf(true), results, "Ancillary native reads must not turn a committed installation into failure")
             assertEquals(1, inventoryReads, "Commit-only adapter must not read inventory")
             assertNull(controller.state.value.mutations.failure(addonTarget(ADDON_INSTALL_TARGET)))
@@ -57,6 +57,6 @@ class NativeAddonCommitTest {
             failInventory = false
             assertEquals(id, native.installAddon("default", "https://fixture.example/manifest.json").single().id,
                 "Existing list-return callers retain their normal inventory result")
-        } finally { controller.job?.join(); native.close(); directory.toFile().deleteRecursively() }
+        } finally { controller.finishWork(); native.close(); directory.toFile().deleteRecursively() }
     }
 }

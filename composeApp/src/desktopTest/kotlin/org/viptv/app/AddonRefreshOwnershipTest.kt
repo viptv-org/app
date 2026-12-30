@@ -28,7 +28,7 @@ class AddonRefreshOwnershipTest {
         try {
             controller.installAddon("https://fixture.invalid/manifest.json") {}
             entered.await(); controller.navigate(Screen.Home)
-            release.complete(Unit); controller.job!!.join()
+            release.complete(Unit); controller.finishWork()
             assertEquals(Screen.Home, controller.state.value.screen, "Suspended inventory must not restore its captured Settings state")
             assertEquals(listOf(addon), controller.state.value.addons); assertEquals(setOf(addon.id), controller.state.value.enabledAddonIds)
             assertEquals(home, controller.state.value.home); assertEquals(schemas, controller.state.value.sourceIntegrations)
@@ -37,7 +37,7 @@ class AddonRefreshOwnershipTest {
     }
 
     @Test fun everyFollowupSuppressesLateResultsAndErrorsAfterCoroutineOrOwnerChanges() = runBlocking {
-        for (phase in listOf("inventory", "home", "schemas")) for (change in listOf("cancel", "generation", "device", "remote", "profile")) for (fails in listOf(false, true)) {
+        for (phase in listOf("inventory", "home", "schemas")) for (change in listOf("cancel", "device", "remote", "profile")) for (fails in listOf(false, true)) {
             val label = "$phase/$change/fails=$fails"
             val fixture = LocalSetupFixture(); val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
             val reads = RecordedList<String>(); val results = RecordedList<Boolean>()
@@ -62,10 +62,9 @@ class AddonRefreshOwnershipTest {
             var replacement: RemoteConnection? = null
             try {
                 controller.installAddon("https://fixture.invalid/manifest.json", results::add)
-                entered.await(); val operation = controller.job!!
+                entered.await(); val operation = controller.writes.jobs { true }.single()
                 when (change) {
                     "cancel" -> operation.cancel()
-                    "generation" -> controller.generation++
                     "device" -> controller.local = fixture.local
                     "remote" -> {
                         replacement = RemoteConnection("https://replacement.example", fixture.store,

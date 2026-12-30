@@ -65,8 +65,18 @@ internal class ControllerClock : AutoCloseable {
 
     override fun close() {
         scope.cancel()
-        until(what = "the end of the controller's work") { scope.coroutineContext.job.isCompleted }
+        if (!ended()) fail("the end of the controller's work did not happen within $WAIT_TIMEOUT")
         crashes.firstOrNull()?.let { throw AssertionError("A controller coroutine crashed during this test: $it", it) }
+    }
+
+    // Work on another thread ends in real time, however far this clock has gone.
+    private fun ended(): Boolean {
+        val started = TimeSource.Monotonic.markNow()
+        while (!step(WAIT_TIMEOUT) { scope.coroutineContext.job.isCompleted }) {
+            if (started.elapsedNow() > WAIT_TIMEOUT) return false
+            Thread.sleep(1)
+        }
+        return true
     }
 
     fun waitingFor(device: LocalConnection): LocalConnection = Proxy.newProxyInstance(

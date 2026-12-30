@@ -3,7 +3,7 @@ package org.viptv.app.state
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
@@ -14,31 +14,34 @@ internal suspend fun ApplicationController.loadAddons(operation: AddonOperationO
     owner.requireCurrent(this)
     val profile = owner.profile ?: throw LocalFailure("Choose a profile first.")
     val result = try {
-        val device = owner.device
-        if (device != null) {
-            val addons = device.addons()
-            owner.requireCurrent(this)
-            val enabled = device.enabledAddons(profile)
-            owner.requireCurrent(this)
-            val configuration = device.profileConfiguration(profile)
-            RemoteAddons(addons, enabled, configuration, reorderable = device.addonsReorderable)
-        } else requireNotNull(owner.remote).addons(profile)
+        readBesideWrites(MutationKind.Addon) {
+            val device = owner.device
+            if (device != null) {
+                val addons = device.addons()
+                owner.requireCurrent(this)
+                val enabled = device.enabledAddons(profile)
+                owner.requireCurrent(this)
+                val configuration = device.profileConfiguration(profile)
+                RemoteAddons(addons, enabled, configuration, reorderable = device.addonsReorderable)
+            } else requireNotNull(owner.remote).addons(profile)
+        }
     } catch (error: Exception) { owner.requireCurrent(this); throw error }
     owner.requireCurrent(this)
-    publishAddons(result, refreshDiscovery = false)
+    publishAddons(result, keepBrowse = mutable.value.screen in BROWSE_LISTS, refreshDiscovery = false, own = currentCoroutineContext()[RunningWrite])
 }
 
 private fun ApplicationController.leaveAnimeIfUnavailable() {
     if (mutable.value.screen == Screen.Anime && !mutable.value.animeAvailable) navigate(Screen.Home, record = false)
 }
 
-internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false, refreshDiscovery: Boolean = !keepBrowse) {
-    updateState { state -> state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, addonTracking = result.tracking,
+internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false, refreshDiscovery: Boolean = !keepBrowse,
+    own: RunningWrite? = null) {
+    updateState { state -> withRunning(MutationKind.Addon, own, state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, addonTracking = result.tracking,
         enabledAddonIds = result.enabled, profileConfiguration = result.profileConfiguration,
         profileConfigurationRead = partRead(result.profileConfiguration),
         configurableAddons = result.configurable, addonsReorderable = result.reorderable,
         browseControls = state.browseControls.takeIf { keepBrowse },
-        discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse }).let { if (keepBrowse) it else it.awaitingBrowse() } }
+        discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse })).let { if (keepBrowse) it else it.awaitingBrowse() } }
     leaveAnimeIfUnavailable()
     if (refreshDiscovery) mutable.value.selectedProfile?.let { startDiscoveryMediaTypesRefresh(it) }
 }
@@ -169,12 +172,12 @@ internal suspend fun ApplicationController.refreshDiscoveryMediaTypes(operation:
 }
 
 fun ApplicationController.refreshAddons() = run {
-    val owner = beginAddonOperation()
+    val owner = beginAddonRead()
     loadAddons(owner); refreshDiscoveryMediaTypes(owner); loadSourceIntegrations(owner); loadPreferences(owner)
 }
 
 fun ApplicationController.refreshAddonConfiguration() = run {
-    val owner = beginAddonOperation()
+    val owner = beginAddonRead()
     loadAddons(owner); refreshDiscoveryMediaTypes(owner); loadSourceIntegrations(owner)
 }
 
@@ -226,49 +229,39 @@ fun ApplicationController.installAddon(url: String, completion: (Boolean) -> Uni
 
 fun ApplicationController.installAddon(url: String, consent: AddonInstallConsent?, completion: (Boolean) -> Unit) {
     val target = MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET)
-    // Another operation owns the controller job; a submission must not cancel or replace it.
     if (mutable.value.busy || mutable.value.mutations.isPending(target)) { completion(false); return }
-    val device = local
-    val remote = connection
-    val profile = mutable.value.selectedProfile
+    val session = sessionOwner()
     var reported = false
     fun report(success: Boolean) { if (!reported) { reported = true; completion(success) } else Unit }
-    mutate(target,
-        revert = { report(false); it },
-        message = { error -> report(false); addonInstallFailureMessage(error) },
-        ownsControllerJob = true) {
-        markAddonOperation()
-        val owner = AddonOperationOwner(generation, device, remote, profile, currentCoroutineContext()[Job])
-        try {
-            val selected = profile ?: throw LocalFailure("Choose a profile first.")
-            if (device != null) device.commitAddonInstallation(selected, url)
-            else requireNotNull(remote).installAddon(selected, url, consent)
-            owner.requireCurrent(this)
-        } catch (error: CancellationException) { throw error }
-        catch (error: Exception) {
-            // A replaced or cancelled operation must not publish a late failure: requireCurrent throws
-            // CancellationException instead, which mutate settles silently.
-            owner.requireCurrent(this)
-            throw error
-        }
+    mutate(target, message = { error -> report(false); addonInstallFailureMessage(error) }) {
+        val owner = addonOperationOwner(session)
+        val profile = session.profile ?: throw LocalFailure("Choose a profile first.")
+        if (session.local != null) session.local.commitAddonInstallation(profile, url)
+        else requireNotNull(session.remote).installAddon(profile, url, consent)
+        if (savedAfterLeaving(owner)) return@mutate
         report(true)
         showSavedAddons(owner)
     }
 }
 
-/** The add-ons are saved: what cannot be read again after that is the page's own failure, with its Retry. */
+/** The add-ons are saved: what cannot be read again after that is the page's own failure, with its Retry. The next one saved reads for this one too. */
 private suspend fun ApplicationController.showSavedAddons(owner: AddonOperationOwner, listRead: Boolean = false) {
-    try {
-        if (!listRead) loadAddons(owner)
-        updateAddonHome(owner)
-        refreshDiscoveryMediaTypes(owner)
-        loadSourceIntegrations(owner)
-        reloadLiveIfVisible()
-    } catch (error: CancellationException) { throw error }
-    catch (error: Exception) {
-        owner.requireCurrent(this)
-        if (error is RemoteFailure && error.sessionExpired) throw error
-        updateState { it.copy(error = failureMessage(error)) }
+    addonFollowUp?.cancel()
+    coroutineScope {
+        addonFollowUp = launch {
+            try {
+                if (!listRead) loadAddons(owner)
+                updateAddonHome(owner)
+                refreshDiscoveryMediaTypes(owner)
+                loadSourceIntegrations(owner)
+                reloadLiveIfVisible()
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                owner.requireCurrent(this@showSavedAddons)
+                if (error is RemoteFailure && error.sessionExpired) throw error
+                if (shownPage() == owner.page) updateState { it.copy(error = failureMessage(error)) }
+            }
+        }
     }
 }
 
@@ -339,15 +332,9 @@ fun ApplicationController.setAddonTrackingConsent(addonId: String, consented: Bo
         val owner = addonOperationOwner()
         val profile = requireNotNull(owner.profile)
         val remote = requireNotNull(owner.remote)
-        val updated = try {
-            remote.setAddonTrackingConsent(profile, addonId, consented = consented, nativeOverlapOptIn = nativeOverlapOptIn,
-                scopeFingerprint = shown?.scopeFingerprint)
-        } catch (error: Exception) {
-            owner.requireCurrent(this)
-            throw error
-        }
-        owner.requireCurrent(this)
-        updateState { state -> state.copy(addonTracking = state.addonTracking + (addonId to updated.tracking)) }
+        val updated = remote.setAddonTrackingConsent(profile, addonId, consented = consented, nativeOverlapOptIn = nativeOverlapOptIn,
+            scopeFingerprint = shown?.scopeFingerprint)
+        updateSession(owner.session) { state -> state.copy(addonTracking = state.addonTracking + (addonId to updated.tracking)) }
     }
 }
 
@@ -378,13 +365,12 @@ fun ApplicationController.toggleAddon(id: String, enabled: Boolean) {
             val owner = addonOperationOwner()
             loadAddons(owner)
             ((id in mutable.value.enabledAddonIds) == enabled).also { same -> if (same) showSavedAddons(owner, listRead = true) }
-        },
-        ownsControllerJob = true) {
-        val owner = beginAddonOperation()
+        }) {
+        val owner = addonOperationOwner()
         val profile = requireNotNull(owner.profile)
         if (owner.device != null) owner.device.setAddonEnabled(profile, id, enabled)
         else requireNotNull(owner.remote).setAddonEnabled(profile, id, enabled)
-        owner.requireCurrent(this)
+        if (savedAfterLeaving(owner)) return@mutate
         showSavedAddons(owner)
     }
 }
@@ -396,12 +382,11 @@ fun ApplicationController.removeAddon(id: String) {
             enabledAddonIds = state.enabledAddonIds - id,
             addonTracking = state.addonTracking - id) },
         revert = { state -> state.copy(addons = state.addons.withBack(before.addons) { it.id == id }).withAddonSwitchOf(before, id) },
-        message = { error -> couldNot("Could not remove this add-on.", error) },
-        ownsControllerJob = true) {
-        val owner = beginAddonOperation()
+        message = { error -> couldNot("Could not remove this add-on.", error) }) {
+        val owner = addonOperationOwner()
         if (owner.device != null) owner.device.removeAddon(id)
         else removeUnlessGone("addon_not_found") { requireNotNull(owner.remote).removeAddon(id) }
-        owner.requireCurrent(this)
+        if (savedAfterLeaving(owner)) return@mutate
         showSavedAddons(owner)
     }
 }
@@ -422,12 +407,13 @@ fun ApplicationController.reorderAddons(orderedIds: List<String>) {
         return
     }
     var confirmed = mutable.value.addons.map { it.id }
+    addonOrderWanted = orderedIds
     mutate(ADDON_ORDER_TARGET,
-        optimistic = { state -> addonOrderWanted = orderedIds; state.copy(addons = state.addons.orderedBy(orderedIds)) },
+        optimistic = { state -> state.copy(addons = state.addons.orderedBy(addonOrderWanted ?: orderedIds)) },
         revert = { state -> addonOrderWanted = null; state.copy(addons = state.addons.orderedBy(confirmed)) },
-        message = { error -> couldNot(ADDON_ORDER_FAILURE, error) },
-        ownsControllerJob = true) {
-        val owner = beginAddonOperation()
+        message = { error -> couldNot(ADDON_ORDER_FAILURE, error) }) {
+        val owner = addonOperationOwner()
+        if (addonOrderWanted == null) addonOrderWanted = orderedIds
         var saved = confirmed
         while (true) {
             val wanted = addonOrderWanted ?: break
@@ -438,7 +424,7 @@ fun ApplicationController.reorderAddons(orderedIds: List<String>) {
                 continue
             }
             if (owner.device != null) owner.device.reorderAddons(wanted) else requireNotNull(owner.remote).reorderAddons(wanted)
-            owner.requireCurrent(this)
+            if (savedAfterLeaving(owner)) return@mutate
             saved = wanted
             confirmed = wanted
         }

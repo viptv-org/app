@@ -33,14 +33,6 @@ class ParentRequiredStateTest {
 
     private fun locked() = parentFixture(kids = true, unlocked = false, restricted = true)
 
-    private suspend fun ApplicationController.settle() {
-        while (true) {
-            val running = job ?: return
-            running.join()
-            if (job === running) return
-        }
-    }
-
     @Test fun aGatedProfileWriteUnlocksTheHouseholdFirstAndThenWrites() = runBlocking<Unit> {
         val writes = EngineRequests<Pair<String, JsonObject>>()
         val open = parentFixture(kids = true, unlocked = true, restricted = true)
@@ -60,7 +52,7 @@ class ParentRequiredStateTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "2")
         try {
-            controller.saveProfileName("Renamed", "", "4821"); controller.job!!.join()
+            controller.saveProfileName("Renamed", "", "4821"); controller.finishWork()
             val sent = writes.toList()
             assertEquals("/api/parent/unlock", sent.firstOrNull()?.first, "the household unlock runs before the write")
             assertEquals("/api/profiles/2" to buildJsonObject { put("name", "Renamed") }, sent.last())
@@ -76,7 +68,7 @@ class ParentRequiredStateTest {
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "2")
         try {
-            controller.saveProfileName("Renamed", "", ""); controller.job!!.join()
+            controller.saveProfileName("Renamed", "", ""); controller.finishWork()
             assertEquals(WriteFailure("Enter the household PIN to change this profile.", FailureKind.Refused),
                 controller.state.value.mutations.failed(profileMutationTarget(PROFILE_RENAME)))
         } finally { remote.close() }
@@ -124,7 +116,7 @@ class ParentRequiredStateTest {
             assertEquals("Switch profile", controller.state.value.householdPinTitle, "the picker asks for the household PIN")
             assertEquals(Screen.Profiles, controller.state.value.screen)
             assertTrue(requests.isEmpty(), "nothing is sent until the PIN arrives: ${requests.toList()}")
-            controller.submitHouseholdPin("4821"); controller.settle()
+            controller.submitHouseholdPin("4821"); controller.finishWork()
             assertEquals(listOf("POST /api/parent/unlock", "GET /api/profiles", "POST /api/auth/profile"),
                 requests.toList().take(3), "the PIN unlocks the household before the switch")
             assertNull(controller.state.value.householdPinTitle)
@@ -144,7 +136,7 @@ class ParentRequiredStateTest {
             profiles = listOf(Profile("1", "Parent", null), Profile("2", "Child", null)), profileManagement = locked())
         try {
             controller.selectProfile("1"); controller.job?.join()
-            controller.submitHouseholdPin("0000"); controller.settle()
+            controller.submitHouseholdPin("0000"); controller.finishWork()
             assertEquals("Switch profile", controller.state.value.householdPinTitle, "the prompt stays open for another try")
             assertEquals("Incorrect PIN. Try again.", controller.state.value.error)
             assertEquals(Screen.Profiles, controller.state.value.screen)
@@ -174,7 +166,7 @@ class ParentRequiredStateTest {
             assertNull(controller.state.value.error, "a missing household grant is not a dead end")
             assertEquals("Switch profile", controller.state.value.householdPinTitle)
             assertEquals(Screen.Profiles, controller.state.value.screen)
-            controller.submitHouseholdPin("4821"); controller.settle()
+            controller.submitHouseholdPin("4821"); controller.finishWork()
             assertNull(controller.state.value.householdPinTitle)
             assertNull(controller.state.value.error)
         } finally { remote.close() }
@@ -202,28 +194,28 @@ class ParentRequiredStateTest {
             profiles = listOf(Profile("1", "Viewer", null), Profile("2", "Other", null)), profileManagement = locked())
         try {
             controller.mutable.value = editor()
-            controller.renameProfile("Renamed", ""); controller.settle()
+            controller.renameProfile("Renamed", ""); controller.finishWork()
             assertEquals("Change this profile’s name", controller.state.value.householdPinTitle)
             assertTrue(writes.isEmpty(), "nothing is written before the PIN: ${writes.toList()}")
-            controller.submitHouseholdPin("4821"); controller.settle()
+            controller.submitHouseholdPin("4821"); controller.finishWork()
             assertEquals(listOf("POST /api/parent/unlock", "PATCH /api/profiles/1"), writes.toList())
 
             writes.clear(); unlocked = false; controller.mutable.value = editor()
-            controller.setProfileAvatar("world", 3, ""); controller.settle()
+            controller.setProfileAvatar("world", 3, ""); controller.finishWork()
             assertEquals("Change this profile’s avatar", controller.state.value.householdPinTitle)
-            controller.submitHouseholdPin("4821"); controller.settle()
+            controller.submitHouseholdPin("4821"); controller.finishWork()
             assertEquals(listOf("POST /api/parent/unlock", "PATCH /api/profiles/1"), writes.toList())
 
             writes.clear(); unlocked = false; controller.mutable.value = editor()
-            controller.deleteProfile(""); controller.settle()
+            controller.deleteProfile(""); controller.finishWork()
             assertEquals("Delete this profile", controller.state.value.householdPinTitle)
-            controller.submitHouseholdPin("4821"); controller.settle()
+            controller.submitHouseholdPin("4821"); controller.finishWork()
             assertEquals(listOf("POST /api/parent/unlock", "DELETE /api/profiles/1"), writes.toList())
 
             writes.clear(); unlocked = false; controller.mutable.value = editor().copy(screen = Screen.Profiles)
-            controller.createProfile("Newcomer"); controller.settle()
+            controller.createProfile("Newcomer"); controller.finishWork()
             assertEquals("Add a profile", controller.state.value.householdPinTitle)
-            controller.submitHouseholdPin("4821"); controller.settle()
+            controller.submitHouseholdPin("4821"); controller.finishWork()
             assertEquals(listOf("POST /api/parent/unlock", "POST /api/profiles"), writes.toList())
         } finally { remote.close() }
     }
@@ -250,7 +242,7 @@ class ParentRequiredStateTest {
             started.await()
             assertTrue(controller.state.value.mutations.isPending(profileMutationTarget(PROFILE_RENAME)),
                 "the dialog's Save draws its pending label while the write is in flight")
-            release.complete(Unit); controller.job!!.join()
+            release.complete(Unit); controller.finishWork()
             assertFalse(controller.state.value.mutations.isPending(profileMutationTarget(PROFILE_RENAME)))
             assertNull(controller.state.value.error)
         } finally { release.complete(Unit); remote.close() }

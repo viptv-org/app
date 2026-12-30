@@ -10,25 +10,28 @@ fun ApplicationController.toggleFavorite(card: Card, announced: Boolean = false)
     val saved = mutable.value.isSaved(card)
     val index = if (saved) mutable.value.savedIndex(card) else -1
     mutate(saveTarget(card), optimistic = { it.withSavedOverride(card, !saved) }, revert = { it.withSavedOverride(card, null) },
-        ownsControllerJob = true, announced = announced,
-        announcement = if (announced) ({ error -> titledFailure(if (saved) "remove %s from My List" else "add %s to My List", card.title, error) }) else null,
+        announced = announced,
+        announcement = { error -> titledFailure(if (saved) "remove %s from My List" else "add %s to My List", card.title, error) },
         title = ListedTitle(TitleList.MyList, card, listed = !saved)) {
-        val profile = requireNotNull(mutable.value.selectedProfile)
+        val session = sessionOwner()
+        val profile = requireNotNull(session.profile)
         libraryHydration?.cancel()
         libraryHydration?.join()
         if (mutable.value.favoriteKeys == null || card.metadata_origin != null && mutable.value.libraryMembership == null) loadLibrary()
         // A catalog alias that becomes known must not turn a shown Add action into a removal. The optimistic
         // override is this press's own prediction, so the decision reads the host's answer instead of it.
-        val wasSaved = mutable.value.isSavedByHost(card)
+        val wasSaved = if (owns(session)) mutable.value.isSavedByHost(card) else saved
         val favorite = if (wasSaved) card.parent_identity?.let { card.copy(identity = it, parent_identity = null) } ?: card
             else if (card.metadata_origin != null || card.parent_identity != null || card.identity.episode != null)
-                (local?.detail(profile, card) ?: requireNotNull(connection).detail(card)).item else card
-        if (wasSaved) local?.removeFavorite(profile, favorite) ?: requireNotNull(connection).removeFavorite(profile, favorite)
-        else local?.saveFavorite(profile, favorite) ?: requireNotNull(connection).saveFavorite(profile, favorite)
+                (session.local?.detail(profile, card) ?: requireNotNull(session.remote).detail(card)).item else card
+        if (wasSaved) session.local?.removeFavorite(profile, favorite) ?: requireNotNull(session.remote).removeFavorite(profile, favorite)
+        else session.local?.saveFavorite(profile, favorite) ?: requireNotNull(session.remote).saveFavorite(profile, favorite)
+        if (!owns(session)) return@mutate
         savedListChange(saveTarget(card), ListedTitle(TitleList.MyList, favorite, listed = !wasSaved))
         loadLibrary()
         if (!wasSaved) adoptFavoriteAssertions(favorite)
         reloadMyListAfterWrite(unsaved = if (wasSaved) card else null)
+        if (!owns(session)) return@mutate
         updateState { it.withSavedOverride(card, null) }
         if (wasSaved) offerMyListUndo(card, index) else showNotice(ADDED_TO_MY_LIST)
     }
@@ -66,18 +69,20 @@ fun ApplicationController.removeFromMyList(card: Card, announced: Boolean = fals
     mutate(saveTarget(card),
         optimistic = { it.withoutSavedCard(card).withSavedOverride(card, false) },
         revert = { it.keeping(listOf(title), before).withSavedOverride(card, null) },
-        ownsControllerJob = true, announced = announced,
-        announcement = if (announced) ({ error -> titledFailure("remove %s from My List", card.title, error) }) else null, title = title) {
-        val profile = requireNotNull(mutable.value.selectedProfile)
+        announced = announced, announcement = { error -> titledFailure("remove %s from My List", card.title, error) }, title = title) {
+        val session = sessionOwner()
+        val profile = requireNotNull(session.profile)
         libraryHydration?.cancel()
         libraryHydration?.join()
         if (mutable.value.favoriteKeys == null || card.metadata_origin != null && mutable.value.libraryMembership == null) loadLibrary()
         // A catalog alias that became known must not leave the removal pointing at a title nobody saved.
         val favorite = card.parent_identity?.let { card.copy(identity = it, parent_identity = null) } ?: card
-        local?.removeFavorite(profile, favorite) ?: requireNotNull(connection).removeFavorite(profile, favorite)
+        session.local?.removeFavorite(profile, favorite) ?: requireNotNull(session.remote).removeFavorite(profile, favorite)
+        if (!owns(session)) return@mutate
         savedListChange(saveTarget(card), title.copy(card = favorite))
         loadLibrary()
         reloadMyListAfterWrite(unsaved = card)
+        if (!owns(session)) return@mutate
         updateState { it.withSavedOverride(card, null) }
         offerMyListUndo(card, index)
     }
@@ -113,20 +118,23 @@ internal suspend fun ApplicationController.loadLibrary() {
     }
 }
 
-fun ApplicationController.clearHistory() = run {
-    val profile=requireNotNull(mutable.value.selectedProfile)
-    if (local != null) requireNotNull(local).clearHistory(profile) else requireNotNull(connection).clearHistory(profile)
-    publishHistoryClear()
+fun ApplicationController.clearHistory() = runPage {
+    val session = sessionOwner()
+    val profile = requireNotNull(session.profile)
+    send(MutationKind.ContinueWatching, "Could not clear your history.") {
+        session.local?.clearHistory(profile) ?: requireNotNull(session.remote).clearHistory(profile)
+        if (owns(session)) publishHistoryClear()
+    }
     val start = readStart()
     val updated=local?.bootstrap(profile) ?: requireNotNull(connection).bootstrapWholeHome()
     publishHomeRead(start, updated.home, updated.homeWhole, stay = true)
     adoptContinuation(start, updated.continuation)
 }
 
-fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = run {
+fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = runPage {
     val profile = requireNotNull(mutable.value.selectedProfile)
-    val remote = connection ?: return@run
-    val corrected = correctProgress(remote, profile, display, correction)
+    val remote = connection ?: return@runPage
+    val corrected = send(MutationKind.Watched, "Could not change your history.") { correctProgress(remote, profile, display, correction) }
     updateState { state ->
         val key = cardLookupKey(display.entry.card)
         state.copy(history = state.history.map { existing ->
@@ -146,7 +154,7 @@ fun ApplicationController.toggleWatched(card: Card, announced: Boolean = false) 
         revert = { it.mapCards(cardLookupKey(card)) { after -> shown[after] ?: after } },
         message = { notDone(if (watched) "Could not mark this title watched." else "Could not mark this title unwatched.", it) },
         announced = announced,
-        announcement = if (announced) ({ error -> titledFailure(if (watched) "mark %s watched" else "mark %s unwatched", card.title, error) }) else null) {
+        announcement = { error -> titledFailure(if (watched) "mark %s watched" else "mark %s unwatched", card.title, error) }) {
         val profile = requireNotNull(mutable.value.selectedProfile)
         val remote = connection ?: throw LocalFailure("Connect to your account to mark this title watched.")
         correctProgress(remote, profile, HistoryDisplay(HistoryEntry(card, 0L), ""), if (watched) HistoryCorrection.Watched else HistoryCorrection.Unwatched)
