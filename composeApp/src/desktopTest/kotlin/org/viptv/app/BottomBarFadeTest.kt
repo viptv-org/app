@@ -1,16 +1,28 @@
 package org.viptv.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.viptv.app.cast.CastEvent
+import org.viptv.app.components.BottomBarHeight
+import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.ScrollEdgeFadeHeight
+import org.viptv.app.components.bottomBarSlide
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
-import kotlin.math.abs
+import org.viptv.app.theme.ViptvTheme
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -59,14 +71,30 @@ internal class BottomBarFadeTest {
         stage.assertThePlayerIsSolid(phone.height, "scrolled down")
     }
 
-    @Test @Each("phones") fun thePageStillFadesIntoTheTabBar(phone: NoticeLayout) = NoticeStage(phone, deterministicImages).use { stage ->
-        val tabs = phone.tabBar(Screen.Home)?.top?.toInt() ?: return@use
-        stage.open(1f, offline = false, casting = true)
-        stage.open(1f, offline = false, casting = false)
-        stage.pixels().use { shown ->
-            fun strongest(y: Int) = (0 until phone.width).maxOf { shown.getColor(it, y).awayFrom(Palette.background) }
-            assertTrue(strongest(tabs - fade - 1) > 40, "${stage.name}: the page shows nothing above the fade")
-            assertTrue(strongest(tabs - 1) <= 12, "${stage.name}: the page is ${strongest(tabs - 1)} away from the ground at the tab bar")
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test @Each("phones") fun theBarIsSolidAndOnlyFadesWithinItsRequestedInset(phone: NoticeLayout) {
+        val tabs = phone.height - BottomBarHeight.value.toInt()
+        for (inset in listOf(0.dp, ScrollEdgeFadeHeight)) {
+            val scene = uiScene(phone.width, phone.height) {
+                ViptvTheme(false) {
+                    Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.BottomCenter) {
+                        PhoneBottomBar(Screen.Home, {}, bottomBarSlide(false), inset)
+                    }
+                }
+            }
+            try {
+                scene.render(0L).use { image ->
+                    Bitmap.makeFromImage(image).use { shown ->
+                        assertEquals(Palette.background.toArgb(), shown.getColor(1, tabs), "$inset solid bar")
+                        if (inset == 0.dp) {
+                            for (y in tabs - fade until tabs) assertEquals(Color.White.toArgb(), shown.getColor(1, y), "row $y")
+                        } else {
+                            assertEquals(Color.White.toArgb(), shown.getColor(1, tabs - fade - 1))
+                            assertTrue(Color(shown.getColor(1, tabs - 1)).red < 0.5f, "$inset fade")
+                        }
+                    }
+                }
+            } finally { scene.close() }
         }
     }
 
@@ -78,6 +106,4 @@ internal class BottomBarFadeTest {
             assertTrue(banner.bottom <= fadeStarts, "${stage.name}: the banner ends at ${banner.bottom}, the fade starts at $fadeStarts")
         }
     }
-
-    private fun Int.awayFrom(ground: Color): Int = listOf(16, 8, 0).maxOf { abs((this shr it and 0xFF) - (ground.toArgb() shr it and 0xFF)) }
 }

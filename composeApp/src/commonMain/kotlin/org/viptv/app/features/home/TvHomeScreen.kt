@@ -11,7 +11,7 @@ import org.viptv.app.components.landOnItem
 import org.viptv.app.state.continueTarget
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
 import org.viptv.app.state.owner
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.*
@@ -49,6 +49,7 @@ import org.viptv.app.components.ListPageState
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.LocalTvCorner
+import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.TvPageEntry
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.requestPlacedFocus
@@ -81,6 +82,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     val firstCard = remember { FocusRequester() }; val playFocus = remember { FocusRequester() }
     val heroRestore = remember { PageRestoreState() }
     val corner = LocalTvCorner.current
+    val tabs = LocalTvTabFocus.current
     val restoreBrowsing = remember(home?.scope?.profile_id) { browsing }
     var measuredShelfHeight by remember(home?.scope?.profile_id) { mutableIntStateOf(0) }
     var firstShelfHeight by remember(home?.scope?.profile_id, home?.rows?.firstOrNull()?.id) { mutableIntStateOf(0) }
@@ -206,21 +208,24 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         val viewport = maxWidth
         val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val shelfSlot = maxOf((40 + 12 + 255.2f * 1.5f + 76).dp * scale, with(density) { measuredShelfHeight.toDp() })
+        val shelfHeading = with(density) { (36 * scale).sp.toDp() }.coerceAtLeast(40.dp * scale)
+        val shelfHeader = shelfHeading + 12.dp * scale
+        val shelfSlot = maxOf(shelfHeader + (255.2f * 1.5f + 76).dp * scale, with(density) { measuredShelfHeight.toDp() })
         val listTop = (maxHeight - 54.dp * scale - shelfSlot).coerceAtLeast(0.dp)
         val firstShelf = visibleRows.firstOrNull()
         val firstArtHeight = if (firstShelf?.id == "continue") 422.4f * 9f / 16f else 255.2f * 1.5f
         val firstHeight = if (firstShelfHeight > 0) with(density) { firstShelfHeight.toDp() }
-            else (52f + firstArtHeight + if (firstShelf?.state == RowState.READY) 76f else 0f).dp * scale
-        val shelfHeading = with(density) { (36 * scale).sp.toDp() }.coerceAtLeast(40.dp * scale)
+            else shelfHeader + (firstArtHeight + if (firstShelf?.state == RowState.READY) 76f else 0f).dp * scale
         val shelfRoom = maxHeight - shelfHeading - 16.dp * scale
-        val targetTop = if (browsing) listTop else minOf(824.dp * scale, shelfRoom) - (shelfSlot - firstHeight)
-        val top = animateDpAsState(targetTop, motionSpec(tween(450, easing = easing)), label = "Billboard to rows")
-        val shelfLogos = androidx.compose.animation.core.animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(450, easing = easing)), label = "Shelf logos")
+        // Shelves are bottom-aligned in a slot tall enough for a portrait row.
+        val firstInset = (shelfSlot - firstHeight).coerceAtLeast(0.dp)
+        val peekTop = minOf(824.dp * scale, shelfRoom) - firstInset
+        val summaryLimit = { if (!browsing || activeRow == 0) listTop + firstInset else listTop }
+        val shelfProgress = animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(450, easing = easing)), label = "Billboard to rows")
         var heroTimerEnabled by remember(home?.scope?.owner()) { mutableStateOf(true) }
         LaunchedEffect(browsing) {
             if (browsing) heroTimerEnabled = false
-            else { frameDelay(450); heroTimerEnabled = true }
+            else if (!heroTimerEnabled) { frameDelay(450); heroTimerEnabled = true }
         }
         val carousel = rememberHeroCarousel(featured, !browsing && heroTimerEnabled, home?.scope?.owner(), parkAfterPass = true, covered = heroCovered, kept = heroShown)
         val portraitSelection = { activeRow >= 0 && visibleRows.getOrNull(activeRow)?.id != "continue" }
@@ -258,7 +263,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                 false
             }) {
                 TvShelfBillboard(
-                    focused, browsing, portraitSelection, carousel, scale, listTop, softPlane, summaryCards, enrichSummary,
+                    focused, browsing, portraitSelection, carousel, scale, summaryLimit, softPlane, summaryCards, enrichSummary,
                     quietForMillis, rapidNavigation, restoreBrowsing,
                     first = visibleRows.getOrNull(firstReadyRow),
                     moving = { rows.isScrollInProgress || shelfStates.values.any { it.isScrollInProgress } },
@@ -288,7 +293,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                 val padding = if (warm) gap + 1.dp else 0.dp
                 LazyColumn(Modifier.fillMaxWidth().offset(y = listTop).height(shelfSlot).graphicsLayer {
                     clip = true
-                    translationY = (top.value - listTop).toPx()
+                    translationY = (peekTop - listTop).toPx() * (1f - shelfProgress.value)
                 }.layout { measurable, constraints ->
                     val inset = padding.roundToPx()
                     val placeable = measurable.measure(constraints.offset(vertical = inset * 2))
@@ -316,7 +321,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                                     rowAlpha = alpha,
                                     onHeightChange = { if (it > measuredShelfHeight) measuredShelfHeight = it; if (index == 0) firstShelfHeight = it },
                                     play = play, state = shelfState,
-                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll, logoAlpha = { shelfLogos.value },
+                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll, logoAlpha = { shelfProgress.value },
                                     leaving = removal.leaving.takeIf { row.id == CONTINUE_ROW }, landOn = landOn.takeIf { row.id == CONTINUE_ROW },
                                     modifier = Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true))
                             }
@@ -331,7 +336,11 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         removal.confirmation(television = true, scale = scale)
         TvHomeVisibility(!browsing, scale, 0, 200, retain = true) {
             DisposableEffect(Unit) { onDispose { navigationAttached = false } }
-            Box(Modifier.focusRequester(navigationFocus).onGloballyPositioned { navigationAttached = true }) {
+            Box(Modifier.focusRequester(navigationFocus).onGloballyPositioned { navigationAttached = true }
+                .onPreviewKeyEvent { event ->
+                    event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown &&
+                        tabs?.tabFocused == true && carousel.card != null && (corner?.enter() == true || tabs.enterPage())
+                }) {
                 TopNavigation(Screen.Home, true, navigate, profile)
             }
         }
@@ -343,7 +352,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
 @Composable
 private fun TvShelfBillboard(
     focused: State<Card?>, browsing: Boolean, portrait: () -> Boolean, carousel: HeroCarousel,
-    scale: Float, listTop: Dp, softPlane: (Card) -> String?, summaries: Map<String, Card>,
+    scale: Float, shelfTop: () -> Dp, softPlane: (Card) -> String?, summaries: Map<String, Card>,
     enrich: (Card) -> Unit, quietForMillis: () -> Long?, rapid: State<Boolean>,
     restored: Boolean, first: HomeRow?, moving: () -> Boolean,
 ) {
@@ -357,7 +366,7 @@ private fun TvShelfBillboard(
     TvHomeBackdrop(card, browsing, portrait = selection?.portrait ?: false, hero = carousel.card, heroReady = carousel.artworkReady, prepared = selection)
     if (card != null) TvHomeVisibility(browsing && selection != null, scale, 0, 220, retain = selection != null,
         prepareBehindHero = selection?.artwork != null) {
-        TvBrowseSummarySwap(card, scale, maxBottom = listTop - 24.dp * scale)
+        TvBrowseSummarySwap(card, scale, maxBottom = shelfTop() - 24.dp * scale)
     }
 }
 
