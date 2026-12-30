@@ -44,7 +44,7 @@ jobs:
         default_server: ["${{ inputs.default_server || '' }}"]
     env:
       LC_ALL: C
-      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
       DEFAULT_SERVER: ${{ matrix.default_server }}
       CACHE_EXPERIMENT: ${{ inputs.cache_experiment || 'none' }}
     steps:
